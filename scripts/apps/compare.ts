@@ -10,6 +10,7 @@ import {
   type DesignState,
   type DesignTheme,
 } from '../../shared/build/design';
+import { isDrawn, pageOf } from '../../server/src/sketch/pictures';
 import { deviceOf, drawn, webPicture } from './drawing';
 import { type Driven, driven, rest } from './drive';
 import { adb, serialOf } from './emulator';
@@ -19,7 +20,7 @@ import { type Launched, load } from './state';
 import type { App } from './steps';
 import { Usage } from './usage';
 
-export const USAGE = `usage: apps.ts compare [<drawing.html>] [--mac <drawing.html>] [--phone <drawing.html>] [--state ${DESIGN_STATES.join('|')}]
+export const USAGE = `usage: apps.ts compare [<drawing>] [--mac <drawing>] [--phone <drawing>] [--state ${DESIGN_STATES.join('|')}]
   puts the drawing beside the screen that shows, in light and dark: one drawing for each app that runs, or each app's own
   --state is the state of the drawing (filled), and drive brings the app to the same one first`;
 
@@ -46,14 +47,15 @@ function options(args: string[]) {
 }
 
 // Each drawing once, with the apps it is compared with.
-function drawings(o: ReturnType<typeof options>, launched: Launched): Drawing[] {
+async function drawings(o: ReturnType<typeof options>, launched: Launched): Promise<Drawing[]> {
   const found = new Map<string, Drawing>();
   for (const app of APPS) {
     const named = o[app] ?? (launched[app] && o.both);
     if (!named) continue;
     const file = path.resolve(named);
     if (!existsSync(file)) throw new Error(`no drawing ${file}`);
-    const drawing = found.get(file) ?? { file, html: readFileSync(file, 'utf8'), apps: [] };
+    const html = found.get(file)?.html ?? (isDrawn(file) ? await pageOf(file) : readFileSync(file, 'utf8'));
+    const drawing = found.get(file) ?? { file, html, apps: [] };
     if (!designMeta(drawing.html).states.includes(o.state)) throw new Error(`${file} has no state ${o.state}`);
     drawing.apps.push(app);
     found.set(file, drawing);
@@ -132,7 +134,7 @@ async function sheet(launched: Launched, app: App, cells: Cell[], out: string) {
 
 function pictures({ html, file, apps }: Drawing, state: DesignState): Promise<Cell[]> {
   const device = deviceOf(file) ?? (apps.includes('mac') ? 'desktop' : 'phone');
-  const name = path.basename(file, '.html');
+  const name = path.basename(file).replace(/\.(?:html|sketch\.json)$/, '');
   const take = async (theme: DesignTheme) => ({
     label: `${name}, ${state}, ${theme}`,
     file: await drawn(html, { device, state, theme }),
@@ -143,7 +145,7 @@ function pictures({ html, file, apps }: Drawing, state: DesignState): Promise<Ce
 export async function compareWord(args: string[]): Promise<string> {
   const asked = options(args);
   const launched = load();
-  const all = drawings(asked, launched);
+  const all = await drawings(asked, launched);
   const apps = all.flatMap((d) => d.apps.map((app) => driven(launched, app)));
   const dir = mkdtempSync(path.join(os.tmpdir(), 'agentview-compare-'));
   const [drawnOnes, taken] = await Promise.all([

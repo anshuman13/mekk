@@ -86,7 +86,7 @@ export function takeCompared(b: EngineBuild, n: number, r: Extract<StepReport, {
       {
         id,
         pictures: kept,
-        differences: s.version ? got.differences : [],
+        differences: [],
         ...(missing.length && problem && { problem }),
       },
     ];

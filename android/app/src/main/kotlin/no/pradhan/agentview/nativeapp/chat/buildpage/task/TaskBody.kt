@@ -109,7 +109,7 @@ internal fun TaskBody(page: BuildPage, build: EngineBuild, n: Int, modifier: Mod
 }
 
 // What the task waits for you with. That its fix failed stands here too.
-private fun waitingAt(build: EngineBuild, n: Int, asks: List<Question>): Waiting {
+internal fun waitingAt(build: EngineBuild, n: Int, asks: List<Question>): Waiting {
     val at = agentAt(build, n)
     val failed = build.tasks.firstOrNull { it.n == at }?.takeIf { asks.isEmpty() }
     val missing = failed?.let { missingTask(build, it, System.currentTimeMillis()) }

@@ -98,6 +98,31 @@ class FeatureLogicTest {
         }
     }
 
+    @Test fun theStepsOfAFeatureThatOneAgentBuilds() {
+        for (case in cases("build-steps.json")) {
+            val name = case.word("name")
+            val build = EngineBuild(
+                "b",
+                state = case.word("state")!!,
+                parts = listOf(protocolJson.decodeFromJsonElement(case.getValue("part"))),
+                tasks = protocolJson.decodeFromJsonElement(case.getValue("tasks")),
+                steps = protocolJson.decodeFromJsonElement(case.getValue("steps")),
+                screens = protocolJson.decodeFromJsonElement(case.getValue("screens"))
+            )
+            val part = build.parts[0]
+            val asks = asksIn(case)
+            val rows = stepRows(build, part, asks)
+            assertEquals(name, rowsIn(case), rows.map { (it) -> Triple(it.name, it.mark, it.word) })
+            assertEquals(name, case.rows("rows").map { it.word(3) }, rows.map { it.under })
+            val feature = case.getValue("feature").jsonArray
+            val row = featureRows(build, asks).single()
+            assertEquals(name, marks[feature.word(0)] to feature.word(1), row.mark to row.word)
+            fun later(key: String) = case.getValue(key).jsonArray.map { it.jsonPrimitive.int }
+            assertEquals(name, later("back"), laterRows(build, part, asks, fixes = true).map { it.n })
+            assertEquals(name, later("added"), laterRows(build, part, asks, fixes = false).map { it.n })
+        }
+    }
+
     private val asking = EngineBuild(
         "b",
         parts = listOf(BuildPart("a", "A", tasks = listOf(1)), BuildPart("c", "C", tasks = listOf(2))),

@@ -15,7 +15,7 @@ in `~/.mekk/travel` (`travel.json` and `files/`); a deleted trip's or receipt's 
   Find until you edit it, and a deleted one is not found again (`mergeTrips` in `shared/travel/travel.ts`,
   `POST /api/travel/scan`)
 - **Ask the agent** sends a pre-trip brief to a new chat: getting to the airport, packing and weather, open items. It uses the
-  Home address, and what is settled is written back with `mcp__agentview__travel`
+  Home address, and what is settled is written back with `mcp__mekk__travel`
 - **Receipts** are read by Claude (Haiku, work account, no tools, up to 90 s) for merchant, amount, currency, date and
   category; a field you typed meanwhile wins, and an amount without a currency is NOK. On the phone a line
   under such a field says what was read, with Use this. A receipt added from the list is
@@ -187,7 +187,7 @@ then Biggest companies, Movers and US sectors as pages. The Watchlist page sorts
   30 minutes after its close, on its trading days (`regionDue`). A failure retries at most twice that day. With no region
   due it backfills up to 12 instruments: two years daily and weekly bars back to 10 years
 
-Chats read the data with `mcp__agentview__finance` (`summary`, `holdings`, `transactions`, `watchlist`, `stock`, `history`,
+Chats read the data with `mcp__mekk__finance` (`summary`, `holdings`, `transactions`, `watchlist`, `stock`, `history`,
 `market`, `markets`, `search`, `personal`) and add to it with `import`, `add_transactions`, `set_holdings`, `set_cash`,
 `set_mortgage`, `set_budget`, `set_pension` and `import_payslips`.
 
@@ -201,12 +201,21 @@ the Charts section of the [design system](../design-system.md).
 ## Sketches
 
 `/sketch <what>` (Claude and Codex chats; with no text it sketches the screen being discussed) asks the agent for one
-self-contained HTML mockup in `.mekk/sketches/<name>.html`: inline CSS, no scripts, no external URLs, both themes under
-`html[data-theme]`, working at 390px and 1280px.
+file, `.mekk/sketches/<name>.sketch.json`: the parts of the screen, for the desktop or the phone, and its other states. The apps draw
+it with the real parts of the design system, so it has no colours or sizes of its own. What a sketch can hold is in
+`server/src/guides/sketch.md`. The agent reads a copy of it in `~/.mekk/sketch-guide.md`, written when the server starts, with the command that checks a sketch.
 
-The Sketches page lists the `.html` files directly in that folder of the open chat, newest first, with a search, Rename and
-Delete, which asks first (on the phone with a long press, beside Download). The desktop groups them by Today, This week and Earlier. An opened sketch has Desktop or Phone
-width and Light or Dark. It runs without scripts or access to the app: each client adds a policy that blocks every load but inline styles and data images
+- `bun scripts/sketch.ts <file>` names what is wrong, or saves a picture of each state in light and dark in `.pictures/<name>`
+  beside the file. `desktop/sketch` checks every sketch and draws one for the desktop, `android/sketch` draws one for the
+  phone. The first run on a Mac compiles for a few minutes, later ones take seconds.
+- An app draws a sketch for its own kind of screen live. Another one it shows as a page of those pictures, from
+  `GET /api/sketches/page` (`shared/build/sketchPage.ts`), and the server makes the pictures when they are missing or old.
+- A part that does not exist is in the sketch as `new`, with a name and what it is.
+- An HTML sketch from before still opens, in a guarded preview.
+
+The Sketches page lists the sketches directly in that folder of the open chat, newest first, with a search, Rename and
+Delete, which asks first (on the phone with a long press, beside Download). The desktop groups them by Today, This week and Earlier. An opened sketch has its states and Light or Dark, and an HTML one Desktop or Phone
+width. HTML runs without scripts or access to the app: each client adds a policy that blocks every load but inline styles and data images
 (`shared/fixtures/sketch-doc.json`; names and search in `sketch-rename.json` and `sketch-filter.json`). A file that is gone
 or over 1 MB is not shown and the page says so (`sketch-problem.json`).
 

@@ -74,6 +74,11 @@ internal class BuildPage(val hub: Hub, val chat: String, saved: PagePlace) {
         place = place.copy(opened = openedOn(plan, build, place) + Opened(body, id), note = null)
     }
 
+    // A page on the way to this one.
+    fun go(to: Crumb) {
+        place = place.copy(opened = to.opened, note = null)
+    }
+
     // In place of what was opened last, such as the next part.
     fun swap(body: Body, id: String = "") {
         place = place.copy(opened = openedOn(plan, build, place).dropLast(1) + Opened(body, id))

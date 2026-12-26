@@ -278,7 +278,7 @@ pub fn trip_text(trip: &Trip, receipts: &[Receipt]) -> String {
 
 pub fn trip_ask(trip: &Trip, receipts: &[Receipt], home: &str) -> String {
     let home = if home.is_empty() {
-        "My start address is unknown: ask me for it and save it with mcp__agentview__travel (action home).".into()
+        "My start address is unknown: ask me for it and save it with mcp__mekk__travel (action home).".into()
     } else {
         format!("Home: {home}")
     };
@@ -288,8 +288,8 @@ pub fn trip_ask(trip: &Trip, receipts: &[Receipt], home: &str) -> String {
         "2. Readiness: for work events and talks, ask whether the deck or material is ready and offer to find it in my files, Drive or the calendar event and help finish it. Check-in reminders, passport and boarding passes, a hotel booked for every night, gaps in the plan.".into(),
         "3. A short packing and weather note for the destination and dates.".into(),
         "4. A checklist of open items at the end.".into(),
-        "When I tell you something worth keeping (a time to leave, a booking code, a taxi booked, the deck is done), note it on the trip at once with mcp__agentview__travel, and add or tick checklist items as things get done. The trip page shows them.".into(),
-        "Offer to set a wake-up or leave-home alarm on my phone with mcp__agentview__phone_alarm.".into(),
+        "When I tell you something worth keeping (a time to leave, a booking code, a taxi booked, the deck is done), note it on the trip at once with mcp__mekk__travel, and add or tick checklist items as things get done. The trip page shows them.".into(),
+        "Offer to set a wake-up or leave-home alarm on my phone with mcp__mekk__phone_alarm.".into(),
         format!("This looks like a {} trip.", trip_kind(trip)),
         home,
         String::new(),

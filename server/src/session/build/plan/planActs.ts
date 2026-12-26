@@ -2,12 +2,12 @@ import { APP_VIEW, noteLine, versionPath, type DesignNote } from '../../../../..
 import { untilAt } from '../../../../../shared/build/build.js';
 import type { Fields } from '../../../../../shared/build/fields.js';
 import { buildOrder, planScreens } from '../../../../../shared/build/plan/plan.js';
-import { planSpecPath } from '../../../../../shared/build/plan/spec.js';
 import type { PlanAct } from '../../../../../shared/protocol.js';
 import { promptOnDisk } from '../../../workspace/mekk.js';
 import { readState, writeState } from '../design/designFiles.js';
 import type { AgentSession } from '../../session.js';
 import { beforeNight, refusesCheck, settle, settledTasks } from './before.js';
+import { featureOf } from './joinPlan.js';
 import {
   isApproved,
   isReady,
@@ -16,6 +16,7 @@ import {
   readPlan,
   readyLine,
   revOf,
+  specPathOf,
   unsentNotes,
   waitsFor,
   writePlanFile,
@@ -44,17 +45,19 @@ export class PlanActs {
     return this.s.firstSession ?? this.s.state.session.sessionId ?? '';
   }
 
-  async write(input: Fields) {
-    const { saved, reply } = writePlan({ cwd: this.s.cwd, chat: this.chat, input, how: this.next });
+  // joins: for the build that goes on, which takes it at once.
+  async write(input: Fields, o: { until?: number; joins?: boolean } = {}) {
+    const how = o.until ? { ...this.next, until: o.until } : this.next;
+    const { saved, reply, asks } = writePlan({ cwd: this.s.cwd, chat: this.chat, input, how, joins: o.joins });
     this.next = undefined;
     this.wrote = saved.plan.slug;
     this.show(saved);
-    // A note you did not send waits for you.
-    if (!saved.how?.auto || unsentNotes(this.s.cwd, saved)) return promptOnDisk(this.s.cwd, reply);
+    // A note you did not send waits for you, and so does a part the design system does not have.
+    if (!(saved.how?.auto || o.joins) || asks || unsentNotes(this.s.cwd, saved)) return promptOnDisk(this.s.cwd, reply);
     if (newCheck(this.s.cwd, saved.plan)) this.s.system(`The build runs a new check command: ${saved.plan.check}`);
     // You asked for no approval, so the plan is approved as it was written.
     await this.approve(saved, revOf(saved));
-    return `Plan written, and its build has started by itself. ${END_TURN}`;
+    return o.joins ? 'Added. The build makes it after what is there.' : `The build has started by itself. ${END_TURN}`;
   }
 
   // Only the last plan of a turn is told, once the agent has nothing more to change.
@@ -101,7 +104,6 @@ export class PlanActs {
   async act(slug: string, act: PlanAct) {
     if (this.s.state.session.readOnly) throw new Error('This chat is read-only');
     const saved = this.find(slug);
-    if (act.op === 'choose') return this.choose(saved, act);
     if (act.op === 'change') return this.change(saved, act);
     if (act.op === 'notes') return this.note(saved, act);
     if (act.op === 'settle') {
@@ -109,20 +111,6 @@ export class PlanActs {
       return this.save(saved);
     }
     return this.approve(saved, act.rev, act.night);
-  }
-
-  private async choose(saved: SavedPlan, act: Act<'choose'>) {
-    const choice = saved.plan.choices.find((c) => c.id === act.choice);
-    if (!choice?.options.includes(act.option)) throw new Error('This plan has no such option');
-    const now = saved.picked[choice.id] ?? choice.pick;
-    // The same pick again asks once more when the agent did not follow it.
-    if (now === act.option && (!saved.picked[choice.id] || this.s.state.session.running)) return;
-    saved.picked[choice.id] = act.option;
-    delete saved.approved;
-    this.save(saved);
-    await this.s.queueNext(
-      `For "${choice.question}" I pick "${act.option}" instead of "${now === act.option ? choice.pick : now}". Change the plan "${saved.plan.slug}" and the drawings that show it, with write_plan.`,
-    );
   }
 
   private async change(saved: SavedPlan, act: Act<'change'>) {
@@ -141,7 +129,7 @@ export class PlanActs {
       `About the plan "${plan.slug}"`,
       part ? `, part "${part.name}"` : '',
       screen && version
-        ? `, the drawing ${versionPath(plan.slug, screen.id, version)} (${screen.name}, ${APP_VIEW[screen.app]})`
+        ? `, the sketch ${promptOnDisk(this.s.cwd, versionPath(plan.slug, screen.id, version))} (${screen.name}, ${APP_VIEW[screen.app]})`
         : '',
     ].join('');
     await this.s.queueNext([`${about}:`, text, ...notes.map(noteLine)].filter(Boolean).join('\n'));
@@ -161,7 +149,7 @@ export class PlanActs {
     const { slug } = saved.plan;
     const state = readState(this.s.cwd, slug);
     if (!state?.versions.some((v) => v.screen === screen && v.version === version))
-      throw new Error('This plan has no such drawing');
+      throw new Error('This plan has no such sketch');
     state.notes = state.notes.filter((n) => n.screen !== screen || n.version !== version);
     if (notes.length) state.notes.push({ screen, version, notes });
     writeState(this.s.cwd, slug, state);
@@ -181,7 +169,7 @@ export class PlanActs {
     const [open] = night ? beforeNight(saved, newCheck(this.s.cwd, saved.plan)) : [];
     if (open) throw new Error(`Answer this before the night: ${open.needs.text}`);
     const state = readState(this.s.cwd, saved.plan.slug);
-    if (!state) throw new Error('The drawings of this plan cannot be read');
+    if (!state) throw new Error('The sketches of this plan cannot be read');
     state.approved = Object.fromEntries(Object.entries(saved.drawn).map(([id, d]) => [id, d.version]));
     writeState(this.s.cwd, saved.plan.slug, state);
     saved.approved = { rev, at: Date.now() };
@@ -206,15 +194,10 @@ export function takeApproved(cwd: string, slug: string) {
     title: saved.plan.title,
     // For a build that could not start.
     giveBack: () => writePlanFile(cwd, saved),
-    spec: planSpecPath(slug),
+    spec: specPathOf(cwd, slug),
     check: saved.plan.check,
     refusedCheck: refusesCheck(saved),
     settled: settledTasks(saved),
-    features: saved.plan.parts.map((p) => ({
-      id: p.id,
-      name: p.name,
-      text: p.notice,
-      tasks: p.tasks.map((t) => place(t.id)),
-    })),
+    features: saved.plan.parts.map((p) => ({ ...featureOf(saved, p), tasks: p.tasks.map((t) => place(t.id)) })),
   };
 }

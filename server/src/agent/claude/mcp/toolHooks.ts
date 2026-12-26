@@ -12,7 +12,7 @@ import { treeBash, treeEdit, treeSearch } from './treeHooks.js';
 import { longSleep, SLEEP_REFUSAL } from '../sleepGuard.js';
 
 const STATUS_EVERY = 8;
-export const SUBAGENT_STEPS = `After each finished task call mcp__agentview__set_status with done: one plain sentence saying what you changed or found, not the process. Unless your instructions give a return format, keep your final report to 3 sentences. ${WRITING_RULES}`;
+export const SUBAGENT_STEPS = `After each finished task call mcp__mekk__set_status with done: one plain sentence saying what you changed or found, not the process. Unless your instructions give a return format, keep your final report to 3 sentences. ${WRITING_RULES}`;
 // Fable answers one question, so it does not work in steps.
 const NO_STEPS = new Set([BIG_BRO]);
 

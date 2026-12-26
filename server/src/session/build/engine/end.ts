@@ -1,21 +1,11 @@
 import { STEP_FROM } from '../../../../../shared/build/build.js';
 import { fixText } from '../fixes.js';
-import { type ComparedScreen, oneLine } from '../../../../../shared/build/design.js';
+import { type ComparedScreen, oneLine, screenRef } from '../../../../../shared/build/design.js';
 import type { StepKind } from '../../../../../shared/protocol.js';
 import { plural } from '../../../../../shared/util.js';
 import { askedNow, closing, endTry, newTask, note, stopAgent, titleOf, type Draft } from './draft.js';
-import { featureOfScreen, freeId, idOf, LATER, laterOf, madeBy, stepsOf, type Next } from './features.js';
-import type {
-  Adding,
-  Build,
-  EngineFeature,
-  EngineScreen,
-  EngineTask,
-  FoundPlan,
-  Needs,
-  NewTask,
-  StepOut,
-} from './types.js';
+import { featureOfScreen, LATER, laterOf, madeBy, stepsOf, waitsForPlan, type Next } from './features.js';
+import type { Adding, Build, EngineFeature, EngineScreen, EngineTask, Needs, NewTask, StepOut } from './types.js';
 
 // What comes after the tasks. Each feature gets a check and one review of its code and its screens by an agent that built
 // none of it, and the build ends with a recap. What a review or a check finds becomes tasks of its feature, until nothing is
@@ -42,10 +32,7 @@ export function openStep(d: Draft, { kind, ...next }: Next) {
 
 function add(
   d: Draft,
-  item:
-    | Omit<Extract<Adding, { text: string }>, 'id'>
-    | Omit<Extract<Adding, { screen: string }>, 'id'>
-    | Omit<Extract<Adding, { plan: string }>, 'id'>,
+  item: Omit<Extract<Adding, { text: string }>, 'id'> | Omit<Extract<Adding, { screen: string }>, 'id'>,
 ) {
   d.b.adding ??= [];
   d.b.adding.push({ ...item, id: ++d.b.says });
@@ -70,37 +57,44 @@ export function endStep(d: Draft, t: EngineTask, out: StepOut, screens: Compared
   stopAgent(d, t);
   note(d, out.problem ? `${titleOf(t)} gave no result` : `${titleOf(t)} is done`, out.problem ?? gave(t, screens), t.n);
   if (t.kind === 'recap') return;
-  if (t.kind === 'look') return foundMore(d, out);
-  const back = maySendBack(d, t);
-  if (back) fixes(d, t, out, detail);
-  if (t.due) compared(d, t, out, screens, back);
+  if (t.kind === 'plan') return planned(d, t, out);
+  // An idea stays on the Board until you have looked at it.
+  if (t.kind === 'look') return;
+  if (maySendBack(d, t)) fixes(d, t, out, detail);
+  if (t.due) compared(d, t, out, screens);
 }
 
 function gave({ kind, out }: EngineTask, screens: ComparedScreen[]) {
   if (kind === 'check') return out?.result === 'none' ? 'The command did not run' : `The command ${out?.result}`;
-  if (kind === 'look') return out?.found ? `It found ${out.found.name}: ${out.found.why}` : 'It found nothing more';
+  if (kind === 'plan')
+    return out?.screens?.length ? plural(out.screens.length, 'sketch', 'sketches') : 'Its tasks are written';
+  if (kind === 'look') return out?.idea ? `It worked out ${out.idea}` : 'It found nothing more';
   if (kind !== 'review') return '';
-  const found = plural(out?.findings?.length ?? 0, 'problem');
-  if (!screens.length) return found;
-  return `${found}, ${plural(screens.flatMap((s) => s.differences).length, 'difference')} on ${plural(screens.length, 'screen')}`;
+  const found = `${plural(out?.findings?.length ?? 0, 'bug')}, and it fixed ${plural(out?.fixed?.length ?? 0, 'small thing')} itself`;
+  return screens.length ? `${found}. It looked at ${plural(screens.length, 'screen')}` : found;
 }
 
-// A plan that is not built: it was found too late, or its parts could not be added. You decide on it.
-export function leavePlan(d: Draft, { name, notice, why, plan }: FoundPlan) {
-  d.b.features.push({ id: freeId(d.b, idOf(name)), name, text: notice, tasks: [], found: { why, plan } });
+// A feature that is planned is one task, whose agent does what the feature's own file lists.
+function planned(d: Draft, t: EngineTask, { screens = [] }: StepOut) {
+  const f = d.b.features.find((x) => x.id === t.feature);
+  if (!f || !waitsForPlan(f)) return;
+  f.unplanned = undefined;
+  for (const s of screens) {
+    const old = d.b.screens?.find((x) => x.id === s.id);
+    if (old) lookAgain(Object.assign(old, s));
+    else d.b.screens = [...(d.b.screens ?? []), { ...s, tasks: [] }];
+  }
+  f.screens = [...new Set([...(f.screens ?? []), ...screens.map((s) => s.id)])];
+  const own = (d.b.screens ?? []).filter((s) => f.screens?.includes(s.id)).map((s) => screenLine(d.b, s.name));
+  const under = [...(own.length ? [`Screens: ${own.join(', ')}`] : []), ...(f.text ? [`What: ${f.text}`] : [])];
+  add(d, { text: f.name, files: [], feature: f.id, planned: true, under, ...(f.afterStop && { afterStop: true }) });
 }
 
-// One thing at a time. A small one is a feature of its own, and a plan gives a feature for each of its parts. After the
-// stop time it is only left for you.
-function foundMore(d: Draft, { found }: StepOut) {
-  if (!found) return;
-  if ('plan' in found) return closing(d) ? leavePlan(d, found) : add(d, { ...found, files: [] });
-  const { name, notice, why } = found;
-  const id = freeId(d.b, idOf(name));
-  d.b.features.push({ id, name, text: notice, tasks: [], found: { why } });
-  const screens = found.screens.length ? [`Screens: ${found.screens.join(', ')}`] : [];
-  const under = [...screens, `What: ${found.what}`, `Done when: ${found.done}`, `Why: ${why}`];
-  add(d, { text: name, files: found.files, feature: id, found: true, under });
+// As the spec names a screen, with the approved version when it is drawn.
+function screenLine(b: Build, name: string) {
+  const s = b.screens?.find((x) => x.name === name);
+  if (!s) return name;
+  return s.version ? screenRef({ screen: s, version: s.version }) : `${s.name} (${s.change})`;
 }
 
 // The first task of the chat that built `n`, which its later fixes went on in too. Without one that is known, the last
@@ -138,15 +132,12 @@ function lookedAt(d: Draft, t: EngineTask, s: EngineScreen, got: ComparedScreen)
   if (got.pictures.length) s.shot = { at: d.at, task: t.n, pictures: got.pictures };
 }
 
-function compared(d: Draft, t: EngineTask, { problem }: StepOut, found: ComparedScreen[], back: boolean) {
+function compared(d: Draft, t: EngineTask, { problem }: StepOut, found: ComparedScreen[]) {
   for (const s of d.b.screens ?? []) {
     // You may have answered it meanwhile.
     if (!t.due?.includes(s.id) || s.back) continue;
     lookedAt(d, t, s, found.find((f) => f.id === s.id) ?? { id: s.id, pictures: [], differences: [], problem });
   }
-  if (!back) return;
-  for (const s of d.b.screens ?? [])
-    if (t.due?.includes(s.id) && s.compared?.differences.length && !s.accepted) goBack(d, s, '', t.feature);
 }
 
 // It is not the screen anymore that the review or you looked at.
@@ -172,9 +163,11 @@ export function goBack(d: Draft, s: EngineScreen, text: string, feature = featur
   lookAgain(s);
 }
 
-// A step never waits for you, apart from a check that only you can clear: without a result the build goes on and says so.
+// A step waits for you only with a check that you have to clear or a question of a planning. Any other goes on without a
+// result, and the build says so.
 export function block(d: Draft, t: EngineTask, needs: Needs) {
-  if (t.kind && (t.kind !== 'check' || d.b.auto))
+  const waits = t.kind === 'check' || (t.kind === 'plan' && needs.answers?.length);
+  if (t.kind && (!waits || d.b.auto))
     return endStep(d, t, { problem: needs.text, ...(t.kind === 'check' && { result: 'none' }) });
   t.step = 'blocked';
   t.needs = needs;

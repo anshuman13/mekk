@@ -64,9 +64,9 @@ const stubRpc = () => {
 describe('codex MCP writes', () => {
   it('never writes the agentview server', async () => {
     const rpc = stubRpc();
-    await expect(loginCodexServer(rpc, 'agentview')).rejects.toThrow();
-    await expect(addCodexServer(rpc, 'agentview', { command: 'x' })).rejects.toThrow();
-    await expect(toggleCodexServer(rpc, 'agentview', false)).rejects.toThrow();
+    await expect(loginCodexServer(rpc, 'mekk')).rejects.toThrow();
+    await expect(addCodexServer(rpc, 'mekk', { command: 'x' })).rejects.toThrow();
+    await expect(toggleCodexServer(rpc, 'mekk', false)).rejects.toThrow();
     expect(rpc.sent).toEqual([]);
   });
 });

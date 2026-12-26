@@ -69,15 +69,20 @@ const LOOKS = ['Read', 'Listed', 'Searched'];
 // Mekk's own tools, whose names say little. The object follows both verbs.
 const OWN: Record<string, [did: string, doing: string, object: string]> = {
   approve_build: ['Approved', 'Approving', 'the build'],
+  board: ['Worked', 'Working', 'on the Board'],
   build: ['Changed', 'Changing', 'the build'],
   chat_search: ['Searched', 'Searching', 'your chats'],
+  // Older chats have these two.
   data_find: ['Searched', 'Searching', 'your data'],
   data_write: ['Changed', 'Changing', 'your data'],
   finance: ['Worked', 'Working', 'on your finances'],
+  jobs: ['Worked', 'Working', 'on your routines'],
   look_at_page: ['Looked', 'Looking', 'at the open page'],
   look_done: ['Finished', 'Finishing', 'the search'],
+  meetings: ['Worked', 'Working', 'on your meetings'],
   open_file: ['Opened', 'Opening', 'a file'],
   phone_alarm: ['Set', 'Setting', 'an alarm'],
+  plan_done: ['Finished', 'Finishing', 'the planning'],
   recap_done: ['Finished', 'Finishing', 'the recap'],
   report_findings: ['Reported', 'Reporting', 'the findings'],
   review_done: ['Finished', 'Finishing', 'the review'],
@@ -86,6 +91,7 @@ const OWN: Record<string, [did: string, doing: string, object: string]> = {
   start_build: ['Started', 'Starting', 'a build'],
   task_blocked: ['Asked', 'Asking', 'you about the task'],
   task_done: ['Finished', 'Finishing', 'the task'],
+  tasks: ['Worked', 'Working', 'on your tasks'],
   travel: ['Worked', 'Working', 'on your trips'],
   wiki_page: ['Read', 'Reading', 'a wiki page'],
   wiki_propose: ['Proposed', 'Proposing', 'a wiki change'],
@@ -164,8 +170,8 @@ export function toolWords(name: string): ToolWords | null {
   if (!rest) return null;
   const at = rest.indexOf('__');
   const [server, tool] = at < 0 ? [rest, ''] : [rest.slice(0, at), rest.slice(at + 2)];
-  const own = server === 'agentview' ? of(OWN, tool) : undefined;
+  const own = server === 'mekk' ? of(OWN, tool) : undefined;
   if (own) return { did: `${own[0]} ${own[2]}`, doing: `${own[1]} ${own[2]}` };
-  const { verb, object } = said(tool, server === 'agentview' ? 'Mekk' : serviceOf(server));
+  const { verb, object } = said(tool, server === 'mekk' ? 'Mekk' : serviceOf(server));
   return { did: `${verb[0]} ${object}`, doing: `${verb[1]} ${object}` };
 }

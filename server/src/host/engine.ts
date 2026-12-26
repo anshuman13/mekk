@@ -1,3 +1,4 @@
+import { specFile } from '../session/build/engine/whole.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -5,29 +6,29 @@ import path from 'node:path';
 import { plural } from '../../../shared/util.js';
 import { readJsonSync, writeJsonSync } from '../../../shared/node/json.js';
 import { BUILD_CAP_PCT, BUILD_HELPERS, burnRate, buildHelpers } from '../../../shared/build/build.js';
-import { finalCheck, specDesign } from '../../../shared/build/specTasks.js';
+import { finalCheck, specDesign, specSlug } from '../../../shared/build/specTasks.js';
 import { taskList } from '../../../shared/build/taskPart.js';
 import { provider, rememberProvider } from '../agent/registry.js';
 import { noteTaskSession } from '../agent/taskSessions.js';
 import type { TaskLink } from '../agent/types.js';
 import { STATE_DIR } from '../config.js';
 import { log } from '../log.js';
-import { specFile } from '../session/build/engine/brief.js';
 import { everyTask, nameOf } from '../session/build/engine/draft.js';
 import { newBuild } from '../session/build/engine/engine.js';
 import { branchOf } from '../session/build/engine/lane/merge.js';
 import { BuildRunner, type EngineBuild, type RunnerDeps } from '../session/build/engine/runner.js';
 import { SessionLost } from '../session/build/engine/taskAgent.js';
 import { isOver } from '../session/build/engine/view.js';
-import { withFeatures, type SavedBuild } from '../session/build/engine/features.js';
+import { stateOf, withFeatures, type SavedBuild } from '../session/build/engine/features.js';
 import { designScreens } from '../session/build/engine/screens.js';
-import type { EngineFeature } from '../session/build/engine/types.js';
+import type { Build, EngineFeature } from '../session/build/engine/types.js';
 import { headOf } from '../session/build/commits.js';
+import { addFound, tasksBuilt } from '../board/builds.js';
 import { AgentSession } from '../session/session.js';
 import { latestSample, samplesSince, type UsageKey } from '../usage/store.js';
 import { applyInitialModel } from './start/initialModel.js';
 import { runs } from './listing.js';
-import { askYou, chatNow, firstSessionOf, shareRequest, showBuild, tellChat } from './buildChats.js';
+import { askYou, chatNow, shareRequest, showBuild, tellChat } from './buildChats.js';
 import { broadcast, tasks } from './state.js';
 
 // The builds that run on the engine. Each is one file, written on every change.
@@ -87,7 +88,7 @@ async function openTask(b: EngineBuild, task: number, cwd: string, link: TaskLin
     throw new SessionLost('Its saved session is gone');
   await p.verifyLimits(cwd, resume, b.account);
   const s = new AgentSession(cwd, p.driver(cwd, resume, false, false, b.account), resume ?? null, link);
-  s.title = `${path.basename(b.spec, '.md')}: ${nameIn(b, task)}`;
+  s.title = `${specSlug(b.spec)}: ${nameIn(b, task)}`;
   s.state.session.runtime = b.runtime;
   if (b.effort) s.state.session.effort = b.effort;
   if (resume) await s.loadHistory();
@@ -171,11 +172,14 @@ const deps: RunnerDeps = {
     tasks.delete(s.id);
     working.delete(s.id);
   },
-  chatOf: (b) => firstSessionOf(b.id),
+  toBoard: (b, id, items) => void addFound(b.home, b.build.features.find((f) => f.id === id)?.card, items),
   room,
   week,
   changed(b, before) {
     tellChat(b, before);
+    const isDone = (x: Build, id: string) => x.features.some((f) => f.id === id && stateOf(x, f) === 'done');
+    const built = b.build.features.filter((f) => f.card && isDone(b.build, f.id) && !isDone(before, f.id));
+    if (built.length) void tasksBuilt(b.home, built);
     if (isOver(b)) beginNext(b.id);
   },
   needsYou: askYou,
@@ -233,17 +237,23 @@ type StartOptions = {
   features?: EngineFeature[];
 };
 
+// The tasks of the spec, when a build can start with them.
+function startTasks(spec: string, text: string, features: EngineFeature[] = []) {
+  const list = taskList(text);
+  const open = list.filter((t) => t.open);
+  if (!open.length && !features.some((f) => f.unplanned)) throw new Error(`${spec} has no open task`);
+  const early = open.find((t) => t.after.some((n) => n >= t.n));
+  if (early) throw new Error(`Task ${early.n} of ${spec} has to come after the tasks named on its "After:" line`);
+  return { list, open };
+}
+
 // helpers: how many tasks run at once.
 export async function startEngineBuild(
   o: NewEngineBuild,
   { chatId, check, refusedCheck, until, more, auto, features }: StartOptions,
 ) {
   const text = await readFile(specFile(o), 'utf8');
-  const list = taskList(text);
-  const open = list.filter((t) => t.open);
-  if (!open.length) throw new Error(`${o.spec} has no open task`);
-  const early = open.find((t) => t.after.some((n) => n >= t.n));
-  if (early) throw new Error(`Task ${early.n} of ${o.spec} has to come after the tasks named on its "After:" line`);
+  const { list, open } = startTasks(o.spec, text, features);
   const id = randomUUID();
   const design = o.plan ?? specDesign(text) ?? undefined;
   const screens = designScreens(o.home, design, list);
@@ -276,7 +286,10 @@ export async function startEngineBuild(
   };
   showBuild(b, { chatId, sessionId: o.chat });
   write(b);
-  log('build', `started build ${id} with ${plural(open.length, 'task')}`);
+  log(
+    'build',
+    `started build ${id} with ${plural(open.length, 'task')} and ${plural(features?.length ?? 0, 'feature')}`,
+  );
   if (!anotherRuns(id)) runnerOf(id)?.send({ kind: 'begin' });
   return id;
 }

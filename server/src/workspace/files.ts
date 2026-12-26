@@ -2,7 +2,7 @@ import { lstat, open, readFile, readdir, rename, rm, stat, writeFile } from 'nod
 import os from 'node:os';
 import path from 'node:path';
 import { inside } from '../../../shared/util.js';
-import { SKETCH_DIRS, sketchRename, sketchTitle } from '../../../shared/text/sketches.js';
+import { isSketch, SKETCH_DIRS, sketchRename, sketchTitle } from '../../../shared/text/sketches.js';
 import { MEKK_DIR, OLD_DIR } from '../../../shared/workspace/mekk.js';
 import { ASK_DIRS } from '../../../shared/workspace/workspace.js';
 import { expandHome, workspaceRoots } from '../settings.js';
@@ -57,7 +57,7 @@ async function walk(root: string, rel: string): Promise<string[]> {
 
 const MAX_SKETCHES = 200;
 
-// Regular .html files directly in the chat's sketch folders, newest first; a name in .mekk/sketches hides the
+// Sketches directly in the chat's sketch folders, newest first; a name in .mekk/sketches hides the
 // same name in the older folders. Symlinks and folders are not listed.
 export async function listSketches(cwd: string) {
   const byName = new Map<string, { name: string; path: string; mtime: number }>();
@@ -66,7 +66,7 @@ export async function listSketches(cwd: string) {
     const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
     const found = await Promise.all(
       entries
-        .filter((e) => e.isFile() && e.name.endsWith('.html') && !byName.has(e.name))
+        .filter((e) => e.isFile() && isSketch(e.name) && !byName.has(e.name))
         .map(async (e) => {
           const mtime = (await stat(path.join(dir, e.name)).catch(() => null))?.mtimeMs;
           return mtime === undefined ? null : { name: e.name, path: `${rel}/${e.name}`, mtime };
@@ -78,7 +78,7 @@ export async function listSketches(cwd: string) {
 }
 
 async function sketchFile(cwd: string, name: string) {
-  if (sketchRename(name) !== name) throw new Error('not a sketch');
+  if (!isSketch(name) || sketchRename(name, name) !== name) throw new Error('not a sketch');
   for (const rel of SKETCH_DIRS) {
     const abs = path.join(cwd, rel, name);
     if ((await lstat(abs).catch(() => null))?.isFile()) return { abs, rel };
@@ -88,7 +88,7 @@ async function sketchFile(cwd: string, name: string) {
 
 export async function renameSketch(cwd: string, name: string, title: string) {
   const from = await sketchFile(cwd, name);
-  const to = sketchRename(title);
+  const to = sketchRename(title, name);
   if (!to) throw new Error('Not a valid sketch name');
   const taken = await Promise.all(SKETCH_DIRS.map((rel) => lstat(path.join(cwd, rel, to)).catch(() => null)));
   if (to !== name && taken.some(Boolean)) throw new Error(`A sketch named ${sketchTitle(to)} exists`);

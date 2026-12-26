@@ -24,7 +24,7 @@ export async function mcpReply(
       return reply({
         protocolVersion: msg.params?.protocolVersion ?? '2025-06-18',
         capabilities: { tools: {} },
-        serverInfo: { name: 'agentview', version: '1' },
+        serverInfo: { name: 'mekk', version: '1' },
       });
     case 'tools/list':
       return reply({

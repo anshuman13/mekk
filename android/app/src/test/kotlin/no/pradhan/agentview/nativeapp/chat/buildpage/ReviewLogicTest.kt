@@ -17,7 +17,12 @@ import java.io.File
 // How far a review is, what can go back, and what a finished feature tells.
 class ReviewLogicTest {
     @Serializable
-    private data class Told(val features: List<List<String>>, val left: List<String>, val unchecked: List<String>)
+    private data class Told(
+        val features: List<List<String>>,
+        val left: List<String>,
+        val fixed: List<String>,
+        val unchecked: List<String>
+    )
 
     // A row is its mark and its word.
     @Serializable
@@ -42,7 +47,8 @@ class ReviewLogicTest {
     )
 
     private fun line(row: ReviewRow) = listOf(marks[row.mark], row.word)
-    private fun told(it: Tried) = Told(it.features.map { (name, text) -> listOf(name, text) }, it.left, it.unchecked)
+    private fun told(it: Tried) =
+        Told(it.features.map { (name, text) -> listOf(name, text) }, it.left, it.fixed, it.unchecked)
 
     // The desktop reads the same list. Each case is about the first feature of the build and its task 1.
     @Test fun theReviewOfAFeatureAndWhatItLeaves() {

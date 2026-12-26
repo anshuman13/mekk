@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import io.github.anshuman13.tilework.Breadcrumbs
 import io.github.anshuman13.tilework.ChoiceRow
 import io.github.anshuman13.tilework.Group
 import io.github.anshuman13.tilework.Hairline
@@ -23,6 +24,7 @@ import io.github.anshuman13.tilework.MenuSeparator
 import io.github.anshuman13.tilework.MoreButton
 import io.github.anshuman13.tilework.OneLine
 import io.github.anshuman13.tilework.Sheet
+import io.github.anshuman13.tilework.TabItem
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
@@ -38,19 +40,18 @@ import no.pradhan.agentview.nativeapp.net.EngineBuild
 // Back closes what is open on the page first, then leaves the chat.
 @Composable
 internal fun PageTop(page: BuildPage, chat: PageChat, onBack: (() -> Unit)?) {
-    val title = pageTitle(page.plan, page.build, page.place) ?: chat.title
-    TopRow(page, chat, title, if (page.canGoBack) page::back else onBack)
+    val way = wayTo(page.plan, page.build, page.place)
+    TopRow(page, chat, way, if (page.canGoBack) page::back else onBack)
 }
 
 // Over the conversation: only what the page is of.
 @Composable
 internal fun TalkTop(page: BuildPage, chat: PageChat, onClose: () -> Unit) {
-    val title = pageTitle(page.plan, page.build, page.place.copy(opened = emptyList())) ?: chat.title
-    TopRow(page, chat, title, onClose)
+    TopRow(page, chat, wayTo(page.plan, page.build, page.place).take(1), onClose)
 }
 
 @Composable
-private fun TopRow(page: BuildPage, chat: PageChat, title: String, back: (() -> Unit)?) {
+private fun TopRow(page: BuildPage, chat: PageChat, way: List<Crumb>, back: (() -> Unit)?) {
     val over = chat.facts.over
     if (over != null) {
         OverLine(over, "chat", chat.facts.onParent, icon = "arrow-up", onOpen = chat.facts.onSibling)
@@ -65,15 +66,25 @@ private fun TopRow(page: BuildPage, chat: PageChat, title: String, back: (() -> 
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (back != null) IconBtn("arrow-left", "Back", { back() }, tint = palette.fg)
-        Column(
-            Modifier.weight(1f).heightIn(min = Tokens.touch).titleSwipe(chat.facts.onStep)
-                .padding(horizontal = Tokens.sp2),
-            verticalArrangement = Arrangement.Center
-        ) {
-            OneLine(title, style = Type.headline.copy(fontWeight = FontWeight.Medium))
+        if (way.size > 1) {
+            Way(page, way, Modifier.weight(1f))
+        } else {
+            Title(way.firstOrNull()?.label ?: chat.title, chat, Modifier.weight(1f))
         }
         PageMenu(page, chat)
     }
+}
+
+@Composable
+private fun Way(page: BuildPage, way: List<Crumb>, modifier: Modifier = Modifier) =
+    Breadcrumbs(way.mapIndexed { i, c -> TabItem("$i", c.label) }, { page.go(way[it.toInt()]) }, modifier)
+
+@Composable
+private fun Title(title: String, chat: PageChat, modifier: Modifier = Modifier) = Column(
+    modifier.heightIn(min = Tokens.touch).titleSwipe(chat.facts.onStep).padding(horizontal = Tokens.sp2),
+    verticalArrangement = Arrangement.Center
+) {
+    OneLine(title, style = Type.headline.copy(fontWeight = FontWeight.Medium))
 }
 
 @Composable
@@ -137,7 +148,6 @@ private fun BuildItems(page: BuildPage, build: EngineBuild, close: () -> Unit) {
 }
 
 private val GOES_ON = setOf("pausing", "paused")
-private val ENDED = setOf("done", "stopped")
 
 // id, title and what it is.
 private fun choices(page: BuildPage): List<Triple<String, String, String>> {

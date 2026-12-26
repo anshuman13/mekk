@@ -32,8 +32,8 @@ pub enum Kind {
 }
 
 pub const PLAN_TOOL: &str = "ExitPlanMode";
-pub const OPEN_TOOL: &str = "mcp__agentview__open_file";
-pub const LOOK_TOOL: &str = "mcp__agentview__look_at_page";
+pub const OPEN_TOOL: &str = "mcp__mekk__open_file";
+pub const LOOK_TOOL: &str = "mcp__mekk__look_at_page";
 
 // The line of a look at the open page, by what came back: "Looked at" and the page's name.
 pub fn looked_at(result: Option<&str>) -> (String, String) {

@@ -40,6 +40,7 @@ import { SKETCH_COMMAND, sketchPrompt } from '../../../shared/text/sketches.js';
 import { DIAGRAM_COMMAND, diagramPrompt } from '../../../shared/text/diagram.js';
 import { changesBuild } from '../../../shared/build/build.js';
 import { SPEC_REVIEW_COMMAND, SPEC_START, specReviewPrompt } from '../../../shared/build/specTasks.js';
+import { SKETCH_GUIDE } from '../guides/guides.js';
 import { promptOnDisk } from '../workspace/mekk.js';
 import { PlanActs } from './build/plan/planActs.js';
 import { RunLinks } from './build/runLinks.js';
@@ -57,7 +58,7 @@ import { linkedTree, treeInfo, type ChatTree } from '../workspace/chatTree.js';
 export const READ_ONLY = "This chat's folder no longer exists, so it is read-only.";
 export const ARCHIVED = 'This chat is archived. Restore it to write in it.';
 // The tools whose call carries a review's findings.
-const FINDINGS_TOOLS = new Set(['ReportFindings', 'mcp__agentview__report_findings']);
+const FINDINGS_TOOLS = new Set(['ReportFindings', 'mcp__mekk__report_findings']);
 
 // The modes that change files without asking.
 const CHANGES = new Set(['auto', 'acceptEdits']);
@@ -545,7 +546,7 @@ export class AgentSession implements AgentHost {
   }
 
   private promptFor(text: string, name: string | undefined, args: string, specReview: boolean, own: boolean) {
-    if (name === SKETCH_COMMAND.name) return promptOnDisk(this.cwd, sketchPrompt(args));
+    if (name === SKETCH_COMMAND.name) return promptOnDisk(this.cwd, sketchPrompt(args, SKETCH_GUIDE));
     if (name === DIAGRAM_COMMAND.name) return diagramPrompt(args);
     if (specReview) return promptOnDisk(this.cwd, specReviewPrompt(args));
     const brief = name || own ? null : this.build.designActs.message(text);

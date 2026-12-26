@@ -1,12 +1,8 @@
 import { z } from 'zod';
 import { defineTool } from './tool.js';
 
-export const STATUS_RULES = [
-  'The user follows your work on a timeline instead of reading the whole chat, often from a phone.',
-  'Use the mcp__agentview__set_status tool for this. Call it when you begin a task, whenever you move to a new step or your plan changes, and when you finish. Keep text to one short sentence about what you are doing right now.',
-  'Report the work as tasks: when you finish one, pass done as one plain sentence saying what you changed, in the words the user would use, such as "Merged Plan first and Spec flow into one Build row" or "Removed Build from the Model picker". Name the change, not the process: never "Read the code", "Run the checks" or "Turn X off here". No code names. Under 100 characters. One call per finished task, not per tool call.',
-  'Pass next as the remaining tasks, a few plain words each, in order. Send the full list every time, and an empty list when nothing is left.',
-].join(' ');
+export const STATUS_RULES =
+  'The user follows your work on a timeline instead of reading the whole chat, often from a phone. Call mcp__mekk__set_status when you begin a task, move to a new step or change your plan, and when you finish. Keep text to one short sentence about what you are doing right now. When a task is finished, pass done once: one plain sentence under 100 characters saying what you changed, in the words the user would use, such as "Removed Build from the Model picker". Name the change, not the process: never "Read the code" or "Run the checks". No code names. Pass next every time as the full list of remaining tasks, a few plain words each.';
 
 // The one rule for the final reply, the same text for every provider. Subagents and lean build tasks have their own.
 export const REPLY_RULES = [

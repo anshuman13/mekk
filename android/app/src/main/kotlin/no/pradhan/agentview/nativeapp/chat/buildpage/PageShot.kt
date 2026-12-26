@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +26,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.Tokens
@@ -81,6 +83,7 @@ private suspend fun Hub.loadShot(shot: Shot): ShotData {
 // A drawing or a real picture of a screen, as wide as it may be. pins stand on it, and onSpot gets a tapped spot of a
 // drawing. small: a thumbnail, which says nothing while it loads or when it fails. whole: a drawing that is
 // taller than a screen shows all of it. edge: off where the box around it, which cuts it, has one.
+// seen: how much of its width shows without a swipe.
 @Composable
 internal fun PageShot(
     page: BuildPage,
@@ -89,6 +92,7 @@ internal fun PageShot(
     small: Boolean = false,
     whole: Boolean = false,
     edge: Boolean = true,
+    seen: Dp = Dp.Unspecified,
     pins: List<Pin> = emptyList(),
     onSpot: ((Spot) -> Unit)? = null
 ) {
@@ -104,11 +108,18 @@ internal fun PageShot(
         when {
             picture != null -> Picture(picture, shot.label, pins)
             data?.html != null -> Drawing(shot, data.html, isDarkApp(page.hub), whole, small, pins, onSpot)
-            else -> Box(Modifier.fillMaxWidth().aspectRatio(shapeOf(shot)), contentAlignment = Alignment.Center) {
-                when {
-                    small -> Unit
-                    load.error.isEmpty() -> Loading("Loading the picture")
-                    else -> ErrorState("Could not load the picture", small = true, raw = load.error, onRetry = reload)
+            else -> Box(Modifier.fillMaxWidth().aspectRatio(shapeOf(shot))) {
+                Box(Modifier.widthIn(max = seen).fillMaxSize(), contentAlignment = Alignment.Center) {
+                    when {
+                        small -> Unit
+                        load.error.isEmpty() -> Loading("Loading the picture")
+                        else -> ErrorState(
+                            "Could not load the picture",
+                            small = true,
+                            raw = load.error,
+                            onRetry = reload
+                        )
+                    }
                 }
             }
         }

@@ -11,7 +11,7 @@ fi
 shift
 target="${CARGO_TARGET_DIR:-target}"
 if [ -d "$target" ] && [ "$(cat "$target/.built-from" 2>/dev/null)" != "$here" ]; then
-  for name in agentview hubstore; do
+  for name in agentview hubstore sketch; do
     find "$target/" -maxdepth 3 -path "*/.fingerprint/$name-*" -prune -exec rm -rf {} +
   done
   echo "$here" >"$target/.built-from"

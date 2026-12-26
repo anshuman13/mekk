@@ -11,7 +11,7 @@ describe('step reporting', () => {
     const pre = (agent_id?: string) =>
       ({
         hook_event_name: 'PreToolUse',
-        tool_name: 'mcp__agentview__set_status',
+        tool_name: 'mcp__mekk__set_status',
         tool_input: { text: 't' },
         ...(agent_id && { agent_id }),
       }) as unknown as HookInput;

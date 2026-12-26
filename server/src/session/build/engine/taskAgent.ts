@@ -44,30 +44,35 @@ type Options = {
   // What the task has not committed.
   loose(): Promise<string[]>;
   // Checks and commits the piece the agent is at. again: what it has to fix. place: the subtask that is done now, and
-  // next what to tell the agent when another one follows. Null when it was cut off.
-  prove(cut: AbortSignal): Promise<{ again: string } | { place?: number; next?: string } | null>;
+  // next what to tell the agent when more follows. handover: a new agent may do that. Null when it was cut off.
+  prove(cut: AbortSignal): Promise<{ again: string } | Proven | null>;
   compared(r: Extract<StepReport, { kind: 'review' }>): string | ComparedScreen[];
-  // Writes the plan of what a search found, and takes in the find, or says what is wrong with it.
-  plan(input: Fields): string;
-  found(r: Extract<StepReport, { kind: 'look' }>): string | StepOut;
+  // Takes in the file of a feature with its sketches, or says what is wrong with them.
+  planned(): string | StepOut;
+  // Puts what a review found, and the feature works without, on the Board.
+  toBoard(items: { title: string; text: string }[]): void;
   // Whether you allowed or refused this call before the build started.
   settled(tool: string, input: Fields): boolean | undefined;
 };
 
-// What a step handed in, as the state keeps it.
-function outOf(r: Exclude<StepReport, { kind: 'look' }>): StepOut {
-  if (r.kind === 'review')
-    return {
-      checked: r.checked,
-      unchecked: r.unchecked,
-      findings: r.findings.map(({ serious, text, task }) => ({
-        serious,
-        text: oneLine(text),
-        ...(task && { built: task }),
-      })),
-    };
-  return { parts: r.parts, left: r.left, unchecked: r.unchecked };
-}
+type Proven = { place?: number; next?: string; handover?: boolean };
+type Reviewed = Extract<StepReport, { kind: 'review' }>;
+
+const recapOut = (r: Extract<StepReport, { kind: 'recap' }>): StepOut => ({
+  parts: r.parts,
+  left: r.left,
+  unchecked: r.unchecked,
+});
+const lookOut = ({ idea, tried }: Extract<StepReport, { kind: 'look' }>): StepOut => ({
+  ...(idea && { idea: oneLine(idea) }),
+  ...(tried && { tried }),
+});
+const reviewOut = (r: Reviewed): StepOut => ({
+  findings: r.bugs.map((text) => ({ serious: true, text: oneLine(text) })),
+  fixed: r.fixed.map(oneLine),
+  board: r.board.map((x) => oneLine(x.title)),
+  undecided: r.undecided.map(oneLine),
+});
 
 // The agent process of one try: turns what its session does into events for the engine, each end once.
 export class TaskAgent {
@@ -81,6 +86,8 @@ export class TaskAgent {
   // Its turn ended while a command or helper still runs.
   private waiting = false;
   private quiet = false;
+  // Its conversation was shortened, so it no longer knows all it read.
+  private compacted = false;
   private lastSeen = Date.now();
   private nearSent = 0;
   // The permission request its agent waits with.
@@ -165,18 +172,27 @@ export class TaskAgent {
     this.proof = undefined;
   }
 
-  private async prove(r: { summary: string; works?: string }) {
+  // Checks and commits what it changed. Undefined when it went on meanwhile.
+  private async proven(prove = this.o.prove) {
     this.cutProof();
     const proof = new AbortController();
     this.proof = proof;
-    const done = await this.o.prove(proof.signal).catch((err) => ({ again: errText(err) }));
+    const done = await prove(proof.signal).catch((err) => ({ again: errText(err) }));
     const commits = await this.o.commits().catch(() => null);
-    if (this.over || this.proof !== proof || !done) return;
+    if (this.over || this.proof !== proof || !done) return undefined;
     this.proof = undefined;
+    return { done, commits: commits ?? [] };
+  }
+
+  private async prove(r: { summary: string; works?: string }) {
+    const proven = await this.proven();
+    if (!proven) return;
+    const { done, commits } = proven;
     if ('again' in done) return this.o.report({ kind: 'not_proven', ...this.who, detail: done.again });
-    const { place, next } = done;
-    if (next) this.o.report({ kind: 'subtask_done', ...this.who, ...r, place: place as number, next });
-    else this.o.report({ kind: 'task_done', ...this.who, ...r, place, commits: commits ?? [] });
+    const { place, next, handover } = done;
+    const over = Boolean(handover && this.compacted);
+    if (next) this.o.report({ kind: 'subtask_done', ...this.who, ...r, place, next, ...(over && { over }) });
+    else this.o.report({ kind: 'task_done', ...this.who, ...r, place, commits });
   }
 
   private drop() {
@@ -200,19 +216,39 @@ export class TaskAgent {
   }
 
   private step(r: StepReport) {
-    const screens = r.kind === 'review' ? this.o.compared(r) : undefined;
-    if (typeof screens === 'string') return screens;
-    const out = r.kind === 'look' ? this.o.found(r) : outOf(r);
+    if (r.kind === 'review') return this.reviewed(r);
+    const out = r.kind === 'plan' ? this.o.planned() : r.kind === 'look' ? lookOut(r) : recapOut(r);
     if (typeof out === 'string') return out;
     this.finished = true;
-    this.o.report({ kind: 'step_done', ...this.who, out, ...(screens && { screens }) });
+    this.o.report({ kind: 'step_done', ...this.who, out });
     return STEP_RECORDED;
+  }
+
+  // What a review fixed itself is checked and committed like the work of a task.
+  private reviewed(r: Reviewed) {
+    const screens = this.o.compared(r);
+    if (typeof screens === 'string') return screens;
+    this.finished = true;
+    void this.proveReview(r, screens);
+    return CHECKING;
+  }
+
+  private async proveReview(r: Reviewed, screens: ComparedScreen[]) {
+    // A review that changed nothing leaves the commit that was checked.
+    const proven = await this.proven(async (cut) => {
+      const changed = (await this.o.commits())?.length || (await this.o.loose()).length;
+      return changed ? this.o.prove(cut) : {};
+    });
+    if (!proven) return;
+    if ('again' in proven.done) return this.o.report({ kind: 'not_proven', ...this.who, detail: proven.done.again });
+    this.o.toBoard(r.board);
+    const { commits } = proven;
+    this.o.report({ kind: 'step_done', ...this.who, out: reviewOut(r), screens, ...(commits.length && { commits }) });
   }
 
   private readonly link: TaskLink = {
     kind: 'task',
     step: (r) => this.step(r),
-    plan: (input) => this.o.plan(input),
     settled: (tool, input) => this.o.settled(tool, input),
     done: async ({ summary, works, noCommit }) => {
       const commits = await this.o.commits();
@@ -248,7 +284,10 @@ export class TaskAgent {
   private on(m: ServerMessage) {
     if (this.over) return;
     if (m.type === 'pending' || m.type === 'resolved') return this.asks();
-    if (m.type === 'session') return this.sessionChanged(m.session.sessionId);
+    if (m.type === 'session') {
+      this.compacted ||= Boolean(m.session.compacting);
+      return this.sessionChanged(m.session.sessionId);
+    }
     if (m.type === 'append') this.lastSeen = Date.now();
     if (m.type !== 'event') return m.type === 'append' ? this.taken() : undefined;
     this.lastSeen = Date.now();

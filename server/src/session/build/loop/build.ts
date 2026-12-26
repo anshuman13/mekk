@@ -53,7 +53,7 @@ import {
   specTasks,
   withDesign,
 } from '../../../../../shared/build/specTasks.js';
-import { onDisk } from '../../../workspace/mekk.js';
+import { onDisk, promptOnDisk } from '../../../workspace/mekk.js';
 import { linkedParts, openTasks, taskPart } from '../../../../../shared/build/taskPart.js';
 import { plural } from '../../../../../shared/util.js';
 import { log } from '../../../log.js';
@@ -932,8 +932,10 @@ export class BuildLoop {
     const dir = file.replace(/\.\w+$/, '.tasks');
     try {
       await mkdir(dir, { recursive: true });
-      for (const { n } of open)
-        await writeFile(path.join(dir, `${n}.md`), taskPart({ path: spec, text }, notes, parts, n, screens, before));
+      for (const { n } of open) {
+        const part = taskPart({ path: spec, text }, notes, parts, n, screens, before);
+        await writeFile(path.join(dir, `${n}.md`), promptOnDisk(this.s.cwd, part));
+      }
     } catch (err) {
       log('build', 'task parts', err);
       return undefined;

@@ -1,17 +1,11 @@
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { CardSketch, LinkableSketch } from '../../../shared/board/sketch.js';
-import { designDir, versionFile } from '../../../shared/build/design.js';
+import { designDir } from '../../../shared/build/design.js';
 import { errText } from '../../../shared/util.js';
 import { hubRows, hubServer } from '../integrations/assistant.js';
 import { log } from '../log.js';
-import {
-  designFile,
-  designSlugs,
-  readState,
-  readVersion,
-  type SavedDesign,
-} from '../session/build/design/designFiles.js';
+import { designSlugs, readState, versionData, type SavedDesign } from '../session/build/design/designFiles.js';
 import { onDisk } from '../workspace/mekk.js';
 import { heldRoot, hold, holdFile, type Held, type Wanted } from './held.js';
 import {
@@ -83,8 +77,9 @@ export async function sharedPicture(ask: SketchAsk, hub = askHub()) {
   return 'data' in mine ? mine : ((await fileFrom(hub, 'designs/file', ask, null)) ?? mine);
 }
 
-async function fileFrom(hub: Ask | null, route: string, ask: SketchAsk, version: string | null) {
-  const more = version === null ? '' : `&version=${encodeURIComponent(version)}`;
+// raw: as it is on disk, so it can be changed here.
+async function fileFrom(hub: Ask | null, route: string, ask: SketchAsk, version: string | null, raw = false) {
+  const more = `${version === null ? '' : `&version=${encodeURIComponent(version)}`}${raw ? '&raw=1' : ''}`;
   const got = await hub?.(`${route}?${query(ask)}${more}`).catch(() => null);
   return got?.ok ? { type: 'text/html; charset=utf-8', data: Buffer.from(await got.arrayBuffer()) } : null;
 }
@@ -97,7 +92,7 @@ export async function bringIn(ask: SketchAsk, hub = askHub(), root = heldRoot())
   const into = cwd ? { root: path.dirname(cwd), project: path.basename(cwd) } : { root, project: theirs.project };
   const held = { ...theirs, project: into.project };
   for (const v of hold(held, into.root)) {
-    const file = await fileFrom(hub, 'sketch/file', { ...ask, screen: v.screen }, String(v.version));
+    const file = await fileFrom(hub, 'sketch/file', { ...ask, screen: v.screen }, String(v.version), true);
     if (file) holdFile({ ...held, ...v }, file.data, into.root);
   }
   hold(held, into.root);
@@ -129,8 +124,7 @@ async function send(cwd: string, slug: string, { run, list, versions }: SavedDes
   let sent = 0;
   for (const v of await offer()) {
     // As a turn that is drawing left it alone, and else the file.
-    const kept = designFile(cwd, slug, versionFile(v.screen, v.version));
-    const file = 'data' in kept ? kept : readVersion(cwd, slug, v.screen, v.version);
+    const file = versionData(cwd, slug, v.screen, v.version);
     if ('problem' in file) continue;
     const q = new URLSearchParams({ ...at, screen: v.screen, version: String(v.version) });
     const got = await hub(`held/file?${q}`, { method: 'POST', body: new Uint8Array(file.data) });

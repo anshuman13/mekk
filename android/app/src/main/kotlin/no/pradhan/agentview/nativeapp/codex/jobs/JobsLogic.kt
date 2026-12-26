@@ -51,19 +51,19 @@ class JobPreset(val name: String, val schedule: String, val prompt: String, val 
 val WEEKLY_DIGEST = JobPreset(
     "Weekly digest",
     "weekly fri 16:00",
-    "Use mcp__agentview__data_find to read this past week: meetings (with their summary and decisions) and items " +
-        "(tasks opened, tasks done, and tasks still open). Write a digest with these sections: Meetings this week, " +
-        "Decisions, Tasks opened, Tasks closed, Stale tasks (open over 14 days). Keep each section to a few short " +
-        "lines and skip a section that has nothing. Save it with mcp__agentview__data_write as a new item with " +
-        "status note and the title \"Weekly digest\".",
+    "Use mcp__mekk__meetings and mcp__mekk__tasks to read this past week: meetings (with their summary and " +
+        "decisions) and tasks (opened, done and still open). Write a digest with these sections: " +
+        "Meetings this week, Decisions, Tasks opened, Tasks closed, Stale tasks (open over 14 days). " +
+        "Keep each section to a few short lines and skip a section that has nothing. " +
+        "Save it with mcp__mekk__tasks as a new note with the title \"Weekly digest\".",
 )
 
 val MORNING_BRIEFING = JobPreset(
     "Morning briefing",
     "weekdays 07:30",
-    "Use mcp__agentview__data_find to read today's meetings and my open tasks that are due today or overdue. " +
-        "Write a short briefing with these sections: Meetings today (time and title), Due today, Overdue. " +
-        "Skip a section that has nothing. Send it to me with notify.",
+    "Use mcp__mekk__meetings and mcp__mekk__tasks to read today's meetings and my open tasks that are due " +
+        "today or overdue. Write a short briefing with these sections: Meetings today (time and title), Due today, " +
+        "Overdue. Skip a section that has nothing. Send it to me with notify.",
 )
 
 val PR_REVIEW_DIGEST = JobPreset(

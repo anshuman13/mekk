@@ -154,7 +154,7 @@ test('a task cut off in its first tool goes on in the same session, with its bri
   cut.sendPrompt('the brief');
   await waitFor(() => expect(asked).toBe(true));
   const id = cut.state.session.sessionId ?? '';
-  replies.push(act(['mcp__agentview__task_done', { summary: 'Did it' }]), say('Done.'));
+  replies.push(act(['mcp__mekk__task_done', { summary: 'Did it' }]), say('Done.'));
   const back = open(async (_name, input) => ({ behavior: 'allow', updatedInput: input }), id);
   back.sendPrompt('go on');
   await waitFor(() => expect(back.state.session.running).toBe(false));

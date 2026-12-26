@@ -141,9 +141,9 @@ private val IN_WORKTREE = Regex("^.*?/(?:\\.tries/[^/]+|\\.paseo/worktrees/[^/]+
 // "4s", "3m", "1h 29m"; empty under a second.
 fun duration(ms: Long): String = if (ms < SECOND_MS) "" else workTime(ms)
 
-const val ALARM_TOOL = "mcp__agentview__phone_alarm"
-const val OPEN_TOOL = "mcp__agentview__open_file"
-const val LOOK_TOOL = "mcp__agentview__look_at_page"
+const val ALARM_TOOL = "mcp__mekk__phone_alarm"
+const val OPEN_TOOL = "mcp__mekk__open_file"
+const val LOOK_TOOL = "mcp__mekk__look_at_page"
 
 // The line of a look at the open page, by what came back: "Looked at" and the page's name.
 fun lookedAt(result: String?): Label {

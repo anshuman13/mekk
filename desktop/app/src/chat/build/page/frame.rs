@@ -115,7 +115,6 @@ impl BuildPage {
             .pb(tokens::SPACE_48)
             .children(failed)
             .children(asks)
-            .children(self.switch(c, cx))
             .children(body);
         page.child(
             div()
@@ -126,11 +125,6 @@ impl BuildPage {
                 .track_scroll(&self.scroll)
                 .child(column),
         )
-    }
-
-    fn switch(&self, c: &Colors, cx: &Context<Self>) -> Option<AnyElement> {
-        let entries = self.entries();
-        (!entries.is_empty()).then(|| self.switch_body(&entries, c, cx))
     }
 
     fn build(&self, view: &BuildView, c: &Colors, cx: &Context<Self>) -> Vec<AnyElement> {
@@ -318,7 +312,22 @@ impl BuildPage {
         self.act(act, cx, |_, _, _| {});
     }
 
+    // What you can do with what is on show, over the other builds of the chat and a plan that has not started.
     fn entries_of(&self, shown: &Shown<'_>, cx: &Context<Self>) -> Vec<Entry> {
+        let mut all = self.acts_of(shown, cx);
+        let others = self.entries().into_iter().filter(|e| !e.on).enumerate();
+        all.extend(others.map(|(i, e)| {
+            let me = cx.weak_entity();
+            let entry = Entry::new(e.title, "history", move |_: &mut Window, cx: &mut App| {
+                let _ = me.update(cx, |p, cx| p.choose(e.pick.clone(), cx));
+            });
+            let entry = entry.note(e.word).group("Other builds");
+            if i == 0 { entry.apart() } else { entry }
+        }));
+        all
+    }
+
+    fn acts_of(&self, shown: &Shown<'_>, cx: &Context<Self>) -> Vec<Entry> {
         let me = cx.weak_entity();
         let on = |f: fn(&mut Self, u32, &mut Context<Self>), n: u32| {
             let me = me.clone();

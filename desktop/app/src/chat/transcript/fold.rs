@@ -23,12 +23,7 @@ pub struct Fold {
 }
 
 // Tools whose steps have a card on the phone: one after the reply does not make it a note.
-const CARD_TOOLS: [&str; 4] = [
-    LOOK_TOOL,
-    "mcp__agentview__phone_alarm",
-    "mcp__agentview__start_build",
-    OPEN_TOOL,
-];
+const CARD_TOOLS: [&str; 4] = [LOOK_TOOL, "mcp__mekk__phone_alarm", "mcp__mekk__start_build", OPEN_TOOL];
 
 const FINISHED: usize = 4;
 

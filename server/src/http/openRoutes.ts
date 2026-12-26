@@ -35,7 +35,7 @@ import {
 import { readMarks, rowMark, seenRoute } from '../agent/claude/sessions/seen.js';
 import { continuations, firstUserAfter, listSides, listSpawned, rowOf, spawnedOf } from '../agent/spawned.js';
 import { boardInfo, listSpecs } from '../board/board.js';
-import { cardImage, madeSketch, TASK_IMAGES, type SketchAsk } from '../board/sketch.js';
+import { cardImage, madeSketch, sketchFile, TASK_IMAGES, type SketchAsk } from '../board/sketch.js';
 import { heldBody, hold, holdFile, type Held } from '../board/held.js';
 import { bringIn, heldDesign, sharedDesigns, sharedFile, sharedPicture, sharedSketch } from '../board/share.js';
 import { fileReply, sketchBody } from './designRoutes.js';
@@ -303,7 +303,11 @@ export function sessionRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
       }
     }, sketchBody),
     'GET /api/board/sketch/file': entry(async ({ url }) =>
-      fileReply(await sharedFile(sketchAsk(url), url.searchParams.get('version'))),
+      fileReply(
+        url.searchParams.has('raw')
+          ? await sketchFile(sketchAsk(url), url.searchParams.get('version'), true)
+          : await sharedFile(sketchAsk(url), url.searchParams.get('version')),
+      ),
     ),
     // For Link a sketch: the designs of the card's project, and the newest version of one as its small picture.
     'GET /api/board/designs': entry(

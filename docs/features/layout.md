@@ -144,7 +144,7 @@ On the way back to Home, the meetings list and Search Mordin, the row you opened
   One that cannot be read or is over 100 MB is named with Leave it out, and nothing goes before that. The words and
   the files wait together until the Mac has them: the page says so when the Mac does not answer, Undo (or Remove in the chat) brings them back to
   the page, and they go in order, also while the app is closed or after the phone was restarted (`app/share/`)
-- **Phone alarm**: `mcp__agentview__phone_alarm` (time HH:MM, optional day within the next 7 days and label; no
+- **Phone alarm**: `mcp__mekk__phone_alarm` (time HH:MM, optional day within the next 7 days and label; no
   approval) sets an alarm in the phone's clock app. The server sends it to the native app stream (`client=phone`, not
   read-only) that opened last; with none it answers "No phone connected". In the background the app posts a "Set alarm
   07:30" notification and sets it on the tap. A read-only app does nothing, so the call ends after 20 s
@@ -237,9 +237,9 @@ texts in `shared/fixtures/all-chats.json`).
   `shared/fixtures/found-line.json`). Older messages load until it is there. On the Mac a line from before a `/clear` can't be shown,
   and it says to open the chat on the phone
   It stays inside the filter
-- **Archived** has square ticks for several chats at once: on the Mac when you point at a row, on the phone with the icon in the header or
-  a long press. Restore and Delete for good work on what you picked. Delete all is there while any chat is archived and you neither
-  search nor pick
+- **Square ticks** pick one or several chats: on the Mac when you point at a row, on the phone with the icon in the header or
+  a long press. A chat that works or waits for you has none. Delete for good works on what you picked, and Restore when all of
+  it is archived. Under Archived, Delete all is there while any chat is archived and you neither search nor pick
 - **Both deletes ask once** and name the chats with work that is not merged. One that fails says why at the foot, with Retry
 
 ## Chat transcript

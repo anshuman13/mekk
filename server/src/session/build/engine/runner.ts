@@ -1,23 +1,23 @@
 import type { Account, AgentRuntime, Effort, Provider } from '../../../../../shared/protocol.js';
-import { errText } from '../../../../../shared/util.js';
 import { log } from '../../../log.js';
 import type { TaskLink } from '../../../agent/types.js';
 import type { AgentSession } from '../../session.js';
 import { after } from '../../wakeups.js';
 import { headOf } from '../commits.js';
-import { joinFound, takeFound, writeFound } from '../plan/foundPlan.js';
 import { tidyTasks } from '../tidy.js';
-import { FIX_BRIEF, resumeBrief, taskBrief } from './brief.js';
+import { fixBrief, resumeBrief, taskBrief, wholeBrief } from './brief.js';
 import { everyTask } from './draft.js';
 import { step } from './engine.js';
 import { stepBrief } from './stepBrief.js';
 import { CHECK_MS, LaneWork } from './lane/lane.js';
 import { changedIn, looseOf, pieceText, piecesLeft, provePiece } from './lane/pieces.js';
 import { addItems, addToSpec, joinSpec, saveAside, saveTask, unknownTasks } from './record.js';
-import { dropShots, takeCompared } from './screens.js';
-import { settledAnswer, type Settled } from './settled.js';
+import { dropShots, screensOf, takeCompared } from './screens.js';
+import { designOf, takePlanned } from './planning.js';
+import { settledAnswer, settledFor, type Settled } from './settled.js';
 import { TaskAgent, type Sent } from './taskAgent.js';
 import { commitsOf, folderOf, needsTree, newTree, setUp, treeOf, type Tree } from './lane/trees.js';
+import { featureOfTask, progress, taskAt, wholeOf } from './whole.js';
 import type { Adding, Build, BuildEvent, Command, EngineScreen, NewFeature, Say } from './types.js';
 
 export type EngineBuild = {
@@ -76,16 +76,18 @@ export type RunnerDeps = {
   needsYou?(b: EngineBuild, c: Extract<Command, { kind: 'needs_you' }>): void;
   open(b: EngineBuild, task: number, cwd: string, link: TaskLink, resume?: string): Promise<AgentSession>;
   closed(s: AgentSession): void;
-  // The first session of the chat it belongs to, while that is open.
-  chatOf?(b: EngineBuild): string | undefined;
   // How many tasks the usage limits leave room for.
   room?(b: EngineBuild): number | undefined;
   // The weekly usage in percent.
   week?(b: EngineBuild): number | undefined;
+  // Puts what a review found, and the feature works without, in Unrefined backlog.
+  toBoard?(b: EngineBuild, feature: string, items: { title: string; text: string }[]): void;
   checkMs?: number;
 };
 
 const RETRY_MS = 10_000;
+const LOOK =
+  'Checked and committed. If you have not compared your screens with their sketches yet, do that now. Then call task_done.';
 
 // Carries out what the engine decides for one build. The state is saved before a command runs, so after a crash the
 // engine knows what was started.
@@ -125,8 +127,7 @@ export class BuildRunner {
   }
 
   // Features that are built after the ones there. make gets the number of tasks before them, and may refuse.
-  // found: what a search asked for, by its id in the state.
-  addFeatures(make: (from: number) => Joining, found?: { id: number; why: string }) {
+  addFeatures(make: (from: number) => Joining) {
     return this.atEnd(async () => {
       const { features, screens, design, settled } = make(this.state.tasks.length);
       const first = this.saved.design ? undefined : design;
@@ -139,7 +140,7 @@ export class BuildRunner {
       if (settled) this.save({ settled: { ...this.saved.settled, ...settled } });
       const there = await unknownTasks(this.saved);
       const taken = features.map((f) => ({ ...f, tasks: there.splice(0, f.tasks.length) }));
-      this.send({ kind: 'add_features', features: taken, ...(screens && { screens }), ...(found && { found }) });
+      this.send({ kind: 'add_features', features: taken, ...(screens && { screens }) });
     });
   }
 
@@ -266,30 +267,17 @@ export class BuildRunner {
     }
   }
 
-  private addAll(all: Adding[]) {
-    const items = all.flatMap((a) => ('plan' in a ? [] : [a]));
-    if (items.length)
-      void this.inSpec(async () => {
-        const there = await addItems(this.saved, items);
-        this.send({ kind: 'added', items: there, found: await unknownTasks(this.saved) });
-      });
-    for (const a of all) if ('plan' in a) void this.addFound(a);
-  }
-
-  // The plan of a search is built without you. One that cannot be added stays a plan.
-  private async addFound({ id, why, plan }: Extract<Adding, { plan: string }>) {
-    try {
-      await this.addFeatures((from) => joinFound(this.saved, plan, from), { id, why });
-    } catch (err) {
-      log('build', `could not add the plan ${plan} to build ${this.saved.id}`, err);
-      this.send({ kind: 'not_joined', id, why: errText(err) });
-    }
+  private addAll(items: Adding[]) {
+    void this.inSpec(async () => {
+      const there = await addItems(this.saved, items);
+      this.send({ kind: 'added', items: there, found: await unknownTasks(this.saved) });
+    });
   }
 
   private launch(c: { task: number; try: number; say: Say[] }, text: () => Promise<string>, session?: string) {
     const kind = this.kindOf(c.task);
     const agent: TaskAgent = new TaskAgent({
-      kind: kind === 'review' || kind === 'recap' || kind === 'look' ? kind : 'task',
+      kind: !kind || kind === 'check' || kind === 'compare' ? 'task' : kind,
       task: c.task,
       try: c.try,
       session,
@@ -300,17 +288,27 @@ export class BuildRunner {
       loose: () => looseOf(this.saved, c.task),
       prove: (cut) => this.prove(c.task, cut),
       compared: (r) => takeCompared(this.saved, c.task, r),
-      plan: (input) => writeFound(this.saved, this.chat, input),
-      found: (r) => takeFound(this.saved, this.chat, r),
-      settled: (tool, input) => settledAnswer(this.saved.settled?.[c.task], tool, input),
+      planned: () => this.planned(c.task),
+      toBoard: (items) => {
+        const f = this.featureOfStep(c.task);
+        if (items.length) this.deps.toBoard?.(this.saved, f?.id ?? '', items);
+      },
+      settled: (tool, input) => settledAnswer(settledFor(this.saved, c.task), tool, input),
     });
     this.agents.set(c.task, agent);
     void agent.begin(text, c.say);
   }
 
-  // The first session of its chat, which its plans belong to.
-  private get chat() {
-    return this.deps.chatOf?.(this.saved) ?? this.saved.chat;
+  // The sketches of a planning give a build without a design one.
+  private planned(step: number) {
+    const out = takePlanned(this.saved, step);
+    if (typeof out !== 'string' && out.screens && !this.saved.design) this.save({ design: designOf(this.saved) });
+    return out;
+  }
+
+  private featureOfStep(n: number) {
+    const id = this.state.steps?.find((t) => t.n === n)?.feature;
+    return this.state.features.find((f) => f.id === id);
   }
 
   private kindOf(task: number) {
@@ -336,7 +334,10 @@ export class BuildRunner {
 
   // chat: it goes on in the chat of the agent that built what it fixes.
   private async brief(task: number, chat = false) {
-    if (this.kindOf(task)) return stepBrief(this.saved, task);
+    const kind = this.kindOf(task);
+    // A review changes small things in the build's own folder, so what is its own has to be known.
+    if (kind === 'review') await this.setBase(task, await headOf(this.saved.cwd));
+    if (kind) return stepBrief(this.saved, task);
     // A later try keeps the first one's base and folder: its commits are the task's too.
     if (this.saved.bases[task] === undefined) {
       const base = await headOf(this.saved.cwd);
@@ -344,15 +345,22 @@ export class BuildRunner {
         base && needsTree(this.saved, task)
           ? await newTree(this.saved, task, this.state.tasks[task - 1].chat)
           : undefined;
-      const dirty = base && !tree ? await changedIn(this.saved.cwd) : undefined;
-      this.save({
-        bases: { ...this.saved.bases, [task]: base },
-        ...(dirty && { dirty: { ...this.saved.dirty, [task]: [...dirty.tracked, ...dirty.added] } }),
-        ...(tree && { trees: { ...this.saved.trees, [task]: tree } }),
-      });
+      await this.setBase(task, base, tree);
     }
     await this.readyFolder(task);
-    return `${chat ? FIX_BRIEF : ''}${await taskBrief(this.saved, task, await this.piece(task))}`;
+    if (wholeOf(this.state, task)) return wholeBrief(this.saved, task);
+    if (wholeOf(this.state, featureOfTask(this.state, task)?.tasks[0] ?? 0)) return fixBrief(this.saved, task, chat);
+    return taskBrief(this.saved, task, await this.piece(task), chat);
+  }
+
+  private async setBase(task: number, base: string, tree?: Tree) {
+    if (this.saved.bases[task] !== undefined) return;
+    const dirty = base && !tree ? await changedIn(this.saved.cwd) : undefined;
+    this.save({
+      bases: { ...this.saved.bases, [task]: base },
+      ...(dirty && { dirty: { ...this.saved.dirty, [task]: [...dirty.tracked, ...dirty.added] } }),
+      ...(tree && { trees: { ...this.saved.trees, [task]: tree } }),
+    });
   }
 
   private async goOn(c: Extract<Command, { kind: 'resume' }>) {
@@ -383,18 +391,40 @@ export class BuildRunner {
 
   // Checks and commits the piece a task is at, and says what comes after it.
   private async prove(task: number, cut: AbortSignal) {
-    const [piece, next] = await piecesLeft(this.saved, task);
-    const name = piece?.name ?? this.saved.build.tasks[task - 1].text;
+    const { name, ...then } = await this.stage(task);
     const again = await provePiece(this.saved, task, name, this.deps.checkMs ?? CHECK_MS, cut);
     if (cut.aborted) return null;
     if (again) return { again };
     this.save({ proved: { ...this.saved.proved, [task]: await headOf(folderOf(this.saved, task)) } });
+    return then;
+  }
+
+  // What the commit is called, and what its agent does after it.
+  private async stage(task: number): Promise<{ name: string; place?: number; next?: string; handover?: boolean }> {
+    if (this.kindOf(task)) return { name: `Polish ${this.featureOfStep(task)?.name || this.saved.title}` };
+    const f = wholeOf(this.state, task);
+    if (f) {
+      const at = await progress(this.saved, task, f);
+      const place = at.fresh ? { place: at.place } : {};
+      if (at.next)
+        return { name: at.name, ...place, next: `Checked and committed. Now do "${at.next}".`, handover: true };
+      const drawn = at.fresh && screensOf(this.saved, task).some((s) => s.version);
+      return { name: at.name, ...place, ...(drawn && { next: LOOK }) };
+    }
+    const [piece, next] = await piecesLeft(this.saved, task);
     const go = piece && next && `The subtask is checked and committed. Now build ${pieceText(next)}.`;
-    return { place: piece?.place, ...(go && { next: go }) };
+    return {
+      name: piece?.name ?? this.saved.build.tasks[task - 1].text,
+      place: piece?.place,
+      ...(go && { next: go }),
+    };
   }
 
   private async piece(task: number) {
-    const [piece] = this.kindOf(task) ? [] : await piecesLeft(this.saved, task);
+    if (this.kindOf(task)) return '';
+    const f = wholeOf(this.state, task);
+    if (f) return taskAt(this.saved, f);
+    const [piece] = await piecesLeft(this.saved, task);
     return piece ? pieceText(piece) : '';
   }
 

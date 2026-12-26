@@ -14,6 +14,7 @@ import {
   readImage,
   writeFileText,
 } from '../workspace/files.js';
+import { pageOf } from '../sketch/pictures.js';
 import { github } from '../integrations/github.js';
 import { pullFolder } from '../integrations/pullFolder.js';
 import { attention, refreshAttention } from '../integrations/attention.js';
@@ -237,6 +238,10 @@ export function chatFileRoutes(): Record<string, Entry<ChatCtx>> {
       renameSketch(chat.cwd, url.searchParams.get('name') ?? '', url.searchParams.get('to') ?? ''),
     ),
     'DELETE /api/sketches': entry(({ url, chat }) => deleteSketch(chat.cwd, url.searchParams.get('name') ?? '')),
+    // A sketch as a page with its pictures, for the app that does not draw it itself.
+    'GET /api/sketches/page': entry(async ({ url, chat }) => ({
+      html: await pageOf(path.resolve(codeDir(chat), url.searchParams.get('path') ?? '')),
+    })),
     'ANY /api/sketches': entry(({ chat }) => listSketches(chat.cwd)),
     'ANY /api/files': entry(({ chat }) => listFiles(codeDir(chat))),
     'ANY /api/search': entry(({ url, chat }) =>

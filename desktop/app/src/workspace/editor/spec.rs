@@ -5,8 +5,9 @@ use regex::Regex;
 
 static TASK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+(.+?)\s*$").unwrap());
-static SPEC_PATH: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)(^|/)\.(mekk|agentview|claude|kiro)/specs/.+\.(md|markdown|mdx)$").unwrap());
+static SPEC_PATH: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)(^|/)\.(mekk|agentview|claude|kiro)/(specs/.+|builds/[^/]+/build)\.(md|markdown|mdx)$").unwrap()
+});
 static DOING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r" \(in progress(?::[^)]*)?\)$").unwrap());
 
 #[derive(Debug, Clone, PartialEq)]

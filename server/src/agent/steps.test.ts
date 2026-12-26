@@ -18,12 +18,14 @@ it('says what the tool of a connector did in plain words', () => {
     expect(did + doing).not.toContain('_');
   }
   expect(toolUseEvent('t', 'Read', { file_path: 'a_b.ts' }, 1)).not.toHaveProperty('doing');
+  // A chat from before the rename.
+  expect(toolUseEvent('t', 'mcp__agentview__open_file', {}, 1)).toMatchObject({ name: 'mcp__mekk__open_file' });
 });
 
 it("has words for each of Mekk's own tools", () => {
   const kinds = ['task', 'review', 'recap', 'look'] as Parameters<typeof toolsFor>[0][];
   const all = [...TOOLS, ...toolsFor(true, true), ...kinds.flatMap((k) => toolsFor(k, true))];
-  for (const { name } of all) expect(toolWords(`mcp__agentview__${name}`)?.did, name).not.toStartWith('Used ');
+  for (const { name } of all) expect(toolWords(`mcp__mekk__${name}`)?.did, name).not.toStartWith('Used ');
 });
 
 const use = (id: string, name: string, file: string, at: number) => toolUseEvent(id, name, { file_path: file }, at);

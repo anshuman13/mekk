@@ -28,6 +28,8 @@
   "files": [
     {"file": "memory.v1.html", "version": {"id": "memory", "version": 1}},
     {"file": "memory-on-phone.v12.html", "version": {"id": "memory-on-phone", "version": 12}},
+    {"file": "memory.v2.sketch.json", "version": {"id": "memory", "version": 2}},
+    {"file": "memory.v2.json", "version": null},
     {"file": "memory.v0.html", "version": null},
     {"file": "memory.v01.html", "version": null},
     {"file": "memory.html", "version": null},

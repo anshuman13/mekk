@@ -78,13 +78,16 @@ impl AllChats {
             .children(all)
     }
 
-    // A sign, or the tick of an archived chat: it shows while you point at the row, and on every row once one is picked.
+    // Its sign, and the tick in the same place: it shows while you point at the row, and on every row once one is picked.
+    // A chat that works or waits for you has none, since it can't be deleted.
     fn lead(&self, chat: &Chat, c: &Colors, cx: &Context<Self>) -> Stateful<Div> {
-        if self.filter != Filter::Archived {
-            return parts::chat_state(chat.id, chat.state, chat.at, c)
-                .w(LEAD_W)
-                .justify_center();
+        let sign = parts::chat_state(chat.id, chat.state, chat.at, c)
+            .w(LEAD_W)
+            .justify_center();
+        if !chat.rests {
+            return sign;
         }
+        let resting = self.picked.is_empty();
         let on = self.picked.iter().any(|p| p == chat.id);
         let id = chat.id.to_owned();
         div()
@@ -96,10 +99,17 @@ impl AllChats {
             .justify_center()
             .w(LEAD_W)
             .h(parts::CHAT_LINE)
-            .when(self.picked.is_empty(), |d| {
-                d.opacity(0.).group_hover(kit::ROW_GROUP, |s| s.opacity(1.))
+            .relative()
+            .when(resting, |d| {
+                d.child(sign.absolute().inset_0().group_hover(kit::ROW_GROUP, |s| s.opacity(0.)))
             })
-            .child(kit::pick_mark(on, true, c).mt_0())
+            .child(
+                div()
+                    .when(resting, |d| {
+                        d.opacity(0.).group_hover(kit::ROW_GROUP, |s| s.opacity(1.))
+                    })
+                    .child(kit::pick_mark(on, true, c).mt_0()),
+            )
             .on_click(cx.listener(move |p, _, _, cx| {
                 cx.stop_propagation();
                 if p.busy.is_none() {
@@ -110,6 +120,7 @@ impl AllChats {
 
     fn row(&self, chat: &Chat, words: &[String], c: &Colors, cx: &Context<Self>) -> kit::Stop {
         let id = chat.id.to_owned();
+        let rests = chat.rests;
         let on = self.picked.contains(&id);
         let hover = c.list_hover;
         let bold = HighlightStyle {
@@ -158,7 +169,7 @@ impl AllChats {
             .on_click(cx.listener(move |p, _, _, cx| {
                 if p.picked.is_empty() {
                     p.open(&id, cx);
-                } else if p.busy.is_none() {
+                } else if rests && p.busy.is_none() {
                     p.pick(&id, cx);
                 }
             }));
@@ -304,7 +315,11 @@ impl AllChats {
             cx.notify();
         }));
         let text = format!("{} selected", self.picked.len());
-        Some(kit::note(text, c.fg_strong, vec![restore, delete, close], c))
+        let bin = self.sidebar.read(cx).bin.as_deref().unwrap_or_default();
+        let archived = |id: &String| bin.iter().any(|b| b.session_id == *id);
+        let restore = self.picked.iter().all(archived).then_some(restore);
+        let end = restore.into_iter().chain([delete, close]).collect();
+        Some(kit::note(text, c.fg_strong, end, c))
     }
 
     fn question_el(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {

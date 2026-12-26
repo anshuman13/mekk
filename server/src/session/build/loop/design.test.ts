@@ -94,7 +94,7 @@ describe('a build with a new page', () => {
     await waits(b, LOOK);
     const brief = b.briefs.at(-1);
     expect(brief).toContain(`${DIR}/memory.v1.html: Memory`);
-    expect(brief).toContain(`redesign goes in ${DIR}/memory.v2.html.`);
+    expect(brief).toContain(`redesign goes in ${DIR}/memory.v2.sketch.json.`);
     expect(brief).toContain('My message: Iterate');
     expect(brief).toContain('Too small');
     expect(b.view()).toMatchObject({ step: 'design', shown: { screen: 'memory', version: 2 } });
@@ -171,14 +171,14 @@ describe('a build with a new page', () => {
     await waits(b, CHOOSE);
     b.chat.build.control('resume');
     await waits(b, LOOK);
-    const shown = designFile(b.cwd, 'memory', 'memory.v1.html');
+    const shown = await designFile(b.cwd, 'memory', 'memory.v1.html');
     void b.chat.prompt('Wider');
     await until('the turn', () => b.chat.state.session.running);
     writeFileSync(path.join(b.cwd, `${DIR}/memory.v1.html`), '<html>half');
     await b.chat.build.specChanged();
     expect(b.view().drawing).toEqual([{ screen: 'memory', version: 1 }]);
     // The apps get the finished version until the turn ends.
-    expect(designFile(b.cwd, 'memory', 'memory.v1.html')).toEqual(shown);
+    expect(await designFile(b.cwd, 'memory', 'memory.v1.html')).toEqual(shown);
     await b.chat.stop();
     await waits(b, 'Paused by you');
     expect(b.file(`${DIR}/memory.v1.html`)).not.toContain('half');

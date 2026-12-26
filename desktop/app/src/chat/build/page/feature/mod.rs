@@ -1,6 +1,6 @@
 // The page of a feature that is built: the page of its plan, with what it asks you first and how far each task is.
 // rules.rs says what each row reads and when it can be paused, list.rs has the features of a build, task.rs the page of
-// a task and review.rs that of the review. review_rules.rs says how far the review is and what it leaves, problem.rs has
+// a task and review.rs that of the review. steps.rs has the steps of a feature that one agent builds whole. review_rules.rs says how far the review is and what it leaves, problem.rs has
 // the card of what it could not get fixed, and send_back.rs and open_it.rs what you can do with finished work. night/ has
 // what a build with a stop time shows besides.
 mod list;
@@ -11,6 +11,7 @@ mod review;
 mod review_rules;
 mod rules;
 mod send_back;
+mod steps;
 mod task;
 
 use gpui_kit::prelude::*;
@@ -27,7 +28,7 @@ use night::{Waiting, missing_feature};
 pub(super) use night::{card_ids, is_night, night_line};
 pub(super) use rules::Mark;
 use rules::{Hold, WorkRow};
-pub(super) use rules::{agent_at, feature_of, feature_steps, home_of, reviewed_at};
+pub(super) use rules::{agent_at, feature_of, feature_steps, home_of, reviewed_at, whole_at};
 pub(super) use send_back::State as BackState;
 use tilework_gpui::Breadcrumbs;
 
@@ -85,42 +86,68 @@ fn or_today(s: &BuildScreen, name: &str) -> String {
     }
 }
 
+// A page of the build.
+enum At {
+    Build,
+    Feature(String),
+    Task(u32),
+}
+
 impl BuildPage {
     // The feature whose page is open, or that of the open task: the only one, or the one you opened.
     pub(super) fn feature_on<'a>(&self, view: &'a BuildView) -> Option<&'a BuildPart> {
         rules::only_feature(view).or_else(|| view.parts.iter().find(|p| Some(&p.id) == self.part.as_ref()))
     }
 
-    // The page under the one that is open, and the open one. The first page has neither, because its title stands on it.
-    fn crumbs(&self, view: &BuildView) -> Option<(String, String)> {
-        let title = &view.sum.title;
-        let feature = self.feature_on(view).map(|p| rules::feature_name(view, p));
-        if let Some(n) = self.task_on() {
-            let name = rules::work_row(view, n, &[])?.name;
-            return Some((feature.unwrap_or(title).to_owned(), name));
+    // The way to the open page, which is the last. The first page has none, because its title stands on it.
+    fn path(&self, view: &BuildView) -> Vec<(String, At)> {
+        let mut path = vec![(view.sum.title.clone(), At::Build)];
+        if let Some(part) = self.feature_on(view).filter(|_| rules::only_feature(view).is_none()) {
+            let name = rules::feature_name(view, part).to_owned();
+            path.push((name, At::Feature(part.id.clone())));
         }
-        let name = feature.filter(|_| rules::only_feature(view).is_none())?;
-        Some((title.clone(), name.to_owned()))
+        if let Some(n) = self.task_on() {
+            let over = rules::step_over(view, n);
+            path.extend(over.map(|(n, name)| (name.to_owned(), At::Task(n))));
+            let name = rules::work_row(view, n, &[]).map(|r| r.name);
+            path.extend(name.map(|name| (name, At::Task(n))));
+        }
+        path
+    }
+
+    fn go(&mut self, to: &At, cx: &mut Context<Self>) {
+        match to {
+            At::Build => self.open_part(None, cx),
+            At::Feature(id) => self.open_part(Some(id.clone()), cx),
+            At::Task(n) => self.open_task(*n, cx),
+        }
     }
 
     pub(super) fn build_crumbs(&self, view: &BuildView, c: &Colors, cx: &Context<Self>) -> Div {
         let head = div().flex().flex_1().min_w_0().items_center().gap(tokens::SPACE_8);
-        let crumbs = self.crumbs(view);
-        // Over the page of a task: its name is the way back.
-        let (large, crumbs) = match self.large_in(view) {
-            Some(screen) => {
-                let task = crumbs.map_or_else(|| view.sum.title.clone(), |(_, name)| name);
-                (self.built_menus(view, screen, c, cx), Some((task.clone(), task)))
-            }
-            None => (Vec::new(), crumbs),
-        };
-        let Some((under, name)) = crumbs else {
+        let way = self.path(view);
+        let large = self.large_in(view);
+        if way.len() == 1 && large.is_none() {
             return head;
+        }
+        let last = way.len() - 1;
+        let start = Breadcrumbs::new("build-path");
+        let path = way.into_iter().enumerate().fold(start, |path, (i, (name, to))| {
+            if large.is_some() && i == last {
+                // Back to the page under the picture, as it was.
+                return path.step(name, on(cx, |p, _, cx| p.close_large(cx)));
+            }
+            if i == last {
+                return path.here(name);
+            }
+            path.step(name, on(cx, move |p, _, cx| p.go(&to, cx)))
+        });
+        let path = match large {
+            Some(screen) => path.here(screen.name.clone()),
+            None => path,
         };
-        let path = Breadcrumbs::new("build-path").step(under.clone(), on(cx, |p, _, cx| p.back_in_build(cx)));
-        // A task can have the name of its feature.
-        let path = if name == under { path } else { path.here(name) };
-        head.child(path).children(large)
+        let menus = large.map(|screen| self.built_menus(view, screen, c, cx));
+        head.child(path).children(menus.into_iter().flatten())
     }
 
     pub(super) fn feature_body(
@@ -136,7 +163,8 @@ impl BuildPage {
         // The plan tells more of a build with one feature.
         let alone = rules::only_feature(view).is_some();
         let plan = self.plan_on().filter(|_| alone);
-        let text = plan.map_or_else(|| part.text.clone(), |p| p.goal.clone());
+        let goal = plan.map(|p| p.goal.clone()).filter(|goal| !goal.is_empty());
+        let text = goal.unwrap_or_else(|| part.text.clone());
         // A question goes before the reason it was not built.
         let asked = !self.asks_on(view, cx).is_empty();
         let missing = missing_feature(view, part, now_ms()).filter(|_| !asked);
@@ -157,8 +185,16 @@ impl BuildPage {
             .child(Self::page_top(rules::feature_name(view, part), text, c).children(line))
             .children(Self::why_added(part, c))
             .children(self.waits_panel(view, &waits, false, c, cx))
-            .children(self.built_looks(view, part, c, cx))
-            .child(self.work_table(view, part, c, cx))
+            .children(if part.whole {
+                None
+            } else {
+                self.built_looks(view, part, c, cx)
+            })
+            .child(if part.whole {
+                self.steps(view, part, c, cx)
+            } else {
+                self.work_table(view, part, c, cx)
+            })
             .children(night)
             .children(plan.and_then(|p| self.behaviour(p, c, cx)))
             .into_any_element()

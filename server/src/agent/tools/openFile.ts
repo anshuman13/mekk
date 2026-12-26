@@ -5,7 +5,7 @@ import { onDisk } from '../../workspace/mekk.js';
 import { defineTool } from './tool.js';
 
 export const OPEN_FILE_RULES =
-  "To show the user a file you wrote, rendered or want them to read, call mcp__agentview__open_file: it opens in Mekk's editor on the user's screen, wherever they are signed in. Never open files with open, TextEdit or another Mac app, and do not paste a whole file into the reply.";
+  'To show the user a file you wrote, rendered or want them to read, call mcp__mekk__open_file. Never open files with open, TextEdit or another Mac app, and do not paste a whole file into the reply.';
 
 export const openFileTool = defineTool({
   name: 'open_file',

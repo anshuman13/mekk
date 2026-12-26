@@ -123,6 +123,8 @@ and each session reports its driver's capabilities, so another provider can be a
 
 **A design is one HTML file per version, without scripts.** States and themes are chosen by CSS alone, so the desktop app and the phone show the same file in the guarded preview. A small change updates the same version and takes its approval back, so an approval always means the file you saw; a new number is a complete redesign (23 Dec 2026).
 
+**A sketch is data that the apps draw with the real parts of Tilework.** Agents drew HTML that looked almost like the app, and builders then had to guess sizes and colours. A sketch names parts only, so what you approve is what can be built, and a part that is missing has to be named. This replaces one HTML file per version; old ones still open (26 Dec 2026).
+
 **All checkouts compile Rust in one folder, in memory where a Mac asks for it.** A folder per worktree would write gigabytes each, and total writes are what wears an SSD. They take turns, and a switch compiles only this repo's own crates again (25 Dec 2026). The memory disk needs the file `~/.mekk/ram-target`, because it takes up to 10 GB of memory (22 Dec 2026).
 
 **Every chat in a git project has its own worktree.** For every project and with no switch, made at the first edit, or at the first prompt on Codex, whose sandbox needs the folder before the turn. Unmerged work is never removed by itself. (23 Dec 2026).
@@ -141,7 +143,7 @@ and each session reports its driver's capabilities, so another provider can be a
 
 **Back on the phone has one history of our own, without androidx.navigation.** Tabs, chats, pages and links are places in one list (`History.kt`), each at most once, so two screens that open each other cannot loop and one test lists every way back. Navigation kept a stack per tab, which needed a rule for each way into a chat. Pages now change without its fade, and Back shows no preview of the screen before (23 Dec 2026).
 
-**The app is called Mekk; its internal names stay `agentview`.** Bundle and package ids, launchd labels, environment variables, the MCP server name, binaries, the protocol and the checkout folder keep the old name: macOS permissions, the phone app's updates and stored chats hang on them. The GitHub repo is `mekk` since 26 Dec 2026, and each Mac moves its `origin` there at its next update (23 Dec 2026).
+**The app is called Mekk; its internal names stay `agentview`.** Bundle and package ids, launchd labels, environment variables, binaries, the protocol and the checkout folder keep the old name: macOS permissions, the phone app's updates and stored chats hang on them. The GitHub repo is `mekk` since 26 Dec 2026, and each Mac moves its `origin` there at its next update (23 Dec 2026). The MCP server is `mekk` too since 26 Dec 2026, so tools are `mcp__mekk__<name>`, and the old name in stored chats is read as the new one.
 
 **The state folders are `~/.mekk` and `.mekk/`, and stored `.agentview/` paths stay as they are.** They are mapped where they are read, so no database changes and Macs can update at different times. The home folder keeps a link at the old name; a project gets none, because the ignore rule `.agentview/` does not match a link (23 Dec 2026).
 
@@ -191,7 +193,15 @@ and each session reports its driver's capabilities, so another provider can be a
 
 **What you undo is kept for 7 days, in one store for files.** Undo in Source control removed work for good, and a copy in the git stash would mix with your own entries. The store needs no git, so an undo in a chat can use it too (25 Dec 2026).
 
-**A build tests each finished feature once.** A task writes code, and in a Claude build Mekk checks and commits each finished piece itself, so the agent needs no rules for it. The app, the emulator, the test server and all pictures wait for the review of the feature, because starting them for each task took most of the time. The rule is `TEST_RULE` in `shared/build/build.ts`, and a plan or spec cannot add to it (25 Dec 2026).
+**A build tests each finished feature once.** In a Claude build Mekk checks and commits each finished piece itself, so the agent needs no rules for it. The build agent opens the app once, when its feature is done, and compares its screens with the sketches, because a wrong layout that came back from the review cost a whole extra round. The review does the rest. The rule is `TEST_RULE` in `shared/build/build.ts` (26 Dec 2026).
+
+**A build is made from tasks in Backlog.** What you agreed on stands on the task, so no agent has to read the chat. A build at night may only work out ideas and leave them in Unrefined backlog, since nobody has agreed to them yet (26 Dec 2026).
+
+**One agent builds a whole feature, from one file.** An agent for each task read the same code and spec again every time: the first feature of one build wrote about 815,000 tokens over four tasks. The feature's file has what you agreed on, what was decided, the sketches and the tasks with their ticks, in place of a spec, notes and a file per task (26 Dec 2026).
+
+**The review fixes small things itself.** Sending a wrong colour back started another round of building, checking and reviewing: 34 repeat reviews took over three hours in one build. Only what does not work, broke, can lose data or is unsafe goes back. The recap lists what the review fixed, because no one else has looked at it (26 Dec 2026).
+
+**The sketches of a build approve themselves.** They follow what you agreed on and are drawn with the parts the apps have, so waiting for a yes on each one only stopped the build (26 Dec 2026).
 
 **A chat keeps the permission mode you chose.** A Claude chat that went on after a pause used to switch itself to Auto once, also from Plan or Default, so it could change files you had not allowed. Now only a chat where nobody ever chose a mode goes on in Auto (25 Dec 2026).
 
@@ -210,3 +220,5 @@ and each session reports its driver's capabilities, so another provider can be a
 **A memory is asked about again only with a reason.** That it is old is no reason. A chat found something newer, or no new chat was told it for 30 days while others were. Your answer is kept on the memory itself (`doubt`), so every device knows it. A rule in your own words is never held back for being like others of its kind (26 Dec 2026).
 
 **What it remembered lists what a chat was told, best match first.** An agent has all its memories in its instructions and cannot say which one it used. Asking it would cost tokens and still be a guess.
+
+**A Claude chat starts with two of Mekk's tools, and loads the others when it needs them.** All 18 took about 11,400 tokens before the first message, and most chats use only a few. In six real requests the agent found the right tool each time. Build tasks and OpenRouter chats still get all of theirs at the start (26 Dec 2026).

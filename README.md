@@ -30,11 +30,10 @@ you can start work at your desk and answer the agent from anywhere. Mordin, the 
 - **Memory.** Rules you state in a chat are saved with Undo, shown on their own page and given to every new chat.
 
 ### Builds
-- **From request to commits.** `/build` writes a plan, waits for your yes, then gives each task an agent of its own.
-- **One feature at a time.** Each feature has a page with its tasks and questions, is reviewed once by a fresh agent, and can be paused.
-- **Design first.** A build with new screens can draw them, take your notes on them, and compare the result with what you approved.
-- **Helpers side by side.** Independent tasks run in their own worktrees, and each agent reads only its part of the spec.
-- **Made for the night.** A build retries after a lost connection, asks its questions before you sleep, can look for more work until your stop time, and ends with a check, a review and a recap.
+- **From request to commits.** Work an idea out in a chat, say yes, and it waits in the Backlog of the Board. Build all builds what is there.
+- **One feature at a time.** One agent plans it, one builds it and a fresh one reviews it. Its task on the Board moves along.
+- **Sketches first.** New screens are drawn with the real parts of the apps, and the result is compared with the sketch.
+- **Made for the night.** A build retries after a lost connection, can work out ideas for the Board in the time that is left, and ends with a check, a review and a recap.
 
 ### Workspace
 - **Code.** An editor with diffs, Source Control, a terminal and GitHub pull requests with review findings.

@@ -192,7 +192,7 @@ fn text_before_a_step_is_a_note_and_the_last_text_the_reply() {
         user("u1"),
         ev(json!({ "kind": "assistant", "id": "a1", "text": "Looking", "at": 2 })),
         ev(json!({ "kind": "tool_use", "id": "t1", "name": "Bash", "at": 3 })),
-        ev(json!({ "kind": "tool_use", "id": "s1", "name": "mcp__agentview__set_status", "at": 4 })),
+        ev(json!({ "kind": "tool_use", "id": "s1", "name": "mcp__mekk__set_status", "at": 4 })),
         ev(json!({ "kind": "thinking", "id": "k1", "text": "hm", "at": 5 })),
         ev(json!({ "kind": "status", "id": "st", "text": "x", "at": 5 })),
         ev(json!({ "kind": "assistant", "id": "a2", "text": "Done", "at": 6 })),
@@ -228,11 +228,7 @@ fn step_labels() {
     assert_eq!(l("Read", json!({ "file_path": "/repo/a/b.rs" }), ""), "Read|a/b.rs");
     assert_eq!(l("Read", json!({ "file_path": "/other/b.rs" }), ""), "Read|/other/b.rs");
     assert_eq!(
-        l(
-            "mcp__agentview__open_file",
-            json!({ "path": "docs/x.md" }),
-            "Opened a file"
-        ),
+        l("mcp__mekk__open_file", json!({ "path": "docs/x.md" }), "Opened a file"),
         "Opened|docs/x.md"
     );
     assert_eq!(l("Agent", json!({ "description": "Fix it" }), ""), "Agent|Fix it");

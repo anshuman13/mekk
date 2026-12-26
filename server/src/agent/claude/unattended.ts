@@ -54,7 +54,7 @@ export function toolDenied(tool: string, input: Record<string, unknown>, u: Unat
   }
   if (tool === 'ListMcpResourcesTool' || tool === 'ReadMcpResourceTool')
     return 'This unattended run may only use the agentview tools';
-  return tool.startsWith('mcp__') && !tool.startsWith('mcp__agentview__')
+  return tool.startsWith('mcp__') && !tool.startsWith('mcp__mekk__')
     ? 'This unattended run may only use the agentview tools'
     : null;
 }

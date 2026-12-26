@@ -49,7 +49,7 @@ test('bounded workspace operations and registry status', async () => {
   host.setStatus = (t) => {
     status = t;
   };
-  await call('mcp__agentview__set_status', { text: 'Updated' });
+  await call('mcp__mekk__set_status', { text: 'Updated' });
   expect(status).toBe('Updated');
   writeFileSync(path(), 'x'.repeat(33000));
   expect((await call('Read', file)).isError).toBeTrue();
@@ -67,7 +67,7 @@ test('no alternate execution, traversal, secrets or links', async () => {
     'wc -l $(env)',
   ])
     expect((await call('Bash', { command })).isError).toBeTrue();
-  expect((await call('mcp__agentview__run_code', { code: '1' })).isError).toBeTrue();
+  expect((await call('mcp__mekk__run_code', { code: '1' })).isError).toBeTrue();
   expect(() => nativeStrategy.driver(root, undefined, false, true)).toThrow();
 });
 test('folder MCP configuration is checked again after approval', async () => {

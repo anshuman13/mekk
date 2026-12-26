@@ -37,16 +37,16 @@ class FullLineTest {
         }
     }
 
-    @Test fun shortenIsOfferedFrom80PercentOn() {
+    @Test fun compactIsOfferedFrom80PercentOn() {
         val fx = ChatFixture(readOnly = false)
         try {
             fx.show(emptyList())
             var session by mutableStateOf(SessionInfo(id = CHAT, context = 126_400, contextWindow = 200_000))
             rule.setContent { AgentViewTheme("light") { FullLine(fx.hub, session) } }
-            rule.onNodeWithText("Shorten").assertDoesNotExist()
+            rule.onNodeWithText("Compact").assertDoesNotExist()
             session = session.copy(context = 128_000)
             rule.onNodeWithText("This chat is almost full").assertExists()
-            rule.onNodeWithText("Shorten").performClick()
+            rule.onNodeWithText("Compact").performClick()
             rule.waitUntil(WAIT_MS) { fx.sent.any { "/compact" in it } }
         } finally {
             fx.close()

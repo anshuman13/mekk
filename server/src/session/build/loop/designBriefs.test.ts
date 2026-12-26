@@ -96,7 +96,7 @@ describe('the instructions', () => {
     expect(relistBrief('screens.json: title is missing')).toContain('cannot be used: screens.json: title is missing.');
   });
 
-  it('tell drawing the parts, content, states, width and reference', () => {
+  it('tell drawing the guide, width and reference', () => {
     const brief = drawBrief({
       slug: 'memory-page',
       request: 'add a memory page',
@@ -106,17 +106,10 @@ describe('the instructions', () => {
       ],
     });
     for (const said of [
-      '.mekk/designs/memory-page/memory.v1.html: Memory, for the desktop app, 1280px wide',
-      '.mekk/designs/memory-page/memory-phone.v1.html: Memory (phone), for the phone app, 390px wide',
+      '.mekk/designs/memory-page/memory.v1.sketch.json: Memory, for the desktop app, 1280px wide',
+      '.mekk/designs/memory-page/memory-phone.v1.sketch.json: Memory (phone), for the phone app, 390px wide',
       'It should look like Work: look at the picture /pictures/work.png first',
-      'its own tokens and its shared parts',
-      'no placeholder text',
-      'one main button',
-      'html[data-state="filled"], html[data-state="empty"], html[data-state="loading"], html[data-state="failed"]',
-      'offers a way out',
-      'design-summary',
-      'design-without',
-      'no scripts',
+      'sketch-guide.md first',
       'Never edit or delete an earlier version',
     ])
       expect(brief).toContain(said);
@@ -131,8 +124,8 @@ describe('the instructions', () => {
       changes: [{ screen: memory, version: 2, next: 3 }],
       ask: { text: 'iterate', notes: [{ state: 'empty', x: 40.4, y: 12, under: 'Add "memory"', text: 'Too big' }] },
     });
-    expect(brief).toContain('- .mekk/designs/memory-page/memory.v2.html: Memory');
-    expect(brief).toContain('A complete redesign goes in .mekk/designs/memory-page/memory.v3.html.');
+    expect(brief).toContain('- .mekk/designs/memory-page/memory.v2.sketch.json: Memory');
+    expect(brief).toContain('A complete redesign goes in .mekk/designs/memory-page/memory.v3.sketch.json.');
     expect(brief).toContain('My message: iterate');
     expect(brief).toContain(
       '1. In the empty state, at 40% from the left and 12% from the top, on "Add \\"memory\\"": Too big',
@@ -145,7 +138,7 @@ describe('the instructions', () => {
 
   it('write the spec from the approved versions', () => {
     const brief = designedSpecPrompt('add a memory page', 'memory-page', approved);
-    expect(brief).toContain('- Memory: .mekk/designs/memory-page/memory.v3.html');
+    expect(brief).toContain('- Memory: .mekk/designs/memory-page/memory.v3.sketch.json');
     expect(brief).toContain('"Design: .mekk/designs/memory-page"');
     expect(brief).toContain('Memory (design v3), Memory (phone) (design v1)');
     expect(brief.startsWith(approvedDesign('memory-page', approved))).toBe(true);
@@ -154,7 +147,7 @@ describe('the instructions', () => {
 
   it('compare every state in both themes and change no code', () => {
     const brief = compareBrief('memory-page', [{ screen: memory, version: 3, states: ['filled', 'empty'] }]);
-    expect(brief).toContain('.mekk/designs/memory-page/memory.v3.html, states filled, empty');
+    expect(brief).toContain('.mekk/designs/memory-page/memory.v3.sketch.json, states filled, empty');
     expect(brief).toContain('in light and in dark');
     expect(brief).toContain('AGENTS.md');
     expect(brief).toContain('.mekk/designs/memory-page/built, named <id>.<state>.<theme>.png');

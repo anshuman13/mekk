@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'bun:test';
 import screenCases from '../fixtures/design-screens.json';
 import { each } from '../testEach';
-import { designMeta, sentBackTask, parseVersionFile, screenRef, versionFile, type DesignScreen } from './design';
+import {
+  designMeta,
+  sentBackTask,
+  parseVersionFile,
+  screenRef,
+  versionFile,
+  versionSketch,
+  type DesignScreen,
+} from './design';
 import { addTasks, specDesign, specScreens, specTasks, taskFiles, taskScreens, withDesign } from './specTasks';
 import { taskPart } from './taskPart';
 
@@ -27,7 +35,7 @@ const approved = [
 
 each('parseVersionFile', screenCases.files, (c) => {
   expect(parseVersionFile(c.file)).toEqual(c.version);
-  if (c.version) expect(versionFile(c.version.id, c.version.version)).toBe(c.file);
+  if (c.version) expect([versionFile, versionSketch].map((f) => f(c.version.id, c.version.version))).toContain(c.file);
 });
 
 describe('designMeta', () => {
@@ -112,7 +120,7 @@ Design: .mekk/designs/memory-page
 `;
     const part = (n: number) =>
       taskPart({ path: 'a.md', text }, { path: 'a.notes.md', text: '' }, [], n, [memory, phone]);
-    expect(part(1)).toContain('- Memory: .mekk/designs/memory-page/memory.v3.html');
+    expect(part(1)).toContain('- Memory: .mekk/designs/memory-page/memory.v3.sketch.json');
     expect(part(2)).not.toContain('## Approved design');
   });
 });

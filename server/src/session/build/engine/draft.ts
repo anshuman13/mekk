@@ -9,6 +9,7 @@ export const everyTask = (b: Pick<Build, 'tasks' | 'steps'>) => [...b.tasks, ...
 export const taskOf = (d: Draft, n: number) => everyTask(d.b).find((t) => t.n === n);
 
 const STEP_NAMES = {
+  plan: 'the planning',
   check: 'the check',
   review: 'the review',
   compare: 'the comparison',

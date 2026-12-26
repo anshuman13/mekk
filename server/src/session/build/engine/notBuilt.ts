@@ -1,7 +1,7 @@
 import { hhmm } from '../../../../../shared/build/build.js';
 import type { BuildNotBuilt } from '../../../../../shared/protocol.js';
 import { gaveUp, stuck } from './draft.js';
-import { dueStep, isRemoved } from './features.js';
+import { dueStep, isRemoved, waitsForPlan } from './features.js';
 import type { Build, EngineFeature, EngineTask } from './types.js';
 
 // What a build did not build: why, from when it can go on, and what you can do about it.
@@ -40,7 +40,7 @@ function goesAgain(b: Build, t: EngineTask, path: number[] = []): boolean {
 export const hasRest = (b: Build) =>
   b.status !== 'stopped' &&
   (b.tasks.some((t) => (isOver(b) || gaveUp(t)) && !t.more && goesAgain(b, t)) ||
-    (b.status === 'done' && dueStep(b, true) !== null));
+    (b.status === 'done' && (b.features.some(waitsForPlan) || dueStep(b, true) !== null)));
 
 export function taskNotBuilt(b: Build, t: EngineTask, { now, full }: Limits): BuildNotBuilt | undefined {
   if (t.step === 'done' || t.more) return undefined;
@@ -56,9 +56,26 @@ export function taskNotBuilt(b: Build, t: EngineTask, { now, full }: Limits): Bu
   };
 }
 
+// Its tasks were never written.
+function notPlanned(b: Build, f: EngineFeature, { now, full }: Limits): BuildNotBuilt | undefined {
+  if (f.out) return { why: 'You left it out', out: true, acts: [] };
+  if (!isOver(b)) return undefined;
+  const why = notStarted(b);
+  if (b.status === 'stopped') return { why, acts: [] };
+  const from = full ? full.from : b.hold;
+  return {
+    why,
+    ...(from && from > now && { from }),
+    acts: [...(full ? [] : (['build_rest'] as const)), 'set_aside'],
+  };
+}
+
+export const notStarted = (b: Build) => `It was not started before ${endedBy(b)}`;
+
 // A feature that is partly built is not left out: the rows of its tasks say what is missing.
 export function featureNotBuilt(b: Build, f: EngineFeature, limits: Limits): BuildNotBuilt | undefined {
   if (isRemoved(f)) return { why: 'You removed it', out: true, removed: true, acts: [] };
+  if (f.unplanned) return notPlanned(b, f, limits);
   const own = b.tasks.filter((t) => f.tasks.includes(t.n) && !t.more);
   if (f.found?.out || (own.length && own.every((t) => t.step === 'aside')))
     return { why: 'You left it out', out: true, acts: [] };

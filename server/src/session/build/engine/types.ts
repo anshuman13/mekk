@@ -5,6 +5,7 @@ import type {
   DesignScreen,
   DesignState,
 } from '../../../../../shared/build/design.js';
+import type { Settled } from './settled.js';
 import type { BuildDecision, BuildNeeds, FinalCheck, StepKind } from '../../../../../shared/protocol.js';
 
 export type ResumeWhy = 'limit' | 'crash' | 'restart' | 'stall' | 'paused' | 'message';
@@ -15,7 +16,8 @@ export type Try = {
   session?: string;
   start: number;
   end?: number;
-  result?: 'done' | 'lost' | 'replaced' | 'stopped';
+  // handed: its agent had to compact, so another one goes on with the next piece.
+  result?: 'done' | 'lost' | 'replaced' | 'handed' | 'stopped';
 };
 
 // What a task's agent still has to be told. It stays here until the runner reports it as said.
@@ -27,11 +29,25 @@ export type Needs = BuildNeeds;
 // One feature of the build, with the places of its tasks. Whether it runs or is done follows from those.
 export type EngineFeature = {
   id: string;
+  // The task of the Board it is made from.
+  card?: string;
   // Empty in a build without a plan.
   name: string;
   // What it does, as you approved it.
   text?: string;
   tasks: number[];
+  // The ids of its screens, which no task names before it is planned.
+  screens?: string[];
+  // The file with what you agreed on, from the chat's folder.
+  spec?: string;
+  // What you answered for all of it before the build started.
+  settled?: Settled;
+  // Its tasks are written when it starts.
+  unplanned?: true;
+  // You left it out before that.
+  out?: true;
+  // You asked for it after the stop time, so it is still planned.
+  afterStop?: true;
   // When it was built and reviewed for the first time.
   doneAt?: number;
   // You paused it: the build stops there until you press Resume.
@@ -51,8 +67,8 @@ export type EngineTask = {
   screens?: string[];
   // It only looked for more work, in a build from before that was a step.
   more?: true;
-  // A step after the tasks, in `Build.steps`: the check or review of `feature`, a search for more work, or the recap of the build. seen: the tasks
-  // that were done when it began.
+  // A step beside the tasks, in `Build.steps`: the planning, check or review of `feature`, a search for more work, or the
+  // recap of the build. seen: the tasks that were done when it began.
   kind?: StepKind;
   feature?: string;
   seen?: number[];
@@ -106,18 +122,22 @@ export type StepOut = {
   findings?: (FinalCheck['findings'][number] & { left?: true; built?: number })[];
   checked?: string;
   unchecked?: string[];
+  // plan: the screens it sketched.
+  screens?: PlannedScreen[];
   // recap: by part what you can do now and how to try it, and what is left for you.
   parts?: { id: string; now: string; try?: string }[];
   left?: { task?: number; title: string; detail: string }[];
-  // look: none when nothing was worth doing. tried: where it looked.
-  found?: Found;
+  // What the review fixed itself, put on the Board, and leaves for you to decide.
+  fixed?: string[];
+  board?: string[];
+  undecided?: string[];
+  // look: the task it worked out, none when nothing was worth doing. tried: where it looked.
+  idea?: string;
   tried?: string;
 };
 
-// The one thing a search found: a bug or small change with its task, or a new feature or layout with only its plan.
-type About = { name: string; notice: string; why: string };
-export type FoundPlan = About & { plan: string };
-export type Found = About & ({ plan: string } | { what: string; files: string[]; screens: string[]; done: string });
+// A screen as the planning of its feature sketched it.
+export type PlannedScreen = Required<Omit<EngineScreen, 'tasks' | 'shot' | 'compared' | 'accepted' | 'back' | 'round'>>;
 
 // A screen of the design, from its drawing to what was built.
 export type EngineScreen = Pick<DesignScreen, 'id' | 'name' | 'app' | 'change' | 'why'> & {
@@ -147,11 +167,9 @@ export type Adding = {
   afterStop?: true;
   // As in EngineTask.
   chat?: number;
-} & ( // found: by a search, and `under` is what stands under it in the spec.
-  | { text: string; detail?: string; found?: true; under?: string[] }
+} & ( // under: what stands under it in the spec. planned: the feature is planned.
+  | { text: string; detail?: string; planned?: true; under?: string[] }
   | { screen: string; note: string; round: number; differences: CompareDifference[] }
-  // A plan a search wrote, whose parts become features.
-  | FoundPlan
 );
 
 // check: only for the check of a feature. A task is merged and saved.
@@ -211,8 +229,10 @@ export type Build = {
 // One thing that happened. next: the feature the build went on with.
 export type NightLine = {
   at: number;
-  did: 'started' | 'built' | 'reviewed' | 'asks' | 'failed' | 'looks' | 'small' | 'late' | 'plan' | NightEnd;
+  // small, late and plan: only in a build from before a search left its ideas on the Board.
+  did: 'started' | 'built' | 'reviewed' | 'asks' | 'failed' | 'looks' | 'idea' | 'small' | 'late' | 'plan' | NightEnd;
   feature?: string;
+  idea?: string;
   next?: string;
 };
 // found nothing: only in a build from before a search went on until the stop time.
@@ -221,7 +241,10 @@ export type NightEnd = 'stop time' | 'weekly limit' | 'found nothing' | 'nothing
 export type NewTask = Pick<EngineTask, 'text' | 'files' | 'after' | 'screens'>;
 
 // A feature that comes after the others, with its tasks in the order of the spec.
-export type NewFeature<T = NewTask> = Pick<EngineFeature, 'id' | 'name' | 'text'> & { tasks: T[] };
+export type NewFeature<T = NewTask> = Pick<
+  EngineFeature,
+  'id' | 'card' | 'name' | 'text' | 'screens' | 'spec' | 'settled' | 'unplanned'
+> & { tasks: T[] };
 
 type FromAgent = { task: number; try: number };
 
@@ -237,12 +260,13 @@ export type BuildEvent = { at: number; room?: number; week?: number } & (
   // place: its last subtask, which is done with it.
   | ({ kind: 'task_done'; summary: string; works?: string; commits: string[]; place?: number } & FromAgent)
   // A subtask is checked and committed. next: what its agent is told, as another one follows.
-  | ({ kind: 'subtask_done'; summary: string; works?: string; place: number; next: string } & FromAgent)
+  // place: the subtask, unless nothing new is done. over: that other one gets a new agent.
+  | ({ kind: 'subtask_done'; summary: string; works?: string; place?: number; next: string; over?: true } & FromAgent)
   // The check of what its agent finished failed, or it could not be committed. The first line says why.
   | ({ kind: 'not_proven'; detail: string } & FromAgent)
   | ({ kind: 'task_blocked'; needs: Needs } & FromAgent)
-  // The agent of a step handed in its result. screens: what a review found on them.
-  | ({ kind: 'step_done'; out: StepOut; screens?: ComparedScreen[] } & FromAgent)
+  // The agent of a step handed in its result. screens: the pictures a review took. commits: what it fixed itself.
+  | ({ kind: 'step_done'; out: StepOut; screens?: ComparedScreen[]; commits?: string[] } & FromAgent)
   // The process is gone: after a stop command, or by a crash or lost connection. passes: trying again can help.
   | ({ kind: 'agent_ended'; session?: string; reason: string; passes: boolean } & FromAgent)
   // The provider cannot resume this session.
@@ -290,10 +314,7 @@ export type BuildEvent = { at: number; room?: number; week?: number } & (
   // The runner has put it at the end of the spec's list.
   | ({ kind: 'add_task' } & NewTask)
   // Their tasks are at the end of the spec's list, in this order. screens: those they change that are new to the build.
-  // found: a search asked for them, with its id in `adding`.
-  | { kind: 'add_features'; features: NewFeature[]; screens?: EngineScreen[]; found?: { id: number; why: string } }
-  // The plan of a search could not be added, so it stays a plan.
-  | { kind: 'not_joined'; id: number; why: string }
+  | { kind: 'add_features'; features: NewFeature[]; screens?: EngineScreen[] }
   // null takes the stop time or the search away.
   | { kind: 'set'; atOnce?: number; until?: number | null; more?: string | null }
   | { kind: 'answer'; task: number; text: string }

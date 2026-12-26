@@ -26,6 +26,7 @@ import {
   LATER,
   mayAfterStop,
   stateOf as featureState,
+  waitsForPlan,
 } from './features.js';
 import { nightOf, whyNight } from './night.js';
 import { featureNotBuilt, taskNotBuilt, type Limits } from './notBuilt.js';
@@ -44,7 +45,9 @@ const specOf = (b: EngineBuild) =>
 
 export const isOver = (b: EngineBuild) => b.build.status === 'done' || b.build.status === 'stopped';
 const doneOf = (b: EngineBuild) => b.build.tasks.filter((t) => t.step === 'done').length;
-const tally = (b: EngineBuild) => `${doneOf(b)} of ${b.build.tasks.length}`;
+// A feature whose tasks are not written yet counts as one.
+const totalOf = (b: EngineBuild) => b.build.tasks.length + b.build.features.filter(waitsForPlan).length;
+const tally = (b: EngineBuild) => `${doneOf(b)} of ${totalOf(b)}`;
 const runs = (b: EngineBuild) =>
   isOver(b) ? [] : b.build.tasks.filter((t) => t.step === 'build' || t.step === 'ready');
 // One that waits for your permission comes after one that works.
@@ -164,7 +167,7 @@ export function flowOf(b: EngineBuild): BuildFlow {
         return { title: p.name, merged: merged(own), tasks: own };
       }),
     merged: merged(tasks),
-    total: tasks.length,
+    total: totalOf(b),
     agents: everyTask(b.build).filter((t) => t.agent === 'on').length,
     // The check runs for a whole feature.
     testing: [],
@@ -178,7 +181,7 @@ export const summaryOf = (b: EngineBuild): BuildSummary => ({
   state: b.build.status,
   needsYou: waitsForYou(b),
   done: doneOf(b),
-  total: b.build.tasks.length,
+  total: totalOf(b),
   startedAt: b.startedAt,
   ...(b.endedAt && { endedAt: b.endedAt }),
 });
@@ -330,6 +333,10 @@ export function viewOf(
         id,
         name,
         ...(text && { text }),
+        ...(f.spec && { whole: true as const }),
+        ...((f.unplanned || build.steps?.some((s) => s.kind === 'plan' && s.feature === id)) && {
+          design: true as const,
+        }),
         state: featureState(build, build.features.find((x) => x.id === id) ?? f),
         done: done.length,
         tasks,
@@ -351,6 +358,7 @@ export function viewOf(
       state: stepState(t),
       ...(t.out?.problem && { problem: t.out.problem }),
       ...(t.out?.result && { result: t.out.result }),
+      ...(t.out?.fixed?.length && { fixed: t.out.fixed }),
       ...(t.step === 'blocked' && t.needs && { needs: t.needs }),
       tries: triesOf(t),
       ...(requests[t.n] && { request: requests[t.n].id }),

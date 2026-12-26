@@ -574,6 +574,14 @@ impl Sidebar {
         }
     }
 
+    // These are archived no longer or deleted, before the server's list says so. Without `ids` every archived one.
+    pub(super) fn gone(&mut self, ids: Option<&[String]>, deleted: bool) {
+        self.unlist(ids);
+        if let Some(ids) = ids.filter(|_| deleted) {
+            self.saved.retain(|s| !ids.contains(&s.session_id));
+        }
+    }
+
     pub(super) fn undo_archive(&mut self, id: String, cx: &mut Context<Self>) {
         let api = self.store.read(cx).api();
         cx.spawn(async move |this, cx| {

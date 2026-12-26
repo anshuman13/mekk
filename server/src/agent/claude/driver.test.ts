@@ -246,8 +246,8 @@ describe('agentOptions lean', () => {
     expect(o.tools).toEqual(['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'Agent']);
     expect(o.settingSources).toEqual([]);
     expect(o.agents).toEqual({});
-    expect(Object.keys(o.mcpServers ?? {})).toEqual(['agentview']);
-    expect(o.allowedTools).toEqual(['mcp__agentview__set_status']);
+    expect(Object.keys(o.mcpServers ?? {})).toEqual(['mekk']);
+    expect(o.allowedTools).toEqual(['mcp__mekk__set_status']);
     expect(o.env?.ENABLE_CLAUDEAI_MCP_SERVERS).toBe('false');
     expect((o.systemPrompt as { append: string }).append).toContain('# Mekk');
   });

@@ -377,7 +377,7 @@ for (const [mine, other] of [
         'mcp__claude_ai_Google_Calendar__create_event',
         'mcp__claude_ai_Linear__save_issue',
         'mcp__claude_ai_Interactive_Brokers_IBKR__get_account_positions',
-        'mcp__agentview__data_find',
+        'mcp__mekk__tasks',
         'Bash',
         'Read',
         'WebFetch',

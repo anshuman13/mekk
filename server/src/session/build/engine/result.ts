@@ -1,6 +1,6 @@
 import type { BuildResult } from '../../../../../shared/protocol.js';
-import { featureOfScreen, featuresOf, isRemoved, madeOf, stepsOf } from './features.js';
-import { whyNot } from './notBuilt.js';
+import { featureOfScreen, featuresOf, isRemoved, madeOf, stepsOf, waitsForPlan } from './features.js';
+import { notStarted, whyNot } from './notBuilt.js';
 import { changedNothing } from './problems.js';
 import type { EngineBuild } from './runner.js';
 import type { EngineTask } from './types.js';
@@ -14,6 +14,12 @@ export const leftTasks = (b: EngineBuild) =>
   b.build.tasks
     .filter((t) => t.step !== 'done' && !t.more)
     .map((t) => ({ task: t.n, title: t.text, detail: whyNot(b.build, t) }));
+
+// The features whose tasks were never written.
+export const leftFeatures = (b: EngineBuild) =>
+  featuresOf(b)
+    .filter(waitsForPlan)
+    .map((f) => ({ title: f.name, detail: notStarted(b.build) }));
 
 function checkOf(b: EngineBuild): BuildResult['check'] {
   const { command } = b.build.check;
@@ -67,7 +73,9 @@ export function factsOf(b: EngineBuild) {
   );
   return {
     check,
+    undecided: reviews.flatMap((r) => r.undecided ?? []),
     known,
+    fixed: reviews.flatMap((r) => r.fixed ?? []),
     unchecked: [...known, ...reviews.flatMap((r) => r.unchecked ?? [])],
     checked: [...new Set(reviews.flatMap((r) => r.checked ?? []))].join(' '),
     findings: [
@@ -97,17 +105,23 @@ function foundOf(b: EngineBuild, parts: BuildResult['parts']): BuildResult['foun
   });
 }
 
+// What it worked out with the time that was left.
+const ideasOf = (b: EngineBuild) =>
+  (b.build.steps ?? []).flatMap(({ out }) =>
+    out?.idea ? [{ title: out.idea, detail: 'An idea it worked out. It is in Unrefined backlog.' }] : [],
+  );
+
 export function resultOf(b: EngineBuild): BuildResult {
   const recap = lastOf(b, 'recap')?.out;
-  const { check, known, unchecked, checked, findings } = factsOf(b);
+  const { check, known, undecided, fixed, unchecked, checked, findings } = factsOf(b);
   const left = leftTasks(b);
   // The recap may be about a task that has been done since.
   const said = (recap?.left ?? []).filter(
     (l) => l.task === undefined || (left.some((x) => x.task === l.task) && !outSince(b, l.task)),
   );
-  const parts = featuresOf(b).flatMap(({ id, name, tasks }): BuildResult['parts'] => {
+  const parts = featuresOf(b).flatMap(({ id, name, tasks, unplanned }): BuildResult['parts'] => {
     const own = b.build.tasks.filter((t) => tasks.includes(t.n) && !t.more);
-    if (!own.length) return [];
+    if (!own.length) return unplanned ? [{ id, name, state: 'aside' }] : [];
     const done = own.filter((t) => t.step === 'done');
     const words = recap?.parts?.find((p) => p.id === id);
     const now = words?.now ?? done.flatMap((t) => t.works ?? []).join(' ');
@@ -121,9 +135,13 @@ export function resultOf(b: EngineBuild): BuildResult {
     left: [
       ...said.map((l) => ({ title: l.title, ...(l.detail && { detail: l.detail }), ...(l.task && { task: l.task }) })),
       ...left.filter((l) => !said.some((s) => s.task === l.task)),
+      ...leftFeatures(b),
+      ...undecided.map((title) => ({ title })),
+      ...ideasOf(b),
     ],
     check,
     ...(checked && { checked }),
+    ...(fixed.length && { fixed }),
     unchecked: recap?.unchecked ? [...known, ...recap.unchecked.filter((u) => !known.includes(u))] : unchecked,
     findings,
   };

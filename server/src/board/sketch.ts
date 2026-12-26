@@ -8,8 +8,10 @@ import {
   designFile,
   designSlugs,
   readState,
+  versionData,
   versionFiles,
   versionView,
+  type DesignFile,
   type SavedDesign,
 } from '../session/build/design/designFiles.js';
 import { readPlan } from '../session/build/plan/planFiles.js';
@@ -134,12 +136,14 @@ export async function madeSketch(ask: SketchAsk) {
 
 const NONE = { problem: 'This task has no such sketch' };
 
-// One version of a linked sketch, the newest without a number.
-export async function sketchFile(ask: SketchAsk, version: string | null) {
+// One version of a linked sketch, the newest without a number. raw: as it is on disk.
+export async function sketchFile(ask: SketchAsk, version: string | null, raw = false): Promise<DesignFile> {
   const design = await linked(ask);
   if (!design) return NONE;
   const wanted = version === null ? design.versions.at(-1)?.version : Number(version);
-  return designFile(design.cwd, ask.slug, versionFile(ask.screen, wanted ?? 0));
+  if (!raw) return designFile(design.cwd, ask.slug, versionFile(ask.screen, wanted ?? 0));
+  const got = versionData(design.cwd, ask.slug, ask.screen, wanted ?? 0);
+  return 'data' in got ? { type: 'text/plain; charset=utf-8', data: got.data } : got;
 }
 
 // What Link a sketch offers: every screen with a version on disk, newest first.

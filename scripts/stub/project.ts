@@ -336,16 +336,16 @@ function places(u: URL): PlacesReply {
 }
 
 // A file the project never had, such as a sketch, gets `other`.
-const read = (other: () => unknown) => (u: URL) => {
+const read = (other: (path: string) => unknown) => (u: URL) => {
   const path = inProject(u);
   const held = files.get(path);
   if (held) last = path;
-  else if (!wasThere.has(path)) return other();
+  else if (!wasThere.has(path)) return other(path);
   const { text = '', head = '', mtime = 0 } = held ?? {};
   return { path, content: text, original: head, mtime, encoding: 'utf8' };
 };
 
-export const projectGet = (other: () => unknown): Record<string, (u: URL) => unknown> => ({
+export const projectGet = (other: (path: string) => unknown): Record<string, (u: URL) => unknown> => ({
   '/api/files': paths,
   '/api/dir': dir,
   '/api/file': read(other),

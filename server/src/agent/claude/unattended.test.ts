@@ -97,6 +97,6 @@ describe('unattended hooks', () => {
     expect(verdict(hooks.beforeTool(pre('mcp__slack__post_message', {}), rules))?.permissionDecision).toBe('deny');
     for (const tool of ['ListMcpResourcesTool', 'ReadMcpResourceTool'])
       expect(verdict(hooks.beforeTool(pre(tool, {}), rules))?.permissionDecision).toBe('deny');
-    expect(hooks.beforeTool(pre('mcp__agentview__set_status', {}), rules)).toEqual({});
+    expect(hooks.beforeTool(pre('mcp__mekk__set_status', {}), rules)).toEqual({});
   });
 });

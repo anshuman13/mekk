@@ -40,6 +40,7 @@ impl BuildPage {
         let Tried {
             features,
             left,
+            fixed,
             unchecked,
         } = self.tried_on().unwrap_or_default();
         let named = features.len() > 1;
@@ -64,6 +65,7 @@ impl BuildPage {
             .p(tokens::SPACE_16)
             .children(features)
             .children(list("build-tried-left", "Left for you", left))
+            .children(list("build-tried-fixed", "The review fixed", fixed))
             .children(list("build-tried-unchecked", "Not checked", unchecked));
         div()
             .id("build-tried")

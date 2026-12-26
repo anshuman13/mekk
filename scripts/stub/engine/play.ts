@@ -1,5 +1,6 @@
 // One build on the stub: the server's own engine, with the agents, merges and checks played instead of run. A script gives
 // events a time in the past; what you press later gets the time of now.
+import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { EngineBuild } from '../../../server/src/session/build/engine/runner';
@@ -14,12 +15,21 @@ import type {
   StepOut,
 } from '../../../server/src/session/build/engine/types';
 import { isOver } from '../../../server/src/session/build/engine/view';
-import { readState } from '../../../server/src/session/build/design/designFiles';
-import { builtDir, sentBackTask } from '../../../shared/build/design';
+import { designOf, takePlanned } from '../../../server/src/session/build/engine/planning';
+import { featureSpec, wholeOf } from '../../../server/src/session/build/engine/whole';
+import { builtDir, sentBackTask, versionPath } from '../../../shared/build/design';
+import { featureTasks, tickNext, withOneTask } from '../../../shared/build/featureFile';
 import { addTasks, finalCheck, markAside, tickTask } from '../../../shared/build/specTasks';
 import { taskList } from '../../../shared/build/taskPart';
 import { picturesOf } from './pages';
-import type { DID } from './refunds';
+import { DID, FIXED, PLANNED, SKETCHES, type Said } from './refunds';
+import { picturesDir } from '../../../server/src/sketch/pictures';
+
+export const save = (file: string, text: string) => {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, text);
+};
+const shortHash = (of: string) => Bun.hash(of).toString(16).padStart(7, '0').slice(0, 7);
 
 type Sent = BuildEvent extends infer E ? (E extends BuildEvent ? Omit<E, 'at'> : never) : never;
 const MIN = 60_000;
@@ -47,28 +57,21 @@ export class PlayedBuild {
 
   constructor(
     { features, helpers, ...o }: New,
-    private did: typeof DID,
+    // What the agents of a build without features of their own said, by task.
+    private did: Record<number, Said> = {},
     startedAt = Date.now(),
   ) {
     const text = readFileSync(path.join(o.home, o.spec), 'utf8');
     const list = taskList(text);
-    const design = o.plan ? readState(o.home, o.plan) : null;
-    const screens = design?.list.screens.map(({ id, name, app, change, why }) => {
-      const version = design.approved[id];
-      const { states = [] } = design.versions.find((v) => v.screen === id && v.version === version) ?? {};
-      const tasks = list.filter((t) => t.screens.includes(name)).map((t) => t.n);
-      return { id, name, app, change, why, version, states, tasks };
-    });
     const build = newBuild(list, helpers, finalCheck(text).command, features);
     this.b = {
       ...o,
-      ...(design && { design: o.plan }),
       cwd: o.home,
       provider: 'claude',
       runtime: 'claude-sdk',
       bases: {},
       startedAt,
-      build: { ...build, status: 'waiting', final: true, ...(screens && { screens }) },
+      build: { ...build, status: 'waiting', final: true },
     };
   }
 
@@ -108,7 +111,7 @@ export class PlayedBuild {
     if (this.clock !== undefined) this.clock += (SECONDS[c.kind] ?? 0) * 1000;
     switch (c.kind) {
       case 'start':
-        this.b = { ...this.b, bases: { [c.task]: Bun.hash(this.b.id).toString(16).slice(0, 7), ...this.b.bases } };
+        this.b = { ...this.b, bases: { [c.task]: shortHash(this.b.id), ...this.b.bases } };
         this.send({ kind: 'agent_started', task: c.task, try: c.try, session: `${this.b.id}-s${c.task}-${c.try}` });
         return this.hear(c);
       case 'resume':
@@ -158,8 +161,11 @@ export class PlayedBuild {
     return list.slice(this.b.build.tasks.length);
   }
 
-  private textOf(a: Exclude<Adding, { plan: string }>) {
-    if ('text' in a) return [a.text, ...(a.under ?? [])].join('\n');
+  private textOf(a: Adding) {
+    if ('text' in a) {
+      const under = (a.under ?? []).flatMap((l) => l.split('\n')).filter((l) => l.trim());
+      return [a.text, ...under.map((l) => `  ${l.trimEnd()}`)].join('\n');
+    }
     const screen = this.b.build.screens?.find((x) => x.id === a.screen);
     if (!screen) throw new Error(`The build has no screen ${a.screen}`);
     return sentBackTask('', { ...a, slug: this.b.design ?? '', screen, version: screen.version });
@@ -167,12 +173,7 @@ export class PlayedBuild {
 
   // A screen that goes back becomes a task.
   private add({ items }: Extract<Command, { kind: 'add' }>) {
-    // The stub writes no plan for a feature it finds, so that one stays a plan.
-    const added = items.flatMap((a) => {
-      if ('plan' in a) {
-        this.send({ kind: 'not_joined', id: a.id, why: 'The stub does not build it' });
-        return [];
-      }
+    const added = items.map((a) => {
       const [text = '', ...under] = this.textOf(a).split('\n');
       const files = a.files.length ? [`  Files: ${a.files.map((f) => `\`${f}\``).join(', ')}`] : [];
       this.spec((md) => addTasks(md, [[text, ...files, ...under].join('\n')]));
@@ -189,30 +190,83 @@ export class PlayedBuild {
     for (const t of this.unknown()) this.send({ kind: 'add_task', ...t });
   }
 
-  // What an agent reports.
-  done(task: number, commits = [Bun.hash(`task ${task}`).toString(16).padStart(7, '0').slice(0, 7)]) {
-    const { summary = '', works } = this.did[task] ?? {};
-    this.send({ kind: 'task_done', ...this.live(task), summary, works, commits });
+  // The task or step an agent is at.
+  private get at() {
+    const t = everyTask(this.b.build).find((x) => x.step === 'build');
+    if (!t) throw new Error('No agent works now');
+    return t;
   }
-  blocked(task: number, needs: Needs) {
-    this.send({ kind: 'task_blocked', ...this.live(task), needs });
+
+  // The Designer hands in: what it decided, its sketches and the tasks go in the file of the feature.
+  planned() {
+    const { n, feature } = this.at;
+    const f = this.b.build.features.find((x) => x.id === feature);
+    const plan = PLANNED[f?.name ?? ''];
+    const file = featureSpec(this.b, f);
+    if (!plan || !file) throw new Error(`Nothing is planned for ${feature}`);
+    const list = (title: string, lines: string[]) => ['', `## ${title}`, ...lines.map((l) => `- ${l}`)];
+    const sketched = plan.screens.map((id) => `${SKETCHES[id].name} (desktop): ${this.sketch(id)}`);
+    const parts = [...list('Decided', plan.decided), ...list('Sketches', sketched)];
+    const tasks = list(
+      'Tasks',
+      plan.tasks.map((t) => `[ ] ${t}`),
+    );
+    save(file, `${[readFileSync(file, 'utf8').trim(), ...parts, ...tasks].join('\n')}\n`);
+    const out = takePlanned(this.b, n);
+    if (typeof out === 'string') throw new Error(out);
+    this.b = { ...this.b, design: designOf(this.b) };
+    this.send({ kind: 'step_done', ...this.live(n), out });
   }
-  lost(task: number) {
-    this.send({ kind: 'session_lost', ...this.live(task), reason: 'Its saved session is gone' });
+
+  // As the check leaves it, without its pictures: the apps draw it themselves.
+  private sketch(id: string) {
+    const file = path.join(this.b.home, versionPath(designOf(this.b), id, 1));
+    const text = JSON.stringify(SKETCHES[id].sketch, null, 2);
+    save(file, text);
+    save(path.join(picturesDir(file), 'of'), createHash('sha256').update(text).digest('hex'));
+    return file;
   }
-  // The review or the recap that runs now.
-  ends(
-    out: StepOut,
-    differences: Record<string, { state: 'filled' | 'failed'; x: number; y: number; text: string }[]> = {},
-  ) {
-    const t = this.b.build.steps?.find((s) => s.step === 'build');
-    if (!t) throw new Error('No review or recap runs');
-    const screens = (t.due ?? []).map((id) => ({
-      id,
-      pictures: this.pictures(id),
-      differences: differences[id] ?? [],
-    }));
-    this.send({ kind: 'step_done', ...this.live(t.n), out, ...(t.due && { screens }) });
+
+  // The Builder has finished the next `count` tasks of its feature, or a fix.
+  built(count = 1) {
+    for (let i = 0; i < count; i++) this.piece();
+  }
+
+  private piece() {
+    const { n, fix } = this.at;
+    const f = wholeOf(this.b.build, n);
+    const file = f && featureSpec(this.b, f);
+    if (!f || !file) return this.done(n, fix ? FIXED : this.did[n]);
+    const text = tickNext(withOneTask(readFileSync(file, 'utf8'), f.name));
+    save(file, text);
+    const all = featureTasks(text);
+    const did = all.filter((t) => t.done);
+    const said = DID[did.at(-1)?.name ?? ''];
+    const next = all.find((t) => !t.done)?.name;
+    if (!next) return this.done(n, said, did.length);
+    this.send({ kind: 'subtask_done', ...this.live(n), ...said, place: did.length, next });
+  }
+
+  private done(task: number, said?: Said, place?: number) {
+    const commits = Array.from({ length: place ?? 1 }, (_, i) => shortHash(`task ${task} ${i}`));
+    this.send({ kind: 'task_done', ...this.live(task), summary: '', ...said, commits, ...(place && { place }) });
+  }
+  // It asks something only you can decide.
+  asks(needs: Needs) {
+    this.send({ kind: 'task_blocked', ...this.live(this.at.n), needs });
+    return this.b.build.tasks.find((t) => t.step === 'blocked')?.n ?? 0;
+  }
+  // The session of its agent is gone, so another one goes on.
+  lost() {
+    this.send({ kind: 'session_lost', ...this.live(this.at.n), reason: 'Its saved session is gone' });
+  }
+  // The review, a search at night or the recap hands in.
+  ends(out: StepOut) {
+    const { n, due, kind } = this.at;
+    if (!kind) throw new Error('No review or recap runs');
+    const screens = due?.map((id) => ({ id, pictures: this.pictures(id), differences: [] }));
+    const commits = out.fixed?.length ? [shortHash(`step ${n}`)] : undefined;
+    this.send({ kind: 'step_done', ...this.live(n), out, ...(screens && { screens }), ...(commits && { commits }) });
   }
 
   private pictures(screen: string) {

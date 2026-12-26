@@ -66,25 +66,19 @@ export class Agent {
   // Ends a step with what it is given, else with a result that found nothing.
   handIn(text: string, more: object = {}) {
     this.works();
-    const none = { unchecked: [] };
     const dir = / in (\/\S+\/shots\/[\w-]+)/.exec(text)?.[1] ?? '';
-    const compared = () =>
-      [...text.matchAll(/\(id ([\w-]+),/g)].map(([, id]) => ({ id, pictures: this.shots(dir, id), differences: [] }));
+    const pictures = () =>
+      [...text.matchAll(/\(id ([\w-]+),/g)].map(([, id]) => ({ id, pictures: this.shots(dir, id) }));
     const report = {
-      review: {
-        ...none,
-        checked: 'A refund pays once.',
-        findings: [],
-        screens: this.kind === 'review' ? compared() : [],
-      },
-      recap: { ...none, parts: [], left: [] },
+      plan: {},
+      review: { fixed: [], bugs: [], board: [], undecided: [], screens: this.kind === 'review' ? pictures() : [] },
+      recap: { unchecked: [], parts: [], left: [] },
       look: {},
     }[this.kind as StepReport['kind']];
     const said = this.link.step({ kind: this.kind, ...report, ...more } as StepReport);
     this.ends();
     return said;
   }
-  plan = (input: Record<string, unknown>) => this.link.plan(input);
   // As /clear does: the next message starts a session without what came before.
   clear() {
     this.session = `${this.session}+`;

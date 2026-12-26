@@ -23,3 +23,5 @@ cp -R "$APP" "$DEST.new"
 rm -rf "$DEST"
 mv "$DEST.new" "$DEST"
 case $DEST in */Mekk.app) rm -rf "${DEST%Mekk.app}AgentView.app" ;; esac
+# So that the first sketch does not wait for minutes. Without it a sketch compiles this itself.
+./env.sh cargo build -q -p sketch --features picture || true

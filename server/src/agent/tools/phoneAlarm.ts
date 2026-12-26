@@ -3,7 +3,7 @@ import { ymd } from '../../../../shared/util.js';
 import { defineTool } from './tool.js';
 
 export const PHONE_ALARM_RULES =
-  "To set an alarm on the user's phone, use mcp__agentview__phone_alarm; offer it when a wake-up or leave-home time is settled.";
+  "To set an alarm on the user's phone, use mcp__mekk__phone_alarm; offer it when a wake-up or leave-home time is settled.";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;

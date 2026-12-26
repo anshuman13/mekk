@@ -8,7 +8,7 @@ const RUNNER = path.join(import.meta.dir, 'codeRunner.ts');
 const MAX_OUT = 10_000;
 
 export const RUN_CODE_RULES =
-  'When an MCP tool would return a large result (logs, SQL rows, long lists) or a task needs many tool calls, loops or polling, use mcp__agentview__run_code: filter, join and count inside the script and print only what you need.';
+  'When an MCP tool would return a large result (logs, SQL rows, long lists) or a task needs many tool calls, loops or polling, use mcp__mekk__run_code.';
 
 export function clip(out: string, max = MAX_OUT) {
   return out.length <= max

@@ -33,7 +33,7 @@ pub fn layout(room: f32, covered: bool, talk: bool) -> Layout {
     }
 }
 
-// What you chose in the switch, by the build's id.
+// What you chose in the `...` menu, by the build's id.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pick {
     Plan,
@@ -59,7 +59,7 @@ pub fn plan_first(pick: Option<&Pick>, plan: Option<&BuildPlan>, view: Option<&B
     }
 }
 
-// One line of the switch between the builds of a chat.
+// One of the builds of a chat, for the `...` menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub pick: Pick,

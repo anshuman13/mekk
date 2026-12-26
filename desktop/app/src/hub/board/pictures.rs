@@ -9,7 +9,7 @@ use gpui_kit::*;
 
 use crate::design::camera::{Camera, Drawing};
 use crate::net::Api;
-use crate::sketches::rules::sketch_problem;
+use crate::sketches::rules::{LIVE, of_phone, sketch_problem};
 use crate::workspace::files::fetch;
 
 // A page that has not loaded by then does not hold up the others.
@@ -46,6 +46,12 @@ impl Source {
 }
 
 fn opened(chat: &str, path: &str, api: &Api) -> Result<Vec<u8>, String> {
+    if path.ends_with(LIVE) {
+        return api
+            .sketch_page(chat, path)
+            .map(String::into_bytes)
+            .map_err(|e| e.to_string());
+    }
     let file = api.read_file(chat, path).map_err(|e| e.to_string())?;
     match sketch_problem(file.content.encode_utf16().count(), file.mtime, file.binary) {
         Some("large") => Err("it is too large".into()),
@@ -157,7 +163,11 @@ impl Pictures {
         };
         let drawing = Drawing {
             html: html.to_string(),
-            device: if ask.phone { "phone" } else { "desktop" },
+            device: if ask.phone || of_phone(html) {
+                "phone"
+            } else {
+                "desktop"
+            },
             dark: ask.dark,
             state: "filled".into(),
         };

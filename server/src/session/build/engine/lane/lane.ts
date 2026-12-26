@@ -1,8 +1,8 @@
+import { specFile } from '../whole.js';
 import { readFile } from 'node:fs/promises';
 import { finalCheck } from '../../../../../../shared/build/specTasks.js';
 import { errText } from '../../../../../../shared/util.js';
 import { headOf } from '../../commits.js';
-import { specFile } from '../brief.js';
 import { runCheck } from './check.js';
 import { branchOf, commitOf, inTheWay, makeMerge, makeRemoval, moveTo } from './merge.js';
 import type { EngineBuild } from '../runner.js';

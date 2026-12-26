@@ -1,7 +1,9 @@
 package no.pradhan.agentview.nativeapp.workspace
 
+import android.annotation.SuppressLint
 import android.net.Uri
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -30,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,7 +60,11 @@ import io.github.anshuman13.tilework.MoreButton
 import io.github.anshuman13.tilework.MoreRow
 import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.SearchField
+import io.github.anshuman13.tilework.TabItem
+import io.github.anshuman13.tilework.Tabs
 import io.github.anshuman13.tilework.TextDialog
+import io.github.anshuman13.tilework.ThemeMode
+import io.github.anshuman13.tilework.TileworkTheme
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.motionOff
 import io.github.anshuman13.tilework.palette
@@ -83,6 +90,9 @@ import no.pradhan.agentview.nativeapp.ui.agoShort
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
 import no.pradhan.agentview.nativeapp.ui.shownRows
+import no.pradhan.agentview.nativeapp.ui.themeOf
+import no.pradhan.agentview.sketch.Screen
+import no.pradhan.agentview.sketch.SketchScreen
 import kotlin.math.abs
 
 private const val FOLD = 5
@@ -238,7 +248,7 @@ private fun SketchCards(
     }
 }
 
-private fun rename(hub: Hub, s: SketchFile, to: String, reload: () -> Unit) = when (sketchRename(to)) {
+private fun rename(hub: Hub, s: SketchFile, to: String, reload: () -> Unit) = when (sketchRename(to, s.name)) {
     null -> hub.notify("Not a valid sketch name")
     s.name -> Unit
     else -> hub.renameSketch(s.name, to) { if (it) reload() }
@@ -300,7 +310,7 @@ private fun rememberSketchDownload(hub: Hub): (SketchFile) -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<SketchFile?>(null) }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri: Uri? ->
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri: Uri? ->
         val file = pending ?: return@rememberLauncherForActivityResult
         pending = null
         if (uri == null) return@rememberLauncherForActivityResult
@@ -345,12 +355,12 @@ private fun SketchThumb(hub: Hub, file: SketchFile, press: Press) {
         }
     ) {
         if (seen) {
-            val (load) = rememberLoad(file.path, file.mtime) { hub.readFile(file.path) }
+            val (load) = rememberLoad(file.path, file.mtime) { hub.readSketch(file.path) }
             val f = load.data
             val dark = appIsDark(hub)
-            if (onScreen && f != null && !f.binary && f.error == null && f.content.length <= MAX_SKETCH) {
+            if (onScreen && f != null && f.problem == null) {
                 SketchFrame(
-                    remember(f.content, dark) { sketchPage(f.content, if (dark) "dark" else "light", true) },
+                    remember(f, dark) { sketchPage(f.page, if (dark) "dark" else "light", true) },
                     true,
                     Modifier.fillMaxSize(),
                     thumb = true
@@ -362,37 +372,67 @@ private fun SketchThumb(hub: Hub, file: SketchFile, press: Press) {
     }
 }
 
+private const val FIRST_STATE = "data-state=\"filled\""
+
 @Composable
 private fun SketchView(hub: Hub, file: SketchFile, ready: Boolean, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val cwd by hub.store.state.select { st -> shownCwd(st).orEmpty() }
-    val (load, reload) = rememberLoad(file.path, hub.pageChat) { hub.readFile(file.path) }
+    val (load, reload) = rememberLoad(file.path, hub.pageChat) { hub.readSketch(file.path) }
     var desktop by rememberSaveable { mutableStateOf(false) }
     var dark by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val isDark = dark ?: appIsDark(hub)
     Column(Modifier.fillMaxSize()) {
-        PageHeader(sketchTitle(file.name), onBack = onBack) {
-            MoreButton { close ->
-                MenuItem("Desktop width", "", {
-                    close()
-                    desktop = !desktop
-                }, checked = desktop)
-                MenuItem(if (isDark) "Show in light" else "Show in dark", "", {
-                    close()
-                    dark = !isDark
-                })
-                CopyPathItems(file.path, cwd) { close() }
-            }
-        }
+        SketchHeader(file, cwd, onBack, desktop to { desktop = !desktop }, isDark to { dark = !isDark })
         val f = load.data
-        Box(Modifier.fillMaxSize()) {
-            when {
-                f == null -> LoadState("the sketch", load, reload)
-                f.error != null || sketchProblem(f.content.length, f.mtime, f.binary) == "gone" -> SketchProblem(MOVED)
-                !ready -> Unit
-                else -> SketchPreview(f.content, isDark, desktop)
-            }
+        when {
+            f == null -> LoadState("the sketch", load, reload)
+            f.problem != null -> SketchProblem(if (f.problem == "large") "Too large to show" else MOVED)
+            !ready -> Unit
+            f.screen != null -> DrawnSketch(hub, f, f.screen, isDark)
+            else -> SketchPreview(f.page, isDark, desktop)
         }
+    }
+}
+
+@Composable
+private fun SketchHeader(
+    file: SketchFile,
+    cwd: String,
+    onBack: () -> Unit,
+    desktop: Pair<Boolean, () -> Unit>,
+    dark: Pair<Boolean, () -> Unit>
+) = PageHeader(sketchTitle(file.name), onBack = onBack) {
+    MoreButton { close ->
+        if (!isDrawn(file.name)) {
+            MenuItem("Desktop width", "", {
+                close()
+                desktop.second()
+            }, checked = desktop.first)
+        }
+        MenuItem(if (dark.first) "Show in light" else "Show in dark", "", {
+            close()
+            dark.second()
+        })
+        CopyPathItems(file.path, cwd) { close() }
+    }
+}
+
+// One for the phone is drawn here, one for the desktop is a picture to zoom in.
+@Composable
+private fun DrawnSketch(hub: Hub, sketch: ReadSketch, screen: Screen, dark: Boolean) {
+    var state by rememberSaveable { mutableIntStateOf(0) }
+    val look by hub.look.collectAsStateWithLifecycle()
+    val names = screen.names
+    if (names.size > 1) Tabs(names.mapIndexed { i, name -> TabItem("$i", name) }, "$state", { state = it.toInt() })
+    if (sketch.forPhone) {
+        TileworkTheme(themeOf(look), if (dark) ThemeMode.Dark else ThemeMode.Light) { SketchScreen(screen, state) }
+    } else {
+        val page = remember(sketch, dark, state) {
+            val shown = sketch.page.replace(FIRST_STATE, "data-state=\"${stateSlug(names[state])}\"")
+            sketchPage(shown, if (dark) "dark" else "light", true)
+        }
+        SketchFrame(page, true, zooms = true)
     }
 }
 
@@ -424,12 +464,33 @@ internal fun WebSettings.asSketch() = object : SketchSettings {
     override var contentAccess by this@asSketch::allowContentAccess
 }
 
+// Inside a scrolling sheet a drag scrolls the sketch where the page has room that way, else the sheet.
+@SuppressLint("ClickableViewAccessibility")
+private fun WebView.dragsInSheet() {
+    var downX = 0f
+    var downY = 0f
+    setOnTouchListener { v, e ->
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+            downX = e.x
+            downY = e.y
+        }
+        if (e.actionMasked == MotionEvent.ACTION_MOVE && v.hasRoom(e.x - downX, e.y - downY)) {
+            v.parent?.requestDisallowInterceptTouchEvent(true)
+        }
+        false
+    }
+}
+
+private fun View.hasRoom(dx: Float, dy: Float) =
+    if (abs(dy) >= abs(dx)) canScrollVertically(if (dy < 0) 1 else -1) else canScrollHorizontally(if (dx < 0) 1 else -1)
+
 @Composable
 internal fun SketchFrame(
     page: String,
     desktop: Boolean,
     modifier: Modifier = Modifier.fillMaxSize(),
-    thumb: Boolean = false
+    thumb: Boolean = false,
+    zooms: Boolean = false
 ) {
     AndroidView(
         modifier = modifier,
@@ -437,40 +498,20 @@ internal fun SketchFrame(
             WebView(ctx).apply {
                 fillFrame()
                 lockSketch(settings.asSketch())
-                visibility = android.view.View.INVISIBLE
+                settings.setSupportZoom(zooms)
+                settings.builtInZoomControls = zooms
+                settings.displayZoomControls = false
+                visibility = View.INVISIBLE
                 // A card cover is a picture: the card names it, so screen readers skip the page inside.
-                if (thumb) importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                if (thumb) importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
                     override fun onPageFinished(
                         view: WebView,
                         url: String?
-                    ) { view.visibility = android.view.View.VISIBLE }
+                    ) { view.visibility = View.VISIBLE }
                 }
-                // Inside a scrolling sheet a drag scrolls the sketch where the page has room that way, else the sheet.
-                var downX = 0f
-                var downY = 0f
-                setOnTouchListener { v, e ->
-                    when (e.actionMasked) {
-                        MotionEvent.ACTION_DOWN -> {
-                            downX = e.x
-                            downY = e.y
-                        }
-                        MotionEvent.ACTION_MOVE -> {
-                            val dx = e.x - downX
-                            val dy = e.y - downY
-                            val room = if (abs(dy) >= abs(dx)) {
-                                v.canScrollVertically(
-                                    if (dy < 0) 1 else -1
-                                )
-                            } else {
-                                v.canScrollHorizontally(if (dx < 0) 1 else -1)
-                            }
-                            if (room) v.parent?.requestDisallowInterceptTouchEvent(true)
-                        }
-                    }
-                    false
-                }
+                dragsInSheet()
             }
         },
         update = { web ->

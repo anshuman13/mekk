@@ -37,8 +37,8 @@ data class Behaviour(val label: String?, val text: String, val decision: PlanDec
 fun sentence(text: String) = text.trim().let { if (it.isEmpty() || it.last() in ".!?") it else "$it." }
 
 fun behaviours(plan: BuildPlan): List<Behaviour> {
-    // Each of several parts says it on its own page.
-    val parts = listOfNotNull(plan.parts.singleOrNull()).filter { it.notice.isNotBlank() }
+    // Each of several parts says it on its own page, and so does one with the text you agreed on.
+    val parts = listOfNotNull(plan.parts.singleOrNull()).filter { it.notice.isNotBlank() && it.spec == null }
         .map { Behaviour(null, sentence(it.notice)) }
     val decisions = plan.decisions.map { d ->
         Behaviour(null, listOf(d.what, d.why).map(::sentence).filter { it.isNotEmpty() }.joinToString(" "), d)

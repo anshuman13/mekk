@@ -26,7 +26,6 @@ import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.app.hub.Hub
-import no.pradhan.agentview.nativeapp.app.hub.readFile
 import no.pradhan.agentview.nativeapp.app.sketchLink
 import no.pradhan.agentview.nativeapp.chat.design.DesignFrame
 import no.pradhan.agentview.nativeapp.chat.design.FrameLook
@@ -35,16 +34,16 @@ import no.pradhan.agentview.nativeapp.chat.design.isDarkApp
 import no.pradhan.agentview.nativeapp.codex.board.figure
 import no.pradhan.agentview.nativeapp.codex.board.rememberSketchDoc
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
+import no.pradhan.agentview.nativeapp.workspace.readSketch
 import no.pradhan.agentview.nativeapp.workspace.sketchHeading
-import no.pradhan.agentview.nativeapp.workspace.sketchProblem
 
 // A sketch the chat opened: the title of its page over its top in a square, as on the Board. A tap opens it large.
 @Composable
 internal fun SketchOpened(hub: Hub, path: String, frame: DesignFrame = WebFrame) {
-    val (load, reload) = rememberLoad(path) { hub.readFile(path) }
+    val (load, reload) = rememberLoad(path) { hub.readSketch(path) }
     val file = load.data
-    val problem = file?.let { if (it.error != null) "gone" else sketchProblem(it.content.length, it.mtime, it.binary) }
-    val html = file?.content?.takeIf { problem == null }
+    val problem = file?.problem
+    val html = file?.page?.takeIf { problem == null }
     Column(Modifier.figure().clickable(onClickLabel = "Open the sketch") { hub.link.value = sketchLink(path) }) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = Tokens.touch).padding(horizontal = Tokens.sp6),
@@ -58,7 +57,7 @@ internal fun SketchOpened(hub: Hub, path: String, frame: DesignFrame = WebFrame)
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clipToBounds(), contentAlignment = Alignment.Center) {
             when {
                 html != null -> {
-                    val doc = rememberSketchDoc(path, html, phone = false, dark = isDarkApp(hub))
+                    val doc = rememberSketchDoc(path, html, phone = file.forPhone, dark = isDarkApp(hub))
                     // The title names it, so a screen reader skips the page.
                     val whole = Modifier.fillMaxSize().clearAndSetSemantics {}
                     frame.Show(doc, remember(path) { FrameLook() }, null, whole)

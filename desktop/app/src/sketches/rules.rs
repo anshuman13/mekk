@@ -17,13 +17,26 @@ static EQUIV: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bhttp-equiv\b
 static TARGET: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)([\s/"'])target\s*="#).unwrap());
 static DOCTYPE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^\s*<!doctype[^>]*>").unwrap());
 static PATH: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(^|/)\.(mekk|agentview|claude)/sketches/[^/]+\.html$").unwrap());
+    LazyLock::new(|| Regex::new(r"(^|/)\.(mekk|agentview|claude)/sketches/[^/]+\.(html|sketch\.json)$").unwrap());
 
 static TITLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)<title\b[^>]*>([^<]*)</title>").unwrap());
 static BODY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)<(?:body|svg)\b").unwrap());
 
+// A description that the app draws itself, with the parts of the design system.
+pub const LIVE: &str = ".sketch.json";
+
 pub fn is_sketch_path(path: &str) -> bool {
     PATH.is_match(path)
+}
+
+// Whether the page has the pictures of a sketch for the phone (shared/build/sketchPage.ts).
+pub fn of_phone(html: &str) -> bool {
+    html.contains(r#"<meta name="sketch-app" content="phone">"#)
+}
+
+// The name of a state as that page has it.
+pub fn state_slug(name: &str) -> String {
+    name.to_lowercase().replace(|c: char| !c.is_alphanumeric(), "-")
 }
 
 // Our own html and head come first so the policy covers the file; http-equiv metas go and targets are renamed.
@@ -55,7 +68,8 @@ pub fn sketch_problem(length: usize, mtime: Option<f64>, binary: bool) -> Option
 }
 
 pub fn sketch_title(name: &str) -> &str {
-    name.strip_suffix(".html").unwrap_or(name)
+    let bare = name.strip_suffix(".html").or_else(|| name.strip_suffix(LIVE));
+    bare.unwrap_or(name)
 }
 
 // The title of the page, or the name of its file when it has none. An icon in the page can have a title too.
@@ -114,10 +128,12 @@ pub fn by_age(list: Vec<SketchFile>, now: i64) -> Vec<(&'static str, Vec<SketchF
         .collect()
 }
 
-pub fn sketch_rename(input: &str) -> Option<String> {
+// The new file name for what was typed; it stays the kind of file that `name` is.
+pub fn sketch_rename(input: &str, name: &str) -> Option<String> {
     let title = sketch_title(input.trim()).trim();
+    let kind = if name.ends_with(LIVE) { LIVE } else { ".html" };
     (!title.is_empty() && !title.starts_with('.') && !title.contains(['/', '\\', '\0']))
-        .then(|| format!("{title}.html"))
+        .then(|| format!("{title}{kind}"))
 }
 
 #[cfg(test)]
@@ -238,7 +254,7 @@ mod tests {
     fn rename_cases() {
         for c in cases("sketch-rename") {
             assert_eq!(
-                sketch_rename(s(&c["input"])).as_deref(),
+                sketch_rename(s(&c["input"]), s(&c["from"])).as_deref(),
                 c["file"].as_str(),
                 "{}",
                 c["name"]

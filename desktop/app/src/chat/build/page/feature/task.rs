@@ -8,7 +8,7 @@ use super::super::pictures;
 use super::super::plan::{TASK_GAP, section, task_fit};
 use super::night::{Waiting, missing_task};
 use super::rules::{self, Mark};
-use super::{MARK, mark, or_today};
+use super::{MARK, mark, or_today, steps};
 use crate::chat::markdown;
 use crate::protocol::{BuildScreen, BuildTask, BuildView, TaskState};
 use crate::theme::{Colors, Theme, tokens};
@@ -31,6 +31,9 @@ impl BuildPage {
         c: &Colors,
         cx: &Context<Self>,
     ) -> Option<AnyElement> {
+        if let Some(part) = rules::designed_at(view, n) {
+            return Some(self.design_body(view, part, n, c, cx));
+        }
         if let Some(part) = rules::reviewed_at(view, n) {
             return Some(self.review_body(view, part, c, cx));
         }
@@ -44,10 +47,18 @@ impl BuildPage {
         let waits = self.waits_panel(view, &self.waits_at(view, n, cx), false, c, cx);
         // One without a card, such as in a build that asks nothing.
         let needs = self.needs_of(n).filter(|_| waits.is_none());
-        let what = task.map(|t| t.what.as_str()).filter(|t| !t.is_empty());
+        // The page of a feature says what it is, so its build says only how far it is.
+        let whole = rules::whole_at(view, n);
+        let what = task
+            .map(|t| t.what.as_str())
+            .filter(|t| !t.is_empty() && whole.is_none());
         // A step has no text in the plan, so it says why it gave no result.
         let problem = || view.steps.iter().find(|s| s.n == n)?.problem.as_deref();
-        let top = Self::page_top(&row.name, String::new(), c)
+        let took = whole.map(|part| {
+            let own = view.tasks.iter().filter(|t| part.tasks.contains(&t.n));
+            steps::worked(own.flat_map(|t| &t.tries))
+        });
+        let top = Self::page_top(&row.name, took.unwrap_or_default(), c)
             .children(what.or_else(problem).map(|t| text("what", t)))
             .children(needs.map(|needs| div().child(needs.text.clone())));
         let before = rules::rows_before(view, n, &asks);
@@ -56,10 +67,15 @@ impl BuildPage {
             section("Starts after", None, c).child(div().flex().flex_col().children(rows))
         });
         let checks = task.and_then(|t| Self::checks(t, row.mark == Mark::Done, c));
-        let parts = task.and_then(|t| self.subtasks(n, &t.subtasks, t.state == TaskState::Building, c, cx));
+        let parts = task.and_then(|t| match whole {
+            Some(_) => Self::pieces(t, c),
+            None => self.subtasks(n, &t.subtasks, t.state == TaskState::Building, c, cx),
+        });
+        let added = whole.map(|part| rules::later_rows(view, part, &asks, false));
+        let added = added.and_then(|rows| Self::later("Added later", &rows, "Done", c, cx));
         let back = rules::sent_back(view, n);
         // One that is built again shows beside its drawing.
-        let pictures = if back.is_empty() {
+        let pictures = if back.is_empty() && whole.is_none() {
             self.built_pictures(view, n, c, cx)
         } else {
             None
@@ -74,6 +90,7 @@ impl BuildPage {
             .children(back.iter().filter_map(|s| self.sent_back(view, s, c, cx)))
             .children(pictures)
             .children(parts)
+            .children(added)
             .children(checks)
             .children(before);
         Some(page.into_any_element())

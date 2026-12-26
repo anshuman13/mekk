@@ -70,6 +70,8 @@ pub struct PlanPart {
     pub screens: Vec<PlanScreen>,
     pub tasks: Vec<PlanTask>,
     pub proof: String,
+    // What you agreed on, in Markdown.
+    pub spec: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -274,6 +276,11 @@ pub struct BuildPart {
     pub screens: Vec<String>,
     // What works now, as its tasks said.
     pub works: Vec<String>,
+    // One agent builds it whole, so its page shows its steps. An older build has a row per task.
+    pub whole: bool,
+    // An agent designs it first. decided: what that one decided, each with its reason.
+    pub design: bool,
+    pub decided: Vec<String>,
     // The build found it by itself, apart from what you asked for.
     pub found: Option<FoundWork>,
     // Part of it is not built.
@@ -394,7 +401,7 @@ pub struct BuildTry {
     pub n: u32,
     pub start: i64,
     pub end: Option<i64>,
-    // done, lost, replaced or stopped.
+    // done, lost, replaced, handed over or stopped.
     pub result: Option<String>,
 }
 
@@ -403,7 +410,7 @@ pub struct BuildTry {
 pub struct BuildStep {
     // Over 1000. It opens as a task does, apart from the check, which has no agent.
     pub n: u32,
-    // check, review, compare, recap or look, a search for more work.
+    // plan, the design, or check, review, compare, recap or look, a search for more work.
     pub kind: String,
     // The id of the feature a check or review is about.
     pub feature: Option<String>,
@@ -415,6 +422,8 @@ pub struct BuildStep {
     pub problem: Option<String>,
     // Of a check that is done: passed, failed or none.
     pub result: Option<String>,
+    // The small things a review fixed itself.
+    pub fixed: Vec<String>,
     pub needs: Option<BuildNeeds>,
     pub tries: Vec<BuildTry>,
     pub request: Option<String>,
@@ -501,6 +510,8 @@ pub struct ScreenBack {
 pub struct BuildResult {
     pub parts: Vec<ResultPart>,
     pub left: Vec<ResultLeft>,
+    // The small things a review fixed itself.
+    pub fixed: Vec<String>,
     pub unchecked: Vec<String>,
 }
 

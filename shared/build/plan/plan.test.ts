@@ -2,8 +2,8 @@ import { describe, expect, it } from 'bun:test';
 import { buildFlow } from '../flow.js';
 import { finalCheck, specDesign, specScreens, specTasks } from '../specTasks.js';
 import { taskList, taskPart } from '../taskPart.js';
-import { buildOrder, decisionsOf, MAX_NAME, parsePlan, patchPlan } from './plan.js';
-import { planSpec, unticked } from './spec.js';
+import { buildOrder, decisionsOf, MAX_NAME, parsePlan } from './plan.js';
+import { featureFile, planSpec, unticked } from './spec.js';
 import { olderRefunds, refunds, smallTask } from './testPlan.js';
 
 const parse = (input: object) => parsePlan(JSON.stringify(input));
@@ -49,7 +49,11 @@ describe('reading a plan', () => {
 
   const cases: [string, string, (p: Refunds) => void][] = [
     ['a missing line', 'parts[1].notice is missing', (p) => void Object.assign(p.parts[1], { notice: ' ' })],
-    ['a part without a task', 'parts[0] has no task', (p) => void Object.assign(p.parts[0], { tasks: [] })],
+    [
+      'a feature without its text',
+      'parts[0].spec is empty',
+      (p) => void Object.assign(p.parts[0], { tasks: [], spec: '' }),
+    ],
     [
       'a feature name over one row',
       `parts[0].name has 45 characters, over ${MAX_NAME}`,
@@ -88,7 +92,6 @@ describe('reading a plan', () => {
     ['a skipped check', 'check can be "skip" only', (p) => void Object.assign(p, { check: 'skip' })],
     ['a check on two lines', 'check is not one command', (p) => void Object.assign(p, { check: 'bun test\nrm x' })],
     ['nothing on what stays', 'untouched is not a list', (p) => void Object.assign(p, { untouched: undefined })],
-    ['a story of one step', 'story needs at least 2 steps', (p) => void p.story.splice(1)],
   ];
   for (const [name, problem, edit] of cases)
     it(`refuses ${name} and says where`, () => {
@@ -138,7 +141,7 @@ describe('the spec of a plan', () => {
       { name: 'Refund form', version: 1 },
       { name: 'Refund list', version: 2 },
     ]);
-    expect(taskList(text)[0]).toEqual({
+    expect(taskList(text)[0]).toMatchObject({
       n: 1,
       text: 'Show the button',
       open: true,
@@ -205,7 +208,17 @@ describe('the spec of a plan', () => {
     const text = specOf(smallTask());
     expect(finalCheck(text)).toEqual({ skip: true });
     expect(specScreens(text)).toEqual([{ name: 'Order page', small: true }]);
-    expect(specTasks(text)).toHaveLength(1);
+    expect(specTasks(text).map((t) => t.text)).toEqual(['Refund button']);
+  });
+
+  it('has no tasks for features that are planned when they start, and points to what you agreed on', () => {
+    const plan = good(changed((p) => Object.assign(p, { parts: p.parts.map((part) => ({ ...part, tasks: [] })) })));
+    const text = specOf(plan, DRAWN);
+    expect(specTasks(text)).toEqual([]);
+    expect(specDesign(text)).toBe('refunds');
+    expect(text).toContain('Spec: `.mekk/builds/refunds/form.md`');
+    const form = featureFile(plan.parts[1]);
+    expect(form).toContain('They pick one item or the whole order, and a reason.');
   });
 
   it('is the same while a build ticks its tasks', () => {
@@ -215,14 +228,4 @@ describe('the spec of a plan', () => {
       .replace('- [ ] Show the button', '- [ ] Show the button (in progress: build)');
     expect(unticked(running)).toBe(text);
   });
-});
-
-it('changes only the sent parts and decisions of a plan', () => {
-  const old = good(refunds());
-  const email = { ...refunds().parts[3], notice: 'With the shop logo.' };
-  const next = good(patchPlan(old, { parts: [email], remove: ['who'], check: undefined }));
-  expect(next.parts.slice(0, 3)).toEqual(old.parts.slice(0, 3));
-  expect(next.parts[3].notice).toBe('With the shop logo.');
-  expect(next.decisions?.map((d) => d.id)).toEqual(['age']);
-  expect(next.check).toBe('bun run check');
 });

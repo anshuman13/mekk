@@ -451,7 +451,7 @@ describe('chatTool', () => {
     for (const choice of ['codex', 'claude'] as const) {
       const chat = await createChat('/tmp', undefined, '', false, choice, true);
       expect(await chatTool(chat, 'run_code', { code: '1' })).toBe('An unattended chat cannot run code.');
-      expect(await chatTool(chat, 'data_write', { table: 'jobs', fields: { prompt: 'x' } })).toBe(
+      expect(await chatTool(chat, 'jobs', { do: 'add', prompt: 'x' })).toBe(
         'An unattended chat cannot create or change jobs.',
       );
     }
@@ -592,7 +592,7 @@ it('starts no build of the old loop for Claude, from an unattended chat or the s
   chat.setSession({ sessionId: 'claude-parent' });
   command(chat, { type: 'prompt', text: '/build Add a till page' });
   expect(chat.state.events.at(-1)).toMatchObject({ text: 'Builds are unavailable in this chat' });
-  await expect(buildChat(PROJECT, '/build Add a till page', 'claude-parent')).rejects.toThrow('write_plan');
+  await expect(buildChat(PROJECT, '/build Add a till page', 'claude-parent')).rejects.toThrow('the build tool');
   expect(mocks.runs.buildFor(chat.id)).toBeUndefined();
 });
 

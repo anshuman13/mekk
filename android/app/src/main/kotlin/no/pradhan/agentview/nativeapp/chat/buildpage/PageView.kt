@@ -25,9 +25,12 @@ import no.pradhan.agentview.nativeapp.chat.buildpage.plan.PlanTaskBody
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.partOfScreen
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.planTask
 import no.pradhan.agentview.nativeapp.chat.buildpage.task.BuildPictureBody
+import no.pradhan.agentview.nativeapp.chat.buildpage.task.DesignBody
+import no.pradhan.agentview.nativeapp.chat.buildpage.task.ReviewedBody
 import no.pradhan.agentview.nativeapp.chat.buildpage.task.SubtaskBody
 import no.pradhan.agentview.nativeapp.chat.buildpage.task.TaskBar
 import no.pradhan.agentview.nativeapp.chat.buildpage.task.TaskBody
+import no.pradhan.agentview.nativeapp.chat.buildpage.task.WholeBody
 import no.pradhan.agentview.nativeapp.net.BuildPlan
 import no.pradhan.agentview.nativeapp.net.EngineBuild
 
@@ -107,8 +110,13 @@ private fun buildParts(page: BuildPage, build: EngineBuild, shown: Opened): Page
 private fun workParts(page: BuildPage, build: EngineBuild, at: Int): PageParts {
     val n = homeOf(build, at)
     val part = reviewedAt(build, n)
+    val designed = designedAt(build, n)
+    val whole = wholeAt(build, n)
     val body: @Composable (Modifier) -> Unit = {
         when {
+            designed != null -> DesignBody(page, build, designed, n, it)
+            whole != null -> WholeBody(page, build, whole, n, it)
+            part?.whole == true -> ReviewedBody(page, build, part, it)
             part != null -> ReviewBody(page, build, part, it)
             build.steps.any { s -> s.n == n && s.kind == LOOK } -> LookBody(page, build, it)
             else -> TaskBody(page, build, n, it)

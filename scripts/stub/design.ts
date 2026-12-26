@@ -23,7 +23,7 @@ import {
   comparePath,
   designDir,
   screensPath,
-  versionPath,
+  pagePath,
 } from '../../shared/build/design';
 import { COMPARING } from '../../server/src/session/build/loop/designBriefs';
 import { addTasks, specTasks } from '../../shared/build/specTasks';
@@ -141,13 +141,13 @@ export class DesignBuild {
       this.endTurn();
       this.approve('learned', 1);
       // A version whose file is gone, which can be neither shown nor approved.
-      rmSync(path.join(CWD, versionPath(SLUG, 'memory-phone', 2)));
+      rmSync(path.join(CWD, pagePath(SLUG, 'memory-phone', 2)));
       this.acts.act({ op: 'notes', screen: 'memory', version: 3, notes: NOTES });
       this.acts.act({ op: 'show', screen: 'memory', version: 3 });
     },
     redraw: () => {
       this.send('memory', 3, 'Almost there.');
-      this.write(versionPath(SLUG, 'memory', 4), designPage('memory', 4));
+      this.write(pagePath(SLUG, 'memory', 4), designPage('memory', 4));
       this.step.touched(this.run);
     },
     spec: () => {
@@ -381,7 +381,7 @@ export class DesignBuild {
     const next = (screen: string) => versions.filter((v) => v.screen === screen).length + 1;
     const redesigns = (turn?.changes ?? []).map(({ screen }) => ({ screen, version: next(screen) }));
     for (const { screen, version } of [...(turn?.drawings ?? []), ...redesigns]) {
-      const file = this.write(versionPath(SLUG, screen, version), designPage(screen, version));
+      const file = this.write(pagePath(SLUG, screen, version), designPage(screen, version));
       // The time a version shows is the time of its file.
       this.clock = this.made ? Date.now() : this.clock + 4 * MIN;
       utimesSync(file, this.clock / 1000, this.clock / 1000);

@@ -240,6 +240,13 @@ pub struct SketchFile {
 }
 
 impl Api {
+    // A `.sketch.json` as a page with its pictures, which the server draws first when the sketch changed.
+    pub fn sketch_page(&self, chat: &str, path: &str) -> NetResult<String> {
+        let page: Value =
+            serde_json::from_str(&self.get_text(&self.url("/api/sketches/page", &[("chat", chat), ("path", path)]))?)?;
+        Ok(page["html"].as_str().unwrap_or_default().to_owned())
+    }
+
     // The chat folder's sketches, newest first.
     pub fn sketches(&self, chat: &str) -> NetResult<Vec<SketchFile>> {
         Ok(serde_json::from_str(

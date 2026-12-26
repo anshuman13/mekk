@@ -75,7 +75,9 @@ data class PlanPart(
     // One line on what you will notice.
     val notice: String = "",
     val screens: List<PlanScreen> = emptyList(),
-    val tasks: List<PlanTask> = emptyList()
+    val tasks: List<PlanTask> = emptyList(),
+    // The text you agreed on, in markdown. Its tasks are written when it is built.
+    val spec: String? = null
 )
 
 // done: its work is committed. Only in a build.
@@ -214,7 +216,13 @@ data class BuildPart(
     val screens: List<String> = emptyList(),
     val works: List<String> = emptyList(),
     val found: FoundWork? = null,
-    val notBuilt: NotBuilt? = null
+    val notBuilt: NotBuilt? = null,
+    // One agent builds all of it.
+    val whole: Boolean = false,
+    // An agent sketches it and writes its tasks first.
+    val design: Boolean = false,
+    // What that agent decided.
+    val decided: List<String> = emptyList()
 )
 
 // What a task or a build asks you. Without answers you write one. command: what it wants to run, whole.
@@ -243,7 +251,7 @@ data class BuildAsk(
     val needs: BuildNeeds = BuildNeeds()
 )
 
-// result: "done", "lost", "replaced" or "stopped". Without `end` it is the one that works.
+// result: "done", "lost", "replaced", "handed" over or "stopped". Without `end` it is the one that works.
 @Immutable
 @Serializable
 data class BuildTry(val n: Int = 0, val start: Long = 0, val end: Long? = null, val result: String? = null)
@@ -303,7 +311,7 @@ data class BuildFull(val from: Double? = null)
 @Serializable
 data class BuildStep(
     val n: Int = 0,
-    // "check", "review", "compare", "look" for more work or "recap".
+    // "plan", "check", "review", "compare", "look" for more work or "recap".
     val kind: String = "",
     // The id of the feature a check or review is about.
     val feature: String? = null,
@@ -315,7 +323,9 @@ data class BuildStep(
     val result: String? = null,
     val needs: BuildNeeds? = null,
     val tries: List<BuildTry> = emptyList(),
-    val request: String? = null
+    val request: String? = null,
+    // What a review fixed itself.
+    val fixed: List<String> = emptyList()
 )
 
 // A screen the build changes. The files are names for Hub.buildFile.
@@ -367,6 +377,7 @@ data class ScreenBack(
 data class BuildEnd(
     val parts: List<EndPart> = emptyList(),
     val left: List<LeftOver> = emptyList(),
+    val fixed: List<String> = emptyList(),
     val unchecked: List<String> = emptyList()
 )
 

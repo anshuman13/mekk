@@ -9,7 +9,6 @@ import {
   DESIGN_STATES,
   DESIGN_THEMES,
   DIFFERENCE_RULE,
-  DRAW_RULES,
   type DesignPath,
   type DesignScreen,
   type DesignState,
@@ -27,6 +26,7 @@ import {
   screensPath,
   versionPath,
 } from '../../../../../shared/build/design.js';
+import { READ_SKETCH_GUIDE } from '../../../guides/guides.js';
 import { Broken, KEBAB, fields, items, kebab, oneOf, read, unique, words } from '../../../../../shared/build/fields.js';
 
 // While the turn of Compare runs.
@@ -149,7 +149,7 @@ const changeLine = (slug: string, c: VersionChange) =>
 const MESSAGE_RULES = [
   'First decide what my message is:',
   '- A question, or a word to go on such as "go with the spec": answer it in one or two sentences and change no file. I approve the screens in the app, and the spec starts by itself after the last one.',
-  '- A change: edit the file named above in place, also for a large change, and say what changed in its design-summary. When I name nothing to change, improve what is weakest. Change another screen only when I ask for it, in the file of its newest version. Delete no version.',
+  '- A change: edit the file named above in place, also for a large change, and say what changed in your reply. When I name nothing to change, improve what is weakest. Change another screen only when I ask for it, in the file of its newest version. Delete no version.',
   '- Only when I ask for a complete redesign: write the new file named above and leave the old one as it is.',
 ];
 
@@ -183,13 +183,13 @@ export function drawBrief(o: {
     'Build run, design step for the request below.',
     ...(changes.length ? ['My message is about:', ...changes.map((c) => changeLine(o.slug, c))] : []),
     ...(drawings.length
-      ? [`Write ${drawings.length === 1 ? 'this version of the screen as one HTML file' : 'one HTML file per screen'}:`]
+      ? [drawings.length === 1 ? 'Write this version of the sketch:' : 'Write one sketch per screen:']
       : []),
     ...drawings.map((d) => drawingLine(o.slug, d)),
     '',
     ...(ask ? [...ask, ''] : []),
     'Rules for every design:',
-    ...[...DRAW_RULES, NO_CODE, ...(changes.length ? [] : [KEEP_VERSIONS])].map((r) => `- ${r}`),
+    ...[READ_SKETCH_GUIDE, NO_CODE, ...(changes.length ? [] : [KEEP_VERSIONS])].map((r) => `- ${r}`),
     '',
     `Reply with one or two sentences on what ${one ? 'it shows' : 'they show'}, then stop: I look at the design before the spec is written.`,
     '',
@@ -215,6 +215,8 @@ export type CompareScreen = {
   screen: DesignScreen;
   version?: number;
   states: DesignState[];
+  // What to look at when it is not the version itself: the pictures of a sketch.
+  look?: string;
 };
 
 export function compareBrief(slug: string, screens: CompareScreen[]) {
@@ -223,8 +225,8 @@ export function compareBrief(slug: string, screens: CompareScreen[]) {
   return [
     'Build run: the screens are built. Compare each one with its approved design. You did not build them, so trust only what you see. Change no code, no design, no spec and no notes.',
     ...screens.map(
-      ({ screen: s, version, states }) =>
-        `- ${s.name} (id ${s.id}, ${APP_VIEW[s.app]}): ${version ? versionPath(slug, s.id, version) : 'no design'}, states ${states.join(', ')}`,
+      ({ screen: s, version, states, look }) =>
+        `- ${s.name} (id ${s.id}, ${APP_VIEW[s.app]}): ${version ? (look ?? versionPath(slug, s.id, version)) : 'no design'}, states ${states.join(', ')}`,
     ),
     ...(screens.some((s) => !s.version)
       ? ['A screen with "no design" only gets its pictures: compare it with nothing and give it no differences.']

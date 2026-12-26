@@ -49,7 +49,11 @@ data class AnyChat(
     val archived: Boolean = false,
     val entry: SessionEntry? = null,
     val hit: MessageHit? = null
-)
+) {
+    // One that works or waits for you, or started one that does, can't be deleted, nor one that has nothing saved yet.
+    val rests get() = archived || state != ChatState.Needs && state != ChatState.Running &&
+        entry?.let { it.sessionId == null || it.busy || it.builds.any(SessionEntry::busy) } != true
+}
 
 // Every chat has its own row here, also a build that the lists fold into the chat that started it.
 fun everyChat(groups: SessionGroups, bin: List<BinnedSession>): List<AnyChat> {

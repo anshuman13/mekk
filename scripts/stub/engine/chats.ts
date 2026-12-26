@@ -1,7 +1,8 @@
-// Six chats whose builds run on the engine, one in each state of the build page: b1 has a plan that waits for Build all,
-// b2 a running build and an older one, b3 a task that asks, b4 a finished build, b5 a build at night that has found more work, b6 the morning after one. The server's own plan, engine, views and
-// routes answer over a project in a temp folder per chat. What you press changes them until the stub stops.
-import { rmSync } from 'node:fs';
+// Seven chats whose builds run on the engine, one in each state of the build page: b1 has a plan that waits for Build all,
+// b2 a running build and an older one, b3 a feature that asks, b4 a finished build, b5 a build at night that works out more
+// ideas, b6 the morning after one, b7 a build whose first feature is designed. The server's own plan, engine, views and routes
+// answer over a project in a temp folder per chat. What you press changes them until the stub stops.
+import { existsSync, readdirSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { buildRoutes } from '../../../server/src/http/buildRoutes';
@@ -9,38 +10,19 @@ import { designRoutes } from '../../../server/src/http/designRoutes';
 import type { Ctx, Entry, RouteDeps } from '../../../server/src/http/routeTypes';
 import type { BuildAsk } from '../../../server/src/host/protocol';
 import { runField } from '../../../server/src/host/liveFields';
-import { readState, writeState } from '../../../server/src/session/build/design/designFiles';
 import { flowOf, isOver, linesOf, runOf, viewOf } from '../../../server/src/session/build/engine/view';
 import { takeApproved } from '../../../server/src/session/build/plan/planActs';
 import { readPlan, revOf, writePlanFile } from '../../../server/src/session/build/plan/planFiles';
+import { picturesDir } from '../../../server/src/sketch/pictures';
+import { withFiles } from '../../../server/src/session/build/engine/whole';
 import { writePlan } from '../../../server/src/session/build/plan/writePlan';
 import { Runs } from '../../../server/src/session/build/runs';
-import { versionPath } from '../../../shared/build/design';
-import { CUT } from '../../../shared/build/plan/testPlan';
 import type { BuildAct, ChatEvent, PlanAct } from '../../../shared/protocol';
 import { errText } from '../../../shared/util';
 import { act } from './acts';
-import { page } from './pages';
-import { PlanPresses, write } from './planPresses';
-import { PlayedBuild } from './play';
-import {
-  DID,
-  DIFFERENCES,
-  FOUND_PLAN,
-  FOUND_SMALL,
-  LOOK_FOR,
-  NOW_FILE,
-  PASSWORD,
-  PLAN,
-  RECAP,
-  REPORT_PLAN,
-  REVIEW,
-  SHIPPING,
-  SLUG,
-  TALKS,
-  TERMS,
-  talkEvents,
-} from './refunds';
+import { planInput, PlanPresses } from './planPresses';
+import { PlayedBuild, save } from './play';
+import { BACKLOG, IDEAS, LOOK_FOR, PASSWORD, recapOf, REVIEWS, SHIPPING, TALKS, TERMS, talkEvents } from './refunds';
 import { transcript } from './transcripts';
 
 const MIN = 60_000;
@@ -54,6 +36,7 @@ const TITLES = {
   b4: ['done', 'Refunds: done'],
   b5: ['night', 'Refunds: night'],
   b6: ['night', 'Refunds: morning'],
+  b7: ['running', 'Refunds: designing'],
 } as const;
 
 type Wire = {
@@ -74,111 +57,83 @@ type Chat = {
   plan: { slug: string; at: number };
 };
 
-// The build up to 8 of 12, at its third feature: it started 48 minutes before `late`. back: the review sent the form back,
-// which is one task more.
-function untilEight(p: PlayedBuild, at: (ago: number) => void, late: number, back = false) {
-  const then = (ago: number) => at(ago + late);
-  then(48);
-  p.send({ kind: 'begin' });
-  then(43);
-  p.done(1);
-  then(38);
-  p.done(2);
-  then(33);
-  p.done(3);
-  then(31);
-  p.ends(REVIEW);
-  then(30);
-  p.lost(4);
-  then(25);
-  p.done(4);
-  then(22);
-  p.done(5);
-  then(19);
-  p.done(6);
-  then(17);
-  p.ends(REVIEW, back ? { form: DIFFERENCES } : {});
-  if (back) {
-    then(16);
-    // It changes nothing, so what is left of it is in the result.
-    p.done(13, []);
-    p.ends(REVIEW, { form: DIFFERENCES.slice(1, 2) });
-  }
-  then(14);
-  p.done(7);
-  then(10);
-  p.done(8);
-  then(1);
-  p.send({ kind: 'set', atOnce: 3 });
+// The build up to its third feature, which has two of four tasks done: it started 48 minutes before `late`. The review sent
+// a bug in the form back.
+function untilList(p: PlayedBuild, at: (ago: number) => void, late: number) {
+  const then = (ago: number, play: () => void) => {
+    at(ago + late);
+    play();
+  };
+  then(48, () => p.send({ kind: 'begin' }));
+  then(44, () => p.planned());
+  then(38, () => p.built());
+  then(35, () => p.built());
+  then(32, () => p.ends(REVIEWS.clean));
+  then(29, () => p.planned());
+  then(27, () => p.lost());
+  then(25, () => p.built());
+  then(22, () => p.built());
+  then(20, () => p.built());
+  then(18, () => p.ends(REVIEWS.bug));
+  then(16, () => p.built());
+  then(15, () => p.ends(REVIEWS.clean));
+  then(12, () => p.planned());
+  then(8, () => p.built());
+  then(3, () => p.built());
 }
+
+const idsOf = (p: PlayedBuild) => p.b.build.features.map((f) => f.id);
 
 function untilDone(p: PlayedBuild, at: (ago: number) => void) {
-  untilEight(p, at, 154, true);
+  untilList(p, at, 154);
   at(150);
-  p.blocked(9, SHIPPING);
+  const list = p.asks(SHIPPING);
+  at(147);
+  const email = p.asks(PASSWORD);
   at(131);
-  p.send({ kind: 'answer', task: 9, text: 'Items only' });
-  at(120);
-  p.done(11);
-  at(112);
-  p.blocked(12, PASSWORD);
+  p.send({ kind: 'answer', task: list, text: 'Items only' });
   at(96);
-  p.done(9);
+  p.built();
   at(60);
-  p.done(10);
+  p.built();
   at(52);
-  p.ends(REVIEW);
+  p.ends(REVIEWS.decide);
   at(50);
-  p.send({ kind: 'set_aside', task: 12 });
-  at(35);
-  p.ends(REVIEW);
+  p.send({ kind: 'set_aside', task: email });
   at(6);
-  p.ends(RECAP);
+  p.ends(recapOf(idsOf(p), false));
 }
 
-// All of the plan by itself, then something small that a search found, which is built now.
-function untilFound(p: PlayedBuild, at: (ago: number) => void, late: number, asks = false) {
-  const then = (ago: number) => at(ago + late);
-  untilEight(p, at, late + 72, true);
-  then(62);
-  p.done(9);
-  then(50);
-  p.done(10);
-  then(42);
-  p.ends(REVIEW);
-  then(34);
-  p.done(11);
-  then(26);
-  if (asks) p.blocked(12, PASSWORD);
-  else {
-    p.done(12);
-    then(20);
-    p.ends(REVIEW);
-  }
-  then(12);
-  p.ends({ found: FOUND_SMALL });
+// All of the plan by itself, then a search for what else helps.
+function untilIdeas(p: PlayedBuild, at: (ago: number) => void, late: number) {
+  untilList(p, at, late + 72);
+  at(late + 62);
+  p.built(2);
+  at(late + 42);
+  p.ends(REVIEWS.decide);
+  at(late + 26);
+  p.built();
+  at(late + 20);
+  p.ends(REVIEWS.clean);
+  at(late + 12);
+  p.ends({ idea: IDEAS[0], tried: 'The list of staff' });
 }
 
 function untilMorning(p: PlayedBuild, at: (ago: number) => void) {
-  untilFound(p, at, 230, true);
-  at(210);
-  p.done(14);
-  at(200);
-  p.ends(REVIEW);
+  untilIdeas(p, at, 230);
   at(170);
-  p.ends({ found: FOUND_PLAN });
-  at(140);
-  p.ends({});
-  at(110);
-  p.ends({});
+  p.ends({ idea: IDEAS[1], tried: 'The reasons customers give' });
   at(60);
   p.send({ kind: 'time' });
-  p.ends({});
-  at(57);
-  p.ends(REVIEW);
+  p.ends({ tried: 'The emails' });
   at(54);
-  p.ends(RECAP);
+  p.ends(recapOf(idsOf(p), true));
 }
+
+const answerOf = (got: unknown) => {
+  const { status, body } = (got ?? {}) as { status?: number; body?: unknown };
+  return status ? Response.json(body, { status }) : Response.json(got);
+};
 
 export class EngineChats {
   private readonly runs = new Runs(null);
@@ -202,12 +157,12 @@ export class EngineChats {
     for (const [id, [talk, title]] of Object.entries(TITLES)) this.open(id, title, talk, now);
     const running = this.at('b2');
     this.terms(running, now);
-    this.build(running, now - 48 * MIN).script(now, (at) => untilEight(running.builds[1], at, 0));
+    this.build(running, now - 48 * MIN).script(now, (at) => untilList(running.builds[1], at, 0));
     const asks = this.at('b3');
     this.build(asks, now - 52 * MIN).script(now, (at) => {
-      untilEight(asks.builds[0], at, 4);
+      untilList(asks.builds[0], at, 4);
       at(2);
-      asks.builds[0].blocked(9, SHIPPING);
+      asks.builds[0].asks(SHIPPING);
     });
     const done = this.at('b4');
     this.build(done, now - 202 * MIN).script(now, (at) => untilDone(done.builds[0], at));
@@ -215,14 +170,18 @@ export class EngineChats {
     this.build(night, now - 132 * MIN).script(now, (at) => {
       at(132);
       this.untilLate(night.builds[0], now + 300 * MIN);
-      untilFound(night.builds[0], at, 0);
+      untilIdeas(night.builds[0], at, 0);
     });
     const morning = this.at('b6');
-    writePlan({ cwd: morning.cwd, chat: morning.sessionId, input: { ...REPORT_PLAN, cut: [] }, at: now - 170 * MIN });
     this.build(morning, now - 362 * MIN).script(now, (at) => {
       at(362);
       this.untilLate(morning.builds[0], now - 60 * MIN);
       untilMorning(morning.builds[0], at);
+    });
+    const designs = this.at('b7');
+    this.build(designs, now - 2 * MIN).script(now, (at) => {
+      at(2);
+      designs.builds[0].send({ kind: 'begin' });
     });
     for (const chat of this.chats.values()) {
       for (const p of chat.builds) this.show(chat, p);
@@ -273,16 +232,21 @@ export class EngineChats {
     if (!route) return null;
     // Every other chat of the stub has no plan and no build on the engine.
     if (!this.has(chat) && method === 'GET' && /\/(plan|run)$/.test(at)) return Response.json(null);
-    let body: unknown = null;
-    if (typeof route.body === 'object') {
-      const parsed = route.body.safeParse(JSON.parse(text || '{}'));
-      if (!parsed.success) return Response.json({ error: parsed.error.message }, { status: 400 });
-      body = parsed.data;
-    }
-    const got = await route.run({ url, method, body, ip: '', req: new Request(url) });
+    const parsed = typeof route.body === 'object' ? route.body.safeParse(JSON.parse(text || '{}')) : null;
+    if (parsed && !parsed.success) return Response.json({ error: parsed.error.message }, { status: 400 });
+    this.drawnFirst(chat, url);
+    const got = await route.run({ url, method, body: parsed?.data ?? null, ip: '', req: new Request(url) });
     if (got instanceof Response) return got;
-    const { status, body: said } = (got ?? {}) as { status?: number; body?: unknown };
-    return status ? Response.json(said, { status }) : Response.json(got);
+    return answerOf(got);
+  }
+
+  // The demo marks its sketches as checked without drawing them. One a page asks for loses that mark, so it is drawn.
+  private drawnFirst(chat: string | null, url: URL) {
+    if (!/\.v\d+\.html$/.test(url.searchParams.get('name') ?? '')) return;
+    const { cwd, plan } = this.at(chat ?? '');
+    const name = path.basename(url.searchParams.get('name') ?? '', '.html');
+    const dir = picturesDir(path.join(cwd, '.mekk/designs', plan.slug, `${name}.sketch.json`));
+    if (existsSync(dir) && readdirSync(dir).length === 1) rmSync(dir, { recursive: true });
   }
 
   // The buttons today's apps have for a run.
@@ -300,10 +264,10 @@ export class EngineChats {
   // for you.
   play(what: string) {
     const p = this.at('b2').builds[1];
-    if (what === 'asks') p.blocked(9, SHIPPING);
+    if (what === 'asks') p.asks(SHIPPING);
     else if (what === 'check') {
       p.stuck = true;
-      for (const n of [9, 10]) p.done(n);
+      p.built(2);
     } else throw new Error('Send asks or check');
     return 'ok';
   }
@@ -317,28 +281,28 @@ export class EngineChats {
   private open(id: string, title: string, talk: keyof typeof TALKS, now: number) {
     const cwd = path.join(ROOT, id);
     const sessionId = `s-${id}`;
-    write(cwd, NOW_FILE, page('order', 'now'));
-    for (const s of ['order', 'form', 'list']) write(cwd, versionPath(SLUG, s, 1), page(s, 'drawn'));
     const events = talkEvents(id, TALKS[talk], now);
-    const { saved } = writePlan({ cwd, chat: sessionId, input: { ...PLAN, cut: CUT }, at: events[1].at });
-    this.chats.set(id, { id, title, cwd, sessionId, events, builds: [], plan: { slug: SLUG, at: saved.at } });
+    const { saved } = writePlan({ cwd, chat: sessionId, input: planInput(cwd, sessionId, BACKLOG), at: events[1].at });
+    this.chats.set(id, {
+      id,
+      title,
+      cwd,
+      sessionId,
+      events,
+      builds: [],
+      plan: { slug: saved.plan.slug, at: saved.at },
+    });
   }
 
   // The approved plan as a build that has not begun.
   private build(chat: Chat, startedAt?: number) {
-    this.approved(chat);
-    const { spec, features, title } = takeApproved(chat.cwd, SLUG);
-    const o = { home: chat.cwd, chat: chat.sessionId, spec, features, title, plan: SLUG, helpers: 2 };
-    return this.add(chat, new PlayedBuild({ ...o, id: this.id(chat) }, DID, startedAt));
-  }
-
-  private approved(chat: Chat) {
-    const saved = readPlan(chat.cwd, SLUG);
-    const state = readState(chat.cwd, SLUG);
-    if (!saved || !state) throw new Error('The drawings of this plan cannot be read');
-    state.approved = Object.fromEntries(Object.entries(saved.drawn).map(([id, d]) => [id, d.version]));
-    writeState(chat.cwd, SLUG, state);
+    const { slug } = chat.plan;
+    const saved = readPlan(chat.cwd, slug);
+    if (!saved) throw new Error('This chat has no plan');
     writePlanFile(chat.cwd, { ...saved, approved: { rev: revOf(saved), at: Date.now() } });
+    const { spec, features, title } = takeApproved(chat.cwd, slug);
+    const o = { home: chat.cwd, chat: chat.sessionId, spec, features, title, plan: slug, helpers: 2 };
+    return this.add(chat, new PlayedBuild({ ...o, id: this.id(chat) }, {}, startedAt));
   }
 
   private untilLate(p: PlayedBuild, until: number) {
@@ -346,7 +310,7 @@ export class EngineChats {
   }
 
   private terms(chat: Chat, now: number) {
-    write(chat.cwd, TERMS.path, TERMS.text);
+    save(path.join(chat.cwd, TERMS.path), TERMS.text);
     const o = { home: chat.cwd, chat: chat.sessionId, spec: TERMS.path, title: TERMS.title, helpers: 1 };
     const p = this.add(chat, new PlayedBuild({ ...o, id: this.id(chat) }, TERMS.did, now - 300 * MIN));
     p.script(now, (at) => {
@@ -354,10 +318,10 @@ export class EngineChats {
       p.send({ kind: 'begin' });
       for (const n of [1, 2, 3]) {
         at(300 - n * 6);
-        p.done(n);
+        p.built();
       }
       at(278);
-      p.ends({ checked: 'The text matches the plan, and every link opens.', unchecked: [], findings: [] });
+      p.ends(REVIEWS.clean);
       at(275);
       p.ends({ parts: [], left: [], unchecked: [] });
     });
@@ -393,7 +357,7 @@ export class EngineChats {
   }
 
   // What the server asks its host.
-  private asked(req: { op: string; id: string }) {
+  private async asked(req: { op: string; id: string }) {
     const chat = this.at(req.id);
     if (req.op === 'plan') {
       const { slug, act: a } = req as unknown as { slug: string; act: PlanAct };
@@ -402,8 +366,13 @@ export class EngineChats {
     const ask = req as unknown as BuildAsk & { run?: string };
     const p = this.pick(chat, ask.run);
     if (ask.ask === 'view') {
-      const all = chat.builds.map((x) => x.b);
-      return p ? viewOf(p.b, all, {}) : null;
+      if (!p) return null;
+      const seen = viewOf(
+        p.b,
+        chat.builds.map((x) => x.b),
+        {},
+      );
+      return withFiles(p.b, seen);
     }
     if (ask.ask === 'history') return p?.b.build.history ?? [];
     if (!p) throw new Error(ask.ask === 'transcript' ? 'Nothing has run for this task yet' : 'This chat has no build');
@@ -422,7 +391,7 @@ export class EngineChats {
 
   // The windows read the plan again.
   private read(chat: Chat, at: number) {
-    chat.plan = { slug: SLUG, at };
+    chat.plan = { ...chat.plan, at };
     this.wire.session(chat.id, { plan: chat.plan });
   }
 
@@ -432,9 +401,11 @@ export class EngineChats {
     this.wire.listed();
   }
 
-  // The full spec, which the ··· menu opens.
+  // The spec or the file of a feature, which the build page opens.
   private specFile(method: string, url: URL) {
-    const rel = /(?:^|\/)(\.mekk\/specs\/(?:refunds|terms-page)\.md)$/.exec(url.searchParams.get('path') ?? '')?.[1];
+    const rel = /(?:^|\/)(\.mekk\/(?:specs|builds\/refunds)\/[\w-]+\.md)$/.exec(
+      url.searchParams.get('path') ?? '',
+    )?.[1];
     const id = url.searchParams.get('chat');
     const chat = this.has(id) ? this.at(id ?? '') : this.at('b2');
     if (method !== 'GET' || !rel) return null;

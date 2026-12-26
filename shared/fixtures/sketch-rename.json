@@ -1,6 +1,8 @@
 [
-  { "name": "a plain title gets .html", "input": "new login", "file": "new login.html" },
-  { "name": "an empty title is refused", "input": "  ", "file": null },
-  { "name": "a parent path is refused", "input": "../login", "file": null },
-  { "name": "a backslash is refused", "input": "a\\b", "file": null }
+  { "name": "a plain title keeps the kind of a page", "input": "new login", "from": "login.html", "file": "new login.html" },
+  { "name": "a plain title keeps the kind of a description", "input": "new login", "from": "login.sketch.json", "file": "new login.sketch.json" },
+  { "name": "an ending that was typed is not doubled", "input": "new login.sketch.json", "from": "login.sketch.json", "file": "new login.sketch.json" },
+  { "name": "an empty title is refused", "input": "  ", "from": "login.html", "file": null },
+  { "name": "a parent path is refused", "input": "../login", "from": "login.html", "file": null },
+  { "name": "a backslash is refused", "input": "a\\b", "from": "login.html", "file": null }
 ]

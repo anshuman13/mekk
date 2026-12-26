@@ -1,4 +1,4 @@
-// The line above the box of a chat at rest that is almost full, with Shorten. Before that nothing says how full it is.
+// The line above the box of a chat at rest that is almost full, with Compact. Before that nothing says how full it is.
 // The phone has the same rule in FullLine.kt (`shared/fixtures/almost-full.json`).
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -26,14 +26,14 @@ pub fn almost_full(s: &SessionInfo) -> bool {
 
 pub fn line(store: &Entity<Store>, c: &Colors, cx: &App) -> Option<Div> {
     let chats = &store.read(cx).chats;
-    // A message on its way, such as the click on Shorten, starts a turn.
+    // A message on its way, such as the click on Compact, starts a turn.
     let sending = chats.events.last().is_some_and(ChatEvent::sending);
     if sending || !chats.asks.is_empty() || !almost_full(&chats.session) {
         return None;
     }
     let store = store.clone();
-    let shorten = kit::button("full-shorten", "Shorten", c)
-        .debug_selector(|| "full-shorten".into())
+    let compact = kit::button("full-compact", "Compact", c)
+        .debug_selector(|| "full-compact".into())
         .on_click(move |_, _, cx| {
             let id = uuid::Uuid::new_v4().to_string();
             let text = "/compact";
@@ -41,7 +41,7 @@ pub fn line(store: &Entity<Store>, c: &Colors, cx: &App) -> Option<Div> {
                 store.update(cx, |s, cx| s.say(&id, text, msg, cx)).detach();
             }
         });
-    let said = "This chat is almost full. Make it shorter, or go on in a new one.";
+    let said = "This chat is almost full. Compact it, or go on in a new one.";
     let line = div()
         .debug_selector(|| "full-line".into())
         .flex()
@@ -54,7 +54,7 @@ pub fn line(store: &Entity<Store>, c: &Colors, cx: &App) -> Option<Div> {
         .text_size(tokens::TEXT_SMALL)
         .text_color(c.fg)
         .child(div().flex_1().min_w_0().child(said))
-        .child(shorten);
+        .child(compact);
     Some(div().flex_none().px(tokens::SPACE_16).pb(tokens::SPACE_8).child(line))
 }
 
@@ -80,7 +80,7 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn shorten_is_offered_from_80_percent_on(cx: &mut TestAppContext) {
+    fn compact_is_offered_from_80_percent_on(cx: &mut TestAppContext) {
         let mut page = Page::at("http://127.0.0.1:9", cx);
         page.show("c1", &json!([]));
         let mut shows = |context: u64| {
@@ -91,7 +91,7 @@ mod tests {
         };
         assert!(!shows(126_400));
         assert!(shows(128_000));
-        page.follow("full-shorten");
+        page.follow("full-compact");
         let sent = page.sent().pop();
         assert!(
             matches!(&sent, Some(ClientMessage::Prompt { text, .. }) if text == "/compact"),

@@ -178,9 +178,8 @@ describe('the end of a build', () => {
     p.toReview();
     p.look([wide], [{ serious: true, text: 'a.ts:1 pays twice' }]);
     p.added();
-    const { tasks, screens, steps, problems } = p.view();
-    expect(tasks.map((t) => t.fix)).toEqual([undefined, {}, { task: 1 }]);
-    expect(screens[0]?.back).toEqual({ text: '', differences: [wide], task: 3 });
+    const { tasks, steps, problems } = p.view();
+    expect(tasks.map((t) => t.fix)).toEqual([undefined, {}]);
     expect(steps.map((s) => s.result)).toEqual(['passed', undefined]);
     expect(problems).toEqual([]);
   });
@@ -191,26 +190,23 @@ describe('the end of a build', () => {
     const answer = (id: string, again: boolean) =>
       answerProblem(p.b, { op: 'problem', id, again }).flatMap((e) => p.send(e));
     p.toReview();
-    p.look([wide]);
+    p.look([], [{ serious: true, text: 'a.ts:1 pays twice' }]);
     p.added();
     p.finish(2, []);
     p.checked(1003);
-    p.look([wide], [{ serious: false, text: 'a.ts:2 is slow' }]);
+    p.look([], [{ serious: true, text: 'a.ts:1 still pays twice' }]);
     expect(problems()).toEqual([]);
     p.handIn();
     expect(p.b.status).toBe('done');
-    const [screen, slow] = ['feature-', 'feature-more'];
-    expect(problems()).toMatchObject([
-      { id: screen, texts: ['It is wider'] },
-      { id: slow, texts: ['a.ts:2 is slow'] },
-    ]);
-    answer(screen, false);
-    expect([p.b.status, problems().map((x) => x.id)]).toEqual(['done', [slow]]);
-    expect(answer(slow, true)).toMatchObject([
-      { kind: 'add', items: [{ text: 'Fix from the final check: a.ts:2 is slow' }] },
+    const [{ id }] = problems();
+    expect(problems()).toMatchObject([{ texts: ['a.ts:1 pays twice', 'a.ts:1 still pays twice'] }]);
+    const again = answer(id, true).flatMap((c) => (c.kind === 'add' ? c.items : []));
+    expect(again.map((x) => 'text' in x && x.text)).toEqual([
+      'Fix from the final check: a.ts:1 pays twice',
+      'Fix from the final check: a.ts:1 still pays twice',
     ]);
     expect([p.b.status, problems()]).toEqual(['running', []]);
-    expect(() => answer(slow, false)).toThrow('no longer open');
+    expect(() => answer(id, false)).toThrow('no longer open');
   });
 
   it('goes on after a restart in each step without doing one twice', () => {
@@ -433,19 +429,6 @@ describe('a built screen', () => {
     p.added();
     p.finish(2);
     expect([p.b.screens?.[0].shot, p.b.screens?.[0].back]).toEqual([undefined, undefined]);
-  });
-
-  it('goes back by itself, is looked at again, and what a fix left is in the result', () => {
-    const p = reviewed([wide]);
-    expect(p.last('add')?.items).toMatchObject([{ screen: 'list', note: '', differences: [wide] }]);
-    p.added();
-    p.finish(2, []);
-    p.checked(1003);
-    expect(p.step?.due).toEqual(['list']);
-    p.look([wide]);
-    p.handIn();
-    expect(p.kinds().filter((k) => k === 'add')).toHaveLength(1);
-    expect([p.b.status, p.result().findings]).toEqual(['done', [{ serious: false, text: 'List: It is wider' }]]);
   });
 
   describe('beside others', () => {

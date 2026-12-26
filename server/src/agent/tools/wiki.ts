@@ -22,17 +22,8 @@ import {
 } from '../../integrations/assistant.js';
 import { defineTool } from './tool.js';
 
-export const WIKI_RULES = [
-  "You can add to the user's wiki with mcp__agentview__wiki_propose. Nothing goes live until the user approves it.",
-  'Propose decisions, ownership, how a system works, who works on what and status.',
-  'Put each claim on a topic page under a heading: find the page with wiki_search, read it with wiki_page, or name a new page with its section.',
-  'Write claims the way a good internal wiki does: one or two specific sentences that lead with the subject and carry the detail a colleague needs, such as names, numbers, limits, ticket and PR ids and absolute dates.',
-  'Bad: "The team uses a gateway for APIs." Good: "As of 3 Mar 2026 the API gateway runs in prod, deploys on merge to main and limits each user to 60 requests a minute (PLAT-412)."',
-  'Date anything that can change ("As of 28 Oct 2026, ..."). Prefer several specific claims over one summary. Give each claim its sources (Slack, Linear or PR links).',
-  'Call wiki_search first. Do not repeat a live, proposed or rejected claim; pass replaces when a claim updates or contradicts a live one. Prefer the newest claims; treat old, retired and superseded ones as history and contested ones as unsettled.',
-  'Never propose secrets, credentials, tokens or file contents.',
-  'When the user asks to remove a claim, retire it with wiki_retire.',
-].join(' ');
+export const WIKI_RULES =
+  "You can propose claims for the user's wiki with mcp__mekk__wiki_propose: decisions, ownership, how a system works, who works on what and status. Nothing goes live until the user approves it. Put each claim on a topic page under a heading, with its sources (Slack, Linear or PR links): find the page with wiki_search and read it with wiki_page. When the user asks to remove a claim, retire it with wiki_retire.";
 
 export type Memory = { id: string; text: string };
 
@@ -156,7 +147,7 @@ export const wikiPageTool = defineTool({
 export const wikiProposeTool = defineTool({
   name: 'wiki_propose',
   description:
-    'Propose a claim of one or two specific sentences for the user to approve. page is an existing page id, or a new page title together with section.',
+    'Propose one claim for the user to approve: one or two specific sentences that lead with the subject and carry the names, numbers, limits, ticket and PR ids a colleague needs. Date anything that can change, such as "As of 3 Mar 2026 the API gateway runs in prod and limits each user to 60 requests a minute (PLAT-412)." Several specific claims are better than one summary. Call wiki_search first: do not repeat a live, proposed or rejected claim, and pass replaces when this one updates or contradicts a live one. Never propose secrets, credentials, tokens or file contents.',
   schema: {
     text: z.string().max(400),
     sources: z

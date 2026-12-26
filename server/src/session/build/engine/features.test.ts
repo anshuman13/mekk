@@ -156,7 +156,6 @@ describe('a paused feature', () => {
 });
 
 describe('the check and the review of a feature', () => {
-  const wide = { state: 'filled', x: 1, y: 2, text: 'It is wider' } as const;
   const picture = { state: 'filled', theme: 'light', file: 'l.png' } as const;
   const screen = (id: string, tasks: number[]): EngineScreen => ({
     id,
@@ -176,14 +175,14 @@ describe('the check and the review of a feature', () => {
   const step = (p: Play) => p.b.steps?.at(-1);
   const ran = (p: Play) => p.b.steps?.map((s) => [s.kind, s.feature].filter(Boolean).join(' '));
   // Hands in the review or the recap that runs.
-  const handIn = (p: Play, out: StepOut = { findings: [] }, differs: string[] = []) => {
+  const handIn = (p: Play, out: StepOut = { findings: [] }) => {
     const { n = 0, due = [] } = step(p) ?? {};
-    const screens = due.map((id) => ({ id, pictures: [picture], differences: differs.includes(id) ? [wide] : [] }));
+    const screens = due.map((id) => ({ id, pictures: [picture], differences: [] }));
     return p.send({ kind: 'step_done', ...p.live(n), out, ...(due.length && { screens }) });
   };
-  const look = (p: Play, differs: string[] = []) => {
+  const look = (p: Play) => {
     p.checked(step(p)?.n);
-    handIn(p, { findings: [] }, differs);
+    handIn(p);
   };
   const added = (p: Play) => {
     const { items = [] } = p.last('add') ?? {};
@@ -217,12 +216,13 @@ describe('the check and the review of a feature', () => {
     const p = reviewed([screen('list', [1])]);
     p.finish(1);
     p.finish(2);
-    look(p, ['list']);
+    p.checked(1001);
+    handIn(p, { findings: [{ serious: true, text: 'a.ts:1 pays twice' }] });
     expect([started(p), states(p)[0]]).toEqual([[1, 2, 1002], 'running']);
     added(p);
     expect([p.b.features[0].tasks, started(p).at(-1)]).toEqual([[1, 2, 6], 6]);
-    p.finish(6, []);
-    look(p, ['list']);
+    p.finish(6);
+    look(p);
     expect(ran(p)).toEqual(['check a', 'review a', 'check a', 'review a']);
     expect([p.b.tasks.length, ...states(p)]).toEqual([6, 'done', 'running', 'waiting']);
     // Another feature may send its own mistakes back.
@@ -241,9 +241,6 @@ describe('the check and the review of a feature', () => {
     p.finish(3);
     p.checked(1003);
     expect([ran(p)?.at(-1), step(p)?.due]).toEqual(['review b', ['list']]);
-    handIn(p, { findings: [] }, ['list']);
-    added(p);
-    expect(p.b.features[1].tasks).toEqual([3, 6]);
   });
 
   it('wait for a task that waits for you, while the next feature goes on', () => {

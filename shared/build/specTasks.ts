@@ -7,12 +7,15 @@ const TASK = /^\s*(?:[-*+]|\d+[.)])\s+\[([ xX~])\]\s+(.+?)\s*$/;
 export const DOING = / \(in progress(?::\s*([^)]*))?\)$/;
 // Where specs are written, newest folder first; the older ones stay readable.
 export const SPEC_DIRS = [`${MEKK_DIR}/specs`, `${OLD_DIR}/specs`, '.claude/specs'];
-const SPEC_PATH = /(^|\/)\.(mekk|agentview|claude|kiro)\/specs\/.+\.(md|markdown|mdx)$/i;
+// Each build in a folder of its own, with its build.md.
+export const BUILDS_DIR = `${MEKK_DIR}/builds`;
+const SPEC_PATH = /(^|\/)\.(mekk|agentview|claude|kiro)\/(specs\/.+|builds\/[^/]+\/build)\.(md|markdown|mdx)$/i;
 
 export const isSpecPath = (path: string) => SPEC_PATH.test(path);
 
 export const specSlug = (path: string) =>
-  /(?:^|\/)\.kiro\/specs\/([^/]+)\//.exec(path)?.[1] ?? path.slice(path.lastIndexOf('/') + 1).replace(/\.\w+$/, '');
+  /(?:^|\/)\.(?:kiro\/specs|(?:mekk|agentview)\/builds)\/([^/]+)\//.exec(path)?.[1] ??
+  path.slice(path.lastIndexOf('/') + 1).replace(/\.\w+$/, '');
 
 // Each line of a spec with its checkbox match, fenced code never matching. A [~] task is set aside.
 export function taskLines(markdown: string) {
@@ -208,4 +211,4 @@ export const specPrompt = (request: string) =>
 export const SPEC_REVIEW_COMMAND = 'spec-review';
 
 export const specReviewPrompt = (path: string) =>
-  `Review the spec at ${path} with two subagents started in parallel. Give each only the spec path and its brief below, and pass nothing from this chat.\n\n(a) Cold reader: open no file but the spec. Read it as someone who has never seen this repo or chat, and list each place you had to guess: a term, file, behaviour or number the spec does not pin down.\n\n(b) Readiness: check every file path, function or type name, route and test command the spec names against the repo, and list what is missing or different.\n\nThen call mcp__agentview__report_findings once with all findings from both, each with file = the repo-relative path of the spec, line = the spec line it concerns, summary, failure_scenario = what the spec should say, and category "guess" or "readiness". Pass an empty list when both are clean. Do not edit the spec.`;
+  `Review the spec at ${path} with two subagents started in parallel. Give each only the spec path and its brief below, and pass nothing from this chat.\n\n(a) Cold reader: open no file but the spec. Read it as someone who has never seen this repo or chat, and list each place you had to guess: a term, file, behaviour or number the spec does not pin down.\n\n(b) Readiness: check every file path, function or type name, route and test command the spec names against the repo, and list what is missing or different.\n\nThen call mcp__mekk__report_findings once with all findings from both, each with file = the repo-relative path of the spec, line = the spec line it concerns, summary, failure_scenario = what the spec should say, and category "guess" or "readiness". Pass an empty list when both are clean. Do not edit the spec.`;

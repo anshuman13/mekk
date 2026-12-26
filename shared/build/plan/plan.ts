@@ -2,8 +2,8 @@ import { oneLine, readScreen, type DesignScreen } from '../design.js';
 import { Broken, fields, items, kebab, read, unique, words, type Fields } from '../fields.js';
 import { taskRefs } from '../taskPart.js';
 
-// The plan of a build: what you approve with Build all. The chat's agent writes it with write_plan, the spec is made
-// from it (spec.ts), and both apps show it.
+// The plan of a build: what you approve with Build all. It is made from tasks of the Board, the
+// spec is made from it (spec.ts), and both apps show it.
 
 export type PlanStep = { title: string; detail?: string };
 // now: the path of a picture or an HTML drawing of the screen as it is today.
@@ -33,13 +33,19 @@ export type PlanTask = {
 };
 export type PlanPart = {
   id: string;
+  // The task of the Board it is made from.
+  card?: string;
   name: string;
   // One line on what you will notice.
   notice: string;
+  // What you agreed on, in Markdown.
+  spec?: string;
   screens: PlanScreen[];
+  // None yet for a feature whose tasks are written when it starts. One that is a single task has it from the start.
   tasks: PlanTask[];
+  // Empty for one made from a task: the review uses all of it.
   proof: string;
-};
+} & Pick<PlanTask, 'commands' | 'questions'>;
 // What the agent decided by itself, each in one sentence.
 export type PlanDecision = { id: string; what: string; why: string };
 // How older plans keep a decision. A new one has none.
@@ -55,6 +61,7 @@ export type PlanChoice = {
 export type Plan = {
   slug: string;
   title: string;
+  // Empty for one made from tasks: each feature says what it does.
   goal: string;
   story: PlanStep[];
   parts: PlanPart[];
@@ -65,7 +72,7 @@ export type Plan = {
   note?: string;
   // The command that checks each merge. Null only for a plan of one small task.
   check: string | null;
-  // The requirements and the technical design, for the agents.
+  // What holds for every feature, for the agents. In an older plan also the requirements.
   details: string;
 };
 
@@ -162,18 +169,44 @@ function task(value: unknown, at: string): PlanTask {
   };
 }
 
+// The one task of a feature that is small enough for one.
+const wholePart = ({ id, name, notice, screens, commands, questions }: PlanPart): PlanTask => ({
+  id,
+  name,
+  what: notice,
+  files: [],
+  screens: screens.map((s) => s.id),
+  after: [],
+  refs: [],
+  done: 'the review finds that it works',
+  ...(commands && { commands }),
+  ...(questions && { questions }),
+});
+
 function part(value: unknown, at: string): PlanPart {
   const p = fields(value, at);
+  const spec = optional(p.spec, (v) => words(v, `${at}.spec`).trim());
   const tasks = listOf(p.tasks, `${at}.tasks`, task);
-  if (!tasks.length) throw new Broken(`${at} has no task`);
-  return {
+  if (!tasks.length && !spec) throw new Broken(`${at}.spec is empty`);
+  const commands = listOf(p.commands, `${at}.commands`, command);
+  const questions = listOf(p.questions, `${at}.questions`, question);
+  const card = optional(p.card, (v) => words(v, `${at}.card`));
+  const own: PlanPart = {
     id: kebab(p.id, `${at}.id`),
+    ...(card && { card }),
     name: line(p.name, `${at}.name`, MAX_NAME),
     notice: line(p.notice, `${at}.notice`, 160),
+    ...(spec && { spec }),
     screens: listOf(p.screens, `${at}.screens`, planScreen),
     tasks,
-    proof: line(p.proof, `${at}.proof`, 300),
+    proof: optional(p.proof, (v) => line(v, `${at}.proof`, 300)) ?? '',
+    ...(commands.length && { commands }),
+    ...(questions.length && { questions }),
   };
+  if (p.one_task !== true) return own;
+  // Its commands and questions are those of the task.
+  const { commands: _c, questions: _q, ...rest } = own;
+  return { ...rest, tasks: [wholePart(own)] };
 }
 
 function decision(value: unknown, at: string): PlanDecision {
@@ -223,6 +256,8 @@ export function morePrompt(plan?: Pick<Plan, 'parts' | 'untouched'> | null) {
   ].join(' ');
 }
 
+// Its tasks are written when it starts.
+export const isUnplanned = (p: Pick<PlanPart, 'tasks'>) => !p.tasks.length;
 export const planScreens = (plan: Pick<Plan, 'parts'>) => plan.parts.flatMap((p) => p.screens);
 export const planTasks = (plan: Pick<Plan, 'parts'>) => plan.parts.flatMap((p) => p.tasks);
 
@@ -270,8 +305,7 @@ function checkWhole(plan: Plan) {
     decisionsOf(plan).map((d) => d.id),
     'decisions have the id',
   );
-  if (tasks.length > 1 && plan.story.length < 2) throw new Broken('story needs at least 2 steps');
-  if (tasks.length > 1 && !plan.check)
+  if ((tasks.length > 1 || plan.parts.some(isUnplanned)) && !plan.check)
     throw new Broken('check can be "skip" only for a plan of one small task: give the command');
   for (const t of tasks) {
     named(
@@ -283,7 +317,10 @@ function checkWhole(plan: Plan) {
     named(t.screens, ids, `task "${t.id}"`, 'screen');
   }
   for (const c of plan.choices) named(c.shows, ids, `choice "${c.id}"`, 'screen');
-  const unbuilt = screens.find((s) => !tasks.some((t) => t.screens.includes(s.id)));
+  const unbuilt = plan.parts
+    .filter((p) => !isUnplanned(p))
+    .flatMap((p) => p.screens)
+    .find((s) => !tasks.some((t) => t.screens.includes(s.id)));
   if (unbuilt) throw new Broken(`no task changes the screen "${unbuilt.id}": name it in the screens of a task`);
   buildOrder(plan);
 }
@@ -296,7 +333,7 @@ function plan(top: Fields): Plan {
   const whole: Plan = {
     slug: kebab(top.slug, 'slug'),
     title: line(top.title, 'title', 60),
-    goal: line(top.goal, 'goal', 300),
+    goal: optional(top.goal, (v) => line(v, 'goal', 300)) ?? '',
     story: listOf(top.story, 'story', step),
     parts,
     ...(decisions.length > 0 && { decisions }),
@@ -304,7 +341,7 @@ function plan(top: Fields): Plan {
     untouched: items(top.untouched, 'untouched').map((v, i) => line(v, `untouched[${i}]`, 80)),
     ...(note && { note }),
     check: top.check === null ? null : checkCommand(top.check),
-    details: words(top.details, 'details'),
+    details: optional(top.details, (v) => words(v, 'details')) ?? '',
   };
   checkWhole(whole);
   return whole;
@@ -314,29 +351,4 @@ function plan(top: Fields): Plan {
 export function parsePlan(text: string): { plan: Plan } | { problem: string } {
   const got = read(text, 'plan', plan);
   return 'value' in got ? { plan: got.value } : got;
-}
-
-const idOf = (value: unknown) =>
-  typeof value === 'object' && value !== null && 'id' in value && typeof value.id === 'string' ? value.id : null;
-
-// A list with the sent items in place of those with the same id, new ones at the end.
-function patched(old: { id: string }[], sent: unknown, removed: unknown[]) {
-  if (sent !== undefined && !Array.isArray(sent)) return sent;
-  const items: unknown[] = sent ?? [];
-  const kept = old.map((o) => items.find((s) => idOf(s) === o.id) ?? o);
-  const added = items.filter((s) => !old.some((o) => o.id === idOf(s)));
-  return [...kept, ...added].filter((x) => !removed.includes(idOf(x)));
-}
-
-// A change to a plan: what the call leaves out stays, and parts, decisions and choices are replaced one by one.
-export function patchPlan(old: Plan, input: Fields): Fields {
-  const { remove, ...sent } = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
-  const gone = Array.isArray(remove) ? remove : [];
-  return {
-    ...old,
-    ...sent,
-    parts: patched(old.parts, sent.parts, gone),
-    decisions: patched(old.decisions ?? [], sent.decisions, gone),
-    choices: patched(old.choices, sent.choices, gone),
-  };
 }

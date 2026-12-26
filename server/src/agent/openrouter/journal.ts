@@ -5,6 +5,7 @@ import type { ChatEvent, SavedSession } from '../../../../shared/protocol.js';
 import type { RouterChoice } from '../../../../shared/workspace/openrouter.js';
 import { STATE_DIR } from '../../config.js';
 import { commitOf } from '../transcriptText.js';
+import { nowCalled } from '../steps.js';
 import type { MessageHit, Transcripts } from '../types.js';
 import type { Message } from './turn.js';
 
@@ -24,6 +25,7 @@ function read(id: string) {
   const chat = valid(id) && readJsonSync<Journal | null>(file(id), null);
   if (!chat || chat.info?.sessionId !== id || !Array.isArray(chat.events) || !Array.isArray(chat.messages))
     throw new Error('Cannot recover OpenRouter journal');
+  for (const e of chat.events) if (e.kind === 'tool_use') e.name = nowCalled(e.name);
   return chat;
 }
 

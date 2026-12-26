@@ -49,7 +49,7 @@ on one stub (`scripts/stub/stub.ts`), and prints how each is reached. The code i
 - `bun scripts/apps.ts inspect` lists the layout mistakes on the screen each running app shows: text that is cut or
   overlaps, and what is partly outside the screen. Text shortened with an ellipsis comes apart, since it can be meant.
   An app without mistakes says so in one line. Mistakes exit with 0, an app that gives no answer with 1.
-- `bun scripts/apps.ts compare .mekk/designs/<spec>/<screen>.v2.html` puts the drawing beside the screen each running app
+- `bun scripts/apps.ts compare .mekk/designs/<spec>/<screen>.v2.sketch.json` puts the drawing beside the screen each running app
   shows, light above dark, on a sheet for each app, and prints the path of the sheets and of each picture. `--mac <file>` and `--phone <file>` give
   each app its own drawing, and `--state empty` picks the drawing's state: bring the app to the same one with `drive` first.
   Both apps get their theme back. Drawings are kept in `~/Library/Caches/agentview-launch/drawings` by their content,
@@ -277,7 +277,7 @@ A new icon button gets its tooltip with `.tip("...")` (`kit::Tip`), which notes 
 ```bash
 bun scripts/shots.ts chat usage                     # builds, then each screen in light and dark
 bun scripts/shots.ts chat --steps 'stub /stub/build working; click "Build"; click "Memory page on the phone"'
-bun scripts/shots.ts b1 'b2: click "Error messages"' 'b3: window size 700 900'  # the stub's builds, each with its own steps
+bun scripts/shots.ts b1 'b4: click "Refund list for staff"; click "Review"' 'b3: window size 700 900'  # the stub's builds, each with its own steps
 bun scripts/shots.ts home --before main --no-build  # the old version beside the new one
 bun scripts/shots.ts --all                          # every page
 ```
@@ -330,7 +330,7 @@ A prompt in the stub is answered (`scripts/stub/prompt.ts`): in Plan mode with a
 once to edit one, make one and delete one, with 60 lines in the first for `long`.
 `POST /stub/chat` with `waiting` makes the second chat ask a question until it is answered, `questions` three at once, and a saved chat opens with the first
 chat's messages.
-The chats `b1` to `b4` have builds on the engine: a plan, a running build, a question and a finished one. `POST /stub/engine` with `asks`
+The chats `b1` to `b7` have builds on the engine: a plan, a running build, a question, a finished one, one at night, the morning after and one that is being designed. `POST /stub/engine` with `asks`
 makes a task of `b2` ask, and `check` ends its feature with a check that waits for you.
 Pull requests in the stub (`scripts/stub/pulls.ts`) are #6 with a failed check and a long review, #8 that passes and #9 without checks.
 The task "The new search finds words with a hyphen" on the stub's Board has a sketch (`scripts/stub/boardSketches.ts`). `POST /stub/sketch`
@@ -382,9 +382,9 @@ ran and what Stop and a typed "pause" stopped, and fails when a free helper gets
 A build with a design runs beside it, from the choice over a pinned note and an approval to a screen sent back from Compare.
 
 `bun scripts/stub/engineRun.ts` runs a whole build on the build engine in about 10 seconds, on a server and agent host of its own with a scripted
-Claude (`scripts/stub/engine/fakeClaude.ts`), a temp home and a temp repo: a plan, another choice, Build all, three tasks at once, a question, a
-restart of both processes in the middle, a screen sent back and the result. It prints the briefs each task got and fails unless that is exactly
-one. `--keep` leaves the temp home with its logs.
+Claude (`scripts/stub/engine/fakeClaude.ts`), a temp home and a temp repo: a Board with tasks in Backlog, a plan, a change to it, Build all, a question, a
+restart of both processes in the middle, a bug the review sends back, a screen you send back, the Board and the result. It prints which agents ran and fails when the build
+did not follow the rules. `--keep` leaves the temp home with its logs.
 
 A Mac cannot reach its own NetBird address, so the Mac you are on is recognised by its address and opens on
 localhost.

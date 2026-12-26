@@ -1,5 +1,7 @@
 package no.pradhan.agentview.nativeapp.app.hub
 
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import no.pradhan.agentview.nativeapp.chat.MessageHit
 import no.pradhan.agentview.nativeapp.codex.autopilot.parseGitLog
 import no.pradhan.agentview.nativeapp.codex.autopilot.parseRunDiff
@@ -51,6 +53,12 @@ fun Hub.git(
 ) = write("/api/git/$action", body, failure, done)
 suspend fun Hub.terminals() = parseTerms(read("/api/terms"))
 fun Hub.newTerminal(failure: String, done: (Boolean) -> Unit) = write("/api/terms", "", failure, done)
+
+// A drawn sketch as a page with its pictures, which the server makes first when the sketch changed.
+suspend fun Hub.sketchPictures(path: String): String =
+    protocolJson.parseToJsonElement(read("/api/sketches/page?path=${enc(path)}")).jsonObject.getValue("html")
+        .jsonPrimitive.content
+
 suspend fun Hub.sketches() = parseSketches(read("/api/sketches"))
 suspend fun Hub.featureUseCounts() = api.featureUse()
 suspend fun Hub.workPage(chat: String, id: String, before: String) = api.workPage(chat, id, before)

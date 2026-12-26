@@ -3,12 +3,11 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { smallTask } from '../../../../../shared/build/plan/testPlan.js';
 import { waitFor } from '../../../../../testing.js';
 import type { AgentHost } from '../../../agent/types.js';
 import { AgentSession } from '../../session.js';
-import { plansOf, readPlan } from '../plan/planFiles.js';
 import { newBuild } from './engine.js';
+import { resultOf } from './result.js';
 import { BuildRunner, type EngineBuild, type RunnerDeps } from './runner.js';
 import { SessionLost } from './taskAgent.js';
 import { Agent, fakeDriver } from './testAgent.js';
@@ -274,68 +273,82 @@ test('a message no turn starts for goes to the agent again', async () => {
   expect(prompts[2].text).toContain('Use blue');
 });
 
-const label = {
-  name: 'Fix the label',
-  notice: 'The button says Save.',
-  why: 'It says Svae now.',
-  what: 'Change the text of the button',
-  files: ['label.ts'],
-  screens: [],
-  done: 'The button says Save',
+// A build of one feature with a file of its own.
+const FEATURE = '.mekk/builds/demo/sort.md';
+const agreed = '# Sort the list\nNewest first.\n';
+function feature(text = agreed, state: Partial<Build> = {}, unplanned = false) {
+  mkdirSync(path.join(root, path.dirname(FEATURE)), { recursive: true });
+  writeFileSync(path.join(root, FEATURE), text);
+  const one = { id: 'sort', name: 'Sort the list', spec: FEATURE, tasks: unplanned ? [] : [1] };
+  start(unplanned ? [] : [one.name], { features: [{ ...one, ...(unplanned && { unplanned }) }], ...state });
+}
+const planned = `${agreed}\n## Tasks\n- [ ] The server sorts. \`list.ts\`.\n- [ ] The button. \`page.ts\`.\n`;
+const piece = (name: string) => (a: Agent) => {
+  a.write(name);
+  return a.finish();
 };
+const commits = () => git('log', '--reverse', '--format=%s').split('\n').slice(1);
 
-test('until its stop time it looks for more work, builds what it finds and looks again', async () => {
-  const none = (a: Agent, text: string) => a.handIn(text);
+test('a feature is planned when it starts, and one agent builds all its tasks', async () => {
   script.push(
-    (a) => a.doTask(),
-    (a, text) => a.handIn(text, { small: label }),
-    (a) => a.doTask(),
-    none,
-    none,
-    none,
+    (a, text) => {
+      const early = a.handIn(text);
+      expect(early).toContain('has no line such as');
+      writeFileSync(path.join(root, FEATURE), planned);
+      return a.handIn(text);
+    },
     () => undefined,
+    piece('list.ts'),
+    piece('page.ts'),
   );
-  start(['One'], { until: Date.now() + 3_600_000, more: 'Try the buttons.' });
-  await waitFor(() => expect(prompts).toHaveLength(7), { timeout: 4000 });
-  expect(runner.state.status).toBe('running');
-  expect(runner.state.tasks.map((t) => t.text)).toEqual(['One', 'Fix the label']);
-  expect(prompts[1].text).toContain('Try the buttons.');
-  expect(prompts[2].text).toStartWith('Task 2 of 2 of a build');
-  expect(prompts[3].text).toContain('leave these out:\n- Fix the label');
-  expect(file(SPEC)).toContain('- [x] Fix the label\n  Files: `label.ts`\n  What: Change the text of the button\n');
-  expect(file('.mekk/specs/demo.tasks/2.md')).toContain('Change the text of the button');
+  feature(agreed, {}, true);
+  await status('done');
+  expect(prompts[0].text).toContain('The user agreed on this:\n\n# Sort the list');
+  const [built, next] = prompts.filter((p) => p.session === 's2');
+  expect(built.text).toStartWith(`Build the feature in ${path.join(root, FEATURE)}.`);
+  expect(next.text).toContain('Checked and committed. Now do "The button".');
+  expect(commits()).toEqual(['The server sorts', 'The button']);
+  expect(file(FEATURE).match(/- \[x\]/g)).toHaveLength(2);
 });
 
-test('a new feature it finds is planned, joins the build and is built the same night', async () => {
-  const { parts, ...rest } = smallTask();
-  const [{ screens: _, ...part }] = parts;
-  const plan = { ...rest, parts: [{ ...part, tasks: part.tasks.map((t) => ({ ...t, screens: undefined })) }] };
-  const answers: string[] = [];
+test('an agent that had to compact hands the rest of its feature to a new one', async () => {
+  script.push((a) => {
+    a.host.setSession({ compacting: true });
+    a.host.setSession({ compacting: false });
+    return piece('list.ts')(a);
+  }, piece('page.ts'));
+  feature(planned);
+  await status('done');
+  expect(prompts.map((p) => p.session)).toEqual(['s1', 's2']);
+  expect(prompts[1].text).toStartWith('Build the feature in');
+  expect(runner.state.tasks[0].tries.map((t) => t.result as string)).toEqual(['handed', 'done']);
+  expect(commits()).toEqual(['The server sorts', 'The button']);
+});
+
+test('the build commits what a review fixed itself, and its recap says so', async () => {
+  const found: { title: string; text: string }[] = [];
+  deps.toBoard = (_b, _id, items) => void found.push(...items);
   script.push(
-    (a) => a.doTask(),
+    piece('list.ts'),
     (a, text) => {
-      answers.push(a.handIn(text, { planned: { slug: plan.slug, why: 'You sort them by hand' } }));
-      answers.push(a.plan({ ...plan, add_to_build: true }));
-      a.handIn(text, { planned: { slug: plan.slug, why: 'You sort them by hand' } });
+      a.write('list.ts', 'wider');
+      return a.handIn(text, {
+        fixed: ['The row was too narrow'],
+        board: [{ title: 'Sort by name', text: 'Nobody asked for it.' }],
+        undecided: ['Oldest first on the phone?'],
+      });
     },
-    // The refused call ended its turn, so it is told to finish.
-    () => undefined,
-    (a) => a.doTask(),
-    () => undefined,
+    (a, text) => a.handIn(text),
   );
-  start(['One'], { until: Date.now() + 3_600_000, more: 'Try it.' });
-  await waitFor(() => expect(prompts.at(-1)?.text).toContain('leave these out'), { timeout: 4000 });
-  expect(answers).toEqual([expect.stringContaining('Not taken'), expect.stringContaining('call look_done')]);
-  const made = plan.parts.flatMap((p) => p.tasks.map((t) => t.name));
-  expect(runner.state.tasks.slice(1).map((t) => t.step as string)).toEqual(made.map(() => 'done'));
-  expect(runner.state.features.at(-1)).toMatchObject({
-    name: plan.parts.at(-1)?.name,
-    found: { why: 'You sort them by hand' },
-  });
-  for (const name of made) expect(file(SPEC)).toContain(`- [x] ${name}`);
-  expect(readPlan(root, plan.slug)).toMatchObject({ chat: 'c', found: 'b' });
-  // It is not the plan the chat waits with.
-  expect(plansOf(root, ['c'])).toEqual([]);
+  feature(agreed, { final: true });
+  await status('done');
+  delete deps.toBoard;
+  expect(commits()).toEqual(['Sort the list', 'Polish Sort the list']);
+  expect(git('status', '--porcelain')).toBe('');
+  expect(found.map((f) => f.title)).toEqual(['Sort by name']);
+  const { fixed, left } = resultOf(onDisk());
+  expect(fixed?.join()).toContain('The row was too narrow');
+  expect(left.map((l) => l.title).join()).toContain('Oldest first on the phone?');
 });
 
 test('a task you add goes in the spec after what someone else wrote there', async () => {

@@ -17,9 +17,8 @@ model. Read the doc for the area before searching the code (Docs, at the end).
 
 ## Checks
 - **In a build:** Each finished piece of a task is checked with `bun run verify` and committed. In a Claude build Mekk
-  does both, else the task does. It starts no app, emulator or test server and takes no pictures. The review tests a
-  finished feature in the real apps and takes all its pictures in that run. What it finds is fixed and tested again,
-  until nothing is wrong.
+  does both, else the task does. The build agent opens the app once, when the feature is done, and compares its
+  screens with the sketches. Until then it starts no app, emulator or test server.
 - **Outside a build:** run `bun run verify` once when the change is done. Take one picture if a screen changed.
 - **While working:** a grep or one test file (`bun test <file>`) is enough. `bun run format` fixes formatting.
 - **Before a push:** the full check, `bun run check`, with `bun run check:rust` when `desktop/` changed and

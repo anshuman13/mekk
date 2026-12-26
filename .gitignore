@@ -10,3 +10,4 @@ dist
 *.jks
 desktop/target
 desktop/target.ssd
+.pictures/

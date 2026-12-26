@@ -203,9 +203,14 @@ class StubClaude extends ScriptedClaude {
   private draw(text: string, design: NonNullable<Script['design']>, write: Write) {
     const does = design.draws?.shift();
     if (does === false) return 'It is the list on the left.\nROUND: progress Answered';
-    const lines = text.matchAll(/^- (\S+\.v\d+\.html):(?:.* redesign goes in (\S+\.html)\.)?/gm);
-    for (const [, asked, redesign] of lines) {
-      const file = does === 'new' ? (redesign ?? asked) : asked;
+    const lines = text.matchAll(
+      /^- (\S+\.v\d+\.(?:html|sketch\.json)):(?:.* redesign goes in (\S+\.sketch\.json)\.)?/gm,
+    );
+    // Its pages are HTML, which need no compiler to be shown.
+    const page = (file?: string) => file?.replace('.sketch.json', '.html') ?? '';
+    for (const [, asks, next] of lines) {
+      const [asked, redesign] = [page(asks), page(next)];
+      const file = does === 'new' ? redesign || asked : asked;
       const summary = redesign && file === asked ? `Change ${++this.changes}` : `Drawn as ${path.basename(file)}`;
       write(file, `<html><head><meta name="design-summary" content="${summary}"></head></html>`);
     }

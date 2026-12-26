@@ -69,8 +69,8 @@ private enum class Said { Rest, Asking, Failed }
 
 private class Look(val hits: List<MessageHit> = emptyList(), val said: Said = Said.Rest, val retry: () -> Unit = {})
 
-// All chats: one page that finds any chat by its name or by what was said in it, also an archived one, and restores or
-// deletes archived ones, one or several at once. With focus you type at once.
+// All chats: one page that finds any chat by its name or by what was said in it, also an archived one. It deletes those
+// at rest and restores archived ones, one or several at once. With focus you type at once.
 @Composable
 internal fun AllChats(rows: SessionRows, onBack: () -> Unit, focus: Boolean = false) {
     val hub = rows.hub
@@ -95,8 +95,8 @@ internal fun AllChats(rows: SessionRows, onBack: () -> Unit, focus: Boolean = fa
             CloseHeader("${deeds.picked.orEmpty().size} selected", { deeds.picked = null }, title = true)
         } else {
             PageHeader("All chats", onBack = onBack) {
-                if (filter == Filter.Archived && !hub.readOnly) {
-                    ArchivedActions(deeds, any = !bin.isNullOrEmpty(), query)
+                if (!hub.readOnly && every.any { it.rests && filter.takes(it, query.isNotBlank()) }) {
+                    PickActions(deeds, all = filter == Filter.Archived && query.isBlank())
                 }
             }
             if (toolsShown(every, read, query, filter)) {
@@ -104,7 +104,7 @@ internal fun AllChats(rows: SessionRows, onBack: () -> Unit, focus: Boolean = fa
             }
         }
         Column(Modifier.weight(1f)) { Body(rows, read, shown, look, query, filter) { query = "" } }
-        Foot(deeds)
+        Foot(deeds, bin.orEmpty().map { it.sessionId })
     }
     if (choosing) FilterSheet(filter, { filter = it }, { choosing = false })
     deeds.question?.let { DeleteSheet(it, deeds::answer) }
@@ -121,11 +121,10 @@ private fun Tools(query: String, onQuery: (String) -> Unit, filter: Filter, focu
         Button(filter.label, onFilter, opens = true)
     }
 
-// Delete all is there while there is something to delete and you look at all of it.
+// Delete all is there while you look at every archived chat.
 @Composable
-private fun ArchivedActions(deeds: ArchivedDeeds, any: Boolean, query: String) {
-    val whole = any && query.isBlank()
-    if (whole && deeds.busy == null) Button("Delete all", { deeds.delete(null) }, size = ButtonSize.Sm)
+private fun PickActions(deeds: ArchivedDeeds, all: Boolean) {
+    if (all && deeds.busy == null) Button("Delete all", { deeds.delete(null) }, size = ButtonSize.Sm)
     IconBtn("checklist", "Select chats", { deeds.picked = emptyList() })
 }
 
@@ -258,11 +257,11 @@ private fun ChatRow(rows: SessionRows, chat: AnyChat, filter: Filter, query: Str
     val picked = deeds.picked
     val archived = "Archived".takeIf { chat.archived && filter == Filter.All }
     val line = listOfNotNull(archived, chat.hit?.let { hitLine(it.text, query) }).joinToString(" · ")
-    val canPick = filter == Filter.Archived && !rows.hub.readOnly
+    val canPick = chat.rests && !rows.hub.readOnly
     ItemRow(
         chat.title.ifBlank { UNTITLED },
-        { if (picked == null) rows.open(chat, query) else if (deeds.busy == null) deeds.pick(chat.id) },
-        if (picked == null) chat.lead() else RowLead.Tick(chat.id in picked),
+        { if (picked == null) rows.open(chat, query) else if (canPick && deeds.busy == null) deeds.pick(chat.id) },
+        if (picked == null || !canPick) chat.lead() else RowLead.Tick(chat.id in picked),
         line = line.ifEmpty { null }?.let { boldMatches(it, query) },
         time = usedAt(chat.at, System.currentTimeMillis()),
         onHold = if (canPick && picked == null) ({ deeds.pick(chat.id) }) else null
@@ -283,7 +282,7 @@ private fun MessageHit.request(chat: String, query: String) =
 
 // At the foot: what it does now, why that failed, else what can be done with the picked chats.
 @Composable
-private fun Foot(deeds: ArchivedDeeds) {
+private fun Foot(deeds: ArchivedDeeds, archived: List<String>) {
     val picked = deeds.picked
     val failed = deeds.failed
     val busy = deeds.busy
@@ -304,7 +303,9 @@ private fun Foot(deeds: ArchivedDeeds) {
             picked != null -> {
                 val on = picked.isNotEmpty()
                 val half = Modifier.weight(1f)
-                Button("Restore", { deeds.restore(picked) }, half, ButtonVariant.Filled, enabled = on, fill = true)
+                if (archived.containsAll(picked)) {
+                    Button("Restore", { deeds.restore(picked) }, half, ButtonVariant.Filled, enabled = on, fill = true)
+                }
                 Button("Delete", { deeds.delete(picked) }, half, ButtonVariant.Danger, enabled = on, fill = true)
             }
         }

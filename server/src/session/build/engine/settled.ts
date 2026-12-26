@@ -1,8 +1,21 @@
+import type { EngineBuild } from './runner.js';
+import type { Build } from './types.js';
+
 // What you answered for a task before its build started. A question without an answer is still open.
 export type Settled = {
   commands: { command: string; allow: boolean }[];
   questions: { question: string; answer?: string }[];
 };
+
+// For all of a feature. What you left open there is for its planning, which gives it to the task that needs it.
+function ofFeature(b: Build, n: number): Settled | undefined {
+  const s = b.features.find((f) => f.tasks.includes(n))?.settled;
+  return s && { ...s, questions: s.questions.filter((q) => q.answer) };
+}
+
+// What you answered for a task, or for the feature it belongs to.
+export const settledFor = (b: Pick<EngineBuild, 'settled' | 'build'>, n: number) =>
+  b.settled?.[n] ?? ofFeature(b.build, n);
 
 const quoted = (list: string[]) => list.map((c) => `\n${c}`).join('');
 

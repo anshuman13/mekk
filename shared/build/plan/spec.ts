@@ -1,11 +1,14 @@
 import { designDir, screenRef } from '../design.js';
 import { finalCheck, specDesign, specScreens, specTasks, taskScreens } from '../specTasks.js';
 import { taskPart } from '../taskPart.js';
-import { buildOrder, planScreens, SKIP_CHECK, type Plan, type PlanTask } from './plan.js';
+import { buildOrder, isUnplanned, planScreens, SKIP_CHECK, type Plan, type PlanPart, type PlanTask } from './plan.js';
 
 // The spec the task agents read, made from the plan, so a change to a part or a decision always reaches it.
 
-export const planSpecPath = (slug: string) => `.mekk/specs/${slug}.md`;
+// A build has a folder: build.md with what holds for all of it and its tasks, and a file for each feature with what you
+// agreed on.
+export const planSpecPath = (slug: string) => `.mekk/builds/${slug}/build.md`;
+export const featurePath = (slug: string, feature: string) => `.mekk/builds/${slug}/${feature}.md`;
 
 // The version of each drawn screen, by its id.
 export type Drawn = Record<string, number>;
@@ -58,6 +61,8 @@ export function joinedTasks(plan: Plan, drawn: Drawn, from: number, file: string
   );
 }
 
+export const featureFile = (p: PlanPart) => `# ${p.name}\n${p.notice}\n\n${p.spec ?? ''}\n`;
+
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
 // The headings with "Rules" and "checks" are the ones taskPart gives to every task.
@@ -66,7 +71,7 @@ function render(plan: Plan, drawn: Drawn) {
   const place = (t: PlanTask) => order.findIndex((o) => o.id === t.id) + 1;
   return `${[
     `# ${plan.title}`,
-    `Goal: ${plan.goal}`,
+    ...(plan.goal ? [`Goal: ${plan.goal}`] : []),
     `Final check: ${plan.check ? `\`${plan.check}\`` : SKIP_CHECK}`,
     ...(Object.keys(drawn).length ? [`Design: ${designDir(plan.slug)}`] : []),
     ...(plan.story.length ? ['', '## How it goes'] : []),
@@ -82,19 +87,17 @@ function render(plan: Plan, drawn: Drawn) {
     ...(plan.note ? [`- ${plan.note}`] : []),
     '- Build only what the plan names.',
     '',
-    '## Parts and their checks',
+    '## Features and their checks',
     ...plan.parts.flatMap((p) => [
       `### ${p.name}`,
       p.notice,
       '',
-      `Tasks: ${p.tasks.map(place).join(', ')}`,
-      '',
-      `Proved by: ${p.proof}`,
+      ...(isUnplanned(p)
+        ? [`Spec: \`${featurePath(plan.slug, p.id)}\``]
+        : [`Tasks: ${p.tasks.map(place).join(', ')}`, ...(p.proof ? ['', `Proved by: ${p.proof}`] : [])]),
       '',
     ]),
-    '## Requirements and design',
-    plan.details,
-    '',
+    ...(plan.details ? ['## Requirements and design', plan.details, ''] : []),
     '## Tasks',
     ...order.flatMap((t) => [`- [ ] ${taskText(t)}`, ...taskBlock(plan, t, order, drawn)]),
   ].join('\n')}\n`;

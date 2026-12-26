@@ -15,102 +15,109 @@ vi.mock('../../integrations/assistant.js', () => ({
   hubRows: (...a: Parameters<typeof realModule.hubRows>) => (mocked ? hub.rows(...a) : realModule.hubRows(...a)),
   hubPush: (...a: Parameters<typeof realModule.hubPush>) => (mocked ? hub.push(...a) : realModule.hubPush(...a)),
 }));
-const { checkFields, dataWriteTool } = await import('./data.js');
+const { boardTool, jobsTool, meetingsTool, tasksTool } = await import('./data.js');
 
-describe('checkFields', () => {
-  test('rejects a schedule that never runs', () => {
-    expect(checkFields('jobs', { schedule: '16 20 1 11' })).toMatch(/never runs/);
-    expect(checkFields('jobs', { schedule: 'once 2026-11-01 20:16' }, Date.UTC(2026, 10, 2))).toMatch(/never runs/);
+const cwd = '/tmp';
+const profile = profileOf(cwd);
+const ctx = { cwd } as never;
+const now = Date.now();
+type Pushed = { table: string; id: string; fields: Record<string, unknown> };
+const pushed = () => hub.push.mock.calls.map((c) => (c as unknown as [Pushed[]])[0][0]);
+const holds = (tables: Record<string, Record<string, unknown>[]>) => {
+  hub.push.mockClear();
+  hub.rows.mockImplementation(async (t: string) => (tables[t] ?? []).map((r) => ({ profile, updated_at: now, ...r })));
+};
+
+test('a task that is there already is not added again', async () => {
+  const old = (days: number) => now - days * 86_400_000;
+  holds({
+    items: [
+      { id: 'o', status: 'open', title: 'Review the quarterly budget draft' },
+      { id: 'd', status: 'dismissed', title: 'Book flights to Bergen conference', updated_at: old(1) },
+      { id: 'x', status: 'done', title: 'Renew passport application form', updated_at: old(40) },
+      { id: 'u', status: 'unassigned', title: 'Create the Slack channel for prompts', updated_at: old(40) },
+      { id: 't', status: 'open', title: null, text: 'Send the deck\nto Ada' },
+    ],
   });
+  const add = (a: object) => tasksTool.handler({ do: 'add', ...a } as never, ctx);
+  expect(await add({ title: 'review quarterly budget draft' })).toBe(
+    'Already tracked: Review the quarterly budget draft [o] (open)',
+  );
+  expect(await add({ title: 'Book flights for the Bergen conference', status: 'suggested' })).toMatch(/\[d\]/);
+  expect(await add({ title: 'Create Slack channel for prompts' })).toMatch(/\[u\]/);
+  expect(await add({ title: 'Send the deck' })).toMatch(/\[t\]/);
+  expect(hub.push).not.toHaveBeenCalled();
+  expect(await add({ title: 'Renew passport application form' })).toMatch(/^Added/);
+  expect(await add({ title: 'Review the quarterly budget draft', kind: 'note' })).toMatch(/^Added/);
+  expect(pushed().map((p) => p.fields.status)).toEqual(['open', 'note']);
 });
 
-describe('data_write', () => {
-  test('rejects a job repo, which only the job page sets', async () => {
-    const out = await dataWriteTool.handler({ table: 'jobs', fields: { repo: '/tmp/x' } }, { cwd: '/tmp' } as never);
-    expect(out).toMatch(/Unknown fields for jobs: repo/);
+test('a new task of the Board lands in Unrefined backlog, and a moved one where it goes', async () => {
+  holds({ items: [{ id: 'c', status: 'card', title: 'Print labels', board: 'planned', group_name: 'Shop' }] });
+  await boardTool.handler({ do: 'add', title: 'Search by voice', column: 'building', parent: 'c' }, ctx);
+  await boardTool.handler({ do: 'change', id: 'c', column: 'building' }, ctx);
+  expect(pushed()[0].fields).toEqual({
+    title: 'Search by voice',
+    group_name: 'Shop',
+    parent: 'c',
+    status: 'card',
+    board: 'ideas',
   });
-  test('refuses to change a job that has a repo, and still changes one without', async () => {
-    const cwd = '/tmp';
-    hub.rows.mockResolvedValue([
-      { id: 'a', profile: profileOf(cwd), repo: '/r' },
-      { id: 'b', profile: profileOf(cwd), repo: null },
-    ]);
-    expect(await dataWriteTool.handler({ table: 'jobs', id: 'a', fields: { prompt: 'x' } }, { cwd } as never)).toBe(
-      'A job with a repo is changed on the job page only.',
-    );
-    expect(await dataWriteTool.handler({ table: 'jobs', id: 'b', fields: { prompt: 'x' } }, { cwd } as never)).toMatch(
-      /Updated jobs/,
-    );
+  expect(pushed()[1]).toMatchObject({ id: 'c', fields: { board: 'building' } });
+});
+
+test('each tool finds and changes only what is its own', async () => {
+  holds({
+    items: [
+      { id: 'c', status: 'card', title: 'Print labels', board: 'planned', group_name: 'Shop' },
+      { id: 'o', status: 'open', title: 'Print the menu' },
+    ],
   });
-  test('answers with a matching open or recently dismissed task instead of adding it again', async () => {
-    const cwd = '/tmp';
-    const now = Date.now();
-    const p = profileOf(cwd);
-    hub.rows.mockResolvedValue([
-      { id: 'o', profile: p, status: 'open', title: 'Review the quarterly budget draft', updated_at: now },
-      {
-        id: 'd',
-        profile: p,
-        status: 'dismissed',
-        title: 'Book flights to Bergen conference',
-        updated_at: now - 86_400_000,
-      },
-      {
-        id: 'x',
-        profile: p,
-        status: 'done',
-        title: 'Renew passport application form',
-        updated_at: now - 40 * 86_400_000,
-      },
-      {
-        id: 'u',
-        profile: p,
-        status: 'unassigned',
-        title: 'Create the Slack channel for prompts',
-        updated_at: now - 40 * 86_400_000,
-      },
-      { id: 't', profile: p, status: 'open', title: null, text: 'Send the deck\nto Ada', updated_at: now },
-    ]);
-    hub.push.mockClear();
-    const write = (fields: Record<string, string>) =>
-      dataWriteTool.handler({ table: 'items', fields }, { cwd } as never);
-    expect(await write({ title: 'review quarterly budget draft' })).toBe(
-      'Already tracked: Review the quarterly budget draft [o] (open)',
-    );
-    expect(await write({ title: 'Book flights for the Bergen conference', status: 'suggested' })).toBe(
-      'Already tracked: Book flights to Bergen conference [d] (dismissed)',
-    );
-    expect(await write({ title: 'Create Slack channel for prompts' })).toBe(
-      'Already tracked: Create the Slack channel for prompts [u] (unassigned)',
-    );
-    expect(await write({ title: 'Send the deck' })).toBe('Already tracked: Send the deck [t] (open)');
-    expect(hub.push).not.toHaveBeenCalled();
-    expect(await write({ title: 'Renew passport application form' })).toMatch(/^Created items/);
-    expect(await write({ title: 'Review the quarterly budget draft', status: 'note' })).toMatch(/^Created items/);
-    expect(hub.push).toHaveBeenCalledTimes(2);
+  expect(await boardTool.handler({ do: 'find', query: 'print', project: 'shop' }, ctx)).toBe(
+    '{"id":"c","project":"Shop","column":"planned","title":"Print labels"}',
+  );
+  expect(await tasksTool.handler({ do: 'find', query: 'print' }, ctx)).toMatch(/^{"id":"o"[^\n]+$/);
+  expect(await boardTool.handler({ do: 'change', id: 'o', title: 'x' }, ctx)).toMatch(/Nothing on the Board/);
+  expect(await tasksTool.handler({ do: 'change', id: 'c', status: 'done' }, ctx)).toMatch(/No task or note/);
+  expect(hub.push).not.toHaveBeenCalled();
+});
+
+test('what has to be done after a meeting is a task of that meeting', async () => {
+  holds({
+    meetings: [{ id: 'm', title: 'Weekly', decisions: '["Ship it"]' }],
+    items: [{ id: 'i', status: 'open', title: 'Send notes', meeting_id: 'm' }],
   });
-  test('puts a new card in Unrefined backlog and leaves a moved one where it goes', async () => {
-    const cwd = '/tmp';
-    hub.rows.mockResolvedValue([
-      { id: 'c', profile: profileOf(cwd), status: 'card', title: 'Print labels', board: 'planned', updated_at: 1 },
-    ]);
-    hub.push.mockClear();
-    const write = (fields: Record<string, string>, id?: string) =>
-      dataWriteTool.handler({ table: 'items', id, fields }, { cwd } as never);
-    await write({ title: 'Search by voice', status: 'card', board: 'building' });
-    await write({ title: 'Read opening hours', status: 'card' });
-    await write({ status: 'card', board: 'building' }, 'c');
-    const boards = hub.push.mock.calls.map(
-      (c) => (c as unknown as [{ fields: { board: string } }[]])[0][0].fields.board,
-    );
-    expect(boards).toEqual(['ideas', 'ideas', 'building']);
+  const seen = JSON.parse(await meetingsTool.handler({ do: 'find', id: 'm' }, ctx));
+  expect(seen).toMatchObject({ decisions: ['Ship it'], actions: [{ id: 'i', title: 'Send notes' }] });
+  const actions = [{ id: 'i', title: 'Send the notes' }, { title: 'Order the paper cups' }];
+  await meetingsTool.handler({ do: 'change', id: 'm', actions }, ctx);
+  expect(pushed()).toMatchObject([
+    { table: 'items', id: 'i', fields: { title: 'Send the notes' } },
+    { table: 'items', fields: { title: 'Order the paper cups', status: 'open', meeting_id: 'm' } },
+  ]);
+});
+
+describe('jobs', () => {
+  const change = (a: object, c: object = {}) =>
+    jobsTool.handler({ do: 'change', ...a } as never, { cwd, ...c } as never);
+  test('one that may write code is changed on its own page only', async () => {
+    holds({
+      jobs: [
+        { id: 'a', repo: '/r' },
+        { id: 'b', repo: null },
+      ],
+    });
+    expect(await change({ id: 'a', prompt: 'x' })).toBe('A job with a repo is changed on the job page only.');
+    expect(await change({ id: 'b', schedule: 'daily 07:00' })).toBe('Changed.');
+    expect(pushed().map((p) => p.fields)).toEqual([{ schedule: 'daily 07:00', next_run_at: null }]);
   });
-  test('refuses job writes from an unattended chat', async () => {
-    expect(
-      await dataWriteTool.handler({ table: 'jobs', fields: { prompt: 'x', tools: 'browser' } }, {
-        cwd: '/tmp',
-        unattended: true,
-      } as never),
-    ).toBe('An unattended chat cannot create or change jobs.');
+  test('a schedule that never runs is refused', async () => {
+    holds({ jobs: [{ id: 'b' }] });
+    expect(await change({ id: 'b', schedule: '16 20 1 11' })).toMatch(/never runs/);
+  });
+  test('a chat that runs by itself changes none', async () => {
+    expect(await change({ id: 'b', prompt: 'x' }, { unattended: true })).toBe(
+      'An unattended chat cannot create or change jobs.',
+    );
   });
 });

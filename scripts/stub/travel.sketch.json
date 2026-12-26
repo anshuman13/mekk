@@ -1,0 +1,190 @@
+{
+  "app": "desktop",
+  "narrow": true,
+  "side": [
+    {
+      "name": "Mordin",
+      "icon": "sparkle"
+    },
+    {
+      "name": "Files",
+      "icon": "files"
+    },
+    {
+      "name": "Changes",
+      "icon": "source-control"
+    },
+    {
+      "name": "GitHub",
+      "icon": "github"
+    },
+    {
+      "name": "Chats",
+      "icon": "comment-discussion"
+    },
+    {
+      "name": "Wiki",
+      "icon": "notebook"
+    },
+    {
+      "name": "Travel",
+      "icon": "briefcase",
+      "on": true
+    },
+    {
+      "name": "Finance",
+      "icon": "graph-line"
+    },
+    {
+      "name": "Usage",
+      "icon": "graph"
+    },
+    {
+      "name": "Settings",
+      "icon": "settings-gear",
+      "foot": true
+    }
+  ],
+  "bar": {
+    "title": "Travel",
+    "end": [
+      {
+        "button": {
+          "label": "New trip"
+        }
+      },
+      {
+        "icon-button": {
+          "label": "More",
+          "icon": "ellipsis"
+        }
+      }
+    ]
+  },
+  "page": [
+    {
+      "title": {
+        "title": "Travel"
+      }
+    },
+    {
+      "section": {
+        "title": "Now",
+        "body": [
+          {
+            "list": {
+              "rows": [
+                {
+                  "title": "Copenhagen, bike fair",
+                  "end": "2 to 5 February",
+                  "opens": true
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "section": {
+        "title": "Coming",
+        "body": [
+          {
+            "list": {
+              "rows": [
+                {
+                  "title": "Barbara in Gothenburg",
+                  "end": "13 to 15 February",
+                  "opens": true
+                },
+                {
+                  "title": "Utrecht, cargo bikes",
+                  "end": "1 to 3 March",
+                  "opens": true
+                },
+                {
+                  "title": "Berlin, repair school",
+                  "end": "24 to 27 March",
+                  "opens": true
+                },
+                {
+                  "title": "Summer by the sea",
+                  "end": "No days yet",
+                  "opens": true
+                },
+                {
+                  "title": "Lin's wedding",
+                  "end": "12 to 14 June",
+                  "opens": true
+                }
+              ],
+              "more": "Show 3 more"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "section": {
+        "title": "Earlier",
+        "body": [
+          {
+            "list": {
+              "rows": [
+                {
+                  "title": "Past trips",
+                  "opens": true
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "states": [
+    {
+      "name": "No trips yet",
+      "page": [
+        {
+          "title": {
+            "title": "Travel"
+          }
+        },
+        {
+          "empty": {
+            "icon": "briefcase",
+            "title": "No trips yet",
+            "text": "Plan one, or let Mekk find it in your calendar."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Loading",
+      "page": [
+        {
+          "title": {
+            "title": "Travel"
+          }
+        },
+        {
+          "loading": 4
+        }
+      ]
+    },
+    {
+      "name": "Could not load",
+      "page": [
+        {
+          "title": {
+            "title": "Travel"
+          }
+        },
+        {
+          "failed": "Could not load the trips: the Mac does not answer"
+        }
+      ]
+    }
+  ]
+}

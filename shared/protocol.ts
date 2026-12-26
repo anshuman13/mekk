@@ -10,7 +10,7 @@ import type {
   DesignTheme,
   DrawAsk,
 } from './build/design.js';
-import type { Plan, PlanChoice, PlanDecision, PlanPart, PlanScreen, PlanSubtask, PlanTask } from './build/plan/plan.js';
+import type { Plan, PlanDecision, PlanPart, PlanScreen, PlanSubtask, PlanTask } from './build/plan/plan.js';
 import type { TurnTokens } from './usage/prices.js';
 
 // until: you put the request off, so it is quiet everywhere before then. deadline: no later time is any use, as the build
@@ -512,8 +512,9 @@ export type BuildTry = {
   n: number;
   start: number;
   end?: number;
-  // replaced: you pressed Start over. lost: the provider could not resume the session.
-  result?: 'done' | 'lost' | 'replaced' | 'stopped';
+  // replaced: you pressed Start over. lost: the provider could not resume the session. handed: it went on with the next
+  // task of its feature.
+  result?: 'done' | 'lost' | 'replaced' | 'handed' | 'stopped';
 };
 
 // Why something was not built, and what can be done about it.
@@ -563,7 +564,7 @@ export type BuildTask = {
 
 // The steps after the tasks: for each feature the check command and a review of its code and its built screens, and at the
 // end of the build what you have now. look: a search for more work before the stop time. compare: only in a build from before the review looked at the screens.
-export type StepKind = 'check' | 'review' | 'compare' | 'recap' | 'look';
+export type StepKind = 'plan' | 'check' | 'review' | 'compare' | 'recap' | 'look';
 export type BuildStep = {
   // Over 1000. It opens as a task does, with GET /api/build/run/task, apart from the check, which has no agent.
   n: number;
@@ -577,6 +578,8 @@ export type BuildStep = {
   problem?: string;
   // How the command of a check ended, once it is done.
   result?: FinalCheck['result'];
+  // The small things a review fixed itself.
+  fixed?: string[];
   // The check waits for you: `answer` runs it again, `set_aside` goes on without it.
   needs?: BuildNeeds;
   tries: BuildTry[];
@@ -633,8 +636,10 @@ export type BuildResult = {
   // Left for you. task: one that is not done.
   left: { title: string; detail?: string; task?: number }[];
   check: { result: FinalCheck['result']; command?: string };
-  // What the review checked, in one or two sentences.
+  // Only in an older build: what the review checked, in one or two sentences.
   checked?: string;
+  // The small things a review fixed itself.
+  fixed?: string[];
   unchecked: string[];
   // Problems nobody fixed: what the reviews found, and where a screen still differs from its drawing.
   findings: { text: string; serious: boolean }[];
@@ -658,6 +663,11 @@ export type BuildFeature = {
   screens: string[];
   // What you can do now.
   works: string[];
+  // One agent builds it whole, so its page shows its steps: Design, Build and Review. An older build has a row per task.
+  whole?: true;
+  // An agent designs it first. decided: what that one decided, each with its reason.
+  design?: true;
+  decided?: string[];
   // The build found it by itself, for this reason. plan: a new feature or layout that stayed a plan. It has
   // no tasks, and GET /api/build/plan gives it by this slug.
   found?: { why: string; plan?: string };
@@ -856,8 +866,6 @@ export type BuildPlan = Omit<Plan, 'parts' | 'decisions' | 'choices' | 'details'
   parts: BuildPlanPart[];
   // Every decision with its reason, also those of an older plan that has them as choices.
   decisions: PlanDecision[];
-  // Only an older plan has any. asked: the option you picked that the plan, its drawings and the spec do not have yet.
-  choices: (PlanChoice & { asked?: string })[];
   // What its build would look for with Find more work, for you to change.
   more: string;
   // How many tasks there are.
@@ -890,8 +898,6 @@ export type BuildPlanScreen = PlanScreen &
 
 // POST /api/build/plan, with `chat` and `slug` in the query, answered with { ok: true }.
 export type PlanAct =
-  // Another option of a choice. The agent then changes the plan, its drawings and the spec in one step.
-  | { op: 'choose'; choice: string; option: string }
   // Asks for a change to a part or, with a screen, to its drawing. Without notes, the unsent ones of that version go along.
   | { op: 'change'; part?: string; screen?: string; text: string; notes?: DesignNote[] }
   // The unsent notes of one version, in place of those kept before.

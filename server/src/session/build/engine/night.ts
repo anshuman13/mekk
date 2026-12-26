@@ -1,6 +1,6 @@
 import { hhmm } from '../../../../../shared/build/build.js';
 import type { BuildNightLine } from '../../../../../shared/protocol.js';
-import { asking, closing, everyTask, gaveUp, late, liveTry, underway, type Draft } from './draft.js';
+import { asking, everyTask, gaveUp, late, liveTry, underway, type Draft } from './draft.js';
 import { featuresOf, hasStarted, isDone, madeOf, mayAfterStop, stepsOf } from './features.js';
 import type { Limits } from './notBuilt.js';
 import type { EngineBuild } from './runner.js';
@@ -49,10 +49,11 @@ function features(before: Build, b: Build): Omit<NightLine, 'at'>[] {
   return [...(first ? [{ did: 'started' as const, feature: next }] : []), ...rest];
 }
 
-function foundNow(before: Build, d: Draft) {
-  const small = closing(d) ? ('late' as const) : ('small' as const);
-  const added = d.b.features.filter((f) => f.found && !before.features.some((x) => x.id === f.id));
-  return added.map((f) => ({ did: f.found?.plan ? ('plan' as const) : small, feature: f.id }));
+function ideasNow(before: Build, b: Build) {
+  const ideas = (x: Build) => (x.steps ?? []).flatMap((s) => s.out?.idea ?? []);
+  return ideas(b)
+    .slice(ideas(before).length)
+    .map((idea) => ({ did: 'idea' as const, idea }));
 }
 
 // Adds what one event changed.
@@ -64,7 +65,7 @@ export function noteNight(before: Build, d: Draft) {
   const lines = [
     ...features(before, b),
     ...(looks ? [{ did: 'looks' as const }] : []),
-    ...foundNow(before, d),
+    ...ideasNow(before, b),
     ...(isOver(b) && !isOver(before) ? [{ did: endOf(d) }] : []),
   ];
   night.push(...lines.map((l) => ({ at, ...l })));
@@ -73,7 +74,7 @@ export function noteNight(before: Build, d: Draft) {
 export function nightOf(b: EngineBuild): BuildNightLine[] {
   const names = new Map(featuresOf(b).map((f) => [f.id, f.name || b.title]));
   const until = b.build.until ? `It was past ${hhmm(b.build.until)}` : 'It was past the stop time';
-  return (b.build.night ?? []).map(({ at, did, feature, next }) => {
+  return (b.build.night ?? []).map(({ at, did, feature, next, idea }) => {
     const name = names.get(feature ?? '') ?? '';
     const on = next ? `. Went on with ${names.get(next)}` : '';
     const text: Record<NightLine['did'], string> = {
@@ -82,7 +83,8 @@ export function nightOf(b: EngineBuild): BuildNightLine[] {
       reviewed: `${name} is built and reviewed`,
       asks: `${name} has a question for you${on}`,
       failed: `${name} could not be built${on}`,
-      looks: 'Started looking for more work',
+      looks: 'Started working out ideas',
+      idea: `Worked out an idea: ${idea}`,
       small: `Found more to build: ${name}`,
       late: `Found something small too late to build it: ${name}`,
       plan: `Found something new and wrote a plan: ${name}`,
@@ -92,7 +94,7 @@ export function nightOf(b: EngineBuild): BuildNightLine[] {
       'nothing left': 'Nothing was left to build, so it stopped',
       stopped: 'You stopped it',
     };
-    const look = did === 'looks' || did === 'found nothing';
+    const look = did === 'looks' || did === 'idea' || did === 'found nothing';
     return { at, text: text[did], ...(feature && { feature }), ...(look && { look }) };
   });
 }

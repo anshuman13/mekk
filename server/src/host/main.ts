@@ -27,6 +27,7 @@ import {
   reviseRun,
 } from './chats.js';
 import { liveList, broadcastLive, flushLive, runs, whoWrote } from './listing.js';
+import { writeGuides } from '../guides/guides.js';
 import { sketchDraws } from './cardSketches.js';
 import { buildOp, flow, stopBuild } from './builds.js';
 import { resumeEngineBuilds } from './engine.js';
@@ -278,6 +279,7 @@ hub.lastViewed =
     return live.values().next().value?.chat;
   }));
 markReady();
+writeGuides();
 sketchDraws.resume();
 resumeEngineBuilds();
 night.start(() => runs.list(), tellHeld);

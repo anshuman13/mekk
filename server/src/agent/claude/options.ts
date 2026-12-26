@@ -26,7 +26,7 @@ import type { Unattended } from '../unattended.js';
 import { openRouterEnv, type OpenRouterSettings } from './openrouter.js';
 
 export const STATUS_REMINDER =
-  'You have not called mcp__agentview__set_status for a while, so the user sees no progress. Call it now with what you are doing, what is done and the next steps.';
+  'You have not called mcp__mekk__set_status for a while, so the user sees no progress. Call it now with what you are doing, what is done and the next steps.';
 
 const TREE_S = 330;
 
@@ -42,7 +42,7 @@ const ownChrome = (unattended?: Unattended): Record<string, McpServerConfig> =>
 // A build task gets the six coding tools, Agent for the helpers its brief allows, the repo's instruction files and set_status, so each fresh task starts near 10k tokens.
 const LEAN_TOOLS = ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'Agent'];
 const LEAN_STATUS =
-  'Report progress with mcp__agentview__set_status: text is one short sentence on what you are doing now, done is one plain sentence on what changed once a task is finished.';
+  'Report progress with mcp__mekk__set_status: text is one short sentence on what you are doing now, done is one plain sentence on what changed once a task is finished.';
 const readOr = (file: string) => {
   try {
     return readFileSync(file, 'utf8');
@@ -67,7 +67,10 @@ type ChatKind = { task?: TaskLink['kind']; openrouter?: OpenRouterSettings | nul
 const plans = (o: ChatKind) => !o.task && !o.openrouter && !o.unattended;
 const chatTools = (o: ChatKind) => toolsFor(o.task ?? false, plans(o));
 
-function agentviewServer(o: {
+// The tools a chat starts with. The others show it only their names, and it loads one when it needs it.
+const AT_START = ['set_status', 'open_file'];
+
+function mekkServer(o: {
   cwd: string;
   chat: () => string | null;
   host: ToolCtx['host'];
@@ -76,26 +79,33 @@ function agentviewServer(o: {
   lean?: boolean;
   task?: TaskLink['kind'];
 }) {
+  // A build task has only tools it uses, and another model has no way to load one later.
+  const all = Boolean(o.lean || o.task || o.openrouter);
   return createSdkMcpServer({
-    name: 'agentview',
-    alwaysLoad: true,
+    name: 'mekk',
     tools: chatTools(o)
       .filter((t) => !o.lean || t.name === 'set_status' || (o.task && taskTools(o.task).includes(t)))
       .map((t) =>
-        tool(t.name, t.description, t.schema, async (args) => ({
-          content: [
-            {
-              type: 'text' as const,
-              text: await t.handler(args, {
-                cwd: o.cwd,
-                chatId: o.chat(),
-                provider: o.openrouter ? 'openrouter' : 'claude',
-                host: o.host,
-                unattended: Boolean(o.unattended),
-              }),
-            },
-          ],
-        })),
+        tool(
+          t.name,
+          t.description,
+          t.schema,
+          async (args) => ({
+            content: [
+              {
+                type: 'text' as const,
+                text: await t.handler(args, {
+                  cwd: o.cwd,
+                  chatId: o.chat(),
+                  provider: o.openrouter ? 'openrouter' : 'claude',
+                  host: o.host,
+                  unattended: Boolean(o.unattended),
+                }),
+              },
+            ],
+          }),
+          { alwaysLoad: all || AT_START.includes(t.name) },
+        ),
       ),
   });
 }
@@ -142,12 +152,9 @@ export function agentOptions(o: {
       append: [LEAN_STATUS, WRITING_RULES, ...(o.treeRules ? [o.treeRules] : []), repoInstructions(o.cwd)].join('\n\n'),
     },
     settingSources: [],
-    allowedTools: [
-      'mcp__agentview__set_status',
-      ...(o.task ? taskTools(o.task).map((t) => `mcp__agentview__${t.name}`) : []),
-    ],
+    allowedTools: ['mcp__mekk__set_status', ...(o.task ? taskTools(o.task).map((t) => `mcp__mekk__${t.name}`) : [])],
     extraArgs: {},
-    mcpServers: { agentview: agentviewServer(o) },
+    mcpServers: { mekk: mekkServer(o) },
     agents: {},
   };
 }
@@ -178,7 +185,7 @@ function agentFullOptions(o: Parameters<typeof agentOptions>[0]): Options {
     enableFileCheckpointing: true,
     allowedTools: chatTools(o)
       .filter((t) => !ASK_TOOLS.includes(t.name))
-      .map((t) => `mcp__agentview__${t.name}`),
+      .map((t) => `mcp__mekk__${t.name}`),
     disallowedTools: [
       'mcp__playwright',
       ...(o.unattended
@@ -191,7 +198,7 @@ function agentFullOptions(o: Parameters<typeof agentOptions>[0]): Options {
     extraArgs: o.unattended ? {} : { chrome: null },
     ...(o.unattended && { sandbox: sandboxOf(o.unattended) }),
     permissionMode: o.mode ?? 'auto',
-    mcpServers: { agentview: agentviewServer(o), ...ownChrome(o.unattended), ...o.mcp },
+    mcpServers: { mekk: mekkServer(o), ...ownChrome(o.unattended), ...o.mcp },
     toolConfig: { askUserQuestion: { previewFormat: 'markdown' } },
     canUseTool: o.canUseTool,
     perTaskStopAffordance: true,
@@ -213,7 +220,7 @@ function agentFullOptions(o: Parameters<typeof agentOptions>[0]): Options {
         { matcher: 'Agent|Task', hooks: [o.beforeAgent] },
         { matcher: EDIT_TOOLS.join('|'), hooks: [o.beforeEdit], timeout: TREE_S },
         {
-          matcher: 'mcp__agentview__(set_status|task_blocked|(task|subtask|review|compare|recap)_done)',
+          matcher: 'mcp__mekk__(set_status|task_blocked|(task|subtask|review|compare|recap)_done)',
           hooks: [o.beforeStatus],
         },
         // Making a worktree in a big repo can take minutes.

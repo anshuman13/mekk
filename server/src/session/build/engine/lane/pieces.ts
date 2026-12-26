@@ -1,10 +1,10 @@
+import { specFile } from '../whole.js';
 import { readFile } from 'node:fs/promises';
 import { taskTexts } from '../../../../../../shared/build/taskPart.js';
 import { safeGit } from '../../../../workspace/git.js';
 import { LITERAL } from '../../../../workspace/history/gitExec.js';
 import { guardedGit } from '../../../../workspace/history/guard.js';
 import { looseIn } from '../../../../workspace/worktrees.js';
-import { specFile } from '../brief.js';
 import { runCheck } from './check.js';
 import type { EngineBuild } from '../runner.js';
 import { folderOf, treeOf } from './trees.js';

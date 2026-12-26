@@ -199,8 +199,8 @@ class WorkFoldTest {
             "- [c1] (2026-11-01, live) Uses bun (on Notes / Tools)",
             "- [c2] (undated, proposed) Prefers (short) replies"
         ).joinToString("\n")
-        val search = tool("mcp__agentview__wiki_search")
-        val page = tool("mcp__agentview__wiki_page")
+        val search = tool("mcp__mekk__wiki_search")
+        val page = tool("mcp__mekk__wiki_page")
         val events =
             listOf(
                 user(),
@@ -218,8 +218,8 @@ class WorkFoldTest {
 
     @Test
     fun noClaimsForNoMatchAnErrorOrAnotherTool() {
-        val none = tool("mcp__agentview__wiki_search")
-        val bad = tool("mcp__agentview__wiki_page")
+        val none = tool("mcp__mekk__wiki_search")
+        val bad = tool("mcp__mekk__wiki_page")
         val other = tool("Bash")
         val text = "- [c1] (undated, live) Uses bun"
         val events =

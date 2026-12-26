@@ -1041,7 +1041,7 @@ describe('tool hooks', () => {
     expect(text()).toContain('set_status');
     (s.driver as ClaudeDriver).toolHooks.afterTool({
       ...(hook as object),
-      tool_name: 'mcp__agentview__set_status',
+      tool_name: 'mcp__mekk__set_status',
     } as never);
     for (let i = 0; i < 7; i++) expect(text()).toBeUndefined();
   });

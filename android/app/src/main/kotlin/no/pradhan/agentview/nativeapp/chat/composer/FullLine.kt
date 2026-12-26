@@ -25,7 +25,7 @@ import no.pradhan.agentview.nativeapp.ui.select
 // Over the box of a chat that is almost full. Before that nothing in the chat says how full it is.
 @Composable
 internal fun FullLine(hub: Hub, session: SessionInfo?) {
-    // A message on its way, such as the tap on Shorten, starts a turn.
+    // A message on its way, such as the tap on Compact, starts a turn.
     val sending by hub.store.state.select { st -> st.events.lastOrNull()?.sending == true }
     val full = session?.takeIf { it.archived == null }?.let(::almostFull) == true
     if (sending || !full) return
@@ -37,6 +37,6 @@ internal fun FullLine(hub: Hub, session: SessionInfo?) {
         horizontalArrangement = Arrangement.spacedBy(Tokens.sp6)
     ) {
         OneLine("This chat is almost full", Modifier.weight(1f), style = Type.subheadline, inRow = true)
-        Button("Shorten", { hub.submit("/compact", false) {} }, size = ButtonSize.Sm)
+        Button("Compact", { hub.submit("/compact", false) {} }, size = ButtonSize.Sm)
     }
 }

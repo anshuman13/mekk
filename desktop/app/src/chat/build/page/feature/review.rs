@@ -3,10 +3,11 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::super::BuildPage;
-use super::super::plan::open_row;
+use super::super::plan::{open_row, section};
 use super::review_rules::{self, ReviewRow};
 use super::rules::{self, Mark};
-use super::{ROW, mark, row_name, status, table_head};
+use super::{MARK, ROW, mark, row_name, status, steps, table_head};
+use crate::chat::markdown;
 use crate::protocol::{BuildPart, BuildView};
 use crate::theme::{Colors, kit, tokens};
 
@@ -17,6 +18,9 @@ impl BuildPage {
         let problem = rules::feature_steps(view, part)
             .next_back()
             .and_then(|s| s.problem.clone());
+        if part.whole {
+            return self.reviewed(view, part, problem, c, cx);
+        }
         let top = Self::page_top("Review", review_rules::review_text(view, part), c)
             .children(problem.map(|why| div().child(why)));
         let tests = review_rules::test_row(view, part, &asks);
@@ -53,6 +57,66 @@ impl BuildPage {
             .children(self.question_panel(view, c, cx))
             .children(tests)
             .children(screens)
+            .into_any_element()
+    }
+
+    // Of a feature that one agent built whole: what the review fixed and sent back, and its screens.
+    fn reviewed(
+        &self,
+        view: &BuildView,
+        part: &BuildPart,
+        problem: Option<String>,
+        c: &Colors,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let asks = self.asked_at(view, cx);
+        let took = steps::worked(rules::feature_steps(view, part).flat_map(|s| &s.tries));
+        let fixed = rules::fixed_in(view, part);
+        let fixed: String = fixed.iter().map(|f| format!("- {f}\n")).collect();
+        let fixed = (!fixed.is_empty()).then(|| {
+            section("Fixed by the review", None, c).child(markdown(&format!("build-fixed-{}", part.id), &fixed))
+        });
+        let back = rules::later_rows(view, part, &asks, true);
+        // Only while the check is not well.
+        let tests = review_rules::test_row(view, part, &asks).filter(|r| r.word.is_some());
+        let tests = tests.map(|row| {
+            let el = kit::still_row("build-review-tests").mx(-kit::ROW_PAD);
+            review_line(el, &row, "Passed", c)
+        });
+        let rows = review_rules::screen_rows(view, part);
+        let screens = view.screens.iter().filter(|s| part.screens.contains(&s.id));
+        let screens = screens.zip(&rows).enumerate().map(|(i, (s, row))| {
+            let id = s.id.clone();
+            let word = if row.mark == Mark::Done {
+                "Looks right"
+            } else {
+                rules::status(row.mark, row.word)
+            };
+            let el = kit::row(("build-review-screen", i), c).debug_selector(move || format!("build-review-screen-{i}"));
+            steps::state_row(
+                el,
+                mark(row.mark, c),
+                &s.name,
+                steps::app_of(s).into(),
+                word.to_owned(),
+                c,
+            )
+            .child(steps::opens(c))
+            .on_click(cx.listener(move |p, _, _, cx| p.open_large(id.clone(), cx)))
+            .into_any_element()
+        });
+        let screens: Vec<_> = screens.collect();
+        let inset = kit::ROW_PAD + MARK + tokens::SPACE_12;
+        div()
+            .flex()
+            .flex_col()
+            .gap(tokens::SPACE_24)
+            .child(Self::page_top("Review", took, c).children(problem.map(|why| div().child(why))))
+            .children(self.question_panel(view, c, cx))
+            .children(tests)
+            .children(fixed)
+            .children(Self::later("Sent back to the build", &back, "Fixed", c, cx))
+            .children((!screens.is_empty()).then(|| section("Screens", None, c).child(kit::list(screens, inset, c))))
             .into_any_element()
     }
 }

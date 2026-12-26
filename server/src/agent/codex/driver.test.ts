@@ -192,7 +192,7 @@ describe('unattended', () => {
     const [start, turn] = calls;
     expect(start.params).toMatchObject({
       approvalPolicy: 'never',
-      config: { default_permissions: 'avjob', 'mcp_servers.agentview': { default_tools_approval_mode: 'approve' } },
+      config: { default_permissions: 'avjob', 'mcp_servers.mekk': { default_tools_approval_mode: 'approve' } },
     });
     expect(start.params.config['permissions.avjob'].filesystem).toMatchObject({
       ':root': 'read',

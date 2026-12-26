@@ -4,9 +4,11 @@ import kotlinx.serialization.Serializable
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.partOfScreen
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.partOfTask
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.planTask
+import no.pradhan.agentview.nativeapp.net.BuildPart
 import no.pradhan.agentview.nativeapp.net.BuildPlan
 import no.pradhan.agentview.nativeapp.net.ChatRun
 import no.pradhan.agentview.nativeapp.net.EngineBuild
+import no.pradhan.agentview.nativeapp.net.PlanPart
 import no.pradhan.agentview.nativeapp.net.SessionPlan
 import no.pradhan.agentview.nativeapp.net.Subtask
 
@@ -110,31 +112,66 @@ private val TASK_WORDS = mapOf(
 // The state of a task or step in words. One this app does not know reads as waiting.
 fun taskWord(state: String) = TASK_WORDS[state] ?: "Waiting"
 
-// A picture has the name of its part, and so does a task of a plan with several.
-private fun planTitle(plan: BuildPlan, shown: Opened) = when (shown.body) {
-    Body.Picture -> partOfScreen(plan, shown.id)
-    Body.Part -> plan.parts.firstOrNull { it.id == shown.id }
-    Body.Task, Body.Subtask -> partOfTask(plan, taskOf(shown.id)).takeIf { plan.parts.size > 1 }
-    else -> null
-}?.name ?: plan.title
+// A page on the way to the open one. opened: what is open on it.
+data class Crumb(val label: String, val opened: List<Opened>)
 
-// The page of a task has its own name under the feature's.
-private fun featureTitle(b: EngineBuild, id: String): String? =
-    id.toIntOrNull()?.takeIf { onlyFeature(b) == null }?.let { featureOf(b, it) }?.name?.ifEmpty { null }
-
-fun pageTitle(plan: BuildPlan?, build: EngineBuild?, place: PagePlace): String? {
-    val shown = shownOn(plan, build, place) ?: return null
-    val onPlan = baseOf(plan, build, place.pick)?.body == Body.Plan
-    return if (onPlan) plan?.let { planTitle(it, shown) } else build?.let { openTitle(it, shown) ?: it.title }
+// The way from the plan or build to the open page, which is the last.
+fun wayTo(plan: BuildPlan?, build: EngineBuild?, place: PagePlace): List<Crumb> {
+    val opened = openedOn(plan, build, place)
+    return when (baseOf(plan, build, place.pick)?.body) {
+        null -> emptyList()
+        Body.Plan -> plan?.let { planWay(it, opened) }
+        else -> build?.let { buildWay(it, opened) }
+    }.orEmpty()
 }
 
-private fun openTitle(b: EngineBuild, shown: Opened): String? = when (shown.body) {
-    Body.Part -> b.parts.firstOrNull { it.id == shown.id }?.name?.ifEmpty { null }
-    Body.Task, Body.Subtask -> featureTitle(b, taskOf(shown.id))
-    Body.Picture -> {
-        val part = b.screens.firstOrNull { it.id == shown.id }?.part
-        b.parts.firstOrNull { it.id == part }?.name
+private fun List<Crumb>.then(label: String?, o: Opened) =
+    if (label.isNullOrEmpty()) this else this + Crumb(label, last().opened + o)
+
+private fun planWay(plan: BuildPlan, opened: List<Opened>): List<Crumb> {
+    val root = listOf(Crumb(plan.title, emptyList()))
+    val o = opened.lastOrNull() ?: return root
+
+    // The only part has the page of the plan.
+    fun at(part: PlanPart?): List<Crumb> {
+        val name = part?.takeIf { plan.parts.size > 1 }?.name
+        return root.then(name, Opened(Body.Part, part?.id.orEmpty()))
     }
-    Body.Agent -> shown.id.toIntOrNull()?.let { workRow(b, it, emptySet()) }?.name
-    else -> null
+    return when (o.body) {
+        Body.Part -> at(plan.parts.firstOrNull { it.id == o.id })
+        Body.Picture -> {
+            val part = partOfScreen(plan, o.id)
+            at(part).then(part?.screens?.firstOrNull { it.id == o.id }?.name, o)
+        }
+        Body.Subtask -> planWay(plan, listOf(Opened(Body.Task, taskOf(o.id)))).then(planSubtask(plan, o.id)?.name, o)
+        Body.Task -> at(partOfTask(plan, o.id)).then(planTask(plan, o.id)?.name, o)
+        else -> root
+    }
+}
+
+private fun buildWay(b: EngineBuild, opened: List<Opened>): List<Crumb> {
+    val root = listOf(Crumb(b.title, emptyList()))
+    val o = opened.lastOrNull() ?: return root
+    fun at(part: BuildPart?): List<Crumb> {
+        val name = part?.takeIf { onlyFeature(b) == null }?.name
+        return root.then(name, Opened(Body.Part, part?.id.orEmpty()))
+    }
+    return when (o.body) {
+        Body.Part -> at(b.parts.firstOrNull { it.id == o.id })
+        Body.Task -> o.id.toIntOrNull()?.let { homeOf(b, it) }?.let { n ->
+            val over = stepOver(b, n)
+            at(featureOf(b, n)).then(over?.second, Opened(Body.Task, "${over?.first}"))
+                .then(workRow(b, n, emptySet())?.name, o)
+        } ?: root
+        Body.Subtask -> buildWay(b, listOf(Opened(Body.Task, taskOf(o.id)))).then(builtSubtask(b, o.id)?.name, o)
+        // Over the page it was opened from.
+        Body.Picture -> {
+            val screen = b.screens.firstOrNull { it.id == o.id }
+            val under = opened.dropLast(1)
+            val way = if (under.isEmpty()) at(b.parts.firstOrNull { it.id == screen?.part }) else buildWay(b, under)
+            way.then(screen?.name, o)
+        }
+        Body.Agent -> buildWay(b, opened.dropLast(1).ifEmpty { listOf(Opened(Body.Task, o.id)) }).then("Chat", o)
+        else -> root
+    }
 }

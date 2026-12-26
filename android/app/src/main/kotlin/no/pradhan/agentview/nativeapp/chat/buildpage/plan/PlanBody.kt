@@ -48,6 +48,7 @@ import no.pradhan.agentview.nativeapp.net.BuildPlan
 import no.pradhan.agentview.nativeapp.net.PlanActs
 import no.pradhan.agentview.nativeapp.net.PlanPart
 import no.pradhan.agentview.nativeapp.net.PlanTask
+import no.pradhan.agentview.nativeapp.ui.Markdown
 import no.pradhan.agentview.nativeapp.ui.RingState
 import no.pradhan.agentview.nativeapp.ui.StateRing
 
@@ -62,7 +63,9 @@ internal fun PlanBody(page: BuildPage, plan: BuildPlan, modifier: Modifier = Mod
 private fun PlanFeatures(page: BuildPage, plan: BuildPlan, modifier: Modifier = Modifier) {
     val lines = remember(plan) { behaviours(plan) }
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = Tokens.sp12)) {
-        item(key = "goal") { Box(Modifier.padding(bottom = Tokens.sp6)) { PageText(plan.goal) } }
+        if (plan.goal.isNotEmpty()) {
+            item(key = "goal") { Box(Modifier.padding(bottom = Tokens.sp6)) { PageText(plan.goal) } }
+        }
         item(key = "night") { NightPanel(page, plan) }
         items(plan.parts, key = { "part-${it.id}" }) { p ->
             WorkLine(p.name, null, { page.open(Body.Part, p.id) }) { FeatureMark(Mark.Waiting, it) }
@@ -86,17 +89,33 @@ internal fun PlanPartBody(page: BuildPage, whole: BuildPlan, part: PlanPart, mod
     val lines = remember(plan) { behaviours(plan) }
     var app by rememberSaveable(plan.slug, part.id) { mutableStateOf(PHONE_APP) }
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = Tokens.sp12)) {
-        item(key = "goal") { PageText(if (alone) plan.goal else sentence(part.notice)) }
+        if (!alone) item(key = "name") { PageText(part.name, Type.title, palette.fgStrong) }
+        item(key = "goal") { Agreed(part, if (alone) plan.goal else sentence(part.notice)) }
         if (alone) item(key = "night") { NightPanel(page, plan) }
         if (drawn.isNotEmpty()) {
             item(key = "looks") { PlanLooks(page, drawn, app) { app = it } }
         }
         if (alone) behaviour(page, plan, lines)
-        item(key = "tasks") { SectionHeader("Tasks") }
-        taskRows(page, tasks) { t ->
-            val own = drawn.filter { it.screen.id in t.screens }
-            own.firstOrNull { it.screen.app == app } ?: own.firstOrNull()
+        // Those of a feature that one agent builds are written when it starts.
+        if (part.spec == null) {
+            item(key = "tasks") { SectionHeader("Tasks") }
+            taskRows(page, tasks) { screenOf(it, drawn, app) }
         }
+    }
+}
+
+private fun screenOf(task: PlanTask, drawn: List<Drawn>, app: String): Drawn? {
+    val own = drawn.filter { it.screen.id in task.screens }
+    return own.firstOrNull { it.screen.app == app } ?: own.firstOrNull()
+}
+
+// What was agreed in the chat, or the one line of a plan that has its tasks already.
+@Composable
+private fun Agreed(part: PlanPart, line: String) {
+    if (part.spec != null) {
+        Markdown(part.spec, Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp2))
+    } else {
+        PageText(line)
     }
 }
 

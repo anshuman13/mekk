@@ -130,6 +130,7 @@ export const taskList = (markdown: string) =>
     n,
     text,
     open,
+    lines: [text, ...lines],
     files: taskFiles(lines),
     after: taskAfter(lines),
     screens: taskScreens(lines).map((s) => s.name),

@@ -71,14 +71,18 @@ export function clipInput(v: unknown): unknown {
   return v;
 }
 
+// The tools of Mekk had another name until Dec 2026. A chat from before then shows them as they are called now.
+export const nowCalled = (tool: string) => tool.replace(/^mcp__agentview__/, 'mcp__mekk__');
+
 export function toolUseEvent(
   id: string,
-  name: string,
+  tool: string,
   rawInput: unknown,
   at: number,
   parent?: string,
   agents?: AgentIds,
 ): ChatEvent {
+  const name = nowCalled(tool);
   const input = clipInput(rawInput ?? {}) as Record<string, unknown>;
   const agent = name === 'SendMessage' && typeof input.to === 'string' ? agents?.get(input.to) : undefined;
   const words = toolWords(name);

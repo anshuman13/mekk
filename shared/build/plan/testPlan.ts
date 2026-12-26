@@ -1,4 +1,4 @@
-// The plan of the approved drawings, as an agent sends it: 4 parts, 12 tasks, two decisions.
+// A plan of 4 parts and two decisions. An agent sends it without the tasks, which only an older plan has.
 const task = (id: string, name: string, more: object = {}) => ({
   id,
   name,
@@ -29,6 +29,7 @@ export const refunds = () => ({
   parts: [
     {
       id: 'button',
+      spec: 'A paid order has a button that asks for a refund.\n\n- It is gone after 30 days.',
       name: 'Refund button on the order page',
       notice: 'Shows on paid orders that are 30 days old or less.',
       screens: [screen('order', 'Order page', { change: 'layout' })],
@@ -41,6 +42,7 @@ export const refunds = () => ({
     },
     {
       id: 'form',
+      spec: 'They pick one item or the whole order, and a reason.',
       name: 'Form to pick items and a reason',
       notice: 'They can return one item or the whole order.',
       screens: [screen('form', 'Refund form')],
@@ -53,6 +55,7 @@ export const refunds = () => ({
     },
     {
       id: 'list',
+      spec: 'Staff sees every refund, oldest first.',
       name: 'Refund list for staff',
       notice: 'Oldest first. Approve or refuse, with a note.',
       screens: [screen('list', 'Refund list')],
@@ -66,6 +69,7 @@ export const refunds = () => ({
     },
     {
       id: 'email',
+      spec: 'The customer gets a mail with the amount.',
       name: 'Email when the money is sent',
       notice: 'Uses the mail setup the shop already has.',
       tasks: [task('text', 'Email text and layout'), task('send', 'Send it', { after: ['money', 'text'] })],
@@ -114,18 +118,15 @@ export const smallTask = () => ({
   parts: [
     {
       id: 'button',
+      spec: 'The refund button uses the quiet colour.',
+      one_task: true,
       name: 'Refund button',
       notice: 'It is grey.',
       screens: [screen('order', 'Order page', { change: 'small' })],
-      tasks: [task('grey', 'Make the button grey', { screens: ['order'] })],
       proof: 'A picture of it.',
     },
   ],
   decisions: [],
   untouched: [],
   check: 'skip',
-  details: 'Use the quiet colour.',
 });
-
-// What the agent took out of its drawings.
-export const CUT = ['order', 'form', 'list'].map((screen) => ({ screen, out: 'The older refunds' }));

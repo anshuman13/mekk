@@ -26,11 +26,17 @@ export function onDisk(abs: string) {
   return project + dir + rest;
 }
 
-const PATHS = /(?<![\w.~/-])\.(?:mekk|agentview)\/(?:specs|designs|sketches)(?:[\w./-]*[\w/-])?/g;
+const PATHS = /(?<![\w.~/-])\.(?:mekk|agentview)\/(?:specs|builds|designs|sketches)(?:[\w./-]*[\w/-])?/g;
+
+// A version of a design from before sketches is an HTML page.
+function pageOrSketch(abs: string) {
+  const page = abs.replace(/\.sketch\.json$/, '.html');
+  return !existsSync(abs) && existsSync(page) ? page : abs;
+}
 
 // A prompt with those paths as they are on disk in this project.
 export const promptOnDisk = (cwd: string, text: string) =>
-  text.replace(PATHS, (p) => onDisk(`${cwd}/${p}`).slice(cwd.length + 1));
+  text.replace(PATHS, (p) => pageOrSketch(onDisk(`${cwd}/${p}`)).slice(cwd.length + 1));
 
 const shown = async (cwd: string) =>
   (await safeGit(cwd, ['ls-files', '--others', '--exclude-standard', '--', OLD_DIR])) !== '';

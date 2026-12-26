@@ -1,9 +1,9 @@
+import { specFile } from './whole.js';
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { notesPath } from '../../../../../shared/build/build.js';
 import { designDir, oneLine, sentBackTask } from '../../../../../shared/build/design.js';
 import { addTasks, boxes, markAside, tickTask, withDesign } from '../../../../../shared/build/specTasks.js';
 import { taskList } from '../../../../../shared/build/taskPart.js';
-import { specFile } from './brief.js';
 import type { EngineBuild } from './runner.js';
 import type { Adding, Command, NewTask } from './types.js';
 
@@ -36,7 +36,9 @@ const SAID = 1500;
 function textOf(b: EngineBuild, a: Item) {
   if ('text' in a) {
     const said = a.detail && `\n  The end of its output: ${oneLine(a.detail).slice(-SAID)}`;
-    const under = a.under?.map((l) => `\n  ${oneLine(l)}`).join('') ?? '';
+    // A task of a feature keeps its lines. A blank one would end it.
+    const lines = a.under?.flatMap((l) => (a.planned ? l.split(/\r?\n/) : [oneLine(l)])).filter((l) => l.trim());
+    const under = lines?.map((l) => `\n  ${l.trimEnd()}`).join('') ?? '';
     return `${oneLine(a.text)}${under}${said ?? ''}`;
   }
   const s = b.build.screens?.find((x) => x.id === a.screen);

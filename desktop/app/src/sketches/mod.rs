@@ -1,12 +1,16 @@
 // Sketches: the open chat's HTML mockups (`.mekk/sketches`). The list by day (search over six, seven of a group
 // until Show all, rename and delete), and a sketch's view with Desktop/Phone and Light/Dark. The sketch itself is HTML, so the
-// guarded `design::preview` shows it; it is hidden whenever the page or the sketch is not shown.
+// guarded `design::preview` shows it; it is hidden whenever the page or the sketch is not shown. A `.sketch.json` is a
+// description of a screen, which the page draws itself with the parts of the design system; one for the phone shows as the
+// pictures the server has of it.
 pub mod rules;
 
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use serde_json::{Value, json};
+use sketch::{For, Screen};
+use tilework_gpui::{Choice, Choices};
 
 use crate::design::preview::{Doc, Preview};
 use crate::hub::wiki::index::ago;
@@ -20,7 +24,7 @@ use crate::theme::in_view::list_in_view;
 use crate::theme::kit::Tip as _;
 use crate::theme::{Theme, dialog, keys, kit, tokens};
 use crate::time::now_ms;
-use rules::{SEARCH_MIN, by_age, sketch_matches, sketch_problem, sketch_rename, sketch_title};
+use rules::{LIVE, SEARCH_MIN, by_age, sketch_matches, sketch_problem, sketch_rename, sketch_title, state_slug};
 
 actions!(sketches, [Back, NewSketch]);
 
@@ -31,6 +35,29 @@ const ROW_H: Pixels = tokens::H_ROW_TWO;
 
 pub fn init(cx: &mut App) {
     cx.bind_keys([KeyBinding::new("escape", Back, Some(CONTEXT))]);
+}
+
+enum Read {
+    Problem(&'static str),
+    Page(String),
+    // A described one, with the page of its pictures when it is for the phone.
+    Screen(Box<Screen>, Option<String>),
+}
+
+fn read(api: &Api, chat: &str, path: &str) -> Result<Read, String> {
+    let f = api.read_file(chat, path).map_err(|e| e.to_string())?;
+    if let Some(problem) = sketch_problem(f.content.encode_utf16().count(), f.mtime, f.binary) {
+        return Ok(Read::Problem(problem));
+    }
+    if !path.ends_with(LIVE) {
+        return Ok(Read::Page(f.content));
+    }
+    let screen = Screen::read(&f.content)?;
+    let html = match screen.app {
+        For::Phone => Some(api.sketch_page(chat, path).map_err(|e| e.to_string())?),
+        For::Desktop => None,
+    };
+    Ok(Read::Screen(Box::new(screen), html))
 }
 
 // Asks the shell to go back to the place before the open sketch.
@@ -50,6 +77,9 @@ pub struct Sketches {
     device: &'static str,
     theme: &'static str,
     html: Option<String>,
+    // A described sketch and which of its states shows.
+    screen: Option<Screen>,
+    state: usize,
     problem: Option<&'static str>,
     // The reason of a "failed" one.
     why: String,
@@ -102,6 +132,8 @@ impl Sketches {
             device: "desktop",
             theme: "light",
             html: None,
+            screen: None,
+            state: 0,
             problem: None,
             why: String::new(),
             preview: cx.new(|_| Preview::default()),
@@ -170,23 +202,27 @@ impl Sketches {
     fn open_sketch(&mut self, file: SketchFile, window: &mut Window, cx: &mut Context<Self>) {
         self.open = Some(file.clone());
         self.html = None;
+        self.screen = None;
+        self.state = 0;
         self.problem = None;
         self.sync_preview(window, cx);
         let (api, chat, path) = (self.api.clone(), self.chat.clone(), file.path.clone());
         cx.spawn_in(window, async move |this, cx| {
-            let got = cx.background_spawn(async move { api.read_file(&chat, &path) }).await;
+            let got = cx.background_spawn(async move { read(&api, &chat, &path) }).await;
             let _ = this.update_in(cx, |s, window, cx| {
                 if s.open.as_ref().is_none_or(|o| o.path != file.path) {
                     return;
                 }
                 match got {
-                    Ok(f) => {
-                        s.problem = sketch_problem(f.content.encode_utf16().count(), f.mtime, f.binary);
-                        s.html = s.problem.is_none().then_some(f.content);
+                    Ok(Read::Problem(p)) => s.problem = Some(p),
+                    Ok(Read::Page(html)) => s.html = Some(html),
+                    Ok(Read::Screen(screen, html)) => {
+                        s.screen = Some(*screen);
+                        s.html = html;
                     }
                     Err(e) => {
                         s.problem = Some("failed");
-                        s.why = e.to_string();
+                        s.why = e;
                     }
                 }
                 s.sync_preview(window, cx);
@@ -199,13 +235,20 @@ impl Sketches {
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open = None;
         self.html = None;
+        self.screen = None;
         self.sync_preview(window, cx);
         cx.notify();
     }
 
     // Loads the shown sketch into the preview, or hides it.
     fn sync_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (device, theme) = (self.device, self.theme);
+        let theme = self.theme;
+        // Only one for the phone has both: its pictures are the page.
+        let device = if self.screen.is_some() { "phone" } else { self.device };
+        let state = self
+            .screen
+            .as_ref()
+            .and_then(|s| s.states().get(self.state).map(|name| state_slug(name)));
         let html = self
             .html
             .as_deref()
@@ -219,7 +262,7 @@ impl Sketches {
             let doc = Doc {
                 html,
                 theme,
-                state: None,
+                state: state.as_deref(),
             };
             p.load(&doc, window, cx)
         });
@@ -246,7 +289,7 @@ impl Sketches {
             return;
         };
         let to = self.rename.read(cx).value().to_string();
-        let Some(file) = sketch_rename(&to) else {
+        let Some(file) = sketch_rename(&to, &name) else {
             self.note = Some("Not a valid sketch name".to_string());
             cx.notify();
             return;
@@ -353,7 +396,9 @@ impl Sketches {
             "open": self.open.as_ref().map(|f| &f.name),
             "device": self.device,
             "theme": self.theme,
-            "loaded": self.html.is_some(),
+            "loaded": self.html.is_some() || self.screen.is_some(),
+            "states": self.screen.as_ref().map(Screen::states),
+            "state": self.state,
             "problem": self.problem,
             "zoom": self.preview.read(cx).zoom(),
             "page": self.preview.read(cx).probe(cx),
@@ -409,13 +454,15 @@ impl Sketches {
                     .text_color(c.fg_strong)
                     .child(sketch_title(&file.name).to_string()),
             )
-            .child(seg(
-                "sk-device",
-                [("desktop", "Desktop"), ("phone", "Phone")],
-                self.device,
-                |s, v| s.device = v,
-                cx,
-            ))
+            .children((!file.name.ends_with(LIVE)).then(|| {
+                seg(
+                    "sk-device",
+                    [("desktop", "Desktop"), ("phone", "Phone")],
+                    self.device,
+                    |s, v| s.device = v,
+                    cx,
+                )
+            }))
             .child(seg(
                 "sk-theme",
                 [("light", "Light"), ("dark", "Dark")],
@@ -462,6 +509,7 @@ impl Sketches {
                             }),
                     )
                 }
+                None if self.screen.is_some() => self.screen_el(cx),
                 None if self.html.is_some() => div().size_full().child(self.preview.clone()),
                 None => div().p(tokens::SPACE_32).child(kit::loading("sk-one-loading", 4)),
             };
@@ -471,6 +519,40 @@ impl Sketches {
             .size_full()
             .child(head)
             .child(div().flex_1().min_h_0().p(STAGE_PAD).child(body))
+    }
+
+    // A described sketch, with its states over it when there are several.
+    fn screen_el(&self, cx: &mut Context<Self>) -> Div {
+        let c = Theme::of(cx).c;
+        let Some(screen) = &self.screen else {
+            return div();
+        };
+        let states = screen.states();
+        let tabs = (states.len() > 1).then(|| {
+            Choices::tabs("sk-state", "States", states.into_iter().map(Choice::new), self.state).on_pick(cx.listener(
+                |s, at, window, cx| {
+                    s.state = *at;
+                    s.sync_preview(window, cx);
+                },
+            ))
+        });
+        let shown = match self.html {
+            Some(_) => div().flex_1().min_h_0().child(self.preview.clone()),
+            None => div()
+                .flex_1()
+                .min_h_0()
+                .border_1()
+                .border_color(c.border)
+                .overflow_hidden()
+                .child(sketch::live(self.theme == "dark", cx, |cx| screen.draw(self.state, cx))),
+        };
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap(tokens::SPACE_12)
+            .children(tabs)
+            .child(shown)
     }
 
     fn row_el(&self, f: &SketchFile, cx: &mut Context<Self>) -> AnyElement {

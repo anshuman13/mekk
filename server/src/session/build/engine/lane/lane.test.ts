@@ -438,12 +438,8 @@ test('each feature is checked once and reviewed by a fresh agent, and a commit t
     ['recap', undefined, undefined],
   ]);
   const [review] = told(1002);
-  expect(review).toStartWith(
-    'Every task of the feature "First" is merged. Review it as a whole. What it does: It pays back.',
-  );
-  expect(review).toContain('passed on this commit');
-  expect(review).toContain(`- Task 1, Part 1: ${runner.state.tasks[0].commits[0]}`);
-  expect(review).not.toContain('Task 2');
+  expect(review).toStartWith('Review the finished feature "First" in ');
+  expect(review).toContain(`Read these commits: ${runner.state.tasks[0].commits[0]}.`);
 });
 
 test('the next feature is built in a worktree while a review waits for a permission', async () => {
@@ -466,13 +462,12 @@ test('the next feature is built in a worktree while a review waits for a permiss
 });
 
 test('the review after a fix is told what was sent back', async () => {
-  steps.push((a, text) => a.handIn(text, { findings: [{ serious: true, text: '1.txt:1 pays twice' }] }));
+  steps.push((a, text) => a.handIn(text, { bugs: ['1.txt:1 pays twice'] }));
   start('true', 1, 2, { final: true });
   await status('done');
   const second = told(1004)[0];
-  expect(second).toContain('- Task 2, Fix from the final check: 1.txt:1 pays twice');
-  expect(second).not.toContain('- Task 1,');
-  expect(second).toContain('Hand in again only what is still wrong:\n- 1.txt:1 pays twice');
+  expect(second).toContain('These bugs were fixed:\n- 1.txt:1 pays twice\nTest only this');
+  expect(second).toContain(`The commits: ${runner.state.tasks[1].commits.join(', ')}.`);
 });
 
 test('a task for the spec that was written just before a restart is not written twice', async () => {

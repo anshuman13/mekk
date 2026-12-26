@@ -1,5 +1,5 @@
 // What the agent of a build's task did, for GET /api/build/run/task. A task that runs ends in an open step, and
-// "Approve and refuse" has more events than one page.
+// "Refund list for staff" has more events than one page.
 import { pageBefore } from '../../../server/src/session/eventLog';
 import { everyTask } from '../../../server/src/session/build/engine/draft';
 import type { EngineBuild } from '../../../server/src/session/build/engine/runner';
@@ -46,9 +46,12 @@ const APPROVE: (Step | string)[] = [
 ];
 
 const LIVE: Record<string, { did: (Step | string)[]; open: Step }> = {
-  'Error messages': { did: ERRORS, open: edit('src/refund/form.tsx', 'await send(items);', 'await trySend(items);') },
-  'Approve and refuse': { did: APPROVE, open: run('bun test src/staff', 'Run the tests', '') },
-  'Email text and layout': {
+  'Form to pick items and a reason': {
+    did: ERRORS,
+    open: edit('src/refund/form.tsx', 'await send(items);', 'await trySend(items);'),
+  },
+  'Refund list for staff': { did: APPROVE, open: run('bun test src/staff', 'Run the tests', '') },
+  'Email when the money is sent': {
     did: ['I look at the mail setup of the shop first.'],
     open: read('src/mail/setup.ts'),
   },
@@ -65,9 +68,11 @@ const nameOf = (t: EngineTask) => t.text.replace(/ \([A-Z\d, ]+\)$/, '');
 
 // What it did before the last thing it says. A step of the end changes nothing.
 const didOf = (t: EngineTask) =>
-  t.kind
-    ? ['I read the plan, the notes of every task and the whole change.', TESTS]
-    : (LIVE[nameOf(t)]?.did ?? usual(t));
+  t.kind === 'plan'
+    ? ['I read what you agreed on, and the code of these pages as it is now.', read('src/order/page.tsx')]
+    : t.kind
+      ? ['I read the file of the feature and its commits, and then try it in the app.', TESTS]
+      : (LIVE[nameOf(t)]?.did ?? usual(t));
 
 type Said = { at: number; text: string };
 
@@ -96,7 +101,7 @@ class Pages {
 }
 
 // What its agent said last: the result, or the question it waits with.
-const lastWords = (t: EngineTask) => t.summary ?? t.needs?.text ?? t.out?.checked;
+const lastWords = (t: EngineTask) => t.summary ?? t.needs?.text ?? t.out?.fixed?.[0];
 
 function eventsOf(b: EngineBuild, t: EngineTask, at: EngineTask['tries'][number], said: Said[]) {
   const last = at === t.tries.at(-1);
@@ -106,7 +111,7 @@ function eventsOf(b: EngineBuild, t: EngineTask, at: EngineTask['tries'][number]
   const steps = last ? didOf(t) : didOf(t).slice(0, 2);
   const gap = (end - at.start) / (steps.length + 2);
   const pages = new Pages(at.session ?? `${b.id}-${t.n}-${at.n}`);
-  const brief = t.kind ? `${t.text} of the build in ${b.spec}.` : `Do task ${t.n} of ${b.spec}: ${t.text}`;
+  const brief = t.kind ? `${t.text} of the build in ${b.spec}.` : `Build this: ${t.text}`;
   pages.user({ at: at.start, text: brief });
   for (const [i, step] of steps.entries()) pages.did(step, Math.round(at.start + gap * (i + 1)));
   for (const s of said.filter((x) => x.at >= at.start && x.at <= end)) pages.user(s);

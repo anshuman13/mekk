@@ -1,31 +1,15 @@
 import { describe, expect, it } from 'bun:test';
 import { newBuild } from './engine.js';
-import { featuresOf, stateOf } from './features.js';
+import { featuresOf } from './features.js';
 import { nightOf } from './night.js';
 import { resultOf } from './result.js';
 import type { EngineBuild } from './runner.js';
 import { MIN, Play } from './testPlay.js';
-import type { Build, Found } from './types.js';
-import { viewOf } from './view.js';
+import type { Build } from './types.js';
 
 // What a build does when all is built before its stop time.
 
 const HOUR = 60 * MIN;
-const small: Found = {
-  name: 'Show the day above old messages',
-  notice: 'You see which day a message is from.',
-  why: 'Old messages only show a time',
-  what: 'Add a line with the day',
-  files: ['day.ts'],
-  screens: [],
-  done: 'The day is there',
-};
-const plan: Found = {
-  name: 'Put chats in folders',
-  notice: 'Chats can go in folders.',
-  why: 'The list is long',
-  plan: 'chat-folders',
-};
 
 class Night extends Play {
   constructor(more: Partial<Build> = {}) {
@@ -47,7 +31,7 @@ class Night extends Play {
     return this.b.steps?.at(-1);
   }
   hand = (out: object) => this.send({ kind: 'step_done', ...this.live(this.step?.n), out });
-  review = () => this.hand({ findings: [], checked: 'It works', unchecked: [] });
+  review = () => this.hand({});
   build(n: number) {
     this.finish(n);
     this.review();
@@ -57,12 +41,6 @@ class Night extends Play {
     this.build(1);
     this.build(2);
     return this;
-  }
-  // The runner puts what was found in the spec.
-  written() {
-    const items = this.last('add')?.items ?? [];
-    const texts = items.map((a) => ({ id: a.id, text: 'text' in a ? a.text : '' }));
-    this.send({ kind: 'added', items: texts, found: texts.map(({ text }) => ({ text, files: ['day.ts'] })) });
   }
   get saved() {
     return { id: 'b', title: 'Better chats', home: '/x', spec: 's.md', startedAt: 1, bases: {}, build: this.b };
@@ -101,89 +79,22 @@ describe('when all is built before the stop time', () => {
     ]);
   });
 
-  it('builds and reviews a small thing it finds as a feature of its own, then looks again', () => {
+  it('works out one idea after another, builds none of them and lists them for you', () => {
     const p = new Night().own();
-    expect(p.step?.kind).toBe('look');
-    p.hand({ found: small });
-    expect(p.last('add')?.items).toMatchObject([{ text: small.name, feature: 'show-the-day-above-old-messages' }]);
-    p.written();
-    const f = p.b.features[2];
-    expect(f).toMatchObject({ name: small.name, text: small.notice, tasks: [3], found: { why: small.why } });
-    expect(p.task(3).step).toBe('build');
-    p.finish(3);
-    expect(p.step).toMatchObject({ kind: 'review', feature: f.id });
-    p.review();
-    expect([stateOf(p.b, f), p.step?.kind, p.looks()]).toEqual(['done', 'look', 2]);
-    // Apart from what you asked for.
-    const { parts, found } = resultOf(p.saved as unknown as EngineBuild);
-    expect([parts.map((x) => x.id), found]).toMatchObject([
-      ['move', 'mute'],
-      [{ id: f.id, state: 'done', why: small.why }],
-    ]);
+    p.hand({ idea: 'Put chats in folders' });
+    p.hand({ idea: 'Show the day above old messages' });
+    expect([p.b.features.length, p.b.tasks.length, p.step?.kind, p.looks()]).toEqual([2, 2, 'look', 3]);
     expect(p.lines().slice(3)).toEqual([
-      'Started looking for more work',
-      `Found more to build: ${small.name}`,
-      `${small.name} is built and reviewed`,
+      'Started working out ideas',
+      'Worked out an idea: Put chats in folders',
+      'Worked out an idea: Show the day above old messages',
     ]);
-  });
-
-  it('says of a small thing you removed that it is gone, and of a plan that you left it out', () => {
-    const p = new Night().own();
-    p.hand({ found: small });
-    p.written();
-    p.finish(3);
-    p.hand({ findings: [{ serious: false, text: 'The day is grey' }], checked: 'The day', unchecked: [] });
-    p.written();
-    p.finish(4, []);
     p.b.until = p.at;
-    p.hand({ found: plan });
-    p.send({ kind: 'stop' });
-    const [, , day, folders] = p.b.features;
-    const view = () => viewOf(p.saved as unknown as EngineBuild, [], {});
-    expect(view().problems).toMatchObject([{ feature: day.id }]);
-    p.send({ kind: 'removed', feature: day.id });
-    p.send({ kind: 'removed', feature: 'move' });
-    const { parts, problems, result } = view();
-    expect(problems).toEqual([]);
-    expect(parts[0].state).toBe('done');
-    const removed = { why: 'You removed it', out: true, removed: true, acts: [] };
-    expect(parts[2]).toMatchObject({ state: 'waiting', works: [], notBuilt: removed });
-    expect(parts[3].notBuilt).toBeUndefined();
-    expect(result?.found).toMatchObject([
-      { id: day.id, state: 'aside' },
-      { id: folders.id, state: 'plan' },
-    ]);
-    expect([result?.findings, result?.found[0].now]).toEqual([[], undefined]);
-  });
-
-  it('sends what the review finds in it back as any other feature', () => {
-    const p = new Night().own();
-    p.hand({ found: small });
-    p.written();
-    p.finish(3);
-    p.hand({ findings: [{ serious: true, text: 'day.ts:1 wrong day' }], checked: '', unchecked: [] });
-    expect(p.last('add')?.items).toMatchObject([{ feature: p.b.features[2].id }]);
-    p.written();
-    expect(p.task(4)).toMatchObject({ fix: true, step: 'build' });
-  });
-
-  it('builds every part of a new feature it finds, then looks again', () => {
-    const p = new Night().own();
-    p.hand({ found: plan });
-    const [item] = p.last('add')?.items ?? [];
-    expect([item, p.looks()]).toMatchObject([{ plan: 'chat-folders' }, 1]);
-    const parts = ['Make a folder', 'Move a chat in'].map((name, i) => ({
-      id: `p${i}`,
-      name,
-      text: name,
-      tasks: [{ text: name, files: [`p${i}.ts`] }],
-    }));
-    p.send({ kind: 'add_features', features: parts, found: { id: item.id, why: plan.why } });
-    expect(p.b.features.slice(2)).toMatchObject(parts.map(({ name }) => ({ name, found: { why: plan.why } })));
-    expect(p.lines().at(-1)).toBe('Found more to build: Move a chat in');
-    p.build(3);
-    p.build(4);
-    expect([p.b.adding, p.step?.kind, p.looks()]).toEqual([[], 'look', 2]);
+    p.hand({});
+    p.hand({});
+    expect(p.b.status).toBe('done');
+    const { left } = resultOf(p.saved as unknown as EngineBuild);
+    expect(left.map((l) => l.title)).toEqual(['Put chats in folders', 'Show the day above old messages']);
   });
 
   it('looks on until the stop time, however often it finds nothing', () => {
@@ -193,21 +104,6 @@ describe('when all is built before the stop time', () => {
     p.b.until = p.at;
     p.hand({});
     expect([p.step?.kind, p.looks()]).toEqual(['recap', 10]);
-  });
-
-  it('starts nothing after the stop time, and leaves what a search finds then to you', () => {
-    const p = new Night().own();
-    p.b.until = p.at;
-    p.hand({ found: small });
-    p.written();
-    expect([p.task(3).step, p.step?.kind]).toEqual(['open', 'recap']);
-    p.hand({});
-    expect([p.b.status, p.looks()]).toEqual(['done', 1]);
-    expect(resultOf(p.saved as unknown as EngineBuild).left).toMatchObject([{ task: 3, title: small.name }]);
-    expect(p.lines().slice(-2)).toEqual([
-      `Found something small too late to build it: ${small.name}`,
-      expect.stringMatching(/^It was past \d\d:\d\d, so it stopped$/),
-    ]);
   });
 
   it('starts no search at the stop time or at the weekly limit', () => {
@@ -242,7 +138,7 @@ describe('a search for more work', () => {
       'Started with Move a chat',
       'Move a chat has a question for you. Went on with Mute a chat',
       'Mute a chat is built and reviewed',
-      'Started looking for more work',
+      'Started working out ideas',
     ]);
   });
 
@@ -278,7 +174,7 @@ describe('a search for more work', () => {
     p.own();
     expect(p.step?.kind).toBe('look');
     p.send({ kind: 'set', more: null });
-    p.hand({ found: undefined });
+    p.hand({});
     expect([p.step?.kind, p.b.until]).toEqual(['recap', 8 * HOUR]);
     expect(featuresOf(p.saved as unknown as EngineBuild)).toHaveLength(2);
   });

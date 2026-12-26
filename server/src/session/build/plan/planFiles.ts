@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { buildOrder, decisionsOf, morePrompt, planScreens, type Plan } from '../../../../../shared/build/plan/plan.js';
-import { planSpecPath, unticked } from '../../../../../shared/build/plan/spec.js';
+import { featureFile, featurePath, planSpecPath, unticked } from '../../../../../shared/build/plan/spec.js';
 import { unsentWait } from '../../../../../shared/build/comments.js';
 import { DESIGN_DIR, designDir, MAX_DESIGN_BYTES } from '../../../../../shared/build/design.js';
 import type { BuildPlan, BuildPlanScreen, ChatEvent } from '../../../../../shared/protocol.js';
@@ -34,8 +34,6 @@ export type SavedPlan = {
   drawn: Record<string, { version: number; hash: string }>;
   // The copies of the pictures of the screens as they are today.
   now: Record<string, string>;
-  // The options you picked that the plan does not have yet, by choice.
-  picked: Record<string, string>;
   // You asked for a change and the plan was not written since.
   asked?: boolean;
   approved?: { rev: string; at: number };
@@ -49,14 +47,13 @@ export type SavedPlan = {
   how?: { until?: number; more?: string | true; auto?: boolean; helpers?: number };
   // What you answered before the night, by the id of the question.
   settled?: Record<string, string>;
-  // The build whose search wrote it. It shows there, and is no plan of the chat until you start or change it.
-  found?: string;
   // Its parts were added to that build.
   joined?: true;
 };
 
 export const hashOf = (data: string | Buffer) => createHash('sha256').update(data).digest('hex').slice(0, 16);
-export const specHash = (text: string) => hashOf(unticked(text));
+// features: the files of its features, which an older plan does not have.
+export const specHash = (text: string, features: string[] = []) => hashOf([unticked(text), ...features].join('\0'));
 
 // Everything Build all approves.
 export const revOf = ({ plan, spec, drawn }: SavedPlan) => hashOf(JSON.stringify([plan, spec, drawn]));
@@ -66,7 +63,7 @@ export function readPlan(cwd: string, slug: string): SavedPlan | null {
   if ('problem' in got) return null;
   try {
     const s = JSON.parse(got.data.toString('utf8')) as SavedPlan | null;
-    return s?.plan?.parts && s.plan.choices && s.drawn && s.now && s.picked ? s : null;
+    return s?.plan?.parts && s.plan.choices && s.drawn && s.now ? s : null;
   } catch {
     return null;
   }
@@ -75,10 +72,28 @@ export function readPlan(cwd: string, slug: string): SavedPlan | null {
 export const writePlanFile = (cwd: string, saved: SavedPlan) =>
   writeIn(cwd, designDir(saved.plan.slug), PLAN_FILE, `${JSON.stringify(saved, null, 2)}\n`);
 
-export function readSpec(cwd: string, slug: string) {
-  const rel = planSpecPath(slug);
+// A plan from before each build had a folder keeps its spec where it was.
+export function specPathOf(cwd: string, slug: string) {
+  const old = `.mekk/specs/${slug}.md`;
+  return existsSync(onDisk(path.join(cwd, old))) ? old : planSpecPath(slug);
+}
+
+function readText(cwd: string, rel: string) {
   const got = readIn(cwd, path.dirname(rel), path.basename(rel), MAX_DESIGN_BYTES);
   return 'data' in got ? got.data.toString('utf8') : null;
+}
+
+export const readSpec = (cwd: string, slug: string) => readText(cwd, specPathOf(cwd, slug));
+
+// The features with a file of their own, and that file.
+export const featureFiles = ({ slug, parts }: Plan) =>
+  parts.flatMap((p) => (p.spec ? [{ id: p.id, path: featurePath(slug, p.id), text: featureFile(p) }] : []));
+
+// The hash of everything the task agents read of this plan, null when a file is gone.
+export function filesHash(cwd: string, plan: Plan) {
+  const spec = readSpec(cwd, plan.slug);
+  const own = featureFiles(plan).map((f) => readText(cwd, f.path));
+  return spec === null || own.includes(null) ? null : specHash(spec, own as string[]);
 }
 
 function allPlans(cwd: string) {
@@ -94,7 +109,7 @@ function allPlans(cwd: string) {
 // The plans of the chat with one of these sessions, the one written last first.
 export const plansOf = (cwd: string, sessions: (string | null | undefined)[]) =>
   allPlans(cwd)
-    .filter((s) => sessions.includes(s.chat) && (!s.found || s.started))
+    .filter((s) => sessions.includes(s.chat))
     .sort((a, b) => b.at - a.at);
 export const newestPlan = (cwd: string, sessions: (string | null | undefined)[]) => plansOf(cwd, sessions)[0] ?? null;
 
@@ -102,19 +117,24 @@ export const newestPlan = (cwd: string, sessions: (string | null | undefined)[])
 export const newCheck = (cwd: string, { check }: Plan) =>
   check !== null && !allPlans(cwd).some((s) => s.started && s.plan.check === check);
 
+// The check command of the last build that started here.
+export const checkBefore = (cwd: string) =>
+  allPlans(cwd)
+    .filter((s) => s.started && s.plan.check)
+    .sort((a, b) => b.at - a.at)[0]?.plan.check ?? undefined;
+
 // The line of the chat that opens the plan. Its id is made like those of a build: "<slug>:plan:<when>".
 export const readyLine = ({ plan, said }: SavedPlan): Extract<ChatEvent, { kind: 'system' }>[] =>
   said ? [{ id: `${plan.slug}:plan:${said}`, kind: 'system', text: 'The plan is ready', at: said }] : [];
 
 // It waits for you to press Build all.
-export const isReady = ({ said, started, picked }: SavedPlan) =>
-  Boolean(said) && !started && !Object.keys(picked).length;
+export const isReady = ({ said, started }: SavedPlan) => Boolean(said) && !started;
 
 // What no longer is as the plan was written: a file someone changed by itself is not what you saw.
 export function outside(cwd: string, { plan, spec, drawn }: SavedPlan) {
-  const text = readSpec(cwd, plan.slug);
-  if (text === null) return 'The spec of this plan is gone';
-  if (specHash(text) !== spec) return 'The spec was changed without the plan';
+  const now = filesHash(cwd, plan);
+  if (now === null) return 'The spec of this plan is gone';
+  if (now !== spec) return 'The spec was changed without the plan';
   const files = versionFiles(cwd, plan.slug);
   const changed = planScreens(plan).find(({ id }) => {
     const version = drawn[id]?.version ?? 0;
@@ -123,7 +143,7 @@ export function outside(cwd: string, { plan, spec, drawn }: SavedPlan) {
       (version > 0 && changedVersion(cwd, plan.slug, id, version) !== null)
     );
   });
-  return changed ? `The drawing of ${changed.name} is being changed` : null;
+  return changed ? `The sketch of ${changed.name} is being changed` : null;
 }
 
 // Your notes on the drawings of the plan that are not sent.
@@ -133,8 +153,6 @@ export function unsentNotes(cwd: string, { plan, drawn }: SavedPlan) {
 }
 
 export function waitsFor(cwd: string, saved: SavedPlan) {
-  const open = saved.plan.choices.find((c) => saved.picked[c.id]);
-  if (open) return `"${saved.picked[open.id]}" is not in the plan yet`;
   return unsentNotes(cwd, saved) ?? outside(cwd, saved);
 }
 
@@ -161,7 +179,7 @@ function screenView(
 }
 
 export function planView(cwd: string, saved: SavedPlan): BuildPlan {
-  const { details: _, parts, decisions: _own, choices, ...plan } = saved.plan;
+  const { details: _, parts, decisions: _own, choices: _older, ...plan } = saved.plan;
   const order = buildOrder(saved.plan);
   const state = readState(cwd, plan.slug);
   // A build that runs changes the spec itself.
@@ -170,14 +188,13 @@ export function planView(cwd: string, saved: SavedPlan): BuildPlan {
     ...plan,
     at: saved.at,
     rev: revOf(saved),
-    spec: planSpecPath(plan.slug),
+    spec: specPathOf(cwd, plan.slug),
     parts: parts.map((p) => ({
       ...p,
       screens: p.screens.map((s) => screenView(cwd, saved, state, s)),
       tasks: p.tasks.map((t) => ({ ...t, n: order.findIndex((o) => o.id === t.id) + 1 })),
     })),
     decisions: decisionsOf(saved.plan),
-    choices: choices.map((c) => ({ ...c, ...(saved.picked[c.id] && { asked: saved.picked[c.id] }) })),
     more: morePrompt(saved.plan),
     tasks: order.length,
     before: beforeNight(saved, newCheck(cwd, saved.plan)),

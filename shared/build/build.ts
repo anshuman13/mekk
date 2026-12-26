@@ -191,7 +191,7 @@ export const buildHelpers = (u: BuildUsage | null | undefined, now = Date.now())
 
 // The testing rules of a build, in one place. AGENTS.md says them in the same words; build.test.ts compares them.
 export const TEST_RULE =
-  'Each finished piece of a task is checked with `bun run verify` and committed. In a Claude build Mekk does both, else the task does. It starts no app, emulator or test server and takes no pictures. The review tests a finished feature in the real apps and takes all its pictures in that run. What it finds is fixed and tested again, until nothing is wrong.';
+  'Each finished piece of a task is checked with `bun run verify` and committed. In a Claude build Mekk does both, else the task does. The build agent opens the app once, when the feature is done, and compares its screens with the sketches. Until then it starts no app, emulator or test server.';
 
 // Builds also run in repos that have no verify script.
 export const TESTING = `${TEST_RULE} This also holds when the spec or the task asks for more. Without a verify script, run the quick checks AGENTS.md names for the files you changed, never the full check.`;

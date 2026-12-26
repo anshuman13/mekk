@@ -534,7 +534,7 @@ export async function buildChat(cwd: string, line: string, from?: string | null)
   if (!args || args === 'usage') throw new Error('Give a request or a spec');
   // The build runs on the calling chat's provider, account and effort.
   const caller = from ? bySession(from) : undefined;
-  if (onClaude(caller?.driver.provider)) throw new Error('a Claude chat plans its build with write_plan');
+  if (onClaude(caller?.driver.provider)) throw new Error('a Claude chat plans its build with the build tool');
   const tree = await ownTree(cwd, args.spec ? path.basename(args.spec, '.md') : args.request);
   const chat = await newChat(
     tree?.cwd ?? cwd,

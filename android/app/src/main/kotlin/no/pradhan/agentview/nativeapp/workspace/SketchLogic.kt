@@ -3,13 +3,21 @@ package no.pradhan.agentview.nativeapp.workspace
 import kotlinx.serialization.Serializable
 
 // Mirrors shared/text/sketches.ts.
-private val SKETCH_PATH = Regex("(?:^|/)\\.(mekk|agentview|claude)/sketches/[^/]+\\.html$")
+private val SKETCH_PATH = Regex("(?:^|/)\\.(mekk|agentview|claude)/sketches/[^/]+\\.(?:html|sketch\\.json)$")
 
 fun isSketchPath(path: String) = SKETCH_PATH.containsMatchIn(path)
 
 fun sketchName(path: String) = path.substring(path.lastIndexOf('/') + 1)
 
-fun sketchTitle(name: String) = name.removeSuffix(".html")
+// A description that the apps draw with the parts of the design system, where `.html` is a page.
+const val DRAWN_SKETCH = ".sketch.json"
+
+fun isDrawn(name: String) = name.endsWith(DRAWN_SKETCH)
+
+fun sketchTitle(name: String) = name.removeSuffix(DRAWN_SKETCH).removeSuffix(".html")
+
+// The name of a state in the page of a sketch's pictures (shared/build/sketchPage.ts).
+fun stateSlug(name: String) = name.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "-")
 
 private val PAGE_TITLE = Regex("<title\\b[^>]*>([^<]*)</title>", RegexOption.IGNORE_CASE)
 private val PAGE_BODY = Regex("<(?:body|svg)\\b", RegexOption.IGNORE_CASE)
@@ -39,7 +47,8 @@ fun sketchMatches(name: String, query: String): Boolean {
     ).filter { it.isNotEmpty() }.all { title.contains(it.replace(DASHES, " ")) }
 }
 
-fun sketchRename(input: String): String? {
+// The new file name for what was typed; it stays the kind of file that `name` is.
+fun sketchRename(input: String, name: String): String? {
     val title = sketchTitle(input.trim()).trim()
     return if (title.isEmpty() || title.startsWith('.') || title.any {
             it == '/' || it == '\\' || it == '\u0000'
@@ -47,7 +56,7 @@ fun sketchRename(input: String): String? {
     ) {
         null
     } else {
-        "$title.html"
+        title + if (isDrawn(name)) DRAWN_SKETCH else ".html"
     }
 }
 

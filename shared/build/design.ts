@@ -1,4 +1,6 @@
+import { SKETCH_FILE } from '../text/sketches.js';
 import { Broken, KEBAB, fields, kebab, oneOf, words } from './fields.js';
+import { readSketch, stateKinds } from './sketchStates.js';
 
 // The design step of a build: which screens it changes, the path that follows from them, the files of a design and
 // what the agent is told in each turn. The server keeps the state, both apps show it.
@@ -47,14 +49,17 @@ export const DESIGN_DIR = '.mekk/designs';
 export const MAX_DESIGN_BYTES = 1_000_000;
 export const SCREENS_FILE = 'screens.json';
 export const COMPARE_FILE = 'compare.json';
-const VERSION_FILE = new RegExp(`^(${KEBAB})\\.v([1-9]\\d{0,3})\\.html$`);
+const VERSION_FILE = new RegExp(`^(${KEBAB})\\.v([1-9]\\d{0,3})\\.(?:html|sketch\\.json)$`);
 export const designDir = (slug: string) => `${DESIGN_DIR}/${slug}`;
 export const screensPath = (slug: string) => `${designDir(slug)}/${SCREENS_FILE}`;
 export const comparePath = (slug: string) => `${designDir(slug)}/${COMPARE_FILE}`;
 export const builtDir = (slug: string) => `${designDir(slug)}/built`;
+// The page the apps show of a version. On disk a version is a sketch, or this file when it is from before sketches.
 export const versionFile = (id: string, version: number) => `${id}.v${version}.html`;
+export const versionSketch = (id: string, version: number) => `${id}.v${version}${SKETCH_FILE}`;
 export const versionPath = (slug: string, id: string, version: number) =>
-  `${designDir(slug)}/${versionFile(id, version)}`;
+  `${designDir(slug)}/${versionSketch(id, version)}`;
+export const pagePath = (slug: string, id: string, version: number) => `${designDir(slug)}/${versionFile(id, version)}`;
 export const builtFile = (id: string, state: DesignState, theme: DesignTheme) => `${id}.${state}.${theme}.png`;
 // A screen with a small change as it was before the build.
 export const beforeFile = (id: string, theme: DesignTheme) => `${id}.before.${theme}.png`;
@@ -93,6 +98,11 @@ function attribute(tag: string, name: string) {
 
 // What a version says about itself. A state that is not in `states` cannot occur and gets no button.
 export function designMeta(html: string): { summary: string; states: DesignState[] } {
+  const sketch = readSketch(html);
+  if (sketch) {
+    const kinds = [...stateKinds(sketch).values()];
+    return { summary: '', states: DESIGN_STATES.filter((s) => kinds.includes(s)) };
+  }
   const tags = [...html.matchAll(/<meta\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi)].map((m) => m[0]);
   const content = (name: string) => {
     const tag = tags.find((t) => attribute(t, 'name')?.toLowerCase() === name);
@@ -137,19 +147,6 @@ export const APP_VIEW: Record<DesignApp, string> = {
   phone: 'the phone app, 390px wide',
 };
 
-const stateRule = DESIGN_STATES.map((s) => `html[data-state="${s}"]`).join(', ');
-
-export const DRAW_RULES = [
-  "Before you draw, read the project's design rules, its own tokens and its shared parts, and use their colours, type, spacing and components. Do not invent a part the project already has.",
-  'Fill it with real looking content of the kind the screen will hold: no placeholder text, no "Lorem ipsum", no "Item 1".',
-  'Give the screen one main button; every other action is quieter.',
-  'Do not fill the page. Show only what the user has to see or act on now. Leave out counts nobody acts on, lists of what is older or already done, notes on how it works, and anything another page has. Then go over the filled state once more and take out every part the user would not miss. Space that is left stays empty.',
-  `Draw all four states in the one file, chosen by CSS alone: ${stateRule}. Empty says what belongs there and offers the first step, and failed says what went wrong and offers a way out, such as trying again.`,
-  'Draw both themes with CSS variables under html[data-theme="light"] and html[data-theme="dark"]. The file starts as <html data-state="filled" data-theme="light">.',
-  'If a state cannot occur, leave it out and name it in <meta name="design-without" content="loading">, with commas between several.',
-  'Say in one sentence what this version shows or what changed since the last one in <meta name="design-summary" content="...">.',
-  'The file is self-contained and under 1 MB: inline CSS, no scripts, nothing loaded from outside (images as inline SVG or data URIs).',
-];
 export const noteLine = (n: DesignNote, i: number) =>
   `${i + 1}. In the ${n.state} state${n.view ? ` with ${n.view} chosen` : ''}, at ${Math.round(n.x)}% from the left and ${Math.round(n.y)}% from the top${n.under ? `, on ${JSON.stringify(n.under)}` : ''}: ${n.text}`;
 

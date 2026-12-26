@@ -40,7 +40,6 @@ example: many-primaries
 - Show what the user has to see or act on now. Older, finished and explanatory things stay where they belong and are not
   repeated or counted here. Mordin brings something up when it matters.
 - Before a design is shown, go over each part and take out what the user would not miss. Empty space is fine.
-  `write_plan` refuses a new or changed drawing until its agent says what was taken out.
 
 ## Say less
 - A row is a short title and its current value as meta ("Away", "Off"; "Covers", "DMs and 3 channels").

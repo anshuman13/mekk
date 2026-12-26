@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { buildOrder, type PlanTask } from '../../../../../shared/build/plan/plan.js';
+import { buildOrder, type PlanPart, type PlanTask } from '../../../../../shared/build/plan/plan.js';
 import type { BuildNeeds, BuildNightQuestion } from '../../../../../shared/protocol.js';
 import type { Settled } from '../engine/settled.js';
 import type { SavedPlan } from './planFiles.js';
@@ -16,9 +16,11 @@ const DENY = 'Deny';
 const idOf = (kind: string, ...what: unknown[]) =>
   `${kind}-${createHash('sha256').update(JSON.stringify(what)).digest('hex').slice(0, 16)}`;
 const checkId = (check: string | null) => idOf('check', check);
-const commandId = (t: PlanTask, command: string) => idOf('command', t.id, command);
+// A task, or a part whose tasks are not written yet.
+type Asker = Pick<PlanTask, 'id' | 'commands' | 'questions'>;
+const commandId = (t: Asker, command: string) => idOf('command', t.id, command);
 type Asks = NonNullable<PlanTask['questions']>[number];
-const questionId = (t: PlanTask, q: Asks) => idOf('question', t.id, q.question, q.answers);
+const questionId = (t: Asker, q: Asks) => idOf('question', t.id, q.question, q.answers);
 
 const checkNeeds = (check: string): BuildNeeds => ({
   text: 'May the build run this check command on finished work?',
@@ -43,10 +45,13 @@ const commandNeeds = ({ command, why }: NonNullable<PlanTask['commands']>[number
 // All of them in the order to ask, answered or not. newCheck: no build of the project has run its check command.
 function everyQuestion(saved: SavedPlan, newCheck: boolean): BuildNightQuestion[] {
   const { plan } = saved;
-  const order = buildOrder(plan).map((t, i) => ({
-    t,
-    at: { task: i + 1, part: plan.parts.find((p) => p.tasks.includes(t))?.id ?? '' },
-  }));
+  const order: { t: Asker; at: { task?: number; part: string } }[] = [
+    ...buildOrder(plan).map((t, i) => ({
+      t,
+      at: { task: i + 1, part: plan.parts.find((p) => p.tasks.includes(t))?.id ?? '' },
+    })),
+    ...plan.parts.map((p) => ({ t: p, at: { part: p.id } })),
+  ];
   // A build that goes on keeps its own check command.
   return [
     ...(newCheck && plan.check && !saved.joins
@@ -86,16 +91,23 @@ export function settle(saved: SavedPlan, newCheck: boolean, id: string, answer: 
 
 export const refusesCheck = ({ plan, settled }: SavedPlan) => settled?.[checkId(plan.check)] === NO_CHECK;
 
+function settledOf(t: Asker, settled: Record<string, string> = {}): Settled | undefined {
+  const commands = (t.commands ?? []).flatMap(({ command }) => {
+    const said = settled[commandId(t, command)];
+    return said ? [{ command, allow: said === ALLOW }] : [];
+  });
+  const questions = (t.questions ?? []).map((q) => ({ question: q.question, answer: settled[questionId(t, q)] }));
+  return commands.length || questions.length ? { commands, questions } : undefined;
+}
+
 // What each task may run and what you decided for it, by its place in the plan.
-export function settledTasks({ plan, settled = {} }: SavedPlan): Record<number, Settled> {
-  return Object.fromEntries(
+export const settledTasks = ({ plan, settled }: SavedPlan): Record<number, Settled> =>
+  Object.fromEntries(
     buildOrder(plan).flatMap((t, i) => {
-      const commands = (t.commands ?? []).flatMap(({ command }) => {
-        const said = settled[commandId(t, command)];
-        return said ? [{ command, allow: said === ALLOW }] : [];
-      });
-      const questions = (t.questions ?? []).map((q) => ({ question: q.question, answer: settled[questionId(t, q)] }));
-      return commands.length || questions.length ? [[i + 1, { commands, questions }]] : [];
+      const own = settledOf(t, settled);
+      return own ? [[i + 1, own]] : [];
     }),
   );
-}
+
+// The same for a part whose tasks are written when it starts.
+export const settledPart = ({ settled }: SavedPlan, p: PlanPart) => settledOf(p, settled);

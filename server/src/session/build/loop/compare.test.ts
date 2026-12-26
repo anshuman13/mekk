@@ -99,7 +99,7 @@ describe('Compare', () => {
       { id: 'hub', waits: true, built: { differences: [] } },
     ]);
     const [picture] = b.screens()[0].built?.pictures ?? [];
-    expect(designFile(b.cwd, 'memory', picture.file)).toMatchObject({ type: 'image/png' });
+    expect(await designFile(b.cwd, 'memory', picture.file)).toMatchObject({ type: 'image/png' });
     // Resume accepts nothing, and a screen without differences needs a note.
     b.resume();
     expect(b.run().why).toBe(LOOK);

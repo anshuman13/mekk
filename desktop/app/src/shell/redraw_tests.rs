@@ -437,7 +437,7 @@ fn a_chat_opens_at_the_reply_that_came_since(cx: &mut TestAppContext) {
     let long = "A line of text.\n\n".repeat(100);
     let show = |b: &mut Bench, id: &str, text: &str| {
         let ask = json!({ "kind": "user", "id": "u1", "text": "go", "at": 1 });
-        let step = json!({ "kind": "tool_use", "id": "s1", "name": "mcp__agentview__set_status",
+        let step = json!({ "kind": "tool_use", "id": "s1", "name": "mcp__mekk__set_status",
             "input": { "text": "Working", "done": "Price list" }, "at": 2 });
         let said = json!({ "kind": "assistant", "id": "a1", "text": text, "at": 3 });
         b.say(&json!({ "type": "init", "state": {

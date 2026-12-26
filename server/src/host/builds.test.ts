@@ -2,9 +2,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, setDefaultTimeout, 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { hhmm } from '../../../shared/build/build.js';
 import { smallTask } from '../../../shared/build/plan/testPlan.js';
 import * as assistant from '../integrations/assistant.js';
+import type { HubRow } from '../integrations/assistant.js';
 import * as ntfy from '../../../shared/node/ntfy.js';
 import type { PushExtra } from '../../../shared/node/pushPayload.js';
 import type { BuildAct, BuildPlan, BuildView, ChatRun, ClientMessage } from '../../../shared/protocol.js';
@@ -16,7 +16,7 @@ import { createRoutes } from '../http/routes.js';
 import type { RouteDeps } from '../http/routeTypes.js';
 import { Agent, fakeDriver } from '../session/build/engine/testAgent.js';
 import type { AgentSession } from '../session/session.js';
-import { SETTINGS_FILE } from '../settings.js';
+import { profileOf, SETTINGS_FILE } from '../settings.js';
 import { saveSample, type UsageKey } from '../usage/store.js';
 import { sh, withoutPaseo } from '../workspace/testRepo.js';
 import type { HostRequest } from './protocol.js';
@@ -34,7 +34,7 @@ let stepActs: Partial<Record<TaskLink['kind'], Act[]>> = {};
 let prompts: { task?: number; step?: string; session: string; text: string }[] = [];
 let sessions = 0;
 const given = (a: Agent, text: string) => {
-  const task = a.host.task ? Number(/tasks\/(\d+)\.md/.exec(text)?.[1] ?? 0) || lastTask.get(a.session) : undefined;
+  const task = a.host.task && a.kind === 'task' ? taskIn(a, text) : undefined;
   if (task) lastTask.set(a.session, task);
   prompts.push({ task, ...(a.host.task && a.kind !== 'task' && { step: a.kind }), session: a.session, text });
   if (a.host.task && a.kind !== 'task') return () => (stepActs[a.kind]?.shift() ?? ((x, t) => x.handIn(t)))(a, text);
@@ -44,6 +44,13 @@ const given = (a: Agent, text: string) => {
   return () => (next ? next(a, text) : existsSync(path.join(a.cwd, file)) ? a.finish() : a.doTask(file));
 };
 const lastTask = new Map<string, number>();
+// The brief of a task names its file, and the one of a whole feature only the feature's.
+const taskIn = (a: Agent, text: string) =>
+  Number(/tasks\/(\d+)\.md/.exec(text)?.[1] ?? 0) ||
+  allBuilds()
+    .filter((b) => b.build.status === 'running' && / feature in |^The review found|which goes before/.test(text))
+    .flatMap((b) => b.build.tasks.filter((t) => t.step === 'build'))[0]?.n ||
+  lastTask.get(a.session);
 // The folder of a session that is opened again.
 const cwds = new Map<string, string>();
 const claude = {
@@ -69,7 +76,7 @@ const { CodexDriver } = await import('../agent/codex/driver.js');
 const { closeChat, createChat } = await import('./chats.js');
 const { buildOp, flow, onEngine, stopBuild } = await import('./builds.js');
 const { command } = await import('./commands.js');
-const { allBuilds, runnerOf } = await import('./engine.js');
+const { allBuilds, runnerOf, startEngineBuild } = await import('./engine.js');
 const { liveList, runs } = await import('./listing.js');
 const { tellHeld } = await import('./night/morning.js');
 const { get, live, tasks } = await import('./state.js');
@@ -163,6 +170,14 @@ const until = (check: () => unknown) => waitFor(check, { timeout: 15_000, interv
 const state = (want: string, run = '') => until(async () => expect((await view(run))?.state as string).toBe(want));
 const taskIs = (n: number, want: string) =>
   until(async () => expect((await view())?.tasks[n - 1]?.state as string).toBe(want));
+// A build as an earlier version of the app started it.
+async function atStart(o: Partial<Parameters<typeof startEngineBuild>[1]>) {
+  await chat.tree?.ensure();
+  const cwd = chat.tree?.folder ?? repo;
+  const { sessionId } = chat.state.session;
+  const saved = { title: 'demo', cwd, home: repo, spec: path.join(repo, SPEC), chat: sessionId ?? '' };
+  return startEngineBuild({ ...saved, provider: 'claude', runtime: 'claude-sdk' }, { chatId: chat.id, ...o });
+}
 const waits: Act = (a) => a.works();
 const asks: Act = (a) => {
   a.blocked();
@@ -233,15 +248,8 @@ test('/build with a spec runs in the chat itself, and reads as a normal run in t
 test('Build all starts the plan with its parts, and a finished part leaves one line', async () => {
   const input = smallTask();
   const [part] = input.parts;
-  const later = {
-    ...part,
-    id: 'second',
-    name: 'A second part',
-    screens: [],
-    tasks: [{ ...part.tasks[0], id: 'after', screens: [], after: [part.tasks[0].id] }],
-  };
-  const story = [{ title: 'You open it' }, { title: 'You see it' }];
-  await tool('write_plan', { ...input, story, check: 'true', parts: [part, later] });
+  const later = { ...part, id: 'second', name: 'A second part', screens: [] };
+  await chat.plans.write({ ...input, check: 'true', parts: [part, later] });
   const plan = (await call<BuildPlan>('GET', `/api/build/plan?chat=${chat.id}`)).body;
   acts[2] = [asks];
   const approve = () =>
@@ -255,13 +263,13 @@ test('Build all starts the plan with its parts, and a finished part leaves one l
   const v = await view();
   expect(v).toMatchObject({ plan: plan.slug, check: 'true', title: plan.title, needsYou: true, running: [], next: [] });
   expect(v.base).toBe(sh(repo, 'rev-parse', 'HEAD').trim());
-  const [first] = part.tasks;
-  expect(v.tasks[0]).toMatchObject({ what: first.what, done: first.done });
+  expect(v.tasks[0]).toMatchObject({ what: part.notice, done: 'the review finds that it works' });
   expect(v.parts).toEqual([
     {
       id: part.id,
       name: part.name,
       text: part.notice,
+      whole: true,
       state: 'done',
       tasks: [1],
       done: 1,
@@ -272,6 +280,7 @@ test('Build all starts the plan with its parts, and a finished part leaves one l
       id: 'second',
       name: 'A second part',
       text: part.notice,
+      whole: true,
       state: 'running',
       tasks: [2],
       done: 0,
@@ -279,7 +288,7 @@ test('Build all starts the plan with its parts, and a finished part leaves one l
       works: [],
     },
   ]);
-  expect(v.tasks[1]).toMatchObject({ after: [1], needs: { text: 'Which colour?' } });
+  expect(v.tasks[1]).toMatchObject({ needs: { text: 'Which colour?' } });
   expect(lines()).toContain(`${plan.title}: ${part.name} is done. You can see it`);
 });
 
@@ -288,26 +297,28 @@ async function drawnPlan(check: string) {
   const input = smallTask();
   const [part] = input.parts;
   const screens = [{ ...part.screens[0], change: 'layout' }];
-  const later = {
-    ...part,
-    id: 'mail',
-    name: 'The email',
-    screens: [],
-    tasks: [{ ...part.tasks[0], id: 'send', name: 'Send it', files: ['mail.ts'], screens: [] }],
-  };
+  const later = { ...part, id: 'mail', name: 'The email', screens: [] };
   mkdirSync(path.join(repo, '.mekk/designs/grey-button'), { recursive: true });
   writeFileSync(
     path.join(repo, '.mekk/designs/grey-button/order.v1.html'),
     '<html data-state="filled"><meta name="design-without" content="empty, loading, failed"></html>',
   );
-  const story = [{ title: 'You open it' }, { title: 'You see it' }];
-  const cut = [{ screen: 'order', out: 'The old button' }];
-  await tool('write_plan', { ...input, story, check, cut, parts: [{ ...part, screens }, later] });
+  await chat.plans.write({ ...input, check, parts: [{ ...part, screens }, later] });
   const plan = (await call<BuildPlan>('GET', `/api/build/plan?chat=${chat.id}`)).body;
   await call('POST', `/api/build/plan?chat=${chat.id}&slug=${plan.slug}`, { op: 'approve', rev: plan.rev });
 }
 test('a plan and an act add features to the build that goes on, and a waiting one can be paused', async () => {
   acts[1] = [waits, (a) => a.doTask('1.txt')];
+  const own = path.join(repo, '.mekk/builds/list/button.md');
+  stepActs.plan = [
+    (a, text) => {
+      writeFileSync(
+        own,
+        `${readFileSync(own, 'utf8')}\n## Tasks\n- [ ] Show the rows. \`rows.ts\`.\n- [ ] Sort them. \`sort.ts\`.\n`,
+      );
+      a.handIn(text);
+    },
+  ];
   await drawnPlan('true');
   await taskIs(1, 'building');
   const input = smallTask();
@@ -319,31 +330,19 @@ test('a plan and an act add features to the build that goes on, and a waiting on
     ...input,
     slug: 'list',
     title: 'The list',
-    add_to_build: true,
     check: 'false',
     details: 'R1. Oldest first.',
-    story: [{ title: 'You open it' }, { title: 'You see it' }],
-    cut: [{ screen: 'list', out: 'The older ones' }],
     parts: [
       {
         ...part,
         id: 'button',
         name: 'The list page',
         screens: [{ ...part.screens[0], id: 'list', name: 'List', change: 'new' }],
-        tasks: [
-          { ...part.tasks[0], id: 'rows', name: 'Show the rows', files: ['rows.ts'], screens: ['list'], refs: ['R1'] },
-          { ...part.tasks[0], id: 'sort', name: 'Sort them', files: ['sort.ts'], screens: [], after: ['rows'] },
-        ],
+        one_task: undefined,
       },
     ],
   };
-  await tool('write_plan', attach);
-  const plan = (await call<BuildPlan>('GET', `/api/build/plan?chat=${chat.id}&slug=list`)).body;
-  const approved = await call<{ error?: string }>('POST', `/api/build/plan?chat=${chat.id}&slug=list`, {
-    op: 'approve',
-    rev: plan.rev,
-  });
-  expect([approved.status, approved.body.error]).toEqual([200, undefined]);
+  expect(await chat.plans.write(attach, { joins: true })).toBe('Added. The build makes it after what is there.');
   expect(lines().at(-1)).toBe('Grey button: The list page comes after what is there');
   const tasks = [{ text: 'Write the text', files: ['text.md'] }];
   expect(await act({ op: 'add_feature', name: 'Help page', text: 'It says how.', tasks })).toBe('ok');
@@ -353,20 +352,18 @@ test('a plan and an act add features to the build that goes on, and a waiting on
   expect(v.parts.map((p) => [p.id, p.name, p.state, p.tasks, p.screens])).toEqual([
     ['button', 'Refund button', 'running', [1], ['order']],
     ['mail', 'The email', 'waiting', [2], []],
-    ['button-2', 'The list page', 'waiting', [3, 4], ['list']],
-    ['help-page', 'Help page', 'waiting', [5], []],
+    ['button-2', 'The list page', 'waiting', [], ['list']],
+    ['help-page', 'Help page', 'waiting', [3], []],
   ]);
-  expect(v.tasks[3]).toMatchObject({ text: 'Sort them', after: [3], files: ['sort.ts'] });
-  expect(v.screens[1]).toMatchObject({ id: 'list', tasks: [3], drawing: { version: 1, file: 'list.v1.html' } });
+  expect(v.screens[1]).toMatchObject({ id: 'list', tasks: [], drawing: { version: 1, file: 'list.v1.html' } });
   expect((await request(`${q('/file')}&name=list.v1.html`)).status).toBe(200);
   // Its own spec no longer looks open.
-  expect(readFileSync(path.join(repo, '.mekk/specs/list.md'), 'utf8')).not.toContain('- [ ]');
+  expect(readFileSync(path.join(repo, '.mekk/builds/list/build.md'), 'utf8')).not.toContain('- [ ]');
 
   expect(await act({ op: 'pause', feature: 'nope' })).toBe('409 The build has no such feature');
   expect(await act({ op: 'resume', feature: 'mail' })).toBe('409 This feature is not paused');
   expect(await act({ op: 'pause', feature: 'mail' })).toBe('ok');
   expect(await act({ op: 'pause', feature: 'mail' })).toBe('409 This feature is paused already');
-  acts[3] = [(a) => a.doTask('3.txt')];
   await act({ op: 'message', task: 1, text: 'Go on' });
   await state('paused');
   expect((await view()).parts.map((p) => p.state)).toEqual(['done', 'paused', 'waiting', 'waiting']);
@@ -374,27 +371,29 @@ test('a plan and an act add features to the build that goes on, and a waiting on
   expect(prompts.some((p) => p.task === 2)).toBe(false);
   expect(await act({ op: 'resume', feature: 'mail' })).toBe('ok');
   await state('done');
-  expect((await view()).done).toBe(5);
-  const part3 = readFileSync(path.join(repo, '.mekk/specs/grey-button.tasks/3.md'), 'utf8');
-  expect(part3).toContain('/.mekk/specs/list.md` has the rules and the design of this task, which covers R1 there');
-  expect(part3).toContain('.mekk/designs/grey-button/list.v1.html');
-  expect(readFileSync(path.join(repo, '.mekk/specs/grey-button.tasks/5.md'), 'utf8')).toContain(
+  // The planning read the feature's own text and wrote its tasks there when its turn came, for one agent.
+  const plans = prompts.filter((p) => p.step === 'plan');
+  expect(plans).toHaveLength(1);
+  expect(plans[0].text).toContain('The user agreed on this:\n\n# The list page');
+  const end = await view();
+  expect([end.done, end.parts[2].tasks]).toEqual([4, [4]]);
+  expect(end.tasks[3].subtasks).toMatchObject([
+    { name: 'Show the rows', done: true },
+    { name: 'Sort them', done: true },
+  ]);
+  expect(end.screens[1].tasks).toEqual([4]);
+  expect(prompts.find((p) => p.task === 4)?.text).toContain('.mekk/designs/grey-button/list.v1');
+  expect(readFileSync(path.join(repo, '.mekk/builds/grey-button/build.tasks/3.md'), 'utf8')).toContain(
     'Feature: Help page. It says how.',
   );
 });
 
 test('a screen goes back by itself after the review and by you after the end, with a task set aside', async () => {
-  const wide = { state: 'filled', x: 10, y: 20, text: 'The button is wider' };
   acts[1] = [(a) => a.doTask('1.txt')];
   acts[2] = [asks];
   acts[3] = [(a) => a.doTask('3.txt')];
   acts[4] = [waits, (a) => a.doTask('4.txt')];
-  stepActs.review = [
-    (a, text) => {
-      const pictures = a.shots(/in (\S+\/shots\/\S+)\.$/m.exec(text)?.[1] ?? '', 'order');
-      a.handIn(text, { screens: [{ id: 'order', pictures, differences: [wide] }] });
-    },
-  ];
+  stepActs.review = [(a, text) => a.handIn(text, { bugs: ['The button is wider'] })];
   stepActs.recap = [
     (a, text) =>
       a.handIn(text, {
@@ -406,15 +405,16 @@ test('a screen goes back by itself after the review and by you after the end, wi
   await drawnPlan('true');
   await taskIs(2, 'blocked');
   // The first feature was checked, reviewed, fixed and reviewed again before the next one began.
-  const spec3 = readFileSync(path.join(repo, '.mekk/specs/grey-button.tasks/3.md'), 'utf8');
-  expect(spec3).toContain('at 10% from the left and 20% from the top of the built picture: The button is wider');
+  const fix = prompts.filter((p) => p.text.includes('The button is wider'));
+  expect(fix.map((p) => p.step ?? 'fix')).toEqual(['fix', 'review']);
+  expect(fix[0].session).toBe(prompts.find((p) => p.task === 1)?.session ?? '');
   const during = await view();
   expect(during.result).toBeUndefined();
   expect(during.screens).toMatchObject([
     {
       id: 'order',
       part: 'button',
-      tasks: [1, 3],
+      tasks: [1],
       drawing: { version: 1, file: 'order.v1.html' },
       real: { pictures: [{ theme: 'light', file: 'order.filled.light.png' }, { theme: 'dark' }] },
     },
@@ -427,8 +427,8 @@ test('a screen goes back by itself after the review and by you after the end, wi
 
   expect(await act({ op: 'set_aside', task: 2 })).toBe('ok');
   await state('done');
-  expect(readFileSync(path.join(repo, '.mekk/specs/grey-button.md'), 'utf8')).toMatch(
-    /- \[~\] Send it \(waits for an answer: Which colour\?\)/,
+  expect(readFileSync(path.join(repo, '.mekk/builds/grey-button/build.md'), 'utf8')).toMatch(
+    /- \[~\] The email \(waits for an answer: Which colour\?\)/,
   );
   const v = await view();
   expect(v.steps.map((s) => [s.kind, s.feature, s.state])).toEqual([
@@ -446,7 +446,6 @@ test('a screen goes back by itself after the review and by you after the end, wi
     found: [],
     left: [{ task: 2, title: 'Say which colour', detail: 'Then the email is sent.' }],
     check: { result: 'passed', command: 'true' },
-    checked: 'A refund pays once.',
     unchecked: ['A real order'],
     findings: [],
   });
@@ -462,8 +461,7 @@ test('a screen goes back by itself after the review and by you after the end, wi
   expect(again.result).toBeUndefined();
   expect(again.parts[0].tasks).toEqual([1, 3, 4]);
   expect(again.screens[0]).toMatchObject({ back: { text: 'Also\n- [ ] taller', task: 4 } });
-  const spec4 = readFileSync(path.join(repo, '.mekk/specs/grey-button.tasks/4.md'), 'utf8');
-  expect(spec4).toContain('which goes before the design: Also - [ ] taller');
+  expect(prompts.find((p) => p.task === 4)?.text).toContain('Also - [ ] taller');
   const before = again.screens[0].real?.at ?? 0;
   await act({ op: 'message', task: 4, text: 'Go on' });
   await state('done');
@@ -488,9 +486,9 @@ test('a question goes to the chat, the needs list and the phone, and is answered
     why: 'Needs you: a task is blocked',
     needsYou: true,
   });
-  const needs = (pushed.mock.calls as unknown as Push[]).filter((c) => c[5].kind === 'needs');
-  expect(needs).toHaveLength(1);
-  const [title, , text, , , extra] = needs[0];
+  const needs = () => (pushed.mock.calls as unknown as Push[]).filter((c) => c[5].kind === 'needs');
+  await until(() => expect(needs()).toHaveLength(1));
+  const [title, , text, , , extra] = needs()[0];
   expect([title, text]).toEqual(['Build needs you in shop', 'Task 1: Which colour?']);
   expect(extra).toMatchObject({
     kind: 'needs',
@@ -521,7 +519,7 @@ test('the history, what an agent did, a message, a new agent and an added task',
   expect((await call('GET', `${q('/task')}&task=9`)).status).toBe(404);
 
   expect(await act({ op: 'add', text: 'Three', files: ['c.ts'] })).toBe('ok');
-  expect(await tool('build', { do: 'add', text: 'Four' })).toStartWith('Done.');
+  expect(await act({ op: 'add', text: 'Four' })).toBe('ok');
   expect(await tool('build', { do: 'state' })).toContain('Task 4 (waiting): Four');
   // Typed in the task's own session, as an app that has it open would send it.
   const [session] = tasks.values();
@@ -561,30 +559,22 @@ test('a chat runs its builds one at a time, and shows them all', async () => {
   expect(await act({ op: 'add', text: 'More' }, 'nope')).toBe('409 This chat has no such build');
 });
 
-test('a small change the build found is removed once nothing works on the branch', async () => {
-  spec(['One']);
-  stepActs.look = [
-    (a, text) =>
-      a.handIn(text, {
-        small: {
-          name: 'Fix the label',
-          notice: 'It says Save.',
-          why: 'A typo',
-          what: 'Fix it',
-          files: ['2.txt'],
-          screens: [],
-          done: 'It says Save',
-        },
-      }),
+test('a small change an older build found is removed once nothing works on the branch', async () => {
+  spec(['One', 'Fix it'], SPEC, 'Final check: `true`');
+  let refused = '';
+  stepActs.recap = [
     async (a, text) => {
-      await until(async () => expect((await view()).parts[1].state).toBe('done'));
       refused = await act({ op: 'remove', feature: 'fix-the-label' });
-      await act({ op: 'set', more: null });
       a.handIn(text);
     },
   ];
-  let refused = '';
-  say(`/build until ${hhmm(Date.now() + 3 * 3_600_000)} find more work helpers 1 ${SPEC}`);
+  await atStart({
+    check: 'true',
+    features: [
+      { id: 'more', name: '', tasks: [1] },
+      { id: 'fix-the-label', name: 'Fix the label', tasks: [2], found: { why: 'A typo' } },
+    ],
+  });
   await state('done');
   expect(refused).toBe('409 The build is working. Pause it, or remove this once it has ended');
   expect(await act({ op: 'remove', feature: 'more' })).toBe(
@@ -633,7 +623,7 @@ test('a running build stops at 95% weekly usage, and takes work again after the 
 
 test('a check command nobody approved runs only after your answer', async () => {
   spec(['One'], SPEC, 'Final check: `touch checked`');
-  expect(await tool('start_build', { spec: SPEC })).toContain('build started');
+  await atStart({});
   await until(async () => expect((await view()).ask?.line).toBe('touch checked'));
   const { ask, check } = await view();
   expect([ask?.needs.answers?.map((a) => a.text), check]).toEqual([['Run it', 'Run no check'], undefined]);
@@ -740,11 +730,11 @@ test('/build with a request asks the chat for a plan, and without approval that 
   say('/build auto until 23:59 Grey button');
   await until(() =>
     expect(prompts.at(-1)?.text).toBe(
-      'Plan this build with write_plan. It starts by itself once the plan is written: Grey button',
+      'Work this out and plan its build. Ask nothing and decide yourself, the build starts by itself: Grey button',
     ),
   );
   acts[1] = [waits];
-  expect(await tool('write_plan', smallTask())).toContain('has started by itself');
+  expect(await chat.plans.write(smallTask())).toContain('has started by itself');
   await taskIs(1, 'building');
   expect(await view()).toMatchObject({ auto: true, until: expect.any(Number) });
   // A typed request pauses it, and what comes after it is for the chat.
@@ -839,7 +829,7 @@ test('a plan for the night asks its check, a command and a question first, and t
     { answer: 'Grey', result: 'It is calm' },
   ];
   const asking = {
-    ...part.tasks[0],
+    ...part,
     commands: [{ command: reset, why: 'It empties the list on the laptop.' }],
     questions: [{ question: 'Which colour?', answers: colours }],
   };
@@ -856,7 +846,7 @@ test('a plan for the night asks its check, a command and a question first, and t
       await a.doTask('1.txt');
     },
   ];
-  await tool('write_plan', { ...input, check: 'true #night', parts: [{ ...part, tasks: [asking] }] });
+  await chat.plans.write({ ...input, check: 'true #night', parts: [asking] });
   const url = `/api/build/plan?chat=${chat.id}&slug=${input.slug}`;
   const plan = async () => (await call<BuildPlan>('GET', url)).body;
   const send = async (body: object) => (await call<{ error?: string }>('POST', url, body)).body.error ?? 'ok';
@@ -915,6 +905,44 @@ test('only a Claude chat of yours builds on the engine', () => {
     false,
     false,
   ]);
+});
+
+test('only tasks in Backlog are built, and they move on the Board as they are', async () => {
+  const card = (id: string, board: string, text: string) =>
+    ({
+      id,
+      profile: profileOf(repo),
+      status: 'card',
+      title: `Task ${id}`,
+      group_name: 'Shop',
+      board,
+      text,
+    }) as unknown as HubRow;
+  const cards = [card('a', 'planned', 'The list is sorted.'), card('b', 'ideas', 'Perhaps a chart.')];
+  const rows = vi.spyOn(assistant, 'hubRows').mockImplementation(async () => cards);
+  const push = vi.spyOn(assistant, 'hubPush').mockImplementation(async (changes) => {
+    for (const c of changes) Object.assign(cards.find((x) => x.id === c.id) ?? {}, c.fields);
+  });
+  acts[1] = [waits, (a) => a.doTask('1.txt')];
+  try {
+    const plan = (tasks: string[]) => tool('build', { do: 'plan', tasks, check: 'true' });
+    expect(await plan(['a', 'b'])).toContain('"Task b" is not in Backlog');
+    expect(await tool('build', { do: 'add', tasks: ['a'] })).toContain('no build of this chat goes on');
+    expect(await plan(['a'])).toStartWith('Planned: 1 feature.');
+    expect(cards[0].board).toBe('planned');
+    const saved = (await call<BuildPlan>('GET', `/api/build/plan?chat=${chat.id}`)).body;
+    await call('POST', `/api/build/plan?chat=${chat.id}&slug=${saved.slug}`, { op: 'approve', rev: saved.rev });
+    // One of a few lines needs no agent that plans it.
+    await taskIs(1, 'building');
+    expect(prompts.some((p) => p.step === 'plan')).toBe(false);
+    await until(() => expect(cards[0]).toMatchObject({ board: 'building', repo }));
+    await act({ op: 'message', task: 1, text: 'Go on' });
+    await state('done');
+    await until(() => expect(cards.map((c) => c.board as string)).toEqual(['done', 'ideas']));
+  } finally {
+    rows.mockRestore();
+    push.mockRestore();
+  }
 });
 
 test('a build links its chat to the card of its spec, also when the chat gets its session later', async () => {

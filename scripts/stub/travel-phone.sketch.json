@@ -1,0 +1,139 @@
+{
+  "app": "phone",
+  "side": [
+    {
+      "name": "Mordin",
+      "icon": "sparkle"
+    },
+    {
+      "name": "Chats",
+      "icon": "comment-discussion"
+    },
+    {
+      "name": "Travel",
+      "icon": "briefcase",
+      "on": true
+    },
+    {
+      "name": "More",
+      "icon": "ellipsis"
+    }
+  ],
+  "bar": {
+    "title": "Travel",
+    "end": [
+      {
+        "icon-button": {
+          "label": "New trip",
+          "icon": "add"
+        }
+      }
+    ]
+  },
+  "page": [
+    {
+      "section": {
+        "title": "Now",
+        "body": [
+          {
+            "list": {
+              "rows": [
+                {
+                  "title": "Copenhagen, bike fair",
+                  "end": "2 to 5 February",
+                  "opens": true
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "section": {
+        "title": "Coming",
+        "body": [
+          {
+            "list": {
+              "rows": [
+                {
+                  "title": "Barbara in Gothenburg",
+                  "end": "13 to 15 February",
+                  "opens": true
+                },
+                {
+                  "title": "Utrecht, cargo bikes",
+                  "end": "1 to 3 March",
+                  "opens": true
+                },
+                {
+                  "title": "Berlin, repair school",
+                  "end": "24 to 27 March",
+                  "opens": true
+                },
+                {
+                  "title": "Summer by the sea",
+                  "end": "No days yet",
+                  "opens": true
+                },
+                {
+                  "title": "Lin's wedding",
+                  "end": "12 to 14 June",
+                  "opens": true
+                }
+              ],
+              "more": "Show 3 more"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "section": {
+        "title": "Earlier",
+        "body": [
+          {
+            "list": {
+              "rows": [
+                {
+                  "title": "Past trips",
+                  "opens": true
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "states": [
+    {
+      "name": "No trips yet",
+      "page": [
+        {
+          "empty": {
+            "icon": "briefcase",
+            "title": "No trips yet",
+            "text": "Plan one, or let Mekk find it in your calendar."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Loading",
+      "page": [
+        {
+          "loading": 4
+        }
+      ]
+    },
+    {
+      "name": "Could not load",
+      "page": [
+        {
+          "failed": "Could not load the trips: the Mac does not answer"
+        }
+      ]
+    }
+  ]
+}

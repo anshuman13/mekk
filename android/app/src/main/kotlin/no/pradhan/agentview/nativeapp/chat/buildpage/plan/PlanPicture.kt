@@ -103,6 +103,7 @@ internal fun LargeShot(page: BuildPage, shot: Shot, pins: List<Pin>, onSpot: (Sp
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         val phone = shot.phone
         val wide = if (phone) minOf(maxWidth, Tokens.fieldW + Tokens.touch * 2) else maxOf(maxWidth, Tokens.pageMax)
+        val seen = maxWidth
         Box(if (phone) Modifier else Modifier.horizontalScroll(rememberScrollState())) {
             PageShot(
                 page,
@@ -110,6 +111,7 @@ internal fun LargeShot(page: BuildPage, shot: Shot, pins: List<Pin>, onSpot: (Sp
                 Modifier.width(wide),
                 whole = true,
                 edge = false,
+                seen = seen,
                 pins = pins,
                 onSpot = onSpot
             )

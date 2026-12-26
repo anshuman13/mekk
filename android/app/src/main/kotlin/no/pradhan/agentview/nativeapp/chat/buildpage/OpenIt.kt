@@ -28,6 +28,7 @@ internal fun OpenIt(tried: Tried) {
                 Markdown(text)
             }
             Lines("Left for you", tried.left)
+            Lines("The review fixed", tried.fixed)
             Lines("Not checked", tried.unchecked)
         }
     }

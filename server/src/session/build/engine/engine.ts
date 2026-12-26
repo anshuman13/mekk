@@ -18,7 +18,7 @@ import {
   titleOf,
   type Draft,
 } from './draft.js';
-import { block, endStep, fixAgain, goBack, leavePlan, pushTask, screensChanged } from './end.js';
+import { block, endStep, fixAgain, goBack, pushTask, screensChanged } from './end.js';
 import { freeId, hasStarted, isDone, LATER, turnOf } from './features.js';
 import { noteNight } from './night.js';
 import { changedNothing } from './problems.js';
@@ -187,10 +187,28 @@ function checkAgain(d: Draft, t: EngineTask) {
   note(d, 'Runs the check again', 'You answered it', t.n);
 }
 
+// A check runs again, and the agent of any other step gets your words.
+function tellStep(d: Draft, t: EngineTask, text: string) {
+  const waits = t.step === 'blocked';
+  if (!waits && t.step !== 'build') return;
+  if (t.kind === 'check') return waits ? checkAgain(d, t) : undefined;
+  if (waits) {
+    reopen(d);
+    // Its feature is built then too, also after the stop time.
+    const f = d.b.features.find((x) => x.id === t.feature);
+    if (f) Object.assign(f, askedNow(d));
+  }
+  t.step = 'build';
+  t.needs = undefined;
+  fresh(t);
+  owe(d, t, 'you', text);
+  note(d, `Passed your message to ${nameOf(t)}`, 'You wrote to it', t.n);
+}
+
 function tell(d: Draft, e: { task: number; text: string }) {
   const t = taskOf(d, e.task);
   if (!t) return;
-  if (t.kind) return t.step === 'blocked' ? checkAgain(d, t) : undefined;
+  if (t.kind) return tellStep(d, t, e.text);
   const waits = t.step === 'blocked' || t.step === 'aside';
   if (waits) reopen(d);
   if (d.b.status === 'stopped' || t.step === 'done' || (d.b.lane?.task === t.n && d.b.lane.step === 'save'))
@@ -206,6 +224,12 @@ function tell(d: Draft, e: { task: number; text: string }) {
 
 const screenOf = (d: Draft, id: string): EngineScreen | undefined => d.b.screens?.find((s) => s.id === id);
 
+function askedBy(item?: Adding) {
+  if (!item) return 'The spec has it';
+  if ('planned' in item) return 'It is planned';
+  return 'The check or the review found it';
+}
+
 // A task that is in the spec now, and what asked for it: a check or review, a screen that goes back, or someone who wrote
 // it there.
 function asked(d: Draft, task: NewTask, item?: Adding) {
@@ -215,8 +239,7 @@ function asked(d: Draft, task: NewTask, item?: Adding) {
     task,
     d.b.features.find((f) => f.id === item?.feature),
   );
-  const bySearch = item && 'found' in item;
-  if (item && !bySearch) t.fix = true;
+  if (item && !('planned' in item)) t.fix = true;
   if (item?.chat) t.chat = item.chat;
   if (item?.afterStop) t.afterStop = true;
   if (s?.back) {
@@ -224,16 +247,31 @@ function asked(d: Draft, task: NewTask, item?: Adding) {
     s.back.task = t.n;
     if (!s.tasks.includes(t.n)) s.tasks.push(t.n);
   }
-  const by = bySearch ? 'The search found it' : 'The check or the review found it';
-  const found = item ? by : 'The spec has it';
-  note(d, `Added task ${t.n}`, s ? `${s.name} goes back` : found, t.n);
+  note(d, `Added task ${t.n}`, s ? `${s.name} goes back` : askedBy(item), t.n);
+  return t;
+}
+
+// You leave out a feature whose tasks are not written yet.
+function dropPlanning(d: Draft, f: EngineFeature) {
+  f.out = true;
+  for (const t of d.b.steps ?? [])
+    if (t.kind === 'plan' && t.feature === f.id && t.step !== 'done') endStep(d, t, { problem: 'You left it out' });
+  note(d, `Left out ${f.name}`, 'You asked for it');
+}
+
+function leaveStep(d: Draft, t: EngineTask) {
+  if (t.step !== 'blocked') return;
+  const f = d.b.features.find((x) => x.id === t.feature);
+  if (t.kind === 'plan' && f) return dropPlanning(d, f);
+  endStep(d, t, { result: 'none', problem: 'You left it out' });
 }
 
 const on: { [K in Kind]: (d: Draft, e: Of<K>) => void } = {
   begin(d) {
     d.b.status = 'running';
     if (d.b.until) d.b.night ??= [];
-    note(d, 'Started the build', plural(d.b.tasks.filter((t) => t.step !== 'done').length, 'task'));
+    const open = d.b.tasks.filter((t) => t.step !== 'done').length;
+    note(d, 'Started the build', open ? plural(open, 'task') : plural(d.b.features.length, 'feature'));
   },
 
   time(d) {
@@ -286,18 +324,21 @@ const on: { [K in Kind]: (d: Draft, e: Of<K>) => void } = {
   subtask_done(d, e) {
     const t = mine(d, e);
     if (t?.step !== 'build') return;
-    tick(t, e.place, e);
+    if (e.place) tick(t, e.place, e);
     t.nudged = false;
-    owe(d, t, 'engine', e.next);
-    note(d, `Task ${t.n} finished subtask ${e.place}`, 'It is checked and committed', t.n);
+    note(d, `Task ${t.n} finished subtask ${e.place ?? ''}`.trimEnd(), 'It is checked and committed', t.n);
+    if (!e.over) return owe(d, t, 'engine', e.next);
+    // The brief of the new one says how far the feature is.
+    stopAgent(d, t);
+    endTry(d, t, 'handed');
   },
 
   not_proven(d, e) {
     const t = mine(d, e);
     if (t?.step !== 'build') return;
     t.nudged = false;
-    owe(d, t, 'engine', `Not done yet: ${e.detail}\nFix it and call task_done again.`);
-    note(d, `Sent task ${t.n} back to its agent`, e.detail.split('\n')[0], t.n);
+    owe(d, t, 'engine', `Not done yet: ${e.detail}\nFix it and call ${t.kind ?? 'task'}_done again.`);
+    note(d, `Sent ${nameOf(t)} back to its agent`, e.detail.split('\n')[0], t.n);
   },
 
   task_blocked(d, e) {
@@ -307,7 +348,9 @@ const on: { [K in Kind]: (d: Draft, e: Of<K>) => void } = {
 
   step_done(d, e) {
     const t = mine(d, e);
-    if (t?.kind && t.step === 'build') endStep(d, t, e.out, e.screens);
+    if (!t?.kind || t.step !== 'build') return;
+    if (e.commits) t.commits = e.commits;
+    endStep(d, t, e.out, e.screens);
   },
 
   agent_ended(d, e) {
@@ -503,8 +546,6 @@ const on: { [K in Kind]: (d: Draft, e: Of<K>) => void } = {
   },
 
   add_features(d, e) {
-    const { found } = e;
-    if (found) d.b.adding = d.b.adding?.filter((a) => a.id !== found.id);
     if (d.b.status === 'stopped') return;
     if (e.screens?.length) d.b.screens = [...(d.b.screens ?? []), ...e.screens];
     for (const { tasks, ...rest } of e.features) {
@@ -512,21 +553,13 @@ const on: { [K in Kind]: (d: Draft, e: Of<K>) => void } = {
         ...rest,
         id: freeId(d.b, rest.id),
         tasks: [],
-        ...(found && { found: { why: found.why } }),
+        ...(rest.unplanned && askedNow(d)),
       };
       d.b.features.push(f);
-      for (const t of tasks) Object.assign(pushTask(d, t, f), found ? {} : askedNow(d));
-      note(d, `Added ${f.name}`, found?.why ?? 'It comes after the features there');
+      for (const t of tasks) Object.assign(pushTask(d, t, f), askedNow(d));
+      note(d, `Added ${f.name}`, 'It comes after the features there');
     }
-    if (!found) reopen(d);
-  },
-
-  not_joined(d, e) {
-    const a = d.b.adding?.find((x) => x.id === e.id);
-    d.b.adding = d.b.adding?.filter((x) => x !== a);
-    if (!a || !('plan' in a) || d.b.status === 'stopped') return;
-    leavePlan(d, a);
-    note(d, `${a.name} stays a plan`, e.why);
+    reopen(d);
   },
 
   added(d, e) {
@@ -574,7 +607,7 @@ const on: { [K in Kind]: (d: Draft, e: Of<K>) => void } = {
   set_aside(d, e) {
     const t = taskOf(d, e.task);
     if (!t || t.step === 'done' || t.step === 'aside' || d.b.status === 'stopped') return;
-    if (t.kind) return t.step === 'blocked' ? endStep(d, t, { result: 'none', problem: 'You left it out' }) : undefined;
+    if (t.kind) return leaveStep(d, t);
     leaveOut(d, t);
   },
 
@@ -585,6 +618,7 @@ const on: { [K in Kind]: (d: Draft, e: Of<K>) => void } = {
       f.found.out = true;
       return note(d, `Left out ${f.name}`, 'You asked for it');
     }
+    if (f.unplanned && !f.out) return dropPlanning(d, f);
     const own = f.tasks;
     for (const t of d.b.tasks) if (own.includes(t.n) && t.step !== 'done' && t.step !== 'aside') leaveOut(d, t);
   },

@@ -19,7 +19,17 @@ import {
   type Draft,
 } from './draft.js';
 import { openStep, recapStep } from './end.js';
-import { dueStep, isBuilt, isDone, madeOf, mayAfterStop, turnOf, type Next } from './features.js';
+import {
+  dueStep,
+  isBuilt,
+  isDone,
+  madeOf,
+  mayAfterStop,
+  planStep,
+  turnOf,
+  waitsForPlan,
+  type Next,
+} from './features.js';
 import type { Build, EngineTask, ResumeWhy } from './types.js';
 
 const RESUMED: Record<ResumeWhy, string> = {
@@ -122,7 +132,12 @@ function launch(d: Draft, t: EngineTask) {
   t.tries.push({ n, start: d.at });
   d.commands.push({ kind: 'start', task: t.n, try: n, say, ...(chat && { chat }) });
   const name = d.b.features.find((f) => f.id === t.feature)?.name;
-  const merged = t.kind === 'look' ? 'Your features are built or wait for you' : `${name || 'Every task'} is merged`;
+  const merged =
+    t.kind === 'look'
+      ? 'Your features are built or wait for you'
+      : t.kind === 'plan'
+        ? `${name} is next`
+        : `${name || 'Every task'} is merged`;
   const first = t.kind ? merged : `${plural(d.b.atOnce, 'task')} at once`;
   note(d, `Started ${nameOf(t)}`, n === 1 ? first : startedAgain(t), t.n);
 }
@@ -131,8 +146,11 @@ function launch(d: Draft, t: EngineTask) {
 const lastChat = (b: Build, n?: number) =>
   b.tasks.flatMap((t) => (n && (t.n === n || t.chat === n) && t.tries.at(-1)?.session) || []).at(-1);
 
-const startedAgain = (t: EngineTask) =>
-  t.tries.at(-2)?.result === 'replaced' ? 'You pressed Start over' : 'Its last session could not be resumed';
+function startedAgain(t: EngineTask) {
+  const last = t.tries.at(-2)?.result;
+  if (last === 'handed') return 'The last one had to compact';
+  return last === 'replaced' ? 'You pressed Start over' : 'Its last session could not be resumed';
+}
 
 // The tasks that may start now, in their order.
 function mayStart(d: Draft) {
@@ -192,7 +210,8 @@ function over(d: Draft) {
   // A permission waits for you, also after the stop time.
   if (everyTask(b).some(asking)) return null;
   const aside = b.tasks.filter((t) => t.step === 'aside');
-  if (b.tasks.every((t) => t.step === 'done' || t.step === 'aside' || stuck(b, t)))
+  const planned = !b.features.some(waitsForPlan);
+  if (planned && b.tasks.every((t) => t.step === 'done' || t.step === 'aside' || stuck(b, t)))
     return aside.length
       ? `Every other task is done, and you set ${plural(aside.length, 'task')} aside`
       : 'Every task is done';
@@ -202,7 +221,7 @@ function over(d: Draft) {
   return b.auto ? 'Nothing else can go on without you' : null;
 }
 
-// Your own features are built or wait for you, and there is time to find more. Nothing goes on past a paused one.
+// Your own features are built or wait for you, and there is time to work out ideas. Nothing goes on past a paused one.
 const looksForMore = (d: Draft) =>
   d.b.status === 'running' &&
   Boolean(d.b.until && d.b.more) &&
@@ -222,7 +241,7 @@ function searchesAt(d: Draft) {
 // The weekly usage, when it leaves a task undone or a feature without its check or review.
 function cutAt(b: Build) {
   if (!weekFull(b)) return undefined;
-  const task = b.tasks.some((t) => t.step !== 'done' && !stuck(b, t));
+  const task = b.features.some(waitsForPlan) || b.tasks.some((t) => t.step !== 'done' && !stuck(b, t));
   return task || dueStep(b, true) ? b.week : undefined;
 }
 
@@ -241,11 +260,11 @@ function stopsHere(d: Draft) {
   return true;
 }
 
-// The check or review to start now, and why the build is over when no feature waits for one. What a build that ends could
+// The check, review or planning to start now, and why the build is over when no feature waits for one. What a build that ends could
 // not finish is looked at too. At the weekly cap there is none.
 function comesNext(d: Draft) {
   const full = weekFull(d.b);
-  const built = full ? null : dueStep(d.b);
+  const built = full ? null : (dueStep(d.b) ?? planStep(d));
   if (built) return { step: built, why: null };
   const why = over(d);
   return { step: why && !full ? dueStep(d.b, true) : null, why };
@@ -255,7 +274,7 @@ function comesNext(d: Draft) {
 const busy = (b: Build) =>
   Boolean(b.lane || b.adding?.length) ||
   everyTask(b).some((t) => underway(t) && (b.status === 'pausing' || !asking(t))) ||
-  Boolean(b.steps?.some((t) => t.step === 'blocked'));
+  Boolean(b.steps?.some((t) => t.step === 'blocked' && t.kind === 'check'));
 
 // What comes when every feature is checked: another search, or the recap of a build that is over.
 function lastStep(d: Draft, why: string | null): Next | null {

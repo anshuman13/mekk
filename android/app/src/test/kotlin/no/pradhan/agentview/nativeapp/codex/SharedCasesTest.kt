@@ -1739,9 +1739,10 @@ class SharedCasesTest {
     }
 
     @Test fun sketchRenameFile() {
-        for (c in cases(
-            "sketch-rename"
-        )) assertEquals(c.str("name"), c.nullable("file")?.jsonPrimitive?.content, sketchRename(c.str("input")))
+        for (c in cases("sketch-rename")) {
+            val file = c.nullable("file")?.jsonPrimitive?.content
+            assertEquals(c.str("name"), file, sketchRename(c.str("input"), c.str("from")))
+        }
     }
 
     @Test fun sketchDoc() {

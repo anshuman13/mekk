@@ -55,16 +55,16 @@ SIGTERM (the host saves `restore.json`), waits up to 5 s, then stops the rest of
   the resumed turn. `session.queueHeld` tells clients that it waits, with the reset time in `until`.
 - Tries and jobs are runs (`session/build/runs.ts`) in `~/.mekk/runs.json`. The host broadcasts them as `runs` messages, the API
   server caches them like the chats and sends them to clients (last 10 rounds each).
-- The build engine (`session/build/engine/`, for the builds of Claude chats) runs each task of a build in an agent
-  session of its own. `engine.ts` decides, `runner.ts` carries it out and `taskAgent.ts` turns what one session does into events.
+- The build engine (`session/build/engine/`, for the builds of Claude chats) builds each feature with one agent session, after one that designs it
+  and before one that reviews it. `engine.ts` decides, `runner.ts` carries it out and `taskAgent.ts` turns what one session does into events.
   `host/engine.ts` opens the sessions and keeps each build in `~/.mekk/builds/<id>.json`, written before a command runs. After a restart
   the open builds go on from there. Task sessions are in `tasks` (`host/state.ts`), not in `live`, and `~/.mekk/task-sessions.json`
-  keeps them out of the chat list. Only they have the tools `task_done` and `task_blocked`, and a review and a recap one of their own each, such as `review_done` (`agent/tools/task.ts`).
+  keeps them out of the chat list. Only they have the tools `task_done` and `task_blocked`, and the other steps one of their own each, such as `plan_done` and `review_done` (`agent/tools/task.ts`).
 - Codex and OpenRouter builds, and Claude builds from before the engine that are still open, run on the old loop in `session/build/loop/`. That folder goes once those two providers build on the engine.
 - A build on the engine belongs to the chat that started it ([features/runs.md](features/runs.md#how-a-build-runs)). `host/builds.ts` starts, reads and steers it for the routes, the commands
   and the chat's own agent. `host/buildChats.ts` shows it in the chat: the run record made from its state (`engine/view.ts`), a line, a push, and the permission requests of its
   tasks. A run with `engine` is never touched by what the build loop does with its own run (`Runs.buildFor` leaves it out), so a restart, a closed chat or `/clear` does not end it.
-- The plan of such a build is data (`shared/build/plan/`, `session/build/plan/`): the chat's agent writes it with `write_plan`, and the server makes the spec from it
+- The plan of such a build is data (`shared/build/plan/`, `session/build/plan/`): the server makes it from tasks in Backlog on the Board, which the chat's agent names with the tool `build`
   ([features/runs.md](features/runs.md#the-plan)).
 - With more than one task at once (`helpers`, fewer when the usage limits leave no room), each task works in a git worktree of its own
   in `.tries` beside the repo, on a branch `mekk/<spec>-<build>-task-<n>` (`trees.ts`). `lane.ts` merges one task at a time into the build's
@@ -221,10 +221,13 @@ takes a picture of such a page for the build page and the Board, and `step/`, th
 chat: `mod.rs` holds what the server says and what you are doing, `rules.rs` decides what shows, and the choice, the
 area and the version cards draw in `choice.rs`, `view.rs` and `cards.rs`),
 `hub/summary/` (the Slack summary: the task report with `report.rs`, the latest Slack brief and the Slack chats read
-lately), `sketches/` (the chat's HTML sketches; `rules.rs` ports `shared/text/sketches.ts` with the `sketch-*.json`
+lately), `sketches/` (the chat's sketches, drawn by the crate `desktop/sketch`; `rules.rs` ports `shared/text/sketches.ts` with the `sketch-*.json`
 fixtures), `palette/` (the ⌘K command palette over every sidebar page, the workbench actions, the chats and
 Mordin's rows; `rules.rs` ranks them) and
 `theme/` (the design tokens in `tokens.rs`, light and dark from the macOS appearance).
+
+The crate `desktop/sketch` reads and checks a `.sketch.json` and draws it with Tilework. The app shows one live with it, and its
+program, built with the feature `picture`, saves the pictures (`server/src/sketch/pictures.ts`). `android/sketch` is the same for the phone.
 
 The crate `desktop/hubstore` holds the local Mordin copy the app's `hub/` uses: the SQLite store and the sync with 
 Mordin (schema and column upgrades, guarded row swaps, field-time merge, batched push

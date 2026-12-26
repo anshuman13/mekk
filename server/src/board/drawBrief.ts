@@ -1,4 +1,5 @@
-import { APP_VIEW, DRAW_RULES, noteLine, versionPath, type DesignScreen } from '../../../shared/build/design.js';
+import { APP_VIEW, noteLine, versionPath, type DesignScreen } from '../../../shared/build/design.js';
+import { READ_SKETCH_GUIDE } from '../guides/guides.js';
 import type { Ask } from './drawings.js';
 
 // What the task's chat is asked. from: the version to start from, none for the first one.
@@ -15,7 +16,7 @@ export function sketchBrief(o: {
   const { notes, on } = ask;
   return [
     `Draw version ${version} of the sketch "${screen.name}" for the Board task "${task.title}".`,
-    `Write it as one HTML file, ${file}, for ${APP_VIEW[screen.app]}.`,
+    `Write it as ${file}, for ${APP_VIEW[screen.app]}.`,
     from
       ? `Start from ${versionPath(slug, screen.id, from)} and change only what I ask for. Everything else stays as it is.`
       : 'It is the first version. Draw it from the task below.',
@@ -26,7 +27,7 @@ export function sketchBrief(o: {
     ...(from ? [] : ['', `The task: ${task.title}`, task.text]),
     '',
     'Rules for every design:',
-    ...DRAW_RULES.map((r) => `- ${r}`),
+    `- ${READ_SKETCH_GUIDE}`,
     '',
     `Reply with one sentence on what ${from ? 'changed' : 'it shows'}, then stop. If you cannot draw it, say why and write no file.`,
   ].join('\n');

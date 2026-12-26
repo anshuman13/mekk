@@ -18,3 +18,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "agentview-android"
 include(":app")
+include(":sketch")

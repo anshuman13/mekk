@@ -58,7 +58,7 @@ export async function drawn(
 export function deviceOf(file: string): DesignApp | undefined {
   const list = path.join(path.dirname(file), 'state.json');
   if (!existsSync(list)) return undefined;
-  const id = path.basename(file).replace(/(\.v\d+)?\.html$/, '');
+  const id = path.basename(file).replace(/(\.v\d+)?\.(?:html|sketch\.json)$/, '');
   const { list: said } = JSON.parse(readFileSync(list, 'utf8'));
   return said?.screens?.find((s: { id: string; app: DesignApp }) => s.id === id)?.app;
 }

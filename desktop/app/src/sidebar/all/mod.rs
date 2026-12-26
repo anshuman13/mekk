@@ -1,5 +1,5 @@
-// All chats: one page that finds any chat by its name or by what was said in it, also an archived one, and restores or
-// deletes archived ones, one or several at once.
+// All chats: one page that finds any chat by its name or by what was said in it, also an archived one. It deletes those at
+// rest and restores archived ones, one or several at once.
 pub mod rules;
 mod view;
 
@@ -189,6 +189,7 @@ impl AllChats {
         // The later sessions of a chat are part of its first one.
         let rows = sidebar.saved.iter();
         let rows = rows.filter(|s| !s.parent_id.as_deref().is_some_and(listed));
+        let busy = |id: &str| live_of(&live, id).is_some_and(super::rules::busy);
         let open = rows.map(|s| {
             let of = live_of(&live, &s.session_id);
             Chat {
@@ -197,6 +198,7 @@ impl AllChats {
                 at: last_used(s, of),
                 state: Mark::of(Some(s), of).state,
                 archived: false,
+                rests: super::projects::at_rest(s, &sidebar.saved, busy),
                 line: None,
             }
         });
@@ -206,6 +208,7 @@ impl AllChats {
             at: b.last_modified,
             state: None,
             archived: true,
+            rests: true,
             line: None,
         });
         rules::found(open.chain(archived).collect(), &self.hits, &self.query(cx), self.filter)
@@ -290,7 +293,7 @@ impl AllChats {
         let ok = answer.is_ok();
         self.sidebar.update(cx, |s, cx| {
             if ok {
-                s.unlist(ids);
+                s.gone(ids, matches!(deed, Deed::Delete { .. }));
             }
             s.edited(cx);
         });

@@ -20,6 +20,7 @@ import type { DesignStep } from './design.js';
 import {
   clearCompare,
   compareKind,
+  lookAt,
   needsAnswer,
   readCompare,
   takeBuilt,
@@ -117,7 +118,11 @@ export class CompareStep {
     this.design.changed(run);
     const screens = due.map((screen): CompareScreen => {
       const version = at.state.approved[screen.id];
-      return { screen, states: this.states(at.state, screen.id), ...(version && { version }) };
+      return {
+        screen,
+        states: this.states(at.state, screen.id),
+        ...(version && { version, look: lookAt(this.s.cwd, at.slug, screen.id, version) }),
+      };
     });
     return compareBrief(at.slug, screens);
   }

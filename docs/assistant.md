@@ -238,7 +238,7 @@ Each scan is off until its config file exists in `~/.mekk/assistant`:
 
 One Mordin check (`core/seen.ts`) runs before a new Slack ask, Gmail ask, Slack or Gmail promise, job task (`add_task`) or
 meeting action is added. It compares the title with the open, suggested and unassigned items of every source of the profile and with
-those done or dismissed in the last 30 days (the chat `data_write` check uses the same statuses): at least two key words in common and most words of the shorter title in the
+those done or dismissed in the last 30 days (the check of the chat tool `tasks` uses the same statuses): at least two key words in common and most words of the shorter title in the
 other, the person matching when both have one; promises of mine are only matched with promises, everything else with
 everything but promises. A match is
 not added, and `add_task` answers "Already tracked: <title>". The check is per profile, so a calendar meeting that exists

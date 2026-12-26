@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   closeSync,
   constants,
+  existsSync,
   fstatSync,
   lstatSync,
   mkdirSync,
@@ -29,6 +30,7 @@ import {
   designDir,
   parseVersionFile,
   versionFile,
+  versionSketch,
   type ComparedScreen,
   type DesignNote,
   type DesignPath,
@@ -38,8 +40,10 @@ import {
   type ScreenList,
 } from '../../../../../shared/build/design.js';
 import type { BuildDesign, BuildDesignScreen, BuildDesignVersion, ChatRun } from '../../../../../shared/protocol.js';
-import { inside } from '../../../../../shared/util.js';
+import { errText, inside } from '../../../../../shared/util.js';
+import { readSketch } from '../../../../../shared/build/sketchStates.js';
 import { OLD_DIR } from '../../../../../shared/workspace/mekk.js';
+import { isChecked, pageOf, picturesDir } from '../../../sketch/pictures.js';
 import { onDisk } from '../../../workspace/mekk.js';
 
 // The folder of a design, .mekk/designs/<slug>. The agent writes the versions there and may put anything in it, so
@@ -185,8 +189,39 @@ export function writeIn(cwd: string, rel: string, name: string, data: string | B
 const keptDir = (slug: string) => `${designDir(slug)}/${KEPT}`;
 const keptName = (screen: string, version: number) => `${screen}.v${version}`;
 
-export const readVersion = (cwd: string, slug: string, screen: string, version: number) =>
-  readIn(cwd, designDir(slug), versionFile(screen, version), MAX_DESIGN_BYTES);
+// The names a version can have on disk: a sketch, or an HTML page from before sketches.
+const versionNames = (screen: string, version: number) => [
+  versionSketch(screen, version),
+  versionFile(screen, version),
+];
+
+export function readVersion(cwd: string, slug: string, screen: string, version: number) {
+  const [sketch, page] = versionNames(screen, version);
+  const got = readIn(cwd, designDir(slug), sketch, MAX_DESIGN_BYTES);
+  return 'data' in got || got.problem === 'large' ? got : readIn(cwd, designDir(slug), page, MAX_DESIGN_BYTES);
+}
+
+// Under the name that fits what it is, and in place of what the version was.
+export function writeVersion(cwd: string, slug: string, screen: string, version: number, data: Buffer) {
+  dropVersion(cwd, slug, screen, version);
+  const [sketch, page] = versionNames(screen, version);
+  writeIn(cwd, designDir(slug), readSketch(data.toString('utf8')) ? sketch : page, data);
+}
+
+const sketchAt = (cwd: string, slug: string, screen: string, version: number) =>
+  onDisk(path.join(cwd, designDir(slug), versionSketch(screen, version)));
+
+// False for a sketch that the check did not pass as it is now.
+export const passed = (cwd: string, slug: string, screen: string, version: number, data: Buffer) =>
+  !readSketch(data.toString('utf8')) || isChecked(sketchAt(cwd, slug, screen, version), data);
+
+// What a reviewer looks at: the pictures of a sketch, or the page of a version from before sketches.
+export function lookAt(cwd: string, slug: string, screen: string, version: number) {
+  const sketch = sketchAt(cwd, slug, screen, version);
+  return existsSync(sketch)
+    ? picturesDir(sketch)
+    : onDisk(path.join(cwd, designDir(slug), versionFile(screen, version)));
+}
 
 export const keepVersion = (cwd: string, slug: string, screen: string, version: number, data: Buffer) =>
   writeIn(cwd, keptDir(slug), keptName(screen, version), data);
@@ -214,18 +249,19 @@ export function restoreVersion(cwd: string, slug: string, screen: string, versio
   if (!changedVersion(cwd, slug, screen, version)) return false;
   const kept = readKept(cwd, slug, screen, version);
   if ('problem' in kept) return false;
-  writeIn(cwd, designDir(slug), versionFile(screen, version), kept.data);
+  writeVersion(cwd, slug, screen, version, kept.data);
   return true;
 }
 
 export function dropVersion(cwd: string, slug: string, screen: string, version: number) {
   const dir = folder(cwd, designDir(slug));
-  if (dir) rmSync(path.join(dir, versionFile(screen, version)), { force: true });
+  if (dir) for (const name of versionNames(screen, version)) rmSync(path.join(dir, name), { force: true });
 }
 
 export function versionFiles(cwd: string, slug: string) {
   const dir = folder(cwd, designDir(slug));
-  return dir ? readdirSync(dir).flatMap((name) => parseVersionFile(name) ?? []) : [];
+  const all = dir ? readdirSync(dir).flatMap((name) => parseVersionFile(name) ?? []) : [];
+  return all.filter((f, i) => all.findIndex((o) => o.id === f.id && o.version === f.version) === i);
 }
 
 export function designSlugs(cwd: string) {
@@ -355,26 +391,53 @@ const PROBLEMS = {
 };
 export const problemOf = (p: 'gone' | 'large') => PROBLEMS[p];
 
+export type DesignFile = { type: string; data: Buffer } | { problem: string };
+
 // One file of a design by the name its view gives: a version, the picture of a reference, one of the built screen or one
 // from before the build.
-export function designFile(
-  cwd: string,
-  slug: string,
-  name: string,
-): { type: string; data: Buffer } | { problem: string } {
+export async function designFile(cwd: string, slug: string, name: string): Promise<DesignFile> {
   const state = readState(cwd, slug);
   const version = parseVersionFile(name);
   const known = version
     ? state?.versions.some((v) => v.screen === version.id && v.version === version.version)
     : state?.list.screens.some((s) => s.id === PICTURES.map((p) => p.exec(name)?.[1]).find(Boolean));
   if (!known) return { problem: 'This design has no such file' };
-  const dir = BUILT_FILE.test(name) ? builtDir(slug) : designDir(slug);
-  const got = readIn(cwd, dir, name, version ? MAX_DESIGN_BYTES : MAX_PICTURE_BYTES);
-  // A turn may be writing it: the finished one shows until that turn ends.
-  const kept = version && 'data' in got ? readKept(cwd, slug, version.id, version.version) : got;
-  if ('data' in kept) return { type: TYPES[path.extname(name).slice(1)], data: kept.data };
+  if (version) return versionPage(cwd, slug, version.id, version.version);
+  const got = readIn(cwd, BUILT_FILE.test(name) ? builtDir(slug) : designDir(slug), name, MAX_PICTURE_BYTES);
   if ('data' in got) return { type: TYPES[path.extname(name).slice(1)], data: got.data };
-  return { problem: version ? problemOf(got.problem) : 'This picture is gone or too large' };
+  return { problem: 'This picture is gone or too large' };
+}
+
+// A version as it is on disk. A turn may be writing it: the finished one counts until that turn ends.
+export function versionData(
+  cwd: string,
+  slug: string,
+  screen: string,
+  version: number,
+): { data: Buffer } | { problem: string } {
+  const got = readVersion(cwd, slug, screen, version);
+  const kept = 'data' in got ? readKept(cwd, slug, screen, version) : got;
+  return 'data' in kept
+    ? { data: kept.data }
+    : 'data' in got
+      ? { data: got.data }
+      : { problem: problemOf(got.problem) };
+}
+
+async function versionPage(cwd: string, slug: string, screen: string, version: number): Promise<DesignFile> {
+  const got = versionData(cwd, slug, screen, version);
+  if ('problem' in got) return got;
+  if (!readSketch(got.data.toString('utf8'))) return { type: TYPES.html, data: got.data };
+  try {
+    const file = sketchAt(cwd, slug, screen, version);
+    // One that is being changed is drawn apart, so the two do not take each other's pictures.
+    const now = readVersion(cwd, slug, screen, version);
+    const at =
+      'data' in now && now.data.equals(got.data) ? file : path.join(path.dirname(file), KEPT, path.basename(file));
+    return { type: TYPES.html, data: Buffer.from(await pageOf(at, got.data)) };
+  } catch (err) {
+    return { problem: `This sketch could not be drawn: ${errText(err)}` };
+  }
 }
 
 // What Compare has of a screen, for clients.

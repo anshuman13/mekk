@@ -333,7 +333,7 @@ Rules Mordin and server keep:
   dismissed thread is not added again. The Slack scan does not suggest an ask in a DM where I sent the last message
 - A meeting action stays until you add it or say it is not yours, however old the meeting is. Not done on a task the done
   check closed adds `keep-open`, which stays
-- A task a chat creates with `data_write` has the source `chat` and a link to that chat
+- A task a chat creates with the `tasks` tool has the source `chat` and a link to that chat
   (`shared/fixtures/chat-session-of.json`)
 - Goal rows and the tasks' `goal` links stay in the database but show nowhere
 
@@ -508,7 +508,7 @@ A planning board of tasks in Unrefined backlog, Backlog, In progress and Done th
 - A card is an `items` row with status `card`, so it syncs and shows in Search but not in Tasks or Today
 - The stored columns are `ideas`, `planned`, `building` and `done`. A missing or unknown value is Unrefined backlog, `check` from
   before is In progress, and a card stored as `dropped` is not on the board
-- A new card lands in Unrefined backlog, also when an agent makes it with `data_write`; the plus of a column makes it there
+- A new card lands in Unrefined backlog, also when an agent makes it with the `board` tool; the plus of a column makes it there
 - The board has every card, work and personal; Show does not apply to it
 - A project is the card's `group_name`. It can have a row of its own, an `items` row with status `project`: `title` is its name,
   `text` what it is for and `board_order` its place. One that only cards name comes after those, by name, and gets its row when its

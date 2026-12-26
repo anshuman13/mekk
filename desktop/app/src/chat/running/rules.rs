@@ -6,7 +6,7 @@ use crate::chat::plain_name;
 use crate::protocol::{ChatEvent, LiveChat, PendingRequest, SessionInfo, SpawnedBuild};
 use crate::store::Chats;
 
-const START_BUILD: &str = "mcp__agentview__start_build";
+const START_BUILD: &str = "mcp__mekk__start_build";
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]

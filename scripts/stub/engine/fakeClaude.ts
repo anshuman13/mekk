@@ -1,7 +1,7 @@
 // The scripted Claude of a whole build (../engineRun.ts), preloaded in the server and in its agent host in place of the
 // SDK's `query`. It works through the tools its session really has, and keeps a transcript as Claude does, so a new host
 // finds its sessions again. Every message it gets is a line in agents.jsonl.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,23 +9,30 @@ import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { CUT, refunds } from '../../../shared/build/plan/testPlan';
-import { asQuery, git, ScriptedClaude } from '../claude';
+import { versionPath } from '../../../shared/build/design';
+import { featureTasks, tickNext } from '../../../shared/build/featureFile';
+import { picturesDir } from '../../../server/src/sketch/pictures';
+import { asQuery, ScriptedClaude } from '../claude';
 
 export const RUN_HOME = 'MEKK_ENGINE_RUN';
 export const LOG = 'agents.jsonl';
 export type Told = { at: number; pid: number; session: string; cwd: string; text: string; trouble?: string };
 
-// The tasks that still work when the server ends. The last one asks its question before that.
-export const AT_ONCE = [1, 2, 3];
-export const ASKS = 3;
-export const DIFFERENCE = 'The button is wider than drawn';
+// Its features, by the id of their task on the Board. The Builder of the first asks something, and still works when the server
+// ends.
+export const CARDS = { button: 'card-button', form: 'card-form', email: 'card-email' };
+export const CHANGE = 'They can ask for 14 days.';
+export const BUG = 'send.ts:4 pays twice when Send is pressed twice';
+export const IDEA = 'Add a photo to a refund';
 export const CHECK = 'test -n "$(ls src)" && ! grep -r BROKEN src';
 
+export const CARD_TEXT =
+  'A paid order gets a button that asks for a refund.\n\n- It is gone after 30 days.\n- The last day stands beside it.\n- An unpaid order has none.\n- Checkout stays as it is.\n- One that was refunded says so.';
+const POLISH = 'src/polish.ts';
 const PNG = Buffer.from('\x89PNG\r\n\x1a\n', 'latin1');
 const THINK_MS = 40;
 
-type Options = { cwd: string; resume?: string; mcpServers?: { agentview?: { instance?: McpServer } } };
+type Options = { cwd: string; resume?: string; mcpServers?: { mekk?: { instance?: McpServer } } };
 
 class FakeClaude extends ScriptedClaude {
   private client?: Promise<Client>;
@@ -77,7 +84,8 @@ class FakeClaude extends ScriptedClaude {
     this.keep('user', { role: 'user', content: text });
     try {
       const names = await this.tools();
-      if (names.includes('task_done')) return await this.task(text, first);
+      if (names.includes('task_done')) return await this.build(text, first);
+      if (names.includes('plan_done')) return await this.plan(text);
       if (names.includes('review_done')) return await this.review(text);
       if (names.includes('recap_done')) return await this.recap(text);
       return await this.chat(text);
@@ -91,7 +99,7 @@ class FakeClaude extends ScriptedClaude {
     this.client ??= (async () => {
       const [mine, theirs] = InMemoryTransport.createLinkedPair();
       const client = new Client({ name: 'fake-claude', version: '1' });
-      await this.options.mcpServers?.agentview?.instance?.connect(theirs);
+      await this.options.mcpServers?.mekk?.instance?.connect(theirs);
       await client.connect(mine);
       return client;
     })();
@@ -99,14 +107,14 @@ class FakeClaude extends ScriptedClaude {
   }
 
   private async tools() {
-    if (!this.options.mcpServers?.agentview?.instance) return [];
+    if (!this.options.mcpServers?.mekk?.instance) return [];
     return (await (await this.connect()).listTools()).tools.map((t) => t.name);
   }
 
   // A call with its result, as the session shows them. The tool has to answer what the fake counts on.
   private async use(name: string, args: Record<string, unknown>, wants: string) {
     const id = randomUUID();
-    this.say({ type: 'tool_use', id, name: `mcp__agentview__${name}`, input: args });
+    this.say({ type: 'tool_use', id, name: `mcp__mekk__${name}`, input: args });
     const got = await (await this.connect()).callTool({ name, arguments: args });
     const [{ text }] = got.content as { text: string }[];
     const result = { type: 'tool_result', tool_use_id: id, content: text, is_error: Boolean(got.isError) };
@@ -133,55 +141,66 @@ class FakeClaude extends ScriptedClaude {
     return file;
   }
 
-  private commit(rel: string, subject: string) {
-    git(this.cwd, 'add', rel);
-    git(this.cwd, 'commit', '-qm', subject);
-    return git(this.cwd, 'rev-parse', '--short', 'HEAD');
-  }
-
   private async chat(text: string) {
-    const { slug, choices, ...plan } = refunds();
-    const draw = (id: string, what: string) =>
-      this.write(
-        `.mekk/designs/${slug}/${id}.v1.html`,
-        `<html data-state="filled"><meta name="design-without" content="empty, loading, failed"><p>${what}</p></html>`,
-      );
-    if (text.startsWith('Plan this build')) {
-      for (const id of ['order', 'form', 'list']) draw(id, id);
-      await this.use('write_plan', { ...plan, slug, choices, cut: CUT, check: CHECK }, '12 tasks');
-      return 'It builds refunds.';
+    if (!text.startsWith('Work this out with me') && !text.includes(CHANGE)) return 'Fine.';
+    if (text.includes(CHANGE)) {
+      const text = `${CARD_TEXT}\n- ${CHANGE}`;
+      await this.use('board', { do: 'change', id: CARDS.button, text }, 'Changed.');
     }
-    const [, question, pick] = /^For "(.+)" I pick "(.+)" instead/.exec(text) ?? [];
-    if (!pick) return 'Fine.';
-    draw('order', pick);
-    const choice = choices.find((c) => c.question === question);
-    await this.use('write_plan', { slug, cut: CUT, choices: [{ ...choice, pick }] }, 'tasks');
-    return 'Changed.';
+    await this.use('build', { do: 'plan', tasks: Object.values(CARDS), check: CHECK }, 'Planned: 3 features');
+    return 'It builds refunds.';
   }
 
-  private async task(text: string, brief: string) {
-    const n = Number(/^Task (\d+) of/.exec(brief)?.[1]);
-    const file = `src/task-${n}.ts`;
-    if (text === brief && AT_ONCE.includes(n)) {
-      this.write(file, 'half a line');
-      if (n !== ASKS) return this.works();
+  // The Designer: two tasks for each feature, and a sketch for the one with a page.
+  private async plan(text: string) {
+    const file = /Then write (\S+):$/m.exec(text)?.[1] ?? '';
+    const parts = [
+      readFileSync(file, 'utf8').trim(),
+      '',
+      '## Tasks',
+      '- [ ] The page. `page.ts`',
+      '- [ ] Send it. `send.ts`',
+    ];
+    if (text.includes('Refund button')) {
+      const [, dir] = /^- .+ \(desktop\): (\S+)\/[^/]+$/m.exec(text) ?? [];
+      const sketch = path.join(dir, path.basename(versionPath('x', 'order', 1)));
+      const drawn = JSON.stringify({ app: 'desktop', page: [{ button: { label: 'Ask refund', look: 'primary' } }] });
+      this.write(sketch, drawn);
+      this.write(path.join(picturesDir(sketch), 'of'), createHash('sha256').update(drawn).digest('hex'));
+      parts.splice(1, 0, '', '## Sketches', `- Order page (desktop): ${sketch}`);
+    }
+    this.write(file, `${parts.join('\n')}\n`);
+    await this.use('plan_done', {}, 'Recorded');
+    return 'Designed.';
+  }
+
+  // The Builder of a feature: it does one task of its file after the other, and Mekk commits each.
+  private async build(text: string, brief: string) {
+    const file = /^Build the feature in (\S+?)\. /.exec(brief)?.[1];
+    if (!file) throw new Error('This brief names no feature');
+    const name = path.basename(file, '.md');
+    const asks = name.includes('button');
+    if (text === brief && asks) {
+      this.write(`src/${name}-1.ts`, 'half a line');
       const answers = [
         { answer: '14 days', result: 'Fewer refunds' },
         { answer: '30 days', result: 'As the terms say' },
       ];
-      await this.use(
-        'task_blocked',
-        { question: 'How late can they ask?', example: 'An old order', answers },
-        'question',
-      );
+      await this.use('task_blocked', { question: 'How late can they ask?', answers }, 'question');
       return 'I asked.';
     }
-    if (text.startsWith('Message from the user') && AT_ONCE.includes(n)) return this.works();
-    // Cut off, its own files are still there.
-    if (AT_ONCE.includes(n) && !existsSync(path.join(this.cwd, file))) throw new Error(`${file} is gone`);
-    this.write(file, `export const task${n} = '${this.session}';\n`);
-    this.commit(file, `Add part ${n}`);
-    await this.use('task_done', { summary: `Built part ${n}.`, works: `Part ${n} works` }, 'Recorded');
+    if (text.startsWith('Message from the user')) return this.works();
+    const tasks = readFileSync(file, 'utf8');
+    const place = featureTasks(tasks).filter((t) => t.done).length + 1;
+    if (text.includes('Now do') || place === 1) {
+      const src = `src/${name}-${place}.ts`;
+      // Cut off, its own files are still there.
+      if (asks && place === 1 && !existsSync(path.join(this.cwd, src))) throw new Error(`${src} is gone`);
+      this.write(src, `export const by = '${this.session}';\n`);
+      this.write(file, tickNext(tasks));
+    } else if (!text.includes('compared'))
+      this.write(`src/${name}-fix-${Date.now()}.ts`, 'export const fixed = true;\n');
+    await this.use('task_done', { summary: `Built task ${place}.`, works: `Task ${place} works` }, 'Mekk checks');
     return 'Done.';
   }
 
@@ -191,17 +210,24 @@ class FakeClaude extends ScriptedClaude {
     );
   }
 
-  // The first review of the order page finds a difference, and the one after it was built again finds none.
+  // The review of the page fixes something small itself and sends a bug back. The ones after it find nothing.
   private async review(text: string) {
-    const dir = /Save each as a PNG in (\S+)\.$/m.exec(text)?.[1];
-    const first = !existsSync(path.join(this.cwd, 'src/task-13.ts'));
-    const screens = [...text.matchAll(/^- .+ \(id ([\w-]+), .+, states (.+)$/gm)].map(([, id, states]) => ({
+    const dir = /^Save the pictures as PNG files in (\S+), and/m.exec(text)?.[1];
+    const screens = [...text.matchAll(/^- .+ \(id ([\w-]+), .+?\), states ([^:]+):/gm)].map(([, id, states]) => ({
       id,
       pictures: this.pictures(`${dir}/${id}`, states.split(', ')),
-      differences: first && id === 'order' ? [{ state: 'filled', x: 10, y: 20, text: DIFFERENCE }] : [],
     }));
-    const report = { checked: 'A refund pays once.', unchecked: [], findings: [], screens };
-    await this.use('review_done', report, 'Recorded');
+    const first =
+      Boolean(dir) && text.startsWith('Review the finished feature') && !existsSync(path.join(this.cwd, POLISH));
+    if (first) this.write(POLISH, 'export const spacing = 8;\n');
+    const report = {
+      fixed: first ? ['The button stood too close to the items.'] : [],
+      bugs: first ? [BUG] : [],
+      board: first ? [{ title: IDEA, text: 'Customers want to show what is broken.' }] : [],
+      undecided: [],
+      screens,
+    };
+    await this.use('review_done', report, 'Mekk checks');
     return 'Reviewed.';
   }
 

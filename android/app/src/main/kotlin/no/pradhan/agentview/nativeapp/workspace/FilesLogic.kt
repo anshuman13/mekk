@@ -98,16 +98,19 @@ data class SpecTask(val n: Int, val text: String, val done: Boolean, val doing: 
 
 private val SPEC_DOING = Regex(" \\(in progress(?::[^)]*)?\\)$")
 private val SPEC_PATH =
-    Regex("(^|/)\\.(mekk|agentview|claude|kiro)/specs/.+\\.(md|markdown|mdx)$", RegexOption.IGNORE_CASE)
+    Regex(
+        "(^|/)\\.(mekk|agentview|claude|kiro)/(specs/.+|builds/[^/]+/build)\\.(md|markdown|mdx)$",
+        RegexOption.IGNORE_CASE,
+    )
 private val SPEC_TASK = Regex("^\\s*(?:[-*+]|\\d+[.)])\\s+\\[([ xX])]\\s+(.+?)\\s*$")
 private val FENCE = Regex("^\\s*(`{3,}|~{3,})")
 
 fun isSpecPath(path: String) = SPEC_PATH.containsMatchIn(path)
 
-private val KIRO_FOLDER = Regex("(?:^|/)\\.kiro/specs/([^/]+)/")
+private val SPEC_FOLDER = Regex("(?:^|/)\\.(?:kiro/specs|(?:mekk|agentview)/builds)/([^/]+)/")
 
 fun specSlug(path: String) =
-    KIRO_FOLDER.find(path)?.groupValues?.get(1) ?: path.substringAfterLast('/').replace(Regex("\\.\\w+$"), "")
+    SPEC_FOLDER.find(path)?.groupValues?.get(1) ?: path.substringAfterLast('/').replace(Regex("\\.\\w+$"), "")
 
 private fun taskLines(markdown: String): List<Pair<String, MatchResult?>> {
     var fence = ""

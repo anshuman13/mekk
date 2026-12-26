@@ -925,7 +925,7 @@ export const financeText = (data: FinanceData, now: number): string => {
 
 // The Ask Claude prompt with the portfolio hidden: a read of world markets with no holdings, values or trades.
 export const MARKETS_ASK = [
-  "Give me a short read of world markets today. Check with mcp__agentview__finance (action markets), the IB connector's research tools and web search rather than guess.",
+  "Give me a short read of world markets today. Check with mcp__mekk__finance (action markets), the IB connector's research tools and web search rather than guess.",
   '1. What moved: the regions, indexes and biggest companies with the largest moves, and why.',
   '2. Macro: what rates, oil, gold, bitcoin, the dollar and VIX say about risk.',
   '3. What to watch next: earnings, central banks and data due this week.',
@@ -939,13 +939,13 @@ export const financeAsk = (data: FinanceData, now: number, hidden = false): stri
   hidden
     ? MARKETS_ASK.join('\n')
     : [
-        "Research my portfolio and give me a short, practical read. Check with the IB connector's research tools and web search rather than guess, and use mcp__agentview__finance for my holdings and transactions.",
+        "Research my portfolio and give me a short, practical read. Check with the IB connector's research tools and web search rather than guess, and use mcp__mekk__finance for my holdings and transactions.",
         '1. Concentration: the largest positions and accounts, and how much of the total the top five hold.',
         '2. Currency exposure: the split per currency and what it means for an investor who spends NOK.',
         '3. Fees: what I paid per year in commissions and fees, and where they could be lower.',
         '4. Dividend history per year and per instrument, and dividends coming up on what I hold.',
         '5. Earnings and news on the largest positions: upcoming earnings dates and recent news that matters.',
-        'If history is missing (old dividends, fees or trades), say which IB activity statement to upload, or add rows you can read with mcp__agentview__finance.',
+        'If history is missing (old dividends, fees or trades), say which IB activity statement to upload, or add rows you can read with mcp__mekk__finance.',
         'Do not place, draft or change any order, alert or watchlist; leave every trade decision to me.',
         '',
         financeText(data, now),

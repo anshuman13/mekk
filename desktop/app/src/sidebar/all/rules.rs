@@ -67,6 +67,8 @@ pub struct Chat<'a> {
     pub at: f64,
     pub state: Option<RowState>,
     pub archived: bool,
+    // It neither works nor waits for you, so it can be deleted.
+    pub rests: bool,
     // The line a search found in it.
     pub line: Option<&'a str>,
 }
@@ -274,6 +276,7 @@ mod tests {
                 at: c["at"].as_f64().unwrap(),
                 state: state(c),
                 archived: c["archived"] == true,
+                rests: true,
                 line: None,
             });
             let filter = Filter::ALL.into_iter().find(|f| c["filter"] == f.label()).unwrap();

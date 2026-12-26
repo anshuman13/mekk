@@ -52,6 +52,7 @@ pub fn screen_rows(view: &BuildView, part: &BuildPart) -> Vec<ReviewRow> {
             Some(x) if x.differences.is_empty() => (Mark::Done, None),
             Some(_) => (Mark::Waiting, Some("Not fixed")),
             None if looks => (Mark::Working, Some("Looking")),
+            None if part.whole && step.is_some_and(|s| s.state == "done") => (Mark::Waiting, Some("Not compared")),
             None => (Mark::Waiting, None),
         };
         ReviewRow {
@@ -124,6 +125,8 @@ pub fn returnable(view: &BuildView, n: u32) -> Vec<&BuildScreen> {
 pub struct Tried {
     pub features: Vec<(String, String)>,
     pub left: Vec<String>,
+    #[cfg_attr(test, serde(default))]
+    pub fixed: Vec<String>,
     pub unchecked: Vec<String>,
 }
 
@@ -160,6 +163,7 @@ pub fn tried_of(view: &BuildView, part: Option<&BuildPart>) -> Option<Tried> {
     (!features.is_empty() || !left.is_empty()).then_some(Tried {
         features,
         left,
+        fixed: end.map(|r| r.fixed.clone()).unwrap_or_default(),
         unchecked,
     })
 }

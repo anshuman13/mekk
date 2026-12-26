@@ -331,6 +331,7 @@ fn asked(needs: &BuildNeeds, c: &Colors) -> Div {
 fn try_name(t: &BuildTry) -> String {
     let ended = match t.result.as_deref() {
         Some("lost") => ", lost its session",
+        Some("handed") => ", handed over",
         Some("replaced") => ", started over",
         Some("stopped") => ", stopped",
         _ => "",

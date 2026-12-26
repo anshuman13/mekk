@@ -4,7 +4,7 @@
 // A screen is a page (home, usage, chat, ...; a wrong one lists them) or a chat's id. The steps run on every screen once it
 // is open, in the words of scripts/desktop.ts: --steps 'click "Next"; hover Close; keys cmd+k'. `stub <path> <body>`
 // posts to the stub first, such as 'stub /stub/build working'. Steps of one screen stand after its name and a colon:
-// 'b2: click "Error messages"'; b1 to b4 are the stub's builds. --before puts the old version beside the new one; that
+// 'b4: click "Review"'; b1 to b7 are the stub's builds. --before puts the old version beside the new one; that
 // version needs these bridge words too. A commit is built once and kept in ~/Library/Caches/agentview-shots.
 // --look takes them in the colours of a look from Settings, such as violet or teal.
 // --large fills the hub and tool pages with a year of use. --no-build takes the release build as it is.

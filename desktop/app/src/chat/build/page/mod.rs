@@ -2,7 +2,7 @@
 // plan and the build and sends what you do. frame.rs draws the frame and its header, pictures.rs reads the pictures,
 // large.rs shows one of them over the whole page, lines.rs draws what a build says in the conversation, plan/ has the pages of a plan and feature/ those of a build: its
 // features, one of them, a task and a review. agent.rs is the chat of the open task, and each other body has its own
-// file: history.rs, question.rs, switch.rs.
+// file: history.rs, question.rs.
 // What a body keeps for itself, such as a field or a fold, is the `State` in its file.
 mod agent;
 mod feature;
@@ -15,7 +15,6 @@ mod plan;
 mod question;
 mod rules;
 mod subtasks;
-mod switch;
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -167,7 +166,7 @@ pub struct BuildPage {
     found_failed: Option<String>,
     view: Option<BuildView>,
     view_failed: Option<String>,
-    // Chosen in the switch, until the chat has another build.
+    // Chosen in the `...` menu, until the chat has another build.
     pick: Option<Pick>,
     // The id of the open feature of the build.
     part: Option<String>,
@@ -204,7 +203,6 @@ pub struct BuildPage {
     history_state: history::State,
     question_state: question::State,
     back_state: feature::BackState,
-    switch_state: switch::State,
     _sub: Subscription,
 }
 
@@ -264,7 +262,6 @@ impl BuildPage {
             history_state: history::State::new(window, cx),
             question_state: question::State::new(window, cx),
             back_state: feature::BackState::new(window, cx),
-            switch_state: switch::State::new(window, cx),
             _sub: sub,
         }
     }
@@ -355,7 +352,6 @@ impl BuildPage {
         self.history_state.clear();
         self.question_state.clear();
         self.back_state.clear();
-        self.switch_state.clear();
     }
 
     // Asks the server off the foreground thread, until the task is dropped.
@@ -600,16 +596,6 @@ impl BuildPage {
         }
         self.scroll = ScrollHandle::new();
         cx.notify();
-    }
-
-    pub(super) fn back_in_build(&mut self, cx: &mut Context<Self>) {
-        if self.enlarged() {
-            return self.close_large(cx);
-        }
-        if self.task_on().is_none() {
-            self.part = None;
-        }
-        self.leave_task(cx);
     }
 
     // The place of the agent that works on a task or did, which can be that of its fix. The check has none.

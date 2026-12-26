@@ -77,7 +77,7 @@
       {
         "id": "t4",
         "kind": "tool_use",
-        "name": "mcp__agentview__set_status",
+        "name": "mcp__mekk__set_status",
         "input": {
           "text": "Done"
         },
@@ -215,7 +215,7 @@
       {
         "id": "t1",
         "kind": "tool_use",
-        "name": "mcp__agentview__wiki_propose",
+        "name": "mcp__mekk__wiki_propose",
         "input": {
           "text": "Uses bun"
         },
@@ -233,7 +233,7 @@
       {
         "id": "t2",
         "kind": "tool_use",
-        "name": "mcp__agentview__wiki_propose",
+        "name": "mcp__mekk__wiki_propose",
         "input": {
           "text": "Ships on Fridays"
         },
@@ -251,7 +251,7 @@
       {
         "id": "t3",
         "kind": "tool_use",
-        "name": "mcp__agentview__wiki_propose",
+        "name": "mcp__mekk__wiki_propose",
         "input": {
           "text": "Uses bun again"
         },
@@ -269,7 +269,7 @@
       {
         "id": "t4",
         "kind": "tool_use",
-        "name": "mcp__agentview__wiki_propose",
+        "name": "mcp__mekk__wiki_propose",
         "input": {
           "text": "Rejected before"
         },
@@ -287,7 +287,7 @@
       {
         "id": "t5",
         "kind": "tool_use",
-        "name": "mcp__agentview__wiki_propose",
+        "name": "mcp__mekk__wiki_propose",
         "input": {
           "text": "Broken"
         },
@@ -385,7 +385,7 @@
       {
         "id": "s1",
         "kind": "tool_use",
-        "name": "mcp__agentview__set_status",
+        "name": "mcp__mekk__set_status",
         "input": {
           "next": ["Find the bug", "Fix the bug"],
           "text": "Looking"
@@ -421,7 +421,7 @@
       {
         "id": "s2",
         "kind": "tool_use",
-        "name": "mcp__agentview__set_status",
+        "name": "mcp__mekk__set_status",
         "input": {
           "done": "Found the bug",
           "next": ["Fix the bug", "Check the docs"],
@@ -503,7 +503,7 @@
       {
         "id": "o1",
         "kind": "tool_use",
-        "name": "mcp__agentview__open_file",
+        "name": "mcp__mekk__open_file",
         "input": {
           "path": "docs/plan.md"
         },
@@ -576,7 +576,7 @@
       {
         "id": "l1",
         "kind": "tool_use",
-        "name": "mcp__agentview__look_at_page",
+        "name": "mcp__mekk__look_at_page",
         "input": {},
         "summary": "",
         "at": 5000

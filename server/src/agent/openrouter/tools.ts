@@ -25,7 +25,7 @@ const shell = z.strictObject({
 const commit = z.strictObject({ message: z.string().regex(/^\w[\w ,.:()'-]{0,49}$/) });
 const status = z.strictObject(statusTool.schema).omit({ agent: true });
 const mcpName = 'mcp__workspace__read';
-const OWN = 'mcp__agentview__';
+const OWN = 'mcp__mekk__';
 const WRITES = new Set(['Edit', 'Commit']);
 const SPEC_EDIT = /"file_path"\s*:\s*"\.(?:mekk|agentview)\//;
 const failed = (text: string) => ({ text, isError: true });
@@ -66,7 +66,7 @@ export function routerTools(host: AgentHost, deadline = 60000): RouterTools {
     ['Edit', edit],
     ['Bash', shell],
     ['Commit', commit],
-    ['mcp__agentview__set_status', status],
+    ['mcp__mekk__set_status', status],
     ...(host.task ? TASK_TOOLS : []).map((t): [string, z.ZodType] => [`${OWN}${t.name}`, z.strictObject(t.schema)]),
   ]);
   const schemas: RouterTools['schemas'] = [];
@@ -134,7 +134,7 @@ export function routerTools(host: AgentHost, deadline = 60000): RouterTools {
   async function dispatch(name: string, input: Record<string, string>, signal: AbortSignal, id: string) {
     const { sessionId: chatId } = host.state.session;
     if (!chatId || host.cwd !== cwd) return failed('Invalid session');
-    if (name === 'mcp__agentview__set_status')
+    if (name === 'mcp__mekk__set_status')
       return success(await statusTool.handler(status.parse(input), { host, cwd, chatId, provider: 'openrouter' }));
     const task = host.task && TASK_TOOLS.find((t) => name === `${OWN}${t.name}`);
     if (task) return success(await task.handler(input, { host, cwd, chatId, provider: 'openrouter' }));

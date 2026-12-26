@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { cardChats, linkChat } from '../../../shared/board/board.js';
 import type { SketchAct } from '../../../shared/board/sketch.js';
-import { designDir, designMeta, isPhone, slugOf, versionFile } from '../../../shared/build/design.js';
+import { designMeta, isPhone, slugOf } from '../../../shared/build/design.js';
+import { readSketch } from '../../../shared/build/sketchStates.js';
 import type { ChatEvent, ServerMessage } from '../../../shared/protocol.js';
 import { errText } from '../../../shared/util.js';
 import { hubPush, hubRows, type HubRow } from '../integrations/assistant.js';
 import { log } from '../log.js';
 import {
-  designFile,
   designSlugs,
   dropVersion,
   keepAsIs,
@@ -16,9 +16,10 @@ import {
   readState,
   readVersion,
   restoreVersion,
+  versionData,
   versionFiles,
-  writeIn,
   writeState,
+  writeVersion,
   type SavedDesign,
   type SavedVersion,
 } from '../session/build/design/designFiles.js';
@@ -85,8 +86,9 @@ function addVersion({ cwd, slug }: Place, version: SavedVersion, data: Buffer) {
 // The page a turn drew, null when there is none.
 function drawnPage({ cwd, slug, screen, version }: Drawing) {
   const got = readVersion(cwd, slug, screen, version);
-  if ('problem' in got || !/<html[\s>]/i.test(got.data.toString('utf8'))) return null;
-  return got;
+  if ('problem' in got) return null;
+  const text = got.data.toString('utf8');
+  return readSketch(text) || /<html[\s>]/i.test(text) ? got : null;
 }
 
 const drawingOf = (message: string) => readDrawings().find((d) => d.message === message);
@@ -145,12 +147,12 @@ export class SketchDraws {
     const { cwd, slug, screen } = at;
     const state = stateOf(at);
     const old = versionsOf(state, screen).find((v) => v.version === version);
-    const file = designFile(cwd, slug, versionFile(screen, version));
+    const file = versionData(cwd, slug, screen, version);
     if (!old || 'problem' in file)
       throw new Error('problem' in file ? file.problem : 'This sketch has no such version');
     if (version === newestOf(state, screen)) return;
     const next = nextOf(at, state);
-    writeIn(cwd, designDir(slug), versionFile(screen, next), file.data);
+    writeVersion(cwd, slug, screen, next, file.data);
     addVersion(at, { ...old, version: next, at: Date.now(), summary: `Version ${version} again` }, file.data);
     this.tell({ card, ...at }, next, 'done');
   }

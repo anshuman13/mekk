@@ -6,7 +6,7 @@ use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::feature::{card_ids, feature_of, feature_steps, home_of, is_night, reviewed_at};
+use super::feature::{card_ids, feature_of, feature_steps, home_of, is_night, reviewed_at, whole_at};
 use super::plan::{settle, small};
 use super::rules::{self, Layout};
 use super::{BuildPage, Shown};
@@ -193,8 +193,8 @@ pub(super) fn night_key(plan: &BuildPlan, q: &NightQuestion) -> String {
 
 // Those of one of several features. The check command is asked about on the build's own page.
 fn of_feature(view: &BuildView, part: &BuildPart, q: &Question<'_>) -> bool {
-    let step = |n: u32| feature_steps(view, part).any(|s| s.n == n);
-    q.ask.task.is_some_and(|n| part.tasks.contains(&n) || step(n))
+    let at = q.ask.task.and_then(|n| feature_of(view, n));
+    at.is_some_and(|p| p.id == part.id)
 }
 
 impl BuildPage {
@@ -213,7 +213,13 @@ impl BuildPage {
             // The check and the review of a feature have one page.
             let part = reviewed_at(view, n);
             let step = |at: u32| part.is_some_and(|p| feature_steps(view, p).any(|s| s.n == at));
-            all.retain(|q| q.ask.task.is_some_and(|at| home_of(view, at) == n || step(at)));
+            // The one that builds a feature whole asks on one page, also while it fixes something.
+            let whole = whole_at(view, n);
+            let own = |at: u32| whole.is_some_and(|p| p.tasks.contains(&at));
+            all.retain(|q| {
+                let at = q.ask.task;
+                at.is_some_and(|at| home_of(view, at) == n || step(at) || own(at))
+            });
         } else if let Some(part) = self.feature_on(view).filter(|_| view.parts.len() > 1) {
             all.retain(|q| of_feature(view, part, q));
         } else if view.parts.len() > 1 && is_night(view, now_ms()) {

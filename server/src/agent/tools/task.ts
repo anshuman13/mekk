@@ -1,9 +1,7 @@
 import { z } from 'zod';
 import { DESIGN_STATES, DESIGN_THEMES } from '../../../../shared/build/design.js';
 import type { TaskLink } from '../types.js';
-import { MAX_NAME } from '../../../../shared/build/plan/plan.js';
-import { dataFindTool } from './data.js';
-import { planTool } from './plan.js';
+import { boardTool } from './data.js';
 import { defineTool, type Tool } from './tool.js';
 
 const NO_TASK = 'This chat does not work on a task of a build.';
@@ -69,52 +67,32 @@ const pictures = z
   )
   .max(8);
 
-const unchecked = z
-  .array(z.string().min(1).max(300))
-  .max(10)
-  .describe('What nobody could check, each in a few words the user knows, such as "A refund to a real card".');
+const said = (max: number) => z.string().min(1).max(max);
+
+const planDoneTool = defineTool({
+  name: 'plan_done',
+  description: 'The feature file is ready. Mekk checks it and starts the build agent.',
+  schema: {},
+  async handler(_, { host }) {
+    return host.task ? host.task.step({ kind: 'plan' }) : NO_TASK;
+  },
+});
 
 const reviewDoneTool = defineTool({
   name: 'review_done',
-  description: 'Hand in the review, with an entry for every screen you were given. Only this call finishes it.',
+  description: 'The review is finished. Mekk checks and commits what you fixed.',
   schema: {
-    checked: z
-      .string()
-      .min(1)
-      .max(500)
-      .describe('What you checked and found right, in one or two sentences the user knows. No file names.'),
-    unchecked,
-    findings: z
-      .array(
-        z.object({
-          serious: z.boolean().describe('It must be fixed before this is used.'),
-          text: z.string().min(1).max(500).describe('"<file>:<line> <what fails and when>".'),
-          task: z
-            .number()
-            .int()
-            .min(1)
-            .optional()
-            .describe('The number of the task that built it, from the list of commits. Its agent fixes it.'),
-        }),
-      )
-      .max(30),
+    fixed: z.array(said(300)).describe('What you fixed yourself, each in words the user knows.'),
+    bugs: z.array(said(1000)).describe('What goes back to the build agent: what fails, when, and where in the code.'),
+    board: z
+      .array(z.object({ title: said(100), text: said(1000) }))
+      .describe('What goes on the Board, each as a task in words the user knows.'),
+    undecided: z.array(said(500)).describe('What the user must decide, each as a question with your suggestion.'),
     screens: z
       .array(
-        z.object({
-          id: z.string(),
-          pictures,
-          differences: z.array(
-            z.object({
-              state: z.enum(DESIGN_STATES),
-              x: z.number().min(0).max(100).describe('Where it is in the picture, in percent from its left.'),
-              y: z.number().min(0).max(100).describe('In percent from its top.'),
-              text: z.string().min(1).max(500).describe('What differs, in one sentence.'),
-            }),
-          ),
-          problem: z.string().max(500).optional().describe('Why pictures are missing. Only then.'),
-        }),
+        z.object({ id: z.string(), pictures, problem: said(500).optional().describe('Why pictures are missing.') }),
       )
-      .describe('An entry for every screen you were given. Empty without one.'),
+      .describe('An entry for every screen you were given.'),
   },
   async handler(r, { host }) {
     return host.task ? host.task.step({ kind: 'review', ...r }) : NO_TASK;
@@ -153,51 +131,22 @@ const recapDoneTool = defineTool({
       )
       .max(10)
       .describe('Only what needs the user. Each task that is not done has one.'),
-    unchecked,
+    unchecked: z
+      .array(said(300))
+      .max(10)
+      .describe('What nobody could check, each in a few words the user knows, such as "A refund to a real card".'),
   },
   async handler(r, { host }) {
     return host.task ? host.task.step({ kind: 'recap', ...r }) : NO_TASK;
   },
 });
 
-const why = z.string().min(1).max(200).describe('Why it is worth doing, in one sentence the user understands.');
-
 const lookDoneTool = defineTool({
   name: 'look_done',
-  description:
-    'Hand in the one thing the search found, or nothing. Only this call finishes the search. Give small or planned, never both.',
+  description: 'The idea is worked out and saved on the Board, or nothing was worth it.',
   schema: {
-    small: z
-      .object({
-        name: z.string().min(1).max(MAX_NAME).describe('The outcome in plain words.'),
-        notice: z.string().min(1).max(160).describe('One line on what the user will notice.'),
-        why,
-        what: z
-          .string()
-          .min(1)
-          .max(2000)
-          .describe('What to change, for an agent that knows nothing of this search. Name code by its real names.'),
-        files: z
-          .array(z.string().regex(/^[^`\r\n]{1,500}$/))
-          .max(50)
-          .describe('The files it changes.'),
-        screens: z.array(z.string().max(200)).max(10).describe('Names of screens of this build that it changes.'),
-        done: z.string().min(1).max(500).describe('The check that proves it.'),
-      })
-      .optional()
-      .describe('A bug or a small change. The build makes and reviews it now.'),
-    planned: z
-      .object({ slug: z.string().describe('The slug you gave write_plan.'), why })
-      .optional()
-      .describe(
-        'A new feature or a new layout, after write_plan has taken its plan. The build makes and reviews it now.',
-      ),
-    tried: z
-      .string()
-      .min(1)
-      .max(300)
-      .optional()
-      .describe('Where you looked and what you tried, in one sentence, so the next search looks elsewhere.'),
+    idea: said(200).optional().describe('The title of the task you worked out. Omit when there is none.'),
+    tried: said(300).optional().describe('Where you looked, in one sentence, so the next one looks elsewhere.'),
   },
   async handler(r, { host }) {
     return host.task ? host.task.step({ kind: 'look', ...r }) : NO_TASK;
@@ -206,11 +155,12 @@ const lookDoneTool = defineTool({
 
 export const TASK_TOOLS = [taskDoneTool, taskBlockedTool] as Tool[];
 
-// What the agent of a task, or of a step after the tasks of a build, hands its work in with.
+// What the agent of a task, or of a step beside the tasks of a build, hands its work in with.
 export const taskTools = (kind: TaskLink['kind']) =>
   ({
     task: TASK_TOOLS,
+    plan: [planDoneTool, taskBlockedTool],
     review: [reviewDoneTool],
     recap: [recapDoneTool],
-    look: [lookDoneTool, planTool, dataFindTool],
+    look: [lookDoneTool, boardTool],
   })[kind] as Tool[];

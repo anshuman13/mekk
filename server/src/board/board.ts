@@ -1,7 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { CardAsk, CardInfo, CardSpec, CardTokens } from '../../../shared/board/board.js';
-import { isSpecPath, SPEC_DIRS, specTasks } from '../../../shared/build/specTasks.js';
+import { BUILDS_DIR, isSpecPath, SPEC_DIRS, specTasks } from '../../../shared/build/specTasks.js';
 import { onDisk } from '../workspace/mekk.js';
 
 export type BoardDeps = {
@@ -70,7 +70,15 @@ export async function listSpecs(repo: string): Promise<string[]> {
       );
     }),
   );
-  return found
+  const builds = await readdir(path.join(repo, BUILDS_DIR)).catch(() => [] as string[]);
+  const own = await Promise.all(
+    builds.map(async (slug) => {
+      const rel = `${BUILDS_DIR}/${slug}/build.md`;
+      const at = await stat(path.join(repo, rel)).catch(() => null);
+      return at ? [{ path: rel, at: at.mtimeMs }] : [];
+    }),
+  );
+  return [...found, ...own]
     .flat()
     .sort((a, b) => b.at - a.at)
     .map((f) => f.path);

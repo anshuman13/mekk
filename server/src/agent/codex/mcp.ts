@@ -1,7 +1,7 @@
 import type { McpConfigEntry, McpServer } from '../../../../shared/protocol.js';
 import type { McpServerDef } from '../../integrations/mcpClient.js';
 import { probeCached } from '../claude/mcp/mcp.js';
-import { agentviewServer } from './options.js';
+import { mekkServer } from './options.js';
 import { CodexRpc } from './rpc.js';
 
 type RawServer = {
@@ -50,7 +50,7 @@ async function readConfig(cwd: string): Promise<ConfigReply> {
 type Rpc = { request<T = unknown>(method: string, params?: unknown): Promise<T> };
 type Edit = { keyPath: string; value: unknown; mergeStrategy: 'upsert' };
 
-const OWN = 'agentview';
+const OWN = 'mekk';
 const refuseOwn = (name: string) => {
   if (name === OWN) throw new Error('Mekk adds its own server to every chat');
 };
@@ -96,6 +96,6 @@ export const codexMcpDef = async (cwd: string, name: string): Promise<McpServerD
   (await readCodexServers(cwd))[name];
 
 export async function codexMcpProbe(cwd: string, refresh = false): Promise<McpServer[]> {
-  const servers = { agentview: agentviewServer('mcp-probe'), ...(await readCodexServers(cwd)) };
+  const servers = { mekk: mekkServer('mcp-probe'), ...(await readCodexServers(cwd)) };
   return Promise.all(Object.entries(servers).map(([name, def]) => probeCached(cwd, name, 'codex', def, refresh)));
 }

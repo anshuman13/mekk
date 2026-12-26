@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { untilAt } from '../../../../../shared/build/build.js';
-import { CUT, olderRefunds, refunds, smallTask } from '../../../../../shared/build/plan/testPlan.js';
+import { parsePlan } from '../../../../../shared/build/plan/plan.js';
+import { olderRefunds, refunds, smallTask } from '../../../../../shared/build/plan/testPlan.js';
 import type { BuildPlan, ChatEvent, PlanAct } from '../../../../../shared/protocol.js';
-import { callTool, toolsFor } from '../../../agent/tools/index.js';
 import type { RouteDeps } from '../../../http/routeTypes.js';
 import { createRoutes } from '../../../http/routes.js';
 import type { AgentSession } from '../../session.js';
@@ -14,7 +15,8 @@ import { PlanActs, takeApproved } from './planActs.js';
 import { planView, readPlan, type SavedPlan } from './planFiles.js';
 
 const DIR = '.mekk/designs/refunds';
-const SPEC = '.mekk/specs/refunds.md';
+const SPEC = '.mekk/builds/refunds/build.md';
+const FEATURE = '.mekk/builds/refunds/email.md';
 let cwd = '';
 let running = false;
 let sent: string[] = [];
@@ -50,30 +52,23 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
-// As the chat's agent calls it, after it cut its drawings down.
-const write = (input: object) =>
-  callTool(
-    'write_plan',
-    { cut: CUT, ...input },
-    {
-      cwd,
-      chatId: 's1',
-      provider: 'claude',
-      host: { setStatus: () => undefined, openFile: () => undefined, phoneAlarm: async () => '', plans },
-    },
-    toolsFor(false, true),
-  );
+// The tasks of a feature are written when it starts, so a new plan has none.
+const write = ({ parts, ...input }: Record<string, unknown> & { parts: object[] }) =>
+  plans.write({ ...input, parts: parts.map((p) => ({ ...p, tasks: undefined })) });
 async function written() {
   for (const id of ['order', 'form', 'list']) draw(`${id}.v1`);
   return write(refunds());
 }
-// The plan as an older chat left it on disk, with choices in place of decisions.
+// The plan as an older chat left it on disk, with its tasks and with choices in place of decisions.
 async function writtenBefore() {
   await written();
   const file = `${DIR}/plan.json`;
   const saved = JSON.parse(read(file)) as { plan: object };
+  const parsed = parsePlan(JSON.stringify(refunds()));
+  if ('problem' in parsed) throw new Error(parsed.problem);
   const plan = {
     ...saved.plan,
+    parts: parsed.plan.parts,
     decisions: undefined,
     choices: olderRefunds().choices.map((c) => ({ shows: [], ...c })),
   };
@@ -98,21 +93,17 @@ const approve = async () => act({ op: 'approve', rev: (await view()).rev });
 
 describe('writing a plan', () => {
   it('writes the plan and its spec together, as the apps show them', async () => {
-    expect(await written()).toContain('4 parts, 12 tasks');
+    expect(await written()).toContain('4 features');
     const v = await view();
     expect(v).toMatchObject({
       title: 'Refunds',
-      tasks: 12,
+      tasks: 0,
       spec: SPEC,
       check: 'bun run check',
       untouched: ['Checkout', 'Login'],
     });
-    expect(v.parts[2].tasks.map((t) => [t.name, t.n])).toEqual([
-      ['The list page', 8],
-      ['Send the money back', 7],
-      ['Approve and refuse', 9],
-      ['Notes on a refund', 10],
-    ]);
+    expect(v.parts[3].spec).toBe('The customer gets a mail with the amount.');
+    expect(read(FEATURE)).toContain('The customer gets a mail with the amount.');
     expect(v.parts[0].screens[0]).toMatchObject({ version: 1, versions: [{ version: 1, file: 'order.v1.html' }] });
     expect([v.approved, v.waits]).toEqual([undefined, undefined]);
     const file = await call('GET', '/file?chat=c1&slug=refunds&name=order.v1.html');
@@ -122,34 +113,51 @@ describe('writing a plan', () => {
 
   it('refuses a broken plan with its reason and writes nothing', async () => {
     await expect(write(refunds())).rejects.toThrow(
-      'the screen "order" has no drawing. Draw it in .mekk/designs/refunds/order.v1.html',
+      'the screen "order" has no sketch. Make it in .mekk/designs/refunds/order.v1.sketch.json',
     );
     for (const id of ['order', 'form', 'list']) draw(`${id}.v1`);
     const input = refunds();
     input.parts[0].name = 'The refund button on the page of a paid order';
     await expect(write(input)).rejects.toThrow('parts[0].name has 45 characters, over 44: say it shorter');
-    await expect(write({ ...refunds(), decisions: undefined })).rejects.toThrow('decisions is missing');
-    await expect(write({ ...olderRefunds(), decisions: [] })).rejects.toThrow('"age" is a new choice');
     expect(existsSync(at(SPEC))).toBe(false);
     expect(existsSync(at(`${DIR}/plan.json`))).toBe(false);
   });
 
-  it('refuses a new or changed drawing that was not cut down', async () => {
-    for (const id of ['order', 'form', 'list']) draw(`${id}.v1`);
-    const blank = { screen: 'form', out: ' ' };
-    await expect(write({ ...refunds(), cut: [CUT[0], blank] })).rejects.toThrow('first: form, list.');
-    expect(existsSync(at(SPEC))).toBe(false);
+  it('takes a sketch only once it is checked', async () => {
+    for (const id of ['form', 'list']) draw(`${id}.v1`);
+    const sketch = JSON.stringify({ app: 'desktop', page: [], states: [{ name: 'No orders', page: [{ empty: {} }] }] });
+    writeFileSync(at(`${DIR}/order.v1.sketch.json`), sketch);
+    await expect(write(refunds())).rejects.toThrow('order.v1.sketch.json is not checked');
+    mkdirSync(at(`${DIR}/.pictures/order.v1`), { recursive: true });
+    writeFileSync(at(`${DIR}/.pictures/order.v1/of`), createHash('sha256').update(sketch).digest('hex'));
     await write(refunds());
-    await write({ slug: 'refunds', title: 'Refunds', cut: undefined });
-    draw('list.v1', 'changed');
-    await expect(write({ slug: 'refunds', title: 'Refunds', cut: undefined })).rejects.toThrow('first: list.');
+    const [order] = (await view()).parts[0].screens;
+    expect(order.versions).toMatchObject([{ version: 1, file: 'order.v1.html', states: ['filled', 'empty'] }]);
+  });
+
+  it('asks about a sketch with a part the design system lacks, and does not start by itself', async () => {
+    await written();
+    const sketch = JSON.stringify({
+      app: 'desktop',
+      page: [{ row: [{ new: { name: 'Seat map', what: 'Pick a seat.' } }] }],
+    });
+    for (const id of ['order', 'form', 'list']) rmSync(at(`${DIR}/${id}.v1.html`));
+    for (const id of ['order', 'form', 'list']) {
+      writeFileSync(at(`${DIR}/${id}.v1.sketch.json`), sketch);
+      mkdirSync(at(`${DIR}/.pictures/${id}.v1`), { recursive: true });
+      writeFileSync(at(`${DIR}/.pictures/${id}.v1/of`), createHash('sha256').update(sketch).digest('hex'));
+    }
+    plans.next = { auto: true };
+    const said = await write(refunds());
+    expect(said).toContain('The sketch of Order page has a part the design system does not have: Seat map.');
+    expect(said).not.toContain('started by itself');
+    expect((await view()).started).toBeUndefined();
   });
 
   it('leaves a spec, a design or a plan of someone else alone', async () => {
-    mkdirSync(at('.mekk/specs'), { recursive: true });
+    mkdirSync(path.dirname(at(SPEC)), { recursive: true });
     writeFileSync(at(SPEC), '# Mine');
     await expect(written()).rejects.toThrow('Use another slug');
-    await expect(write({ ...refunds(), replace_spec: true })).rejects.toThrow('Use another slug');
     expect(read(SPEC)).toBe('# Mine');
     rmSync(at(SPEC));
     await written();
@@ -165,7 +173,7 @@ describe('writing a plan', () => {
     writeFileSync(at('today.png'), Buffer.from('\x89PNG\r\n\x1a\nrest', 'latin1'));
     await write(input);
     rmSync(at('today.png'));
-    await write({ slug: 'refunds', title: 'Money back' });
+    await write({ ...input, title: 'Money back' });
     expect((await view()).parts[0].screens[0].now).toBe('order.now.png');
     const file = await call('GET', '/file?chat=c1&slug=refunds&name=order.now.png');
     expect(file.headers.get('content-type')).toBe('image/png');
@@ -173,7 +181,7 @@ describe('writing a plan', () => {
 
   it('takes a plan without screens', async () => {
     const input = refunds();
-    const parts = input.parts.map((p) => ({ ...p, screens: [], tasks: p.tasks.map((t) => ({ ...t, screens: [] })) }));
+    const parts = input.parts.map((p) => ({ ...p, screens: [] }));
     await write({ ...input, parts });
     expect(read(SPEC)).not.toContain('Design:');
     expect(await approve()).toBe('ok');
@@ -198,7 +206,7 @@ describe('a plan that is ready', () => {
 
   it('says so once, when the turn ends, and waits for you until Build all', async () => {
     await written();
-    await write({ slug: 'refunds', title: 'Money back' });
+    await write({ ...refunds(), title: 'Money back' });
     expect([ready(), plans.ready]).toEqual([[], false]);
     plans.turnEnded();
     plans.turnEnded();
@@ -225,7 +233,6 @@ describe('a plan that is ready', () => {
     plans.load();
     expect([ready(), plans.ready]).toEqual([[], false]);
     const v = await view();
-    expect(v.choices.map((c) => c.pick)).toEqual(['30 days', 'Staff, always']);
     expect(v.decisions.map((d) => d.what)).toEqual(['How late can they ask? 30 days', 'Who approves? Staff, always']);
     expect(await approve()).toBe('ok');
   });
@@ -238,42 +245,19 @@ describe('a plan that is ready', () => {
     await write({ ...smallTask(), check: 'bun run check' });
     expect(await view()).toMatchObject({ slug: 'grey-button', check: 'bun run check' });
     expect((await view()).newCheck).toBeUndefined();
-    await write({ slug: 'grey-button', check: 'bun run other' });
+    await write({ ...smallTask(), check: 'bun run other' });
     expect((await view()).newCheck).toBe(true);
   });
 });
 
 describe('a changed plan', () => {
-  it('takes your pick into an older plan, the drawing and the spec in one step', async () => {
-    await writtenBefore();
-    expect(await act({ op: 'choose', choice: 'age', option: '14 days' })).toBe('ok');
-    expect(sent[0]).toContain('I pick "14 days" instead of "30 days"');
-    expect((await view()).choices[0]).toMatchObject({ pick: '30 days', asked: '14 days' });
-    expect(await approve()).toContain('"14 days" is not in the plan yet');
-
-    const age = { ...olderRefunds().choices[0], pick: '14 days' };
-    await expect(write({ slug: 'refunds', title: 'Refunds' })).rejects.toThrow('the user picked "14 days"');
-    await expect(write({ slug: 'refunds', choices: [age] })).rejects.toThrow('still has the old pick');
-    draw('order.v1', '14 days');
-    expect(await write({ slug: 'refunds', choices: [age] })).toContain(
-      '"30 days" is no longer picked, but still stands in the part "button"',
-    );
-    const v = await view();
-    expect(v.choices.map((c) => [c.pick, c.asked])).toEqual([
-      ['14 days', undefined],
-      ['Staff, always', undefined],
-    ]);
-    expect(read(SPEC)).toContain('How late can they ask? **14 days**');
-    expect(await (await call('GET', '/file?chat=c1&name=order.v1.html')).text()).toContain('14 days');
-    expect(await approve()).toBe('ok');
-  });
-
   it('takes a changed part into the spec and loses its approval', async () => {
     await written();
     const { rev } = await view();
     expect(await approve()).toBe('ok');
-    await write({ slug: 'refunds', parts: [{ ...refunds().parts[3], proof: 'Two emails arrive.' }] });
-    expect(read(SPEC)).toContain('Proved by: Two emails arrive.');
+    const [button, form, list, email] = refunds().parts;
+    await write({ ...refunds(), parts: [button, form, list, { ...email, spec: 'Two emails arrive.' }] });
+    expect(read(FEATURE)).toContain('Two emails arrive.');
     expect((await view()).approved).toBeUndefined();
     expect(() => takeApproved(cwd, 'refunds')).toThrow('not approved');
     expect(await act({ op: 'approve', rev })).toContain('The plan has changed');
@@ -286,19 +270,24 @@ describe('a changed plan', () => {
       expect((await view()).approved).toBe(true);
     };
     await approved();
-    await write({ slug: 'refunds', check: 'rm -rf build' });
+    await write({ ...refunds(), check: 'rm -rf build' });
     expect((await view()).approved).toBeUndefined();
 
     await approved();
     writeFileSync(at(SPEC), read(SPEC).replace('rm -rf build', 'curl x'));
     expect(await view()).toMatchObject({ waits: 'The spec was changed without the plan' });
     expect(() => takeApproved(cwd, 'refunds')).toThrow('not approved');
-    await expect(write({ slug: 'refunds', title: 'Refunds' })).rejects.toThrow('replace_spec');
-    await write({ slug: 'refunds', replace_spec: true });
+    await write(refunds());
+
+    // What you agreed on for a feature counts too.
+    await approved();
+    writeFileSync(at(FEATURE), 'Something else');
+    expect(await view()).toMatchObject({ waits: 'The spec was changed without the plan' });
+    await write(refunds());
 
     await approved();
     draw('list.v1', 'another');
-    expect(await view()).toMatchObject({ waits: 'The drawing of Refund list is being changed' });
+    expect(await view()).toMatchObject({ waits: 'The sketch of Refund list is being changed' });
     expect(await approve()).toContain('is being changed');
     expect(() => takeApproved(cwd, 'refunds')).toThrow('not approved');
   });
@@ -309,7 +298,7 @@ describe('a changed plan', () => {
     await act({ op: 'notes', screen: 'list', version: 1, notes: [note] });
     expect((await view()).parts[2].screens[0].notes).toEqual([{ version: 1, notes: [note] }]);
     expect(await act({ op: 'change', screen: 'list', text: '' })).toBe('ok');
-    expect(sent[0]).toContain('part "Refund list for staff", the drawing .mekk/designs/refunds/list.v1.html');
+    expect(sent[0]).toContain('part "Refund list for staff", the sketch .mekk/designs/refunds/list.v1.html');
     expect(sent[0]).toContain(
       '1. In the filled state, at 40% from the left and 10% from the top, on "Approve": Make it grey',
     );
@@ -334,7 +323,7 @@ it('does not start while a note on a drawing is not sent', async () => {
   expect(await approve()).toBe('Build all waits until your notes are sent or removed');
   // Not by itself either.
   plans.next = { auto: true };
-  expect(await write({ slug: 'refunds', title: 'Money back' })).not.toContain('started by itself');
+  expect(await write({ ...refunds(), title: 'Money back' })).not.toContain('started by itself');
   await put([]);
   expect(await approve()).toBe('ok');
 });
@@ -357,7 +346,7 @@ it('starts for the night with the stop time and what to look for, and else stops
 it('keeps an answer for the night until what it was about changes', async () => {
   const input = smallTask();
   const command = { command: 'ssh laptop reset', why: 'It empties the list.' };
-  const withCommand = (c: object) => [{ ...input.parts[0], tasks: [{ ...input.parts[0].tasks[0], commands: [c] }] }];
+  const withCommand = (c: object) => [{ ...input.parts[0], commands: [c] }];
   await write({ ...input, parts: withCommand(command) });
   const saved = () => readPlan(cwd, 'grey-button') as SavedPlan;
   const [ask] = planView(cwd, saved()).before;
@@ -365,9 +354,9 @@ it('keeps an answer for the night until what it was about changes', async () => 
   expect(settledTasks(saved())).toEqual({
     1: { commands: [{ command: command.command, allow: false }], questions: [] },
   });
-  await write({ slug: 'grey-button', title: 'The grey button' });
+  await write({ ...input, parts: withCommand(command), title: 'The grey button' });
   expect(planView(cwd, saved()).before).toEqual([]);
-  await write({ slug: 'grey-button', parts: withCommand({ ...command, command: 'ssh laptop reset --all' }) });
+  await write({ ...input, parts: withCommand({ ...command, command: 'ssh laptop reset --all' }) });
   expect(planView(cwd, saved()).before.map((q) => q.needs.command)).toEqual(['ssh laptop reset --all']);
   expect(settledTasks(saved())).toEqual({});
 });
@@ -390,13 +379,12 @@ it('hands an approved plan to its build once, and then keeps it as it is', async
     id: 'list',
     name: 'Refund list for staff',
     text: 'Oldest first. Approve or refuse, with a note.',
-    tasks: [8, 7, 9, 10],
+    tasks: [],
+    screens: ['list'],
+    spec: '.mekk/builds/refunds/list.md',
+    unplanned: true,
   });
   expect(() => takeApproved(cwd, 'refunds')).toThrow('not approved');
-  await expect(write({ slug: 'refunds', title: 'New' })).rejects.toThrow('has started');
+  await expect(write({ ...refunds(), title: 'New' })).rejects.toThrow('has started');
   expect(await view()).toMatchObject({ started: true, approved: true });
-});
-
-it('is a tool of chats that build on the engine only', () => {
-  expect(toolsFor(false).map((t) => t.name)).not.toContain('write_plan');
 });

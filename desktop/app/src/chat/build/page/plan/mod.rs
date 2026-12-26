@@ -10,11 +10,14 @@ mod task;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use tilework_gpui::Breadcrumbs;
 
 use super::pictures::Shot;
 use super::{BuildPage, Shown};
+use crate::chat::markdown;
 use crate::protocol::{BuildPlan, PlanPart, PlanTask};
 use crate::theme::kit::Tip;
+use crate::theme::press::on;
 use crate::theme::{Colors, keys, kit, tokens};
 pub(super) use evening::settle;
 pub(super) use figure::{DESKTOP_SHAPE, PHONE_SHAPE};
@@ -201,17 +204,20 @@ impl BuildPage {
         })
     }
 
-    // The way back, at the left of the header. The first page has none, because its title stands on the page.
+    // The way to the page, at the left of the header. The first page has none, because its title stands on the page.
     pub(super) fn plan_crumbs(&self, plan: &BuildPlan, c: &Colors, cx: &Context<Self>) -> Div {
-        let back = rules::back_to(plan, &self.plan_state.opened).map(|name| {
-            kit::action("build-plan-back", name.to_owned(), "chevron-left", c)
-                .debug_selector(|| "build-plan-back".into())
-                .flex_shrink_1()
-                .min_w_0()
-                .ml(-tokens::SPACE_8)
-                .text_color(c.fg_muted)
-                .tip("Back")
-                .on_click(cx.listener(|p, _, _, cx| p.back_in_plan(cx)))
+        let mut way = rules::way_to(plan, &self.plan_state.opened);
+        let here = way.pop().filter(|_| !way.is_empty()).map(|(name, _)| name.to_owned());
+        let path = here.map(|here| {
+            let start = Breadcrumbs::new("plan-path");
+            let steps = way.into_iter().fold(start, |path, (name, opened)| {
+                let go = on(cx, move |p, _, cx| {
+                    p.plan_state.opened.clone_from(&opened);
+                    p.moved_in_plan(cx);
+                });
+                path.step(name.to_owned(), go)
+            });
+            steps.here(here)
         });
         let menus = match self.at_in(plan) {
             At::Picture(_, screen) => self.picture_menus(plan, screen, c, cx),
@@ -223,7 +229,7 @@ impl BuildPage {
             .min_w_0()
             .items_center()
             .gap(tokens::SPACE_8)
-            .children(back)
+            .children(path)
             .children(menus)
     }
 
@@ -290,12 +296,6 @@ impl BuildPage {
 
     // Several features, each with its own page. What was decided stands under them.
     fn features(&self, plan: &BuildPlan, c: &Colors, cx: &Context<Self>) -> Div {
-        const TASKS_W: Pixels = px(48.);
-        let head = div()
-            .flex()
-            .gap(tokens::SPACE_12)
-            .child(small("Name", c.fg_muted).flex_1())
-            .child(small("Tasks", c.fg_muted).flex_none().w(TASKS_W).text_right());
         let rows = plan.parts.iter().map(|part| {
             let id = part.id.clone();
             open_row(format!("build-part-{id}"), c)
@@ -306,13 +306,7 @@ impl BuildPage {
                         .min_w_0()
                         .font_weight(FontWeight::MEDIUM),
                 )
-                .child(
-                    div()
-                        .flex_none()
-                        .w(TASKS_W)
-                        .text_right()
-                        .child(part.tasks.len().to_string()),
-                )
+                .child(kit::icon("chevron-right", tokens::ICON_SMALL, c.fg_muted).flex_none())
                 .on_click(cx.listener(move |p, _, _, cx| p.open_in_plan(Opened::Feature(id.clone()), cx)))
         });
         let list = div().flex().flex_col().children(rows);
@@ -322,17 +316,21 @@ impl BuildPage {
             .gap(tokens::SPACE_24)
             .child(Self::page_top(&plan.title, plan.goal.clone(), c))
             .children(self.evening_panel(plan, c, cx))
-            .child(div().flex().flex_col().gap(tokens::SPACE_4).child(head).child(list))
+            .child(list)
             .children(self.behaviour(plan, c, cx))
     }
 
     fn feature(&self, plan: &BuildPlan, part: &PlanPart, c: &Colors, cx: &Context<Self>) -> Div {
         let alone = plan.parts.len() == 1;
-        let text = if alone {
+        let text = if part.spec.is_some() {
+            String::new()
+        } else if alone {
             plan.goal.clone()
         } else {
             rules::sentence(&part.notice)
         };
+        let agreed = part.spec.as_deref();
+        let agreed = agreed.map(|text| markdown(&format!("plan-feature-{}", part.id), text));
         let all = drawn(plan, std::slice::from_ref(part));
         let tasks = rules::tasks_of(std::slice::from_ref(part));
         // With screens of both apps you pick whose are shown.
@@ -346,15 +344,18 @@ impl BuildPage {
             let tabs = app.map(|phone| Self::app_tabs(phone, c, cx));
             section("How it looks", tabs, c).child(self.looks_of(&shown, c, cx))
         });
+        // Those of a feature that one agent builds are written when it starts.
+        let own = part.spec.is_none();
+        let own = own.then(|| section("Tasks", None, c).child(self.task_rows(&tasks, &all, app, c, cx)));
         div()
             .flex()
             .flex_col()
             .gap(tokens::SPACE_24)
-            .child(Self::page_top(rules::feature_name(plan, part), text, c))
+            .child(Self::page_top(rules::feature_name(plan, part), text, c).children(agreed))
             .children(if alone { self.evening_panel(plan, c, cx) } else { None })
             .children(looks)
             .children(if alone { self.behaviour(plan, c, cx) } else { None })
-            .child(section("Tasks", None, c).child(self.task_rows(&tasks, &all, app, c, cx)))
+            .children(own)
     }
 
     // Those of the Mac or of the phone, where there are some of both.

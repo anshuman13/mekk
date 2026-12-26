@@ -12,9 +12,11 @@ import no.pradhan.agentview.nativeapp.chat.buildpage.plan.behaviours
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.planTasks
 import no.pradhan.agentview.nativeapp.net.BuildAsk
 import no.pradhan.agentview.nativeapp.net.BuildEnd
+import no.pradhan.agentview.nativeapp.net.BuildFix
 import no.pradhan.agentview.nativeapp.net.BuildNeeds
 import no.pradhan.agentview.nativeapp.net.BuildPart
 import no.pradhan.agentview.nativeapp.net.BuildPlan
+import no.pradhan.agentview.nativeapp.net.BuildStep
 import no.pradhan.agentview.nativeapp.net.BuildTask
 import no.pradhan.agentview.nativeapp.net.ChatRun
 import no.pradhan.agentview.nativeapp.net.EngineBuild
@@ -108,20 +110,23 @@ class PageLogicTest {
         assertEquals(part, shown(null, asks, part, Opened(Body.Agent, "2")))
     }
 
-    @Test fun theHeaderSaysWhereYouAre() {
+    @Test fun theHeaderSaysTheWayToThePage() {
+        fun way(plan: BuildPlan?, build: EngineBuild?, vararg opened: Opened) =
+            wayTo(plan, build, PagePlace(opened = opened.toList()))
         fun head(plan: BuildPlan?, build: EngineBuild?, vararg opened: Opened) =
-            pageTitle(plan, build, PagePlace(opened = opened.toList()))
-        assertEquals("Refunds", head(plan, null, Opened(Body.Task, "1")))
-        assertEquals("List", head(plan, null, Opened(Body.Picture, "page")))
-        val wide = plan.copy(parts = parts + PlanPart("b", "B", tasks = listOf(PlanTask(3))))
-        assertEquals("B", head(wide, null, Opened(Body.Part, "b")))
-        assertEquals("B", head(wide, null, Opened(Body.Part, "b"), Opened(Body.Task, "3")))
-        assertEquals("Refunds", head(null, build))
-        val several = asks.copy(parts = build.parts + BuildPart("b", "B"))
-        assertEquals("Refunds", head(null, several))
-        assertEquals("List", head(null, several, Opened(Body.Part, "list"), Opened(Body.Task, "2")))
-        assertEquals("Refunds", head(null, build, Opened(Body.Task, "2")))
-        assertEquals("List", head(null, build, Opened(Body.Part, "list")))
+            way(plan, build, *opened).map { it.label }
+        assertEquals(listOf("Refunds"), head(plan, null))
+        val wide = plan.copy(parts = parts + PlanPart("b", "B", tasks = listOf(PlanTask(3, name = "Three"))))
+        assertEquals(listOf("Refunds", "B", "Three"), head(wide, null, Opened(Body.Task, "3")))
+        assertEquals(listOf("Refunds"), head(null, build, Opened(Body.Part, "list")))
+        val whole = build.copy(
+            parts = listOf(BuildPart("a", "A", tasks = listOf(1, 2), whole = true), BuildPart("b", "B")),
+            tasks = listOf(BuildTask(1, "One", "done"), BuildTask(2, "Fix", "building", fix = BuildFix())),
+            steps = listOf(BuildStep(1001, "review", "a", "The review", "done"))
+        )
+        val fix = Opened(Body.Task, "2")
+        assertEquals(listOf("Refunds", "A", "Review", "Fix"), head(null, whole, fix))
+        assertEquals(listOf(Opened(Body.Part, "a"), Opened(Body.Task, "1001")), way(null, whole, fix)[2].opened)
     }
 
     @Serializable

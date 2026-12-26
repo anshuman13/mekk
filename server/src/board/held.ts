@@ -2,14 +2,14 @@ import { existsSync, readdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
-import { designDir, MAX_DESIGN_BYTES, versionFile } from '../../../shared/build/design.js';
+import { MAX_DESIGN_BYTES } from '../../../shared/build/design.js';
 import { KEBAB } from '../../../shared/build/fields.js';
 import { BadRequest } from '../../../shared/node/http.js';
 import {
   readState,
   versionFiles,
-  writeIn,
   writeState,
+  writeVersion,
   type SavedDesign,
   type SavedVersion,
 } from '../session/build/design/designFiles.js';
@@ -99,5 +99,5 @@ export function holdFile(at: HeldAt & Wanted, data: Buffer, root = heldRoot()) {
   if (!ID.test(screen) || !Number.isInteger(version) || version < 1) throw new BadRequest('No such version');
   if (data.length > MAX_DESIGN_BYTES) throw new BadRequest('This version is over 1 MB');
   if (readState(cwd, slug)?.versions.some((v) => key(v) === key(at))) return;
-  writeIn(cwd, designDir(slug), versionFile(screen, version), data);
+  writeVersion(cwd, slug, screen, version, data);
 }

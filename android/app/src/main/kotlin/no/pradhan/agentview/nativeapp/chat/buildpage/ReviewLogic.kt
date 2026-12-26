@@ -37,6 +37,7 @@ fun screenRows(b: EngineBuild, part: BuildPart): List<ReviewRow> {
             s.accepted || s.compared?.differences?.isEmpty() == true -> Mark.Done to null
             s.compared != null -> Mark.Waiting to "Not fixed"
             looks -> Mark.Working to "Looking"
+            part.whole && step?.state == "done" -> Mark.Waiting to "Not compared"
             else -> Mark.Waiting to null
         }
         ReviewRow(s.name, mark, word, s.tasks.firstOrNull())
@@ -79,7 +80,12 @@ fun returnable(b: EngineBuild, n: Int): List<BuildScreen> {
 }
 
 // What Open it tells: how to try each feature, and what the build leaves for you.
-data class Tried(val features: List<Pair<String, String>>, val left: List<String>, val unchecked: List<String>)
+data class Tried(
+    val features: List<Pair<String, String>>,
+    val left: List<String>,
+    val fixed: List<String>,
+    val unchecked: List<String>
+)
 
 // part: the finished feature it is of, null for the whole build. Null when there is nothing to tell.
 fun triedOf(b: EngineBuild, part: BuildPart?): Tried? {
@@ -92,5 +98,6 @@ fun triedOf(b: EngineBuild, part: BuildPart?): Tried? {
     val end = b.result?.takeIf { part == null || onlyFeature(b) != null }
     val left = end?.left.orEmpty().filter { it.task == null }
         .map { l -> listOfNotNull(l.title, l.detail?.ifEmpty { null }).joinToString(": ") }
-    return Tried(features, left, end?.unchecked.orEmpty()).takeIf { features.isNotEmpty() || left.isNotEmpty() }
+    return Tried(features, left, end?.fixed.orEmpty(), end?.unchecked.orEmpty())
+        .takeIf { features.isNotEmpty() || left.isNotEmpty() }
 }

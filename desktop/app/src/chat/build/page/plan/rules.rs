@@ -51,15 +51,26 @@ pub fn feature_name<'a>(plan: &'a BuildPlan, part: &'a PlanPart) -> &'a str {
     if plan.parts.len() == 1 { &plan.title } else { &part.name }
 }
 
-// The name of the page under the one on show, none on the first page.
-pub fn back_to<'a>(plan: &'a BuildPlan, opened: &[Opened]) -> Option<&'a str> {
-    let (_, under) = there(plan, opened).split_last()?;
-    Some(match at(plan, under) {
-        At::Features => plan.title.as_str(),
-        At::Feature(part) => feature_name(plan, part),
-        At::Task(_, task) => &task.name,
-        At::Picture(_, screen) => &screen.name,
-    })
+// The way from the plan to the page on show, which is the last. Each has what is open on it.
+pub fn way_to<'a>(plan: &'a BuildPlan, opened: &[Opened]) -> Vec<(&'a str, Vec<Opened>)> {
+    let mut way = vec![(plan.title.as_str(), Vec::new())];
+    let mut under = Vec::new();
+    for o in there(plan, opened) {
+        let (name, part) = match find(plan, o) {
+            Some(At::Feature(part)) => (part.name.as_str(), None),
+            Some(At::Task(part, task)) => (task.name.as_str(), Some(part)),
+            Some(At::Picture(part, screen)) => (screen.name.as_str(), Some(part)),
+            _ => continue,
+        };
+        // One that was opened from the plan itself still belongs to its feature.
+        if let Some(part) = part.filter(|_| under.is_empty() && plan.parts.len() > 1) {
+            under.push(Opened::Feature(part.id.clone()));
+            way.push((part.name.as_str(), under.clone()));
+        }
+        under.push(o.clone());
+        way.push((name, under.clone()));
+    }
+    way
 }
 
 // In the order they are built.
@@ -109,9 +120,9 @@ pub fn behaviours(plan: &BuildPlan) -> Vec<Behaviour> {
         text,
         decision: None,
     };
-    // Each of several features says it on its own page.
+    // Each of several features says it on its own page, and so does one with the text you agreed on.
     let notice = match plan.parts.as_slice() {
-        [one] => sentence(&one.notice),
+        [one] if one.spec.is_none() => sentence(&one.notice),
         _ => String::new(),
     };
     let decisions = plan.decisions.iter().map(|d| {
@@ -208,16 +219,23 @@ mod tests {
     }
 
     #[test]
-    fn the_way_back_names_the_page_under_it() {
+    fn the_way_names_every_page_over_the_one_on_show() {
+        fn names<'a>(plan: &'a BuildPlan, opened: &[Opened]) -> Vec<&'a str> {
+            way_to(plan, opened).into_iter().map(|(name, _)| name).collect()
+        }
         let one = plan(vec![part("list", &["page"], &[1])]);
         let picture = Opened::Picture("page".into());
-        assert_eq!(back_to(&one, &[]), None);
-        assert_eq!(back_to(&one, &[Opened::Task(1)]), Some("Refunds"));
-        assert_eq!(back_to(&one, &[Opened::Task(1), picture]), Some("Task 1"));
+        assert_eq!(names(&one, &[]), ["Refunds"]);
+        let screen = one.parts[0].screens[0].name.as_str();
+        assert_eq!(names(&one, &[Opened::Task(1), picture]), ["Refunds", "Task 1", screen]);
         let two = plan(vec![part("list", &[], &[1]), part("form", &[], &[2])]);
         let form = Opened::Feature("form".into());
-        assert_eq!(back_to(&two, std::slice::from_ref(&form)), Some("Refunds"));
-        assert_eq!(back_to(&two, &[form, Opened::Task(2)]), Some("Part form"));
+        let through = [form.clone(), Opened::Task(2)];
+        assert_eq!(names(&two, &through), ["Refunds", "Part form", "Task 2"]);
+        // Opened from the plan itself.
+        let way = way_to(&two, &through[1..]);
+        assert_eq!(way[1], ("Part form", vec![form]));
+        assert_eq!(way[2], ("Task 2", through.to_vec()));
     }
 
     #[test]

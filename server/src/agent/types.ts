@@ -7,7 +7,6 @@ import type { RawUsage, UsageKey } from '../usage/store.js';
 import type {
   Account,
   AgentEvent,
-  BuildAct,
   SavedSession,
   CacheInfo,
   Capabilities,
@@ -152,13 +151,15 @@ export interface AgentDriver {
 
 // What the agent of a step after the tasks of a build hands in.
 export type StepReport =
+  | { kind: 'plan' }
   | {
       kind: 'review';
-      checked: string;
-      unchecked: string[];
-      // task: the one that built it.
-      findings: { serious: boolean; text: string; task?: number }[];
-      screens: ComparedScreen[];
+      // What it fixed itself, sends back, puts on the Board, and leaves for you to decide.
+      fixed: string[];
+      bugs: string[];
+      board: { title: string; text: string }[];
+      undecided: string[];
+      screens: Omit<ComparedScreen, 'differences'>[];
     }
   | {
       kind: 'recap';
@@ -168,18 +169,8 @@ export type StepReport =
     }
   | {
       kind: 'look';
-      // A bug or a small change. planned: a new feature or layout, by the slug of its plan. Neither: nothing was found.
-      small?: {
-        name: string;
-        notice: string;
-        why: string;
-        what: string;
-        files: string[];
-        screens: string[];
-        done: string;
-      };
-      planned?: { slug: string; why: string };
-      // Where it looked.
+      // The task it worked out, by its title, none when nothing was worth it. tried: where it looked.
+      idea?: string;
       tried?: string;
     };
 
@@ -187,8 +178,6 @@ export type StepReport =
 export type TaskLink = {
   kind: 'task' | StepReport['kind'];
   step(r: StepReport): string;
-  // Writes a plan for the user to decide on later. Throws why it is refused.
-  plan(input: Record<string, unknown>): string;
   // What the user said about this tool call before the build started, undefined when they have to be asked.
   settled(tool: string, input: Record<string, unknown>): boolean | undefined;
   done(r: { summary: string; works?: string; noCommit?: string }): Promise<string>;
@@ -203,9 +192,12 @@ export type TaskLink = {
 
 // The builds of a chat on the engine, for the chat's own agent. Each answers what the tool says, or throws why not.
 export type ChatBuilds = {
-  start(o: { spec: string; auto?: boolean; until?: string; more?: string; helpers?: number }): Promise<string>;
-  state(build?: string): Promise<string>;
-  act(build: string | undefined, act: BuildAct): Promise<string>;
+  // tasks: the ids of tasks in Backlog.
+  plan(tasks: string[], o: { check?: string; until?: string }): Promise<string>;
+  add(tasks: string[]): Promise<string>;
+  state(): Promise<string>;
+  message(text: string): Promise<string>;
+  act(op: 'pause' | 'resume' | 'stop'): Promise<string>;
 };
 
 // What the driver reports back to its session.
@@ -228,8 +220,6 @@ export interface AgentHost {
   startBuild?: (cwd: string, line: string, from?: string | null) => Promise<string>;
   // Approves the waiting specs and resumes the paused builds the session from started; returns what the tool says.
   approveBuild?: (from: string, chat?: string) => Promise<string>;
-  // Writes the plan of a build and returns what the tool says. Throws why a plan is refused.
-  readonly plans?: { write(input: Record<string, unknown>): Promise<string> };
   builds?: ChatBuilds;
   // Reads the page the user has open beside this chat and returns what the tool says.
   lookAtPage?: (picture: boolean) => Promise<string>;

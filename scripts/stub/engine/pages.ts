@@ -1,11 +1,7 @@
-// The screens of the engine's builds on the stub: a made-up shop, as the HTML an agent would draw. `built` is the screen
-// as it was built, which the pictures in fixtures/refunds were taken of:
+// The built screens of the made-up shop, as HTML, which the pictures in fixtures/refunds were taken of:
 //   bun scripts/stub/engine/pages.ts <folder>   writes those pages, one for each picture.
 import path from 'node:path';
 import { builtFile, DESIGN_THEMES, designMeta, type DesignState } from '../../../shared/build/design';
-
-export type Picks = Record<string, string>;
-type Look = 'now' | 'drawn' | 'built';
 
 const CSS = `*{box-sizing:border-box;margin:0;padding:0}
 html[data-theme=light]{--bg:#fefdfd;--side:#f7f7f5;--fill:#ededeb;--line:#00000017;--text:#1f1f1f;--soft:#6c6c6c;--main:#171717;--on:#fefdfd;--bad:#b3261e}
@@ -28,27 +24,26 @@ const ITEMS = [
   ['Desk lamp', '249 kr'],
   ['Notebook, pack of three', '80 kr'],
 ];
-const daysOf = (picks: Picks) => (picks.age === '14 days' ? 14 : 30);
 
-function order(look: Look, picks: Picks) {
+function order() {
   const items = ITEMS.map(
     ([name, price]) =>
       `<div class="row"><div class="thumb"></div><div><b>${name}</b><small>1 piece</small></div>${price}</div>`,
   );
-  const ask = `<div class="foot"><button class="main">Ask refund</button><small>Until ${daysOf(picks)} days after you paid</small></div>`;
-  return `${top('Orders')}<main><header><div><h1>Order 1042</h1><small>Paid 12 December, sent the day after</small></div></header>${items.join('')}<div class="row"><div>Shipping</div>49 kr</div>${look === 'now' ? '' : ask}</main>`;
+  const ask = `<div class="foot"><button class="main">Ask refund</button><small>Until 30 days after you paid</small></div>`;
+  return `${top('Orders')}<main><header><div><h1>Order 1042</h1><small>Paid 12 December, sent the day after</small></div></header>${items.join('')}<div class="row"><div>Shipping</div>49 kr</div>${ask}</main>`;
 }
 
-function form(look: Look) {
+function form() {
   const items = ITEMS.map(
     ([name, price], i) =>
       `<div class="row"><div class="tick${i ? '' : ' on'}"></div><div><b>${name}</b></div>${price}</div>`,
   );
-  const failed = `<p class="failed bad">The refund was not sent. ${look === 'built' ? '' : 'What you wrote is still here. '}Try again.</p>`;
-  return `${top('Orders')}<main><header><div><h1>What went wrong?</h1><small>Order 1042</small></div></header>${items.join('')}<div class="row"${look === 'built' ? ' style="padding-bottom:0"' : ''}><b>Reason</b></div><div class="box"${look === 'built' ? ' style="margin-top:0"' : ''}>The lamp does not turn on</div>${failed}<div class="foot"><button class="main">${look === 'built' ? 'Submit' : 'Send'}</button><button>Cancel</button></div></main>`;
+  const failed = `<p class="failed bad">The refund was not sent. Try again.</p>`;
+  return `${top('Orders')}<main><header><div><h1>What went wrong?</h1><small>Order 1042</small></div></header>${items.join('')}<div class="row" style="padding-bottom:0"><b>Reason</b></div><div class="box" style="margin-top:0">The lamp does not turn on</div>${failed}<div class="foot"><button class="main">Submit</button><button>Cancel</button></div></main>`;
 }
 
-function list(_: Look, picks: Picks) {
+function list() {
   const rows = [
     ['Order 1042', 'Desk lamp. It does not turn on', '249 kr'],
     ['Order 1038', 'Notebook, pack of three. Wrong colour', '80 kr'],
@@ -57,41 +52,29 @@ function list(_: Look, picks: Picks) {
     ([name, why, sum]) =>
       `<div class="row"><div><b>${name}</b><small>${why}</small></div>${sum}<button>Refuse</button><button class="main">Approve</button></div>`,
   );
-  const who = picks.who?.startsWith('Automatic') ? 'Under 500 kr is paid back by itself' : 'Oldest first';
   const note = (state: string, title: string, text: string, button: string) =>
     `<div class="note ${state}"><b>${title}</b><small>${text}</small><button>${button}</button></div>`;
   const waiting =
     '<div class="row"><div><p class="bar" style="width:30%"></p><br><p class="bar" style="width:55%"></p></div></div>';
-  return `${top('Refunds')}<main><header><div><h1>Refunds</h1><small>${who}</small></div></header><div class="filled">${rows.join('')}</div>${note('empty', 'No refunds are waiting', 'A new one shows here as soon as a customer asks.', 'See old refunds')}<div class="loading">${waiting.repeat(4)}</div>${note('failed', 'The refunds could not be loaded', 'Nothing was paid back or refused.', 'Try again')}</main>`;
+  return `${top('Refunds')}<main><header><div><h1>Refunds</h1><small>Oldest first</small></div></header><div class="filled">${rows.join('')}</div>${note('empty', 'No refunds are waiting', 'A new one shows here as soon as a customer asks.', 'See old refunds')}<div class="loading">${waiting.repeat(4)}</div>${note('failed', 'The refunds could not be loaded', 'Nothing was paid back or refused.', 'Try again')}</main>`;
 }
 
-const SCREENS: Record<string, (look: Look, picks: Picks) => string> = { order, form, list };
+const SCREENS: Record<string, () => string> = { order, form, list };
 // The states that cannot occur.
 const WITHOUT: Record<string, string> = { order: 'empty, loading, failed', form: 'empty, loading' };
-const SUMMARY: Record<string, string> = {
-  order: 'One button under the items, with the last day to ask.',
-  form: 'Tick the items, say why, and send.',
-  list: 'One row per refund, with both answers on it.',
-};
 
-export function page(
-  id: string,
-  look: Look,
-  o: { picks?: Picks; summary?: string; state?: DesignState; theme?: string } = {},
-) {
-  const { picks = {}, summary = SUMMARY[id], state = 'filled', theme = 'light' } = o;
-  const said = summary.replace(/[<>"&]/g, ' ');
-  const metas = `<meta name="design-summary" content="${said}">${WITHOUT[id] ? `<meta name="design-without" content="${WITHOUT[id]}">` : ''}`;
-  return `<!doctype html><html data-state="${state}" data-theme="${theme}"><head><meta charset="utf-8">${metas}<style>${CSS}</style></head><body>${SCREENS[id](look, picks)}</body></html>\n`;
+function page(id: string, state: DesignState = 'filled', theme = 'light') {
+  const without = WITHOUT[id] ? `<meta name="design-without" content="${WITHOUT[id]}">` : '';
+  return `<!doctype html><html data-state="${state}" data-theme="${theme}"><head><meta charset="utf-8">${without}<style>${CSS}</style></head><body>${SCREENS[id]()}</body></html>\n`;
 }
 
 // The pictures of a built screen, in every state it has.
 export const picturesOf = (id: string) =>
-  designMeta(page(id, 'built')).states.flatMap((state) =>
+  designMeta(page(id)).states.flatMap((state) =>
     DESIGN_THEMES.map((theme) => ({ state, theme, file: builtFile(id, state, theme) })),
   );
 
 if (import.meta.main)
   for (const id of Object.keys(SCREENS))
     for (const { state, theme, file } of picturesOf(id))
-      await Bun.write(path.join(process.argv[2], `${file}.html`), page(id, 'built', { state, theme }));
+      await Bun.write(path.join(process.argv[2], `${file}.html`), page(id, state, theme));

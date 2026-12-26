@@ -5,7 +5,7 @@ import { DESIGN_STATES } from '../../../shared/build/design.js';
 import type { DesignAct, PlanAct } from '../../../shared/protocol.js';
 import { failed } from '../../../shared/node/json.js';
 import { onBattery } from '../integrations/battery.js';
-import { designFile, designView } from '../session/build/design/designFiles.js';
+import { designFile, designView, type DesignFile } from '../session/build/design/designFiles.js';
 import { newestPlan, planView, readPlan } from '../session/build/plan/planFiles.js';
 import { entry, type Ctx, type Entry, type RouteDeps } from './routeTypes.js';
 
@@ -41,7 +41,6 @@ const act: z.ZodType<DesignAct> = z.discriminatedUnion('op', [
 export const clock = z.string().regex(/^([01]?\d|2[0-3]):[0-5]\d$/);
 
 const planAct: z.ZodType<PlanAct> = z.discriminatedUnion('op', [
-  z.object({ op: z.literal('choose'), choice: z.string().max(200), option: z.string().max(200) }),
   z.object({
     op: z.literal('change'),
     part: z.string().max(200).optional(),
@@ -84,10 +83,10 @@ const GUARD = {
 };
 
 // One file of a design by its `name` in the query.
-export const designReply = (cwd: string, slug: string, url: URL) =>
-  fileReply(designFile(cwd, slug, url.searchParams.get('name') ?? ''));
+export const designReply = async (cwd: string, slug: string, url: URL) =>
+  fileReply(await designFile(cwd, slug, url.searchParams.get('name') ?? ''));
 
-export function fileReply(got: ReturnType<typeof designFile>) {
+export function fileReply(got: DesignFile) {
   if ('problem' in got) return failed(404, got.problem);
   return new Response(new Uint8Array(got.data), { headers: { ...GUARD, 'content-type': got.type } });
 }

@@ -1,7 +1,7 @@
 // A whole build on the engine with a scripted Claude (engine/fakeClaude.ts), on a real server in a temp home with a temp
-// repo: the plan, another choice, Build all, three tasks at once, a question, a new server in the middle, a screen
-// the review sends back, one you send back and the result. Prints which agent got which brief, and fails when a task got none or more than one, or when
-// the build did not follow the rules.
+// repo and a Board of its own: the plan from tasks in Backlog, a change to it, Build all, a question, a new server in the
+// middle, a bug the review sends back, a screen you send back, the Board and the result. Prints which agents ran, and fails
+// when the build did not follow the rules.
 //   bun scripts/stub/engineRun.ts
 import {
   closeSync,
@@ -18,7 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { BuildAct, BuildPlan, BuildView, ChatRun, LiveChat, PlanAct } from '../../shared/protocol';
 import { git } from './claude';
-import { ASKS, AT_ONCE, DIFFERENCE, LOG, RUN_HOME, type Told } from './engine/fakeClaude';
+import { BUG, CARD_TEXT, CARDS, CHANGE, IDEA, LOG, RUN_HOME, type Told } from './engine/fakeClaude';
 
 const ROOT = path.resolve(import.meta.dir, '../..');
 const LIMIT_MS = 110_000;
@@ -31,6 +31,47 @@ const probe = Bun.serve({ port: 0, fetch: () => new Response() });
 const port = Number(probe.port);
 await probe.stop(true);
 
+// The Board: a hub that only keeps rows.
+type Row = {
+  table: string;
+  id: string;
+  profile: string;
+  deleted: boolean;
+  updated_at: number;
+  fields: Record<string, unknown>;
+};
+const card = (id: string, title: string, text: string): Row => ({
+  table: 'items',
+  id,
+  profile: 'work',
+  deleted: false,
+  updated_at: 1,
+  fields: { status: 'card', board: 'planned', group_name: 'Refunds', title, text },
+});
+const LONG = CARD_TEXT.replace('gets a button that asks for a refund', 'opens the form');
+const board = new Map(
+  [
+    card(CARDS.button, 'Refund button', CARD_TEXT),
+    card(CARDS.form, 'Refund form', LONG),
+    card(CARDS.email, 'Refund email', 'The customer gets an email with the amount.'),
+  ].map((r) => [r.id, r]),
+);
+let version = 1;
+const hub = Bun.serve({
+  port: 0,
+  async fetch(req) {
+    const { pathname } = new URL(req.url);
+    if (pathname === '/sync') {
+      const { changes } = (await req.json()) as { changes: Omit<Row, 'deleted'>[] };
+      for (const c of changes)
+        board.set(c.id, { ...c, deleted: false, fields: { ...board.get(c.id)?.fields, ...c.fields } });
+      version++;
+    } else if (pathname !== '/changes') return Response.json({ error: 'Not found' }, { status: 404 });
+    return Response.json({ version, hasMore: false, changes: [...board.values()] });
+  },
+});
+const columnOf = (id: string) => board.get(id)?.fields.board;
+
 const env = {
   HOME: home,
   [RUN_HOME]: home,
@@ -41,7 +82,7 @@ const env = {
   PORT: String(port),
   AGENTVIEW_PORT: String(port),
   AGENTVIEW_NO_SELF_UPDATE: '1',
-  ASSISTANT_HUB: 'http://127.0.0.1:1',
+  ASSISTANT_HUB: `http://127.0.0.1:${hub.port}`,
   CLAUDE_CONFIG_DIR: path.join(home, '.claude'),
   GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_AUTHOR_NAME: 'Stub',
@@ -155,7 +196,6 @@ const told = () =>
     .split('\n')
     .filter(Boolean)
     .map((l) => JSON.parse(l) as Told);
-const briefOf = (t: Told) => Number(/^Task (\d+) of \d+ of a build\./.exec(t.text)?.[1] ?? 0);
 
 async function chatIn(cwd: string, text: string, first: string) {
   await api('/api/cmd', { type: 'new_session', cwd, text, id: crypto.randomUUID() });
@@ -172,43 +212,39 @@ async function planned(session: string) {
     const got = await api<BuildPlan | null>(`/api/build/plan?chat=${await chatOf(session)}`);
     return got?.slug ? got : null;
   };
-  const act = async (a: PlanAct) => api(`/api/build/plan?chat=${await chatOf(session)}&slug=refunds`, a);
   const first = await until('the plan', plan);
+  const act = async (a: PlanAct) => api(`/api/build/plan?chat=${await chatOf(session)}&slug=${first.slug}`, a);
   say('\nPlan');
-  check(first.tasks === 12 && first.parts.length === 4, `${first.parts.length} parts and ${first.tasks} tasks`);
-  await act({ op: 'choose', choice: 'age', option: '14 days' });
-  const changed = await until('the plan with the other choice', async () => {
+  check(first.parts.length === 3 && first.tasks === 1, `${first.parts.length} features, one of them small`);
+  await act({ op: 'change', part: first.parts[0].id, text: CHANGE });
+  const changed = await until('the changed plan', async () => {
     const now = await plan();
-    return now?.choices[0].pick === '14 days' && !now.waits && now;
+    return now?.parts[0].spec?.includes(CHANGE) && !now.waits && now;
   });
-  check(changed.rev !== first.rev, 'the other choice is in the plan');
-  check(readFileSync(path.join(shop, changed.spec), 'utf8').includes('**14 days**'), 'and in the spec');
+  check(changed.rev !== first.rev, 'the change is in the plan, by way of the Board');
   const stale = await act({ op: 'approve', rev: first.rev }).catch(String);
   check(String(stale).includes('has changed'), 'Build all on the plan from before it is refused');
+  check(columnOf(CARDS.button) === 'planned', 'its tasks are still in Backlog');
   await act({ op: 'approve', rev: changed.rev });
 }
 
 const viewOf = async (session: string) => api<BuildView>(`/api/build/run?chat=${await chatOf(session)}`);
 const act = async (session: string, a: BuildAct) => api(`/api/build/run?chat=${await chatOf(session)}`, a);
-const list = (ns: number[]) => ns.join(', ');
 
 async function toTheRestart(session: string) {
-  const asked = await until('the question', async () => {
+  const [asks, asked] = await until('the question', async () => {
     const v = await viewOf(session);
-    return v.tasks[ASKS - 1].needs && v;
+    const t = v.tasks.find((x) => x.needs);
+    return t && ([t, v] as const);
   });
   say('\nBuild');
-  check(asked.needsYou && asked.tasks[ASKS - 1].needs?.answers?.length === 2, `task ${ASKS} asks a question`);
-  await act(session, { op: 'answer', task: ASKS, text: '14 days' });
+  check(asked.needsYou && asks.needs?.answers?.length === 2, 'the Builder of the button asks a question');
+  check(asks.subtasks?.length === 2, 'its two tasks are in the build');
+  await until('the tasks to move', () => Object.values(CARDS).every((id) => columnOf(id) === 'building'));
+  check(true, 'the tasks on the Board are In progress');
+  await act(session, { op: 'answer', task: asks.n, text: '14 days' });
   await until('the answer to arrive', () => told().some((t) => t.text === 'Message from the user:\n14 days'));
-  let most = 0;
-  const v = await until('three tasks at once', async () => {
-    const now = await viewOf(session);
-    most = Math.max(most, now.running.length);
-    return list(now.running) === list(AT_ONCE) && now;
-  });
-  check(most === 3, `tasks ${list(v.running)} run at once, never more, and ${v.done} others are done`);
-  return v;
+  return viewOf(session);
 }
 
 async function toTheEnd(session: string, before: BuildView) {
@@ -216,30 +252,32 @@ async function toTheEnd(session: string, before: BuildView) {
     const v = await viewOf(session);
     return v.state === 'done' && v;
   });
-  const tries = (v: BuildView) => JSON.stringify(AT_ONCE.map((n) => v.tasks[n - 1].tries.map((t) => t.n)));
-  check(ended.id === before.id && tries(ended) === tries(before), 'the same agents went on after the restart');
-  check(ended.done === 13, `${ended.done} of ${ended.total} tasks done, the last for what the review found`);
+  const asked = before.running[0];
   check(
-    readFileSync(path.join(shop, ended.spec), 'utf8').includes(DIFFERENCE),
-    'the review sent the order page back by itself',
+    ended.id === before.id && ended.tasks[asked - 1].tries.length === 1,
+    'the same agent went on after the restart',
   );
-  check(
-    ended.screens.every((s) => s.real && !s.compared?.differences.length),
-    'every screen has its real picture and is as drawn, without a Good',
-  );
-  for (const { id, name } of ended.parts) {
+  check(ended.done === 4 && ended.total === 4, `${ended.done} of ${ended.total} done, one of them the bug`);
+  check(ended.tasks[3].text.includes(BUG.slice(0, 20)), 'the review sent the bug back by itself');
+  check(ended.screens.length === 1 && ended.screens.every((s) => s.real), 'the sketched screen has its real picture');
+  const runs = { button: [1, 2], form: [1, 1], email: [0, 1] };
+  for (const [i, [plans, rounds]] of Object.values(runs).entries()) {
+    const { id, name } = ended.parts[i];
     const count = (kind: string) => ended.steps.filter((s) => s.feature === id && s.kind === kind).length;
-    const want = id === 'button' ? 2 : 1;
-    check(count('check') === want && count('review') === want, `${name}: ${want} check and ${want} review`);
+    check(count('plan') === plans, `${name}: designed ${plans} times`);
+    check(count('check') === rounds && count('review') === rounds, `${name}: ${rounds} check and ${rounds} review`);
   }
+  await until('the tasks to be done', () => Object.values(CARDS).every((id) => columnOf(id) === 'done'));
+  check(true, 'the tasks on the Board are Done');
+  const idea = [...board.values()].find((r) => r.fields.title === IDEA);
+  check(idea?.fields.board === 'ideas', 'what the review found besides is in Unrefined backlog');
 
   await act(session, { op: 'send_back', screen: 'order', text: 'Make it smaller' });
   const again = await until('the end after the screen went back', async () => {
     const v = await viewOf(session);
-    return v.state === 'done' && v.total === 14 && v;
+    return v.state === 'done' && v.total === 5 && v;
   });
-  const built = again.screens.find((s) => s.id === 'order');
-  check(again.done === 14 && !built?.compared?.differences.length, 'the screen that went back is built again');
+  check(again.done === 5, 'the screen that went back is built again');
   return again;
 }
 
@@ -247,7 +285,8 @@ async function result(session: string, v: BuildView, base: string) {
   say('\nResult');
   const { parts = [], check: ran, left, unchecked } = v.result ?? {};
   for (const p of parts) say(`  ${p.name}: ${p.now}`);
-  check(parts.length === 4 && parts.every((p) => p.state === 'done'), 'every part is done');
+  check(parts.length === 3 && parts.every((p) => p.state === 'done'), 'every part is done');
+  for (const text of unchecked ?? []) say(`  Not checked: ${text}`);
   check(
     ran?.result === 'passed' && left?.length === 0 && unchecked?.length === 1,
     'the check passed and nothing is left',
@@ -258,26 +297,39 @@ async function result(session: string, v: BuildView, base: string) {
   const files = git(dir, 'ls-tree', '-r', '--name-only', 'HEAD')
     .split('\n')
     .filter((f) => f.startsWith('src/'));
-  check(files.length === 14 && !git(dir, 'status', '--porcelain'), `${files.length} files are on the chat's branch`);
+  // Two for each designed feature, one for the small one, the polish of the review and two fixes.
+  check(files.length === 8 && !git(dir, 'status', '--porcelain'), `${files.length} files are on the chat's branch`);
   const trees = await until('the worktrees of the tasks to go', () => {
     const now = git(shop, 'worktree', 'list').split('\n');
     return !now.some((t) => t.includes('-task-')) && now;
   });
   check(trees.length <= 2, 'no worktree of a task is left');
   const mine = told().filter((t) => t.session === session);
-  check(mine.length === 2, 'the chat only got what you said: the request and the choice');
+  check(mine.length === 2, 'the chat only got what you said: the request and the change');
 }
 
-function briefs(total: number) {
-  say('\nBriefs');
+const ROLES = {
+  'Get the feature': 'Designer',
+  'Build the feature': 'Builder',
+  'Review the finished': 'Reviewer',
+  'A review of the feature': 'Reviewer again',
+  'A build is over': 'Recap',
+};
+
+function agents() {
+  say('\nAgents');
   const all = told();
-  for (let n = 1; n <= total; n++) {
-    const got = all.filter((t) => briefOf(t) === n);
-    const later = all.filter((t) => got.some((g) => g.session === t.session && g !== t));
-    const more = later.map((t) => `, then "${t.text.split('\n').join(' ').slice(0, 42)}"`).join('');
-    check(got.length === 1, `task ${n}: ${got.length} brief, session ${got[0]?.session.slice(0, 8)}${more}`);
+  const by: Record<string, number> = {};
+  for (const session of new Set(all.map((t) => t.session))) {
+    const mine = all.filter((t) => t.session === session);
+    const role = Object.entries(ROLES).find(([start]) => mine[0].text.startsWith(start))?.[1] ?? 'chat';
+    by[role] = (by[role] ?? 0) + 1;
+    say(
+      `  ${role} ${session.slice(0, 8)}: ${mine.map((t) => `"${t.text.split('\n')[0].slice(0, 44)}"`).join(', then ')}`,
+    );
   }
-  check(!all.some((t) => briefOf(t) > total), 'no brief for another task');
+  check(by.Designer === 2, 'one Designer for each feature that is not small');
+  check(by.Builder === 3, 'one Builder for each feature, its fixes too');
   const logs = ['host.log', 'server.log'].map((f) => readFileSync(path.join(state, 'logs', f), 'utf8')).join('');
   const errors = [...logs.matchAll(/^.*(?:un(?:handled|caught)|\[build\] could not).*$/gm)].map(([line]) => line);
   for (const line of errors) say(`  ${line}`);
@@ -297,8 +349,8 @@ async function run() {
   const pids = await start();
   const session = await chatIn(
     shop,
-    '/build helpers 3 Refunds',
-    'Plan this build with write_plan. I start it with Build all: Refunds',
+    '/build Refunds',
+    'Work this out with me, then plan its build. I start it with Build all: Refunds',
   );
   await planned(session);
   const before = await toTheRestart(session);
@@ -306,10 +358,11 @@ async function run() {
   await start();
   const last = await toTheEnd(session, before);
   await result(session, last, git(shop, 'rev-parse', 'main'));
-  briefs(last.total);
+  agents();
 }
 
 function cleanUp() {
+  void hub.stop(true);
   for (const pid of [server?.pid, hostPid()]) if (pid && alive(pid)) process.kill(pid, 'SIGKILL');
   if (process.argv.includes('--keep')) say(`Kept ${home}`);
   else rmSync(home, { recursive: true, force: true });

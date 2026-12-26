@@ -26,8 +26,9 @@
     { "tool": "mcp__chrome__computer", "did": "Used computer in Chrome", "doing": "Using computer in Chrome" },
     { "tool": "mcp__constructor__to_string", "did": "Used to string in Constructor", "doing": "Using to string in Constructor" },
     { "tool": "mcp__tracker", "did": "Used Tracker", "doing": "Using Tracker" },
-    { "tool": "mcp__agentview__data_find", "did": "Searched your data", "doing": "Searching your data" },
-    { "tool": "mcp__agentview__wiki_search", "did": "Searched the wiki", "doing": "Searching the wiki" }
+    { "tool": "mcp__mekk__board", "did": "Worked on the Board", "doing": "Working on the Board" },
+    { "tool": "mcp__mekk__data_find", "did": "Searched your data", "doing": "Searching your data" },
+    { "tool": "mcp__mekk__wiki_search", "did": "Searched the wiki", "doing": "Searching the wiki" }
   ],
   "steps": [
     { "tool": "Edit", "input": { "file_path": "/r/repairs.ts" }, "text": "Changed repairs.ts" },

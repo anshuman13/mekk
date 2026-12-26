@@ -104,7 +104,7 @@ describe('a change to a sketch', () => {
     expect(reply.drawing).toMatchObject({ state: 'drawing', version: 2, text: 'Show the total', notes });
     const [brief] = briefs(chats[0]);
     for (const part of [
-      '.mekk/designs/refunds/order.v2.html',
+      '.mekk/designs/refunds/order.v2.sketch.json',
       'order.v1.html',
       'Show the total',
       'on "Refund": Bigger',
@@ -222,7 +222,7 @@ describe('Draw one', () => {
     expect(made).toMatchObject({ slug: 'refund-an-order', screen: 'refund-an-order', app: 'phone', versions: [] });
     expect(made.drawing).toMatchObject({ state: 'drawing', version: 1 });
     const [brief] = briefs(chats[0]);
-    for (const part of ['refund-an-order.v1.html', 'A phone page with the reason', 'Give the money back.'])
+    for (const part of ['refund-an-order.v1.sketch.json', 'A phone page with the reason', 'Give the money back.'])
       expect(brief).toContain(part);
     card.text = `${card.text}\n${sketchLine(made.name, made.slug, made.screen)}`;
     draw('refund-an-order.v1.html', 'the reason', made.slug);

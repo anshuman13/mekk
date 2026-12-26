@@ -3,7 +3,7 @@ package no.pradhan.agentview.nativeapp.chat.build
 import no.pradhan.agentview.nativeapp.net.SpawnedBuild
 import no.pradhan.agentview.nativeapp.workspace.specSlug
 
-const val BUILD_TOOL = "mcp__agentview__start_build"
+const val BUILD_TOOL = "mcp__mekk__start_build"
 
 sealed interface BuildCardOpen {
     data class Chat(val id: String) : BuildCardOpen

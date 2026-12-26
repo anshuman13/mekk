@@ -48,7 +48,7 @@ function toolsOf(s: Status, toolNames: string[]): McpTool[] | undefined {
 
 export function mcpFrom(list: Status[], toolNames: string[] = []): McpServer[] {
   return list
-    .filter((s) => s.name !== 'agentview')
+    .filter((s) => s.name !== 'mekk')
     .map((s) => ({
       name: s.name,
       status: s.status,

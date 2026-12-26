@@ -1,24 +1,46 @@
-import { buildOrder, planScreens, type Plan } from '../../../../../shared/build/plan/plan.js';
-import { joinedTasks, planSpecPath, withoutBoxes } from '../../../../../shared/build/plan/spec.js';
-import { designDir, versionFile } from '../../../../../shared/build/design.js';
-import { keepVersion, readState, readVersion, writeIn, writeState } from '../design/designFiles.js';
-import { specFile } from '../engine/brief.js';
+import { specFile } from '../engine/whole.js';
+import path from 'node:path';
+import {
+  buildOrder,
+  isUnplanned,
+  planScreens,
+  type Plan,
+  type PlanPart,
+} from '../../../../../shared/build/plan/plan.js';
+import { featurePath, joinedTasks, withoutBoxes } from '../../../../../shared/build/plan/spec.js';
+import { versionFile } from '../../../../../shared/build/design.js';
+import { keepVersion, readState, readVersion, writeIn, writeState, writeVersion } from '../design/designFiles.js';
 import type { EngineBuild, Joining } from '../engine/runner.js';
 import { designScreens } from '../engine/screens.js';
-import { settledTasks } from './before.js';
-import { readSpec, type SavedPlan } from './planFiles.js';
+import { settledPart, settledTasks } from './before.js';
+import { readSpec, specPathOf, type SavedPlan } from './planFiles.js';
 
 // An approved plan whose parts become features of a build that goes on. Its own spec keeps the rules and the requirements.
+
+// A part of a plan as a feature of its build, apart from its tasks.
+export function featureOf(saved: SavedPlan, p: PlanPart) {
+  const settled = settledPart(saved, p);
+  return {
+    id: p.id,
+    ...(p.card && { card: p.card }),
+    name: p.name,
+    text: p.notice,
+    ...(p.screens.length && { screens: p.screens.map((s) => s.id) }),
+    ...(p.spec && { spec: featurePath(saved.plan.slug, p.id) }),
+    ...(isUnplanned(p) && { unplanned: true as const }),
+    ...(settled && { settled }),
+  };
+}
 
 // The build has one folder for its drawings and pictures, so the approved drawings go there.
 function copyDrawings(home: string, { plan, drawn }: SavedPlan, to: string) {
   const from = readState(home, plan.slug);
   const state = readState(home, to);
-  if (!from || !state) throw new Error('The drawings of the build or of this plan cannot be read');
+  if (!from || !state) throw new Error('The sketches of the build or of this plan cannot be read');
   for (const [screen, { version }] of Object.entries(drawn)) {
     const got = readVersion(home, plan.slug, screen, version);
-    if ('problem' in got) throw new Error(`The drawing ${versionFile(screen, version)} is gone`);
-    writeIn(home, designDir(to), versionFile(screen, version), got.data);
+    if ('problem' in got) throw new Error(`The sketch ${versionFile(screen, version)} is gone`);
+    writeVersion(home, to, screen, version, got.data);
     keepVersion(home, to, screen, version, got.data);
   }
   const ids = planScreens(plan).map((s) => s.id);
@@ -48,7 +70,7 @@ export function joinPlan(b: EngineBuild, saved: SavedPlan, from: number): Joinin
   const screens = designScreens(b.home, plan.slug) ?? [];
   if (screens.length && b.design && b.design !== plan.slug) copyDrawings(b.home, saved, b.design);
   const versions = Object.fromEntries(Object.entries(drawn).map(([id, d]) => [id, d.version]));
-  const file = specFile({ cwd: b.home, spec: planSpecPath(plan.slug) });
+  const file = specFile({ cwd: b.home, spec: specPathOf(b.home, plan.slug) });
   const tasks = joinedTasks(plan, versions, from, file);
   // The places are those of the build's list, which has the parts one after the other.
   const order = buildOrder(plan);
@@ -60,7 +82,7 @@ export function joinPlan(b: EngineBuild, saved: SavedPlan, from: number): Joinin
   });
   return {
     ...(settled.length && { settled: Object.fromEntries(settled) }),
-    features: plan.parts.map((p, i) => ({ id: p.id, name: p.name, text: p.notice, tasks: tasks[i] })),
+    features: plan.parts.map((p, i) => ({ ...featureOf(saved, p), tasks: tasks[i] })),
     ...(screens.length && { screens, design: plan.slug }),
   };
 }
@@ -68,5 +90,6 @@ export function joinPlan(b: EngineBuild, saved: SavedPlan, from: number): Joinin
 // The build ticks the tasks in its own spec, so in this one they no longer look open.
 export function closeSpec(home: string, slug: string) {
   const text = readSpec(home, slug);
-  if (text !== null) writeIn(home, '.mekk/specs', `${slug}.md`, withoutBoxes(text));
+  const file = specPathOf(home, slug);
+  if (text !== null) writeIn(home, path.dirname(file), path.basename(file), withoutBoxes(text));
 }

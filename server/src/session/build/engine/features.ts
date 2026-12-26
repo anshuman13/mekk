@@ -1,5 +1,5 @@
 import type { FeatureState, StepKind } from '../../../../../shared/protocol.js';
-import { asking, stuck, underway } from './draft.js';
+import { asking, closing, stuck, underway, weekFull, type Draft } from './draft.js';
 import type { EngineBuild } from './runner.js';
 import type { Build, EngineFeature, EngineScreen, EngineTask } from './types.js';
 
@@ -14,8 +14,12 @@ const own = (b: Build, f: EngineFeature) => b.tasks.filter((t) => f.tasks.includ
 // You had what the search found and the build made taken out again.
 export const isRemoved = (f?: EngineFeature) => Boolean(f?.found?.out && !f.found.plan);
 
+// Its tasks still have to be written.
+export const waitsForPlan = (f: EngineFeature) => Boolean(f.unplanned && !f.out);
+
 // Nothing of it is left to build.
-export const isBuilt = (b: Build, f: EngineFeature) => own(b, f).every((t) => t.step === 'done' || stuck(b, t));
+export const isBuilt = (b: Build, f: EngineFeature) =>
+  !waitsForPlan(f) && own(b, f).every((t) => t.step === 'done' || stuck(b, t));
 // The tasks of it that this build worked on. An older search for more work was a task too.
 export const madeOf = (b: Build, f: EngineFeature) =>
   own(b, f).filter((t) => t.step === 'done' && t.tries.length && !t.more);
@@ -85,7 +89,16 @@ export const idOf = (name: string) =>
 export const isDone = (b: Build, f: EngineFeature) =>
   isBuilt(b, f) && !openSteps(b, f).length && !b.adding?.some((a) => a.feature === f.id) && !stepFor(b, f);
 
-export const hasStarted = (b: Build, f: EngineFeature) => own(b, f).some((t) => t.tries.length);
+export const hasStarted = (b: Build, f: EngineFeature) =>
+  own(b, f).some((t) => t.tries.length) || stepsOf(b, f.id, 'plan').length > 0;
+
+// The feature to write the tasks of now: the one the build is at. After the stop time only one you asked for since.
+export function planStep(d: Draft): Next | null {
+  const at = turnOf(d.b).at;
+  const f = closing(d) ? d.b.features.find((x) => waitsForPlan(x) && x.afterStop) : at;
+  if (!f || !waitsForPlan(f) || f.paused || weekFull(d.b) || openSteps(d.b, f).length) return null;
+  return { kind: 'plan', feature: f.id };
+}
 
 // Follows a task to what it comes after, also from a later feature. may: the open tasks on the way.
 function follow(b: Build) {
@@ -121,7 +134,8 @@ export function turnOf(b: Build): { may: number[]; at?: EngineFeature } {
     if (f.paused && !isDone(b, f)) return { may: [...may], at: f };
     const busy = own(b, f).filter((t) => goesOn(t) && t.step !== 'done');
     const inReview = isBuilt(b, f) && !isDone(b, f) && !openSteps(b, f).some(asking);
-    if (busy.length || inReview) return { may: [...may], at: f };
+    const toPlan = waitsForPlan(f) && !openSteps(b, f).some((t) => t.step === 'blocked');
+    if (busy.length || inReview || toPlan) return { may: [...may], at: f };
   }
   return { may: [...may] };
 }
@@ -145,7 +159,8 @@ export function stateOf(b: Build, f: EngineFeature): FeatureState {
 }
 
 export const featureOfScreen = (b: Build, s: EngineScreen) =>
-  b.features.find((f) => f.id !== LATER && f.tasks.some((n) => s.tasks.includes(n)));
+  b.features.find((f) => f.id !== LATER && f.tasks.some((n) => s.tasks.includes(n))) ??
+  b.features.find((f) => f.screens?.includes(s.id));
 
 // The last task that made the screen, apart from the fixes.
 export function madeBy(b: Build, s: EngineScreen, feature?: string) {

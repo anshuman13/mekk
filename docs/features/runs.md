@@ -13,28 +13,19 @@ A Claude chat that works unattended cannot start a build.
 
 ## The plan
 
-The text comes first (`ENGINE_BUILD_RULES` in `agent/tools/build.ts`): the chat's agent says what it understood, asks one question at a time and writes the spec as text in the chat. It draws only when you agree. With `/build auto` it asks nothing.
+A build is made from tasks in Backlog on the Board, and each task is one feature. The chat's agent gets a task ready there: it reads `~/.mekk/build-guide.md` (source `server/src/guides/build.md`), asks one question at a time, writes what you agreed on into the task and moves it to Backlog when you say yes. With `/build auto` it asks nothing.
 
-Then it draws the new and changed screens and calls `write_plan` (`agent/tools/plan.ts`) with the plan: the story in short steps, as many parts as the request has, with their screens, tasks and proof, its decisions
-(what and why, one sentence each), what stays as it is, the check command and the details for the agents. Each part becomes a feature of the build, and a task marked `first` is built first in its part. A later call sends only the parts and decisions that change.
+Then it calls the tool `build` (`agent/tools/build.ts`) with `plan` and the tasks in order. A task that is not in Backlog, or does not say what to build, is refused (`board/builds.ts`).
 
-- `shared/build/plan/plan.ts` reads the plan. `spec.ts` makes the spec from it and reads it back with the parsers of a spec. A plan that fails either is refused with the place that is
-  wrong, and no file changes (`session/build/plan/writePlan.ts`).
-- The server keeps `plan.json` beside `state.json` in `.mekk/designs/<slug>/`. The drawings are `<screen>.v<N>.html` in the same folder.
-- Every decision the agent made by itself is saved in `decisions`, also one without options, and a new plan without the list is refused. An older plan has `choices` with options instead: it still opens, its choices are also in the `decisions` of `BuildPlan`, and a new choice is refused.
-- Work of a feature that belongs together is one parent task with `subtasks`, so one agent has all of it. Another task is only for what another agent can do on its own.
-- The name of a feature, a task or a subtask has at most 44 characters (`MAX_NAME`), so it fits one row. A longer one is refused with the limit.
-- When the turn that wrote a plan ends, the chat says "The plan is ready" (`PlanActs.turnEnded`). That line has the id `<slug>:plan:<when>`, for the apps to open the plan from, and is there again when the chat is loaded. Until Build all the chat needs you with "Build plan", except while it works.
+- `plan/fromTasks.ts` makes the plan. The check command is the last one the project used when none is given.
+- What you agreed on goes, whole, into a file per feature: `.mekk/builds/<build>/<feature>.md`. The server keeps `plan.json` beside `state.json` in `.mekk/designs/<slug>/`.
+- When the turn that made a plan ends, the chat says "The plan is ready" (`PlanActs.turnEnded`). That line has the id `<slug>:plan:<when>`, for the apps to open the plan from, and is there again when the chat is loaded. Until Build all the chat needs you with "Build plan", except while it works.
 - `newCheck` marks a check command that no plan of this project was started with. A plan that starts by itself names such a command in the chat.
-- `before` lists what could stop the work at night, to ask one at a time (`plan/before.ts`): a check command no build of the project has run, the `commands` a task names as needing your permission, and the `questions` you left open in the chat. `settle` answers one, and `approve` with `night` is refused while one is open. By day Build all does not wait for them.
-  An allowed command runs without asking only in the task that names it and only when it is exactly the same, and a refused one is refused there (`engine/settled.ts`). Your decisions are in the task's brief. An answer stays until its command or question changes. "Run no check" builds without a check.
-- The list holds only what the plan names. A command written differently, one the agent did not foresee, one of a review or a later fix, and any other tool still asks during the night. That request holds only its own task.
+- `before` lists what could stop the work at night, to ask one at a time (`plan/before.ts`), such as a check command no build of the project has run. `settle` answers one, and `approve` with `night` is refused while one is open. By day Build all does not wait for them. An answer stays until its command or question changes. "Run no check" builds without a check.
+- Any other tool that needs your permission still asks during the night. That request holds only its own feature.
 - `battery` in the plan and in the `BuildView` of a build with a stop time says that the Mac runs on its battery (`integrations/battery.ts`). It is read with each request.
-- In an older plan, another option you pick goes to the chat as a message. Build all waits until the plan has it, and `write_plan` refuses the plan while a drawing that shows the choice is unchanged.
-- `write_plan` refuses a new or changed drawing until the call says in `cut` what was taken out of it to show less.
-- Build all approves the plan, the drawings, the spec and the check command by one hash. A new `write_plan`, an edit of the spec or a drawing by itself, or a change you ask for ends the
-  approval. `takeApproved` hands an approved plan to its build once; after that it no longer changes. Build all then starts the build in the chat; when that
-  fails the plan stays approved and says why.
+- Build all approves the plan and the check command by one hash. A new plan or an edit of its files ends the approval. `takeApproved` hands an approved plan to its build once; after that it no longer changes. Build all then starts the build in the chat and moves its tasks to In progress. When that fails the plan stays approved and says why.
+- A plan from before 26 December 2026 has parts with tasks, drawings and decisions of its own. It still opens and can be built, with an agent for each task.
 
 `GET /api/build/plan?chat=&slug=` gives a `BuildPlan`, the newest of the chat without `slug`. `GET /api/build/plan/file?chat=&slug=&name=` gives one drawing or picture. `POST /api/build/plan?chat=&slug=`
 takes one `PlanAct`: `choose`, `change`, `notes`, `settle` or `approve` with the `rev` on show. `plan.at` on the session changes when there is something new to read.
@@ -42,8 +33,13 @@ takes one `PlanAct`: `choose`, `change`, `notes`, `settle` or `approve` with the
 ## How a build runs
 
 The engine (`server/src/session/build/engine/`, [architecture.md](../architecture.md)) runs a build beside its chat: no row of its own, and no turn of the chat's agent.
-Each task is a new agent session with that task's part of the spec, apart from a fix, which goes on in the session that built what is wrong. The agent works for as many turns as it needs, and only its calls end the work: `task_done` with a
-summary, or `task_blocked` with a question. After `task_done` the build runs the check command on what changed since its last finished subtask, with that commit in `MEKK_SINCE` (`verify` then leaves out files that came from main and prints only failures), and commits it with its name as the subject (`engine/lane/pieces.ts`). An error goes back to the agent. A task with subtasks has one agent, which gets them one at a time in this way, and a new agent goes on after those that are done. Files that lay changed in the build's own folder before the task are never committed. The engine then merges the commits, ticks the box, writes the notes and starts the next task. The check command runs once more on the whole feature. A task reads the spec when it starts, so an edit there changes the rules of those that have not started.
+Three agents work on a feature, one after the other:
+
+1. The Designer (`engine/planning.ts`) reads the code as it is then and adds to the feature's file what it decided, the sketches and the tasks. The sketches are `.mekk/designs/<slug>/<screen>.v<N>.sketch.json` ([Sketches](tools.md#sketches)) and need no approval, since they follow what you agreed on. `plan_done` is refused with the reason when the file or a sketch is wrong. A task without a sketch and with at most five lines goes without a Designer.
+2. The Builder (`engine/brief.ts`) does all tasks in the file. After each `task_done` the build runs the check command on what changed since the last one, with that commit in `MEKK_SINCE` (`verify` then leaves out files that came from main and prints only failures), and commits it with the task's name as the subject (`engine/lane/pieces.ts`). An error goes back to the agent. The ticks in the file say how far it is, so a new agent can go on after a lost or compacted one. After the last task it opens the app once and compares its screens with the sketches.
+3. The Reviewer (`engine/stepBrief.ts`) built none of it. See below.
+
+Files that lay changed in the build's own folder before are never committed. The engine merges the commits, and the check command runs once more on the whole feature.
 
 | Event | What happens |
 | --- | --- |
@@ -62,20 +58,19 @@ feature run side by side. A feature that only waits for an answer lets the next 
 `paused` or `done`, which follows from its tasks and its review.
 
 - Pause on a feature that has started stops the agents at once and holds the whole build. On one that has not, what comes before it is finished first, and the build stops there. Resume goes on in the same sessions. Another paused feature stays paused, and a finished one cannot be paused.
-- A feature added to a build comes after the ones there. The chat's agent adds the parts of a plan with `write_plan` and `add_to_build` once you press Build all (`plan/joinPlan.ts`), and `add_feature` adds one with only a text and its tasks. The build keeps its own check command. The added tasks point to the spec of their own plan, and their drawings are copied to the build's design. A screen the build already changes is refused.
+- A feature added to a build comes after the ones there: `build` with `add` takes a task from Backlog (`plan/joinPlan.ts`), and `add_feature` adds one with only a text and its tasks. The build keeps its own check command.
 - Tasks you add go to the feature "Added later". What a check or a review finds, and a screen you send back, goes to its own feature.
 - A build saved before it had features gets them when it is loaded.
 
-- `/build <request>` asks the chat for a plan, and Build all starts it. With `auto` the plan is approved as it is written and starts at once. `until`, `more` and `helpers` are kept with the plan. `approve` in `POST /api/build/plan` takes `night`, with the stop time and, for Find more work, the prompt.
-- `/build <spec>` typed by you starts that spec and approves its check command. When the agent starts a spec with `start_build`, or the command changes later, the build asks before it runs one.
+- `/build <request>` asks the chat to work it out and plan it, and Build all starts it. With `auto` the plan starts at once. `until`, `more` and `helpers` are kept with the plan. `approve` in `POST /api/build/plan` takes `night`, with the stop time and, for Find more work, the prompt.
+- `/build <spec>` typed by you starts that spec and approves its check command. When the command changes later, the build asks before it runs one.
 - It builds in the chat's own worktree, else in the chat's folder. `helpers N` is the number of tasks at once.
 - A chat can have several builds. One goes on at a time, and the next begins when it has ended or was stopped.
 - A task waits for those on its "After: task N" line (`schedule.ts`). They have to stand above it in the spec.
 - With `until` no task starts after that time, and what runs is finished. What you ask for later (Send back, a problem to fix, an answer, Start over, a new task or feature) is still built, with the tasks it comes after (`afterStop`). The rest waits for Build the rest or a new stop time. When all is built earlier the build ends, unless it was started with Find more work.
-- Find more work comes with a prompt (`more`): what to try and look for. The plan suggests one from its features and what stays as it is (`morePrompt`), and you can change it. `/build until HH:MM find more work` uses the suggested one.
-- The search starts when your own features are built or wait for you, and work you answer goes on beside it. A fresh agent tries the built app, and reads what the reviews found and the open tasks on the Board. It hands in one thing with its reason (`look_done`), which becomes a feature of its own with `found`.
-  A bug or small change is built and reviewed as your features are. A new feature or layout is drawn and planned by the search (`plan/foundPlan.ts`), and its parts then join the build and are built and reviewed the same night. One that comes in after the stop time, or that could not be added, stays a plan: `found.plan` has its slug, and the chat does not show it as its own plan until you start or change it.
-- The build looks again and again until the stop time or the weekly limit, also after a search that found nothing. The next search is told where the earlier ones looked. After a search that failed it waits 15 minutes (`SEARCH_AGAIN_MS`). A search that runs at the stop time finishes: a plan it wrote is kept, and a small thing is left for you and not built.
+- Find more work comes with a prompt (`more`): what to look for. The plan suggests one from its features and what stays as it is (`morePrompt`), and you can change it. `/build until HH:MM find more work` uses the suggested one.
+- The search starts when your own features are built or wait for you, and work you answer goes on beside it. A fresh agent takes the task in Unrefined backlog that helps you most, or a problem it saw in the app, works it out with its questions and a sketch, and saves it on the Board (`look_done`). It changes no code, and nothing is built from it before you have looked.
+- The build looks again and again until the stop time or the weekly limit, also after a search that found nothing. The next search is told where the earlier ones looked. After a search that failed it waits 15 minutes (`SEARCH_AGAIN_MS`). A search that runs at the stop time finishes.
 - A build with a stop time keeps what happened by the clock, in `night` of the `BuildView` (`engine/night.ts`). `look` marks the lines about the search.
 - `why` in the `BuildView` says in one line why such a build ended, is paused or waits: everything was built, nothing more was found, the 5-hour or weekly limit, a restart, a failed check, nothing was finished, your pause or your answer. After the stop time it names what is still built, such as "Goes on until Mute a chat is built". Without `why` the build simply runs until its stop time.
 - Nothing about a build with a stop time rings before that time, on the phone or the Mac, also not a question, a failure or its end (`host/night/night.ts`). At the stop time each such build sends one notification with how things stand then: how it ended, or what still waits for you. Which builds have something to say is kept in `~/.mekk/held-notifications.json`, so a restart loses nothing.
@@ -88,12 +83,12 @@ feature run side by side. A feature that only waits for an answer lets the next 
   run as "needs you" and goes to the phone with its answers (`question` in `PushExtra`).
 - A permission a task asks for is in the chat's `pending`, with "Task N" under its question, and is answered there with the usual commands. It waits until you answer, by day and at night, also with `auto` and after the stop time. It holds its own task and that task's files (`asks` in `engine/types.ts`), and other tasks go on in its place. After your answer the task goes on at once, so for a while one task more than `helpers` can run. A review that asks holds only its feature: the next one is built and reviewed meanwhile, and nothing is merged while the review reads on after your answer. A search or recap that asks holds nothing either, but the build ends only after your answer. Without git nothing runs beside one that asks. A message typed in a task's own session goes
   through the build. Stop, a model change and the like are refused there.
-- What you write in the chat is for the chat. Its agent has the tool `build` to read the state, add a task, pause the build or a feature, or pass a message to a task (`agent/tools/build.ts`).
+- What you write in the chat is for the chat. Its agent has the tool `build` to read the state, add a task from Backlog, pause or stop the build, or pass on what you said (`agent/tools/build.ts`).
 - "Pause" typed in the chat stops the agents at once, and "pause after this task" and the Pause button let the running tasks finish. Closing the chat leaves the build running; deleting it stops the build.
 - The branch is not pushed at the end.
 - `notBuilt` on a feature or a task says why it was not built and `from` when it can go on, with the acts you have (`engine/notBuilt.ts`). A task that failed has it while the build still runs, the others once it has ended. `out` marks what you left out.
   - Build the rest (`build_rest`) goes on with everything that was not built, also after the end and without a stop time that has passed. What failed is tried again. While a build still goes on after its stop time, it tries only what failed again and keeps the stop time. A question still waits for its answer, and what you left out stays out.
-  - Leave it out (`set_aside`) takes a task, a feature with all of it that is not done, or a plan the build found. It works after the end and at the weekly limit too.
+  - Leave it out (`set_aside`) takes a task or a feature with all of it that is not done. It works after the end and at the weekly limit too.
   - Remove (`remove`) takes out a small change the build found and has built. One commit on the build's branch undoes its commits (`makeRemoval` in `engine/lane/merge.ts`), and `removed` marks it. It works after the end and at the weekly limit, but is refused while an agent works, or when later work or your uncommitted changes are in the way.
   - `full` says that the weekly limit is reached and until when. Send back and Build the rest are refused then, so the page shows neither.
 - `set_aside` ends the wait for a task: the spec marks it `[~]` with the reason, what comes after it is not started, and the build ends without them. An answer, a message or Start over takes it back.
@@ -101,15 +96,24 @@ feature run side by side. A feature that only waits for an answer lets the next 
 When the tasks of a feature are merged, two steps run before the next feature starts (`engine/features.ts` says when, `engine/end.ts` what follows). They have numbers over 1000 (`STEP_FROM`):
 
 1. Check: the server runs the approved command once in the build's folder. The command is what compiles the full app and runs the integration tests. A commit that passed already is not checked again.
-2. Review: a fresh agent that built none of it reads the feature's commits, opens the built app, tries every action, state and error of it, and compares each screen with its drawing in light and dark. It hands in problems, pictures, differences, what it checked and what it could not. A screen of several features is looked at after the last one that changes it. Single tasks are not reviewed.
+2. Review: a fresh agent that built none of it reads the feature's commits, uses every action, state and error in the built app, and compares each screen with its sketch in light and dark. A screen of several features is looked at after the last one that changes it.
 
-A failed check, every problem the review found and each screen that differs go back by themselves. Each fix is a task that goes on in the chat of the agent that built the part: the review names that task for each problem, and one fix takes all problems of one agent. A failed check goes to the agent that built last, and each screen has a fix of its own. When that chat is gone, or was in another folder, the fix starts in a new one. Then the check and the review run again, and the review tests what was fixed and what that may have broken. This goes on until nothing is wrong, and the next feature waits for it.
-It ends early when a fix changed nothing or the stop time or weekly limit is reached. What is still wrong is then in the result, and the build goes on. A screen you send back gets the same steps. A feature with an open question is reviewed when its last task is merged, or when the build ends.
+What the review finds goes one of four ways (`review_done`):
+
+| It finds | What happens |
+| --- | --- |
+| Something small and local, where the file or sketch shows what is right | It fixes it itself. Mekk runs the check and commits it, and the recap lists it, since no one else has looked. |
+| Something agreed on that does not work, broke, can lose data or is unsafe, or a fix that changes saved data or how the apps talk to the server | It goes back to the Builder, in the same chat. |
+| Something real that the feature works without | It becomes a task in Unrefined backlog. |
+| Something the feature's file does not settle | You find it in the recap, and the build goes on. |
+
+A failed check goes back to the Builder too. When its chat is gone, or was in another folder, the fix starts in a new one. Then the check and the review run again, and that review tests only what was fixed and what it may have broken. A difference in looks alone never starts another round.
+It ends early when a fix changed nothing or the stop time or weekly limit is reached. What is still wrong is then in the result, and the build goes on. A screen you send back gets the same steps. When a feature is done, its task on the Board moves to Done.
 
 At the end of the build a recap says per feature what works now and how to try it, what is left for you and what was not checked. A step that gives no result does not hold the build: the result says so. Only a check that you have to clear, such as a
 folder on another branch, waits for you. "Final check: skip" leaves out all but the review of the drawn screens. After the stop time the steps still run, and add no tasks.
 
-A task takes no pictures and starts no app, emulator or test server (`TEST_RULE` in `shared/build/build.ts`, which `AGENTS.md` repeats). The review tests the finished feature in the real apps and takes all pictures in that run. The server copies them to `built/` in the design's folder, and they take the place of the drawing.
+The Builder opens the app once, when the feature is done, and only when it has sketches. Until then it starts no app, emulator or test server, which `AGENTS.md` repeats. The pictures of the review are copied to `built/` in the design's folder, and they take the place of the sketch.
 No screen waits for you to say Good. Send back works once a screen is built, also after the stop time and after the end, but not in a stopped build or at 95% weekly usage. It adds a task with your note and the differences in the screen's part, and the build
 goes on.
 
@@ -310,7 +314,7 @@ start: design first"; else the spec follows in the same turn and the chat says "
 You can take another path on the card, also "Start design" while the spec waits for Build all. A missing or broken list is asked for once more, then the
 card waits with no path picked. `/build <spec>` skips this; a spec whose line `Design: .mekk/designs/<slug>` names an approved design has it on its run.
 
-The agent draws version 1 of each new or changed screen as `<screen>.v<N>.html`, and the run pauses with "Look at the design". Every message
+The agent draws version 1 of each new or changed screen as `<screen>.v<N>.sketch.json`, and the run pauses with "Look at the design". Every message
 is then about the version on show, with the notes pinned on it. A change is made in that version's own file, and only a complete redesign gets the next number. A question,
 or "go with the spec", gets an answer and draws nothing: a screen counts as drawn from the first change to its file. A message sent while a turn runs waits for it. Approving is per screen, by button or by typing "approve <screen>", and works for an older version too. It also works while a turn or a compact runs, except on a screen
 that turn draws; after the last approval the spec starts once that turn ends; a new or changed version takes the
@@ -325,7 +329,7 @@ A spec that adds a screen goes back to the design once. When the list cannot be 
 The host keeps what it knows in `state.json` in the design's folder (`loop/design.ts`): the list as it was read, versions, approvals, shown version, unsent
 notes and the open turn, so a restart changes nothing. It copies each version to `.kept/`, which the apps are shown while a turn changes it. Only a turn that answers your message and ends well may change a version;
 one that any other turn changed or removed is put back, which the chat says.
-Files are opened by names the server knows, never through a link and up to 1 MB (`designFiles.ts`). The picture of a reference is copied into the folder
+Files are opened by names the server knows, never through a link and up to 1 MB (`designFiles.ts`). The apps ask for a version as `<screen>.v<N>.html`: the page of its pictures, or the HTML page itself for a version from before sketches. A state of a sketch counts as empty, loading or failed by its name, else by the part it shows (`shared/build/sketchStates.ts`). The picture of a reference is copied into the folder
 when it is a PNG, JPEG or WebP inside the project; no other is shown.
 
 `GET /api/build/design?chat=` gives the design of the chat's newest build (`BuildDesign`), `GET /api/build/design/file?chat=&name=` one version or

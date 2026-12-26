@@ -32,7 +32,7 @@
 // POST /stub/build with a state of build.ts (working, permission, command, question, round, approval, limit, retry, blocked, paused,
 // check, done) as the body puts a build with a spec on the open chat. An answer or Resume there leads to working.
 // The states of design.ts (design-choose to design-done) put a build with a design there.
-// The chats b1 to b4 have builds on the engine (engine/chats.ts): a plan, a running build, a question and a finished one. With
+// The chats b1 to b7 have builds on the engine (engine/chats.ts), one in each state of the build page. With
 // STUB_IDLE=1 they still open by id, and are not in the list until POST /stub/builds. POST /stub/engine with `asks` makes a
 // task of the running build ask, and `check` ends its feature with a check that waits for you.
 // Requests that are not a GET are recorded, a sync only when it sends an edit: GET /stub/writes lists them, with the status of
@@ -79,6 +79,9 @@ import { quoteSession } from '../../shared/finance/market';
 import type { PlanKind, TravelData } from '../../shared/travel/travel';
 import type { SetupRow, SignIn } from '../../shared/workspace/setup';
 import type { ProviderLogin, Who } from '../../server/src/agent/types';
+import described from './travel.sketch.json';
+import pocket from './travel-phone.sketch.json';
+import { pageOf } from '../../server/src/sketch/pictures';
 import { claudeAccounts, sameAccountRow } from '../../server/src/http/claudeAccounts';
 import {
   MACRO,
@@ -1306,10 +1309,16 @@ const GET: Record<string, (u: URL) => unknown> = {
   '/api/setup/accounts': () => ({ mac: 'Stub-Mac', accounts: claudeAccounts(claudeLogins()) }),
   '/api/travel': () => travel(),
   '/api/sketches': () =>
-    ['order page', 'order page, narrow', 'checkout steps', 'empty basket', 'price tags', 'first ideas'].map((n, i) => ({
-      name: `${n}.html`,
-      path: `.mekk/sketches/${n}.html`,
-      mtime: Date.now() - [0.01, 0.1, 1, 9, 12, 60][i] * DAY,
+    [
+      'travel.sketch.json',
+      'travel-phone.sketch.json',
+      ...['order page', 'order page, narrow', 'checkout steps', 'empty basket', 'price tags', 'first ideas'].map(
+        (n) => `${n}.html`,
+      ),
+    ].map((name, i) => ({
+      name,
+      path: `.mekk/sketches/${name}`,
+      mtime: Date.now() - [0, 0.005, 0.01, 0.1, 1, 9, 12, 60][i] * DAY,
     })),
   '/api/sessions': () => [
     ...newSaved(),
@@ -1333,7 +1342,11 @@ const GET: Record<string, (u: URL) => unknown> = {
     models: empty.session.models,
     capabilities: empty.session.capabilities,
   }),
-  ...projectGet(() => ({ content: loginText(true), original: loginText(false), mtime: 1 })),
+  ...projectGet((path) =>
+    path.endsWith('.sketch.json')
+      ? { content: JSON.stringify(path.includes('phone') ? pocket : described), original: '', mtime: 1 }
+      : { content: loginText(true), original: loginText(false), mtime: 1 },
+  ),
   ...gitGet,
   '/api/git/branches': () => ({ branches: ['main', 'fix-login'], base: 'main' }),
   '/api/git/branch': () => ({
@@ -1887,6 +1900,12 @@ function signInReply(req: Request, u: URL, body: string) {
   return signIn ? json(signIn) : json({ error: 'No sign-in' }, 404);
 }
 
+const sketchReply = (u: URL) =>
+  pageOf(path.join(import.meta.dir, path.basename(u.searchParams.get('path') ?? ''))).then(
+    (html) => json({ html }),
+    (err: Error) => json({ error: err.message }, 500),
+  );
+
 function answer(req: Request) {
   const u = new URL(req.url);
   if (u.pathname === '/api/events') return events(u.searchParams.get('chat'), isLong(req));
@@ -1901,6 +1920,7 @@ function answer(req: Request) {
     const stock = stockPage(u.searchParams.get('symbol'));
     return stock ? json(stock) : json({ error: 'Not on the watchlist' }, 404);
   }
+  if (u.pathname === '/api/sketches/page') return sketchReply(u);
   const get = (isLong(req) ? LONG[u.pathname] : undefined) ?? LARGE[u.pathname] ?? GET[u.pathname];
   if (get) return reply(withConflict(req, u.pathname, financeGet(u.pathname, get(u))));
   if (process.env.STUB_LOG) console.error('stub: unhandled, answered []', req.method, u.pathname);

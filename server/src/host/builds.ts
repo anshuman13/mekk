@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import {
   BUILD_CAP_PCT,
   BUILD_USAGE,
@@ -12,19 +11,19 @@ import {
 } from '../../../shared/build/build.js';
 import { oneLine } from '../../../shared/build/design.js';
 import { morePrompt } from '../../../shared/build/plan/plan.js';
-import { finalCheck, isSpecPath, specSlug } from '../../../shared/build/specTasks.js';
-import { taskTexts } from '../../../shared/build/taskPart.js';
+import { finalCheck, specSlug } from '../../../shared/build/specTasks.js';
 import type { BuildAct, BuildTranscript, BuildView, ChatEvent, RunOp } from '../../../shared/protocol.js';
 import { errText, plural } from '../../../shared/util.js';
 import { strategyOf } from '../agent/registry.js';
 import { rootOf } from '../agent/subChats.js';
 import type { ChatBuilds } from '../agent/types.js';
+import { readyTasks, tasksStarted } from '../board/builds.js';
 import { linkBuild } from '../board/link.js';
 import { onBattery } from '../integrations/battery.js';
 import { pageBefore } from '../session/eventLog.js';
-import { specFile } from '../session/build/engine/brief.js';
+import { specFile, withFiles } from '../session/build/engine/whole.js';
 import { everyTask } from '../session/build/engine/draft.js';
-import { featureOfScreen, idOf, isDone, isRemoved, stateOf } from '../session/build/engine/features.js';
+import { featureOfScreen, idOf, isDone, isRemoved, stateOf, waitsForPlan } from '../session/build/engine/features.js';
 import { hasRest } from '../session/build/engine/notBuilt.js';
 import { answerProblem } from '../session/build/engine/problems.js';
 import type { BuildRunner, EngineBuild } from '../session/build/engine/runner.js';
@@ -32,7 +31,8 @@ import type { EngineFeature } from '../session/build/engine/types.js';
 import { flowOf, isOver, linesOf, viewOf } from '../session/build/engine/view.js';
 import { closeSpec, joinPlan } from '../session/build/plan/joinPlan.js';
 import { takeApproved } from '../session/build/plan/planActs.js';
-import { readPlan, type SavedPlan } from '../session/build/plan/planFiles.js';
+import { planOf } from '../session/build/plan/fromTasks.js';
+import { checkBefore, readPlan, type SavedPlan } from '../session/build/plan/planFiles.js';
 import { unsentOn } from '../session/build/specComments.js';
 import type { AgentSession } from '../session/session.js';
 import { shareRequests, showBuild } from './buildChats.js';
@@ -135,6 +135,8 @@ async function join(chat: AgentSession, b: EngineBuild, saved: SavedPlan) {
 // starts its own when that has ended meanwhile.
 export async function startPlan(chat: AgentSession, slug: string, asked: NonNullable<SavedPlan['how']>) {
   const { spec, check, refusedCheck, settled, features, title, saved, giveBack } = takeApproved(chat.cwd, slug);
+  const first = chat.firstSession ?? chat.state.session.sessionId;
+  const moveTasks = () => void tasksStarted(chat.cwd, slug, saved.plan.parts, first);
   try {
     const into = saved.joins && (await buildsOf(chat)).find((b) => !isOver(b) && b.home === chat.cwd);
     const { until, more: look } = asked;
@@ -142,12 +144,14 @@ export async function startPlan(chat: AgentSession, slug: string, asked: NonNull
     const how = { ...asked, more };
     if (into) {
       chat.system(await join(chat, into, saved));
+      moveTasks();
       if (until && until > Date.now()) runnerOf(into.id)?.send({ kind: 'set', until, more: more ?? null });
       return;
     }
     const command = refusedCheck ? undefined : (check ?? undefined);
     const what = { ...how, spec, title, plan: slug, features, check: command, refusedCheck, settled };
     chat.system(startedLine(await start(chat, what)));
+    moveTasks();
   } catch (err) {
     giveBack();
     throw err;
@@ -156,8 +160,8 @@ export async function startPlan(chat: AgentSession, slug: string, asked: NonNull
 
 const planAsk = (request: string, auto: boolean) =>
   auto
-    ? `Plan this build with write_plan. It starts by itself once the plan is written: ${request}`
-    : `Talk this build through with me, then plan it with write_plan. I start it with Build all: ${request}`;
+    ? `Work this out and plan its build. Ask nothing and decide yourself, the build starts by itself: ${request}`
+    : `Work this out with me, then plan its build. I start it with Build all: ${request}`;
 
 // /build typed in a chat. A spec you name is approved as it is, its check command too.
 export async function typedBuild(chat: AgentSession, text: string, args: BuildArgs | 'usage', id: string) {
@@ -234,14 +238,7 @@ export async function view(chat: AgentSession, id?: string): Promise<BuildView |
   if (!b) return null;
   const full = weekFull(b.account ?? chat.driver.account);
   const seen = viewOf(b, all, requestsOf(b.id), { now: Date.now(), full });
-  const texts = taskTexts(await readFile(specFile(b), 'utf8').catch(() => ''));
-  const tasks = seen.tasks.map((t) => {
-    const { subtasks, ...text } = texts[t.n - 1] ?? {};
-    const { step, ticked } = b.build.tasks[t.n - 1];
-    const own = subtasks?.map((s, i) => ({ ...s, done: step === 'done' || Boolean(ticked?.includes(i + 1)) }));
-    return { ...t, ...text, ...(own && { subtasks: own }) };
-  });
-  const v = { ...seen, tasks };
+  const v = await withFiles(b, seen);
   return v.until && !isOver(b) && (await onBattery()) ? { ...v, battery: true } : v;
 }
 
@@ -301,8 +298,7 @@ function sendBack(runner: BuildRunner, { screen, text }: Extract<BuildAct, { op:
 }
 
 function openTask(runner: BuildRunner, n: number) {
-  const step = runner.state.steps?.find((x) => x.n === n && x.step === 'blocked');
-  const t = step ?? runner.state.tasks.find((x) => x.n === n);
+  const t = everyTask(runner.state).find((x) => x.n === n);
   if (!t) throw new Error(`The build has no task ${n}`);
   if (runner.state.status === 'stopped') throw new Error('The build was stopped');
   if (t.step === 'done') throw new Error(`Task ${n} is done already`);
@@ -407,6 +403,7 @@ function leaveOut(runner: BuildRunner, feature: string) {
   const own = f.tasks;
   if (
     !(f.found?.plan && !f.found.out) &&
+    !waitsForPlan(f) &&
     !tasks.some((t) => own.includes(t.n) && t.step !== 'done' && t.step !== 'aside')
   )
     throw new Error('Nothing of this feature is left to build');
@@ -533,9 +530,10 @@ function stateText(v: BuildView) {
     const is = s.back ? 'is built again' : s.accepted ? 'the user finds it good' : s.real ? 'built' : 'not built yet';
     return `Screen ${s.id}, ${s.name}: ${[is, ...(s.compared?.differences.map((d) => d.text) ?? [])].join('. ')}`;
   });
-  const { left = [], unchecked = [], findings = [] } = v.result ?? {};
+  const { left = [], fixed = [], unchecked = [], findings = [] } = v.result ?? {};
   const end = [
     ...left.map((l) => `Left for the user: ${l.title}. ${l.detail ?? ''}`),
+    ...fixed.map((f) => `The review fixed: ${f}`),
     ...unchecked.map((u) => `Not checked: ${u}`),
     ...findings.map((f) => `Open problem: ${f.text}`),
   ];
@@ -552,24 +550,46 @@ function stateText(v: BuildView) {
   ].join('\n');
 }
 
+// The one whose agent waits for an answer, else the one that works.
+const talksTo = (b: EngineBuild) => {
+  const all = everyTask(b.build);
+  return all.find((t) => t.step === 'blocked' && t.needs) ?? all.find((t) => t.step === 'build' && t.agent !== 'off');
+};
+
 // What the chat's agent can do with its builds.
 export const chatBuilds = (chat: AgentSession): ChatBuilds => ({
-  async start({ spec, until, more, auto, helpers }) {
-    if (!isSpecPath(spec) || path.isAbsolute(path.relative(chat.cwd, path.resolve(chat.cwd, spec))))
-      throw new Error(`${spec} is no spec of this project`);
-    const rel = path.relative(chat.cwd, path.resolve(chat.cwd, spec));
-    if (rel.startsWith('..')) throw new Error('That spec is in another project. Its build starts in a chat there');
-    // You have not seen the check command, so the build asks you before it runs one.
-    const id = await start(chat, { spec: rel, auto, helpers, more, until: until ? untilAt(until) : undefined });
-    return startedLine(id);
+  async plan(tasks, { check, until }) {
+    const sessions = [chat.firstSession, chat.state.session.sessionId];
+    const command = check?.trim() || checkBefore(chat.cwd);
+    if (!command) throw new Error("give check, the one command that runs this project's check");
+    const input = planOf(chat.cwd, sessions, await readyTasks(chat.cwd, tasks), command);
+    return chat.plans.write(input, { ...(until && { until: untilAt(until) }) });
   },
-  async state(build) {
-    const v = await view(chat, build);
+  async add(tasks) {
+    const b = (await buildsOf(chat)).find((x) => !isOver(x) && x.home === chat.cwd);
+    if (!b) throw new Error('no build of this chat goes on. Use plan');
+    const input = planOf(
+      chat.cwd,
+      [],
+      await readyTasks(chat.cwd, tasks),
+      b.build.check?.command ?? checkBefore(chat.cwd),
+    );
+    return chat.plans.write(input, { joins: true });
+  },
+  async state() {
+    const v = await view(chat);
     return v ? stateText(v) : 'This chat has no build.';
   },
-  async act(build, a) {
-    await act(chat, build, a);
-    const v = await view(chat, build);
+  // With nobody at work it becomes a task of its own.
+  async message(text) {
+    const { b } = await pick(chat);
+    const to = b && talksTo(b);
+    await act(chat, b?.id, to ? { op: 'message', task: to.n, text } : { op: 'add', text });
+    return to ? 'Passed on.' : 'Nobody was at work on it, so the build has it as a new task.';
+  },
+  async act(op) {
+    await act(chat, undefined, { op });
+    const v = await view(chat);
     return `Done. ${v?.now ?? ''}`;
   },
 });
