@@ -6,6 +6,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import no.pradhan.agentview.nativeapp.app.Place
 import no.pradhan.agentview.nativeapp.app.WAITING_ROUTE
+import no.pradhan.agentview.nativeapp.app.share.ShareJob
 import no.pradhan.agentview.nativeapp.chat.waiting.removedText
 import no.pradhan.agentview.nativeapp.net.Queued
 import no.pradhan.agentview.nativeapp.net.changeQueuedCmd
@@ -35,6 +36,7 @@ fun Hub.removeWaiting(ids: List<String>, chat: String, done: () -> Unit = {}) {
 
 private fun Hub.bringBack(here: List<Queued>, gone: List<String>, chat: String) {
     outbox.bringBack(here)
+    if (here.isNotEmpty()) ShareJob.arm(app)
     if (here.isNotEmpty() && connected.value) flushOutbox()
     if (gone.isNotEmpty()) post(requeueCmd(gone), chat)
 }

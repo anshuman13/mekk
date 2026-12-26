@@ -48,6 +48,8 @@ import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.resting
 import kotlinx.serialization.json.JsonObject
 import no.pradhan.agentview.nativeapp.app.answerAct
+import no.pradhan.agentview.nativeapp.app.away.AnswerWait
+import no.pradhan.agentview.nativeapp.app.away.rememberAnswerWait
 import no.pradhan.agentview.nativeapp.app.hub.answer
 import no.pradhan.agentview.nativeapp.app.hub.answerBuild
 import no.pradhan.agentview.nativeapp.app.hub.permission
@@ -192,7 +194,8 @@ internal fun AskPanel(
     inset: Boolean = true
 ) {
     var sending by remember(read) { mutableStateOf(false) }
-    val enabled = !sending && !page.hub.readOnly && !resting
+    val wait = rememberAnswerWait(page.hub)
+    val enabled = !sending && !page.hub.readOnly && !resting && wait == null
     val send = { run: (done: (Boolean) -> Unit) -> Unit ->
         sending = true
         run { taken -> if (!taken) sending = false }
@@ -206,6 +209,7 @@ internal fun AskPanel(
         } else {
             Choices(how.two, after, enabled) { send(it.run) }
         }
+        AnswerWait(wait)
     }
 }
 

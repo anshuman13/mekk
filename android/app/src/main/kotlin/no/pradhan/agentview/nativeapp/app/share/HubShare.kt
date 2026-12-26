@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import no.pradhan.agentview.nativeapp.app.DeepLink
+import no.pradhan.agentview.nativeapp.app.away.keep
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.drawnPrompt
 import no.pradhan.agentview.nativeapp.app.hub.knownMacs
@@ -55,13 +56,10 @@ fun Hub.shareToChat(chat: String, item: SharedItem): Boolean {
         return false
     }
     val q = queuedShare(UUID.randomUUID().toString(), chat, origin.value, item, System.currentTimeMillis())
-    val kept = outbox.add(q)
-    if (kept) goesOut(q) else notify("Too many unsent messages")
-    return kept
+    return keep(q).also { if (it) goesOut(q) }
 }
 
 private fun Hub.goesOut(q: Queued) {
-    ShareJob.arm(app)
     open(q.chat)
     showTranscript(q.chat)
     if (connected.value) flushOutbox() else notify("Waits for $macInUse") { takeBackShared(q.id) }
@@ -80,9 +78,7 @@ internal suspend fun Hub.sendShared(q: Queued, running: Boolean): SendFailure? {
         store.send(q.chat, drawnPrompt(q.id, q.shown, running, false, false))
         store.sent(q.id)
     }
-    // A refused one goes back to its page, so nothing of it is lost. It waits while another one is open there.
-    val back = err?.refused == true && shared.compareAndSet(null, sharedAgain(q))
-    return err?.copy(refused = back)
+    return err
 }
 
 // Receipts that could not be added are back on the page.

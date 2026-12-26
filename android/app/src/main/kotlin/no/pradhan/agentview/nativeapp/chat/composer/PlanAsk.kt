@@ -32,6 +32,8 @@ import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
+import no.pradhan.agentview.nativeapp.app.away.AnswerWait
+import no.pradhan.agentview.nativeapp.app.away.rememberAnswerWait
 import no.pradhan.agentview.nativeapp.app.hub.HeldDoes
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.deny
@@ -76,19 +78,21 @@ internal fun PlanAsk(p: Pending.Permission, hub: Hub) {
     val notes = remember(p.id, p.input) { PlanNotes(p, hub, changes) }
     var reading by remember(p.id) { mutableStateOf(false) }
     val page = remember(plan) { longPlan(plan) }
+    val wait = rememberAnswerWait(hub)
     AskCard(p.title, trailing = { MoreWays(p, hub) {} }) {
         if (page) FirstLine(plan) else WholePlan(plan, p.detail)
         Column(verticalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
             if (!page) GoesOn(notes)
             when {
-                !page -> Primary("Start") { notes.start(card?.id) }
-                card != null -> Primary("Open", card.open)
+                !page -> Primary("Start", wait == null) { notes.start(card?.id) }
+                card != null -> Primary("Open", onClick = card.open)
                 else -> Primary("Read the plan") { reading = true }
             }
-            Secondary("Keep planning") { notes.keep(card?.id) }
+            Secondary("Keep planning", wait == null) { notes.keep(card?.id) }
         }
+        AnswerWait(wait)
     }
-    if (reading) PlanPage(notes, chatName(hub)) { reading = false }
+    if (reading) PlanPage(notes, chatName(hub), wait) { reading = false }
 }
 
 @Composable
@@ -107,10 +111,11 @@ private fun WholePlan(plan: String, detail: String) {
 }
 
 @Composable
-private fun PlanPage(notes: PlanNotes, chat: String, onClose: () -> Unit) {
+private fun PlanPage(notes: PlanNotes, chat: String, wait: String?, onClose: () -> Unit) {
     var editing by remember { mutableStateOf<Int?>(null) }
     ReadPage("Plan", chat, onClose, foot = { at ->
-        PlanFoot(notes, at, onComment = { editing = at.top().coerceIn(notes.parts.indices) }, onClose)
+        PlanFoot(notes, at, wait == null, onComment = { editing = at.top().coerceIn(notes.parts.indices) }, onClose)
+        FootWait(wait)
         editing?.let { i ->
             CommentSheet(
                 "Comment on the plan",
@@ -155,27 +160,40 @@ private fun Said(text: String) = Row(Modifier.height(IntrinsicSize.Min)) {
 }
 
 @Composable
-private fun PlanFoot(notes: PlanNotes, at: ReadFoot, onComment: () -> Unit, onClose: () -> Unit) {
+private fun PlanFoot(
+    notes: PlanNotes,
+    at: ReadFoot,
+    can: Boolean,
+    onComment: () -> Unit,
+    onClose: () -> Unit
+) {
     val keep = {
         onClose()
         notes.keep(null)
     }
     when {
-        notes.count > 0 -> ButtonRow { Primary("Send and keep planning", keep) }
+        notes.count > 0 -> ButtonRow { Primary("Send and keep planning", can, keep) }
         !at.ended -> ButtonRow {
             Button("Comment", onComment, Modifier.weight(1f), size = ButtonSize.Lg, fill = true)
-            Box(Modifier.weight(1f)) { Primary("Go to the end", at.toEnd) }
+            Box(Modifier.weight(1f)) { Primary("Go to the end", onClick = at.toEnd) }
         }
         else -> Column(
             Modifier.padding(horizontal = Tokens.listPad),
             verticalArrangement = Arrangement.spacedBy(Tokens.sp4)
         ) {
             GoesOn(notes)
-            EndButton("Start") {
+            EndButton("Start", can) {
                 onClose()
                 notes.start()
             }
-            Button("Keep planning", keep, variant = ButtonVariant.Plain, size = ButtonSize.Lg, fill = true)
+            Button(
+                "Keep planning",
+                keep,
+                variant = ButtonVariant.Plain,
+                size = ButtonSize.Lg,
+                enabled = can,
+                fill = true
+            )
         }
     }
 }

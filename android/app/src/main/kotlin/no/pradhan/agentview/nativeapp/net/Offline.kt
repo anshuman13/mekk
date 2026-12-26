@@ -14,6 +14,7 @@ import no.pradhan.agentview.nativeapp.chat.RecentChats
 import no.pradhan.agentview.nativeapp.chat.composer.rememberPrompt
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 
 const val MAX_DRAFTS = 30
@@ -99,14 +100,15 @@ data class Queued(
     // The address of the Mac it was written for, the only one it is sent to.
     val mac: String = "",
     val files: List<KeptFile> = emptyList(),
-    // From another app's Share: it also goes while this app is closed.
-    val shared: Boolean = false
+    // From another app's Share, so it goes back to that page.
+    val shared: Boolean = false,
+    // Why its Mac refused it. It is not sent again, and waits for the app to put it back in its box.
+    val why: String = ""
 )
 
 // Why a queued prompt was not sent; refused means the server answered with an error that a retry will not change.
-data class SendFailure(val text: String, val refused: Boolean = false) {
-    val notice get() = if (refused) "Not sent: $text" else text
-}
+// away: there was no answer, which the line over the page says already.
+data class SendFailure(val text: String, val refused: Boolean = false, val away: Boolean = false)
 
 private const val FIRST_CLIENT_ERROR = 400
 private const val LAST_CLIENT_ERROR = 499
@@ -122,7 +124,7 @@ fun refusedStatus(code: Int) = code in FIRST_CLIENT_ERROR..LAST_CLIENT_ERROR && 
 fun sendFailure(e: Throwable): SendFailure = when (e) {
     is CancellationException -> throw e
     is ApiError -> SendFailure(e.message ?: "Server said ${e.code}", refusedStatus(e.code))
-    is IOException -> SendFailure(notReached())
+    is IOException -> SendFailure(notReached(), away = true)
     else -> SendFailure(e.message ?: e.javaClass.simpleName)
 }
 
@@ -133,13 +135,15 @@ class Outbox(private val kv: KeyValue, mac: String = "") {
     val items = MutableStateFlow(
         kv.decodeOrKeep("outbox", serializer, emptyList()).map { if (it.mac.isEmpty()) it.copy(mac = mac) else it }
     )
-    private val lock = Mutex()
+
+    // One for each Mac, so one that is asleep does not hold up the others.
+    private val locks = ConcurrentHashMap<String, Mutex>()
 
     init { if (items.value.isNotEmpty()) save() }
 
     private fun save() = kv.put("outbox", protocolJson.encodeToString(serializer, items.value))
 
-    private fun oldest(mac: String) = items.value.firstOrNull { it.mac == mac }
+    private fun oldest(mac: String) = items.value.firstOrNull { it.mac == mac && it.why.isEmpty() }
 
     fun waits(mac: String) = oldest(mac) != null
 
@@ -171,21 +175,25 @@ class Outbox(private val kv: KeyValue, mac: String = "") {
         save()
     }
 
-    // Sends those of the Mac in use, the oldest first, until another Mac is picked. One the server refused is dropped
-    // with a notice, so it does not block the rest; at the first that failed for another reason (no connection) it
-    // stops and that one stays queued. Returns the notices.
-    suspend fun flush(inUse: () -> String, send: suspend (Queued) -> SendFailure?): List<String> = lock.withLock {
-        val notices = ArrayList<String>()
+    // Sends those of the Mac in use, the oldest first, until another Mac is picked. One the server refused keeps why
+    // and does not block the rest. At the first that failed for another reason (no connection) it stops and that one
+    // stays queued. Returns why it stopped.
+    suspend fun flush(inUse: () -> String, send: suspend (Queued) -> SendFailure?): SendFailure? {
         val mac = inUse()
-        var next = oldest(mac)
-        while (next != null) {
-            val err = send(next)
-            err?.let { notices += it.notice }
-            val stays = err?.refused == false
-            if (!stays) cancel(next.id)
-            next = oldest(mac).takeIf { !stays && inUse() == mac }
+        return locks.getOrPut(mac) { Mutex() }.withLock {
+            var stopped: SendFailure? = null
+            var next = oldest(mac)
+            while (next != null) {
+                val err = send(next)
+                when {
+                    err == null -> cancel(next.id)
+                    err.refused -> change(next.id) { it.copy(why = err.text) }
+                    else -> stopped = err
+                }
+                next = oldest(mac).takeIf { stopped == null && inUse() == mac }
+            }
+            stopped
         }
-        notices
     }
 }
 

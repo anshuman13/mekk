@@ -759,6 +759,7 @@ export function systemRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
         .flatMap((a) => (a && a.family === 'IPv4' && !a.internal && d.allowedPeer(a.address) ? [a.address] : []));
       const running = [...d.chats().values()].filter((c) => c.running).length;
       const peer = url.searchParams.has('peer');
+      const chat = url.searchParams.get('chat');
       const { macs, problem } = peer ? { macs: [] } : await otherMacs(port, ip);
       return {
         hostname: macLabel(),
@@ -769,6 +770,8 @@ export function systemRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
         netbird: problem,
         // Another Mac asks, so its setup list knows the phone connects here.
         ...(peer && { phone: phoneSeen() }),
+        // The phone asks whether a message it kept for an old address belongs here.
+        ...(chat && { hasChat: d.chats().has(chat) }),
       };
     }),
   };

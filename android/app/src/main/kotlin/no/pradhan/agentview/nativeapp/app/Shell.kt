@@ -73,7 +73,8 @@ import io.github.anshuman13.tilework.rememberShowSnack
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import no.pradhan.agentview.nativeapp.app.address.AddressHost
-import no.pradhan.agentview.nativeapp.app.away.AwayLine
+import no.pradhan.agentview.nativeapp.app.away.AwayPage
+import no.pradhan.agentview.nativeapp.app.away.MacLine
 import no.pradhan.agentview.nativeapp.app.away.rememberAway
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.chatPlace
@@ -322,6 +323,7 @@ private fun ShownPlace(hub: Hub, history: History, twoPane: Boolean, back: () ->
 
 // A page of Mordin's rows, which come from his Mac.
 internal fun showsMordin(at: Place): Boolean {
+    if (at.route == AWAY_ROUTE) return at.id == MORDINS
     val own = at.route in OVER_CHAT || at.route in listOf(CHAT_ROUTE, ORIGIN_ROUTE, NEW_ROUTE, TOOLS_ROUTE)
     return at.tab != Tab.Sessions && !own && (at.route == "${MORE}memory" || !at.route.startsWith(MORE))
 }
@@ -360,6 +362,7 @@ private fun PlaceScreen(hub: Hub, at: Place, back: () -> Unit) {
         tab != null -> CodexScreen(hub, rootOf(tab))
         list != null -> CodexScreen(hub, list)
         at.route in OVER_CHAT -> OverChat(hub, at, back)
+        at.route == AWAY_ROUTE -> AwayPage(hub, at, back)
         at.route == ORIGIN_ROUTE -> Column(Modifier.fillMaxSize()) { OriginScreen(hub, onDone = back) }
         at.route == NEW_ROUTE -> ReadingWidth(NEW_ROUTE) { NewChatPage(hub, back) }
         at.route == TOOLS_ROUTE -> ReadingWidth("tools") { ToolsScreen(hub, back, hub::openPage) }
@@ -439,7 +442,7 @@ fun App(hub: Hub) {
                 ) {
                     if (rail) SideRail(dests)
                     Column(Modifier.weight(1f).fillMaxHeight()) {
-                        AwayLine(hub, away.what, mordins)
+                        MacLine(hub, history.top, away.what, mordins)
                         if (connected) ShellUpdateBanner(hub)
                         CompositionLocalProvider(
                             LocalNotice provides notify,

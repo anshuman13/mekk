@@ -15,6 +15,8 @@ export function pageBefore(events: ChatEvent[], id: string, limit = ROW_WINDOW) 
 export class EventLog {
   private index = new EventIndex(() => this.state.events);
   private orphans = new Set<string>();
+  // The messages this chat has had, also those that are no longer shown.
+  private messages = new Set<string>();
 
   constructor(
     private state: ServerState,
@@ -23,6 +25,7 @@ export class EventLog {
   ) {}
 
   add(ev: ChatEvent) {
+    if (ev.kind === 'user') this.messages.add(ev.id);
     this.state.events.push(ev);
     this.index.pushed(ev);
     if (this.state.events.length > MAX_EVENTS + 500) this.state.events = trimHistory(this.state.events);
@@ -30,6 +33,11 @@ export class EventLog {
 
   get(id: string) {
     return this.index.get(id);
+  }
+
+  // Whether a client sent this message before, for one it sends again as it did not hear the first one arrive.
+  had(id: string) {
+    return this.messages.has(id) || this.get(id) !== undefined;
   }
 
   agent(toolUseId: string) {

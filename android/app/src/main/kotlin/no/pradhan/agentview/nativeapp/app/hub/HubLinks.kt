@@ -7,6 +7,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import no.pradhan.agentview.nativeapp.app.CHAT_ROUTE
 import no.pradhan.agentview.nativeapp.app.DeepLink
 import no.pradhan.agentview.nativeapp.app.HOME
+import no.pradhan.agentview.nativeapp.app.away.useMac
 import no.pradhan.agentview.nativeapp.app.listOfRow
 import no.pradhan.agentview.nativeapp.app.placeFor
 import no.pradhan.agentview.nativeapp.app.push.sameAddress
@@ -50,7 +51,7 @@ private suspend fun Hub.followRow(l: DeepLink, row: String) {
 private suspend fun Hub.followChat(l: DeepLink, chat: String) {
     val macs = push.state.value.places.map { it.url } + knownMacs().map { it.url }
     val mac = l.mac?.let { m -> macs.firstOrNull { sameAddress(it, m) } }
-    if (mac != null && !sameAddress(mac, origin.value)) saveOrigin(mac)
+    if (mac != null && !sameAddress(mac, origin.value)) useMac(mac)
     link.value = l
     link.first { it == null }
     if (!isClosed(chat) || history.value.top.let { it.route != CHAT_ROUTE || it.id != chat }) return

@@ -55,7 +55,7 @@ function archivedCommand(chat: AgentSession, msg: ClientMessage) {
 // What the host runs itself: /subtask, /build and a typed request to pause a build.
 function ownCommand(chat: AgentSession, text: string, id: string | undefined, voice = false) {
   // Sent again by a client that did not hear the first one arrive.
-  if (id && chat.log.get(id)) return true;
+  if (id && chat.log.had(id)) return true;
   const task = parseSubtask(text);
   if (task !== null) {
     subtask(chat, text, task, id ?? randomUUID());

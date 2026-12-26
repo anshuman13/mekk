@@ -22,9 +22,12 @@ import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
 import no.pradhan.agentview.nativeapp.app.FEATURES
 import no.pradhan.agentview.nativeapp.app.appCounts
+import no.pradhan.agentview.nativeapp.app.away.answerLine
 import no.pradhan.agentview.nativeapp.app.away.awayLine
+import no.pradhan.agentview.nativeapp.app.away.goesLine
 import no.pradhan.agentview.nativeapp.app.away.noNetworkLine
 import no.pradhan.agentview.nativeapp.app.away.notAnsweredLine
+import no.pradhan.agentview.nativeapp.app.away.nowOnLine
 import no.pradhan.agentview.nativeapp.app.away.sinceLine
 import no.pradhan.agentview.nativeapp.app.chatNotice
 import no.pradhan.agentview.nativeapp.app.countChat
@@ -1091,6 +1094,15 @@ class SharedCasesTest {
             assertEquals(c.str("network"), noNetworkLine(seen, now))
             assertEquals(c.str("since"), sinceLine(seen, now))
             assertEquals(c.str("listed"), notAnsweredLine(seen, now))
+        }
+        for (c in f.getValue("nowOn").jsonArray.map { it.jsonObject }) {
+            val waiting = c.getValue("waiting").jsonPrimitive.int
+            assertEquals(c.str("line"), nowOnLine(c.str("mac"), c.str("first"), waiting))
+        }
+        for (c in f.getValue("waits").jsonArray.map { it.jsonObject }) {
+            val mac = c.getValue("mac").jsonPrimitive.contentOrNull
+            assertEquals(c.str("answer"), answerLine(mac))
+            assertEquals(c.str("goes"), goesLine(mac))
         }
     }
 

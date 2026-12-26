@@ -9,6 +9,7 @@ import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.AppState
 import no.pradhan.agentview.nativeapp.app.push.savedOrigin
@@ -23,6 +24,9 @@ import no.pradhan.agentview.nativeapp.net.SendFailure
 import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.net.promptCmd
 import no.pradhan.agentview.nativeapp.net.sendFailure
+import no.pradhan.agentview.nativeapp.net.sharedHttp
+import no.pradhan.agentview.nativeapp.net.steerCmd
+import okhttp3.OkHttpClient
 import java.io.File
 
 private const val JOB_ID = 7101
@@ -58,19 +62,17 @@ internal suspend fun Outbox.deliver(q: Queued, api: Api): SendFailure? = attempt
     val marks = q.files.map { attachMark(it.mime, upload(q, it, api)) }
     if (has(q.id)) {
         val text = (listOf(q.text) + marks).filter { it.isNotEmpty() }.joinToString("\n")
-        api.send(q.chat, promptCmd(text, false, q.id, q.voice))
+        api.send(q.chat, if (q.steer) steerCmd(text, q.id) else promptCmd(text, false, q.id, q.voice))
         // Taken back too late to stop it: the page that is open again keeps its files.
         if (has(q.id)) forget(q.files.map { it.path })
     }
 }.fold({ null }) { sendFailure(it as? Exception ?: throw it) }
 
-// Sends what waits with a share, and what was written before it. One the Mac refuses stays for the app to show.
-internal suspend fun Outbox.sendShares(): Boolean {
-    if (AppState.readOnly) return true
-    items.value.filter { it.shared }.map { it.mac }.distinct().forEach { mac ->
-        flush({ mac }) { deliver(it, Api({ mac }))?.copy(refused = false) }
+// Sends all that waits, each message to the Mac it was written for. One a Mac refuses stays for the app to give back.
+internal suspend fun Outbox.sendWaiting(client: OkHttpClient = sharedHttp, except: String? = null) = coroutineScope {
+    items.value.filter { it.why.isEmpty() && it.mac != except }.map { it.mac }.distinct().forEach { mac ->
+        launch { flush({ mac }) { deliver(it, Api({ mac }, client)) } }
     }
-    return items.value.none { it.shared }
 }
 
 // Tries again while the app is closed, and after the phone was restarted.
@@ -79,8 +81,9 @@ class ShareJob : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         work = CoroutineScope(Dispatchers.IO).launch {
-            val done = outboxOf(this@ShareJob).sendShares()
-            jobFinished(params, !done)
+            val box = outboxOf(this@ShareJob)
+            if (!AppState.readOnly) box.sendWaiting()
+            jobFinished(params, !AppState.readOnly && box.items.value.any { it.why.isEmpty() })
         }
         return true
     }

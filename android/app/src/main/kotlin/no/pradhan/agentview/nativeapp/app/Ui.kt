@@ -27,11 +27,11 @@ import io.github.anshuman13.tilework.TextField
 import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.palette
+import no.pradhan.agentview.nativeapp.app.away.useMac
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.forgetMac
 import no.pradhan.agentview.nativeapp.app.hub.knownMacs
 import no.pradhan.agentview.nativeapp.app.hub.macs
-import no.pradhan.agentview.nativeapp.app.hub.saveOrigin
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 
 // Settings, Mac: the Macs that run Mekk, and an address typed by hand behind "Other address".
@@ -40,7 +40,7 @@ fun OriginScreen(hub: Hub, onDone: () -> Unit) {
     val origin by hub.origin.collectAsStateWithLifecycle()
     var other by remember { mutableStateOf(false) }
     val go = { url: String ->
-        if (url != origin) hub.saveOrigin(url)
+        hub.useMac(url)
         onDone()
     }
     Column(Modifier.fillMaxSize().background(palette.bg)) {
@@ -59,14 +59,10 @@ fun OriginScreen(hub: Hub, onDone: () -> Unit) {
 // Opened by a long press on the Sessions tab. A Mac picked here shows its sessions.
 @Composable
 fun MacSheet(hub: Hub, onDismiss: () -> Unit) {
-    val origin by hub.origin.collectAsStateWithLifecycle()
     Sheet(onDismiss, "Switch Mac", padded = false) {
         MacList(hub, { url ->
             onDismiss()
-            if (url != origin) {
-                hub.saveOrigin(url)
-                hub.move { it.tap(Tab.Sessions) }
-            }
+            hub.useMac(url, sessions = true)
         }, forgets = false)
     }
 }

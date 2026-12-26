@@ -10,6 +10,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -404,6 +405,15 @@ class Api(
         val pending = state["pending"] as? kotlinx.serialization.json.JsonArray
         return pending?.mapNotNull { parsePending(it) } ?: emptyList()
     }
+
+    // Whether Mekk answers at this address.
+    suspend fun answers(): Boolean = attempt { get("/api/connect?peer=1") }.isSuccess
+
+    // Whether this chat is open there.
+    suspend fun hasChat(chat: String): Boolean = attempt {
+        val said = protocolJson.parseToJsonElement(get("/api/connect?peer=1&chat=${enc(chat)}")).jsonObject
+        (said["hasChat"] as? JsonPrimitive)?.booleanOrNull
+    }.getOrNull() == true
 
     override suspend fun send(chat: String, body: String) {
         post("/api/cmd?cid=${enc(java.util.UUID.randomUUID().toString())}&client=phone", body, chat)

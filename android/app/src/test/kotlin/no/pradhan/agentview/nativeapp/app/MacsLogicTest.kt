@@ -19,8 +19,9 @@ class MacsLogicTest {
     private val laptop = KnownMac("Laptop", "http://laptop.example.com:7777")
 
     @Test fun aMacThatDoesNotAnswerStaysAsOffline() {
-        val known = knownAfter(listOf(laptop, KnownMac("Studio", "http://old.example.com:7777")), listOf(studio), 9)
-        assertEquals(listOf(laptop, KnownMac("Studio", studio.url, seen = 9)), known)
+        val old = "http://old.example.com:7777"
+        val known = knownAfter(listOf(laptop, KnownMac("Studio", old)), listOf(studio), 9)
+        assertEquals(listOf(laptop, KnownMac("Studio", studio.url, seen = 9, was = listOf(old))), known)
         val off = MacOption("Laptop", laptop.url, 0, current = false, offline = true)
         assertEquals(listOf(studio, off), macRows(known, listOf(studio), studio.url, failed = false))
     }

@@ -11,9 +11,9 @@ class SendFailureTest {
     fun onlyANetworkErrorSaysThatTheMacDoesNotAnswer() {
         Reach.mac = "Studio"
         Reach.network = true
-        assertEquals(SendFailure("Studio does not answer"), sendFailure(IOException("reset")))
+        assertEquals(SendFailure("Studio does not answer", away = true), sendFailure(IOException("reset")))
         Reach.network = false
-        assertEquals(SendFailure("No network"), sendFailure(IOException("reset")))
+        assertEquals(SendFailure("No network", away = true), sendFailure(IOException("reset")))
         Reach.network = true
         assertEquals(SendFailure("Bad reply"), sendFailure(IllegalStateException("Bad reply")))
         assertEquals(SendFailure("No such chat", refused = true), sendFailure(ApiError("No such chat", 404)))

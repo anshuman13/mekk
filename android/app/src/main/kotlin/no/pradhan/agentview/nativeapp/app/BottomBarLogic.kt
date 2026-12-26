@@ -9,6 +9,10 @@ const val DESIGN_ROUTE = "design"
 // The messages of a chat that the agent has not read.
 const val WAITING_ROUTE = "waiting"
 
+// What is wrong with the Mac in use, or with Mordin's when the id is MORDINS.
+const val AWAY_ROUTE = "away"
+const val MORDINS = "mordin"
+
 // All work of a chat, and the page of one piece of it: an agent, a command or an earlier part of the chat.
 const val WORK_ROUTE = "work"
 const val PIECE_ROUTE = "piece"
@@ -49,5 +53,5 @@ fun overChat(route: String) = route in CHAT_ROUTES
 // `hidden` is a page that covers the bar itself, such as Go through. A chat with the pages over it, a task or a
 // project of the Board, and the pages of today and of old tasks, whose buttons stand at the bottom, have no bar.
 fun barShown(route: String, hidden: Boolean) =
-    !hidden && !overChat(route) && route != OLD_ROUTE && !route.startsWith(TODAY_ROUTE) &&
+    !hidden && !overChat(route) && route != OLD_ROUTE && route != AWAY_ROUTE && !route.startsWith(TODAY_ROUTE) &&
         !route.startsWith(CARD_ROUTE) && !route.startsWith(PROJECT_ROUTE)

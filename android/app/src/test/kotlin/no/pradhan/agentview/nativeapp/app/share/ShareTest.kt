@@ -67,7 +67,7 @@ class ShareTest {
         assertEquals("jpg", File(stored.items.value.single().files.single().path).readText())
 
         // The network drops after the photo arrived and before its words did.
-        runBlocking { hub.outbox.sendShares() }
+        runBlocking { hub.outbox.sendWaiting() }
         assertEquals(emptyList<String>(), sent.filter { "Look" !in it })
         assertEquals(1, hub.outbox.items.value.size)
         sent.clear()
@@ -90,10 +90,12 @@ class ShareTest {
         away += "/api/paste"
         send(share("Look", photo))
         assertEquals(1, app.getSystemService(JobScheduler::class.java).allPendingJobs.size)
-        assertFalse(runBlocking { hub.outbox.sendShares() })
+        runBlocking { hub.outbox.sendWaiting() }
+        assertEquals(1, hub.outbox.items.value.size)
         assertEquals(emptyList<String>(), sent)
         away.clear()
-        assertTrue(runBlocking { hub.outbox.sendShares() })
+        runBlocking { hub.outbox.sendWaiting() }
+        assertEquals(0, hub.outbox.items.value.size)
         assertEquals(1, sent.size)
     }
 

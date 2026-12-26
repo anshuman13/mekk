@@ -93,6 +93,8 @@ const commandBody = z.looseObject({
   type: z.string().refine((t) => Object.hasOwn(COMMANDS, t), 'Unknown command'),
 });
 
+const noStream = (url: URL) => (url.searchParams.get('chat') ? 'This chat was closed' : 'No stream for this command');
+
 export function streamRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
   const current = (url: URL) => currentChat(d, url);
   return {
@@ -115,7 +117,7 @@ export function streamRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
           msg.type !== 'new_session' &&
           !APP_ANSWERS.has(msg.type)
         )
-          return failed(409, 'No stream for this command');
+          return failed(409, noStream(url));
         const taken = d.handleCommand(
           client ?? {
             send: () => undefined,

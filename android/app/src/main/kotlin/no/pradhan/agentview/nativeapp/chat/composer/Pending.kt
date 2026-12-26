@@ -40,6 +40,8 @@ import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.well
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import no.pradhan.agentview.nativeapp.app.away.AnswerWait
+import no.pradhan.agentview.nativeapp.app.away.rememberAnswerWait
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.allowBlocked
 import no.pradhan.agentview.nativeapp.app.hub.allowInMode
@@ -155,8 +157,8 @@ private fun AskOf(p: Pending, hub: Hub, auto: Boolean, still: Boolean) {
 internal fun Desc(text: String) = Text(text, style = Type.subheadline, color = palette.fgMuted)
 
 @Composable
-internal fun Primary(text: String, onClick: () -> Unit) {
-    Button(text, onClick, variant = ButtonVariant.Filled, size = ButtonSize.Lg, fill = true)
+internal fun Primary(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Button(text, onClick, variant = ButtonVariant.Filled, size = ButtonSize.Lg, enabled = enabled, fill = true)
 }
 
 @Composable
@@ -168,12 +170,13 @@ internal fun Secondary(text: String, enabled: Boolean = true, onClick: () -> Uni
 @Composable
 internal fun MoreWays(p: Pending, hub: Hub, answers: @Composable (close: () -> Unit) -> Unit) {
     var later by remember(p.id) { mutableStateOf(false) }
+    val can = rememberAnswerWait(hub) == null
     MoreButton(label = "More ways to answer", icon = "ellipsis") { close ->
         answers(close)
         MenuItem("Later", "clock", {
             close()
             later = true
-        })
+        }, enabled = can)
     }
     if (later) LaterSheet(p, hub) { later = false }
 }
@@ -181,17 +184,18 @@ internal fun MoreWays(p: Pending, hub: Hub, answers: @Composable (close: () -> U
 @Composable
 private fun AllowWays(p: Pending.Permission, hub: Hub, auto: Boolean, close: () -> Unit) {
     val chat = LocalCardChat.current?.id
+    val can = rememberAnswerWait(hub) == null
     if (p.canAlwaysAllow) {
         MenuItem("Always allow", "check-all", {
             close()
             hub.permission(p, true, true, chat, read = p.readFirst)
-        })
+        }, enabled = can)
     }
     if (auto) {
         MenuItem("Allow and switch to Auto", "zap", {
             close()
             hub.allowInMode(p, "auto")
-        })
+        }, enabled = can)
     }
 }
 
@@ -226,17 +230,21 @@ private fun Decision(
     seen: Boolean = true
 ) {
     val chat = LocalCardChat.current?.id
+    val wait = rememberAnswerWait(hub)
+    val can = wait == null
     Column(verticalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
         val allow = { hub.permission(p, true, chat = chat, read = p.readFirst) }
         val deny = { hub.deny(p, chat) }
         if (p.readFirst && onOpen == null) {
-            Primary("Deny", deny)
-            Button("Allow", allow, variant = ButtonVariant.Danger, size = ButtonSize.Lg, enabled = seen, fill = true)
+            Primary("Deny", can, deny)
+            val ready = seen && can
+            Button("Allow", allow, variant = ButtonVariant.Danger, size = ButtonSize.Lg, enabled = ready, fill = true)
         } else {
-            if (onOpen != null) Primary("Open", onOpen) else Primary("Allow", allow)
-            Secondary("Deny", onClick = deny)
+            if (onOpen != null) Primary("Open", onClick = onOpen) else Primary("Allow", can, allow)
+            Secondary("Deny", can, deny)
         }
     }
+    AnswerWait(wait)
 }
 
 // onEnd: the last of it is on screen.
@@ -338,7 +346,9 @@ fun BlockedAsk(ev: ChatEvent, hub: Hub, modifier: Modifier = Modifier) {
         if (ev.allowed) {
             Text(words.done, style = Type.footnote, color = palette.fgMuted)
         } else {
-            Primary(words.action) { hub.allowBlocked(ev.id) }
+            val wait = rememberAnswerWait(hub)
+            Primary(words.action, wait == null) { hub.allowBlocked(ev.id) }
+            AnswerWait(wait)
         }
     }
 }

@@ -19,9 +19,17 @@ data class MacOption(
 )
 
 // A Mac this phone has listed before. The server names only the Macs that answer it, so the phone keeps the rest.
-// seen is when it last answered, 0 when that is not known.
+// seen is when it last answered and used when it was last in use, 0 when that is not known. was: its old addresses.
 @Serializable
-data class KnownMac(val name: String, val url: String, val seen: Long = 0)
+data class KnownMac(
+    val name: String,
+    val url: String,
+    val seen: Long = 0,
+    val used: Long = 0,
+    val was: List<String> = emptyList()
+)
+
+private const val OLD_ADDRESSES = 5
 
 fun macUrl(address: String) =
     address.trim().trimEnd('/').let { if (it.isEmpty() || "://" in it) it else "http://$it" }
@@ -36,7 +44,10 @@ fun knownAfter(known: List<KnownMac>, answered: List<MacOption>, now: Long): Lis
         val a = answered.firstOrNull { it.url == k.url } ?: answered.firstOrNull { it.name == k.name }
         when {
             a == null -> k
-            new.remove(a) -> k.copy(name = a.name, url = a.url, seen = now)
+            new.remove(a) -> {
+                val was = if (a.url == k.url) k.was else (k.was - a.url + k.url).takeLast(OLD_ADDRESSES)
+                k.copy(name = a.name, url = a.url, seen = now, was = was)
+            }
             else -> null
         }
     }

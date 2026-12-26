@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.DeepLink
+import no.pradhan.agentview.nativeapp.app.away.keep
 import no.pradhan.agentview.nativeapp.app.share.sendShared
 import no.pradhan.agentview.nativeapp.app.text
 import no.pradhan.agentview.nativeapp.chat.composer.Reply
@@ -23,6 +24,7 @@ import no.pradhan.agentview.nativeapp.codex.search.SEARCH_RECENT_KEY
 import no.pradhan.agentview.nativeapp.codex.search.SearchRecent
 import no.pradhan.agentview.nativeapp.codex.search.encodeRecent
 import no.pradhan.agentview.nativeapp.codex.search.parseRecent
+import no.pradhan.agentview.nativeapp.net.Api
 import no.pradhan.agentview.nativeapp.net.ChatEvent
 import no.pradhan.agentview.nativeapp.net.ChatRun
 import no.pradhan.agentview.nativeapp.net.Pending
@@ -31,6 +33,7 @@ import no.pradhan.agentview.nativeapp.net.READ_ONLY_SENT
 import no.pradhan.agentview.nativeapp.net.SendFailure
 import no.pradhan.agentview.nativeapp.net.allowBlockedCmd
 import no.pradhan.agentview.nativeapp.net.answerCmd
+import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.net.closeCmd
 import no.pradhan.agentview.nativeapp.net.contextUsageCmd
 import no.pradhan.agentview.nativeapp.net.enc
@@ -63,6 +66,7 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 
 fun Hub.modelsOf(group: String) = modelLists.getOrPut(group) {
     MutableStateFlow(parseModels(prefs.getString(modelsKey(group), null)))
@@ -136,24 +140,38 @@ fun Hub.submit(text: String, steer: Boolean, saved: String = text, voice: Boolea
         s.session?.running ?: s.live.firstOrNull { it.id == chat }?.running
     } == true
     val id = UUID.randomUUID().toString()
-    if (!readOnly && (!_connected.value || outbox.waits(origin.value))) {
-        if (!outbox.add(Queued(id, chat, t, steer, System.currentTimeMillis(), voice, origin.value))) {
-            notify("Too many unsent messages")
-            onLost()
-        } else if (_connected.value) flushOutbox()
-        return
-    }
-    val stops = running && steer
-    if (!readOnly) store.send(chat, drawnPrompt(id, t, running, stops, voice))
-    post(if (stops) steerCmd(t, id) else promptCmd(t, running, id, voice), chat) { ok ->
-        if (ok) {
-            store.sent(id)
-        } else {
-            store.unsend(id)
-            onLost()
-        }
+    val q = Queued(id, chat, t, steer, System.currentTimeMillis(), voice, origin.value)
+    when {
+        readOnly -> notify(READ_ONLY_SENT)
+        _connected.value && !outbox.waits(origin.value) -> sendNew(q, running, onLost)
+        !keep(q) -> onLost()
+        _connected.value -> flushOutbox()
     }
 }
+
+private fun Hub.sendNew(q: Queued, running: Boolean, onLost: () -> Unit) {
+    store.send(q.chat, drawnPrompt(q.id, q.text, running, running && q.steer, q.voice))
+    viewModelScope.launch {
+        val err = try {
+            answers.sendNow(q.chat)
+            sendTo(q, running)
+        } catch (e: CancellationException) {
+            keep(q)
+            throw e
+        }
+        if (err == null) return@launch store.sent(q.id)
+        store.unsend(q.id)
+        if (!err.away) notify(err.text)
+        // Without an answer it may have arrived, so it goes again under the same id, which the Mac takes once.
+        if (err.refused || !keep(q)) onLost()
+    }
+}
+
+// To the Mac it was written for, also when another one is in use by now.
+private suspend fun Hub.sendTo(q: Queued, running: Boolean): SendFailure? = attempt {
+    val body = if (running && q.steer) steerCmd(q.text, q.id) else promptCmd(q.text, running, q.id, q.voice)
+    Api({ q.mac }, client).post(cmdRoute, body, q.chat)
+}.exceptionOrNull()?.let(::sendFailure)
 
 internal suspend fun Hub.sendQueued(q: Queued): SendFailure? {
     val running = store.state.value.let { s ->
@@ -162,7 +180,7 @@ internal suspend fun Hub.sendQueued(q: Queued): SendFailure? {
     answers.sendNow(q.chat)
     if (q.shared) return sendShared(q, running)
     val stops = running && q.steer
-    val err = trySend(if (stops) steerCmd(q.text, q.id) else promptCmd(q.text, running, q.id, q.voice), q.chat)
+    val err = sendTo(q, running)
     // Another Mac can be in use by now, and its chats are not this one's.
     if (err == null && q.mac == origin.value) {
         // Its row leaves the outbox now, and the server's event may still be on its way.

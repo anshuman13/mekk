@@ -41,7 +41,10 @@ import no.pradhan.agentview.nativeapp.app.alarmIntent
 import no.pradhan.agentview.nativeapp.app.alarmPlan
 import no.pradhan.agentview.nativeapp.app.answeredChats
 import no.pradhan.agentview.nativeapp.app.appCounts
+import no.pradhan.agentview.nativeapp.app.away.NowOnKept
+import no.pradhan.agentview.nativeapp.app.away.giveBackRefused
 import no.pradhan.agentview.nativeapp.app.away.hasNetwork
+import no.pradhan.agentview.nativeapp.app.away.watchWaiting
 import no.pradhan.agentview.nativeapp.app.countChat
 import no.pradhan.agentview.nativeapp.app.historyOf
 import no.pradhan.agentview.nativeapp.app.keptOf
@@ -61,6 +64,7 @@ import no.pradhan.agentview.nativeapp.chat.allwork.AllWork
 import no.pradhan.agentview.nativeapp.chat.composer.BoxFiles
 import no.pradhan.agentview.nativeapp.chat.composer.KeptReplies
 import no.pradhan.agentview.nativeapp.chat.composer.draftKey
+import no.pradhan.agentview.nativeapp.chat.composer.restoreUnsent
 import no.pradhan.agentview.nativeapp.chat.encodeModels
 import no.pradhan.agentview.nativeapp.chat.find.GoTo
 import no.pradhan.agentview.nativeapp.chat.modelGroup
@@ -243,6 +247,9 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
     init {
         viewModelScope.launch(Dispatchers.IO) { attempt { clearLeft(app, outbox.items.value.flatMap { it.files }) } }
     }
+
+    // The Mac you were on before a switch (app/away).
+    internal val nowOn = NowOnKept(saved)
 
     internal val _connected = MutableStateFlow(false)
 
@@ -456,9 +463,13 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
 
     internal val reconnectRefresh = ReconnectRefresh()
 
+    // The chat the stream was opened for. One that was opened since is asked for once the link is up.
+    @Volatile private var askedChat = ""
+
     // A chat that was opened while the link was down is asked for whole: to go on from the last event leaves it out.
     internal fun eventsUrl(last: String): String {
         val chat = store.wanted
+        askedChat = chat
         val resumes = last.isNotEmpty() && (chat.isEmpty() || store.state.value.settled)
         return "${origin.value}/api/events?cid=$cid&client=phone" +
             (if (readOnly) "&readonly=1" else "") +
@@ -475,6 +486,8 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
             if (!up) saveSeen()
             if (up) {
                 push.sendSoon()
+                val chat = store.wanted
+                if (chat.isNotEmpty() && chat != askedChat) post(viewCmd(chat), chat, viewing = true)
                 viewModelScope.launch { codex.sync() }
                 reconnectRefresh.onConnected(
                     refresh = {
@@ -584,6 +597,7 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
         watchPaused()
         watchChannels()
         watchSeen()
+        watchWaiting()
     }
 
     // The server's list, held here so a notice before the first answer respects it.
@@ -671,7 +685,11 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
         store.state.value.live.firstOrNull { it.id == chat }?.sessionId
     )
 
-    fun draft(chat: String) = drafts.get(draftKeyOf(chat)).ifEmpty { drafts.get(chat) }
+    // A message that came back for a chat that was not open is kept under the chat itself.
+    fun draft(chat: String): String {
+        val (own, back) = drafts.get(draftKeyOf(chat)) to drafts.get(chat)
+        return if (back.isEmpty() || back == own) own else restoreUnsent(own, back)
+    }
 
     fun draftOfSession(sessionId: String) = drafts.get(sessionId)
 
@@ -691,11 +709,12 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
             do {
                 liveLoaded.first { it }
                 val mac = origin.value
-                val errs = outbox.flush(origin::value, ::sendQueued)
-                if (errs.isNotEmpty()) notify(errs.joinToString("\n"))
+                val stopped = outbox.flush(origin::value, ::sendQueued)
+                giveBackRefused()
+                stopped?.takeUnless { it.away }?.let { notify(it.text) }
                 // Another Mac was picked meanwhile, and its messages wait too.
                 val moved = mac != origin.value
-                flushFailedAt = if (errs.isEmpty() || moved) 0L else System.currentTimeMillis()
+                flushFailedAt = if (stopped == null || moved) 0L else System.currentTimeMillis()
             } while (moved)
         }
     }

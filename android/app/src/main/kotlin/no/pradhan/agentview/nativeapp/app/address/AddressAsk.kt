@@ -1,16 +1,12 @@
 package no.pradhan.agentview.nativeapp.app.address
 
 import androidx.lifecycle.viewModelScope
-import io.github.anshuman13.tilework.SNACK_MS
 import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.MacOption
-import no.pradhan.agentview.nativeapp.app.Tab
+import no.pradhan.agentview.nativeapp.app.away.useMac
 import no.pradhan.agentview.nativeapp.app.hub.Hub
-import no.pradhan.agentview.nativeapp.app.hub.Undoable
-import no.pradhan.agentview.nativeapp.app.hub.keepMacs
+import no.pradhan.agentview.nativeapp.app.hub.keepAnswered
 import no.pradhan.agentview.nativeapp.app.hub.knownMacs
-import no.pradhan.agentview.nativeapp.app.hub.saveOrigin
-import no.pradhan.agentview.nativeapp.app.knownAfter
 import no.pradhan.agentview.nativeapp.app.macName
 import no.pradhan.agentview.nativeapp.app.macUrl
 import no.pradhan.agentview.nativeapp.app.push.sameAddress
@@ -74,18 +70,9 @@ fun Hub.stayOnMac() {
 fun Hub.useFoundMac() {
     val ask = shell.address.value ?: return
     val found = ask.step as? AddressStep.Found ?: return
-    val before = origin.value
-    val both = listOf(ask.now to before, found.name to found.url)
+    val both = listOf(ask.now to origin.value, found.name to found.url)
     val answered = both.map { (name, url) -> MacOption(name, url, 0, current = false) }
-    keepMacs(knownAfter(knownMacs(), answered, System.currentTimeMillis()))
+    keepAnswered(answered)
     shell.address.value = null
-    changeOver(found.url)
-    val back = { if (origin.value == found.url) changeOver(before) }
-    undoable.tryEmit(Undoable("Now on ${found.name}", SNACK_MS, back, "Back to ${ask.now}"))
-}
-
-// An open chat is on the Mac you leave.
-private fun Hub.changeOver(url: String) {
-    saveOrigin(url)
-    if (shell.chatShows.value) move { it.tap(Tab.Sessions) }
+    useMac(found.url)
 }

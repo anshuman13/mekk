@@ -26,6 +26,8 @@ import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.plural
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import no.pradhan.agentview.nativeapp.app.away.AnswerWait
+import no.pradhan.agentview.nativeapp.app.away.rememberAnswerWait
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.deny
 import no.pradhan.agentview.nativeapp.app.hub.permission
@@ -61,6 +63,7 @@ internal fun changeName(p: Pending.Permission): String =
 internal fun ChangeAsk(p: Pending.Permission, hub: Hub) {
     val card = LocalCardChat.current
     var reading by remember(p.id) { mutableStateOf(false) }
+    val wait = rememberAnswerWait(hub)
     val open = card?.open ?: { reading = true }
     val files = remember(p.input) { editFiles(p.toolName, p.input).filter { it.path.isNotEmpty() } }
     val counts by produceState(emptyMap<String, Int>(), p.input) {
@@ -70,9 +73,10 @@ internal fun ChangeAsk(p: Pending.Permission, hub: Hub) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
         files.map { it.title }.distinct().forEach { FileRow(it, counts[it], open) }
-        Primary(if (card == null) "Read the change" else "Open", open)
-        Secondary("Deny") { hub.deny(p, card?.id) }
+        Primary(if (card == null) "Read the change" else "Open", onClick = open)
+        Secondary("Deny", wait == null) { hub.deny(p, card?.id) }
     }
+    AnswerWait(wait)
     if (reading) {
         val close = { reading = false }
         ChangePage(
@@ -80,11 +84,11 @@ internal fun ChangeAsk(p: Pending.Permission, hub: Hub) {
             chat = chatName(hub),
             change = Change(p.input, { parts(p) }) { hub.open(hub.store.wanted) },
             onBack = close,
-            yes = Answer("Allow") {
+            yes = Answer("Allow", wait) {
                 close()
                 hub.permission(p, true, read = p.readFirst)
             },
-            no = Answer("Deny") {
+            no = Answer("Deny", wait) {
                 close()
                 hub.deny(p)
             }

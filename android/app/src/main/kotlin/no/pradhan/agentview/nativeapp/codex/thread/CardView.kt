@@ -37,6 +37,8 @@ import io.github.anshuman13.tilework.noTaps
 import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.rememberCopyText
 import io.github.anshuman13.tilework.resting
+import no.pradhan.agentview.nativeapp.app.away.AnswerWait
+import no.pradhan.agentview.nativeapp.app.away.rememberAnswerWait
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.codex.AskFirst
 import no.pradhan.agentview.nativeapp.codex.CodexState
@@ -306,10 +308,11 @@ private fun MostButtons(
     // Too close to the time the answer is needed there is no later.
     val waits = laterTimes(System.currentTimeMillis(), needed?.second).isNotEmpty()
     val buttons = if (waits) all else all - Press.Later
+    val wait = answerWaitOf(hub, card, buttons)
     if (buttons.isNotEmpty()) {
         // Another ask of the same chat comes up in the same place.
         key(askId(card)) {
-            CardButtons(buttons, reply, labelsOf(card, first)) {
+            CardButtons(buttons, reply, labelsOf(card, first), off = ANSWERS.takeIf { wait != null }.orEmpty()) {
                 when (it) {
                     Press.Later -> later = true
                     Press.AnotherDay -> days = true
@@ -322,6 +325,7 @@ private fun MostButtons(
             }
         }
     }
+    AnswerWait(wait)
     if (later) LaterSheet({ later = false }, needed) { does.putOff(card, it) }
     val slid = (card as? Card.Old)?.ask as? OldAsk.One
     if (days && slid != null) DaySheet({ days = false }) { does.answerOld(slid.row, OldAnswer.Another(it)) }
@@ -402,6 +406,14 @@ private fun ColumnScope.FailedReply(reply: ReplyEdit, row: Row, label: String?) 
 private fun canPress(p: Press, reply: ReplyEdit?) =
     p == Press.Undo || reply == null || (!reply.busy && !(p == Press.Send && reply.blank))
 
+// What goes to a Mac at once, so it is off while that is away.
+private val ANSWERS = setOf(Press.Deny, Press.Allow, Press.Pick, Press.Other, Press.Send, Press.AskFirst)
+
+@Composable
+private fun answerWaitOf(hub: Hub, card: Card, buttons: List<Press>): String? =
+    rememberAnswerWait(hub, mordins = askOf(card) != null)
+        .takeIf { card is Card.Waits && buttons.any(ANSWERS::contains) }
+
 private val RETRY_ALONE = listOf(Press.Retry)
 
 // Retry alone under its sentence is as wide as its text.
@@ -417,6 +429,7 @@ internal fun CardButtons(
     reply: ReplyEdit?,
     labels: Map<Press, String> = emptyMap(),
     working: Boolean = false,
+    off: Set<Press> = emptySet(),
     onPress: (Press) -> Unit
 ) =
     WithinPadding {
@@ -433,7 +446,7 @@ internal fun CardButtons(
                         { onPress(p) },
                         widthOf(label, shown, own = buttons == RETRY_ALONE),
                         variant = variantOf(p, i, buttons.size),
-                        enabled = !works && canPress(p, reply)
+                        enabled = !works && p !in off && canPress(p, reply)
                     )
                 }
             }

@@ -48,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import no.pradhan.agentview.nativeapp.app.away.AnswerWait
 import no.pradhan.agentview.nativeapp.ui.DiffLine
 import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.workspace.DiffCodeLine
@@ -114,15 +115,15 @@ private fun ReadHead(name: String, chat: String, onBack: () -> Unit) = Row(
 // The main button at the foot, once it is another one than Go to the end. It takes no taps at first: a double tap
 // must not allow.
 @Composable
-internal fun EndButton(label: String, onClick: () -> Unit) = Rest(label) {
-    Button(label, onClick, variant = ButtonVariant.Filled, size = ButtonSize.Lg, fill = true)
+internal fun EndButton(label: String, enabled: Boolean = true, onClick: () -> Unit) = Rest(label) {
+    Button(label, onClick, variant = ButtonVariant.Filled, size = ButtonSize.Lg, enabled = enabled, fill = true)
 }
 
 // The changed lines of one place in a file, under the file's path or the place.
 internal class ReadPart(val title: String, val path: String, val lines: List<DiffLine>)
 
-// A button at the end of a page.
-internal class Answer(val label: String, val act: () -> Unit)
+// A button at the end of a page. wait: why it can't be pressed now.
+internal class Answer(val label: String, val wait: String?, val act: () -> Unit)
 
 // `read` compares the texts of `of` and gives null when the change can't be read: then there is Retry and no `yes`.
 internal class Change(val of: Any, val read: () -> List<ReadPart>?, val onRetry: () -> Unit = {})
@@ -163,13 +164,23 @@ internal fun ChangePage(
                 )
             }
         }
-        if (parts != null) ButtonRow(Modifier.padding(vertical = Tokens.sp6)) { No(no, Modifier.weight(1f)) }
+        if (parts != null) {
+            Column(Modifier.padding(vertical = Tokens.sp6)) {
+                ButtonRow { No(no, Modifier.weight(1f)) }
+                FootWait(no.wait)
+            }
+        }
     }
 }
 
 @Composable
+internal fun FootWait(why: String?) {
+    if (why != null) Box(Modifier.padding(start = Tokens.listPad, top = Tokens.sp6)) { AnswerWait(why) }
+}
+
+@Composable
 private fun No(no: Answer, modifier: Modifier = Modifier) =
-    Button(no.label, no.act, modifier, size = ButtonSize.Lg, fill = true)
+    Button(no.label, no.act, modifier, size = ButtonSize.Lg, enabled = no.wait == null, fill = true)
 
 @Composable
 private fun WholeChange(
@@ -185,9 +196,14 @@ private fun WholeChange(
         ButtonRow {
             No(no, Modifier.weight(1f))
             Box(Modifier.weight(1f)) {
-                if (at.ended) EndButton(yes.label, yes.act) else Primary("Go to the end", at.toEnd)
+                if (at.ended) {
+                    EndButton(yes.label, yes.wait == null, yes.act)
+                } else {
+                    Primary("Go to the end", onClick = at.toEnd)
+                }
             }
         }
+        FootWait(yes.wait)
     }) {
         all.forEachIndexed { i, part ->
             // Edits of one file stand under its path together.

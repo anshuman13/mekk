@@ -74,9 +74,12 @@ fun Hub.saveOrigin(value: String) {
     val v = macUrl(value)
     if (v.isEmpty()) return
     saveSeen()
+    val now = System.currentTimeMillis()
+    keepMacs(knownMacs().map { if (it.url == origin.value || it.url == v) it.copy(used = now) else it })
     stream.lastSeen = 0
     prefs.edit().putString("origin", v).apply()
     origin.value = v
+    _connected.value = false
     nameMac()
     liveLoaded.value = false
     store.reset()

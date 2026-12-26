@@ -1,6 +1,24 @@
 {
   "about": "What the line over every page says while a Mac does not answer. seen is when it last sent anything, null when that is not known. line names the Mac, network is the line of a phone without a network, since is on the page behind the line, and listed is under the Mac in Settings.",
   "now": "2027-01-13T10:00:00",
+  "nowOn": [
+    { "mac": "Laptop", "first": "Studio", "waiting": 0, "line": "Now on Laptop" },
+    { "mac": "Laptop", "first": "Studio", "waiting": 1, "line": "Now on Laptop. A message waits for Studio." },
+    { "mac": "Studio", "first": "Laptop", "waiting": 2, "line": "Now on Studio. 2 messages wait for Laptop." }
+  ],
+  "waits": [
+    {
+      "about": "under the buttons of a request, and under a message that waits; mac is null on a phone without a network",
+      "mac": "Studio",
+      "answer": "You can answer when Studio is back.",
+      "goes": "Goes when Studio is back"
+    },
+    {
+      "mac": null,
+      "answer": "You can answer when you are online again.",
+      "goes": "Goes when you are online again"
+    }
+  ],
   "cases": [
     {
       "name": "today",

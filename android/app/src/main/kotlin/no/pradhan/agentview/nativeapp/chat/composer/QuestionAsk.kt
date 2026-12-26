@@ -44,6 +44,8 @@ import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.resting
+import no.pradhan.agentview.nativeapp.app.away.AnswerWait
+import no.pradhan.agentview.nativeapp.app.away.rememberAnswerWait
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.sendReplies
 import no.pradhan.agentview.nativeapp.chat.later.LaterSheet
@@ -57,7 +59,7 @@ private class Asked(private val q: Pending.Question, private val hub: Hub) {
     var half by mutableStateOf(kept())
         private set
     val failed get() = hub.answers.wrong(q.id)
-    private val last get() = half.step + 1 >= q.questions.size
+    val last get() = half.step + 1 >= q.questions.size
     val label get() = if (!last) "Next" else if (failed != null) "Retry" else "Send"
 
     // One kept by an app that still had Something else there goes on without it.
@@ -77,8 +79,6 @@ private class Asked(private val q: Pending.Question, private val hub: Hub) {
     }
 
     private fun send(chat: String?) {
-        // Retry also looks for the Mac again.
-        if (failed != null && !hub.connected.value) hub.retry()
         hub.sendReplies(q, half.replies, chat)
     }
 }
@@ -92,7 +92,8 @@ internal fun QuestionAsk(q: Pending.Question, hub: Hub) {
     val (step, replies) = asked.half
     val ask = q.questions.getOrNull(step) ?: return
     val total = q.questions.size
-    val ready = replies[step].ready(ask)
+    val wait = rememberAnswerWait(hub).takeIf { asked.last }
+    val ready = replies[step].ready(ask) && wait == null
     val next = { if (ready) asked.goOn(chat) }
     var later by remember(q.id) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
@@ -102,6 +103,7 @@ internal fun QuestionAsk(q: Pending.Question, hub: Hub) {
             AskCard(ask.question, meta = if (total > 1) "${step + 1} of $total" else "") {
                 key(step) { Choices(ask, replies[step], next, asked::reply) }
                 Foot(asked.label, ready, next, { later = true }, onBack = if (step > 0) asked::back else null)
+                AnswerWait(wait)
             }
         }
     }

@@ -10,10 +10,6 @@ export const UNATTENDED_INSTRUCTION =
 export class Prompts {
   constructor(private s: AgentSession) {}
 
-  private known(id: string) {
-    return this.s.log.get(id) !== undefined;
-  }
-
   orQueue(text: string) {
     if (this.s.state.session.running) this.s.waiting.queue(text, randomUUID());
     else this.s.sendPrompt(text);
@@ -21,7 +17,7 @@ export class Prompts {
 
   async prompt(text: string, id: string = randomUUID(), voice = false) {
     const { state, waiting } = this.s;
-    if (this.known(id)) return;
+    if (this.s.log.had(id)) return;
     waiting.follow();
     if (state.session.running) return waiting.queue(text, id, voice);
     this.s.sendPrompt(text, id, voice);
@@ -53,7 +49,7 @@ export class Prompts {
   }
 
   async queueNext(text: string, id: string = randomUUID(), voice = false) {
-    if (this.known(id)) return;
+    if (this.s.log.had(id)) return;
     if (!this.joins(text)) return this.prompt(text, id, voice);
     this.s.waiting.follow();
     this.s.waiting.holdMidTurn(text, id, voice);
@@ -88,7 +84,7 @@ export class Prompts {
 
   async steer(text: string, id: string = randomUUID(), voice = false) {
     const { state, waiting, approvals, turn, driver } = this.s;
-    if (this.known(id)) return;
+    if (this.s.log.had(id)) return;
     waiting.follow();
     if (state.session.compacting || (state.session.running && driver.capabilities.steering === false))
       return waiting.queue(text, id, voice);

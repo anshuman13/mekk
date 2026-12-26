@@ -618,6 +618,25 @@ describe('AgentSession turns', () => {
   });
 });
 
+describe('a message the client sends again as it heard no answer', () => {
+  it('is in the chat once, also after its turn, and once Send now gave it another id', async () => {
+    const { s, result } = fakeSession();
+    const texts = () => s.state.events.flatMap((e) => (e.kind === 'user' ? [e.text] : []));
+    const again = (id: string) => {
+      for (const type of ['prompt', 'queue', 'steer'] as const) command(s, { type, text: id, id });
+    };
+    command(s, { type: 'prompt', text: 'a', id: 'a' });
+    result('r1');
+    again('a');
+    expect(texts()).toEqual(['a']);
+    command(s, { type: 'prompt', text: 'b', id: 'b' });
+    command(s, { type: 'prompt', text: 'c', id: 'c' });
+    await s.sendNow('c');
+    again('c');
+    expect(texts()).toEqual(['a', 'b', 'c']);
+  });
+});
+
 describe('waiting messages are kept', () => {
   const started = () => {
     const f = fakeSession();

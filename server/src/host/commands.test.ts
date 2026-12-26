@@ -8,9 +8,10 @@ import { unsentOn } from '../session/build/specComments.js';
 import { command } from './commands.js';
 
 it('starts a build once when its message is sent again with the same id', () => {
-  const events = new Map<string, object>();
-  const start = vi.fn((_text: string, _args: unknown, id: string) => void events.set(id, {}));
-  const chat = { log: events, driver: { provider: 'codex' }, build: { start } } as unknown as AgentSession;
+  const events = new Set<string>();
+  const start = vi.fn((_text: string, _args: unknown, id: string) => void events.add(id));
+  const log = { had: (id: string) => events.has(id) };
+  const chat = { log, driver: { provider: 'codex' }, build: { start } } as unknown as AgentSession;
   const msg = { type: 'prompt', text: '/build fix the tests', id: '1' } as const;
   command(chat, msg);
   command(chat, msg);
@@ -20,7 +21,8 @@ it('starts a build once when its message is sent again with the same id', () => 
 it('names the message it could not send', async () => {
   const unsent = vi.fn();
   const no = () => Promise.reject(new Error('the agent is gone'));
-  const chat = { log: new Map(), prompt: no, queueNext: no, steer: no, unsent } as unknown as AgentSession;
+  const log = { had: () => false };
+  const chat = { log, prompt: no, queueNext: no, steer: no, unsent } as unknown as AgentSession;
   for (const type of ['prompt', 'queue', 'steer'] as const) command(chat, { type, text: 'hi', id: type });
   await Bun.sleep(0);
   expect(unsent.mock.calls).toEqual(['prompt', 'queue', 'steer'].map((id) => ['Not sent: the agent is gone', id]));

@@ -6,6 +6,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import no.pradhan.agentview.nativeapp.app.KnownMac
 import no.pradhan.agentview.nativeapp.app.MacOption
+import no.pradhan.agentview.nativeapp.app.away.followAddresses
 import no.pradhan.agentview.nativeapp.app.knownAfter
 import no.pradhan.agentview.nativeapp.app.macName
 import no.pradhan.agentview.nativeapp.app.mordinMacOf
@@ -22,7 +23,7 @@ private val knownList = ListSerializer(KnownMac.serializer())
 suspend fun Hub.macs(origin: String): List<MacOption> =
     api.get("/api/connect", slow = true).let { body ->
         mordinMacOf(body)?.let { prefs.edit().putString(MORDIN_KEY, it).apply() }
-        parseMacs(body, origin).also { keepMacs(knownAfter(knownMacs(), it, System.currentTimeMillis())) }
+        parseMacs(body, origin).also(::keepAnswered)
     }
 
 // Asks for the name of the Mac in use and of Mordin's once, so a notification or the line over a page can say it.
@@ -60,6 +61,11 @@ fun knownMacs(prefs: SharedPreferences): List<KnownMac> = prefs.getString(MACS_K
 }.orEmpty()
 
 fun Hub.forgetMac(url: String) = keepMacs(knownMacs().filter { it.url != url })
+
+internal fun Hub.keepAnswered(macs: List<MacOption>) {
+    keepMacs(knownAfter(knownMacs(), macs, System.currentTimeMillis()))
+    viewModelScope.launch { followAddresses() }
+}
 
 internal fun Hub.keepMacs(macs: List<KnownMac>) {
     prefs.edit().putString(MACS_KEY, protocolJson.encodeToString(knownList, macs)).apply()

@@ -23,6 +23,19 @@ fun awayLine(mac: String, seen: Long, now: Long) = "$mac does not answer.${asItW
 
 fun noNetworkLine(seen: Long, now: Long) = "No network.${asItWas(seen, now)}"
 
+// mac is null while the phone has no network.
+fun answerLine(mac: String?) =
+    if (mac == null) "You can answer when you are online again." else "You can answer when $mac is back."
+
+fun goesLine(mac: String?) = if (mac == null) "Goes when you are online again" else "Goes when $mac is back"
+
+// waiting: how many messages wait for the first Mac.
+fun nowOnLine(mac: String, first: String, waiting: Int) = "Now on $mac" + when (waiting) {
+    0 -> ""
+    1 -> ". A message waits for $first."
+    else -> ". $waiting messages wait for $first."
+}
+
 fun refusedLine(synced: Long, now: Long) = "Mordin could not sync.${asItWas(synced, now)}"
 
 fun sinceLine(seen: Long, now: Long) = if (seen == 0L) "" else "Since ${dayAnd(seen, now)}"
