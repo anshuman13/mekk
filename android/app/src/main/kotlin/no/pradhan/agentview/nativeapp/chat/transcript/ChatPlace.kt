@@ -109,7 +109,9 @@ internal fun NotePlace(
     val bottom by rememberUpdatedState(atBottom)
     LaunchedEffect(chatId, listState) {
         snapshotFlow {
-            val key = listState.layoutInfo.visibleItemsInfo.firstOrNull { v -> rows.any { it.key == v.key } }?.key
+            // The list also counts a row that lies wholly in the padding under it, which the offset is not of.
+            val seen = listState.layoutInfo.visibleItemsInfo.filter { it.index >= listState.firstVisibleItemIndex }
+            val key = seen.firstOrNull { v -> rows.any { it.key == v.key } }?.key
             Triple(key, listState.firstVisibleItemScrollOffset, bottom)
         }.collect { (key, offset, at) ->
             val place = if (at) null else placeAt(rows, key, offset, times)
