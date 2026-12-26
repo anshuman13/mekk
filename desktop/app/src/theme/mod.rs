@@ -4,7 +4,7 @@ mod failed;
 pub mod press;
 mod reason;
 
-pub use failed::{again, failed};
+pub use failed::{again, failed, reason};
 use gpui_kit::{AnyElement, App, Global, Hsla, IntoElement, Rgba, SharedString, Window, WindowAppearance};
 pub use tilework_gpui::{Colors, Rest, chart, dialog, file_icon, in_view, keys, kit, menu, themes, tokens};
 use tilework_gpui::{Hooks, Mode, NamedTheme};

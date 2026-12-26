@@ -82,6 +82,13 @@ impl Chats {
         gone
     }
 
+    // The prompts without an answer yet are not on their way here any more.
+    pub fn unsend_all(&mut self) {
+        self.lift();
+        self.outgoing.drop_unheard();
+        self.draw();
+    }
+
     // The prompt has waited a while. False when it is not on its way any more.
     pub fn late(&mut self, id: &str) -> bool {
         self.lift();

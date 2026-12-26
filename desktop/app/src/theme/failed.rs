@@ -9,10 +9,20 @@ use crate::shell::away::{self, Away};
 #[track_caller]
 pub fn failed(cx: &App, text: impl Into<String>, retry: Option<Stateful<Div>>, c: &Colors) -> Div {
     let text = text.into();
-    if away::now(cx) == Away::No || !unreached(&text) {
-        return kit::failed(text, retry, c);
+    if is_said(cx, &text) {
+        return kit::failed(bare(&text), None, c);
     }
-    kit::failed(bare(&text), None, c)
+    kit::failed(text, retry, c)
+}
+
+// The same for a place that shows the text alone.
+pub fn reason(cx: &App, text: String) -> String {
+    if is_said(cx, &text) { bare(&text) } else { text }
+}
+
+// The line over the page says why already.
+fn is_said(cx: &App, text: &str) -> bool {
+    away::now(cx) != Away::No && unreached(text)
 }
 
 // "Could not load trips" of "Could not load trips: <why>".

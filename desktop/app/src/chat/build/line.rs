@@ -12,7 +12,7 @@ use crate::chat::above;
 use crate::design::step::{DesignStep, rules::line};
 use crate::shell::frames;
 use crate::theme::kit::Tip;
-use crate::theme::{Colors, Theme, tokens};
+use crate::theme::{self, Colors, Theme, tokens};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mark {
@@ -163,7 +163,7 @@ impl Render for BuildLine {
         frames::drew("build line", cx);
         let c = Theme::of(cx).c;
         let row = self.said.clone().map(|s| self.row(s, &c, cx));
-        let design = self.closed.clone().map(|d| self.design_row(d, &c));
+        let design = self.closed.clone().map(|d| self.design_row(d, &c, cx));
         above::panel("build-line", window, &c).children(design).children(row)
     }
 }
@@ -180,7 +180,8 @@ fn title(text: String, c: &Colors) -> Div {
         .child(text)
 }
 
-fn rest(text: String, failed: bool, c: &Colors) -> Div {
+fn rest(text: String, failed: bool, c: &Colors, cx: &App) -> Div {
+    let text = if failed { theme::reason(cx, text) } else { text };
     div()
         .flex_1()
         .min_w_0()
@@ -194,7 +195,7 @@ fn toggles(text: &'static str, c: &Colors) -> Div {
 }
 
 impl BuildLine {
-    fn design_row(&self, d: Closed, c: &Colors) -> Stateful<Div> {
+    fn design_row(&self, d: Closed, c: &Colors, cx: &App) -> Stateful<Div> {
         let design = self.design.clone();
         above::row()
             .id("design-line")
@@ -207,7 +208,7 @@ impl BuildLine {
                 mark_slot(dot(c.fg_muted))
             })
             .child(title("Design".into(), c))
-            .child(rest(d.rest, d.failed, c))
+            .child(rest(d.rest, d.failed, c, cx))
             .child(toggles("Show", c))
     }
 
@@ -241,7 +242,7 @@ impl BuildLine {
             .child(mark_slot(mark))
             .child(title(s.title, c).when(s.asks, |d| d.text_color(c.fg_muted)))
             .child(
-                rest(s.rest.clone(), s.failed, c)
+                rest(s.rest.clone(), s.failed, c, cx)
                     .id("build-line-rest")
                     .when(!s.rest.is_empty(), |d| d.tip(s.rest)),
             )

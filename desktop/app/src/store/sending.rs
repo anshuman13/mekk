@@ -43,6 +43,11 @@ impl Outgoing {
         self.0.len() != held
     }
 
+    // Keeps only what the server has.
+    pub fn drop_unheard(&mut self) {
+        self.0.retain(|s| s.taken.is_some());
+    }
+
     pub fn taken(&mut self, id: &str, now: i64) {
         if let Some(s) = self.0.iter_mut().find(|s| s.event.id() == Some(id)) {
             s.taken = Some(now);

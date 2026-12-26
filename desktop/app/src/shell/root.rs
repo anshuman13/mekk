@@ -176,11 +176,23 @@ mod tests {
             assert_eq!((&back[2], &back[3]), (&left[2], &left[3]));
         }
         go(&shell(cx), Page::Chat, cx);
+        // A message without an answer goes back in the box, so it is not on its way in the chat as well.
+        let store = shell(cx).read_with(cx, |s, _| s.store.clone());
+        store.update(cx, |s, _| s.chats.send("m1", "Close at 13", false, 2));
+        drop(store);
+        assert_eq!(shows(cx)[1][1], 2);
         let settings = shell(cx).read_with(cx, |s, _| s.settings.clone());
         settings.update_in(cx, |s, window, cx| s.use_mac("http://0.0.0.0:9", window, cx));
         drop(settings);
         cx.run_until_parked();
         assert_eq!(state(cx)[0], "all-chats");
+        shell(cx).update_in(cx, |s, window, cx| s.back_to_first(window, cx));
+        cx.run_until_parked();
+        assert_eq!(shows(cx)[1], left[1]);
+        let settings = shell(cx).read_with(cx, |s, _| s.settings.clone());
+        settings.update_in(cx, |s, window, cx| s.use_mac("http://0.0.0.0:9", window, cx));
+        drop(settings);
+        cx.run_until_parked();
         go(&shell(cx), Page::Travel, cx);
         assert!(cx.debug_bounds("now-on").is_none(), "it goes with the next page");
     }

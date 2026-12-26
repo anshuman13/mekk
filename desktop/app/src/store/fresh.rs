@@ -86,8 +86,9 @@ pub struct Left {
 }
 
 impl Store {
-    // Takes them out: this store's window is about to close.
+    // Takes them out: this store's window is about to close. A prompt without an answer goes back in its box.
     pub fn leave(&mut self) -> Left {
+        self.chats.unsend_all();
         Left {
             chats: std::mem::take(&mut self.chats),
             fresh: self.fresh.take().filter(|f| f.starting.is_none()),
