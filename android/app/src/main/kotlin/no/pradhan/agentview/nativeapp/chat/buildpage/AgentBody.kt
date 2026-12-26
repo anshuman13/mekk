@@ -26,7 +26,6 @@ import io.github.anshuman13.tilework.Chip
 import io.github.anshuman13.tilework.ChipRow
 import io.github.anshuman13.tilework.ConfirmDialog
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.MoreRow
 import io.github.anshuman13.tilework.Sheet
@@ -54,6 +53,7 @@ import no.pradhan.agentview.nativeapp.chat.work.StepOutputs
 import no.pradhan.agentview.nativeapp.chat.work.rememberMinutes
 import no.pradhan.agentview.nativeapp.net.BuildActs
 import no.pradhan.agentview.nativeapp.net.EngineBuild
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.select
 
 // The chat of a task's or step's agent: what it did, newest at the foot, with how it stands under it. An older try is
@@ -145,7 +145,7 @@ private fun NoTranscript(feed: TaskFeed) {
     if (feed.error.isEmpty()) {
         Loading("Loading the transcript")
     } else {
-        ErrorState("Could not load the transcript", small = true, raw = feed.error, onRetry = again)
+        NotLoaded("Could not load the transcript", small = true, raw = feed.error, onRetry = again)
     }
 }
 

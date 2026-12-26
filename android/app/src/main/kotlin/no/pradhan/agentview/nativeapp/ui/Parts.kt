@@ -10,7 +10,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.MoreRow
 import io.github.anshuman13.tilework.Panel
@@ -53,8 +52,8 @@ fun AskCard(
 @Composable
 fun LoadState(what: String, load: Loaded<*>, onRetry: () -> Unit) = when {
     load.data == null && load.error.isEmpty() -> Loading("Loading $what…", small = false)
-    load.data == null -> ErrorState("Could not load $what", small = false, raw = load.error, onRetry = onRetry)
-    load.error.isNotEmpty() -> MoreRow("Not updated, try again", onRetry)
+    load.data == null -> NotLoaded("Could not load $what", small = false, raw = load.error, onRetry = onRetry)
+    load.error.isNotEmpty() && !LocalAway.current -> MoreRow("Not updated, try again", onRetry)
     else -> Unit
 }
 

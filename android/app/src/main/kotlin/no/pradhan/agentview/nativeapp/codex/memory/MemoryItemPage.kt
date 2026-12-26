@@ -42,7 +42,7 @@ internal fun ColumnScope.OnePage(v: MemoryView, onBack: () -> Unit) {
         Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Tokens.listPad)
             .padding(top = Tokens.sp4, bottom = Tokens.sp16)
     ) {
-        if (!v.st.reached) AwayBox(v)
+        NotSynced(v)
         OneMemory(v, f, standsOf(f))
     }
     if (!v.hub.readOnly) OneButtons(v, f)

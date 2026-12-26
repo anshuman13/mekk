@@ -73,8 +73,11 @@ fun Hub.setQuietHours(value: String) {
 fun Hub.saveOrigin(value: String) {
     val v = macUrl(value)
     if (v.isEmpty()) return
+    saveSeen()
+    stream.lastSeen = 0
     prefs.edit().putString("origin", v).apply()
     origin.value = v
+    nameMac()
     liveLoaded.value = false
     store.reset()
     codex.reset()

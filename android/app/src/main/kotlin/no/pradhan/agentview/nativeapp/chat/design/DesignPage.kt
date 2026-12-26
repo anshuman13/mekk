@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.Hairline
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.PageHeader
@@ -24,6 +23,7 @@ import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.buildDesign
 import no.pradhan.agentview.nativeapp.net.BuildDesign
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
 
@@ -60,7 +60,7 @@ internal fun DesignPage(hub: Hub, chat: String, onBack: () -> Unit, frame: Desig
         Hairline()
         when {
             facts != null -> DesignContent(hub, facts, Modifier.weight(1f))
-            load.error.isNotEmpty() -> ErrorState(
+            load.error.isNotEmpty() -> NotLoaded(
                 "Could not load the design",
                 small = false,
                 raw = load.error,

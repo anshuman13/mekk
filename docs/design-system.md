@@ -206,6 +206,8 @@ Every public composable in `nativeapp/ui/`; `EnforceTest` fails when one is miss
   reply, a ring with a tick is ready. A quiet chat has none. The Mac draws the same shapes (`sign` in `sidebar/parts.rs`)
 - `StageMark`: the status of a Board task: a dotted ring, a ring, a half disc or a green tick
 - `ProjectMark`: how far a project is: a hexagon that fills in quarters, grey, then yellow, then green with a tick
+- `NotLoaded`, `RetryLoad`: what could not load, with why and Retry, or its Retry alone. While the Mac does not answer they
+  leave both out (`LocalAway`), as the line over the page says it, and load again when it is back
 - `LoadState`: one page request as `Loading`, `ErrorState` or a retry line over data already there
 - `AskCard`: the card a chat asks with: a permission, a plan, a question, a block or a review of changes
 

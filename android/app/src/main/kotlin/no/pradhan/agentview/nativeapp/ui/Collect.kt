@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
 // One field of a state flow, so the screen recomposes only when that field changes. Pass `keys` when `pick` reads
@@ -53,15 +54,23 @@ data class Loaded<T>(val data: T? = null, val error: String = "", val busy: Bool
 fun <T> rememberLoad(vararg keys: Any?, fetch: suspend () -> T): Pair<Loaded<T>, () -> Unit> {
     var tick by remember { mutableIntStateOf(0) }
     var state by remember(*keys) { mutableStateOf(Loaded<T>()) }
+    val away = LocalAway.current
+    // The connection failed, so it loads again when the Mac is back.
+    var lost by remember(*keys) { mutableStateOf(false) }
+    LaunchedEffect(away) { if (!away && lost) tick++ }
     LaunchedEffect(*keys, tick) {
         state = state.copy(error = "", busy = true)
+        lost = false
         state = try {
             Loaded(fetch(), "", false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            lost = isLost(e) || away
             Loaded(state.data, loadErrorText(e.message?.ifEmpty { null } ?: "Request failed"), false)
         }
     }
     return state to { tick++ }
 }
+
+private fun isLost(e: Exception) = e is IOException

@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.net.ChatEvent
 import no.pradhan.agentview.nativeapp.net.attempt
+import no.pradhan.agentview.nativeapp.ui.RetryLoad
 
 // What came of asking for the whole output of a step.
 sealed interface Whole {
@@ -119,7 +120,7 @@ fun RestOfOutput(
             Whole.Gone -> Line("Only the first part is shown. The rest is gone.")
             Whole.Failed -> {
                 Line("The rest could not be loaded.")
-                Button("Retry", show, variant = look, size = size, fill = page)
+                RetryLoad(show, variant = look, size = size, fill = page)
             }
             is Whole.Here -> {}
         }

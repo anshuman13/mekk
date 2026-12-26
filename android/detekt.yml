@@ -61,9 +61,11 @@ Compose:
     # LocalFoundQuery and LocalFoundBlock tell a text deep in a message that a search found it, so its line stands out.
     # LocalTellPage lets a page say what it shows, for a chat that asks which page was open.
     # LocalRests tells the buttons of a new card that they rest for a moment.
+    # LocalAway tells what failed to load, deep in any page, that the line over the page says why.
     allowedCompositionLocals:
       ['LocalRowEnd', 'LocalSheetPadded', 'LocalFlatGroups', 'LocalRowFill', 'LocalMenuDot', 'LocalOpenSaid',
-       'LocalFoundQuery', 'LocalFoundBlock', 'LocalTellPage', 'LocalRests']
+       'LocalFoundQuery', 'LocalFoundBlock', 'LocalTellPage', 'LocalRests',
+       'LocalAway']
   ContentEmitterReturningValues:
     active: true
   DefaultsVisibility:

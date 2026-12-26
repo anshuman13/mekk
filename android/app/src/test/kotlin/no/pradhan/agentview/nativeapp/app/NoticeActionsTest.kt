@@ -17,6 +17,7 @@ import no.pradhan.agentview.nativeapp.net.AskOption
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.net.LiveRun
 import no.pradhan.agentview.nativeapp.net.Pending
+import no.pradhan.agentview.nativeapp.net.Reach
 import no.pradhan.agentview.nativeapp.net.permissionCmd
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -61,10 +62,12 @@ class NoticeActionsTest {
         assertEquals(listOf("c1" to permissionCmd("p1", true), "c1" to permissionCmd("p1", false)), f.sent)
     }
 
-    @Test fun aSendThatNeverReachedTheServerSaysNotConnected() {
+    @Test fun aSendThatNeverReachedTheServerSaysThatTheMacDoesNotAnswer() {
+        Reach.mac = "Studio"
+        Reach.network = true
         val f = Fake(listOf(perm()), sendError = IOException("Socket closed"))
         val sent = run(f, NoticeOp.ALLOW)
-        assertEquals(ActionResult.Failed("Not sent: Not connected, that did not reach the server", away = true), sent)
+        assertEquals(ActionResult.Failed("Not sent: Studio does not answer", away = true), sent)
     }
 
     @Test fun readOnlySendsNothing() {

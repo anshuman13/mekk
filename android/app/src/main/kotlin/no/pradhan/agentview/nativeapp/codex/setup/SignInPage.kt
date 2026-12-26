@@ -60,7 +60,12 @@ fun SignInPage(setup: SetupState, signing: Signing, modifier: Modifier = Modifie
             Step.Done -> Loading("Signed in")
             is Step.Paste -> StepBody { PasteCode(setup, step.url) { open(step.url) } }
             is Step.Type -> StepBody { TypeCode(setup, step, signing.notYet) { open(step.url) } }
-            is Step.Failed -> ErrorState(step.why, small = false, onRetry = { setup.signIn(signing.id, open) })
+            is Step.Failed -> ErrorState(
+                step.why,
+                small = false,
+                action = "Retry",
+                onRetry = { setup.signIn(signing.id, open) }
+            )
         }
     }
 }

@@ -149,8 +149,7 @@ class CardTest {
 
     @Test fun whatIsInTheWaySaysWhatItMeans() {
         val synced = at("15:05")
-        assertEquals("Studio does not answer. As it was at 15:05.", said(Card.Offline("Studio", synced)))
-        assertEquals("Mordin could not sync. As it was at 15:05.", said(Card.Offline("Studio", synced, refused = true)))
+        assertEquals("Mordin could not sync. As it was at 15:05.", said(Card.Refused(synced)))
         val full = FullAccounts(at("16:40"), 2, listOf(FullWait("New messages in Slack", since = synced)))
         assertEquals("Both accounts are full until 16:40. Slack, meetings and routines wait.", said(Card.Full(full)))
         assertEquals(
@@ -163,7 +162,7 @@ class CardTest {
         val around = Around(full = full, broken = listOf(Card.Broken(calendar)))
         val rows = listOf(HomeFixture.rollout)
         assertEquals("full", front(rows, around = around)?.key)
-        val off = Around(Card.Offline("Studio", synced), full)
+        val off = Around(Card.Refused(synced), full)
         assertEquals("offline", front(rows, listOf(review), around = off)?.key)
         // What you write stays.
         assertEquals("task:work:rollout", front(rows, writing = "task:work:rollout", around = off)?.key)
@@ -274,15 +273,15 @@ class CardTest {
 
     @Test fun whatIsBackIsSaidForAWhile() {
         val t = Trouble()
-        t.see(offline = false, full = 2, calendar = true, mac = "Studio", now = 1)
-        t.see(offline = true, full = null, calendar = false, mac = "Studio", now = 2)
+        t.see(offline = false, full = 2, calendar = true, now = 1)
+        t.see(offline = true, full = null, calendar = false, now = 2)
         // Offline nothing is known, so nothing is back.
         assertNull(t.back(2))
-        t.see(offline = false, full = 2, calendar = true, mac = "Studio", now = 3)
-        assertEquals("Studio is back.", t.back(3))
-        t.see(offline = false, full = 2, calendar = false, mac = "Studio", now = 4)
+        t.see(offline = false, full = 2, calendar = true, now = 3)
+        assertNull(t.back(3))
+        t.see(offline = false, full = 2, calendar = false, now = 4)
         assertEquals("The calendar is back. Nothing was missed.", t.back(4))
-        t.see(offline = false, full = null, calendar = false, mac = "Studio", now = 5)
+        t.see(offline = false, full = null, calendar = false, now = 5)
         assertEquals("The accounts are free again. What waited runs now.", t.back(5))
         assertNull(t.back(5 + 10 * MINUTE_MS))
     }

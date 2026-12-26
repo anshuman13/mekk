@@ -3,7 +3,6 @@ package no.pradhan.agentview.nativeapp.app.share
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.EmptyState
@@ -13,11 +12,11 @@ import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Sheet
 import no.pradhan.agentview.nativeapp.app.DeepLink
+import no.pradhan.agentview.nativeapp.app.away.rememberMacAway
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.codexProfile
 import no.pradhan.agentview.nativeapp.app.hub.shareToTask
 import no.pradhan.agentview.nativeapp.app.repoName
-import no.pradhan.agentview.nativeapp.codex.jobs.Footnote
 import no.pradhan.agentview.nativeapp.codex.profileLabel
 import no.pradhan.agentview.nativeapp.ui.select
 
@@ -83,7 +82,7 @@ private fun Problems(item: SharedItem, onLeave: (SharedFile) -> Unit) {
 @Composable
 private fun Chats(hub: Hub, item: SharedItem, sent: () -> Unit) {
     val live by hub.store.state.select { it.live }
-    val offline by hub.shell.offline.collectAsStateWithLifecycle()
+    val offline = rememberMacAway(hub)
     // Without the Mac, the chats this phone knows.
     val chats = if (live.isNotEmpty()) {
         live.map { Triple(it.id, it.title, repoName(it)) }
@@ -91,7 +90,6 @@ private fun Chats(hub: Hub, item: SharedItem, sent: () -> Unit) {
         remember(offline) { hub.savedChats() }.map { (id, title) -> Triple(id, title, null) }
     }
     SectionHeader(if (offline) "Send when ${hub.macInUse} answers" else "Send to chat")
-    if (offline) Footnote("${hub.macInUse} does not answer. This waits on the phone until it does.")
     if (chats.isEmpty()) return EmptyState("No open chats")
     Group {
         chats.forEachIndexed { i, (id, title, folder) ->

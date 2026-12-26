@@ -15,7 +15,7 @@ import no.pradhan.agentview.nativeapp.codex.overview.FullAccounts
 import no.pradhan.agentview.nativeapp.codex.overview.Meet
 import no.pradhan.agentview.nativeapp.codex.overview.Need
 import no.pradhan.agentview.nativeapp.codex.overview.NeedKind
-import no.pradhan.agentview.nativeapp.codex.overview.OFFLINE
+import no.pradhan.agentview.nativeapp.codex.overview.REFUSED
 import no.pradhan.agentview.nativeapp.codex.overview.Waiter
 import no.pradhan.agentview.nativeapp.codex.overview.Waiting
 import no.pradhan.agentview.nativeapp.codex.overview.allDay
@@ -49,9 +49,9 @@ import no.pradhan.agentview.nativeapp.sessions.rowAsk
 sealed interface Card {
     val key: String
 
-    // Mordin's Mac does not answer. synced is when it last did; refused is when it answers and does not sync.
-    data class Offline(val mac: String, val synced: Long, val refused: Boolean = false) : Card {
-        override val key get() = OFFLINE
+    // Mordin answers and does not sync. synced is when he last did.
+    data class Refused(val synced: Long) : Card {
+        override val key get() = REFUSED
     }
 
     // Every account is at its limit.
@@ -117,7 +117,7 @@ data class CardRows(
 // What is in the way of everything else, and what was put off, by the key of its card. chosen is what was tapped in the
 // brief, which is on top until it is handled.
 class Around(
-    val offline: Card.Offline? = null,
+    val refused: Card.Refused? = null,
     val full: FullAccounts? = null,
     val broken: List<Card.Broken> = emptyList(),
     val away: Map<String, Long> = emptyMap(),
@@ -207,7 +207,7 @@ fun frontOf(
     val waits = waitsNow(rows, profile, now, writing, said, around.away)
     val order = firstOf(
         Waiting(
-            around.offline != null,
+            around.refused != null,
             around.full != null,
             around.broken.map { it.key },
             near.map { it.asMeet() },
@@ -217,7 +217,7 @@ fun frontOf(
         now
     )
     val cards = near + waits.map { it.first } + around.broken +
-        listOfNotNull(around.offline, around.full?.let(Card::Full))
+        listOfNotNull(around.refused, around.full?.let(Card::Full))
     val chosen = around.chosen?.takeIf { it in order }
     val keys = listOfNotNull(writing, chosen) + order
     val card = keys.firstNotNullOfOrNull { key -> cards.firstOrNull { it.key == key } }
@@ -290,7 +290,7 @@ fun buttonsOf(
     editing: Boolean = false,
     asks: Boolean = false
 ): List<Press> = when (card) {
-    is Card.Offline -> listOf(Press.Retry)
+    is Card.Refused -> listOf(Press.Retry)
     is Card.Full -> listOf(Press.ShowWaits).filter { card.full.waits.isNotEmpty() }
     is Card.Broken -> listOfNotNull(Press.Later, Press.Fix.takeIf { !readOnly && card.row.button != null })
     is Card.Meeting -> meetingButtons(card)

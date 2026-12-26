@@ -12,7 +12,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonVariant
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Tokens
 import no.pradhan.agentview.nativeapp.app.hub.buildPlan
@@ -27,6 +26,7 @@ import no.pradhan.agentview.nativeapp.net.BuildPart
 import no.pradhan.agentview.nativeapp.net.EngineBuild
 import no.pradhan.agentview.nativeapp.net.PlanActs
 import no.pradhan.agentview.nativeapp.ui.Markdown
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 
 // What goes to the chat, whose agent then has the plan as its own.
@@ -47,7 +47,7 @@ internal fun FoundPlanBody(page: BuildPage, part: BuildPart, slug: String, modif
         if (plan.error.isNotEmpty()) {
             item(
                 key = "error"
-            ) { ErrorState("Could not load the plan", small = true, raw = plan.error, onRetry = again) }
+            ) { NotLoaded("Could not load the plan", small = true, raw = plan.error, onRetry = again) }
         }
     }
 }

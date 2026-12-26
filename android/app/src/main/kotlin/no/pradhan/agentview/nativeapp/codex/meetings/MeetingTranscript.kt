@@ -12,7 +12,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.SearchField
@@ -22,6 +21,7 @@ import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.sessions.queryWords
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import androidx.compose.foundation.layout.Row as LRow
 
 // The transcript of a meeting that is over, with its own search.
@@ -68,7 +68,7 @@ private fun NoTranscript(t: Transcript) {
     val text = t.text
     when {
         text == null -> Loading("Loading the transcript…")
-        text.isFailure -> ErrorState(
+        text.isFailure -> NotLoaded(
             "Could not load the transcript",
             small = true,
             raw = text.exceptionOrNull()?.message,

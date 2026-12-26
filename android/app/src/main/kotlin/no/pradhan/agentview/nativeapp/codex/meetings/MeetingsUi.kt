@@ -39,6 +39,7 @@ import no.pradhan.agentview.nativeapp.codex.neverSynced
 import no.pradhan.agentview.nativeapp.codex.prepText
 import no.pradhan.agentview.nativeapp.codex.tasks.matchesProfile
 import no.pradhan.agentview.nativeapp.codex.tasks.shiftsAt
+import no.pradhan.agentview.nativeapp.ui.RetryLoad
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.shownRows
 
@@ -172,7 +173,7 @@ internal fun NotLoaded(onRetry: () -> Unit) = EmptyState(
     "Could not load the meetings",
     hint = "Notes you wrote are kept on this phone",
     small = false
-) { Button("Try again", onRetry, variant = ButtonVariant.Filled) }
+) { RetryLoad(onRetry, variant = ButtonVariant.Filled) }
 
 // The header's menu: the pages behind Meetings, what is open from all of them, and a meeting to write in.
 @Composable

@@ -33,6 +33,7 @@ import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.meetings.safeHref
 import no.pradhan.agentview.nativeapp.ui.ItemRow
+import no.pradhan.agentview.nativeapp.ui.LocalAway
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
 
@@ -69,7 +70,11 @@ internal fun SlackRow(hub: Hub, items: List<Row>, now: Long, onTask: (Row) -> Un
             open = true
         }
     }
-    val wait = if (slack.error != null) "Could not load, tap to try again" else "Loading…"
+    val wait = when {
+        slack.error == null -> "Loading…"
+        LocalAway.current -> "Could not load"
+        else -> "Could not load, tap to try again"
+    }
     ItemRow(SLACK_TITLE, tap, RowLead.None, line = s?.let { modeLine(slack, it, now) } ?: wait, menu = menu)
     if (open && s != null) SlackSheet(slack, s, items, now, onTask) { open = false }
 }
@@ -126,7 +131,8 @@ private fun SlackSheet(
 
 @Composable
 private fun Notes(slack: SlackReplies, s: SlackState) {
-    if (slack.error != null && slack.waits.isEmpty()) Footnote("Mordin does not answer. This is what it said last.")
+    val old = slack.error != null && slack.waits.isEmpty() && !LocalAway.current
+    if (old) Footnote("Not updated. This is what Mordin said last.")
     if (!s.config.autoSend) Footnote("Each ask becomes a task with a draft. Nothing is sent until you press Send.")
 }
 

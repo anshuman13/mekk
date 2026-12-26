@@ -15,13 +15,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import io.github.anshuman13.tilework.Banner
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.Divider
@@ -29,20 +26,16 @@ import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.Rest
-import io.github.anshuman13.tilework.Status
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.aboveSnacks
 import io.github.anshuman13.tilework.palette
-import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.lookAgain
 import no.pradhan.agentview.nativeapp.app.menu.openMenu
-import no.pradhan.agentview.nativeapp.app.usedMac
-import no.pradhan.agentview.nativeapp.codex.clock
-import no.pradhan.agentview.nativeapp.codex.dayIn
-import no.pradhan.agentview.nativeapp.codex.daysFrom
+import no.pradhan.agentview.nativeapp.codex.RefusedLine
 import no.pradhan.agentview.nativeapp.codex.profileLabel
 import no.pradhan.agentview.nativeapp.ui.Loaded
 import no.pradhan.agentview.nativeapp.codex.Row as Fact
@@ -64,7 +57,7 @@ internal fun ColumnScope.AskPage(v: MemoryView, folders: Loaded<List<MemoryFolde
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Tokens.listPad)
                     .padding(top = Tokens.sp4, bottom = Tokens.sp16)
             ) {
-                if (!v.st.reached) AwayBox(v)
+                NotSynced(v)
                 Question(v, asks, words)
                 // Before anything is remembered there is nothing to list.
                 if (asks != MemoryAsk.First || folders.data.orEmpty().isNotEmpty()) AllLine(v)
@@ -84,33 +77,8 @@ private fun AskHeader(v: MemoryView, onBack: (() -> Unit)?) {
 }
 
 @Composable
-internal fun AwayBox(v: MemoryView) {
-    val scope = rememberCoroutineScope()
-    SaysOffline(v.hub)
-    val last = v.st.lastSync
-    val day = if (daysFrom(last, v.now) == 0L) "" else "${dayIn(last, v.now)} "
-    val at = if (last == 0L) "" else " As it was at $day${clock(last)}."
-    val line = "${usedMac(v.hub)} does not answer.$at"
-    val retry = {
-        if (!v.hub.connected.value) v.hub.retry()
-        scope.launch { v.hub.codex.sync() }
-        Unit
-    }
-    Banner(
-        line,
-        Modifier.padding(bottom = Tokens.sp6),
-        status = Status.Neutral,
-        action = "Retry",
-        onAction = retry
-    )
-}
-
-// Its caller says that the Mac does not answer and has Retry, so the shell leaves out its own Offline line.
-@Composable
-internal fun SaysOffline(hub: Hub) = DisposableEffect(hub) {
-    hub.shell.pageSaysOffline.value = true
-    onDispose { hub.shell.pageSaysOffline.value = false }
-}
+internal fun NotSynced(v: MemoryView, modifier: Modifier = Modifier) =
+    RefusedLine(v.st, v.now, v.hub::lookAgain, modifier.padding(bottom = Tokens.sp6))
 
 @Composable
 private fun ColumnScope.Question(v: MemoryView, ask: MemoryAsk, words: Words) {

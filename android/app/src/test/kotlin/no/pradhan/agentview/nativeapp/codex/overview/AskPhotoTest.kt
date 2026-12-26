@@ -13,6 +13,7 @@ import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.WORK
 import no.pradhan.agentview.nativeapp.codex.edited
 import no.pradhan.agentview.nativeapp.codex.thread.newQuestion
+import no.pradhan.agentview.nativeapp.net.notReached
 import no.pradhan.agentview.nativeapp.ui.AgentViewTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -90,7 +91,7 @@ class AskPhotoTest {
         val typed = box("This one")
         rule.onNodeWithContentDescription("Send").performClick()
         waitFor { fx.hub.askSend.value.failed != null }
-        rule.onNodeWithText("Not sent: Not connected, that did not reach the server").assertIsDisplayed()
+        rule.onNodeWithText("Not sent: ${notReached()}").assertIsDisplayed()
         assertEquals(typed, fx.hub.codexDraft.value)
         assertEquals("waiting", stored().str("state"))
         assertEquals(1, kept())

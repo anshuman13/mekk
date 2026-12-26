@@ -36,11 +36,11 @@ import no.pradhan.agentview.nativeapp.chat.changes.changedLine
 import no.pradhan.agentview.nativeapp.chat.changes.openChanges
 import no.pradhan.agentview.nativeapp.chat.findings.FindingsLine
 import no.pradhan.agentview.nativeapp.net.ChatEvent
-import no.pradhan.agentview.nativeapp.net.NOT_CONNECTED
 import no.pradhan.agentview.nativeapp.net.ReviewFile
 import no.pradhan.agentview.nativeapp.net.SessionInfo
 import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.net.bringBackCmd
+import no.pradhan.agentview.nativeapp.net.notReached
 import no.pradhan.agentview.nativeapp.ui.select
 
 // What you decided about a turn's changes, in one line, and the way to bring undone ones back: over the box for the
@@ -152,7 +152,7 @@ private fun UndoneRow(hub: Hub, chat: String, ev: ChatEvent, modifier: Modifier 
         scope.launch {
             attempt { hub.changedSince(chat, ev.id) }.fold(
                 { if (it.isEmpty()) bring(it) else state = Bringing.Changed(it) },
-                { state = Bringing.Failed(it.message ?: NOT_CONNECTED) }
+                { state = Bringing.Failed(it.message ?: notReached()) }
             )
         }
         Unit

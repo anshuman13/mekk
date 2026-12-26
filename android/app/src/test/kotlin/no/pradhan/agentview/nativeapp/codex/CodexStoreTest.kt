@@ -249,14 +249,14 @@ class CodexStoreTest {
         assertTrue(again.await())
     }
 
-    @Test fun aNewTaskSaysItWaitsBeforeTheSyncGivesUp() = runTest {
+    @Test fun mordinIsOutOfReachBeforeTheSyncGivesUp() = runTest {
         val down = { throw ApiError("Assistant hub unreachable", 502) }
         val s = CodexStore(this, { _, _ -> down() }, { down() }, { true }, {}, { 5000L }, EmptyCoroutineContext, null)
         s.capture("Call the bank", "open", "work")
         launch { s.sync() }
         runCurrent()
         assertNull(s.state.value.error)
-        assertTrue(newTaskWaits(s.state.value.copy(loaded = true)))
+        assertFalse(s.state.value.reached)
         coroutineContext.cancelChildren()
     }
 

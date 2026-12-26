@@ -60,7 +60,7 @@ class CardDoes(
 ) {
     // reply is the draft of an ask's card, picked the actions chosen on a meeting's.
     internal fun press(press: Press, card: Card, reply: ReplyEdit? = null, picked: Set<String>? = null) = when (card) {
-        is Card.Offline, is Card.Full, is Card.Broken -> onTrouble(press)
+        is Card.Refused, is Card.Full, is Card.Broken -> onTrouble(press)
         is Card.Meeting -> if (press == Press.OpenMeeting) openCard(card) else join(card.row)
         is Card.After -> onAfter(press, card, picked)
         is Card.Same, is Card.Chats -> openCard(card)
@@ -125,7 +125,7 @@ class CardDoes(
     }
 
     fun openCard(card: Card) = when (card) {
-        is Card.Offline, is Card.Full, is Card.Broken -> Unit
+        is Card.Refused, is Card.Full, is Card.Broken -> Unit
         is Card.Same -> opens.page(card.key)
         is Card.Meeting -> opens.open(Opens.Meeting(card.row))
         is Card.After -> opens.open(Opens.Meeting(card.row))

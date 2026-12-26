@@ -5,7 +5,6 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import no.pradhan.agentview.nativeapp.net.KeyValue
 import no.pradhan.agentview.nativeapp.net.MAX_DRAFTS
-import no.pradhan.agentview.nativeapp.net.NOT_CONNECTED
 import no.pradhan.agentview.nativeapp.net.Pending
 import no.pradhan.agentview.nativeapp.net.decodeOrKeep
 import no.pradhan.agentview.nativeapp.net.protocolJson
@@ -43,7 +42,4 @@ internal class KeptReplies(private val kv: KeyValue) {
 }
 
 // Why an answer did not arrive (desktop pending.rs not_sent).
-internal fun notSent(why: String): String {
-    val reason = if (why == NOT_CONNECTED) "There is no connection" else why.trimEnd('.')
-    return "Your answer is kept, but not sent. $reason."
-}
+internal fun notSent(why: String) = "Your answer is kept, but not sent. ${why.trimEnd('.')}."

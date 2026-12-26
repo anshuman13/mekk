@@ -22,6 +22,10 @@ import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
 import no.pradhan.agentview.nativeapp.app.FEATURES
 import no.pradhan.agentview.nativeapp.app.appCounts
+import no.pradhan.agentview.nativeapp.app.away.awayLine
+import no.pradhan.agentview.nativeapp.app.away.noNetworkLine
+import no.pradhan.agentview.nativeapp.app.away.notAnsweredLine
+import no.pradhan.agentview.nativeapp.app.away.sinceLine
 import no.pradhan.agentview.nativeapp.app.chatNotice
 import no.pradhan.agentview.nativeapp.app.countChat
 import no.pradhan.agentview.nativeapp.app.featureRows
@@ -1072,7 +1076,22 @@ class SharedCasesTest {
     }
 
     @Test fun loadErrors() {
-        for (c in cases("load-error")) assertEquals(c.str("name"), c.str("expected"), loadErrorText(c.str("raw")))
+        for (c in cases("load-error")) assertEquals(c.str("name"), c.str("expected"), said(c))
+    }
+
+    private fun said(c: JsonObject) = loadErrorText(c.str("raw"), "Studio", c.getValue("network").jsonPrimitive.boolean)
+
+    @Test fun awayLineMatchesFixture() {
+        val f = Json.parseToJsonElement(File("../../shared/fixtures/away-line.json").readText()).jsonObject
+        val at = { t: String -> LocalDateTime.parse(t).atZone(codexZone).toInstant().toEpochMilli() }
+        val now = at(f.str("now"))
+        for (c in f.getValue("cases").jsonArray.map { it.jsonObject }) {
+            val seen = c.getValue("seen").jsonPrimitive.contentOrNull?.let(at) ?: 0L
+            assertEquals(c.str("line"), awayLine(c.str("mac"), seen, now))
+            assertEquals(c.str("network"), noNetworkLine(seen, now))
+            assertEquals(c.str("since"), sinceLine(seen, now))
+            assertEquals(c.str("listed"), notAnsweredLine(seen, now))
+        }
     }
 
     private fun JsonObject.nullable(k: String) = this[k]?.takeIf { it !is JsonNull }

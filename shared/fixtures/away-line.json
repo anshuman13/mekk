@@ -1,0 +1,42 @@
+{
+  "about": "What the line over every page says while a Mac does not answer. seen is when it last sent anything, null when that is not known. line names the Mac, network is the line of a phone without a network, since is on the page behind the line, and listed is under the Mac in Settings.",
+  "now": "2027-01-13T10:00:00",
+  "cases": [
+    {
+      "name": "today",
+      "mac": "Studio",
+      "seen": "2027-01-13T08:10:00",
+      "line": "Studio does not answer. As it was at 08:10.",
+      "network": "No network. As it was at 08:10.",
+      "since": "Since 08:10",
+      "listed": "Has not answered since 08:10"
+    },
+    {
+      "name": "yesterday",
+      "mac": "Laptop",
+      "seen": "2027-01-12T22:40:00",
+      "line": "Laptop does not answer. As it was yesterday at 22:40.",
+      "network": "No network. As it was yesterday at 22:40.",
+      "since": "Since yesterday at 22:40",
+      "listed": "Has not answered since yesterday at 22:40"
+    },
+    {
+      "name": "an older day",
+      "mac": "Studio",
+      "seen": "2026-12-22T14:00:00",
+      "line": "Studio does not answer. As it was on 22 Dec 2026 at 14:00.",
+      "network": "No network. As it was on 22 Dec 2026 at 14:00.",
+      "since": "Since 22 Dec 2026 at 14:00",
+      "listed": "Has not answered since 22 Dec 2026 at 14:00"
+    },
+    {
+      "name": "no time",
+      "mac": "Mordin's Mac",
+      "seen": null,
+      "line": "Mordin's Mac does not answer.",
+      "network": "No network.",
+      "since": "",
+      "listed": "Does not answer"
+    }
+  ]
+}

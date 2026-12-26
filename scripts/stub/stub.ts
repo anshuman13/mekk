@@ -1433,6 +1433,7 @@ const GET: Record<string, (u: URL) => unknown> = {
   '/api/build/design': () => null,
   '/api/connect': () => ({
     hostname: 'Studio',
+    hub: 'Studio',
     urls: [],
     running: 1,
     macs: [

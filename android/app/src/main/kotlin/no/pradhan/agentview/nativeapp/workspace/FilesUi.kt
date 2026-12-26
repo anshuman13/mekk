@@ -35,7 +35,6 @@ import io.github.anshuman13.tilework.ButtonRow
 import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.HintLine
 import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.ListRow
@@ -73,6 +72,7 @@ import no.pradhan.agentview.nativeapp.ui.DiffLine
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.LoadState
 import no.pradhan.agentview.nativeapp.ui.Loaded
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.PageBody
 import no.pradhan.agentview.nativeapp.ui.RingState
 import no.pradhan.agentview.nativeapp.ui.RowLead
@@ -205,7 +205,7 @@ private fun LazyListScope.foundRows(found: Result<FileHits>?, onRetry: () -> Uni
     when {
         found == null -> item { HintLine("Searching…") }
         hits == null -> item {
-            ErrorState(
+            NotLoaded(
                 "Could not search the files",
                 small = false,
                 raw = found.exceptionOrNull()?.message,
@@ -328,7 +328,7 @@ fun FileScreen(
         Box(Modifier.fillMaxSize()) {
             when {
                 file == null -> LoadState("the file", load, reload)
-                file.error != null -> ErrorState(
+                file.error != null -> NotLoaded(
                     fileError(file.error),
                     small = false,
                     raw = file.error,

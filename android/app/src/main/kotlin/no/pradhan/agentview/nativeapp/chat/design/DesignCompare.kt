@@ -31,7 +31,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.Hairline
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.Sheet
@@ -54,6 +53,7 @@ import no.pradhan.agentview.nativeapp.net.DesignDifference
 import no.pradhan.agentview.nativeapp.net.DesignScreen
 import no.pradhan.agentview.nativeapp.net.acceptAct
 import no.pradhan.agentview.nativeapp.net.backAct
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 
 private const val PICTURE_PX = 1280
@@ -175,7 +175,7 @@ private fun Picture(
         when {
             picture != null -> PinnedPicture(picture, label, pins)
             load.error.isEmpty() -> Box(Modifier.fillMaxWidth().aspectRatio(shape)) { Loading("Loading the picture") }
-            else -> ErrorState("Could not load the picture", small = true, raw = load.error, onRetry = reload)
+            else -> NotLoaded("Could not load the picture", small = true, raw = load.error, onRetry = reload)
         }
     }
 }

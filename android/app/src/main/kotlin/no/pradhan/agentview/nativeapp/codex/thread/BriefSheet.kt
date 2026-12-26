@@ -40,6 +40,7 @@ import no.pradhan.agentview.nativeapp.codex.overview.BriefLine
 import no.pradhan.agentview.nativeapp.codex.setup.button
 import no.pradhan.agentview.nativeapp.codex.setup.fixLabel
 import no.pradhan.agentview.nativeapp.codex.setup.rememberFix
+import no.pradhan.agentview.nativeapp.ui.RetryLoad
 import no.pradhan.agentview.nativeapp.ui.RingState
 import no.pradhan.agentview.nativeapp.ui.StateRing
 
@@ -64,7 +65,7 @@ internal fun BriefSheet(hub: Hub, st: CodexState, profile: String?, now: Long, l
         when (view) {
             BriefView.Loading -> Loading("Loading the brief…")
             BriefView.Failed -> EmptyState("Could not load the brief", hint = "The thread behind it still works") {
-                Button("Try again", { scope.launch { sync() } }, variant = ButtonVariant.Filled)
+                RetryLoad({ scope.launch { sync() } }, variant = ButtonVariant.Filled)
             }
             is BriefView.Quiet ->
                 Text(view.line, Modifier.padding(horizontal = Tokens.listPad), style = Type.body, color = palette.fg)

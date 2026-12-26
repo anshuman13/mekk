@@ -31,6 +31,7 @@ import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.neverSynced
+import no.pradhan.agentview.nativeapp.ui.RetryLoad
 import no.pradhan.agentview.nativeapp.codex.Row as ItemRow
 
 // The widths of the grey lines while the Board loads, as parts of the page.
@@ -141,7 +142,7 @@ internal fun BoardPage(
             neverSynced(
                 st
             ) -> EmptyState("The Board could not be loaded", hint = "Your tasks are safe.", small = false) {
-                Button("Retry", links.retry)
+                RetryLoad(links.retry)
             }
             rows.all.isEmpty() -> EmptyState(
                 "No tasks yet",

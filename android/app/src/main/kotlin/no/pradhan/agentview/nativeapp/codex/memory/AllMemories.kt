@@ -11,11 +11,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -25,7 +23,6 @@ import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.ChoiceRow
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.PageTitle
@@ -40,6 +37,7 @@ import no.pradhan.agentview.nativeapp.codex.profileLabel
 import no.pradhan.agentview.nativeapp.sessions.folderName
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.Loaded
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.codex.Row as Fact
 
@@ -90,27 +88,24 @@ internal fun ColumnScope.AllMemories(
         val facts = if (side == null) v.st.facts else v.st.facts.filter { it.profile == side }
         memoryGroups(facts, folders.data.orEmpty(), v.page.query)
     }
-    FoundList(v, groups, standsIn(v, folders, load), listed, Modifier.weight(1f))
+    FoundList(v, groups, standsIn(folders, load), listed, Modifier.weight(1f))
 }
 
 @Composable
-private fun ListHead(v: MemoryView) {
+private fun ListHead(v: MemoryView) = Column {
     val page = v.page
     PageHeader("", onBack = page::leave) {
         if (v.answers && page.show.told) IconBtn("add", "New memory", { page.open(MemoryPlace.New) })
     }
     PageTitle("All memories")
-    if (!v.st.reached) Column(Modifier.padding(horizontal = Tokens.listPad)) { AwayBox(v) }
+    NotSynced(v, Modifier.padding(horizontal = Tokens.listPad))
     MemorySearch(page)
 }
 
 // What stands in place of the folders while there are none to show.
 @Composable
-private fun standsIn(v: MemoryView, folders: Loaded<List<MemoryFolder>>, load: () -> Unit): (@Composable () -> Unit)? {
-    val offline = rememberOffline(v.hub)
-    val reload by rememberUpdatedState(load)
-    LaunchedEffect(offline) { if (!offline && folders.data == null && !folders.busy) reload() }
-    return if (folders.data == null) ({ NoFolders(folders, offline, load) }) else null
+private fun standsIn(folders: Loaded<List<MemoryFolder>>, load: () -> Unit): (@Composable () -> Unit)? {
+    return if (folders.data == null) ({ NoFolders(folders, load) }) else null
 }
 
 @Composable
@@ -205,12 +200,12 @@ private fun MemorySearch(page: MemoryPageState) {
 }
 
 @Composable
-private fun NoFolders(folders: Loaded<List<MemoryFolder>>, offline: Boolean, load: () -> Unit) = Column {
-    if (!offline && folders.error.isNotEmpty()) {
-        ErrorState("Could not load the folders", small = true, raw = folders.error, onRetry = load)
+private fun NoFolders(folders: Loaded<List<MemoryFolder>>, load: () -> Unit) = Column {
+    if (folders.error.isNotEmpty()) {
+        NotLoaded("Could not load the folders", small = true, raw = folders.error, onRetry = load)
     } else {
         Text(
-            if (offline) "The folders need the Mac" else "Loading the folders…",
+            "Loading the folders…",
             Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp6),
             style = Type.subheadline,
             color = palette.fgMuted

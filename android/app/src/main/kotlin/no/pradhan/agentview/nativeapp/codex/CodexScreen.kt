@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -24,11 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.ButtonSize
-import io.github.anshuman13.tilework.Group
+import io.github.anshuman13.tilework.Banner
 import io.github.anshuman13.tilework.IconBtn
-import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.MoreButton
@@ -36,6 +34,7 @@ import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.PageTitle
 import io.github.anshuman13.tilework.PullToRefresh
 import io.github.anshuman13.tilework.SNACK_MS
+import io.github.anshuman13.tilework.Status
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.keepScrollInside
 import io.github.anshuman13.tilework.palette
@@ -50,12 +49,14 @@ import no.pradhan.agentview.nativeapp.app.LibraryMenu
 import no.pradhan.agentview.nativeapp.app.NEW_CARD
 import no.pradhan.agentview.nativeapp.app.PROJECT_ROUTE
 import no.pradhan.agentview.nativeapp.app.TellPage
+import no.pradhan.agentview.nativeapp.app.away.refusedLine
 import no.pradhan.agentview.nativeapp.app.codexPlace
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.Undoable
 import no.pradhan.agentview.nativeapp.app.hub.askCodex
 import no.pradhan.agentview.nativeapp.app.hub.codexText
 import no.pradhan.agentview.nativeapp.app.hub.go
+import no.pradhan.agentview.nativeapp.app.hub.lookAgain
 import no.pradhan.agentview.nativeapp.app.hub.searchRecent
 import no.pradhan.agentview.nativeapp.app.hub.setCodexFilter
 import no.pradhan.agentview.nativeapp.app.hub.setSearchRecent
@@ -256,11 +257,11 @@ fun CodexScreen(hub: Hub, page: CodexPage = Overview, route: String? = null, onB
     }
 }
 
-// The header and the line about the sync, on the pages that do not have their own.
+// The header and the line about a sync that was refused, on the pages that do not have their own.
 @Composable
 private fun Top(hub: Hub, st: CodexState, nav: CodexNav, filterKey: String, now: Long) {
     if (!ownHeader(nav, st)) CodexHeader(hub, st, nav, filterKey.takeIf { it != "all" }, filterKey, now)
-    if (!saysItself(nav, st)) SyncLine(st, now, nav.onRefresh)
+    if (!saysItself(nav, st)) RefusedLine(st, now, nav.onRefresh, Modifier.padding(horizontal = Tokens.listPad))
 }
 
 private fun codexOps(hub: Hub): Pair<TaskActions, CodexOps> {
@@ -292,18 +293,9 @@ private fun OpenOnPage(hub: Hub, nav: CodexNav, filterKey: String, gone: Boolean
 }
 
 @Composable
-private fun SyncLine(st: CodexState, now: Long, onRetry: () -> Unit) {
-    if (st.reconnecting) {
-        Group { ListRow("Reconnecting to Mordin…", syncedAt(st.lastSync, now), muted = true) }
-    } else if (st.error != null) {
-        Group {
-            ListRow(
-                "Not synced with Mordin",
-                syncedAt(st.lastSync, now),
-                trailing = { Button("Retry", onRetry, size = ButtonSize.Sm) }
-            )
-        }
-    }
+internal fun RefusedLine(st: CodexState, now: Long, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    if (!st.refused) return
+    Banner(refusedLine(st.lastSync, now), modifier, status = Status.Neutral, action = "Retry", onAction = onRetry)
 }
 
 private fun onTasks(nav: CodexNav) = nav.route == null && nav.page == Tasks
@@ -318,19 +310,15 @@ private fun onProjects(nav: CodexNav) = nav.route == null && nav.page == Project
 
 private fun onThread(nav: CodexNav) = nav.route == null && nav.page == Overview
 
-// Tasks, Board, Projects and Meetings say on the page that they load or could not, Tasks also that a new task waits,
-// the pages of today that they load, and the thread that Mordin is out of reach.
+// Tasks, Board, Projects and Meetings say on the page that they load or could not, the pages of today that they load,
+// and the thread that Mordin could not sync.
 private fun saysItself(nav: CodexNav, st: CodexState) = when {
-    onThread(nav) -> threadSaysOffline(st)
-    onTasks(nav) -> !st.loaded || neverSynced(st) || newTaskWaits(st)
-    onBoard(nav) || onProjects(nav) -> !st.loaded || neverSynced(st)
+    onThread(nav) -> true
+    onTasks(nav) || onBoard(nav) || onProjects(nav) -> !st.loaded || neverSynced(st)
     onMeetingPages(nav) -> !st.loaded || noMeetings(st)
     titledBelow(nav) -> !st.loaded
     else -> false
 }
-
-// The shell leaves out its own Offline line then.
-internal fun threadSaysOffline(st: CodexState) = st.loaded && st.error != null
 
 @Composable
 private fun PageLoading(nav: CodexNav, st: CodexState) = when {
@@ -512,7 +500,7 @@ private fun opensOf(hub: Hub, nav: CodexNav, browse: (String) -> Unit) = object 
     override fun page(route: String) = nav.push(route)
 
     override fun retry() {
-        if (!hub.connected.value) hub.retry()
+        hub.lookAgain()
         nav.onRefresh()
     }
 }

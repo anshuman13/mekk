@@ -17,7 +17,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -96,11 +95,6 @@ internal fun QuestionAsk(q: Pending.Question, hub: Hub) {
     val ready = replies[step].ready(ask)
     val next = { if (ready) asked.goOn(chat) }
     var later by remember(q.id) { mutableStateOf(false) }
-    val retries = asked.failed != null
-    DisposableEffect(retries) {
-        hub.shell.cardRetries.value = retries
-        onDispose { hub.shell.cardRetries.value = false }
-    }
     Column(verticalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
         asked.failed?.let { KeptNote(notSent(it)) }
         // The next question comes up in the same place.

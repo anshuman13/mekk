@@ -1,7 +1,7 @@
 import net from 'node:net';
 import { afterEach, expect, it } from 'bun:test';
 import { loadStatus } from '../../../shared/node/access.js';
-import { reachable, whoIsAt } from './macs.js';
+import { hubMac, macLabel, reachable, whoIsAt } from './macs.js';
 
 it('skips a peer that is still connecting and asks connected and idle ones', () => {
   expect(['Connected', 'Idle', undefined, 'Connecting'].map((status) => reachable({ status }))).toEqual([
@@ -43,4 +43,13 @@ it('answers for this Mac itself and refuses what is not an address', async () =>
   expect(await whoIsAt('192.0.2.1', '7777')).toMatchObject({ who: 'mac', url: 'http://studio.example:7777' });
   for (const text of ['', 'http://studio.example@evil.example', 'a.example/path', 'two words', 'a.example:99999'])
     expect(await whoIsAt(text, '7777')).toBeNull();
+});
+
+it('names the Mac Mordin runs on', async () => {
+  using mac = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Response.json({ hostname: 'Mini.local' }) });
+  netbird([{ fqdn: 'localhost', netbirdIp: '192.0.2.77' }]);
+  const port = String(mac.port);
+  expect(await hubMac(port, 'http://localhost:7790')).toBe(macLabel());
+  expect(await hubMac(port, 'http://192.0.2.77:7790')).toBe('Mini');
+  expect(await hubMac(port, 'http://attic.example:7790')).toBe('attic');
 });

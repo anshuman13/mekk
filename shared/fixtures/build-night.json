@@ -30,8 +30,8 @@
       "parts": [{ "id": "a", "name": "Mute a chat", "tasks": [1], "notBuilt": { "why": "Connection lost", "acts": ["build_rest", "set_aside"] } }, { "id": "b", "name": "Share a chat", "tasks": [2] }],
       "tasks": [{ "n": 1, "text": "One", "state": "blocked", "tries": [{ "n": 1 }], "notBuilt": { "why": "Connection lost", "acts": ["build_rest", "set_aside"] } }, { "n": 2, "text": "Two", "state": "done" }] },
     "night": false, "line": null,
-    "features": [["This feature was not built", "Connection lost.", true, "Try again"], null],
-    "tasks": [["This task was not built", "Connection lost.", true, "Try again"], null],
+    "features": [["This feature was not built", "Connection lost.", true, "Retry"], null],
+    "tasks": [["This task was not built", "Connection lost.", true, "Retry"], null],
     "leads": ["a"]
   },
   {
@@ -79,8 +79,8 @@
       "parts": [{ "id": "a", "name": "Mute a chat", "tasks": [1], "notBuilt": { "why": "You left it out", "out": true } }, { "id": "b", "name": "Share a chat", "tasks": [2, 3], "notBuilt": { "why": "It failed", "acts": ["build_rest"] } }],
       "tasks": [{ "n": 1, "text": "One", "state": "aside", "notBuilt": { "why": "You left it out", "out": true } }, { "n": 2, "text": "Two", "state": "done" }, { "n": 3, "text": "Three", "state": "blocked", "fix": { "task": 2 }, "tries": [{ "n": 1 }], "notBuilt": { "why": "It failed", "acts": ["build_rest"] } }] },
     "night": false, "line": null,
-    "features": [null, ["This feature was not fixed", "It failed.", false, "Try again"]],
-    "tasks": [null, null, ["This was not fixed", "It failed.", false, "Try again"]],
+    "features": [null, ["This feature was not fixed", "It failed.", false, "Retry"]],
+    "tasks": [null, null, ["This was not fixed", "It failed.", false, "Retry"]],
     "leads": ["b"]
   },
   {

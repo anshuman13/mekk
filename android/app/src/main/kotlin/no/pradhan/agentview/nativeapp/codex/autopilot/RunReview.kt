@@ -35,6 +35,7 @@ import no.pradhan.agentview.nativeapp.app.hub.runDiff
 import no.pradhan.agentview.nativeapp.app.hub.runReview
 import no.pradhan.agentview.nativeapp.app.hub.track
 import no.pradhan.agentview.nativeapp.net.ChatRun
+import no.pradhan.agentview.nativeapp.ui.RetryLoad
 import no.pradhan.agentview.nativeapp.ui.UNTITLED
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.workspace.DiffFiles
@@ -75,7 +76,7 @@ fun RunReview(hub: Hub, run: ChatRun) {
             load.error.isNotEmpty() -> ListRow(
                 "Could not load the diff",
                 stateSlot = false,
-                trailing = { Button("Retry", reload, size = ButtonSize.Sm) }
+                trailing = { RetryLoad(reload, size = ButtonSize.Sm) }
             )
             else -> ListRow("Loading the diff", stateSlot = false)
         }

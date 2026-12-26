@@ -30,6 +30,7 @@ import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.neverSynced
 import no.pradhan.agentview.nativeapp.ui.ProjectMark
+import no.pradhan.agentview.nativeapp.ui.RetryLoad
 import no.pradhan.agentview.nativeapp.ui.Stage
 import no.pradhan.agentview.nativeapp.codex.Row as ItemRow
 
@@ -106,7 +107,7 @@ internal fun ProjectsPage(
     when {
         !st.loaded -> LoadingRows("Loading projects")
         neverSynced(st) -> EmptyState("The projects could not be loaded", hint = "They are safe.", small = false) {
-            Button("Retry", onRetry)
+            RetryLoad(onRetry)
         }
         list.isEmpty() -> EmptyState(
             "Put tasks that belong together in a project",

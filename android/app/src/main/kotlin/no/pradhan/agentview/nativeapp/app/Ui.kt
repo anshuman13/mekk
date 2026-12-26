@@ -84,7 +84,7 @@ private fun MacList(hub: Hub, onPick: (String) -> Unit, forgets: Boolean) {
         }
         MacRow(m, { onPick(m.url) }, forget.takeIf { forgets })
     }
-    if (failed) MoreRow("Look again", reload, start = Tokens.listPad)
+    if (failed) MoreRow("Retry", reload, start = Tokens.listPad)
 }
 
 // The Mac in use has a check. One that does not answer cannot be picked, only forgotten.

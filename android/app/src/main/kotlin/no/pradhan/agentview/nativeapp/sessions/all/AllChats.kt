@@ -58,6 +58,7 @@ import no.pradhan.agentview.nativeapp.sessions.SessionRows
 import no.pradhan.agentview.nativeapp.sessions.sessionGroups
 import no.pradhan.agentview.nativeapp.sessions.sign
 import no.pradhan.agentview.nativeapp.ui.ItemRow
+import no.pradhan.agentview.nativeapp.ui.RetryLoad
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.UNTITLED
 import no.pradhan.agentview.nativeapp.ui.isoMillis
@@ -179,7 +180,7 @@ private fun Body(
     val hub = rows.hub
     when {
         read == Read.Failed -> EmptyState("The chats could not be loaded.", small = false) {
-            Button("Retry", {
+            RetryLoad({
                 hub.refreshWorkspace(force = true)
                 hub.loadBin()
             })
@@ -243,7 +244,7 @@ private fun Results(
     chats(rows, shown, filter, query)
     when {
         look.said == Said.Failed -> item(key = "failed") {
-            EmptyState("What was said could not be searched.") { Button("Retry", look.retry) }
+            EmptyState("What was said could not be searched.") { RetryLoad(look.retry) }
         }
         shown.isNotEmpty() -> Unit
         look.said == Said.Asking -> item(key = "asking") { Loading("Searching…") }

@@ -28,7 +28,6 @@ import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.Chip
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.Menu
 import io.github.anshuman13.tilework.MenuItem
@@ -45,6 +44,7 @@ import no.pradhan.agentview.nativeapp.app.hub.stopTurn
 import no.pradhan.agentview.nativeapp.net.DesignScreen
 import no.pradhan.agentview.nativeapp.net.DesignVersion
 import no.pradhan.agentview.nativeapp.net.showAct
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.workspace.SKETCH_WIDE
 import no.pradhan.agentview.nativeapp.workspace.widePage
@@ -209,7 +209,7 @@ private fun TurnBody(hub: Hub, facts: DesignFacts, body: DesignBody) = when (bod
 
 @Composable
 internal fun TryAgain(hub: Hub, facts: DesignFacts) = Button(
-    "Try again",
+    "Retry",
     { hub.resumeBuild(facts.run) },
     variant = ButtonVariant.Filled,
     size = ButtonSize.Sm,
@@ -262,7 +262,7 @@ internal fun VersionFrame(
         when {
             text != null -> VersionPage(facts.frame, rememberDoc(text, on, isDarkApp(hub)), pins, onSpot)
             load.error.isEmpty() -> Loading("Loading version ${on.version.version}")
-            else -> ErrorState("Could not load the design", small = true, raw = load.error, onRetry = reload)
+            else -> NotLoaded("Could not load the design", small = true, raw = load.error, onRetry = reload)
         }
     }
 }

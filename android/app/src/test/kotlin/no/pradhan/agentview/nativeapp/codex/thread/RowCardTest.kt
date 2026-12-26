@@ -146,10 +146,10 @@ class RowCardTest {
     @Test fun aFailedOrStoppedJobHasTryAgain() {
         val c = card(job("failed", venues, "error" to "The limit was reached.", "until" to at("18:00")))
         assertEquals("Failed: The limit was reached. It ends at 18:00." to LineTone.Bad, c.line to c.tone)
-        assertEquals(listOf("Try again"), c.labels)
+        assertEquals(listOf("Retry"), c.labels)
         assertEquals("Failed: Mordin could not finish this.", card(job("failed")).line)
         assertEquals("Stopped", card(job("stopped")).line)
-        assertEquals(listOf("Try again"), card(job("stopped")).labels)
+        assertEquals(listOf("Retry"), card(job("stopped")).labels)
     }
 
     @Test fun aCardThatCannotBeReadStillShows() {
@@ -284,7 +284,7 @@ class RowCardTest {
 
         val failed = card(ran("failed", "error" to "\nCould not reach the Mac\nat line 3"))
         assertEquals("Failed: Could not reach the Mac" to LineTone.Bad, failed.line to failed.tone)
-        assertEquals(listOf("Open routine", "Try again"), failed.labels)
+        assertEquals(listOf("Open routine", "Retry"), failed.labels)
         assertTrue(card(ran("failed"), emptyList()).buttons.isEmpty())
         assertEquals("Running again…", card(ran("asked")).line)
         assertEquals(listOf("Open routine"), card(ran("answering")).labels)

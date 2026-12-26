@@ -39,7 +39,6 @@ import io.github.anshuman13.tilework.ChoiceRow
 import io.github.anshuman13.tilework.ConfirmDialog
 import io.github.anshuman13.tilework.Dialog
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.HintLine
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.MenuItem
@@ -77,6 +76,7 @@ import no.pradhan.agentview.nativeapp.ui.GROUP_ROWS
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.LoadState
 import no.pradhan.agentview.nativeapp.ui.Loaded
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.PageBody
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
@@ -762,7 +762,7 @@ private fun ReviewPage(hub: Hub, path: String, onComment: (LineComment) -> Unit)
     val file = load.data
     when {
         file == null -> LoadState("the file", load, reload)
-        file.error != null -> ErrorState(fileError(file.error), small = false, raw = file.error, onRetry = reload)
+        file.error != null -> NotLoaded(fileError(file.error), small = false, raw = file.error, onRetry = reload)
         file.image -> EmptyState("Image file", small = false)
         file.binary -> EmptyState("Binary file", small = false)
         else -> {

@@ -144,7 +144,7 @@ describe('setup rows', () => {
         id: 'scan:slack',
         state: 'failing',
         text: 'The Slack scan has stopped',
-        action: { label: 'Try again', kind: 'post', value: '/api/assistant/scan?name=slack' },
+        action: { label: 'Retry', kind: 'post', value: '/api/assistant/scan?name=slack' },
       },
     ]);
   });

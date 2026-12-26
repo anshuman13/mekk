@@ -38,9 +38,7 @@ import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.rememberCopyText
 import io.github.anshuman13.tilework.resting
 import no.pradhan.agentview.nativeapp.app.hub.Hub
-import no.pradhan.agentview.nativeapp.app.hub.knownMacs
 import no.pradhan.agentview.nativeapp.codex.AskFirst
-import no.pradhan.agentview.nativeapp.codex.CANT_REACH
 import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.LocalMeetingTitles
 import no.pradhan.agentview.nativeapp.codex.MINUTE_MS
@@ -102,7 +100,7 @@ internal fun MordinSays(
         frontOf(rows, profile, now, joined, kept, said, around)
     }
     val waits = isAnswering(last, st, now)
-    val card = front.takeIf { !waits || it is Card.Offline }
+    val card = front.takeIf { !waits || it is Card.Refused }
     if (askOf(card) == null) SideEffect { desk.change.open = null }
     if (waits && card == null) return
     val key = card?.key ?: QUIET
@@ -156,19 +154,16 @@ private fun Sentence(card: Card, now: Long, does: CardDoes, failed: String?) {
 @Composable
 private fun aroundOf(hub: Hub, st: CodexState, now: Long, log: CardLog, trouble: Trouble): Around {
     val rows = hub.setup.rows
-    val origin by hub.origin.collectAsStateWithLifecycle()
-    val mac = remember(origin, st.error) { hub.knownMacs().firstOrNull { it.url == origin }?.name ?: "The Mac" }
     val full = st.full?.takeIf { it.until > now }
     val broken = brokenNow(hub, st)
-    val refused = st.error != null && st.error != CANT_REACH
-    val offline = if (st.error == null) null else Card.Offline(mac, st.lastSync, refused)
+    val refused = if (st.refused) Card.Refused(st.lastSync) else null
     val calendar = rows.any { isCalendar(it.id) }
-    LaunchedEffect(offline != null, full?.accounts, calendar) {
+    LaunchedEffect(st.reached, full?.accounts, calendar) {
         // Nothing is known before the first sync.
-        if (st.loaded) trouble.see(offline != null, full?.accounts, calendar, mac, System.currentTimeMillis())
+        if (st.loaded) trouble.see(!st.reached, full?.accounts, calendar, System.currentTimeMillis())
     }
     val (away, chosen) = log.away to log.chosen
-    return remember(offline, full, broken, away, chosen) { Around(offline, full, broken, away, chosen) }
+    return remember(refused, full, broken, away, chosen) { Around(refused, full, broken, away, chosen) }
 }
 
 @Composable

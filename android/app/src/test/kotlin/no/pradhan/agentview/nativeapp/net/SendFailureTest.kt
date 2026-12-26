@@ -8,8 +8,13 @@ import kotlin.coroutines.cancellation.CancellationException
 
 class SendFailureTest {
     @Test
-    fun onlyANetworkErrorSaysNotConnected() {
-        assertEquals(SendFailure("Not connected, that did not reach the server"), sendFailure(IOException("reset")))
+    fun onlyANetworkErrorSaysThatTheMacDoesNotAnswer() {
+        Reach.mac = "Studio"
+        Reach.network = true
+        assertEquals(SendFailure("Studio does not answer"), sendFailure(IOException("reset")))
+        Reach.network = false
+        assertEquals(SendFailure("No network"), sendFailure(IOException("reset")))
+        Reach.network = true
         assertEquals(SendFailure("Bad reply"), sendFailure(IllegalStateException("Bad reply")))
         assertEquals(SendFailure("No such chat", refused = true), sendFailure(ApiError("No such chat", 404)))
     }

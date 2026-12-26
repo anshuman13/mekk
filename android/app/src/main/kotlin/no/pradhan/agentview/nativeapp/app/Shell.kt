@@ -21,12 +21,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -55,8 +53,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.AppScaffold
 import io.github.anshuman13.tilework.BadgedIcon
-import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ConfirmDialog
 import io.github.anshuman13.tilework.ContentColor
 import io.github.anshuman13.tilework.DotState
@@ -74,10 +70,11 @@ import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.rememberShowSnack
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import no.pradhan.agentview.nativeapp.app.address.AddressHost
+import no.pradhan.agentview.nativeapp.app.away.AwayLine
+import no.pradhan.agentview.nativeapp.app.away.rememberAway
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.chatPlace
 import no.pradhan.agentview.nativeapp.app.hub.go
@@ -109,21 +106,16 @@ import no.pradhan.agentview.nativeapp.chat.waiting.WaitingPage
 import no.pradhan.agentview.nativeapp.chat.work.SpecPage
 import no.pradhan.agentview.nativeapp.codex.CodexScreen
 import no.pradhan.agentview.nativeapp.codex.memory.MemoryScreen
-import no.pradhan.agentview.nativeapp.codex.newTaskWaits
 import no.pradhan.agentview.nativeapp.codex.overview.StatusHost
 import no.pradhan.agentview.nativeapp.codex.rootOf
-import no.pradhan.agentview.nativeapp.codex.threadSaysOffline
 import no.pradhan.agentview.nativeapp.finance.FinanceScreen
-import no.pradhan.agentview.nativeapp.net.OFFLINE_DELAY_MS
-import no.pradhan.agentview.nativeapp.net.OfflineEvent
-import no.pradhan.agentview.nativeapp.net.OfflineState
-import no.pradhan.agentview.nativeapp.net.offlineBanner
 import no.pradhan.agentview.nativeapp.ops.DeployScreen
 import no.pradhan.agentview.nativeapp.ops.McpScreen
 import no.pradhan.agentview.nativeapp.ops.PullsScreen
 import no.pradhan.agentview.nativeapp.ops.UsageScreen
 import no.pradhan.agentview.nativeapp.sessions.SessionsScreen
 import no.pradhan.agentview.nativeapp.travel.TravelScreen
+import no.pradhan.agentview.nativeapp.ui.LocalAway
 import no.pradhan.agentview.nativeapp.ui.LocalCodeColors
 import no.pradhan.agentview.nativeapp.ui.select
 import no.pradhan.agentview.nativeapp.workspace.ChangesScreen
@@ -242,21 +234,6 @@ private fun Hub.openPage(route: String) {
 }
 
 @Composable
-private fun rememberOfflineBanner(connected: Boolean): OfflineState {
-    var banner by remember { mutableStateOf(OfflineState.Hidden) }
-    LaunchedEffect(connected) {
-        if (connected) {
-            banner = offlineBanner(banner, OfflineEvent.Up)
-            return@LaunchedEffect
-        }
-        banner = offlineBanner(banner, OfflineEvent.Down)
-        delay(OFFLINE_DELAY_MS)
-        banner = offlineBanner(banner, OfflineEvent.Elapsed)
-    }
-    return banner
-}
-
-@Composable
 private fun rememberDests(hub: Hub, shown: Tab?, onMacs: () -> Unit): List<Dest> {
     val counts by hub.counts.collectAsStateWithLifecycle()
     return Tab.entries.map { t ->
@@ -343,6 +320,12 @@ private fun ShownPlace(hub: Hub, history: History, twoPane: Boolean, back: () ->
     }
 }
 
+// A page of Mordin's rows, which come from his Mac.
+internal fun showsMordin(at: Place): Boolean {
+    val own = at.route in OVER_CHAT || at.route in listOf(CHAT_ROUTE, ORIGIN_ROUTE, NEW_ROUTE, TOOLS_ROUTE)
+    return at.tab != Tab.Sessions && !own && (at.route == "${MORE}memory" || !at.route.startsWith(MORE))
+}
+
 private val OVER_CHAT =
     setOf(
         WORK_ROUTE,
@@ -417,9 +400,8 @@ fun App(hub: Hub) {
     val connected by hub.connected.collectAsStateWithLifecycle()
     val shared by hub.shared.collectAsStateWithLifecycle()
     AppEffects(hub, snack)
-    val offline = rememberOfflineBanner(connected) == OfflineState.Shown
-    LaunchedEffect(offline) { hub.shell.offline.value = offline }
-    val said = saysOffline(hub, route, twoPane)
+    val mordins = showsMordin(history.top)
+    val away = rememberAway(hub, mordins)
     val rail = width >= RAIL_MIN_DP
     LaunchedEffect(route, twoPane) { hub.shell.chatShows.value = showsChat(route, twoPane) }
     val navHidden by hub.shell.navHidden.collectAsStateWithLifecycle()
@@ -457,10 +439,11 @@ fun App(hub: Hub) {
                 ) {
                     if (rail) SideRail(dests)
                     Column(Modifier.weight(1f).fillMaxHeight()) {
-                        if (offline && !said) OfflineBanner(hub)
+                        AwayLine(hub, away.what, mordins)
                         if (connected) ShellUpdateBanner(hub)
                         CompositionLocalProvider(
                             LocalNotice provides notify,
+                            LocalAway provides away.down,
                             LocalMenuDot provides RESTART_WAITS.takeIf { restart != null },
                             LocalCodeColors provides { t, l -> codeColors(t, l) }
                         ) { ShownPlace(hub, history, twoPane, back, Modifier.weight(1f)) }
@@ -493,36 +476,6 @@ private fun ChatPanes(hub: Hub, history: History, twoPane: Boolean, states: Save
         Box(Modifier.weight(CHAT_PANE_WEIGHT).fillMaxHeight()) {
             states.SaveableStateProvider(chat.key) { ChatScreen(hub, back.takeIf { !twoPane }) }
         }
-    }
-}
-
-// Tools and Sessions say it themselves, but not Sessions beside a chat. So do the thread, and a new task that waits.
-@Composable
-private fun saysOffline(hub: Hub, route: String, expanded: Boolean): Boolean {
-    val threadSays by hub.codex.state.select(pick = ::threadSaysOffline)
-    val taskSays by hub.codex.state.select(pick = ::newTaskWaits)
-    val pageSays by hub.shell.pageSaysOffline.collectAsStateWithLifecycle()
-    return when (route) {
-        TOOLS_ROUTE -> true
-        Tab.Sessions.route -> !expanded
-        Tab.Codex.route -> threadSays
-        Tab.Tasks.route -> taskSays
-        else -> pageSays
-    }
-}
-
-@Composable
-private fun OfflineBanner(hub: Hub) {
-    val cardRetries by hub.shell.cardRetries.collectAsStateWithLifecycle()
-    Row(
-        Modifier.fillMaxWidth().heightIn(
-            min = Tokens.touch
-        ).background(palette.warnContainer).padding(start = Tokens.listPad, end = Tokens.sp4),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text("Offline. Trying to reconnect…", color = palette.onWarnContainer, style = Type.subheadline)
-        if (!cardRetries) Button("Retry", hub::retry, size = ButtonSize.Sm)
     }
 }
 

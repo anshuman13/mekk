@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ChartPoint
 import io.github.anshuman13.tilework.ChartSeries
@@ -46,7 +45,9 @@ import no.pradhan.agentview.nativeapp.finance.kvTone
 import no.pradhan.agentview.nativeapp.finance.localDay
 import no.pradhan.agentview.nativeapp.finance.tone
 import no.pradhan.agentview.nativeapp.net.protocolJson
+import no.pradhan.agentview.nativeapp.ui.LocalAway
 import no.pradhan.agentview.nativeapp.ui.PageBody
+import no.pradhan.agentview.nativeapp.ui.RetryLoad
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import java.text.NumberFormat
@@ -143,14 +144,13 @@ fun DetailScreen(
         PageHeader(title, onBack = onBack, subtitle = name?.takeIf { it != title }?.let { n -> { SlotText(n) } })
         PageBody {
             LazyColumn(Modifier.fillMaxSize()) {
-                item { HintLine(load.error, error = true) }
+                item { HintLine(load.error.takeUnless { LocalAway.current }.orEmpty(), error = true) }
                 if (page == null) {
                     if (load.error.isEmpty()) {
                         item { Loading("Loading $symbol…") }
                     } else {
                         item {
-                            Button(
-                                "Retry",
+                            RetryLoad(
                                 reload,
                                 Modifier.padding(horizontal = Tokens.listPad),
                                 size = ButtonSize.Sm

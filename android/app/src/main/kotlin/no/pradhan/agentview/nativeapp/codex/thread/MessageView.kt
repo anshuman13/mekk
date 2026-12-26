@@ -202,7 +202,7 @@ private fun NoAnswer(why: String, failed: Boolean, onAgain: (() -> Unit)?) = Row
     verticalAlignment = Alignment.CenterVertically
 ) {
     Text(why, Modifier.weight(1f), style = Type.meta, color = if (failed) palette.err else palette.fgMuted)
-    if (onAgain != null) Button("Try again", onAgain, size = ButtonSize.Sm)
+    if (onAgain != null) Button("Retry", onAgain, size = ButtonSize.Sm)
 }
 
 @Composable

@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Chip
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.MenuLabel
@@ -32,6 +31,7 @@ import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.featureUseCounts
 import no.pradhan.agentview.nativeapp.app.hub.setHiddenFeatures
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.shownRows
 import java.time.LocalDate
@@ -106,7 +106,7 @@ fun FeatureUseSheet(hub: Hub, onDismiss: () -> Unit) {
             }
         }
         if (use == null && load.error.isNotEmpty()) {
-            ErrorState("Could not load feature use", small = false, raw = load.error, onRetry = reload)
+            NotLoaded("Could not load feature use", small = false, raw = load.error, onRetry = reload)
         }
         use?.let { d ->
             val rows = remember(d, span) { featureRows(d.days, today, span, d.clients) }

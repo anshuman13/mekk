@@ -9,7 +9,6 @@ import no.pradhan.agentview.nativeapp.net.AskOption
 import no.pradhan.agentview.nativeapp.net.CHECK_MODE
 import no.pradhan.agentview.nativeapp.net.KeyValue
 import no.pradhan.agentview.nativeapp.net.LiveChat
-import no.pradhan.agentview.nativeapp.net.NOT_CONNECTED
 import no.pradhan.agentview.nativeapp.net.NewChatInfo
 import no.pradhan.agentview.nativeapp.net.Repo
 import no.pradhan.agentview.nativeapp.net.StartHow
@@ -205,8 +204,7 @@ class NewChatDraft(private val kv: KeyValue) {
         val f = state.value
         val text = if (typed.value.isBlank()) f.text else restoreUnsent(typed.value, f.text)
         val marks = f.marks + added.value
-        val said = if (why == NOT_CONNECTED) "Mekk can’t be reached" else why.trimEnd('.')
-        set(f.copy(text = text, marks = marks, failed = said))
+        set(f.copy(text = text, marks = marks, failed = why.trimEnd('.')))
         starting.value = null
     }
 

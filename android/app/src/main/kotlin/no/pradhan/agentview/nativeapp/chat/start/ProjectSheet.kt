@@ -17,7 +17,6 @@ import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ChoiceRow
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.SearchField
 import io.github.anshuman13.tilework.Sheet
@@ -30,6 +29,7 @@ import no.pradhan.agentview.nativeapp.chat.boldMatches
 import no.pradhan.agentview.nativeapp.net.FolderList
 import no.pradhan.agentview.nativeapp.sessions.folderName
 import no.pradhan.agentview.nativeapp.ui.Loaded
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
 
@@ -102,7 +102,7 @@ private fun Projects(hub: Hub, picked: String?, without: Set<String>, onPick: (S
 private fun Folders(load: Loaded<FolderList?>, onRetry: () -> Unit, onOpen: (String) -> Unit) {
     val here = load.data
     when {
-        here == null && load.error.isNotEmpty() -> ErrorState(
+        here == null && load.error.isNotEmpty() -> NotLoaded(
             "The folder did not open",
             small = false,
             raw = load.error,

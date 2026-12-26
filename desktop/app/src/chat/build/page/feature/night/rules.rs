@@ -70,11 +70,11 @@ fn goes_again(it: &NotBuilt) -> bool {
     it.acts.iter().any(|a| a == REST)
 }
 
-// Build the rest takes everything that was not built, so it is only Try again when this is all of it.
+// Build the rest takes everything that was not built, so it is only Retry when this is all of it.
 fn again_label(view: &BuildView, it: &NotBuilt, tried: bool) -> Option<&'static str> {
     let open = view.parts.iter().filter_map(|p| p.not_built.as_ref());
     let alone = open.filter(|x| goes_again(x)).count() <= 1;
-    goes_again(it).then_some(if tried && alone { "Try again" } else { "Build the rest" })
+    goes_again(it).then_some(if tried && alone { "Retry" } else { "Build the rest" })
 }
 
 fn missing(it: Option<&NotBuilt>) -> Option<&NotBuilt> {

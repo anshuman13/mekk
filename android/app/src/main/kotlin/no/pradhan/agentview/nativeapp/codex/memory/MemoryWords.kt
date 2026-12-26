@@ -28,7 +28,6 @@ import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import kotlinx.coroutines.launch
-import no.pradhan.agentview.nativeapp.app.usedMac
 import no.pradhan.agentview.nativeapp.codex.PERSONAL
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.wiki.Change
@@ -167,7 +166,6 @@ internal fun WordsButton(v: MemoryView, words: Words) {
     val scope = rememberCoroutineScope()
     var asks by remember { mutableStateOf(false) }
     val latest by rememberUpdatedState(words)
-    val mac = usedMac(v.hub)
     // The Mac is asked first, as the page would say that chats know the words before it has them.
     val save = { retry: Boolean ->
         asks = true
@@ -179,9 +177,8 @@ internal fun WordsButton(v: MemoryView, words: Words) {
         }
         Unit
     }
-    if (words.away) SaysOffline(v.hub)
     BottomButtons(v.hub) {
-        val why = words.why ?: "Not saved. $mac does not answer. Your words stay here.".takeIf { words.away }
+        val why = words.why ?: "Not saved. Your words stay here.".takeIf { words.away }
         why?.let { NotSaved(it) }
         if (words.away) {
             Button("Retry", { save(true) }, variant = ButtonVariant.Filled, enabled = !asks, fill = true)

@@ -1,24 +1,28 @@
 package no.pradhan.agentview.nativeapp.app
 
 import no.pradhan.agentview.nativeapp.codex.CODEX_TABS
-import no.pradhan.agentview.nativeapp.codex.meetings.Pending
 import no.pradhan.agentview.nativeapp.codex.rootOf
-import no.pradhan.agentview.nativeapp.net.OfflineEvent
-import no.pradhan.agentview.nativeapp.net.OfflineState
-import no.pradhan.agentview.nativeapp.net.Pending
-import no.pradhan.agentview.nativeapp.net.offlineBanner
+import no.pradhan.agentview.nativeapp.net.Away
+import no.pradhan.agentview.nativeapp.net.awayNow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ShellTest {
-    @Test fun offlineBannerWaitsBeforeShowing() {
-        assertEquals(OfflineState.Pending, offlineBanner(OfflineState.Hidden, OfflineEvent.Down))
-        assertEquals(OfflineState.Shown, offlineBanner(OfflineState.Pending, OfflineEvent.Elapsed))
-        assertEquals(OfflineState.Hidden, offlineBanner(OfflineState.Hidden, OfflineEvent.Elapsed))
-        assertEquals(OfflineState.Shown, offlineBanner(OfflineState.Shown, OfflineEvent.Down))
-        assertEquals(OfflineState.Hidden, offlineBanner(OfflineState.Shown, OfflineEvent.Up))
-        assertEquals(OfflineState.Hidden, offlineBanner(OfflineState.Pending, OfflineEvent.Up))
+    @Test fun aPhoneWithoutANetworkBlamesNoMac() {
+        // In flight mode the VPN can still look connected, so network does not count it.
+        assertEquals(Away.Network, awayNow(connected = false, network = false, mordin = false, over = true))
+        assertEquals(Away.Mac, awayNow(connected = false, network = true, mordin = false, over = true))
+        assertEquals(Away.Mordin, awayNow(connected = true, network = true, mordin = false, over = true))
+        assertEquals(Away.No, awayNow(connected = true, network = false, mordin = true, over = true))
+        assertEquals(Away.No, awayNow(connected = false, network = false, mordin = false, over = false))
+    }
+
+    @Test fun onlyMordinsPagesWaitForHisMac() {
+        val his = listOf(Tab.Codex.route, Tab.Tasks.route, Tab.Meetings.route, "meeting:work:1", "wiki", "more/memory")
+        assertEquals(his, his.filter { showsMordin(Place(it)) })
+        val others = listOf(Tab.Sessions.route, CHAT_ROUTE, NEW_ROUTE, "more/files", "more/settings")
+        assertEquals(emptyList<String>(), others.filter { showsMordin(Place(it)) })
     }
 
     @Test fun parsesDeepLinks() {

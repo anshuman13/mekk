@@ -49,6 +49,7 @@ import no.pradhan.agentview.nativeapp.codex.isLateRow
 import no.pradhan.agentview.nativeapp.codex.neverSynced
 import no.pradhan.agentview.nativeapp.codex.sheets.MoveSheet
 import no.pradhan.agentview.nativeapp.codex.togglePick
+import no.pradhan.agentview.nativeapp.ui.RetryLoad
 
 // The pages over the Tasks tab, as routes. ALL_FIND opens All tasks with the keyboard up.
 const val TASKS_ROUTE = "tasks:"
@@ -292,7 +293,7 @@ private fun NotLoaded(onRetry: () -> Unit) = EmptyState(
     "Could not load the tasks",
     hint = "What you add is kept on this phone",
     small = false
-) { Button("Try again", onRetry, variant = ButtonVariant.Filled) }
+) { RetryLoad(onRetry, variant = ButtonVariant.Filled) }
 
 // A picked row that has left the list is not picked any more.
 @Composable

@@ -18,7 +18,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import io.github.anshuman13.tilework.Divider
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.OneLine
 import io.github.anshuman13.tilework.TileworkIcon
@@ -33,6 +32,7 @@ import no.pradhan.agentview.nativeapp.chat.design.WebFrame
 import no.pradhan.agentview.nativeapp.chat.design.isDarkApp
 import no.pradhan.agentview.nativeapp.codex.board.figure
 import no.pradhan.agentview.nativeapp.codex.board.rememberSketchDoc
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.workspace.readSketch
 import no.pradhan.agentview.nativeapp.workspace.sketchHeading
@@ -65,7 +65,7 @@ internal fun SketchOpened(hub: Hub, path: String, frame: DesignFrame = WebFrame)
                 problem == "large" -> EmptyState("This sketch is too large to show")
                 problem != null -> EmptyState("This sketch is gone")
                 load.error.isEmpty() -> Loading("Loading the sketch")
-                else -> ErrorState("Could not load the sketch", small = true, raw = load.error, onRetry = reload)
+                else -> NotLoaded("Could not load the sketch", small = true, raw = load.error, onRetry = reload)
             }
         }
     }

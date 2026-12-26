@@ -32,6 +32,7 @@ import no.pradhan.agentview.nativeapp.net.CantUndo
 import no.pradhan.agentview.nativeapp.net.DangerPart
 import no.pradhan.agentview.nativeapp.net.Pending
 import no.pradhan.agentview.nativeapp.net.answerCmd
+import no.pradhan.agentview.nativeapp.net.notReached
 import no.pradhan.agentview.nativeapp.net.permissionCmd
 import no.pradhan.agentview.nativeapp.ui.AgentViewTheme
 import org.junit.After
@@ -334,7 +335,7 @@ class PendingScreenTest {
         fx.cutOff()
         rule.onNodeWithText("Send").performClick()
         afterUndo { rule.onAllNodesWithText("Retry").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("Your answer is kept, but not sent. There is no connection.").assertExists()
+        rule.onNodeWithText("Your answer is kept, but not sent. ${notReached()}.").assertExists()
         rule.onNodeWithText("A").assertIsSelected()
     }
 

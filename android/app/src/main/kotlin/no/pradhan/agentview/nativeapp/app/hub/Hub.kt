@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -39,6 +41,7 @@ import no.pradhan.agentview.nativeapp.app.alarmIntent
 import no.pradhan.agentview.nativeapp.app.alarmPlan
 import no.pradhan.agentview.nativeapp.app.answeredChats
 import no.pradhan.agentview.nativeapp.app.appCounts
+import no.pradhan.agentview.nativeapp.app.away.hasNetwork
 import no.pradhan.agentview.nativeapp.app.countChat
 import no.pradhan.agentview.nativeapp.app.historyOf
 import no.pradhan.agentview.nativeapp.app.keptOf
@@ -87,10 +90,10 @@ import no.pradhan.agentview.nativeapp.net.Drafts
 import no.pradhan.agentview.nativeapp.net.EventStream
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.net.ModelInfo
-import no.pradhan.agentview.nativeapp.net.NOT_CONNECTED
 import no.pradhan.agentview.nativeapp.net.PrefsKeyValue
 import no.pradhan.agentview.nativeapp.net.ProviderOption
 import no.pradhan.agentview.nativeapp.net.READ_ONLY_OPEN
+import no.pradhan.agentview.nativeapp.net.Reach
 import no.pradhan.agentview.nativeapp.net.ReviewFindings
 import no.pradhan.agentview.nativeapp.net.SavedPrompts
 import no.pradhan.agentview.nativeapp.net.ServerMessage
@@ -98,6 +101,7 @@ import no.pradhan.agentview.nativeapp.net.TranscriptDisk
 import no.pradhan.agentview.nativeapp.net.Writes
 import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.net.enc
+import no.pradhan.agentview.nativeapp.net.notReached
 import no.pradhan.agentview.nativeapp.net.openSessionCmd
 import no.pradhan.agentview.nativeapp.net.parseMessage
 import no.pradhan.agentview.nativeapp.net.phoneAlarmResultCmd
@@ -372,6 +376,7 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
             AppState.foreground = v
             // Android can stop the app before the seconds of an Undo are over.
             if (!v) answers.sendAll()
+            if (!v) saveSeen()
         }
 
     val answers = HeldAnswers(viewModelScope) { if (!replies.last.wrong(it)) notify(it) }
@@ -467,8 +472,10 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
         onConnected = { up ->
             _connected.value = up
             if (!up) restart.value = null
+            if (!up) saveSeen()
             if (up) {
                 push.sendSoon()
+                viewModelScope.launch { codex.sync() }
                 reconnectRefresh.onConnected(
                     refresh = {
                         viewModelScope.launch { refreshSettings() }
@@ -496,10 +503,41 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
         }
     }
 
-    init { app.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(netWatch) }
+    private val _network = MutableStateFlow(hasNetwork(app)).also { Reach.network = it.value }
+
+    // The phone has a network besides its VPN.
+    val network: StateFlow<Boolean> = _network
+
+    private val realNetworks = object : ConnectivityManager.NetworkCallback() {
+        private val up = mutableSetOf<Network>()
+
+        override fun onAvailable(network: Network) = count { up += network }
+
+        override fun onLost(network: Network) = count { up -= network }
+
+        private fun count(change: () -> Unit) {
+            change()
+            val back = up.isNotEmpty() && !_network.value && !_connected.value
+            _network.value = up.isNotEmpty()
+            Reach.network = up.isNotEmpty()
+            if (back && (foreground || wantsStream())) stream.start()
+        }
+    }
+
+    init {
+        app.getSystemService(ConnectivityManager::class.java)?.run {
+            registerDefaultNetworkCallback(netWatch)
+            // NetBird is a VPN and stays up in flight mode.
+            val real = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
+            registerNetworkCallback(real, realNetworks)
+        }
+        nameMac()
+    }
 
     override fun onCleared() {
-        runCatching { app.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(netWatch) }
+        val watch = app.getSystemService(ConnectivityManager::class.java)
+        listOf(netWatch, realNetworks).forEach { runCatching { watch?.unregisterNetworkCallback(it) } }
         notifier.waiting(WaitingSnapshot())
         notifier.running(emptyList(), origin.value)
         super.onCleared()
@@ -714,7 +752,7 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
 
     // The chat the server opened for the command, else why there is none.
     internal suspend fun startChat(body: String): Pair<String?, String> {
-        if (withTimeoutOrNull(LIVE_WAIT_MS) { liveLoaded.first { it } } == null) return null to NOT_CONNECTED
+        if (withTimeoutOrNull(LIVE_WAIT_MS) { liveLoaded.first { it } } == null) return null to notReached()
         val from = store.wanted
         store.expectSwitch()
         // The answer can be lost after the chat opened.

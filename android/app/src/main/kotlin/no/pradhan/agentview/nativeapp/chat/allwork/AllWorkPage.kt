@@ -40,6 +40,7 @@ import no.pradhan.agentview.nativeapp.chat.work.openOver
 import no.pradhan.agentview.nativeapp.net.WorkRow
 import no.pradhan.agentview.nativeapp.ui.ChatSign
 import no.pradhan.agentview.nativeapp.ui.ItemRow
+import no.pradhan.agentview.nativeapp.ui.RetryLoad
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.select
 
@@ -134,7 +135,7 @@ internal fun Missing(text: String, onRetry: () -> Unit) = Column(
     verticalArrangement = Arrangement.spacedBy(Tokens.sp8)
 ) {
     Text(text, style = Type.body, color = palette.fgMuted)
-    Button("Retry", onRetry, variant = ButtonVariant.Raised)
+    RetryLoad(onRetry, variant = ButtonVariant.Raised)
 }
 
 @Composable

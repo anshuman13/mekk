@@ -31,12 +31,13 @@ import io.github.anshuman13.tilework.PullToRefresh
 import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Tokens
 import kotlinx.coroutines.launch
+import no.pradhan.agentview.nativeapp.app.away.rememberMacAway
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.openNew
 import no.pradhan.agentview.nativeapp.app.hub.refreshWorkspace
-import no.pradhan.agentview.nativeapp.app.menu.NoMac
 import no.pradhan.agentview.nativeapp.sessions.all.AllChats
 import no.pradhan.agentview.nativeapp.ui.ItemRow
+import no.pradhan.agentview.nativeapp.ui.RetryLoad
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.RowText
 import no.pradhan.agentview.nativeapp.ui.UNTITLED
@@ -56,16 +57,13 @@ fun SessionsScreen(hub: Hub, onOpen: () -> Unit, modifier: Modifier = Modifier) 
     val dialogs = remember { SessionDialogs() }
     var pages by rememberSaveable { mutableStateOf(listOf<String>()) }
     val rows = rememberSessionRows(hub, dialogs, onOpen)
-    val offline by hub.shell.offline.collectAsStateWithLifecycle()
-    val beside by hub.shell.chatShows.collectAsStateWithLifecycle()
+    val offline = rememberMacAway(hub)
     LaunchedEffect(Unit) { hub.refreshWorkspace() }
     val back = { pages = pages.dropLast(1) }
     BackHandler(pages.isNotEmpty()) { back() }
     Column(modifier.fillMaxSize()) {
         val page = pages.lastOrNull()
         if (page == null) ListHeader(rows) { pages = pages + it }
-        // Beside a chat the line over the whole window says it.
-        if (offline && !beside) NoMac("You can read the chats saved here", hub::retry)
         when (page) {
             null -> SessionsBody(rows, offline, Modifier.weight(1f)) { pages = pages + it }
             NEEDS -> NeedsPage(rows, back)
@@ -196,13 +194,13 @@ private fun NoChats(rows: SessionRows) = EmptyState("No chats yet", small = fals
 
 @Composable
 private fun LoadFailed(onRetry: () -> Unit, small: Boolean = false) =
-    EmptyState("The chats could not be loaded.", small = small) { Button("Retry", onRetry) }
+    EmptyState("The chats could not be loaded.", small = small) { RetryLoad(onRetry) }
 
 // Without the server: the chats this phone keeps a copy of.
 @Composable
 private fun OfflineChats(rows: SessionRows) {
     val saved = remember { rows.hub.savedChats() }
-    if (saved.isEmpty()) return EmptyState("Waiting for the server", icon = "plug", small = false)
+    if (saved.isEmpty()) return EmptyState("No chats are saved on this phone", small = false)
     LazyColumn(Modifier.fillMaxSize()) {
         item(key = "saved") { SectionHeader("Saved on this phone") }
         lined(saved, { it.first }) { (id, title) ->

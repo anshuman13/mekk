@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonVariant
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.MenuLabel
@@ -26,6 +25,8 @@ import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.color
 import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.finance.markets.percent
+import no.pradhan.agentview.nativeapp.ui.LocalAway
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -140,10 +141,12 @@ internal fun Waiting(what: String, error: String, onRetry: () -> Unit) {
     if (error.isEmpty()) {
         Loading("Loading $what…")
     } else {
-        ErrorState("Could not load $what", small = false, raw = error, onRetry = onRetry)
+        NotLoaded("Could not load $what", small = false, raw = error, onRetry = onRetry)
     }
 }
 
 // Over data that is there from an earlier load, when the last one failed.
 @Composable
-internal fun NotUpdated(onRetry: () -> Unit) = MoreRow("Not updated, try again", onRetry, start = Tokens.listPad)
+internal fun NotUpdated(onRetry: () -> Unit) {
+    if (!LocalAway.current) MoreRow("Not updated, try again", onRetry, start = Tokens.listPad)
+}

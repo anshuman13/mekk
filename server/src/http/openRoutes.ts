@@ -46,7 +46,7 @@ import { wholeOutput } from '../agent/steps.js';
 import { readSummaries } from '../agent/summaryStore.js';
 import { assistantRoute } from '../integrations/assistant.js';
 import { linkTitleRoute } from '../integrations/linkTitle.js';
-import { macLabel, otherMacs, peerMacs, peerPhone, validMacLabel, whoIsAt } from './macs.js';
+import { hubMac, macLabel, otherMacs, peerMacs, peerPhone, validMacLabel, whoIsAt } from './macs.js';
 import { loginOf, readClaudeAccounts, readSetup } from './setup.js';
 import { morningChats } from './morning.js';
 import { phoneSeen } from '../presence.js';
@@ -762,6 +762,7 @@ export function systemRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
       const { macs, problem } = peer ? { macs: [] } : await otherMacs(port, ip);
       return {
         hostname: macLabel(),
+        ...(!peer && { hub: await hubMac(port) }),
         urls: ips.map((ip) => `http://${ip}:${port}`),
         running,
         macs,

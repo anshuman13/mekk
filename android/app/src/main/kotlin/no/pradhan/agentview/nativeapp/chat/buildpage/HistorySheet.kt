@@ -13,7 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Sheet
@@ -26,6 +25,7 @@ import no.pradhan.agentview.nativeapp.codex.thread.sameDay
 import no.pradhan.agentview.nativeapp.codex.weekdayDate
 import no.pradhan.agentview.nativeapp.net.BuildDecision
 import no.pradhan.agentview.nativeapp.net.EngineBuild
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 
 // What the engine did and why, newest first. A line about a task opens it.
@@ -42,7 +42,7 @@ internal fun HistorySheet(page: BuildPage, build: EngineBuild, onDismiss: () -> 
                 onDismiss()
                 page.open(Body.Task, n.toString())
             }
-            load.error.isNotEmpty() -> ErrorState(
+            load.error.isNotEmpty() -> NotLoaded(
                 "Could not load the history",
                 small = false,
                 raw = load.error,

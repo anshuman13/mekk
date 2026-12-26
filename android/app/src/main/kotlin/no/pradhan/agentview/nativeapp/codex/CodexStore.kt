@@ -62,14 +62,13 @@ data class CodexState(
 ) {
     // The last sync got through.
     val reached get() = error == null && !reconnecting
+
+    // Mordin answers and does not sync.
+    val refused get() = error != null && error != CANT_REACH
 }
 
 // Made on this phone, and the hub does not have it.
 internal fun onlyHere(row: Row) = row.dirty && row.version == 0L
-
-// An open task waits like that while Mordin is out of reach. The line under it says so, so the page does not.
-internal fun newTaskWaits(st: CodexState) =
-    st.loaded && !st.reached && st.items.any { onlyHere(it) && !it.deleted && it.status == "open" }
 
 // Nothing to show: the first sync failed, and nothing was added here since.
 fun neverSynced(st: CodexState) = st.error != null && st.lastSync == 0L && st.items.isEmpty()
@@ -95,7 +94,7 @@ fun syncedAt(last: Long, now: Long, done: String = "synced"): String {
 fun syncLine(st: CodexState, now: Long): String {
     val waiting = if (st.pending > 0) " · ${plural(st.pending, "change")} waiting" else ""
     val base = when {
-        st.reconnecting -> "Reconnecting to Mordin…"
+        st.reconnecting || st.error == CANT_REACH -> syncedAt(st.lastSync, now)
         !st.error.isNullOrEmpty() -> "Sync failed: ${st.error}"
         st.lastSync > 0 -> "Synced ${agoShort(st.lastSync, now, " ago")}"
         else -> "Not synced yet"

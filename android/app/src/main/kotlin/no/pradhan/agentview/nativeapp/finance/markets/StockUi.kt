@@ -61,7 +61,9 @@ import no.pradhan.agentview.nativeapp.finance.stockText
 import no.pradhan.agentview.nativeapp.finance.tone
 import no.pradhan.agentview.nativeapp.finance.tradeGap
 import no.pradhan.agentview.nativeapp.net.READ_ONLY_SENT
+import no.pradhan.agentview.nativeapp.ui.LocalAway
 import no.pradhan.agentview.nativeapp.ui.PageBody
+import no.pradhan.agentview.nativeapp.ui.RetryLoad
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import java.text.NumberFormat
@@ -178,10 +180,10 @@ fun StockScreen(
         }
         PageBody {
             LazyColumn(Modifier.fillMaxSize()) {
-                item { HintLine(load.error, error = true) }
+                item { HintLine(load.error.takeUnless { LocalAway.current }.orEmpty(), error = true) }
                 if (load.error.isNotEmpty() && stock == null) {
                     item {
-                        Button("Retry", reload, Modifier.padding(horizontal = Tokens.listPad), size = ButtonSize.Sm)
+                        RetryLoad(reload, Modifier.padding(horizontal = Tokens.listPad), size = ButtonSize.Sm)
                     }
                 }
                 if (stock == null) { if (load.error.isEmpty()) item { Loading("Loading $symbol…") } } else {

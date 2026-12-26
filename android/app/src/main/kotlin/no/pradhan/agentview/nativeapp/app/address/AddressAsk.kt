@@ -76,7 +76,8 @@ fun Hub.useFoundMac() {
     val found = ask.step as? AddressStep.Found ?: return
     val before = origin.value
     val both = listOf(ask.now to before, found.name to found.url)
-    keepMacs(knownAfter(knownMacs(), both.map { (name, url) -> MacOption(name, url, 0, current = false) }))
+    val answered = both.map { (name, url) -> MacOption(name, url, 0, current = false) }
+    keepMacs(knownAfter(knownMacs(), answered, System.currentTimeMillis()))
     shell.address.value = null
     changeOver(found.url)
     val back = { if (origin.value == found.url) changeOver(before) }

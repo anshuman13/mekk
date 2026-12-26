@@ -107,9 +107,7 @@ function scanRow(h: ScanHealth, paused: string[]): SetupRow[] {
   const id = `scan:${h.scan}`;
   if (!h.scan.startsWith('calendar:')) {
     const value = `/api/assistant/scan?name=${encodeURIComponent(h.scan)}`;
-    return [
-      { id, state: 'failing', text: `${name} ${fault}${why}`, action: { label: 'Try again', kind: 'post', value } },
-    ];
+    return [{ id, state: 'failing', text: `${name} ${fault}${why}`, action: { label: 'Retry', kind: 'post', value } }];
   }
   const value = h.scan === 'calendar:personal' ? PROFILE_ACCOUNT.personal : PROFILE_ACCOUNT.work;
   if (fault === 'failed' && SIGNED_OUT.test(h.error ?? '')) {

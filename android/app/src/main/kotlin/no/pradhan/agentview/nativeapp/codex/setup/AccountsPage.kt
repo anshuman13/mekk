@@ -14,7 +14,6 @@ import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonRow
 import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ButtonVariant
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.SectionHeader
@@ -27,6 +26,7 @@ import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.usage
 import no.pradhan.agentview.nativeapp.ops.UsageAccount
 import no.pradhan.agentview.nativeapp.ops.limitRows
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 
@@ -57,7 +57,7 @@ fun AccountsPage(hub: Hub, onRouter: () -> Unit, modifier: Modifier = Modifier) 
                     onOpen = { opened = a.id }.takeIf { a.state == "in" }
                 )
             }
-            setup.accountsFailed != null -> ErrorState(
+            setup.accountsFailed != null -> NotLoaded(
                 "Could not read the accounts",
                 small = true,
                 raw = setup.accountsFailed,

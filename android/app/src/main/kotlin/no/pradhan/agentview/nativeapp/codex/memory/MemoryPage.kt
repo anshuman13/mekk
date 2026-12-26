@@ -23,6 +23,7 @@ import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.PageTitle
 import io.github.anshuman13.tilework.Tokens
 import no.pradhan.agentview.nativeapp.app.TellPage
+import no.pradhan.agentview.nativeapp.app.away.rememberMacAway
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.pageText
 import no.pradhan.agentview.nativeapp.codex.CodexState
@@ -252,7 +253,7 @@ fun MemoryScreen(hub: Hub, asked: String, onBack: () -> Unit, modifier: Modifier
         }
     }
     // Read again once the Mac is out of reach, as the page then says itself how old it is.
-    val offline by hub.shell.offline.collectAsStateWithLifecycle()
+    val offline = rememberMacAway(hub)
     WhileStarted(hub, offline) { hub.codex.sync() }
     val folder = page.folder
     if (folder != null) return FolderPage(hub, folder, load) { page.folder = null }

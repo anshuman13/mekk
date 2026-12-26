@@ -132,7 +132,7 @@ private fun GhProblemState(problem: GhProblem, onRetry: () -> Unit) = EmptyState
     problem.title,
     hint = problem.text + problem.cmd?.let { "\n$it" }.orEmpty(),
     small = false,
-    action = { Button("Try again", onRetry) }
+    action = { Button("Retry", onRetry) }
 )
 
 @Composable

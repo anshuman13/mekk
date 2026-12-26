@@ -1,6 +1,7 @@
 package no.pradhan.agentview.nativeapp.codex.thread
 
 import io.github.anshuman13.tilework.plural
+import no.pradhan.agentview.nativeapp.app.away.refusedLine
 import no.pradhan.agentview.nativeapp.codex.MINUTE_MS
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.clock
@@ -45,7 +46,7 @@ private const val NOTHING = "Nothing needs you now."
 
 // What Mordin says before a card; null when the card says it all.
 fun sentenceOf(card: Card, now: Long, titles: (String) -> String?): String? = when (card) {
-    is Card.Offline -> offlineSentence(card, now)
+    is Card.Refused -> refusedLine(card.synced, now)
     is Card.Full -> fullSentence(card.full)
     is Card.Broken -> brokenSentence(card, now)
     is Card.Meeting -> meetingSentence(card, now)
@@ -62,13 +63,6 @@ private fun needSentence(n: Need.Home, titles: (String) -> String?) = when (n) {
     is Need.Chat -> chatSentence(n.chat)
     is Need.Ask -> askSentence(n)
     is Need.Confirm -> foundSentence(originOf(n.row, titles))
-}
-
-private fun offlineSentence(card: Card.Offline, now: Long): String {
-    val what = if (card.refused) "Mordin could not sync." else "${card.mac} does not answer."
-    if (card.synced == 0L) return what
-    val day = if (sameDay(card.synced, now)) "" else "${dayInLine(card.synced, now)} "
-    return "$what As it was ${day}at ${clock(card.synced)}."
 }
 
 private fun fullSentence(full: FullAccounts): String {
@@ -174,7 +168,7 @@ fun cardWhen(at: Long, last: Long?, now: Long): String =
 data class CardWords(val title: String, val line: String, val text: String? = null, val reply: String? = null)
 
 fun cardWords(card: Card, now: Long, readOnly: Boolean, titles: (String) -> String?): CardWords? = when (card) {
-    is Card.Offline, is Card.Full, is Card.Broken -> null
+    is Card.Refused, is Card.Full, is Card.Broken -> null
     is Card.Meeting -> if (card.joined) null else CardWords(meetingTitle(card.row), meetingLine(card.row))
     is Card.After -> CardWords(afterTitle(card), "From the meeting notes")
     is Card.Unsure -> CardWords(

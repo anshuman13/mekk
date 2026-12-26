@@ -17,7 +17,6 @@ import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonRow
 import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.HintLine
 import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.Loading
@@ -32,6 +31,7 @@ import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 
 private const val ROWS = 5
 
@@ -64,7 +64,7 @@ fun RouterPicker(hub: Hub, current: String?, onUse: (String) -> Unit, modifier: 
 @Composable
 internal fun NoModels(router: RouterState) {
     val why = router.failed
-    if (why == null) Loading("Reading the models") else ErrorState(why, small = true, onRetry = { router.read(true) })
+    if (why == null) Loading("Reading the models") else NotLoaded(why, small = true, onRetry = { router.read(true) })
 }
 
 // The picker's lists: a search, the model in use under heading, the starred ones and the popular ones. A tap uses a

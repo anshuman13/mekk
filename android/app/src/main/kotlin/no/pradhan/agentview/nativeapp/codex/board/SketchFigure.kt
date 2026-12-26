@@ -35,7 +35,6 @@ import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.Divider
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.Menu
@@ -64,6 +63,7 @@ import no.pradhan.agentview.nativeapp.chat.design.designHtml
 import no.pradhan.agentview.nativeapp.chat.design.isDarkApp
 import no.pradhan.agentview.nativeapp.chat.transcript.decodeSampled
 import no.pradhan.agentview.nativeapp.net.ApiError
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.workspace.SKETCH_WIDE
 import no.pradhan.agentview.nativeapp.workspace.widePage
@@ -174,7 +174,7 @@ private fun SketchStage(work: TaskWork, key: SketchKey, book: NoteBook? = null) 
     val shown = state.shown
     when (val got = state.got) {
         Got.Wait -> Loading("Loading the sketch")
-        is Got.Failed -> ErrorState("Could not load the sketch", small = true, raw = got.why, onRetry = state::again)
+        is Got.Failed -> NotLoaded("Could not load the sketch", small = true, raw = got.why, onRetry = state::again)
         else -> if (shown == null) NoVersion(work, key, state.drawing) else SketchPage(work, shown, book)
     }
 }
@@ -219,7 +219,7 @@ private fun SketchPage(work: TaskWork, shown: Shown, book: NoteBook?) {
             }
         }
         load.error.isEmpty() -> Loading("Loading the sketch")
-        else -> ErrorState("Could not load the sketch", small = true, raw = load.error, onRetry = reload)
+        else -> NotLoaded("Could not load the sketch", small = true, raw = load.error, onRetry = reload)
     }
 }
 
@@ -259,7 +259,7 @@ internal fun ImageFigure(work: TaskWork, i: Int, part: TextPart.Image) {
                 contentScale = ContentScale.FillWidth
             )
             load.error.isEmpty() -> Loading("Loading the image")
-            else -> ErrorState("Could not load ${part.name}", small = true, raw = load.error, onRetry = reload)
+            else -> NotLoaded("Could not load ${part.name}", small = true, raw = load.error, onRetry = reload)
         }
         Menu(more, { more = false }) {
             MenuEntries(listOf(MenuEntry("Remove from the task", "remove") { work.remove(i) }), { more = false })

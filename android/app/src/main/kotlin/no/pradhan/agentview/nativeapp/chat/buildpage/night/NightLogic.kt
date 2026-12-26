@@ -57,10 +57,10 @@ private fun goesOn(from: Double, now: Long): String {
 private fun textOf(it: NotBuilt, now: Long) =
     listOfNotNull(sentence(it.why), it.from?.takeIf { at -> at > now }?.let { at -> goesOn(at, now) }).joinToString(" ")
 
-// Build the rest takes everything that was not built, so it is only Try again when this is all of it.
+// Build the rest takes everything that was not built, so it is only Retry when this is all of it.
 private fun againLabel(b: EngineBuild, it: NotBuilt, tried: Boolean): String? = when {
     REST !in it.acts -> null
-    tried && b.parts.count { p -> p.notBuilt?.acts.orEmpty().contains(REST) } <= 1 -> "Try again"
+    tried && b.parts.count { p -> p.notBuilt?.acts.orEmpty().contains(REST) } <= 1 -> "Retry"
     else -> "Build the rest"
 }
 

@@ -10,7 +10,7 @@ import no.pradhan.agentview.nativeapp.ui.RingState
 enum class RowPress(val label: String) {
     Stop("Stop"),
     Answer("Answer"),
-    Again("Try again"),
+    Again("Retry"),
     MakeTask("Make a task"),
     Open("Open"),
     Session("Start session"),

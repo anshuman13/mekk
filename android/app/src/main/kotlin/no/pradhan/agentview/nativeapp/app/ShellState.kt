@@ -8,6 +8,7 @@ import no.pradhan.agentview.nativeapp.chat.chats.ChatTrail
 import no.pradhan.agentview.nativeapp.codex.PageAsk
 import no.pradhan.agentview.nativeapp.codex.meetings.Heard
 import no.pradhan.agentview.nativeapp.codex.meetings.MeetingShow
+import no.pradhan.agentview.nativeapp.net.Away
 
 // A build's spec and the build's chat.
 data class SpecLink(val path: String, val chat: String)
@@ -48,14 +49,8 @@ class ShellState {
     // Opens the menu, taken by it (app/menu).
     val menu = MutableStateFlow(false)
 
-    // The Mac has been out of reach long enough to say so.
-    val offline = MutableStateFlow(false)
-
-    // A card with an answer that did not arrive has Retry, so the offline row leaves it out.
-    val cardRetries = MutableStateFlow(false)
-
-    // The page says it itself, with Retry (Memory).
-    val pageSaysOffline = MutableStateFlow(false)
+    // What has been out of reach long enough to say so. Mordin counts only on his pages.
+    val away = MutableStateFlow(Away.No)
 
     // The Status sheet, opened from the thread's fault line and Tools.
     val status = MutableStateFlow(false)

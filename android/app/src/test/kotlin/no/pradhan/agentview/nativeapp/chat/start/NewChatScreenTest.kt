@@ -22,6 +22,7 @@ import no.pradhan.agentview.nativeapp.chat.finishedTurn
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.net.ServerMessage
 import no.pradhan.agentview.nativeapp.net.SessionInfo
+import no.pradhan.agentview.nativeapp.net.notReached
 import no.pradhan.agentview.nativeapp.ui.AgentViewTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -119,7 +120,7 @@ class NewChatScreenTest {
         fx.cutOff()
         start()
         rule.waitUntilAtLeastOneExists(
-            hasText("Not started: Mekk can’t be reached. Your words are kept."),
+            hasText("Not started: ${notReached()}. Your words are kept."),
             WAIT_MS
         )
         // The keyboard would cover the choices.

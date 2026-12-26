@@ -7,7 +7,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import no.pradhan.agentview.nativeapp.net.KeyValue
-import no.pradhan.agentview.nativeapp.net.NOT_CONNECTED
 import no.pradhan.agentview.nativeapp.net.Repo
 import no.pradhan.agentview.nativeapp.net.SavedSession
 import no.pradhan.agentview.nativeapp.net.StartHow
@@ -87,9 +86,9 @@ class StartLogicTest {
         draft.type("Fix the late fees")
         draft.choose(StartHow(place = "copy"))
         val first = draft.start()!!
-        draft.failed(NOT_CONNECTED)
+        draft.failed("Studio does not answer.")
         val f = draft.state.value
-        assertEquals("Mekk can’t be reached", f.failed)
+        assertEquals("Studio does not answer", f.failed)
         assertEquals("Fix the late fees", f.text)
         assertEquals(StartHow(place = "copy"), f.picked)
         assertEquals(first.id, draft.start()?.id)
@@ -106,7 +105,7 @@ class StartLogicTest {
         draft.files(listOf("[File: /a.txt]"))
         draft.start()
         draft.added.value = listOf("[File: /b.txt]")
-        draft.failed(NOT_CONNECTED)
+        draft.failed("Studio does not answer.")
         assertEquals(listOf("[File: /a.txt]", "[File: /b.txt]"), draft.state.value.marks)
         draft.start()
         assertEquals(emptyList<String>(), draft.added.value)

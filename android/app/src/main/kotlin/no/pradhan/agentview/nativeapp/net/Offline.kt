@@ -19,7 +19,6 @@ import kotlin.coroutines.cancellation.CancellationException
 const val MAX_DRAFTS = 30
 const val MAX_CHAT_BYTES = 200_000
 const val MAX_OUTBOX = 50
-const val NOT_CONNECTED = "Not connected, that did not reach the server"
 
 interface KeyValue {
     fun get(key: String): String?
@@ -118,12 +117,12 @@ private const val TOO_MANY_REQUESTS = 429
 fun refusedStatus(code: Int) = code in FIRST_CLIENT_ERROR..LAST_CLIENT_ERROR && code != REQUEST_TIMEOUT &&
     code != TOO_MANY_REQUESTS
 
-// What a failed send tells the user: the server's own error, "Not connected" only when the request never reached it,
-// and any other error's text. A cancelled scope is not a failure, so it is thrown on.
+// What a failed send tells the user: the server's own error, that the Mac does not answer only when the request
+// never reached it, and any other error's text. A cancelled scope is not a failure, so it is thrown on.
 fun sendFailure(e: Throwable): SendFailure = when (e) {
     is CancellationException -> throw e
     is ApiError -> SendFailure(e.message ?: "Server said ${e.code}", refusedStatus(e.code))
-    is IOException -> SendFailure(NOT_CONNECTED)
+    is IOException -> SendFailure(notReached())
     else -> SendFailure(e.message ?: e.javaClass.simpleName)
 }
 

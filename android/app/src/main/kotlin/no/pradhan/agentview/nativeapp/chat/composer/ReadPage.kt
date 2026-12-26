@@ -33,7 +33,6 @@ import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonRow
 import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ButtonVariant
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.FullPage
 import io.github.anshuman13.tilework.Hairline
 import io.github.anshuman13.tilework.IconBtn
@@ -50,6 +49,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import no.pradhan.agentview.nativeapp.ui.DiffLine
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.workspace.DiffCodeLine
 import no.pradhan.agentview.nativeapp.workspace.langOf
 
@@ -153,10 +153,9 @@ internal fun ChangePage(
             if (parts == null) {
                 Loading("Loading…", small = false)
             } else {
-                ErrorState(
+                NotLoaded(
                     "This change could not be loaded. ${yes.label} waits until you can read it.",
                     small = false,
-                    action = "Retry",
                     onRetry = {
                         change.onRetry()
                         tries++

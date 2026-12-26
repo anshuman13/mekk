@@ -27,7 +27,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.palette
@@ -49,6 +48,7 @@ import no.pradhan.agentview.nativeapp.chat.design.designHtml
 import no.pradhan.agentview.nativeapp.chat.design.isDarkApp
 import no.pradhan.agentview.nativeapp.chat.transcript.decodeSampled
 import no.pradhan.agentview.nativeapp.net.ApiError
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.workspace.SKETCH_WIDE
 import no.pradhan.agentview.nativeapp.workspace.widePage
@@ -113,7 +113,7 @@ internal fun PageShot(
                     when {
                         small -> Unit
                         load.error.isEmpty() -> Loading("Loading the picture")
-                        else -> ErrorState(
+                        else -> NotLoaded(
                             "Could not load the picture",
                             small = true,
                             raw = load.error,

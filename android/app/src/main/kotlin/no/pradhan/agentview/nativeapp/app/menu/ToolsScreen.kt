@@ -1,36 +1,28 @@
 package no.pradhan.agentview.nativeapp.app.menu
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.Group
 import io.github.anshuman13.tilework.Hairline
 import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.SectionHeader
-import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
-import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
+import no.pradhan.agentview.nativeapp.app.away.rememberMacAway
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.gitStatus
 import no.pradhan.agentview.nativeapp.app.hub.mcpProbe
@@ -50,12 +42,11 @@ import no.pradhan.agentview.nativeapp.ui.select
 fun ToolsScreen(hub: Hub, onBack: () -> Unit, go: (String) -> Unit, modifier: Modifier = Modifier) {
     val deploy by hub.deploy.collectAsStateWithLifecycle()
     val hidden by hub.hiddenFeatures.collectAsStateWithLifecycle()
-    val offline by hub.shell.offline.collectAsStateWithLifecycle()
+    val offline = rememberMacAway(hub)
     val lines = if (offline) emptyMap() else rememberLines(hub)
     val status = statusLine(hub, offline)
     Column(modifier.fillMaxSize()) {
         PageHeader("Tools", onBack = onBack)
-        if (offline) NoMac("These tools need it. Status still opens.", hub::retry)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             shownGroups(TOOLS, deploy, hidden).forEach { g ->
                 ToolGroup(g, lines + (STATUS to status), { it == STATUS || !offline }, go)
@@ -90,25 +81,6 @@ private fun ToolRow(p: MenuPage, line: CharSequence?, enabled: Boolean, onClick:
     modifier = if (enabled) Modifier else Modifier.semantics { disabled() },
     onClick = onClick.takeIf { enabled }
 )
-
-// Says on the page itself that the Mac does not answer, in place of the line over every page.
-@Composable
-internal fun NoMac(hint: String, onRetry: () -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(
-        start = Tokens.listPad,
-        top = Tokens.sp2,
-        end = Tokens.listPad,
-        bottom = Tokens.sp6
-    ),
-    horizontalArrangement = Arrangement.spacedBy(Tokens.sp6),
-    verticalAlignment = Alignment.CenterVertically
-) {
-    Column(Modifier.weight(1f)) {
-        Text("Can't reach the Mac", style = Type.body, color = palette.fg)
-        Text(hint, style = Type.meta, color = palette.fgMuted)
-    }
-    Button("Try again", onRetry, variant = ButtonVariant.Filled)
-}
 
 // What is up in each tool, by route. One that cannot be read has no line; its own page says why.
 @Composable

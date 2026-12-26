@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.Loading
 import no.pradhan.agentview.nativeapp.chat.buildpage.night.FoundPlanBar
 import no.pradhan.agentview.nativeapp.chat.buildpage.night.FoundPlanBody
@@ -33,6 +32,7 @@ import no.pradhan.agentview.nativeapp.chat.buildpage.task.TaskBody
 import no.pradhan.agentview.nativeapp.chat.buildpage.task.WholeBody
 import no.pradhan.agentview.nativeapp.net.BuildPlan
 import no.pradhan.agentview.nativeapp.net.EngineBuild
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 
 // The page of a chat with a plan or a build: its header, one body and the bar at the foot. asks: what the chat or an
 // agent of the build waits for, over the bar.
@@ -47,7 +47,7 @@ internal fun PageView(page: BuildPage, chat: PageChat, onBack: (() -> Unit)?, as
         when {
             parts != null -> parts.body(body)
             !page.ready -> Box(body) { Loading("Loading the build") }
-            page.error.isNotEmpty() -> ErrorState(
+            page.error.isNotEmpty() -> NotLoaded(
                 "Could not load the build",
                 body,
                 small = false,

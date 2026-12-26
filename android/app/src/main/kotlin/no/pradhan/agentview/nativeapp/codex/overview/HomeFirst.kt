@@ -22,7 +22,8 @@ private const val HALF_HOUR_MS = 30 * MINUTE_MS
 // How long after its start one you have not joined keeps its place.
 private const val LATE_JOIN_MS = 10 * MINUTE_MS
 
-const val OFFLINE = "offline"
+// The word is the one in shared/fixtures/home-first.json.
+const val REFUSED = "offline"
 const val FULL = "full"
 
 // In the order of what waits. After is a meeting that is over, Drafted an ask with a reply that can be sent, Old the
@@ -72,7 +73,7 @@ private fun inOrder(needs: List<Waiter>): List<Waiter> {
 
 // The keys of what needs you now, the first one on top. A meeting you joined comes last while it is on.
 fun firstOf(w: Waiting, now: Long): List<String> {
-    if (w.offline) return listOf(OFFLINE)
+    if (w.offline) return listOf(REFUSED)
     val meetings = w.meetings.sortedWith(compareBy({ it.starts }, { it.key }))
     val here = { key: String -> (w.away[key] ?: 0L) <= now }
     val needs = inOrder(w.needs.filter { here(it.key) })

@@ -19,8 +19,9 @@ data class MacOption(
 )
 
 // A Mac this phone has listed before. The server names only the Macs that answer it, so the phone keeps the rest.
+// seen is when it last answered, 0 when that is not known.
 @Serializable
-data class KnownMac(val name: String, val url: String)
+data class KnownMac(val name: String, val url: String, val seen: Long = 0)
 
 fun macUrl(address: String) =
     address.trim().trimEnd('/').let { if (it.isEmpty() || "://" in it) it else "http://$it" }
@@ -28,8 +29,19 @@ fun macUrl(address: String) =
 private fun List<KnownMac>.without(answered: List<MacOption>) =
     filter { k -> answered.none { it.url == k.url || it.name == k.name } }
 
-fun knownAfter(known: List<KnownMac>, answered: List<MacOption>): List<KnownMac> =
-    answered.map { KnownMac(it.name, it.url) } + known.without(answered)
+// Each keeps its place in the list, also with another name or address.
+fun knownAfter(known: List<KnownMac>, answered: List<MacOption>, now: Long): List<KnownMac> {
+    val new = answered.toMutableList()
+    val kept = known.mapNotNull { k ->
+        val a = answered.firstOrNull { it.url == k.url } ?: answered.firstOrNull { it.name == k.name }
+        when {
+            a == null -> k
+            new.remove(a) -> k.copy(name = a.name, url = a.url, seen = now)
+            else -> null
+        }
+    }
+    return kept + new.map { KnownMac(it.name, it.url, now) }
+}
 
 // The rows of the Mac page: the Macs that answered, then the known ones that did not. When the Mac in use gave no
 // list (answered is null), it is the only one known to be offline, and only once that is sure (failed).
@@ -59,5 +71,8 @@ fun parseMacs(body: String, origin: String): List<MacOption> {
     }
     return listOf(here) + others
 }
+
+fun mordinMacOf(body: String): String? =
+    protocolJson.parseToJsonElement(body).jsonObject["hub"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null }
 
 private fun macLabel(name: String) = name.removeSuffix(".local").ifEmpty { "This Mac" }

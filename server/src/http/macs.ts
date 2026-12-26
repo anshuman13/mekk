@@ -3,6 +3,7 @@ import os from 'node:os';
 import { execSync } from '../../../shared/node/exec.js';
 import { canon, netbirdStatus, type NetbirdStatus } from '../../../shared/node/access.js';
 import type { AddressOwner, Mac } from '../../../shared/protocol.js';
+import { hubBase, hubServer } from '../integrations/assistant.js';
 import { loadSettings, type Settings } from '../settings.js';
 
 const MACS_TTL = 5_000;
@@ -98,6 +99,15 @@ export async function otherMacs(port: string, from: string): Promise<{ macs: Mac
 export const peerPhone = (port: string) => findMacs(port).then((found) => found.some((m) => m.phone));
 
 export const peerMacs = (port: string) => findMacs(port).then((found) => found.map((m) => m.url));
+
+// The name of the Mac Mordin runs on.
+export async function hubMac(port: string, hub = hubBase()) {
+  if (!hubServer(hub)) return macLabel();
+  const { hostname } = new URL(hub);
+  const at = canon(hostname.toLowerCase());
+  const here = (m: Found) => new URL(m.url).hostname === at || m.ips.includes(at);
+  return (await findMacs(port)).find(here)?.name ?? (net.isIP(at) ? at : at.split('.')[0]);
+}
 
 // Whether a machine takes a connection there. Nothing is sent to it.
 const answers = (host: string, port: number) =>

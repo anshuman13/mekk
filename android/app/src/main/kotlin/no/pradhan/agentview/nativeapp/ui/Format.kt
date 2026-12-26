@@ -1,5 +1,7 @@
 package no.pradhan.agentview.nativeapp.ui
 
+import no.pradhan.agentview.nativeapp.net.Reach
+
 const val UNTITLED = "Untitled"
 
 fun isoMillis(iso: String): Long = runCatching { java.time.Instant.parse(iso).toEpochMilli() }.getOrDefault(0L)
@@ -33,10 +35,14 @@ private val TIMEOUT = Regex(
     RegexOption.IGNORE_CASE
 )
 
-// A load or write error in plain words: a dropped link or a Mac that stopped answering;
+// A load or write error in plain words: a phone without a network or a Mac that does not answer;
 // the server's own text is kept.
-fun loadErrorText(raw: String) = when {
-    NETWORK.containsMatchIn(raw) -> "Can't reach the Mac"
-    TIMEOUT.containsMatchIn(raw) -> "The Mac took too long to answer"
-    else -> raw
+fun loadErrorText(raw: String, mac: String = Reach.mac, network: Boolean = Reach.network): String {
+    val lost = NETWORK.containsMatchIn(raw)
+    return when {
+        !lost && !TIMEOUT.containsMatchIn(raw) -> raw
+        !network -> "No network"
+        lost -> "$mac does not answer"
+        else -> "$mac took too long to answer"
+    }
 }
