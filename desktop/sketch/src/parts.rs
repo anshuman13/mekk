@@ -4,9 +4,9 @@ use std::cell::Cell;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, AssetSource, Div, SharedString, div, px};
 use serde::Deserialize;
-use tilework_gpui::Assets;
 use tilework_gpui::prelude::*;
 use tilework_gpui::table::{self, Column, Row, Sort};
+use tilework_gpui::{Assets, code_block};
 
 /// Which app a sketch is for: that one draws it live, the other shows pictures of it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
@@ -71,6 +71,8 @@ struct Line {
     title: String,
     under: Option<String>,
     icon: Option<String>,
+    // A tick box before the title.
+    tick: Option<bool>,
     end: Option<String>,
     // A control at the end, such as a switch.
     control: Option<Box<Part>>,
@@ -179,6 +181,12 @@ enum Part {
         help: Option<String>,
     },
     Search(String),
+    // Text in the font for code. In the language `diff` a line starts with +, - or a space.
+    Code {
+        text: String,
+        #[serde(default)]
+        lang: String,
+    },
     Row(Vec<Part>),
     Card(Vec<Part>),
     // What the design system does not have yet: a box with its name and what it is.
@@ -432,6 +440,7 @@ impl Part {
                 .child(kit::icon("search", tokens::ICON_ROW, c.fg_muted))
                 .child(words.clone())
                 .into_any_element(),
+            Part::Code { text, lang } => code_block(id, text.clone(), lang, c).into_any_element(),
             Part::Row(parts) => div()
                 .flex()
                 .flex_wrap()
@@ -461,6 +470,7 @@ impl Part {
 impl Line {
     fn draw(&self, ids: &Ids, c: &Colors) -> AnyElement {
         kit::row(ids.next(), c)
+            .children(self.tick.map(|on| Checkbox::new(ids.next(), "", on)))
             .children(
                 self.icon
                     .as_ref()

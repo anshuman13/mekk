@@ -51,6 +51,7 @@ data class Line(
     val title: String,
     val under: String? = null,
     val icon: String? = null,
+    val tick: Boolean? = null,
     val end: String? = null,
     val control: JsonObject? = null,
     val opens: Boolean = false
@@ -82,6 +83,9 @@ data class Input(val label: String, val value: String = "", val help: String? = 
 
 @Serializable
 data class Work(val label: String, val done: Float)
+
+@Serializable
+data class Code(val text: String, val lang: String = "")
 
 @Serializable
 data class Fresh(val name: String, val what: String)

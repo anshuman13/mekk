@@ -27,10 +27,13 @@ Parts:
 { "loading": 4 }
 { "field": { "label": "Name", "value": "Oslo in March", "help": "Shown in the list" } }
 { "search": "Search trips" }
+{ "code": { "text": "-const nights = 1;\n+const nights = 2;", "lang": "diff" } }
 { "row": [{ "button": { "label": "Save", "look": "primary" } }, { "button": { "label": "Cancel" } }] }
 { "card": [{ "text": "Your flight leaves at 09:40." }] }
 { "new": { "name": "Seat map", "what": "The seats of the plane, where you tap the one you want." } }
 ```
+
+`tick` on a row of a list puts a tick box before it, on or off. `code` is for code, a diff, a log or a terminal; `lang` is a language such as `ts`, or `diff`, and may be left out.
 
 `look` is `plain`, `primary`, `danger` or `quiet`. `tone` is `neutral`, `info`, `ok`, `warn` or `err`. Icons are codicons.
 

@@ -3,16 +3,22 @@ package no.pradhan.agentview.sketch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import io.github.anshuman13.tilework.AppScaffold
 import io.github.anshuman13.tilework.Banner
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonVariant
+import io.github.anshuman13.tilework.Checkbox
 import io.github.anshuman13.tilework.Chevron
 import io.github.anshuman13.tilework.Choice
+import io.github.anshuman13.tilework.CodeBlock
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.IconBtn
@@ -41,6 +47,7 @@ import io.github.anshuman13.tilework.Tag
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.TextField
 import io.github.anshuman13.tilework.Tokens
+import io.github.anshuman13.tilework.palette
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -140,6 +147,7 @@ private fun Small(word: String, with: JsonElement) {
         "field" -> with.read<Input>().let {
             TextField(it.value, {}, label = it.label, hint = it.help)
         }
+        "code" -> with.read<Code>().let { CodeBlock(it.text, lang = it.lang, colored = changed(it)) }
         "search" -> SearchField("", {}, with.jsonPrimitive.content)
         "progress" -> with.read<Work>().let {
             Text(it.label)
@@ -150,6 +158,24 @@ private fun Small(word: String, with: JsonElement) {
     }
 }
 
+// The lines of a diff: added ones green, removed ones red.
+@Composable
+private fun changed(code: Code) = if (code.lang != "diff") {
+    null
+} else {
+    val (added, removed) = palette.ok to palette.err
+    buildAnnotatedString {
+        code.text.lines().forEachIndexed { i, line ->
+            if (i > 0) append('\n')
+            when (line.firstOrNull()) {
+                '+' -> withStyle(SpanStyle(color = added)) { append(line) }
+                '-' -> withStyle(SpanStyle(color = removed)) { append(line) }
+                else -> append(line)
+            }
+        }
+    }
+}
+
 @Composable
 private fun Row(line: Line) {
     // The whole row is the switch, as in the settings.
@@ -157,7 +183,11 @@ private fun Row(line: Line) {
     ListRow(
         title = line.title,
         meta = line.under,
-        leading = line.icon?.let { { TileworkIcon(it) } },
+        leading = when {
+            line.tick != null -> ({ Checkbox(line.tick, {}, "", Modifier.width(Tokens.leadWidth)) })
+            line.icon != null -> ({ TileworkIcon(line.icon) })
+            else -> null
+        },
         state = line.end?.let { { RowLabel(it) } },
         trailing = when {
             on != null -> null
