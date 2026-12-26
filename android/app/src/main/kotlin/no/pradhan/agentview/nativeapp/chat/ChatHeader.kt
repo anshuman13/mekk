@@ -259,6 +259,12 @@ internal fun ChatMenuItems(panels: ChatPanels, facts: HeaderFacts, close: () -> 
             facts.onPr(pr.number)
         })
     }
+    facts.onWork?.let { work ->
+        MenuItem("All work", "list-tree", {
+            close()
+            work()
+        })
+    }
     MenuItem("Chat settings", "settings-gear", {
         close()
         panels.composerSheet = Picker.Settings

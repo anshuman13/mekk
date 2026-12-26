@@ -120,7 +120,10 @@ fn page(cx: &mut TestAppContext) -> (Page<'_>, Answers) {
     let said = json!({ "id": "u1", "kind": "user", "text": "Tidy the rules", "at": 1 });
     let state = json!({ "session": session, "status": "", "events": [said], "pending": [] });
     page.say(&json!({ "type": "init", "state": state }));
-    page.follow("all-work");
+    // The header's menu has only All work while there is no reply.
+    page.follow("chat-more");
+    page.cx.run_until_parked();
+    page.cx.simulate_keystrokes("down enter");
     until(&mut page, |s| s["read"] == true);
     (page, answers)
 }

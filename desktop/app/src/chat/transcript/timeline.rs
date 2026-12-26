@@ -16,7 +16,6 @@ use super::marked::behind;
 use super::rows::PlanStep;
 use crate::chat::composer::file_rules::{mark_name, sent_files};
 use crate::chat::running::now::Now;
-use crate::chat::work::AllWork;
 use crate::chat::{Row, Transcript};
 use crate::protocol::{ChatEvent, Sending};
 use crate::shell::RunInTerminal;
@@ -232,10 +231,10 @@ pub fn fold(this: &Entity<Transcript>, key: &str, fold: &Fold, mark: Option<&Foc
         .into_any_element()
 }
 
-// What the last turn finished, under its reply, and the way to the rest.
-pub fn finished(titles: &[String], work: &Entity<AllWork>, c: &Colors) -> Div {
-    let (work, hover) = (work.clone(), c.fg_strong);
+// What the last turn finished, under its reply.
+pub fn finished(titles: &[String], c: &Colors) -> Div {
     div()
+        .debug_selector(|| "finished".into())
         .mx(tokens::SPACE_16)
         .mt(tokens::SPACE_4)
         .mb(tokens::SPACE_12)
@@ -258,19 +257,6 @@ pub fn finished(titles: &[String], work: &Entity<AllWork>, c: &Colors) -> Div {
                 )
                 .child(div().flex_1().min_w_0().child(title.clone()))
         }))
-        .child(
-            div()
-                .id("all-work")
-                .debug_selector(|| "all-work".into())
-                .flex()
-                .items_center()
-                .min_h(LINE_H)
-                .text_color(c.fg_muted)
-                .cursor_pointer()
-                .hover(move |d| d.text_color(hover))
-                .child("All work")
-                .on_click(move |_, window, cx| work.update(cx, |w, cx| w.show(window, cx))),
-        )
 }
 
 // A proposed plan: its title and what you said to it; open (`text`), the plan under it.

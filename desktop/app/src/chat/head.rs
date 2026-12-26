@@ -6,10 +6,12 @@ use serde_json::Value;
 
 use super::Transcript;
 use super::transcript::timeline::{icon, icon_button};
+use super::work::AllWork;
 use crate::net::SavedSession;
 use crate::protocol::SessionInfo;
 use crate::store::{Store, ToAllChats};
 use crate::theme::kit::Tip as _;
+use crate::theme::menu::Entry;
 use crate::theme::{Colors, kit, menu, tokens};
 
 pub fn provider_label(provider: Option<&str>) -> &'static str {
@@ -312,13 +314,20 @@ pub fn title(store: &Store) -> String {
 // The height of the chat's name with the line under it, so nothing moves when a new chat opens.
 pub const HEAD_H: Pixels = px(49.);
 
-// Find, and the menu of the last reply.
-pub(super) fn tools(c: &Colors, cx: &Context<Transcript>, store: &Store) -> Vec<AnyElement> {
+// Find, and the menu of the last reply with the way to All work.
+pub(super) fn tools(work: &Entity<AllWork>, c: &Colors, cx: &Context<Transcript>, store: &Store) -> Vec<AnyElement> {
     let find = kit::icon_button("chat-find", "search", "Find in chat (⌘F)", c)
         .debug_selector(|| "chat-find".into())
         .tip("Find in chat (⌘F)")
         .on_click(cx.listener(|t, _, window, cx| t.open_find(window, cx)));
-    let entries = Transcript::last_reply_menu(&cx.entity(), store);
+    let mut entries = Transcript::last_reply_menu(&cx.entity(), store);
+    if !store.chats.fresh() {
+        let work = work.clone();
+        let all = Entry::new("All work", "list-tree", move |window, cx| {
+            work.update(cx, |w, cx| w.show(window, cx));
+        });
+        entries.push(all.apart());
+    }
     let more = (!entries.is_empty()).then(|| menu::more("chat-more", entries).into_any_element());
     std::iter::once(find.into_any_element()).chain(more).collect()
 }

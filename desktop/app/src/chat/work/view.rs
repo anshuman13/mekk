@@ -73,27 +73,6 @@ fn line(c: &Colors) -> Div {
         .border_color(c.border)
 }
 
-// The way in, above the box while the page is closed.
-pub fn way_in(work: &Entity<AllWork>, c: &Colors) -> Stateful<Div> {
-    let (work, hover) = (work.clone(), c.fg_strong);
-    div()
-        .id("all-work")
-        .debug_selector(|| "all-work".into())
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(tokens::SPACE_6)
-        .px(tokens::SPACE_24)
-        .pb(tokens::SPACE_8)
-        .text_size(tokens::TEXT_SMALL)
-        .text_color(c.fg_muted)
-        .cursor_pointer()
-        .hover(move |d| d.text_color(hover))
-        .child("All work")
-        .child(kit::icon("chevron-right", tokens::ICON_SMALL, c.fg_muted))
-        .on_click(move |_, window, cx| work.update(cx, |w, cx| w.show(window, cx)))
-}
-
 impl AllWork {
     fn header(&self, c: &Colors, cx: &Context<Self>) -> Div {
         let open = self.pieces.last();

@@ -133,7 +133,7 @@ impl Transcript {
         copy: &str,
     ) -> Vec<Entry> {
         let copy = copy.to_owned();
-        let mut menu = vec![Entry::new("Copy", "", move |_, cx| {
+        let mut menu = vec![Entry::new("Copy", "copy", move |_, cx| {
             cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
         })];
         let at = match events.get(ix) {
@@ -142,19 +142,19 @@ impl Transcript {
         };
         if Self::knew(session, at) {
             let (this, id) = (this.clone(), id.to_owned());
-            menu.push(Entry::new("What it remembered", "", move |window, cx| {
+            menu.push(Entry::new("What it remembered", "lightbulb", move |window, cx| {
                 this.update(cx, |t, cx| t.show_used(&id, window, cx));
             }));
         }
         if can_go_on(session) {
             let (this, id) = (this.clone(), id.to_owned());
-            menu.push(Entry::new("Go on in a new chat", "", move |_, cx| {
+            menu.push(Entry::new("Go on in a new chat", "git-branch", move |_, cx| {
                 this.update(cx, |t, cx| t.new_from(&id, cx));
             }));
         }
         if let Some((prompt, text)) = answered(events, ix).filter(|_| can_go_back(session)) {
             let (this, prompt, text) = (this.clone(), prompt.to_owned(), text.to_owned());
-            menu.push(Entry::new("Go back to before this", "", move |_, cx| {
+            menu.push(Entry::new("Go back to before this", "discard", move |_, cx| {
                 this.update(cx, |t, cx| t.ask_go_back(prompt.clone(), text.clone(), cx));
             }));
         }

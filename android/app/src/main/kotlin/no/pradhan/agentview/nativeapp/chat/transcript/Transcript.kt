@@ -67,7 +67,6 @@ import no.pradhan.agentview.nativeapp.app.hub.retryTurn
 import no.pradhan.agentview.nativeapp.chat.ChatFinds
 import no.pradhan.agentview.nativeapp.chat.ChatLoading
 import no.pradhan.agentview.nativeapp.chat.agents.Agent
-import no.pradhan.agentview.nativeapp.chat.allwork.openAllWork
 import no.pradhan.agentview.nativeapp.chat.build.BUILD_TOOL
 import no.pradhan.agentview.nativeapp.chat.build.BuildCard
 import no.pradhan.agentview.nativeapp.chat.build.ReviewLine
@@ -339,7 +338,7 @@ private fun LazyListScope.transcriptRows(list: List<FoldRow>, newKey: String?, a
             }
             if (i == 0) {
                 if (about.finished.isNotEmpty()) {
-                    FinishedThings(about.finished) { about.hub.openAllWork(about.chatId) }
+                    FinishedThings(about.finished)
                 }
                 LearnedLines(about.hub, about.learned)
             }

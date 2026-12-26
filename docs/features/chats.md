@@ -68,7 +68,7 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
   line its match is in. A file Claude opened with `open_file` stays as a card in every turn; a click opens it. A sketch shows there as itself: the title of its page over a picture of it in the app's theme (`transcript/sketch.rs`), and a click opens it large. `set_status`, `ToolSearch` and `TodoWrite` calls, thinking, and subagents' own steps are left out.
   The rules are in `transcript/fold.rs` and `transcript/rows.rs`
 - The last line of a running turn stands right under the last row and scrolls with it. It says what it does now and for how long, and "Stopping" from Stop until it has ended. The last reply
-  shows Copy, a menu (Copy, Go on in a new chat, Go back to before this; the header's … has the same for the last reply) and its time under it; an older one shows them on hover and while Copy has the keyboard focus, with the date when it is not from today. A shell block
+  shows Copy, a menu (Copy, Go on in a new chat, Go back to before this; the header's … has the same for the last reply, and All work) and its time under it; an older one shows them on hover and while Copy has the keyboard focus, with the date when it is not from today. A shell block
   has Run, which types it into the terminal, as `!command` in the composer does
 - A turn you stopped ends with "You stopped it here" in one muted line, on the phone too, not one that Send now or ⌘Enter ended. The server says it with
   `stopped` on the turn's `result` event. No transcript holds it, so the server keeps it in `~/.mekk/chat-stops.json` and puts
@@ -195,7 +195,7 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
   has Build all, Resume or Pause and Open spec, and a child's permission or question is answered in its row. The chat's own
   build has its line above this one. While the chat's own card shows, both lines are muted and leave out that it needs you.
   A click on a row opens its chat. The rules are shared with the phone (`build-rows.json`, `build-card.json`)
-- **All work** (`chat/work/`, [below](#all-work)): the line All work over the box, or a click on the line that says what
+- **All work** (`chat/work/`, [below](#all-work)): All work in the header's … menu, or a click on the line that says what
   runs now, opens the table in the place of the conversation, which stands at the right. Each row has its step, state and
   time, and Stop when it can be stopped. A row opens its own page there, and a step of an agent the page of that step. A
   command's page has Copy once all of its output is here. A side chat or build opens as a chat, and another chat closes
@@ -311,15 +311,15 @@ the agents and memory lists, a running subagent's progress and the context panel
 - A subagent shows where its Agent call ran, with type, steps, tokens and time. Agents started together form one group:
   the first 3, "+N more agents" and a combined line (`shared/fixtures/agent-rows.json`). Progress summaries are on for
   Claude chats only and cost a small cached fork of the agent every 30 s
-- **Running line**: one line above the composer. The left part opens **All work** (below) and says "needs you" when a
-  build or side chat of this chat waits. The right part says how many other chats need you, else how many run, by the
+- **Running line**: one line above the composer. The left part says "Needs you" while a build or side chat of this
+  chat waits, and opens **All work** (below). The right part says how many other chats need you, else how many run, by the
   counts Sessions uses, and opens the Chats sheet. While you scroll down or type the line shows only when something
   needs you. A tap on the line that says what runs now opens All work too
 - **Waiting messages** (`chat/waiting/`, `shared/fixtures/queue-strip.json`): the next one is a line between the running
   line and the box, as on the Mac, with Send now except while the chat compacts. A tap opens the page Waiting messages:
   a tap on one opens a sheet to read, change or remove it, and Remove all is at the top. Both removals offer Undo. A
   message written offline waits here too, last, until the Mac it was written for answers; it is never sent to another Mac
-- **All work** (`chat/allwork/`): every agent, command and side chat of the chat, and the builds it started, one row
+- **All work** (`chat/allwork/`), in the header's … menu: every agent, command and side chat of the chat, and the builds it started, one row
   each with its state and time ([below](#all-work)). A chat on a coding job has the job's state under Run in Chat settings
   (`JobSheet.kt`)
 - **Work over its chat**: a build or side chat opens with a line on top, the parent's title and "2 of 3". A tap
@@ -357,7 +357,7 @@ the agents and memory lists, a running subagent's progress and the context panel
   while reading. It passes each chat once before it starts over (`stepChat` in `ChatsLogic.kt`)
 - **Where a chat opens**, in both apps: where you left it, also after a restart. Left at its end, it opens at the start of
   the reply that came since (`shared/fixtures/opens-at.json`). Under the last reply stand the last four things its turn
-  finished, and All work for the rest (`shared/fixtures/finished.json`); the All work line above the box is then gone.
+  finished (`shared/fixtures/finished.json`).
   The Mac keeps the places in `gpui-places.json`, the phone in its preferences (`transcript/place.rs`, `ChatPlace.kt`)
 - A New line marks the first reply since you last saw the chat. Leaving the app counts as leaving the chat
 - A long press on a prompt opens a menu headed "Sent 5m" with Use again. Day dividers separate the days

@@ -1071,8 +1071,6 @@ impl Render for Transcript {
         let running = running.then(|| self.running.element(self.wide));
         let waiting = self.waiting.view.read(cx).shows();
         let waiting = waiting.then(|| self.waiting.element(self.wide));
-        let way_in = (!self.work.read(cx).is_open() && !self.empty(cx) && self.finished.is_empty())
-            .then(|| work::way_in(&self.work, &c));
         let next = next::line(&self.store, &c, cx);
         let later = later::line(&self.store, &self.drafts, &c, cx);
         let full = full::line(&self.store, &c, cx).filter(|_| archived.is_none());
@@ -1115,7 +1113,7 @@ impl Render for Transcript {
         let working = (self.shown.0 && !stands && !part).then(|| self.working.clone());
         let (last, under) = (self.rows.len().checked_sub(1), working.clone());
         let working = working.filter(|_| last.is_none());
-        let (finished, work) = (self.finished.clone(), self.work.clone());
+        let finished = self.finished.clone();
         let unpaged_later = self.unpaged_later.clone();
         let list = MessageScroller::new("transcript", self.scroller.clone(), move |ix, _, cx| {
             let row = this.update(cx, |t, cx| t.row(ix, cx));
@@ -1130,7 +1128,7 @@ impl Render for Transcript {
                 .children(later)
                 .children(under.map(|w| div().pb(tokens::SPACE_12).child(w)))
                 .when(last == Some(ix) && !finished.is_empty(), |d| {
-                    d.child(transcript::timeline::finished(&finished, &work, &c))
+                    d.child(transcript::timeline::finished(&finished, &c))
                 })
                 .into_any_element()
         })
@@ -1177,7 +1175,6 @@ impl Render for Transcript {
             .children(asks)
             .children(later)
             .children(running)
-            .children(way_in)
             .children(waiting)
             .children(next)
             .children(full)
@@ -1197,7 +1194,7 @@ impl Render for Transcript {
                 true if page.is_some() => None,
                 true => Some(self.back_to_page(&c, cx).into_any_element()),
                 false => {
-                    let tools = head::tools(&c, cx, self.store.read(cx));
+                    let tools = head::tools(&self.work, &c, cx, self.store.read(cx));
                     Some(head::header(&self.store, &self.saved, tools, &c, cx))
                 }
             };

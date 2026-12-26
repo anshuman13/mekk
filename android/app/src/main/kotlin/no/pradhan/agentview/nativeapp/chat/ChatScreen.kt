@@ -24,6 +24,7 @@ import no.pradhan.agentview.nativeapp.app.hub.gitStatus
 import no.pradhan.agentview.nativeapp.app.hub.pulls
 import no.pradhan.agentview.nativeapp.app.hub.showTranscript
 import no.pradhan.agentview.nativeapp.app.sketchLink
+import no.pradhan.agentview.nativeapp.chat.allwork.openAllWork
 import no.pradhan.agentview.nativeapp.chat.allwork.openPiece
 import no.pradhan.agentview.nativeapp.chat.buildpage.BuildPage
 import no.pradhan.agentview.nativeapp.chat.buildpage.LocalOpenSaid
@@ -131,6 +132,8 @@ internal class HeaderFacts(
     val pr: PullRequest?,
     val onReview: (() -> Unit)?,
     val onPr: (Int) -> Unit,
+    // Opens All work, null in an empty chat.
+    val onWork: (() -> Unit)?,
     // A swipe on the title: true for the next open chat, false for the previous one.
     val onStep: (Boolean) -> Boolean,
     // The chat this build or side chat stands over, and what it is.
@@ -211,6 +214,7 @@ fun ChatScreen(hub: Hub, onBack: (() -> Unit)? = null) {
         prLoad.data,
         onReview = if (left.isEmpty()) null else ({ review = 0 }),
         onPr = { prOpen = it },
+        onWork = if (view.events.isEmpty()) null else ({ hub.openAllWork(live.id) }),
         onStep = rememberChatStep(hub, live.id, work.others),
         over = parent?.over,
         what = if (build == null) "side chat" else "build",

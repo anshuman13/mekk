@@ -451,7 +451,7 @@ fn a_chat_opens_at_the_reply_that_came_since(cx: &mut TestAppContext) {
     // All of it is on screen, with what was finished under it.
     show(&mut b, "c3", "Done.");
     assert_eq!(top(&mut b), None);
-    assert!(b.cx.debug_bounds("all-work").is_some());
+    assert!(b.cx.debug_bounds("finished").is_some());
 }
 
 #[gpui_kit::test]

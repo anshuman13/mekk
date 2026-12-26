@@ -194,9 +194,9 @@ internal fun Working(hub: Hub, view: ChatView, cwd: String) {
     }
 }
 
-// What the last turn finished, under its reply, and the way to the rest.
+// What the last turn finished, under its reply.
 @Composable
-internal fun FinishedThings(titles: List<String>, onAllWork: () -> Unit) = Column(
+internal fun FinishedThings(titles: List<String>) = Column(
     Modifier.fillMaxWidth().padding(top = Tokens.sp4)
 ) {
     Divider(color = palette.border, thickness = Tokens.hairline)
@@ -211,10 +211,6 @@ internal fun FinishedThings(titles: List<String>, onAllWork: () -> Unit) = Colum
                 Text(title, Modifier.weight(1f), style = Type.body, color = palette.fg)
             }
         }
-        Box(
-            Modifier.fillMaxWidth().heightIn(min = Tokens.touch).clickable(onClick = onAllWork),
-            contentAlignment = Alignment.CenterStart
-        ) { Text("All work", style = Type.body, color = palette.fgMuted) }
     }
 }
 

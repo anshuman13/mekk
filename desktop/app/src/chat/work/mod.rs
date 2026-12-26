@@ -4,7 +4,7 @@ mod piece;
 pub(super) mod rules;
 mod view;
 
-pub use view::{column, failed as not_read, way_in};
+pub use view::{column, failed as not_read};
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
