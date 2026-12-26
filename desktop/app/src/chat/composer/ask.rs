@@ -10,12 +10,12 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{ElementExt, Sizable};
+use gpui_kit::component::ElementExt;
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use serde_json::json;
-use tilework_gpui::Button;
+use tilework_gpui::{Button, Field};
 
 use super::held::held_line;
 use super::pending::{
@@ -1113,6 +1113,7 @@ impl AskCard {
                 div()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(c.fg_strong)
+                    .line_height(tokens::LINE_BODY)
                     .child(label),
             )
             .children(about.map(|d| note(d, c.fg_muted)));
@@ -1136,7 +1137,14 @@ impl AskCard {
                 d.focus(|d| d.border_color(c.focus))
             })
             .when(o < 9, |d| d.tip(format!("Press {}", o + 1)))
-            .child(kit::pick_mark(on, question.multi_select, c))
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .h(tokens::LINE_BODY)
+                    .child(kit::pick_mark(on, question.multi_select, c)),
+            )
             .child(text)
             .when(previews, |d| {
                 d.on_hover(cx.listener(move |a, on: &bool, _, cx| {
@@ -1380,9 +1388,9 @@ fn fade(bg: Hsla) -> Div {
         ))
 }
 
+// Its frame has no ring around it, which the edge of the scrolling questions would cut off.
 fn field(input: &Entity<InputState>) -> Div {
-    // `Input` has an `h` of its own, for fields of several lines.
-    let input = Styled::h(Input::new(input).small(), tokens::H_CONTROL);
+    let input = Field::text("Your answer", input).label_hidden();
     div().flex_1().min_w_0().child(input)
 }
 
