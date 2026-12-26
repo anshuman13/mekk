@@ -41,19 +41,19 @@
     "mac": "2 changes are undone.", "phone": "2 changes are undone", "back": true
   },
   {
-    "name": "on the 30th day they still come back",
+    "name": "on the 7th day they still come back",
     "files": [{ "path": "b.ts", "hunks": [], "created": true, "state": "undone" }],
-    "decided": true, "undoneAt": 1773489600000, "now": 1776081600000,
+    "decided": true, "undoneAt": 1773489600000, "now": 1774094400000,
     "line": "You undid 1 change",
     "mac": "The files are as they were before.", "phone": "The change is undone", "back": true
   },
   {
-    "name": "after 30 days they are too old",
+    "name": "after 7 days they are too old",
     "files": [{ "path": "b.ts", "hunks": [], "created": true, "state": "undone" }],
-    "decided": true, "undoneAt": 1773489600000, "now": 1776081600001,
+    "decided": true, "undoneAt": 1773489600000, "now": 1774094400001,
     "line": "You undid 1 change",
-    "mac": "These changes are from 14 March. Their copies are kept for 30 days, so they can’t be brought back.",
-    "phone": "Too old to bring back. Copies are kept for 30 days.", "back": false
+    "mac": "These changes are from 14 March. Their copies are kept for 7 days, so they can’t be brought back.",
+    "phone": "Too old to bring back. Copies are kept for 7 days.", "back": false
   },
   {
     "name": "brought back",

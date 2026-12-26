@@ -13,7 +13,7 @@ use crate::store::Store;
 use crate::theme::{Colors, dialog, kit, tokens};
 use crate::time;
 
-const KEPT_MS: i64 = 30 * 86_400_000;
+const KEPT_MS: i64 = 7 * 86_400_000;
 const BRING: &str = "Bring the changes back";
 
 // The changes that are on their way back.
@@ -66,7 +66,7 @@ fn offer(files: &[ReviewFile], undone_at: i64, now: i64) -> (String, bool) {
     if now - undone_at > KEPT_MS {
         let day = time::local(undone_at).strftime("%-d %B").to_string();
         let old =
-            format!("These changes are from {day}. Their copies are kept for 30 days, so they can’t be brought back.");
+            format!("These changes are from {day}. Their copies are kept for 7 days, so they can’t be brought back.");
         return (old, false);
     }
     let (n, all) = undone(files);

@@ -46,7 +46,7 @@ import no.pradhan.agentview.nativeapp.ui.select
 // What you decided about a turn's changes, in one line, and the way to bring undone ones back: over the box for the
 // last turn, under its line for an earlier one. The Mac has the same rules in undone.rs
 // (`shared/fixtures/undone.json`).
-private const val KEPT_MS = 30 * 86_400_000L
+private const val KEPT_MS = 7 * 86_400_000L
 private const val BRING = "Bring back"
 
 private val ReviewFile.states get() = if (hunks.isEmpty()) listOf(state) else hunks.map { it.state }
@@ -70,7 +70,7 @@ fun decidedLine(files: List<ReviewFile>, back: Int?): String {
 data class UndoneOffer(val line: String, val back: Boolean)
 
 fun undoneOffer(files: List<ReviewFile>, undoneAt: Long, now: Long): UndoneOffer {
-    if (now - undoneAt > KEPT_MS) return UndoneOffer("Too old to bring back. Copies are kept for 30 days.", false)
+    if (now - undoneAt > KEPT_MS) return UndoneOffer("Too old to bring back. Copies are kept for 7 days.", false)
     val (n, all) = undoneOf(files)
     val what = if (n == all) "The change${if (n == 1) "" else "s"}" else plural(n, "change")
     return UndoneOffer("$what ${are(n)} undone", true)

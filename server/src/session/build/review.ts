@@ -16,7 +16,7 @@ const MAX_TEXT = 1_000_000;
 const KEPT_REVIEWS = 5;
 export const STALE = 'This change was edited since; open the file to undo it';
 const NO_TEXT = 'The text before this turn is no longer kept; open the file to undo it';
-export const TOO_OLD = 'Too old to bring back. Copies are kept for 30 days.';
+export const TOO_OLD = 'Too old to bring back. Copies are kept for 7 days.';
 
 function readText(abs: string): Before {
   try {

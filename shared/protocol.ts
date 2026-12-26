@@ -165,7 +165,7 @@ export type ChatEvent =
       unsent?: string;
     }
   | { id: string; kind: 'status'; text: string; at: number; done?: string; next?: string[] }
-  // undoneAt: the last undo whose copy can still be brought back, for 30 days. back: how many changes came back.
+  // undoneAt: the last undo whose copy can still be brought back, for 7 days. back: how many changes came back.
   | {
       id: string;
       kind: 'review';

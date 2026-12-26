@@ -412,9 +412,9 @@ the agents and memory lists, a running subagent's progress and the context panel
   restart, and a turn the restart cut off gets its line then (`server/src/session/build/reviewStore.ts`). Turned off while
   a turn runs, that turn still gets its line. Once all is decided the chat has one line that opens the list, such as "You undid 3 changes"
 - **Bring the changes back** (Bring back on the phone) stands over the box after an undo, until your next message, and from
-  then on under that turn's line. Before each undo the server keeps the files as they are, for 30 days, in
+  then on under that turn's line. Before each undo the server keeps the files as they are, for 7 days, in
   `~/.mekk/undone/<session>/` (`server/src/workspace/kept/undone.ts`), so it works after a restart too. It first asks which
-  files changed since (`/api/review/changed`), names them and writes over them only when you agree. After 30 days the line
+  files changed since (`/api/review/changed`), names them and writes over them only when you agree. After 7 days the line
   says the copies are too old (`shared/fixtures/undone.json`)
 - `@chat:<session id>` in a prompt adds that chat's transcript path, so Claude can read it. The phone composer lists the
   chats after `@chat:`

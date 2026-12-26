@@ -8,13 +8,13 @@ import { type KeptFile, hashOf, keepFile, putBack, untouched } from './files.js'
 // The files of one undo as they were before it. at: when it was last added to.
 type Undone = { at: number; dir: string; files: KeptFile[] };
 
-const KEPT_MS = 30 * DAY;
+const KEPT_MS = 7 * DAY;
 const DIR = path.join(STATE_DIR, 'undone');
 const fileOf = (owner: string, id: string) => path.join(DIR, owner, `${id}.json`);
 
 export const tooOld = (at: number) => Date.now() - at > KEPT_MS;
 
-// Copies of files from before their changes were undone, kept for 30 days. The owner is the session of the chat, so
+// Copies of files from before their changes were undone, kept for 7 days. The owner is the session of the chat, so
 // they go with it. Anything else that discards changes can keep its copies here under an owner of its own.
 export const undone = {
   read(owner: string, id: string) {

@@ -280,9 +280,9 @@ describe('reviewing each turn', () => {
       expect(await chat.review.changedSince(id)).toEqual(['prices.txt']);
     });
 
-    it('is refused after 30 days', async () => {
+    it('is refused after 7 days', async () => {
       const { chat, id, read } = await undoneChat();
-      setSystemTime(Date.now() + 29 * DAY);
+      setSystemTime(Date.now() + 6 * DAY);
       expect(await chat.review.changedSince(id)).toEqual([]);
       setSystemTime(Date.now() + 2 * DAY);
       await expect(chat.review.bringBack(id, [])).rejects.toThrow('Too old to bring back');
