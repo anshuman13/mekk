@@ -174,6 +174,22 @@ export function appUpdater(over: Partial<AppDeps> = {}) {
 
 export const desktopApp = appUpdater();
 
+// The menu bar app keeps this server running, so a pull alone leaves the old one open. scripts/start.sh builds it when its
+// code changed and reopens it, which restarts the server too, and otherwise does nothing. Only a job that runs from this
+// folder counts, not that of another clone.
+export async function refreshBar(
+  run: RunCommand = sh,
+  spawn: Spawn = spawnLogged,
+  notify: (text: string) => unknown = notifyMac,
+) {
+  const job = await run(['launchctl', 'print', `gui/${os.userInfo().uid}/no.pradhan.agentview.bar`]).catch(() => '');
+  if (!job.includes(`program = ${REPO}/dist/`)) return;
+  const log = path.join(os.homedir(), '.mekk/bar-update.log');
+  // biome-ignore lint/style/noProcessEnv: the script inherits the server's environment
+  const code = await spawn(['sh', 'scripts/start.sh'], { cwd: REPO, env: { ...process.env }, log }).exited;
+  if (code !== 0) await notify('Menu bar app update failed, see ~/.mekk/bar-update.log.');
+}
+
 let updating: Promise<void> | null = null;
 
 export function selfUpdate(
@@ -190,7 +206,9 @@ export function selfUpdate(
     void phone.afterPull(files);
     if (hubRunsHere() && hubNeedsRestart(files))
       await restartHub(files).catch((err) => log('update', 'hub restart failed', err));
+    // The restarted server comes back here two minutes after its start, with the new code.
     if (needsRestart(files)) restart();
+    else await refreshBar();
   })()
     .catch((err) => log('update', 'self update failed', err))
     .finally(() => (updating = null));

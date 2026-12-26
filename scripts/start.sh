@@ -6,7 +6,7 @@ bun shared/node/mekkHome.ts
 
 # The .noindex folder keeps the launcher out of Spotlight, so only the desktop app in /Applications shows there.
 APP=dist/bar.noindex/Mekk.app
-BIN=$APP/Contents/MacOS/AgentView
+BIN=$APP/Contents/MacOS/Mekk
 LABEL=no.pradhan.agentview.bar
 AGENT="$HOME/Library/LaunchAgents/$LABEL.plist"
 JOB="gui/$(id -u)/$LABEL"
@@ -16,7 +16,7 @@ INFO='<?xml version="1.0" encoding="UTF-8"?>
 <dict>
   <key>CFBundleIdentifier</key><string>no.pradhan.agentview.bar</string>
   <key>CFBundleName</key><string>Mekk</string>
-  <key>CFBundleExecutable</key><string>AgentView</string>
+  <key>CFBundleExecutable</key><string>Mekk</string>
   <key>CFBundleIconFile</key><string>icon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>
@@ -28,6 +28,7 @@ STAMP=$({ cat app/menubar/AgentViewBar.swift app/menubar/Health.swift app/menuba
 BUILT=
 if [ ! -x "$BIN" ] || [ "$(cat dist/.bar-stamp 2>/dev/null)" != "$STAMP" ]; then
   mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+  rm -f "$APP/Contents/MacOS/AgentView"
   echo "$INFO" > "$APP/Contents/Info.plist"
   cp desktop/icon.icns "$APP/Contents/Resources/"
   swiftc -O app/menubar/AgentViewBar.swift app/menubar/Health.swift app/menubar/Open.swift app/menubar/Quit.swift -o "$BIN"

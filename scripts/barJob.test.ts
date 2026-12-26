@@ -31,16 +31,12 @@ const state = (loaded: string, wanted: string, file = now) => {
 };
 
 test('a job loaded from a moved or other clone, or under the old bundle name, is stale', () => {
-  expect(state('/old/dist/Mekk.app/Contents/MacOS/AgentView', '/new/dist/Mekk.app/Contents/MacOS/AgentView')).toBe(
-    'stale',
-  );
-  expect(state('/x/dist/AgentView.app/Contents/MacOS/AgentView', '/x/dist/Mekk.app/Contents/MacOS/AgentView')).toBe(
-    'stale',
-  );
+  expect(state('/old/dist/Mekk.app/Contents/MacOS/Mekk', '/new/dist/Mekk.app/Contents/MacOS/Mekk')).toBe('stale');
+  expect(state('/x/dist/AgentView.app/Contents/MacOS/AgentView', '/x/dist/Mekk.app/Contents/MacOS/Mekk')).toBe('stale');
 });
 
 test('a job that starts Mekk again after Quit is stale', () => {
-  const bin = '/x/dist/Mekk.app/Contents/MacOS/AgentView';
+  const bin = '/x/dist/Mekk.app/Contents/MacOS/Mekk';
   expect(state(bin, bin)).toBe('loaded');
   expect(state(bin, bin, plist('before.plist', '<true/>'))).toBe('stale');
   expect(state('', bin)).toBe('missing');

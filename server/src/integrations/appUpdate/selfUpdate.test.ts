@@ -2,13 +2,14 @@ import { describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { RunCommand } from './buildJob.js';
+import { REPO, type RunCommand } from './buildJob.js';
 import {
   appStale,
   appUpdater,
   hubNeedsRestart,
   needsRestart,
   pullMain,
+  refreshBar,
   renameOrigin,
   tellPeers,
 } from './selfUpdate.js';
@@ -70,6 +71,41 @@ describe('renameOrigin', () => {
   it('keeps the old address when the new one does not answer', async () => {
     const url = 'git@github.com:me/agentview.git';
     expect(await renamed(url, false)).toEqual({ url, asked: ['git@github.com:me/mekk.git'] });
+  });
+});
+
+describe('refreshBar', () => {
+  const refreshed = async (job: string | null, code = 0) => {
+    const started: string[][] = [];
+    const notes: string[] = [];
+    await refreshBar(
+      async () => {
+        if (job === null) throw new Error('Could not find service');
+        return job;
+      },
+      (cmd) => {
+        started.push(cmd);
+        return { pid: 1, exited: Promise.resolve(code) };
+      },
+      (text) => notes.push(text),
+    );
+    return { started: started.length, notes: notes.length };
+  };
+
+  it('runs the start script only for a menu bar app from this folder', async () => {
+    expect(await refreshed(`\tprogram = ${REPO}/dist/AgentView.app/Contents/MacOS/AgentView\n`)).toEqual({
+      started: 1,
+      notes: 0,
+    });
+    expect(await refreshed('\tprogram = /other/dist/AgentView.app/Contents/MacOS/AgentView\n')).toEqual({
+      started: 0,
+      notes: 0,
+    });
+    expect(await refreshed(null)).toEqual({ started: 0, notes: 0 });
+  });
+
+  it('says so when the script fails', async () => {
+    expect(await refreshed(`program = ${REPO}/dist/x`, 1)).toEqual({ started: 1, notes: 1 });
   });
 });
 

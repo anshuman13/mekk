@@ -435,7 +435,7 @@ To run Mekk on a second Mac, such as an always-on Mac mini, first do the parts t
 
 Then paste this into `claude`:
 
-> Clone the agentview repo with gh into ~/workspace_personal/agentview and follow the "Another Mac" section of
+> Clone the mekk repo with gh into ~/workspace_personal/mekk and follow the "Another Mac" section of
 > docs/macs.md, the steps for Claude.
 
 Steps for Claude:
@@ -453,8 +453,9 @@ Steps for Claude:
 The mini does not run local databases, so leave out the `*_local` MCP servers.
 
 The start scripts used to sit at the repo root. A Mac set up before they moved to `scripts/` keeps starting: its
-`dist/AgentView.app` runs `./serve.sh`, and the root `serve.sh` execs `scripts/serve.sh`. To move it to the new path,
-run `scripts/start.sh`, which rebuilds the app. When the launchd
+`dist/AgentView.app` runs `./serve.sh`, and the root `serve.sh` execs `scripts/serve.sh`. Every update runs
+`scripts/start.sh` (`refreshBar` in `selfUpdate.ts`, log in `~/.mekk/bar-update.log`), which rebuilds and reopens the menu bar app
+when its code changed and does nothing otherwise. When the launchd
 job still runs a binary from another folder (the repo moved, a second clone ran `scripts/start.sh`, or the bundle still had its old name `AgentView.app`), the script boots
 it out and writes the plist again for the current folder (`scripts/barJob.sh` makes that call).
 

@@ -163,7 +163,7 @@ for (name, body, status, want) in busy where busyChats(body.data(using: .utf8), 
   print("FAIL busyChats(\(name)) should be \(String(describing: want))")
   quitFails += 1
 }
-let bin = "/x/Mekk.app/Contents/MacOS/AgentView"
+let bin = "/x/Mekk.app/Contents/MacOS/Mekk"
 let handovers: [(String, String?, String, Bool)] = [
   ("opened by hand", "application.\(jobLabel).1.2", "\tprogram = \(bin)\n", true),
   ("started by launchd", jobLabel, "\tprogram = \(bin)\n", false),
