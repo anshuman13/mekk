@@ -110,7 +110,7 @@ taken out elsewhere is not saved back: the phone says so and offers Add again.
   (`shared/fixtures/shown-title.json`)
 - **Setup** (`desktop/app/src/hub/setup/`, on the phone `codex/setup/`): what Mekk still needs, on Home as the one
   thing, on the phone in the thread and the Status sheet, where alone a part that was never set up shows: each row of `GET /api/setup` that is not ok, as one sentence with one button. A calendar whose account is signed out has Sign in. It is read when Home
-  opens and when the window becomes the active one, at most once a minute, and again after Try again,
+  opens and when the window becomes the active one, at most once a minute, and again after Retry,
   Check again or a sign-in. Reconnect opens the connectors on claude.ai, a terminal action runs in the chat's terminal,
   Show address opens Settings > Macs, and Show accounts, on the row for two Claude accounts with the same login, opens
   Settings > Models. On the phone Reconnect opens claude.ai on the Mac and a terminal action copies its
@@ -196,8 +196,7 @@ messages come 50 at a time as you scroll up. Each day starts with its date and t
   saved before Start or the form's Create. Change opens the routine form filled in, without tools. A started one has Open routine
 - **A routine that found something or failed** is one card with Open routine; a long result has Open, a failed one Try again
 - **Without a connection** the question stays under "Not sent. Your question is kept here." and goes by itself once Mordin
-  answers, also after the app was closed. "Studio does not answer" has the last sync time and Retry, and
-  the Offline line at the top stays away meanwhile
+  answers, also after the app was closed. The line at the top says which Mac does not answer, with the last sync time
 - **A typed task** is your words, and under them where the task went: "“Call the bank” is on your list for tomorrow at
   10:00.", with Open and Undo. Undo puts your words back in the box, and is there until the task is changed, done or a day old.
   The message goes when its task is deleted
@@ -713,7 +712,7 @@ same question in the same words (`shared/fixtures/memory-ask.json`, `memory-from
 More > Memory (`codex/memory/`). The same pages as on the desktop, with the answers at the bottom.
 
 - The list starts with the side the app shows. Back leaves a field without saving; there is no Cancel
-- While the Mac does not answer the page says so itself, with Retry, and the Offline line at the top stays away
+- While the Mac does not answer the line at the top says so, as on every page
 - A folder in the Memory sheet of a chat also has Add a rule
 
 The card a chat shows about what it learned is in [chats.md](chats.md#memory).

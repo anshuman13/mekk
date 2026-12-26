@@ -211,9 +211,10 @@ a connection without data from the Mac. After the change a line offers the way b
 
 The desktop app lists the other Macs on NetBird that run Mekk in Settings > Macs, the phone under Settings > Mac.
 The Mac the client talks to is marked "In use", and the phone shows how many chats work on each. Pick one to switch to it:
-both change over in place, without a restart. The list comes from the Mac in use; on the desktop a This computer row
-stays when that Mac stops answering. The phone keeps the Macs it has seen: one that does not answer stays in the list as
-"Offline", with Forget this Mac in its menu. Other address opens a field that also takes a NetBird IP. The server probes the other Macs at most every 5 s and answers with its last list while a new probe runs, so a sleeping
+both change over in place, without a restart. Each app keeps the Macs it has used or found, with when each last answered,
+and asks every one itself with `GET /api/connect?peer=1`; the Mac in use adds those it finds on NetBird. One that does not
+answer keeps its place, with "Has not answered since 08:10" and Retry. Remove from the list is in the … menu of a Mac that
+is not in use ([layout.md](features/layout.md#when-a-mac-does-not-answer)). Other address opens a field that also takes a NetBird IP. The server probes the other Macs at most every 5 s and answers with its last list while a new probe runs, so a sleeping
 Mac does not hold the list for the probe timeout of 6 s. A peer NetBird is still connecting to is not asked at all.
 
 The desktop app (`desktop/`, see [Architecture](architecture.md#gpui-desktop-app)) is a native GPUI app. `bun run app`

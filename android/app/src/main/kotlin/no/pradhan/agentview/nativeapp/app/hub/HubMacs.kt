@@ -30,11 +30,11 @@ suspend fun Hub.macs(origin: String): List<MacOption> =
         parseMacs(body, origin).also(::keepAnswered)
     }
 
-// Asks for the name of the Mac in use and of Mordin's once, so a notification or the line over a page can say it.
-internal suspend fun Hub.learnMac() {
+// Asks once in each run of the app for the names and the other Macs, as nobody can tell once this one is away.
+internal suspend fun Hub.learnMacs() {
     val mac = origin.value
-    val known = knownMacs().any { it.url == mac } && prefs.contains(MORDIN_KEY)
-    if (!readOnly && !known) attempt { macs(mac) }
+    if (readOnly || mac == learnedFrom) return
+    attempt { macs(mac) }.onSuccess { learnedFrom = mac }
 }
 
 fun Hub.mordinMac(): String = prefs.getString(MORDIN_KEY, null) ?: "Mordin's Mac"

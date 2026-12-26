@@ -109,7 +109,10 @@ Refresh, New, Filter, Collapse, Sort, Settings
 ## Offline and degraded
 - Panes keep the last data they had, and say how old it is while Mordin cannot be reached. A count that cannot be known
   is hidden, never shown as 0.
-- The phone shows an Offline and reconnecting badge after 2 s without the stream. It goes as soon as the stream is back.
+- After 2 s without the Mac both apps show one line over the page, "Studio does not answer. As it was at 08:10.", with
+  Retry. It goes as soon as the Mac is back. No page or card says it a second time, and the Mac is always named.
+- A page that could not load says only that. Buttons that need the Mac are off, and a line under them says until when.
+- A phone without a network says "No network" and does not name the Mac.
 
 ## Step timeline
 A turn's tool steps, one line per step on a hairline rail with a dot (`chat/transcript/timeline.rs` on the desktop, `StepsPage` in

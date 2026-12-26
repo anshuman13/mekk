@@ -50,10 +50,9 @@ bottom, and the terminal opens over it.
   terminal and with the last one the panel. A click on the bar folds it
 - **Status bar**: the chat's folder, its branch with what is uncommitted or not merged (both show Sessions) and the turn state
   on the left, with the turn's time while it works. The branch is named without a leading `chat/` and the number at its end
-  (`short_branch` in `shell/statusbar.rs`); its tip has the full name. The state opens the chat, or Settings, Macs while
-  there is no connection. The page of a new chat has the branch its project is on, and no state until it starts. On the right the update item, how many chats need you (opens the page with all of them; ⇧⌘N opens the next one) and the Mac
-  icon. Its menu lists the Macs of Settings > Macs with the one in use ticked, also without a connection. A pick changes the
-  window over to that Mac, which opens on its chats
+  (`short_branch` in `shell/statusbar.rs`); its tip has the full name. The state opens the chat. The page of a new chat has the branch its project is on, and no state until it starts. On the right the update item, how many chats need you (opens the page with all of them; ⇧⌘N opens the next one) and the Mac
+  icon. Its menu has the rows of Settings > Macs, with the one in use ticked. A pick changes the window over to that Mac, which
+  opens on its chats; one that does not answer has Retry
 - **Command palette** (⌘K, ⇧⌘P or F1), the one search. Before you type it lists the 5 rows used last and then the pages. A
   text finds pages first, then actions, open and saved chats, open tasks, meetings, Library pages and routines by title, at
   most 4 of a kind and 12 rows. "New chat in <name>" starts a chat in another project. What a row is and its key stand muted at the right. Under them "Search everything for
@@ -135,14 +134,12 @@ On the way back to Home, the meetings list and Search Mordin, the row you opened
   with Undo for 5 s; a newer swipe replaces it
 - **Haptics**: a swipe action, a completed task, a long press, a pull refresh and a drop give a short tap
 - **Touch targets** are at least 48 dp high
-- **Offline**: an Offline and reconnecting badge shows after 2 s without the stream. Tools and Sessions have their own line
-  in its place, with Try again, Home says it in the thread, and Tasks under a new task that waits. A page that cannot load, and a
-  write that fails, say "Can't reach the Mac" or "The Mac took too long to answer", with Retry where the page has it
-  (`ui/Format.kt`). The interval sync runs only while the app is visible
+- **Offline**: see [When a Mac does not answer](#when-a-mac-does-not-answer). The interval sync runs only while the app is
+  visible
 - **Share to the app**: text or a link shared into Mekk asks "Add as task" (with a time read from the text), "Send
   to chat", or, when a meeting runs or starts within 15 minutes, "Add to meeting notes". Shared files are copied to the phone at once.
   One that cannot be read or is over 100 MB is named with Leave it out, and nothing goes before that. The words and
-  the files wait together until the Mac has them: the page says so when the Mac does not answer, Undo (or Remove in the chat) brings them back to
+  the files wait together until the Mac has them: the line at the top says it when the Mac does not answer, Undo (or Remove in the chat) brings them back to
   the page, and they go in order, also while the app is closed or after the phone was restarted (`app/share/`)
 - **Phone alarm**: `mcp__mekk__phone_alarm` (time HH:MM, optional day within the next 7 days and label; no
   approval) sets an alarm in the phone's clock app. The server sends it to the native app stream (`client=phone`, not
@@ -359,7 +356,7 @@ The desktop page is in [workspace.md](workspace.md).
 
 **Desktop** (`desktop/app/src/settings/`): Appearance (Theme System, Light or Dark), Editor (code font size, tab size,
 insert spaces, word wrap), Models (the Claude accounts of the connected Mac, OpenRouter key, model search, favourites and default, Codex status, the New chats
-provider), Macs (pick the server Mac; the window changes over to it in place), Tools (opens MCP servers and Design system) and About (version, Mac name).
+provider), Macs (every Mac you have used, with Use or Retry; the window changes over in place), Tools (opens MCP servers and Design system) and About (version, Mac name).
 Saved in `gpui-settings.json` in the app data folder. The list of groups stays at the left, and in a narrow window it is a
 menu beside the search. The search (⌘F) finds a setting by its name or its group's, Enter opens the first one's group.
 
@@ -394,3 +391,24 @@ Search in files uses `GET /api/search?q=` from 2 characters (`server/src/workspa
 untracked files without ignored ones, a plain folder search outside a repo, first 200 hits. The desktop Search page is in
 [editor.md](editor.md); on the phone the box above the Files list shows hits as rows, and a tap opens the file at that
 line.
+
+## When a Mac does not answer
+
+Both apps (`app/away/` on the phone, `shell/away/` on the Mac, words in `shared/fixtures/away-line.json`).
+
+- **The line**: after 2 s without the Mac every page has one line at the top, "Studio does not answer. As it was at 08:10.",
+  with Retry. The time is when the Mac last sent anything, kept across restarts. The page stays readable. On the Mac the
+  line goes over the page and the chat beside it
+- **No network** (phone): "No network. As it was at 08:10.", without a button. It goes away by itself
+- **Mordin's Mac**: when only that one does not answer, Mordin's pages alone have the line, with its name and the last sync
+- **A page that could not load** says only that, and loads by itself when the Mac is back
+- **What is wrong**: a press on the line opens a page with since when, what to check, the address, Retry and Use for the
+  Mac you used last of those that answer. The phone also lists the messages that wait, each with Undo. The page closes when
+  the Mac is back
+- **Now on Laptop**: after a change of Mac, also by a link or a notification on the phone, one line names the Mac and what
+  still waits for the first one. "Back to Studio" returns to the page and chat you came from. The line stays while messages
+  wait, and otherwise goes when you open another page
+- **The list of Macs** has every Mac you have used, the one in use first, with "Answers" or "Has not answered since 08:10".
+  Remove from the list is in a row's … menu, and asks first when messages wait for that Mac (`mac-rows.json`)
+
+What a chat does meanwhile is in [chats.md](chats.md).

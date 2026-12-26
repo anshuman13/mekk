@@ -494,7 +494,7 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
                         viewModelScope.launch { refreshSettings() }
                         viewModelScope.launch { refreshWorkspace(force = true) }
                         refreshMcpGroups()
-                        viewModelScope.launch { learnMac() }
+                        viewModelScope.launch { learnMacs() }
                     },
                     flush = {
                         flushOutbox()
@@ -506,6 +506,9 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
         },
         onData = { data -> runCatching { parseMessage(data) }.onSuccess { handle(it) } },
     )
+
+    // The Mac that told which others there are.
+    internal var learnedFrom = ""
 
     // A switch between Wi-Fi and mobile data leaves the old stream hanging, so it is reopened at once.
     private val netWatch = object : ConnectivityManager.NetworkCallback() {

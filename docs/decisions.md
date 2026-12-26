@@ -222,3 +222,5 @@ and each session reports its driver's capabilities, so another provider can be a
 **What it remembered lists what a chat was told, best match first.** An agent has all its memories in its instructions and cannot say which one it used. Asking it would cost tokens and still be a guess.
 
 **A Claude chat starts with two of Mekk's tools, and loads the others when it needs them.** All 18 took about 11,400 tokens before the first message, and most chats use only a few. In six real requests the agent found the right tool each time. Build tasks and OpenRouter chats still get all of theirs at the start (26 Dec 2026).
+
+**The phone asks for a network that is not a VPN.** NetBird is a VPN and can look connected in flight mode, so Android's default network would put the blame on the Mac. The app counts the networks with internet besides the VPN, and with none it says "No network" (26 Dec 2026).

@@ -25,7 +25,6 @@ import io.github.anshuman13.tilework.Toggle
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.colors.Themes
 import no.pradhan.agentview.nativeapp.app.hub.Hub
-import no.pradhan.agentview.nativeapp.app.hub.knownMacs
 import no.pradhan.agentview.nativeapp.app.hub.setDefaultProvider
 import no.pradhan.agentview.nativeapp.app.hub.setFeatureUse
 import no.pradhan.agentview.nativeapp.app.hub.setLook
@@ -36,6 +35,7 @@ import no.pradhan.agentview.nativeapp.chat.router.RouterPage
 import no.pradhan.agentview.nativeapp.codex.setup.AccountsPage
 import no.pradhan.agentview.nativeapp.codex.setup.SignInPage
 import no.pradhan.agentview.nativeapp.codex.setup.signedInText
+import no.pradhan.agentview.nativeapp.net.Reach
 import no.pradhan.agentview.nativeapp.ui.PageBody
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
 import no.pradhan.agentview.nativeapp.ui.themeOf
@@ -151,9 +151,8 @@ private fun ColumnScope.ConnectionRows(hub: Hub, onOrigin: () -> Unit) {
 // The name of the Mac in use.
 @Composable
 internal fun usedMac(hub: Hub): String {
-    val origin by hub.origin.collectAsStateWithLifecycle()
-    val said = hub.setup.accounts?.mac.orEmpty()
-    return remember(origin, said) { said.ifEmpty { macName(hub.knownMacs(), origin) } }
+    val named by Reach.named.collectAsStateWithLifecycle()
+    return hub.setup.accounts?.mac.orEmpty().ifEmpty { named }
 }
 
 @Composable

@@ -1,8 +1,11 @@
 package no.pradhan.agentview.nativeapp.net
 
+import kotlinx.coroutines.flow.MutableStateFlow
+
 // The name of the Mac in use, and whether the phone has a network, for what a failed request says.
 object Reach {
-    @Volatile var mac = "The Mac"
+    val named = MutableStateFlow("The Mac")
+    var mac by named::value
 
     @Volatile var network = true
 }

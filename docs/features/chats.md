@@ -174,8 +174,9 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
   `chat/transcript/`, `answered.json`)
 - **While a request waits** no line with moving dots or a running time shows in the chat. On the phone the box is away then, so
   Stop stands under the card while the chat works (`UnderAsk` in `chat/composer/Pending.kt`)
-- **No connection on the phone**: one line at the top says so, with Retry. While a card with an answer that was not sent has
-  its own Retry, the line has none (`OfflineBanner` in `app/Shell.kt`)
+- **While the Mac does not answer** Allow, Deny and the other buttons that answer are off, with "You can answer when Studio is
+  back." under them, in both apps. What you typed in a card stays. The line at the top is in
+  [layout.md](layout.md#when-a-mac-does-not-answer)
 - **Plan in the chat**: "Proposed plan" with its title, then "Approved", or "Not approved" and your reason. The line stays
   outside the folds, also in an older turn, and a click shows the plan as text (`plan_step` in `transcript/rows.rs`, `plan-step.json`)
 - **Question card**: several questions come one after the other, with "1 of 2" at the top. Each choice is a row to click, with a
@@ -251,8 +252,8 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
   An empty box says "Write a message", also while the agent works, and "Say how it should go on" after you stopped a
   reply, as on the phone (`work-words.json`)
 - **A send that fails**: the prompt goes back in the box of the chat it was sent from, in front of anything typed since
-  (`restore-unsent.json`), and the line under the box says why: "Not connected, that did not reach the server", or the
-  server's own error. The first goes away when the event stream is back, a refusal stays until the next command. The same text sent again keeps its id, so a prompt the server did get runs once. An answer, Stop,
+  (`restore-unsent.json`), and the line under the box says the server's own error until the next command. While
+  the Mac does not answer Send is off and Enter does nothing, so the text stays in the box. The same text sent again keeps its id, so a prompt the server did get runs once. An answer, Stop,
   mode, model, Keep, Undo, or opening a chat that fails says so on that line and leaves the card, choice or chat as it was
 - **Attach and paste** (`composer/files.rs`): each file is a row over the text with its name, state and a cross, in the order it was
   picked. Send is grey while one is Uploading or Not uploaded, which has the reason in its tooltip and Retry. A file over
@@ -318,7 +319,9 @@ the agents and memory lists, a running subagent's progress and the context panel
 - **Waiting messages** (`chat/waiting/`, `shared/fixtures/queue-strip.json`): the next one is a line between the running
   line and the box, as on the Mac, with Send now except while the chat compacts. A tap opens the page Waiting messages:
   a tap on one opens a sheet to read, change or remove it, and Remove all is at the top. Both removals offer Undo. A
-  message written offline waits here too, last, until the Mac it was written for answers; it is never sent to another Mac
+  message written while the Mac is away waits here too, last, with "Goes when Studio is back" and Undo, which puts it back
+  in the box. It goes to the Mac it was written for, also while you use another one or the app is closed. One the Mac
+  refuses goes back to the box of its chat with the reason, such as "Not sent: This chat was closed" (`app/away/Waiting.kt`)
 - **All work** (`chat/allwork/`), in the header's … menu: every agent, command and side chat of the chat, and the builds it started, one row
   each with its state and time ([below](#all-work)). A chat on a coding job has the job's state under Run in Chat settings
   (`JobSheet.kt`)

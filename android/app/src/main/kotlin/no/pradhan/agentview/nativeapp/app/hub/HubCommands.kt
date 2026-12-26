@@ -119,7 +119,7 @@ fun Hub.goOnFrom(replyId: String) {
 
 fun Hub.command(body: String) = post(body, store.wanted)
 
-fun Hub.quietCommand(body: String) { if (!readOnly) post(body, store.wanted) }
+fun Hub.quietCommand(body: String) { if (!readOnly) post(body, store.wanted, viewing = true) }
 
 fun Hub.closeChat(id: String) {
     if (!readOnly) answers.drop(id)
@@ -350,8 +350,9 @@ internal fun Hub.post(body: String, chat: String, viewing: Boolean = false, done
     }
     viewModelScope.launch {
         if (!viewing) answers.sendNow(chat)
-        val err = send(body, chat)
-        if (err != null) notify(err)
+        val err = trySend(body, chat)
+        // What a page only reads needs no note of its own: the line over it says that the Mac is away.
+        if (err != null && !(viewing && err.away)) notify(err.text)
         done?.invoke(err == null)
     }
 }
