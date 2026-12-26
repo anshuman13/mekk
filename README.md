@@ -8,11 +8,11 @@
   <p><sub>Claude Code · Codex · OpenRouter models · Native Mac app in Rust · Native Android app in Kotlin · MIT</sub></p>
 </div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-build-dark.webp"><img src="docs/assets/readme-build-light.webp" alt="A build in the desktop app: the chat on the left, its tasks and helper agents on the right" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-build-dark.webp"><img src="docs/assets/readme-build-light.webp" alt="A build in the desktop app: its features and how far each one is, with the chat on the right" width="100%"></picture>
 
 | Follow a build | Line up messages | Answer the agent |
 | :---: | :---: | :---: |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-phone-build_tasks-dark.webp"><img src="docs/assets/readme-phone-build_tasks-light.webp" alt="The tasks of a build on the phone" width="260"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-phone-waiting_two-dark.webp"><img src="docs/assets/readme-phone-waiting_two-light.webp" alt="Messages waiting for the agent on the phone" width="260"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-phone-request-dark.webp"><img src="docs/assets/readme-phone-request-light.webp" alt="A permission request on the phone" width="260"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-phone-build_tasks-dark.webp"><img src="docs/assets/readme-phone-build_tasks-light.webp" alt="The features of a build on the phone" width="260"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-phone-waiting_two-dark.webp"><img src="docs/assets/readme-phone-waiting_two-light.webp" alt="Messages waiting for the agent on the phone" width="260"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-phone-request-dark.webp"><img src="docs/assets/readme-phone-request-light.webp" alt="A permission request on the phone" width="260"></picture> |
 
 ## What is it?
 
@@ -38,6 +38,7 @@ you can start work at your desk and answer the agent from anywhere. Mordin, the 
 
 ### Workspace
 - **Code.** An editor with diffs, Source Control, a terminal and GitHub pull requests with review findings.
+- **Your colours.** Light and dark in black and white, or in one of the other looks of the [Tilework](https://github.com/anshuman13/tilework) design system.
 - **Your tools.** Your own Chrome, MCP servers, deploys, usage, sketches, finance and travel.
 
 ### Mordin
@@ -49,10 +50,11 @@ you can start work at your desk and answer the agent from anywhere. Mordin, the 
 
 You need a Mac with [Bun](https://bun.sh), and Claude Code or Codex installed. The desktop app also needs Rust.
 
-1. Install the packages and start the server. This opens a menu bar app that keeps it running on port 7777.
+1. Get the code, install the packages and start the server. This opens a menu bar app that keeps it running on port 7777.
 
    ```bash
    brew install oven-sh/bun/bun
+   git clone https://github.com/anshuman13/mekk.git && cd mekk
    bun install
    scripts/start.sh
    ```
