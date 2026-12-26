@@ -1,5 +1,7 @@
 [
   { "name": "under max stays as is", "events": ["e1", "e2", "e3"], "earlier": 4, "max": 5, "keep": 2, "expected": ["e1", "e2", "e3"], "expectedEarlier": 4 },
   { "name": "over max keeps the last events", "events": ["e1", "e2", "e3", "e4", "e5", "e6"], "earlier": 0, "max": 5, "keep": 2, "expected": ["e5", "e6"], "expectedEarlier": 4 },
-  { "name": "dropped count is added to earlier", "events": ["e1", "e2", "e3", "e4", "e5", "e6"], "earlier": 7, "max": 5, "keep": 3, "expected": ["e4", "e5", "e6"], "expectedEarlier": 10 }
+  { "name": "dropped count is added to earlier", "events": ["e1", "e2", "e3", "e4", "e5", "e6"], "earlier": 7, "max": 5, "keep": 3, "expected": ["e4", "e5", "e6"], "expectedEarlier": 10 },
+  { "name": "steps of helpers do not count", "events": ["e1", "h2", "h3", "h4", "h5", "e6"], "earlier": 7, "max": 2, "keep": 1, "expected": ["e1", "h2", "h3", "h4", "h5", "e6"], "expectedEarlier": 7 },
+  { "name": "steps of helpers stay between the kept events", "events": ["e1", "h2", "e3", "h4", "e5", "h6"], "earlier": 1, "max": 2, "keep": 2, "expected": ["e3", "h4", "e5", "h6"], "expectedEarlier": 3 }
 ]

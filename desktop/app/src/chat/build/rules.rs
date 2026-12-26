@@ -495,7 +495,7 @@ pub fn last_step(events: &[ChatEvent], helper: &str, cwd: &str) -> Option<String
     events.iter().rev().find_map(|e| match e {
         ChatEvent::ToolUse {
             name, input, summary, ..
-        } if parent(e) == Some(helper) => {
+        } if e.parent() == Some(helper) => {
             let (tool, object) = step_label(name, input, summary, cwd);
             Some(format!("{tool} {object}").trim_end().to_owned())
         }
@@ -503,17 +503,8 @@ pub fn last_step(events: &[ChatEvent], helper: &str, cwd: &str) -> Option<String
     })
 }
 
-pub fn parent(e: &ChatEvent) -> Option<&str> {
-    match e {
-        ChatEvent::Assistant { parent, .. }
-        | ChatEvent::ToolUse { parent, .. }
-        | ChatEvent::ToolResult { parent, .. } => parent.as_deref(),
-        _ => None,
-    }
-}
-
 fn of_helper(e: &ChatEvent, helper: &str) -> Option<ChatEvent> {
-    if parent(e) != Some(helper) {
+    if e.parent() != Some(helper) {
         return None;
     }
     let mut own = e.clone();

@@ -245,7 +245,8 @@ texts in `shared/fixtures/all-chats.json`).
 ## Chat transcript
 
 Opening a chat sends its last 150 events; older ones are paged in on demand, 150 at a time, with the scroll held on the
-same row. The desktop app and the phone load them when you scroll to the top. The phone also loads up to 3 pages by
+same row. The steps of helpers show no row: a load goes on past them until it has 20 events of the chat itself, and they do
+not count when an open chat drops its oldest events. The desktop app and the phone load them when you scroll to the top. The phone also loads up to 3 pages by
 itself when a chat opens with fewer than 3 replies, keeps a "Show earlier (N hidden)" row to tap after a page failed, and
 folds a prompt of more than 6 lines behind Show more.
 

@@ -16,10 +16,10 @@ pub use drafts::{ASK, Drafts, Half, read_list, restore_unsent, write_list};
 pub use fresh::{Fresh, How, NEW, NewChatInfo};
 pub use held::{Go, Held, Stage, UNDO};
 pub use old::{Restored, Sought, ToAllChats};
-pub use rules::{append_to, held_order, merge_tail, trim_held, with_new};
+pub use rules::{append_to, held_order, merge_tail, own_page, trim_held, with_new};
 pub use seen::{Kept, Marked};
 
-use crate::net::{Api, EventStream, NOT_CONNECTED, Part, ROW_WINDOW, StreamEvent};
+use crate::net::{Api, EventStream, NOT_CONNECTED, Part, StreamEvent};
 use crate::protocol::{ClientMessage, ReviewFindings, ServerMessage};
 use crate::shell::wake::{self, Hold};
 use std::collections::HashMap;
@@ -556,7 +556,9 @@ impl Store {
         self.tell(Changed::link(), true, cx);
         let (api, chat) = (self.api.clone(), self.chat_id().to_owned());
         let of = chat.clone();
-        let page = cx.background_spawn(async move { api.earlier(&chat, &first, ROW_WINDOW).map(|p| (first, p)) });
+        let page = cx.background_spawn(async move {
+            own_page(&first, |before, limit| api.earlier(&chat, before, limit)).map(|p| (first, p))
+        });
         cx.spawn(async move |this, cx| {
             let page = page.await;
             this.update(cx, |store, cx| {

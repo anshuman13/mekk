@@ -1035,7 +1035,10 @@ class SharedCasesTest {
         fun events(
             c: JsonObject,
             k: String
-        ) = c.getValue(k).jsonArray.map { ChatEvent(id = it.jsonPrimitive.content, kind = "user") }
+        ) = c.getValue(k).jsonArray.map {
+            val id = it.jsonPrimitive.content
+            ChatEvent(id = id, kind = "assistant", parent = "helper".takeIf { id.startsWith("h") })
+        }
         for (c in cases("trim-held")) {
             val (kept, earlier) = trimHeld(
                 events(c, "events"),

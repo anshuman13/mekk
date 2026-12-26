@@ -322,12 +322,14 @@ class ChatStore(
     }
 }
 
-fun trimHeld(events: List<ChatEvent>, earlier: Int, max: Int, keep: Int): Pair<List<ChatEvent>, Int> =
-    if (events.size <= max || keep >= events.size) {
-        events to earlier
-    } else {
-        events.takeLast(keep) to earlier + events.size - keep
-    }
+// Past `max` messages of the chat itself only the last `keep` stay. The steps of its helpers do not count: they show no
+// row, so trimming by them would drop what is on screen and load it again.
+fun trimHeld(events: List<ChatEvent>, earlier: Int, max: Int, keep: Int): Pair<List<ChatEvent>, Int> {
+    val own = events.indices.filter { events[it].parent == null }
+    if (own.size <= max || keep >= own.size) return events to earlier
+    val from = own[own.size - keep]
+    return events.drop(from) to earlier + from
+}
 
 fun merged(held: SessionInfo?, m: ServerMessage.SessionUpdate): SessionInfo =
     if (held == null) {

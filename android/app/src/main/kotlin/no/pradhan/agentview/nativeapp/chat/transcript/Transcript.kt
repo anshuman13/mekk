@@ -183,7 +183,7 @@ fun Transcript(
             (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - TOP_ROWS
         }
     }
-    val earlierDue = rememberEarlierDue(hub, chatId, view.replyCount, loading, earlier, settled, nearTop)
+    val earlierDue = rememberEarlierDue(hub, chatId, view.replyCount, loading, earlier, settled, nearTop && !atBottom)
     // Nothing to show yet.
     val loads = rows.isEmpty() &&
         !(settled && noEvents == view.events.isEmpty() && !(blank && (loading || earlierDue)))

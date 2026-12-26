@@ -72,11 +72,22 @@ fun Hub.loadEarlier() {
     val chat = s.shownId
     loadingEarlier.value = true
     viewModelScope.launch {
-        attempt { api.earlier(chat, first) }
+        attempt { ownPage(chat, first) }
             .onSuccess { (older, earlier) -> store.prepend(chat, first, older, earlier) }
             .onFailure { notify("Could not load earlier messages: ${it.message}") }
         loadingEarlier.value = false
     }
+}
+
+// The page before `first`. The steps of helpers show no row, so it goes on until enough of the chat itself is in it.
+private suspend fun Hub.ownPage(chat: String, first: String): Pair<List<ChatEvent>, Int> {
+    var (older, left) = api.earlier(chat, first)
+    while (left > 0 && older.count { it.parent == null } < OWN_ROWS) {
+        val (page, earlier) = api.earlier(chat, older.first().id, JUMP_PAGE)
+        older = page + older
+        left = earlier
+    }
+    return older to left
 }
 
 // Shows the part of the chat with this message, which loads alone when it is not there. False when it did not load.
@@ -166,6 +177,7 @@ private suspend fun Hub.loadUntil(chat: String, enough: (List<ChatEvent>) -> Boo
 }
 
 private const val JUMP_PAGE = 500
+private const val OWN_ROWS = 20
 private const val JUMP_WAIT_MS = 3000L
 
 fun Hub.rename(sessionId: String, title: String) = write("Could not rename the chat. The old title is kept.") {

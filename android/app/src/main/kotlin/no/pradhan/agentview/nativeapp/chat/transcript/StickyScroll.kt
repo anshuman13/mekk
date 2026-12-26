@@ -228,8 +228,8 @@ internal fun JumpToTurn(
     }
 }
 
-// Whether older messages load now: a chat that opened on too few replies, or one read to its top. A page that failed
-// is not asked for again until a tap.
+// Whether older messages load now: a chat that opened on too few replies, or one scrolled to its top. A page that
+// failed is not asked for again until a tap.
 @Composable
 internal fun rememberEarlierDue(
     hub: Hub,
@@ -238,13 +238,13 @@ internal fun rememberEarlierDue(
     loading: Boolean,
     earlier: Int,
     settled: Boolean,
-    nearTop: Boolean
+    toTop: Boolean
 ): Boolean {
     var tried by remember(chatId) { mutableStateOf(-1) }
     var autoLoads by remember(chatId) { mutableIntStateOf(0) }
     LaunchedEffect(earlier) { if (earlier != tried) tried = -1 }
     val few = needsEarlier(replies, earlier, autoLoads)
-    val due = settled && !loading && earlier > 0 && earlier != tried && (few || nearTop)
+    val due = settled && !loading && earlier > 0 && earlier != tried && (few || toTop)
     LaunchedEffect(due, earlier) {
         if (due) {
             tried = earlier

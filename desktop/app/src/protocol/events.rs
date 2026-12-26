@@ -137,6 +137,16 @@ pub enum ChatEvent {
 }
 
 impl ChatEvent {
+    // The helper whose step this is.
+    pub fn parent(&self) -> Option<&str> {
+        match self {
+            Self::Assistant { parent, .. } | Self::ToolUse { parent, .. } | Self::ToolResult { parent, .. } => {
+                parent.as_deref()
+            }
+            _ => None,
+        }
+    }
+
     // A prompt drawn before the server has it.
     pub fn sending(&self) -> bool {
         matches!(self, Self::User { sending, .. } if *sending != Sending::Taken)

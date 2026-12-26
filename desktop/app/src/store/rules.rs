@@ -1,6 +1,24 @@
 // The rules the store runs; the shared fixtures in `tests.rs` keep them in step with Android.
+use crate::net::{NetResult, ROW_WINDOW};
 use crate::protocol::{ChatEvent, Earlier};
 use std::collections::{HashMap, HashSet};
+
+const OWN_ROWS: usize = 20;
+const BIG_PAGE: usize = 500;
+
+// The page before `first`. The steps of helpers show no row, so it goes on until enough of the chat itself is in it.
+pub fn own_page(first: &str, load: impl Fn(&str, usize) -> NetResult<Earlier>) -> NetResult<Earlier> {
+    let mut page = load(first, ROW_WINDOW)?;
+    while page.earlier > 0 && page.events.iter().filter(|e| e.parent().is_none()).count() < OWN_ROWS {
+        let Some(id) = page.events.first().and_then(ChatEvent::id).map(str::to_owned) else {
+            break;
+        };
+        let mut older = load(&id, BIG_PAGE)?;
+        older.events.append(&mut page.events);
+        page = older;
+    }
+    Ok(page)
+}
 
 fn utf16_len(s: &str) -> usize {
     s.encode_utf16().count()
@@ -80,12 +98,14 @@ pub fn joined(part: &Earlier, live: &[ChatEvent]) -> Option<(Vec<ChatEvent>, u64
     Some((events, part.earlier))
 }
 
-// web pageEvents trimHeld: past `max` held events only the last `keep` stay; the dropped ones count as earlier.
+// Past `max` messages of the chat itself only the last `keep` stay; the dropped ones count as earlier. The steps of its
+// helpers do not count: they show no row, so trimming by them would drop what is on screen and load it again.
 pub fn trim_held(events: &mut Vec<ChatEvent>, earlier: &mut u64, max: usize, keep: usize) {
-    if events.len() <= max || keep >= events.len() {
+    let own: Vec<usize> = (0..events.len()).filter(|&i| events[i].parent().is_none()).collect();
+    if own.len() <= max || keep >= own.len() {
         return;
     }
-    let drop = events.len() - keep;
+    let drop = own[own.len() - keep];
     events.drain(..drop);
     *earlier += drop as u64;
 }

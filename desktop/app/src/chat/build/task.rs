@@ -81,7 +81,7 @@ impl Build {
         let chats = &self.store.read(cx).chats;
         let its = |id: &String| {
             chats.get(id).is_some_and(|e| {
-                rules::parent(e) == Some(helper)
+                e.parent() == Some(helper)
                     || matches!(e, crate::protocol::ChatEvent::Agent(a) if a.tool_use_id == helper)
             })
         };

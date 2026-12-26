@@ -24,6 +24,16 @@ fn ev(id: &str) -> ChatEvent {
     }
 }
 
+fn step(id: &str) -> ChatEvent {
+    ChatEvent::Assistant {
+        id: id.into(),
+        text: String::new(),
+        streaming: false,
+        at: 0,
+        parent: Some("helper".into()),
+    }
+}
+
 fn evs(ids: &[String]) -> Vec<ChatEvent> {
     ids.iter().map(|id| ev(id)).collect()
 }
@@ -107,7 +117,12 @@ struct TrimCase {
 #[test]
 fn trim_held_cases() {
     for c in cases::<TrimCase>("trim-held") {
-        let (mut events, mut earlier) = (evs(&c.events), c.earlier);
+        let mut earlier = c.earlier;
+        let mut events: Vec<ChatEvent> = c
+            .events
+            .iter()
+            .map(|id| if id.starts_with('h') { step(id) } else { ev(id) })
+            .collect();
         trim_held(&mut events, &mut earlier, c.max, c.keep);
         assert_eq!(ids(&events), c.expected, "{}", c.name);
         assert_eq!(earlier, c.expected_earlier, "{}", c.name);
