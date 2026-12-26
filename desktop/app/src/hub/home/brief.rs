@@ -4,7 +4,7 @@ use gpui_kit::*;
 use hubstore::sync::{Row, text};
 use serde_json::Value;
 
-use super::first::{Kind, Need, OFFLINE};
+use super::first::{Kind, Need, REFUSED};
 use super::list::lined;
 use super::rules::{CHATS, Line, last_read, left, lines, nothing_waits, together};
 use super::today::{Today, span_of};
@@ -34,8 +34,8 @@ impl Home {
 
     // The brief as Home shows it until you start the day. None when the day has begun or there is no brief.
     pub(super) fn brief_page(&self, t: &Today, order: &[String], now: i64, cx: &mut Context<Self>) -> Option<Div> {
-        let offline = order.first().is_some_and(|k| k == OFFLINE);
-        if t.briefs.is_empty() || offline || self.kept.started == day_start(now) {
+        let refused = order.first().is_some_and(|k| k == REFUSED);
+        if t.briefs.is_empty() || refused || self.kept.started == day_start(now) {
             return None;
         }
         let all = Self::brief_lines(t);

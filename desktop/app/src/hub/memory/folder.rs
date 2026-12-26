@@ -508,7 +508,7 @@ impl Render for FolderPage {
         let mut column = kit::column().max_w(TEXT_W).pt(tokens::SPACE_32).gap(tokens::SPACE_12);
         if let Some(why) = self.error.clone() {
             let retry = kit::button("memory-files-retry", "Retry", &c).on_click(cx.listener(|p, _, _, cx| p.load(cx)));
-            column = column.child(kit::failed(why, Some(retry), &c));
+            column = column.child(crate::theme::failed(cx, why, Some(retry), &c));
         }
         column = match (&file, &self.files) {
             (Some(f), _) => column.child(self.file_el(f, cx)),

@@ -240,7 +240,7 @@ impl Meetings {
                 let row = m.clone();
                 let retry = kit::button("transcript-retry", "Retry", &c)
                     .on_click(cx.listener(move |p, _, _, cx| p.load_transcript(&row, cx)));
-                kit::failed(format!("Could not load the transcript: {e}"), Some(retry), &c)
+                crate::theme::failed(cx, format!("Could not load the transcript: {e}"), Some(retry), &c)
             }
             Some(Transcript::Text(None)) => kit::empty("No transcript kept for this meeting", &c),
             Some(Transcript::Text(Some(_))) => {

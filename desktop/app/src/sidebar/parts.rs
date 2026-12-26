@@ -251,7 +251,7 @@ pub fn link(id: impl Into<ElementId>, label: impl Into<SharedString>, c: &Colors
 }
 
 // A list without rows: why, and the way on.
-pub fn nothing(text: &'static str, act: Stateful<Div>, c: &Colors) -> Div {
+pub fn nothing(text: &'static str, act: Option<Stateful<Div>>, c: &Colors) -> Div {
     div()
         .flex()
         .flex_col()
@@ -263,7 +263,7 @@ pub fn nothing(text: &'static str, act: Stateful<Div>, c: &Colors) -> Div {
         .line_height(tokens::LINE_READING)
         .text_color(c.fg_muted)
         .child(text)
-        .child(act)
+        .children(act)
 }
 
 // A place to go to: an icon and its name, filled when it is open (`on`), stronger while the list has the keys.

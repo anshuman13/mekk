@@ -19,7 +19,7 @@ pub use old::{Restored, Sought, ToAllChats};
 pub use rules::{append_to, held_order, merge_tail, own_page, trim_held, with_new};
 pub use seen::{Kept, Marked};
 
-use crate::net::{Api, EventStream, NOT_CONNECTED, Part, StreamEvent};
+use crate::net::{Api, EventStream, NOT_CONNECTED, Part, StreamEvent, unreached};
 use crate::protocol::{ClientMessage, ReviewFindings, ServerMessage};
 use crate::shell::wake::{self, Hold};
 use std::collections::HashMap;
@@ -29,6 +29,9 @@ use gpui_kit::{App, AppContext, Context, Entity, EventEmitter, Subscription, Tas
 
 // How long a prompt waits for the server before its row says so.
 const LATE_AFTER: Duration = Duration::from_secs(2);
+
+// How long a drop may last before the page says it, as `OFFLINE_DELAY_MS` on the phone.
+pub const AWAY_AFTER: Duration = Duration::from_secs(2);
 
 fn ask_id(unheard: Option<&(String, String)>, text: &str) -> String {
     unheard
@@ -44,6 +47,9 @@ fn relinked(failed: &mut Option<(String, String)>) {
 pub struct Store {
     pub chats: Chats,
     pub linked: bool,
+    // The Mac has not answered for `AWAY_AFTER`.
+    pub away: bool,
+    drops: Task<()>,
     // A page of older events is on its way.
     pub paging: bool,
     // The chat whose page of older events failed to load, and why. Only Retry asks again.
@@ -145,6 +151,8 @@ impl Store {
             Self {
                 chats: Chats::new(),
                 linked: false,
+                away: false,
+                drops: Self::watch_drop(cx),
                 paging: false,
                 unpaged: None,
                 unpaged_later: None,
@@ -174,6 +182,7 @@ impl Store {
 
     pub(crate) fn take(&mut self, ev: StreamEvent, cx: &mut Context<Self>) {
         let mut answers = true;
+        let link = matches!(ev, StreamEvent::Link(_));
         let ran = self.chats.session.running == Some(true);
         let was = self.chat_id().to_owned();
         let mut init = false;
@@ -185,6 +194,8 @@ impl Store {
                 if std::mem::replace(&mut self.linked, up) == up {
                     return;
                 }
+                self.away = false;
+                self.drops = if up { Task::ready(()) } else { Self::watch_drop(cx) };
                 Changed::link()
             }
             StreamEvent::Message(msg) => match *msg {
@@ -241,8 +252,35 @@ impl Store {
         if changed.all || (ran && self.chats.session.running != Some(true)) {
             self.look(cx);
         }
-        let now = answers && changed.any() && std::mem::take(&mut self.asked);
+        let now = link || answers && changed.any() && std::mem::take(&mut self.asked);
         self.tell(changed, now, cx);
+    }
+
+    fn watch_drop(cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(AWAY_AFTER).await;
+            let _ = this.update(cx, |store, cx| {
+                store.away = !store.linked;
+                store.tell(Changed::link(), true, cx);
+            });
+        })
+    }
+
+    // A test tells what the stream says itself, so no time that passes in it makes the Mac away.
+    #[cfg(test)]
+    pub fn unplug(&mut self) {
+        self._pump = Task::ready(());
+        self.drops = Task::ready(());
+    }
+
+    // When the Mac last sent anything since the app started.
+    pub fn seen_at(&self) -> Option<i64> {
+        self.stream.seen()
+    }
+
+    // Looks for the Mac now, in place of at the next try.
+    pub fn retry(&self) {
+        self.stream.retry();
     }
 
     // Says what changed: at once with `now` or after a quiet spell, else with what follows shortly. A hidden window
@@ -440,6 +478,11 @@ impl Store {
             .as_ref()
             .filter(|(chat, _)| self.fresh.is_none() && chat == self.chat_id())
             .map(|(_, line)| line.as_str())
+    }
+
+    // The same for the line under the box. That the Mac does not answer stands over the page.
+    pub fn refusal(&self) -> Option<&str> {
+        self.failure().filter(|why| self.linked || !unreached(why))
     }
 
     // Starts an Ask chat with the question; the server switches this stream to it. The same text sent again after a

@@ -510,7 +510,9 @@ impl Render for Search {
             .children(self.work_line(&c, cx))
             .children(self.failed.clone().map(|e| {
                 let retry = kit::button("search-retry", "Retry", &c).on_click(cx.listener(|s, _, _, cx| s.search(cx)));
-                kit::failed(e, Some(retry), &c).flex_none().mx(tokens::SPACE_8)
+                crate::theme::failed(cx, e, Some(retry), &c)
+                    .flex_none()
+                    .mx(tokens::SPACE_8)
             }))
             .children(summary.map(|s| {
                 div()

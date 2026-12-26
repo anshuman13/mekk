@@ -141,7 +141,7 @@ impl Setup {
                 out.child(said(why.clone(), c.err)).child(
                     line()
                         .child(
-                            kit::button("signin-retry", "Try again", c)
+                            kit::button("signin-retry", "Retry", c)
                                 .on_click(cx.listener(move |s, _, window, cx| s.sign_in(&id, window, cx))),
                         )
                         .child(cancel("Close")),

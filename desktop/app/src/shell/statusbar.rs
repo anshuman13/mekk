@@ -9,7 +9,6 @@ use super::update::AppUpdate;
 use super::wake::{self, Ticking};
 use crate::chat::transcript::timeline;
 use crate::chat::{Build, Stand, head, later};
-use crate::hub::setup::ShowSettings;
 use crate::protocol::LiveChat;
 use crate::settings::Settings;
 use crate::settings::rules::MacLine;
@@ -116,8 +115,6 @@ pub struct StatusBar {
     _subs: Vec<Subscription>,
 }
 
-impl EventEmitter<ShowSettings> for StatusBar {}
-
 impl StatusBar {
     pub fn new(
         store: Entity<Store>,
@@ -145,7 +142,7 @@ impl StatusBar {
                     }
                 }),
                 cx.observe(&settings, |s, settings, cx| {
-                    let mac = settings.read(cx).mac_name();
+                    let mac = settings.read(cx).mac_name(cx);
                     if s.mac != mac {
                         s.mac = mac;
                         cx.notify();
@@ -157,7 +154,7 @@ impl StatusBar {
             store,
             sidebar,
             update,
-            mac: settings.read(cx).mac_name(),
+            mac: settings.read(cx).mac_name(cx),
             settings,
             linked: false,
             tick: None,
@@ -223,8 +220,10 @@ impl Render for StatusBar {
         let store = self.store.read(cx);
         let session = store.box_session();
         let new = store.fresh().is_some();
-        // Nothing works on a page that has not started its chat.
-        let quiet = store.linked && store.fresh().is_some_and(|f| f.starting.is_none());
+        // Nothing works on a page that has not started its chat, or before the first chat is here.
+        let quiet = store
+            .fresh()
+            .map_or(store.chat_id().is_empty(), |f| f.starting.is_none());
         let cwd = session.cwd.clone().unwrap_or_default();
         let project = cwd
             .trim_end_matches('/')
@@ -236,9 +235,7 @@ impl Render for StatusBar {
         let full = head::branch_text(session).unwrap_or_default();
         let linked = store.linked;
         let live = store.chats.live.iter().find(|l| !new && l.id == store.chat_id());
-        let (text, tone) = if !store.linked {
-            ("Reconnecting".into(), Tone::Running)
-        } else if session.compacting == Some(true) {
+        let (text, tone) = if session.compacting == Some(true) {
             ("Compacting".into(), Tone::Running)
         } else if let Some(l) = live {
             header_state(l, self.build.read(cx).stand())
@@ -318,18 +315,9 @@ impl Render for StatusBar {
         let state = Self::press(Self::item("turn", &c), &c)
             .child(state_icon)
             .child(text)
-            .children(clock_text);
-        // Without a connection the way on is another Mac.
-        let state = if linked {
-            state
-                .tip("Open the chat")
-                .on_click(cx.listener(|s, _, _, cx| s.open(Page::Chat, cx)))
-        } else {
-            state
-                .debug_selector(|| "status-macs".into())
-                .tip("Choose a Mac")
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(ShowSettings("Macs"))))
-        };
+            .children(clock_text)
+            .tip("Open the chat")
+            .on_click(cx.listener(|s, _, _, cx| s.open(Page::Chat, cx)));
         div()
             .id("statusbar")
             .flex()

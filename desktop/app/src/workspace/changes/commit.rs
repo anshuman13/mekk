@@ -464,7 +464,7 @@ impl History {
                 let at = h.shown.as_ref().map_or(0, |s| s.at);
                 h.pick(at, cx);
             }));
-            return kit::failed(format!("Could not load {path}: {why}"), Some(retry), c)
+            return crate::theme::failed(cx, format!("Could not load {path}: {why}"), Some(retry), c)
                 .w_auto()
                 .m(tokens::SPACE_8)
                 .into_any_element();
@@ -529,7 +529,7 @@ impl History {
                 What::Range { a, b, .. } => format!("compare {} with {}", shown_ref(a), shown_ref(b)),
             };
             let retry = kit::button("shown-retry", "Retry", &c).on_click(cx.listener(|h, _, _, cx| h.load_shown(cx)));
-            let line = kit::failed(format!("Could not {what}: {why}"), Some(retry), &c);
+            let line = crate::theme::failed(cx, format!("Could not {what}: {why}"), Some(retry), &c);
             return page.child(line.w_auto().flex_none().m(tokens::SPACE_8));
         }
         let Some(files) = &s.files else {

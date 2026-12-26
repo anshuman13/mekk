@@ -402,8 +402,10 @@ impl Settings {
         rules::mac_lines(self.api.base(), self.connect.as_ref())
     }
 
-    pub fn mac_name(&self) -> String {
-        self.mac_lines().swap_remove(0).mac.name
+    // Of the Mac in use, as it said when it last answered.
+    pub fn mac_name(&self, cx: &App) -> String {
+        let known = Prefs::of(cx).known(self.api.base()).filter(|_| self.connect.is_none());
+        known.map_or_else(|| self.mac_lines().swap_remove(0).mac.name, |m| m.name.clone())
     }
 
     // Saves the Mac; `shell::root` then puts it in the window.

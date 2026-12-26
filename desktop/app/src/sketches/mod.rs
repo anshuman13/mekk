@@ -477,7 +477,9 @@ impl Sketches {
                     let retry = kit::button("sk-retry", "Retry", &c)
                         .on_click(cx.listener(move |s, _, window, cx| s.open_sketch(file.clone(), window, cx)));
                     let line = format!("Could not load the sketch: {}", self.why);
-                    div().p(tokens::SPACE_32).child(kit::failed(line, Some(retry), &c))
+                    div()
+                        .p(tokens::SPACE_32)
+                        .child(crate::theme::failed(cx, line, Some(retry), &c))
                 }
                 Some(p) => {
                     let file = file.clone();
@@ -634,7 +636,7 @@ impl Sketches {
         let column = kit::body();
         let failed = self.error.clone().map(|e| {
             let retry = kit::button("sk-load", "Retry", &c).on_click(cx.listener(|s, _, _, cx| s.load(cx)));
-            kit::failed(format!("Could not load sketches: {e}"), Some(retry), &c)
+            crate::theme::failed(cx, format!("Could not load sketches: {e}"), Some(retry), &c)
         });
         let waits = failed.is_none();
         let column = column.children(failed);

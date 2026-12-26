@@ -7,6 +7,7 @@ use tilework_gpui::Button;
 use super::{AskCard, field};
 use crate::chat::{later, note};
 use crate::protocol::ClientMessage;
+use crate::shell::away;
 use crate::theme::menu::Entry;
 use crate::theme::press::found;
 use crate::theme::{Colors, tokens};
@@ -45,6 +46,7 @@ impl AskCard {
             "ask-later",
             Button::new(ElementId::Name(format!("later-{}", self.key).into()), "Later")
                 .quiet()
+                .disabled(away::is(cx))
                 .menu_above(entries),
         )
     }
@@ -93,7 +95,7 @@ impl AskCard {
 
     // The server tells every app, and the card goes. What was filled in stays.
     pub(super) fn put_off(&mut self, until: i64, cx: &mut Context<Self>) {
-        if self.given(cx) || std::mem::replace(&mut self.putting_off, true) {
+        if self.given(cx) || away::is(cx) || std::mem::replace(&mut self.putting_off, true) {
             return;
         }
         self.unset = None;

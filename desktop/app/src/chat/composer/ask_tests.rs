@@ -51,6 +51,7 @@ impl Page<'_> {
     fn open_at<'a>(url: &str, dir: &Path, cx: &'a mut TestAppContext) -> Page<'a> {
         let (store, drafts) = cx.update(|cx| {
             let store = Store::connect(Api::new(url), "", cx);
+            store.update(cx, |s, _| s.unplug());
             (store, cx.new(|_| Drafts::open(dir)))
         });
         let held = (store.clone(), drafts.clone());

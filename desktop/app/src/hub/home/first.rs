@@ -17,7 +17,8 @@ const HALF_HOUR: i64 = 30 * MIN;
 const SOON: i64 = 30 * MIN;
 // How long after its start one you have not joined keeps its place.
 const LATE_JOIN: i64 = 10 * MIN;
-pub const OFFLINE: &str = "offline";
+// Mordin refused the sync.
+pub const REFUSED: &str = "offline";
 pub const FULL: &str = "full";
 
 // The order of what waits.
@@ -62,7 +63,7 @@ pub struct Meet {
 
 #[derive(Default)]
 pub struct Waiting {
-    pub offline: bool,
+    pub refused: bool,
     pub full: bool,
     // What needs a new sign-in or fails.
     pub connections: Vec<String>,
@@ -74,8 +75,8 @@ pub struct Waiting {
 
 // The keys of what needs you now, the first one on top. A meeting you joined comes last while it is on.
 pub fn order(w: &Waiting, now: i64) -> Vec<String> {
-    if w.offline {
-        return vec![OFFLINE.into()];
+    if w.refused {
+        return vec![REFUSED.into()];
     }
     let mut meetings: Vec<&Meet> = w.meetings.iter().collect();
     meetings.sort_by(|a, b| a.starts.cmp(&b.starts).then_with(|| a.key.cmp(&b.key)));

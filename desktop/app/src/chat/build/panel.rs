@@ -26,7 +26,7 @@ impl Render for Build {
             div()
                 .flex_none()
                 .p(tokens::SPACE_8)
-                .child(kit::failed(why, Some(retry), &c))
+                .child(crate::theme::failed(cx, why, Some(retry), &c))
         });
         let refused = self.refused.clone().map(|why| {
             div()

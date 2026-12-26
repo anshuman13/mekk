@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 
 use super::{Changed, Store};
 use crate::chat::permission;
-use crate::net::NOT_CONNECTED;
 use crate::protocol::{ClientMessage, SessionInfo};
 
 // What the draft of a new chat is kept under.
@@ -114,12 +113,7 @@ impl Fresh {
 }
 
 fn reason(e: &str) -> String {
-    let why = if e == NOT_CONNECTED {
-        "Mekk can’t be reached"
-    } else {
-        e
-    };
-    why.trim_end_matches('.').to_owned()
+    e.trim_end_matches('.').to_owned()
 }
 
 // The cases are in `shared/fixtures/mode-steps.json`, for Android's `modeSteps` too.

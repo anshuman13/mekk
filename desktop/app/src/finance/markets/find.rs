@@ -205,7 +205,12 @@ impl Finance {
             Answer::Failed(e) => {
                 let retry =
                     kit::button("fn-find-retry", "Retry", &c).on_click(cx.listener(|f, _, _, cx| f.search_ib(cx)));
-                Some(kit::failed(format!("Could not search IB: {e}"), Some(retry), &c))
+                Some(crate::theme::failed(
+                    cx,
+                    format!("Could not search IB: {e}"),
+                    Some(retry),
+                    &c,
+                ))
             }
             Answer::Hits(hits) if hits.is_empty() => Some(line(format!("IB has nothing for “{words}”"), None)),
             Answer::Hits(hits) => {

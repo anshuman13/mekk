@@ -283,7 +283,7 @@ impl Meetings {
         let why = self.heard.read(cx).failed.clone().unwrap_or_default();
         let retry = kit::button("heard-retry", "Retry", &c)
             .on_click(cx.listener(|p, _, _, cx| p.heard.update(cx, Heard::again)));
-        kit::failed(format!("Could not search what was said: {why}"), Some(retry), &c).mb(tokens::SPACE_8)
+        crate::theme::failed(cx, format!("Could not search what was said: {why}"), Some(retry), &c).mb(tokens::SPACE_8)
     }
 
     // Says where it looked, and offers all months when the filter left some out.

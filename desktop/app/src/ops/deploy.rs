@@ -803,7 +803,7 @@ impl Render for Deploy {
                 kit::empty("No deploy app here. This repo has no .deploy/app.yaml", &c)
             } else {
                 let retry = kit::button("dp-retry", "Retry", &c).on_click(cx.listener(|d, _, _, cx| d.load(cx)));
-                kit::failed(format!("Could not load the environments: {e}"), Some(retry), &c)
+                crate::theme::failed(cx, format!("Could not load the environments: {e}"), Some(retry), &c)
             });
         }
         if let Some(st) = &s {

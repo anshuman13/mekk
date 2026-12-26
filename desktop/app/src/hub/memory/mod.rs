@@ -24,7 +24,6 @@ use hubstore::sync::{Row, text};
 use serde_json::{Value, json};
 
 use super::Hub;
-use super::home::Home;
 use super::long::LongList;
 use super::memo::Memo;
 use super::rows::key;
@@ -118,7 +117,6 @@ type Shown = ((u64, i64), u64, Option<&'static str>, String);
 pub struct Memory {
     hub: Entity<Hub>,
     // Knows the name of Mordin's Mac.
-    home: Entity<Home>,
     pub focus: FocusHandle,
     pub search: Entity<InputState>,
     // The words of a new memory, or other words for one.
@@ -175,7 +173,7 @@ impl Default for Left {
 impl EventEmitter<OpenSession> for Memory {}
 
 impl Memory {
-    pub fn new(hub: Entity<Hub>, home: Entity<Home>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(hub: Entity<Hub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
         let words = cx.new(|cx| {
             TextareaState::new(window, cx)
@@ -217,7 +215,6 @@ impl Memory {
         ];
         Self {
             hub,
-            home,
             focus: cx.focus_handle(),
             search,
             words: Field::new(words),
@@ -609,7 +606,7 @@ impl Memory {
             "cursor": self.cursor,
             "one": self.one_state(cx),
             "words": self.words.text(cx),
-            "failed": self.failed_line(cx),
+            "failed": self.failed_line(),
             "note": self.note.text,
             "undo": self.note.can_undo(),
             "error": self.folders.error,

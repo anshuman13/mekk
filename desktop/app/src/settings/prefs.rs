@@ -15,6 +15,17 @@ pub const CODE_FONT_SIZES: [u32; 6] = [11, 12, 13, 14, 15, 16];
 pub const TAB_SIZES: [usize; 3] = [2, 4, 8];
 pub const THEMES: [(&str, &str); 3] = [("system", "System"), ("light", "Light"), ("dark", "Dark")];
 
+// A Mac this one has listed before, as `KnownMac` on the phone. `seen` is when it last answered and `used` when it was
+// last in use, 0 when that is not known.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KnownMac {
+    pub name: String,
+    pub url: String,
+    pub seen: i64,
+    pub used: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Prefs {
@@ -27,6 +38,8 @@ pub struct Prefs {
     pub word_wrap: bool,
     // The server's address; empty is this Mac.
     pub mac: String,
+    // Every Mac this one has used or found.
+    pub macs: Vec<KnownMac>,
     // The Mordin list in the sidebar.
     pub mordin_closed: bool,
     // The projects in Sessions you folded or opened, by folder.
@@ -43,6 +56,7 @@ impl Default for Prefs {
             insert_spaces: true,
             word_wrap: true,
             mac: String::new(),
+            macs: Vec::new(),
             mordin_closed: false,
             folds: BTreeMap::new(),
         }
@@ -72,6 +86,28 @@ impl Prefs {
             p.mac.clear();
         }
         p
+    }
+
+    pub fn known(&self, url: &str) -> Option<&KnownMac> {
+        self.macs.iter().find(|m| m.url == url)
+    }
+
+    // When the Mac at this address last answered.
+    pub fn seen(&self, url: &str) -> Option<i64> {
+        self.known(url).map(|m| m.seen).filter(|at| *at > 0)
+    }
+
+    pub fn saw(&mut self, url: &str, name: &str, at: i64) {
+        if let Some(mac) = self.macs.iter_mut().find(|m| m.url == url) {
+            mac.seen = mac.seen.max(at);
+        } else {
+            self.macs.push(KnownMac {
+                name: name.to_owned(),
+                url: url.to_owned(),
+                seen: at,
+                used: at,
+            });
+        }
     }
 
     pub fn theme(&self) -> NamedTheme {

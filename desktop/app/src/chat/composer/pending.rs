@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::diff::inline_rows;
-use crate::net::NOT_CONNECTED;
 use crate::protocol::{DangerPart, PendingQuestion, PendingRequest};
 
 // What was picked and written on one question. Something else counts once it has words. The phone has the same in
@@ -74,11 +73,7 @@ pub fn reply_key(request: &PendingRequest) -> String {
 
 // Why an answer did not arrive (phone `notSent`).
 pub fn not_sent(why: &str) -> String {
-    let why = if why == NOT_CONNECTED {
-        "There is no connection"
-    } else {
-        why.trim_end_matches('.')
-    };
+    let why = why.trim_end_matches('.');
     format!("Your answer is kept, but not sent. {why}.")
 }
 

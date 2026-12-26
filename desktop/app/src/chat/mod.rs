@@ -833,7 +833,7 @@ impl Transcript {
         div()
             .px(tokens::SPACE_16)
             .py(tokens::SPACE_8)
-            .child(kit::failed(why.to_owned(), Some(retry), &c))
+            .child(crate::theme::failed(cx, why.to_owned(), Some(retry), &c))
     }
 }
 

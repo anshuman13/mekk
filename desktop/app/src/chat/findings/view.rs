@@ -176,7 +176,7 @@ impl Findings {
             let retry = kit::button("findings-retry", "Retry", c)
                 .debug_selector(|| "findings-retry".into())
                 .on_click(cx.listener(|w, _, _, cx| w.load(cx)));
-            not_read("The findings could not be loaded.", retry, c)
+            not_read("The findings could not be loaded.", crate::theme::again(cx, retry), c)
         });
         let find = (!self.waiting().is_empty()).then(|| kit::search(&self.field, c).border_color(c.border_card));
         let top = column()

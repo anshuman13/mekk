@@ -11,6 +11,7 @@ use super::rules::{Opened, asked_by};
 use super::small;
 use crate::chat::markdown;
 use crate::protocol::{BuildPlan, NightQuestion, PlanAct, PlanNight};
+use crate::shell::away;
 use crate::theme::kit::Tip;
 use crate::theme::press::{edged, press};
 use crate::theme::{Colors, keys, kit, tokens};
@@ -194,6 +195,7 @@ impl BuildPage {
             after,
             answers,
             buttons,
+            wait: away::answer_wait(cx),
         };
         ask_card(&q.needs, card, c).children(self.not_sent(&key, c, cx))
     }

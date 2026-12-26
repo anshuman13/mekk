@@ -11,7 +11,7 @@ use super::after::{After, after};
 use super::ask_first::{AskFirst, to_ask};
 use super::brief::hello;
 use super::first::{
-    FULL, Kind, Meet, Need, OFFLINE, Waiting, asks, focus_of, later, made_at, order, row_comes_up, sentence,
+    FULL, Kind, Meet, Need, REFUSED, Waiting, asks, focus_of, later, made_at, order, row_comes_up, sentence,
 };
 use super::old_top::{OLD, old_key};
 use super::rules::CHATS;
@@ -32,17 +32,18 @@ use crate::hub::tasks::parts::task_title;
 use crate::hub::tasks::rules::{maybe_done, task_origin};
 use crate::needs::{Ask, Call};
 use crate::protocol::ClientMessage;
+use crate::shell::away;
+use crate::shell::away::words::refused_line;
 use crate::store;
 use crate::theme::Colors;
 use crate::theme::menu::{self, Entry};
 use crate::theme::press::Look;
 pub use crate::theme::press::{edged, press};
 use crate::theme::{Theme, kit, tokens};
-use crate::time::{at_time, clock, now_ms, stamp};
+use crate::time::{at_time, clock, now_ms};
 use tilework_gpui::Button;
 
 const MIN: i64 = 60_000;
-const ABSENT: &str = "As it was at";
 // More of a message or a reply is read on its own page, so Home stays one page.
 const LINES: usize = 4;
 const REPLY_H: Pixels = px(200.);
@@ -198,10 +199,10 @@ impl Home {
     // The keys of what needs you, the first one on top. None until it is known.
     pub(super) fn order(&self, t: &Today, cx: &App) -> Option<Vec<String>> {
         let (hub, now) = (self.hub.read(cx), now_ms());
-        let offline = hub.unsynced.is_some();
+        let away = hub.unsynced.is_some();
         let setup = self.setup.read(cx);
         let known = !hub.reading() && setup.known && self.needs.read(cx).calls().is_some();
-        if !offline && !known {
+        if !away && !known {
             return None;
         }
         let (faults, missing): (Vec<_>, Vec<_>) = setup.rows().iter().partition(|r| is_fault(r));
@@ -247,7 +248,7 @@ impl Home {
         });
         let mut out = order(
             &Waiting {
-                offline,
+                refused: hub.refused().is_some(),
                 full: hub.full(now).is_some(),
                 connections: faults.iter().map(|r| r.id.clone()).collect(),
                 meetings: meetings.collect(),
@@ -333,8 +334,8 @@ impl Home {
     ) -> Option<Div> {
         let c = Theme::of(cx).c;
         let c = &c;
-        if k == OFFLINE {
-            return Some(self.offline(rests, c, cx));
+        if k == REFUSED {
+            return Some(self.refused(rests, c, cx));
         }
         if k == FULL {
             let full = self.hub.read(cx).full(now)?.clone();
@@ -394,22 +395,15 @@ impl Home {
         })
     }
 
-    fn offline(&self, rests: bool, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let at = self.hub.read(cx).synced_at;
-        let runs = if self.kept.mac.is_empty() {
-            String::new()
-        } else {
-            " Mordin runs there.".to_owned()
-        };
-        let line = at.map_or_else(
-            || runs.trim().to_owned(),
-            |at| format!("{ABSENT} {}.{runs}", stamp(at, now_ms())),
-        );
+    fn refused(&self, rests: bool, c: &Colors, cx: &mut Context<Self>) -> Div {
+        let hub = self.hub.read(cx);
+        let why = hub.refused().unwrap_or_default().to_owned();
+        let line = refused_line(hub.synced_at, now_ms());
         let retry = press("home-retry", "Retry", edged, rests, cx, |h, _, cx| {
             h.hub.update(cx, |hub, cx| hub.sync(cx));
             h.setup.update(cx, |s, cx| s.read(cx));
         });
-        words(format!("{} does not answer", self.mac()), line, c).child(foot([retry]))
+        words(line, why, c).child(foot([retry]))
     }
 
     fn full(&self, full: &Full, rests: bool, c: &Colors, cx: &mut Context<Self>) -> Div {
@@ -485,11 +479,19 @@ impl Home {
             None,
             cx,
         );
+        let wait = away::answer_wait(cx);
         let answer = |id: &'static str, label: &str, look, line: String, msg: ClientMessage, cx: &mut Context<Self>| {
             let call = call.clone();
-            press(id, label.to_owned(), look, rests, cx, move |h, _, cx| {
-                h.answer(&call, line.clone(), msg.clone(), cx);
-            })
+            press(
+                id,
+                label.to_owned(),
+                look,
+                rests || wait.is_some(),
+                cx,
+                move |h, _, cx| {
+                    h.answer(&call, line.clone(), msg.clone(), cx);
+                },
+            )
         };
         let buttons = match &call.ask {
             Ask::Pick { id, question, options } => {
@@ -536,6 +538,7 @@ impl Home {
         words(head, call.text.clone(), c)
             .children(call.ask.id().and_then(|id| self.why_not(id, c, cx)))
             .child(foot(buttons))
+            .children(waits(wait.filter(|_| call.ask.id().is_some()), c))
     }
 
     // Why the last answer did not arrive.
@@ -620,14 +623,23 @@ impl Home {
         let edit = match first {
             Some(first) => {
                 let (row, body) = (r.clone(), draft.clone());
-                press("home-ask", first.label(), edit, rests, cx, move |h, _, cx| {
-                    h.ask_first(row.clone(), body.clone(), cx);
-                })
+                press(
+                    "home-ask",
+                    first.label(),
+                    edit,
+                    rests || away::mordin_wait(cx).is_some(),
+                    cx,
+                    move |h, _, cx| {
+                        h.ask_first(row.clone(), body.clone(), cx);
+                    },
+                )
             }
             None => write("Edit", edit, cx),
         };
         let (row, body) = (r.clone(), draft.clone());
-        let send = press("home-send", "Send", send, rests, cx, move |h, _, cx| {
+        let wait = away::mordin_wait(cx);
+        let off = rests || wait.is_some();
+        let send = press("home-send", "Send", send, off, cx, move |h, _, cx| {
             h.send(row.clone(), body.clone(), cx);
         });
         let label = if decide {
@@ -640,10 +652,12 @@ impl Home {
         let asked = asked.map(|line| small(line, c.fg_muted));
         top.child(reply_card(label, c).child(shown(&draft)).children(asked))
             .child(foot(later.into_iter().chain(main)))
+            .children(waits(wait, c))
     }
 
     fn writing_el(&self, top: Div, r: &Row, c: &Colors, _: &mut Window, cx: &mut Context<Self>) -> Div {
-        let empty = self.reply.text(cx).trim().is_empty();
+        let wait = away::mordin_wait(cx);
+        let empty = self.reply.text(cx).trim().is_empty() || wait.is_some();
         let cancel = press("home-cancel", "Cancel", Button::quiet, false, cx, |h, window, cx| {
             h.stop_writing(window, cx);
         });
@@ -653,6 +667,7 @@ impl Home {
         let field = Textarea::new(&self.reply.input).appearance(false);
         top.child(reply_card(reply_to(r), c).child(div().mx(-tokens::SPACE_12).child(field)))
             .child(foot([cancel, send]))
+            .children(waits(wait, c))
     }
 
     fn sending_el(&self, top: Div, r: &Row, c: &Colors, cx: &mut Context<Self>) -> Div {
@@ -683,6 +698,7 @@ impl Home {
             Stage::Goes | Stage::Sent => top.child(small("Sending", c.fg_muted).pt(tokens::SPACE_12)),
             Stage::Failed(_) => {
                 let (row, body, asks, copied) = (r.clone(), s.text.clone(), s.asks.is_some(), text.clone());
+                let wait = away::mordin_wait(cx);
                 let copy = press("home-copy", "Copy it", edged, false, cx, move |_, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
                     cx.emit(Said {
@@ -690,14 +706,21 @@ impl Home {
                         back: None,
                     });
                 });
-                let again = press("home-send", "Retry", Button::primary, false, cx, move |h, _, cx| {
-                    if asks {
-                        h.ask_first(row.clone(), body.clone(), cx);
-                    } else {
-                        h.send(row.clone(), body.clone(), cx);
-                    }
-                });
-                top.child(foot([copy, again]))
+                let again = press(
+                    "home-send",
+                    "Retry",
+                    Button::primary,
+                    wait.is_some(),
+                    cx,
+                    move |h, _, cx| {
+                        if asks {
+                            h.ask_first(row.clone(), body.clone(), cx);
+                        } else {
+                            h.send(row.clone(), body.clone(), cx);
+                        }
+                    },
+                );
+                top.child(foot([copy, again])).children(waits(wait, c))
             }
         }
     }
@@ -802,6 +825,11 @@ pub fn shown(reply: &str) -> Stateful<Div> {
         .max_h(REPLY_H)
         .overflow_y_scroll()
         .child(reply.to_owned())
+}
+
+// Why the buttons over it are off.
+fn waits(why: Option<String>, c: &Colors) -> Option<Div> {
+    why.map(|why| small(why, c.fg_muted).pt(tokens::SPACE_12))
 }
 
 pub fn foot(buttons: impl IntoIterator<Item = AnyElement>) -> Div {

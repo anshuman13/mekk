@@ -87,8 +87,7 @@ pub(super) fn line_row(id: String, words: String, c: &Colors) -> Stateful<Div> {
 impl Memory {
     // The title, the search and the filter over the list.
     pub(super) fn list_page(&self, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
-        let away = self.hub.read(cx).unsynced.is_some();
-        let away = away.then(|| self.away_el(c, cx).mb_0());
+        let refused = self.refused_el(c, cx).map(Styled::mb_0);
         let search = kit::search(&self.search, c).flex_1();
         let tools = div()
             .flex()
@@ -101,7 +100,7 @@ impl Memory {
             .flex_col()
             .gap(tokens::SPACE_8)
             .child(kit::item_title("All memories", c))
-            .children(away)
+            .children(refused)
             .child(tools);
         let list = self.list_el(cx);
         // The edge the rows go under, once they do.
@@ -227,7 +226,7 @@ impl Memory {
             return kit::loading("memory-folders", 3);
         };
         let retry = kit::button("memory-retry", "Retry", &c).on_click(cx.listener(|m, _, _, cx| m.load(cx)));
-        kit::failed(why, Some(retry), &c)
+        crate::theme::failed(cx, why, Some(retry), &c)
     }
 
     // The list's rows from the top, each with its key. A search under All looks through everything, and then names what is

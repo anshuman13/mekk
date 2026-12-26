@@ -11,6 +11,7 @@ use crate::chat::head::title;
 use crate::chat::transcript::timeline::markdown;
 use crate::diff::Snippet;
 use crate::protocol::PendingRequest;
+use crate::shell::away;
 use crate::theme::{Colors, kit, tokens};
 
 const HEAD_H: Pixels = tokens::H_BAR;
@@ -333,17 +334,21 @@ impl AskCard {
 
     // Deny is there all the time, Allow from the end on. A plan has the comments in the place of Deny.
     fn page_foot(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
+        let wait = away::answer_wait(cx);
+        let off = wait.is_some();
         let row = if self.is_plan() {
-            self.plan_foot(c, cx)
+            self.plan_foot(off, c, cx)
         } else {
             let said = if self.waits() { "" } else { "You have read all of it" };
-            let deny = quiet("read-deny", "Deny", c).on_click(cx.listener(|a, _, _, cx| {
-                a.refuse(cx);
-            }));
+            let deny = quiet("read-deny", "Deny", c)
+                .when(off, |d| d.opacity(tokens::OFF).cursor_default())
+                .on_click(cx.listener(|a, _, _, cx| {
+                    a.refuse(cx);
+                }));
             let go = if self.waits() {
                 Self::to_end(c, cx)
             } else {
-                filled("read-allow", "Allow", c).on_click(cx.listener(|a, _, _, cx| a.press(false, cx)))
+                answers("read-allow", "Allow", off, c).on_click(cx.listener(|a, _, _, cx| a.press(false, cx)))
             };
             foot_row(said.into(), c)
                 .child(deny)
@@ -355,7 +360,12 @@ impl AskCard {
             .py(tokens::SPACE_12)
             .border_t_1()
             .border_color(c.border)
-            .child(column(self.wide()).children(failed).child(row))
+            .child(
+                column(self.wide())
+                    .children(failed)
+                    .child(row)
+                    .children(wait.map(|why| div().pt(tokens::SPACE_12).child(note(why, c.fg_muted)))),
+            )
     }
 
     fn to_end(c: &Colors, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -365,7 +375,7 @@ impl AskCard {
         }))
     }
 
-    fn plan_foot(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
+    fn plan_foot(&self, off: bool, c: &Colors, cx: &mut Context<Self>) -> Div {
         let count = self.replies.iter().filter(|r| !r.typed.trim().is_empty()).count();
         if count > 0 {
             let said = if count == 1 {
@@ -373,7 +383,7 @@ impl AskCard {
             } else {
                 format!("{count} comments")
             };
-            let send = filled("read-send", "Send and keep planning", c).on_click(cx.listener(|a, _, _, cx| {
+            let send = answers("read-send", "Send and keep planning", off, c).on_click(cx.listener(|a, _, _, cx| {
                 a.refuse(cx);
             }));
             return foot_row(said, c).child(send);
@@ -384,10 +394,12 @@ impl AskCard {
             }));
             return foot_row(String::new(), c).child(comment).child(Self::to_end(c, cx));
         }
-        let keep = quiet("read-deny", "Keep planning", c).on_click(cx.listener(|a, _, _, cx| {
-            a.refuse(cx);
-        }));
-        let start = filled("read-allow", "Start", c).on_click(cx.listener(|a, _, _, cx| a.press(false, cx)));
+        let keep = quiet("read-deny", "Keep planning", c)
+            .when(off, |d| d.opacity(tokens::OFF).cursor_default())
+            .on_click(cx.listener(|a, _, _, cx| {
+                a.refuse(cx);
+            }));
+        let start = answers("read-allow", "Start", off, c).on_click(cx.listener(|a, _, _, cx| a.press(false, cx)));
         div()
             .flex()
             .flex_wrap()
@@ -487,6 +499,15 @@ fn quiet(id: &'static str, label: &'static str, c: &Colors) -> Stateful<Div> {
 
 fn filled(id: &'static str, label: &'static str, c: &Colors) -> Stateful<Div> {
     kit::primary(id, label, "", c).debug_selector(move || id.into())
+}
+
+// A button that sends an answer, off while the Mac is away.
+fn answers(id: &'static str, label: &'static str, off: bool, c: &Colors) -> Stateful<Div> {
+    if off {
+        kit::primary_off(id, label, "", c)
+    } else {
+        filled(id, label, c)
+    }
 }
 
 // A muted text at the left, and the buttons after it.

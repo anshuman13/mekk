@@ -170,7 +170,7 @@ impl Render for HubSearch {
             .children(tabs);
         let failed = self.heard.read(cx).failed.clone().filter(|_| !blank).map(|e| {
             let retry = kit::button("sr-retry", "Retry", &c).on_click(cx.listener(|s, _, _, cx| s.ask_again(cx)));
-            kit::failed(format!("Could not search the transcripts: {e}"), Some(retry), &c)
+            crate::theme::failed(cx, format!("Could not search the transcripts: {e}"), Some(retry), &c)
         });
         let body = kit::body().gap(tokens::SPACE_16).children(failed).children(els);
         div()

@@ -42,7 +42,7 @@ fn a_failed_start_keeps_the_words_and_the_choices(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("enter");
     let s = until(&shell, cx, |new| new["failed"].is_string());
     let new = &s["newChat"];
-    assert_eq!(new["failed"], "Mekk can’t be reached");
+    assert_eq!(new["failed"], "The Mac does not answer");
     assert_eq!(s["composer"], "Fix the late fees");
     assert_eq!(
         (&new["project"], &new["how"]),

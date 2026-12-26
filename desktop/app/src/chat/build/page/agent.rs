@@ -170,7 +170,7 @@ impl BuildPage {
         }
         let failed = log.failed.clone().map(|why| {
             let retry = kit::button("build-task-retry", "Retry", c).on_click(cx.listener(|p, _, _, cx| p.load_log(cx)));
-            kit::failed(why, Some(retry), c).into_any_element()
+            crate::theme::failed(cx, why, Some(retry), c).into_any_element()
         });
         match failed {
             Some(failed) if log.events.is_empty() => vec![failed],

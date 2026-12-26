@@ -484,7 +484,7 @@ impl Sidebar {
         }
     }
 
-    fn load_saved(&self, cx: &mut Context<Self>) {
+    pub(crate) fn load_saved(&self, cx: &mut Context<Self>) {
         let (api, edits) = (self.store.read(cx).api(), self.edits);
         cx.spawn(async move |this, cx| {
             let (saved, bin, pins, mutes) = cx
@@ -1137,7 +1137,6 @@ impl Render for Sidebar {
         if store.chats.settled && self.opened.as_deref() == Some(store.chat_id()) {
             self.opened = None;
         }
-        let linked = store.linked;
         let pane = self.own_pane().cloned().filter(|_| self.pane_shown());
         let list_w = list_w(window.viewport_size().width);
         let panel = self.open().then(|| {
@@ -1182,15 +1181,6 @@ impl Render for Sidebar {
                         )
                         .when(self.view == View::Sessions, |d| d.children(self.note_el(&c, cx))),
                 )
-                .when(!linked, |d| {
-                    d.child(
-                        div()
-                            .px(tokens::SPACE_16)
-                            .text_size(tokens::TEXT_META)
-                            .text_color(c.fg_muted)
-                            .child("Connecting"),
-                    )
-                })
                 .when(self.view == View::Sessions, |d| d.child(self.footer(cx)))
         });
         div()

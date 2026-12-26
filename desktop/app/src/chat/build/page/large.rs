@@ -337,7 +337,7 @@ impl BuildPage {
                     p.large.html = None;
                     cx.notify();
                 }));
-                kit::failed(why, Some(retry), c)
+                crate::theme::failed(cx, why, Some(retry), c)
             }
             None => div().absolute().inset_0().children(self.large.preview.clone()),
         };

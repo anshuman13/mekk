@@ -224,7 +224,7 @@ impl Render for Linker {
             None => kit::loading("link-loading", 4).into_any_element(),
             Some(Err(e)) => {
                 let retry = kit::button("link-retry", "Retry", &c).on_click(cx.listener(|l, _, _, cx| l.read(cx)));
-                kit::failed(format!("Designs not loaded: {e}"), Some(retry), &c).into_any_element()
+                crate::theme::failed(cx, format!("Designs not loaded: {e}"), Some(retry), &c).into_any_element()
             }
             Some(Ok(all)) if all.is_empty() => line("This project has no designs yet."),
             Some(Ok(_)) if rows.is_empty() => line("No design has that name."),

@@ -154,7 +154,12 @@ impl DesignStep {
                 (None, Some(Err(why))) => {
                     let retry =
                         kit::button("design-read", "Retry", c).on_click(cx.listener(|s, _, _, cx| s.read_again(cx)));
-                    div().child(kit::failed(format!("Could not load the design: {why}"), Some(retry), c))
+                    div().child(crate::theme::failed(
+                        cx,
+                        format!("Could not load the design: {why}"),
+                        Some(retry),
+                        c,
+                    ))
                 }
                 (None, None) => reason("Loading…", c),
             };
@@ -203,7 +208,12 @@ impl DesignStep {
                     s.pictures.remove(&name);
                     s.changed(cx);
                 }));
-                return div().child(kit::failed(format!("Picture not loaded: {why}"), Some(retry), c));
+                return div().child(crate::theme::failed(
+                    cx,
+                    format!("Picture not loaded: {why}"),
+                    Some(retry),
+                    c,
+                ));
             }
             None => return reason("Loading…", c),
         };

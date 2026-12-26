@@ -57,7 +57,7 @@ impl Render for DesignStep {
             div()
                 .flex_none()
                 .p(tokens::SPACE_12)
-                .child(kit::failed(why, Some(retry), &c))
+                .child(crate::theme::failed(cx, why, Some(retry), &c))
         });
         let Some(d) = self.design.clone() else {
             return root.child(self.head(None, &c, cx)).children(failed);
@@ -284,7 +284,12 @@ impl DesignStep {
                 (None, Some(Err(why))) => {
                     let retry =
                         kit::button("design-read", "Retry", c).on_click(cx.listener(|s, _, _, cx| s.read_again(cx)));
-                    return stage.child(kit::failed(format!("Could not load the design: {why}"), Some(retry), c));
+                    return stage.child(crate::theme::failed(
+                        cx,
+                        format!("Could not load the design: {why}"),
+                        Some(retry),
+                        c,
+                    ));
                 }
                 (None, Some(Ok(_))) => return stage.child(self.design_el(c, cx)),
                 (None, None) => return stage.child(kit::empty("Loading…", c)),
@@ -295,7 +300,7 @@ impl DesignStep {
     }
 
     pub(super) fn again(&self, c: &Colors, cx: &Context<Self>) -> Stateful<Div> {
-        kit::button("design-again", "Try again", c)
+        kit::button("design-again", "Retry", c)
             .debug_selector(|| "design-again".into())
             .when(self.busy, |b| b.opacity(tokens::OFF))
             .on_click(cx.listener(|s, _, _, cx| s.try_again(cx)))

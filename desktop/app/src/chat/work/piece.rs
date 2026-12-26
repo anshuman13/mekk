@@ -18,7 +18,7 @@ use crate::net::NetResult;
 use crate::protocol::{ChatEvent, WorkKind, WorkPage, WorkRow, WorkState};
 use crate::shell::wake::{self, Scope};
 use crate::sidebar::Page;
-use crate::theme::{Colors, kit, tokens};
+use crate::theme::{Colors, again, kit, tokens};
 use crate::workspace::editor::{code_lang, grammar};
 
 const AGAIN: Duration = Duration::from_secs(2);
@@ -371,7 +371,8 @@ impl AllWork {
                 .on_click(retry);
             return column
                 .child(if p.failed {
-                    super::view::failed("This piece of work could not be loaded.", retry, c).into_any_element()
+                    super::view::failed("This piece of work could not be loaded.", again(cx, retry), c)
+                        .into_any_element()
                 } else {
                     kit::loading_lines("work-piece-loading", 6).into_any_element()
                 })

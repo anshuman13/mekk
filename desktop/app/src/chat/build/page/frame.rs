@@ -68,7 +68,7 @@ impl BuildPage {
         let failed = self.plan_failed.as_ref().or(self.view_failed.as_ref()).map(|why| {
             let retry =
                 kit::button("build-page-retry", "Retry", c).on_click(cx.listener(|p, _, _, cx| p.read_again(cx)));
-            kit::failed(why.clone(), Some(retry), c)
+            crate::theme::failed(cx, why.clone(), Some(retry), c)
         });
         let body = match &shown {
             Some(Shown::Plan(plan)) => vec![self.plan_body(plan, c, cx)],

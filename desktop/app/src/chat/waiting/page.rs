@@ -131,7 +131,7 @@ impl WaitingPage {
             return self.follow(cx);
         }
         let mut anew = false;
-        let failed = store.failure().map(str::to_owned);
+        let failed = store.refusal().map(str::to_owned);
         let messages = waiting(&chats.events);
         if messages != self.messages {
             self.messages = messages;

@@ -324,7 +324,7 @@ impl Render for UsagePage {
         let failed = self.error.clone().map(|e| {
             let retry = kit::button("usage-retry", "Retry", &c).on_click(cx.listener(|p, _, _, cx| p.load(cx)));
             let what = if self.report.is_some() { "refresh" } else { "load" };
-            kit::failed(format!("Could not {what} usage: {e}"), Some(retry), &c)
+            crate::theme::failed(cx, format!("Could not {what} usage: {e}"), Some(retry), &c)
         });
         let waits = self.report.is_none() && failed.is_none();
         let col = kit::body()

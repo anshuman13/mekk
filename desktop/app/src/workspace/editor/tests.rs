@@ -309,7 +309,7 @@ fn a_draft_survives_a_read_that_failed() {
         ..Default::default()
     };
     assert!(doc(false, None).unsaved());
-    assert!(doc(true, Some("Not connected to the server")).unsaved());
+    assert!(doc(true, Some("The Mac does not answer")).unsaved());
     assert!(!doc(true, None).unsaved());
 }
 

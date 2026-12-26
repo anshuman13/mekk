@@ -17,6 +17,7 @@ use crate::protocol::{
     BuildAct, BuildAnswer, BuildAsk, BuildNeeds, BuildPart, BuildPlan, BuildView, ClientMessage, NightQuestion,
     PendingRequest, PlanAct,
 };
+use crate::shell::away;
 use crate::store::{Go, Stage};
 use crate::theme::press::{Look, edged, press};
 use crate::theme::{Colors, keys, kit, tokens};
@@ -364,6 +365,7 @@ impl BuildPage {
             after: more_after(asks.len() - 1 + problems),
             answers,
             buttons,
+            wait: away::answer_wait(cx),
         };
         Some(ask_card(needs, card, c).children(self.not_sent(&q.held_as(view), c, cx)))
     }
@@ -424,7 +426,7 @@ impl BuildPage {
     }
 
     pub(super) fn two_buttons(&self, two: [(SharedString, Reach); 2], cx: &Context<Self>) -> Vec<AnyElement> {
-        let rests = self.rest.now(cx);
+        let rests = self.rest.now(cx) || away::is(cx);
         let buttons = two.into_iter().enumerate().map(|(i, (label, reach))| {
             let (id, look, off): (_, Look, _) = match i {
                 0 => ("build-question-no", edged, rests),
@@ -529,6 +531,9 @@ impl BuildPage {
     }
 
     fn hold_as(&mut self, id: &str, line: String, go: Go, cx: &mut Context<Self>) {
+        if away::is(cx) {
+            return;
+        }
         let chat = self.key.chat.clone();
         // What comes next is under the pointer.
         self.rest.start(cx);
@@ -569,6 +574,8 @@ pub(super) struct AskCard {
     pub after: String,
     pub answers: Option<Div>,
     pub buttons: Vec<AnyElement>,
+    // Why they are off.
+    pub wait: Option<String>,
 }
 
 pub(super) fn ask_card(needs: &BuildNeeds, card: AskCard, c: &Colors) -> Div {
@@ -610,6 +617,7 @@ pub(super) fn ask_card(needs: &BuildNeeds, card: AskCard, c: &Colors) -> Div {
         .children(command)
         .children(card.answers)
         .child(foot)
+        .children(card.wait.map(|why| small(why, c.fg_muted)))
 }
 
 // The title of a card that waits for you.

@@ -72,17 +72,15 @@ impl FindPage {
         let retry = |id: &'static str| kit::button(id, "Retry", c).debug_selector(|| id.into());
         let failed = self.failed.then(|| {
             let retry = retry("find-retry").on_click(cx.listener(|f, _, _, cx| f.retry(cx)));
-            not_read("The chat could not be searched.", retry, c)
+            not_read("The chat could not be searched.", crate::theme::again(cx, retry), c)
         });
         let no_days = self.days_failed.then(|| {
             let retry = retry("find-days-retry").on_click(cx.listener(|f, _, _, cx| f.read_days(cx)));
-            not_read("The days could not be loaded.", retry, c)
+            not_read("The days could not be loaded.", crate::theme::again(cx, retry), c)
         });
-        let not_opened = self.not_opened.then(|| {
-            div()
-                .text_color(c.err)
-                .child("That part of the chat did not load. Try again.")
-        });
+        let not_opened = self
+            .not_opened
+            .then(|| div().text_color(c.err).child("That part of the chat did not load."));
         let top = column()
             .flex_none()
             .pb_0()

@@ -216,12 +216,9 @@ impl Memory {
         }
     }
 
-    pub(super) fn failed_line(&self, cx: &App) -> Option<String> {
+    pub(super) fn failed_line(&self) -> Option<String> {
         Some(match self.failed.as_ref()? {
-            Failed::Away => format!(
-                "Not saved. {} does not answer. Your words stay here.",
-                self.home.read(cx).mac()
-            ),
+            Failed::Away => "Not saved. Your words stay here.".into(),
             Failed::Why(why) => why.clone(),
         })
     }
@@ -292,7 +289,7 @@ impl Memory {
             .children(clash)
             .children(about)
             .children(
-                self.failed_line(cx)
+                self.failed_line()
                     .map(|t| kit::notice(c).mb(tokens::SPACE_12).text_color(c.fg).child(t)),
             )
             .child(self.save_el(save, first, cx))

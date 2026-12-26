@@ -8,11 +8,12 @@ use super::{Filter, Memory, OpenSession, Place, groups};
 use crate::hub::long::TEXT_W;
 use crate::hub::rows::key;
 use crate::hub::wiki::claims::state;
+use crate::shell::away::words::refused_line;
 use crate::theme::Colors;
 use crate::theme::press::on;
 use crate::theme::press::{edged, press};
 use crate::theme::{keys, kit, tokens};
-use crate::time::{now_ms, stamp};
+use crate::time::now_ms;
 use tilework_gpui::{Breadcrumbs, Button};
 
 const ALL: &str = "All memories";
@@ -152,12 +153,12 @@ impl Memory {
         let column = if reading {
             column.child(kit::loading_lines("memory-loading", 6))
         } else if let Place::One(k) = &self.place {
-            let notice = away.then(|| self.away_el(c, cx));
+            let notice = self.refused_el(c, cx);
             column.children(notice).child(self.one_el(&k.clone(), away, c, cx))
         } else if self.place != Place::Ask {
             column.child(self.words_el(c, cx))
         } else {
-            let notice = away.then(|| self.away_el(c, cx));
+            let notice = self.refused_el(c, cx);
             let ask = self.ask(cx);
             let asked = self.ask_el(&ask, away, c, cx);
             // Before anything is remembered there is nothing to list.
@@ -169,18 +170,21 @@ impl Memory {
         kit::page(name, column).track_scroll(scroll).into_any_element()
     }
 
-    pub(super) fn away_el(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let at = self.hub.read(cx).synced_at;
-        let as_of = at.map_or_else(String::new, |at| format!(" As it was at {}.", stamp(at, now_ms())));
-        let line = format!("{} does not answer.{as_of}", self.home.read(cx).mac());
+    // Mordin refused the sync. That his Mac does not answer stands over the page.
+    pub(super) fn refused_el(&self, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
+        let hub = self.hub.read(cx);
+        hub.refused()?;
+        let line = refused_line(hub.synced_at, now_ms());
         let retry = press("memory-retry", "Retry", edged, false, cx, |m, _, cx| {
             m.hub.update(cx, |h, cx| h.sync(cx));
             m.load(cx);
         });
-        kit::notice(c)
-            .mb(tokens::SPACE_8)
-            .child(div().flex_1().min_w(px(200.)).text_color(c.fg).child(line))
-            .child(retry)
+        Some(
+            kit::notice(c)
+                .mb(tokens::SPACE_8)
+                .child(div().flex_1().min_w(px(200.)).text_color(c.fg).child(line))
+                .child(retry),
+        )
     }
 
     fn all_el(&self, c: &Colors, cx: &mut Context<Self>) -> AnyElement {

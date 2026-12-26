@@ -29,6 +29,7 @@ use crate::chat::transcript::timeline;
 use crate::chat::{Transcript, note};
 use crate::diff::Snippet;
 use crate::protocol::{ClientMessage, PendingQuestion, PendingRequest};
+use crate::shell::away;
 use crate::shell::wake::{self, Every, Scope};
 use crate::store::{Changed, Chats, Drafts, Go, Half, Stage, Store};
 use crate::theme::Rest;
@@ -40,6 +41,8 @@ use crate::workspace::editor::{code_lang, grammar};
 
 actions!(ask, [Allow, AlwaysAllow, Deny]);
 
+// What the buttons have above and below them on top of the card's gap: 12 in all.
+const AROUND: Pixels = tokens::SPACE_4;
 const LINE_H: Pixels = tokens::LINE_SMALL;
 // What shows of a command before Show all: 8 lines.
 const SHORT: Pixels = px(144.);
@@ -643,8 +646,9 @@ impl AskCard {
     }
 
     pub(super) fn choose(&mut self, q: usize, option: usize, cx: &mut Context<Self>) {
-        // Letting go of the Enter that sent the picks clicks the choice too.
-        if self.given(cx) {
+        // Letting go of the Enter that sent the picks clicks the choice too. A choice that would go out at once waits for
+        // the Mac.
+        if self.given(cx) || !self.gathers() && away::is(cx) {
             return;
         }
         let question = &self.questions()[q];
@@ -671,7 +675,7 @@ impl AskCard {
 
     // It goes out once its Undo is over. The box asks why at once: what is written there goes after it.
     fn send(&mut self, line: String, msg: ClientMessage, cx: &mut Context<Self>) {
-        if self.given(cx) {
+        if self.given(cx) || away::is(cx) {
             return;
         }
         let denies = matches!(
@@ -1001,7 +1005,8 @@ impl AskCard {
         } else {
             (!self.text.is_empty()).then(|| self.asked(id, plan, c, cx).into_any_element())
         };
-        let rests = self.rest.now(cx);
+        let wait = away::answer_wait(cx);
+        let rests = self.rest.now(cx) || wait.is_some();
         let button = |label: &'static str, keys: &str| {
             Button::new(ElementId::Name(format!("{label}-{id}").into()), label)
                 .tip(format!("{label} ({keys})"))
@@ -1023,6 +1028,7 @@ impl AskCard {
                 "ask-Open",
                 Button::new(ElementId::Name(format!("open-{id}").into()), "Open")
                     .primary()
+                    .disabled(wait.is_some())
                     .on_click(cx.listener(|a, _, _, cx| a.open_chat(cx))),
             )
         } else if self.page {
@@ -1055,6 +1061,7 @@ impl AskCard {
             .flex_wrap()
             .items_center()
             .gap(tokens::SPACE_8)
+            .mt(AROUND)
             .children(both)
             .children(goes_on);
         let title = div()
@@ -1063,12 +1070,13 @@ impl AskCard {
             .justify_between()
             .gap(tokens::SPACE_8)
             .child(head(title.clone(), c).min_w_0())
-            .child(self.menu(id, *can_always_allow && !plan && !opens && !waits, cx));
+            .children((wait.is_none()).then(|| self.menu(id, *can_always_allow && !plan && !opens && !waits, cx)));
         let mut out = vec![title.into_any_element()];
         out.extend(detail.clone().filter(|_| !self.page).map(|d| note(d, c.fg_muted)));
         out.extend(body);
         out.extend(says);
         out.push(buttons.into_any_element());
+        out.extend(wait_line(wait, c));
         out.extend(self.later_foot(c, cx));
         out
     }
@@ -1154,7 +1162,9 @@ impl AskCard {
                     }
                 }))
             })
-            .when(self.rest.now(cx), |d| d.opacity(tokens::OFF).cursor_default())
+            .when(self.rest.now(cx) || !self.gathers() && away::is(cx), |d| {
+                d.opacity(tokens::OFF).cursor_default()
+            })
             .on_click(cx.listener(move |a, _, window, cx| {
                 if !a.early(cx) {
                     a.take(o, window, cx);
@@ -1250,13 +1260,15 @@ impl AskCard {
             .foot(questions.len(), shown.then_some(ready), cx)
             .into_any_element();
         let mut out = vec![list.into_any_element(), foot];
+        out.extend(wait_line(away::answer_wait(cx), c));
         out.extend(self.later_foot(c, cx));
         out
     }
 
     // `ready` is None where a click on a choice sends the answer.
     fn foot(&self, count: usize, ready: Option<bool>, cx: &mut Context<Self>) -> Div {
-        let label = if self.step + 1 < count {
+        let last = self.step + 1 >= count;
+        let label = if !last {
             "Next"
         } else if self.failed(cx).is_some() {
             "Retry"
@@ -1267,7 +1279,7 @@ impl AskCard {
         let go = ready.map(|ready| {
             let go = Button::new(id("go"), label)
                 .primary()
-                .disabled(!ready || self.rest.now(cx))
+                .disabled(!ready || self.rest.now(cx) || last && away::is(cx))
                 .on_click(cx.listener(|a, _, window, cx| {
                     if !a.early(cx) {
                         a.go_on(window, cx);
@@ -1284,11 +1296,20 @@ impl AskCard {
         div()
             .flex()
             .gap(tokens::SPACE_8)
+            .mt(AROUND)
             .children(go)
             .children(back)
             // On the first question only; Back leads to it.
             .children((self.step == 0).then(|| self.later_button(cx)))
     }
+}
+
+// Why the buttons over it are off.
+fn wait_line(why: Option<String>, c: &Colors) -> Option<AnyElement> {
+    why.map(|why| {
+        let line = div().debug_selector(|| "ask-wait".into()).mt(AROUND);
+        line.child(note(why, c.fg_muted)).into_any_element()
+    })
 }
 
 // The answer did not arrive, over the card that still has it.

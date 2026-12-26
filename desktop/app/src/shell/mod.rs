@@ -1,5 +1,6 @@
 // The one window: single instance, saved frame, theme from the macOS appearance, the quick entry key and the test
 // bridge. Views go inside `Shell`.
+pub mod away;
 pub mod bridge;
 pub mod frame;
 pub mod frames;
@@ -123,6 +124,7 @@ pub struct Shell {
     hub: Entity<Hub>,
     // The hub's own, held here so that only a change of it draws the window again.
     unsynced: Option<String>,
+    mordins: away::Mordins,
     needs: Entity<Needs>,
     home: Entity<Home>,
     tasks: Entity<Tasks>,
@@ -394,7 +396,7 @@ impl Shell {
         let tasks = cx.new(|cx| Tasks::new(hub.clone(), recent.clone(), window, cx));
         let meetings = cx.new(|cx| Meetings::new(hub.clone(), &dir, window, cx));
         let wiki = cx.new(|cx| Wiki::new(hub.clone(), window, cx));
-        let memory = cx.new(|cx| Memory::new(hub.clone(), home.clone(), window, cx));
+        let memory = cx.new(|cx| Memory::new(hub.clone(), window, cx));
         let board = cx.new(|cx| Board::new(hub.clone(), &store, &dir, window, cx));
         let jobs = cx.new(|cx| Jobs::new(hub.clone(), window, cx));
         let hub_search = cx.new(|cx| HubSearch::new(hub.clone(), recent, window, cx));
@@ -424,11 +426,16 @@ impl Shell {
             let w = workspace.read(cx);
             (w.editor.clone(), w.explorer.clone(), w.terminal.clone())
         };
+        // The Mac before this one may have been away.
+        cx.set_global(away::Away::No);
         let frames = Frames::default();
         cx.set_global(frames.clone());
         let mut subs = vec![
-            cx.subscribe_in(&store, window, |s, _, _: &Changed, window, cx| {
+            cx.subscribe_in(&store, window, |s, _, changed: &Changed, window, cx| {
                 s.frames.ask(Cause::Store);
+                if changed.link {
+                    s.follow_link(window, cx);
+                }
                 s.trace(window, cx);
             }),
             cx.subscribe_in(&store, window, |s, _, file: &ShowFile, window, cx| {
@@ -497,9 +504,6 @@ impl Shell {
                 s.sidebar.update(cx, |b, cx| b.open_page(page, cx));
             }),
             cx.subscribe_in(&setup, window, |s, _, show: &ShowSettings, window, cx| {
-                s.show_settings(show.0, window, cx)
-            }),
-            cx.subscribe_in(&statusbar, window, |s, _, show: &ShowSettings, window, cx| {
                 s.show_settings(show.0, window, cx)
             }),
             cx.subscribe(&update, |s, _, ask: &Restart, cx| s.restart(ask.quiet, cx)),
@@ -692,10 +696,11 @@ impl Shell {
             transcript, workspace, home, tasks, meetings, wiki, memory, board, jobs, hub_search, summary, finance,
             travel, deploy, pulls, mcp, usage, settings, design, sketches, chat_list, all_chats
         );
-        subs.push(cx.observe(&hub, |s, hub, cx| {
+        subs.push(cx.observe_in(&hub, window, |s, hub, window, cx| {
             let now = &hub.read(cx).unsynced;
             if s.unsynced != *now {
                 s.unsynced.clone_from(now);
+                s.follow_link(window, cx);
                 cx.notify();
             }
         }));
@@ -711,6 +716,7 @@ impl Shell {
             workspace,
             hub,
             unsynced: None,
+            mordins: away::Mordins::default(),
             needs,
             home,
             tasks,
@@ -761,6 +767,7 @@ impl Shell {
 
     // Fields save when they lose the focus, which a quit or another Mac does not wait for.
     fn save_typed(&mut self, cx: &mut Context<Self>) {
+        self.keep_seen(cx);
         self.drafts.update(cx, |d, _| d.write());
         self.transcript.update(cx, |t, cx| t.save_place(cx));
         self.hub.update(cx, |h, _| h.quitting = true);
@@ -848,6 +855,7 @@ impl Shell {
             });
         }
         self.ask.update(cx, |a, cx| a.on_page(page, cx));
+        self.load_page(window, cx);
         if page == Page::Chat {
             self.type_in_chat(window, cx);
         }
@@ -883,34 +891,19 @@ impl Shell {
             self.jobs.read(cx).focus.clone().focus(window, cx);
         }
         if page == Page::Finance {
-            self.finance.update(cx, |f, cx| {
-                f.load(cx);
-                f.focus.focus(window, cx);
-            });
+            self.finance.read(cx).focus.clone().focus(window, cx);
         }
         if page == Page::Travel {
-            self.travel.update(cx, |t, cx| {
-                t.load(cx);
-                t.focus.focus(window, cx);
-            });
+            self.travel.read(cx).focus.clone().focus(window, cx);
         }
         if page == Page::Deploy {
-            self.deploy.update(cx, |d, cx| {
-                d.load(cx);
-                d.focus.focus(window, cx);
-            });
+            self.deploy.read(cx).focus.clone().focus(window, cx);
         }
         if page == Page::GitHub {
-            self.pulls.update(cx, |p, cx| {
-                p.load(false, cx);
-                p.focus.focus(window, cx);
-            });
+            self.pulls.read(cx).focus.clone().focus(window, cx);
         }
         if page == Page::Mcp {
-            self.mcp.update(cx, |m, cx| {
-                m.load(false, cx);
-                m.focus.focus(window, cx);
-            });
+            self.mcp.read(cx).focus.clone().focus(window, cx);
         }
         if matches!(page, Page::Needs | Page::Project) {
             self.chat_list.read(cx).focus.clone().focus(window, cx);
@@ -919,20 +912,14 @@ impl Shell {
             self.all_chats.read(cx).focus.clone().focus(window, cx);
         }
         if page == Page::Usage {
-            self.usage.update(cx, |u, cx| {
-                u.load(cx);
-                u.focus.focus(window, cx);
-            });
+            self.usage.read(cx).focus.clone().focus(window, cx);
         }
         if page == Page::Design {
             let focus = self.design.read(cx).focus.clone();
             focus.focus(window, cx);
         }
         if page == Page::Settings {
-            self.settings.update(cx, |s, cx| {
-                s.load(window, cx);
-                s.focus.focus(window, cx);
-            });
+            self.settings.read(cx).focus.clone().focus(window, cx);
         }
         if page == Page::Summary {
             let focus = self.summary.read(cx).focus.clone();
@@ -949,6 +936,20 @@ impl Shell {
             }
         });
         cx.notify();
+    }
+
+    // What the open page reads when it opens.
+    fn load_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.page {
+            Page::Finance => self.finance.update(cx, |p, cx| p.load(cx)),
+            Page::Travel => self.travel.update(cx, |p, cx| p.load(cx)),
+            Page::Deploy => self.deploy.update(cx, |p, cx| p.load(cx)),
+            Page::GitHub => self.pulls.update(cx, |p, cx| p.load(false, cx)),
+            Page::Mcp => self.mcp.update(cx, |p, cx| p.load(false, cx)),
+            Page::Usage => self.usage.update(cx, |p, cx| p.load(cx)),
+            Page::Settings => self.settings.update(cx, |p, cx| p.load(window, cx)),
+            _ => {}
+        }
     }
 
     // A meeting opened from another page, which Back returns to.
@@ -2004,6 +2005,8 @@ impl Shell {
     // Above a page of the hub's rows while the sync fails: they are old, or there are none.
     fn unsynced_el(&self, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
         let why = self.unsynced.as_ref()?;
+        // The line over the page says that a Mac does not answer.
+        self.hub.read(cx).refused()?;
         let what = match self.page {
             // These say it themselves.
             Page::Home | Page::Memory => return None,
@@ -2035,7 +2038,7 @@ impl Shell {
                 .mx_auto()
                 .px(tokens::SPACE_32)
                 .pt(tokens::SPACE_16)
-                .child(kit::failed(line, Some(retry), c)),
+                .child(crate::theme::failed(cx, line, Some(retry), c)),
         )
     }
 }
@@ -2216,21 +2219,35 @@ impl Render for Shell {
                             .flex_col()
                             .flex_1()
                             .min_w_0()
-                            .children(self.unsynced_el(&c, cx))
+                            .children(self.away_el(cx))
                             .child(
                                 div()
-                                    .relative()
+                                    .flex()
                                     .flex_1()
                                     .min_h_0()
-                                    .child(kit::noted(main, note))
-                                    .children((!alone).then(page_picture::pane).flatten()),
-                            )
-                            // Only where the chat has no room. The Board has New task, and a sketch its own field.
-                            .when(self.page.is_hub() && !self.page.has_board() && !shows, |d| {
-                                d.child(self.ask.clone())
-                            }),
-                    )
-                    .children(beside),
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_col()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .children(self.unsynced_el(&c, cx))
+                                            .child(
+                                                div()
+                                                    .relative()
+                                                    .flex_1()
+                                                    .min_h_0()
+                                                    .child(kit::noted(main, note))
+                                                    .children((!alone).then(page_picture::pane).flatten()),
+                                            )
+                                            // Only where the chat has no room. The Board has New task, and a sketch its own field.
+                                            .when(self.page.is_hub() && !self.page.has_board() && !shows, |d| {
+                                                d.child(self.ask.clone())
+                                            }),
+                                    )
+                                    .children(beside),
+                            ),
+                    ),
             )
             .child(self.statusbar.clone().cached(fixed().w_full().h(statusbar::H)))
             .children(overlay)
@@ -2255,6 +2272,8 @@ fn bounds(f: Rect) -> Bounds<Pixels> {
     }
 }
 
+#[cfg(test)]
+mod away_tests;
 #[cfg(test)]
 mod board_tests;
 #[cfg(test)]

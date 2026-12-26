@@ -73,7 +73,7 @@ impl Settings {
         let unread = self.accounts_unread.as_ref().map(|e| {
             let retry = kit::button("st-accounts-retry", "Retry", &c)
                 .on_click(cx.listener(|s, _, window, cx| s.load_accounts(window, cx)));
-            kit::failed(format!("Could not read the Claude accounts: {e}"), Some(retry), &c)
+            crate::theme::failed(cx, format!("Could not read the Claude accounts: {e}"), Some(retry), &c)
         });
         let Some(v) = &self.accounts else {
             return unread.unwrap_or_else(|| {

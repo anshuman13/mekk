@@ -559,7 +559,7 @@ impl Composer {
 
     // The message can go: there is one, and every file of it is there. Send is dark then.
     fn ready(&self, cx: &App) -> bool {
-        !self.files.hold(&self.key) && !self.text(cx).trim().is_empty()
+        !self.store.read(cx).away && !self.files.hold(&self.key) && !self.text(cx).trim().is_empty()
     }
 
     // The settings shown, what the end button does and which control has the keys.
@@ -717,6 +717,10 @@ impl Composer {
 
     // `stop` is ⌘Enter.
     fn submit(&mut self, stop: bool, window: &mut Window, cx: &mut Context<Self>) {
+        // The text stays in the box until the Mac is back.
+        if self.store.read(cx).away {
+            return;
+        }
         let text = self.text(cx);
         // Without its files the message does not go. A waiting one still can.
         if self.files.hold(&self.key) && !(stop && text.trim().is_empty()) {
@@ -766,7 +770,7 @@ impl Composer {
 
     // Starts the new chat with the text, which comes back when that failed.
     fn start(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if text.is_empty() || self.running(cx) {
+        if text.is_empty() || self.running(cx) || self.store.read(cx).away {
             return;
         }
         let id = self.drafts.read(cx).id_for(NEW, text);
@@ -1031,13 +1035,13 @@ impl Render for Composer {
         let page = page.is_some();
         let held = self.files.hold(&self.key);
         let ready = self.ready(cx);
-        let stops = stops(running, &self.text(cx));
+        let stops = stops(running, &self.text(cx)) && !self.store.read(cx).away;
         if self.hint != hint {
             self.hint = hint.clone();
             self.input.update(cx, |i, cx| i.set_placeholder(hint, window, cx));
         }
         let listening = self.listening();
-        let failure = self.store.read(cx).failure().map(str::to_owned);
+        let failure = self.store.read(cx).refusal().map(str::to_owned);
         let (note, note_color) = if listening {
             (Some("Listening…".to_owned()), c.fg_muted)
         } else if failure.is_some() {

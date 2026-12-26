@@ -79,7 +79,7 @@ impl BuildPage {
             let again = shot.clone();
             let retry = kit::button("build-picture-retry", "Retry", c)
                 .on_click(cx.listener(move |p, _, _, cx| p.read_again_picture(&again, cx)));
-            kit::failed("Could not load the picture", Some(retry), c)
+            crate::theme::failed(cx, "Could not load the picture", Some(retry), c)
         } else {
             self.still(&shot, c, cx)
         };

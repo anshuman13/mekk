@@ -382,7 +382,8 @@ impl Pulls {
             Some((at, Err(e))) if *at == n => {
                 let retry =
                     kit::button("gh-pr-retry", "Retry", &c).on_click(cx.listener(move |p, _, _, cx| p.open_pr(n, cx)));
-                return kit::body().child(kit::failed(
+                return kit::body().child(crate::theme::failed(
+                    cx,
                     format!("Could not load pull request {n}: {e}"),
                     Some(retry),
                     &c,

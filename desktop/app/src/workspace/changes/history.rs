@@ -524,7 +524,7 @@ impl History {
                 h.load_page(skip, cx);
             }
         }));
-        let line = kit::failed(format!("Could not {what}: {why}"), Some(retry), c);
+        let line = crate::theme::failed(cx, format!("Could not {what}: {why}"), Some(retry), c);
         Some(line.w_auto().flex_none().m(tokens::SPACE_8))
     }
 }

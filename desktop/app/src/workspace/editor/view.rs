@@ -465,7 +465,12 @@ impl Editor {
                 let why = d.error.clone().unwrap_or_default();
                 div()
                     .p(tokens::SPACE_16)
-                    .child(kit::failed(format!("Could not open the file: {why}"), Some(retry), &c))
+                    .child(crate::theme::failed(
+                        cx,
+                        format!("Could not open the file: {why}"),
+                        Some(retry),
+                        &c,
+                    ))
                     .into_any_element()
             }
             Some((p, Some(d))) if d.differs() => self.differs_el(g, p, cx).unwrap_or_else(|| div().into_any_element()),
@@ -533,7 +538,9 @@ impl Editor {
                             e.reload(&path, window, cx);
                         }
                     }));
-                kit::failed(text, Some(retry), &c).flex_none().mx(tokens::SPACE_8)
+                crate::theme::failed(cx, text, Some(retry), &c)
+                    .flex_none()
+                    .mx(tokens::SPACE_8)
             });
         div()
             .id(("group", g))

@@ -198,7 +198,7 @@ impl Render for Switcher {
         });
         let failed = self.failed.clone().map(|e| {
             let retry = kit::button("switcher-retry", "Retry", &c).on_click(cx.listener(|s, _, _, cx| s.load(cx)));
-            kit::failed(format!("Could not list the files: {e}"), Some(retry), &c).flex_none()
+            crate::theme::failed(cx, format!("Could not list the files: {e}"), Some(retry), &c).flex_none()
         });
         div()
             .w(px(560.))

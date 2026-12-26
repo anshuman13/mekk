@@ -37,11 +37,17 @@ pub fn server_of(mac: &str) -> &str {
     }
 }
 
-// What a command says that got no answer, as on Android.
-pub const NOT_CONNECTED: &str = "Not connected, that did not reach the server";
-pub const NO_SERVER: &str = "Not connected to the server";
-pub const NO_ANSWER: &str = "The server did not answer in time";
-const NO_HUB: &str = "Mordin is not answering";
+// What a read or a command says that got no answer.
+pub const NO_SERVER: &str = "The Mac does not answer";
+pub const NOT_CONNECTED: &str = NO_SERVER;
+pub const NO_ANSWER: &str = "The Mac took too long to answer";
+const NO_HUB: &str = "Mordin's Mac does not answer";
+
+// Whether a reason says that no answer came, from the Mac in use or from Mordin's.
+pub fn unreached(why: &str) -> bool {
+    [NO_SERVER, NO_ANSWER, NO_HUB].iter().any(|r| why.contains(r))
+}
+
 // Events per page, as ROW_WINDOW in shared/protocol.ts.
 pub const ROW_WINDOW: usize = 150;
 

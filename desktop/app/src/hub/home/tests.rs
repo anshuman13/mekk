@@ -46,7 +46,7 @@ fn what_stands_first_cases() {
     };
     for c in list(&fx["cases"]) {
         let w = Waiting {
-            offline: c["offline"] == true,
+            refused: c["offline"] == true,
             full: c["full"] == true,
             connections: list(&c["connections"]).iter().map(word).collect(),
             meetings: list(&c["meetings"])

@@ -424,7 +424,7 @@ impl Pulls {
     fn failed_el(&self, error: &str, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
         let retry = kit::button("gh-retry", "Retry", &c).on_click(cx.listener(|p, _, _, cx| p.load(true, cx)));
-        kit::failed(format!("Could not load pull requests: {error}"), Some(retry), &c)
+        crate::theme::failed(cx, format!("Could not load pull requests: {error}"), Some(retry), &c)
     }
 
     // The page without a pull request: the list is on its way, could not be read or is empty.

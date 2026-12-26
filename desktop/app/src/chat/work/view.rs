@@ -7,7 +7,7 @@ use crate::chat::head::{self};
 use crate::protocol::{WorkRow, WorkState};
 use crate::shell::frames;
 use crate::theme::press::on;
-use crate::theme::{Colors, Theme, dialog, kit, tokens};
+use crate::theme::{Colors, Theme, again, dialog, kit, tokens};
 use crate::time::now_ms;
 use tilework_gpui::Breadcrumbs;
 
@@ -28,7 +28,7 @@ pub fn column() -> Div {
 }
 
 // What did not load, in one line with Retry.
-pub fn failed(text: &'static str, retry: Stateful<Div>, c: &Colors) -> Div {
+pub fn failed(text: &'static str, retry: Option<Stateful<Div>>, c: &Colors) -> Div {
     div()
         .flex()
         .items_center()
@@ -40,7 +40,7 @@ pub fn failed(text: &'static str, retry: Stateful<Div>, c: &Colors) -> Div {
         .text_color(c.fg_muted)
         .child(kit::icon("mark-failed", tokens::ICON_ROW, c.err))
         .child(div().flex_1().min_w_0().child(text))
-        .child(retry)
+        .children(retry)
 }
 
 fn state(r: &WorkRow, c: &Colors) -> Div {
@@ -151,7 +151,7 @@ impl AllWork {
             let retry = kit::button("work-retry", "Retry", c)
                 .debug_selector(|| "work-retry".into())
                 .on_click(cx.listener(|w, _, _, cx| w.retry(cx)));
-            failed("The work could not be loaded.", retry, c)
+            failed("The work could not be loaded.", again(cx, retry), c)
         });
         let not_stopped = self.not_stopped.clone().map(|why| div().text_color(c.err).child(why));
         // With nothing to search there is only the title and what it says.

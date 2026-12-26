@@ -16,7 +16,11 @@ const RAW: [&str; 11] = [
 ];
 
 // The reasons for a failed load that are ours and say what is wrong. Any other is the server's own text.
-const KNOWN: [&str; 3] = ["Not connected", "The server did not answer", "Mordin is not answering"];
+const KNOWN: [&str; 3] = [
+    "The Mac does not answer",
+    "The Mac took too long",
+    "Mordin's Mac does not answer",
+];
 
 // The line to show for "Could not load trips: <why>", and the reason alone when it is raw.
 pub fn plain(text: &str) -> (String, Option<String>) {
@@ -50,7 +54,7 @@ mod tests {
             let (line, raw) = plain(text);
             (line, raw.is_some())
         };
-        let gone = "Could not load trips: Not connected to the server";
+        let gone = "Could not load trips: The Mac does not answer";
         assert_eq!(shown(gone), (gone.into(), false));
         let raw = "Could not load trips: invalid type: null, expected a string at line 1 column 9";
         assert_eq!(shown(raw), ("Could not load trips".into(), true));

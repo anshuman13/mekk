@@ -102,7 +102,7 @@ impl BuildPage {
             None
         };
         let held = problem_id(&view.sum.id, &problem.id);
-        let rests = self.rest.of(&held, cx);
+        let rests = self.rest.of(&held, cx) || crate::shell::away::is(cx);
         let button = |id: &'static str, label: &'static str, again: bool| {
             let (held, id_of) = (held.clone(), problem.id.clone());
             press(id, label, edged, rests, cx, move |p: &mut BuildPage, _, cx| {

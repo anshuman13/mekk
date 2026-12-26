@@ -9,7 +9,7 @@ use crate::sidebar::list_page::{column, head};
 use crate::sidebar::parts;
 use crate::theme::Colors;
 use crate::theme::menu::{self, Entry};
-use crate::theme::{Theme, dialog, keys, kit, tokens};
+use crate::theme::{Theme, again, dialog, keys, kit, tokens};
 use crate::time::now_ms;
 
 const TITLE: &str = "All chats";
@@ -26,7 +26,7 @@ fn muted(text: &'static str, c: &Colors) -> Div {
 }
 
 // What could not be loaded or searched: a grey line with Retry.
-fn failed(text: &'static str, retry: Stateful<Div>, c: &Colors) -> Div {
+fn failed(text: &'static str, retry: Option<Stateful<Div>>, c: &Colors) -> Div {
     div()
         .flex()
         .items_center()
@@ -39,7 +39,7 @@ fn failed(text: &'static str, retry: Stateful<Div>, c: &Colors) -> Div {
         .text_size(tokens::TEXT_SMALL)
         .text_color(c.fg_muted)
         .child(div().flex_1().min_w_0().child(text))
-        .child(retry)
+        .children(retry)
 }
 
 impl AllChats {
@@ -220,7 +220,7 @@ impl AllChats {
             Said::Asking if chats.is_empty() => list.child(kit::loading_lines("all-searching", 6)),
             Said::Failed => {
                 let retry = kit::button("all-search-retry", "Retry", c).on_click(cx.listener(|p, _, _, cx| p.look(cx)));
-                list.child(failed("What was said could not be searched.", retry, c))
+                list.child(failed("What was said could not be searched.", again(cx, retry), c))
             }
             Said::Rest if chats.is_empty() => list.child(
                 div()
@@ -255,7 +255,7 @@ impl AllChats {
         if no_saved && sidebar.failed || no_bin && sidebar.bin_failed {
             let retry = kit::button("all-retry", "Retry", c)
                 .on_click(cx.listener(|p, _, _, cx| p.sidebar.update(cx, |s, cx| s.load_saved(cx))));
-            return tools(page, !whole).child(failed("The chats could not be loaded.", retry, c));
+            return tools(page, !whole).child(failed("The chats could not be loaded.", again(cx, retry), c));
         }
         if no_saved || no_bin {
             return tools(page, !whole).child(kit::loading_lines("all-loading", 6));

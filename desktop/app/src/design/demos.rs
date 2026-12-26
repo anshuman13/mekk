@@ -176,7 +176,7 @@ pub fn failed(_: &Design, cx: &mut Cx) -> AnyElement {
     let retry = kit::button("ds-failed-retry", "Retry", &c).on_click(press("Retry", cx));
     stack()
         .child(kit::failed(
-            "Could not refresh trips: Not connected to the server",
+            "Could not refresh trips: The Mac does not answer",
             Some(retry),
             &c,
         ))

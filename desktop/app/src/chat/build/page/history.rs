@@ -40,7 +40,7 @@ impl BuildPage {
             Some(Err(why)) => {
                 let retry = kit::button("build-history-retry", "Retry", c)
                     .on_click(cx.listener(|p, _, _, cx| p.load_history(cx)));
-                kit::failed(why.clone(), Some(retry), c)
+                crate::theme::failed(cx, why.clone(), Some(retry), c)
             }
             Some(Ok(all)) if all.is_empty() => kit::empty("Nothing has happened yet", c),
             Some(Ok(all)) => {

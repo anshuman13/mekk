@@ -40,7 +40,7 @@ impl BuildPage {
         let failed = self.found_failed.clone().filter(|_| plan.is_none()).map(|why| {
             let retry =
                 kit::button("build-found-retry", "Retry", c).on_click(cx.listener(|p, _, _, cx| p.load_found_plan(cx)));
-            kit::failed(why, Some(retry), c)
+            crate::theme::failed(cx, why, Some(retry), c)
         });
         div()
             .flex()

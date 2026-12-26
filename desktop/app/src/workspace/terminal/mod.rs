@@ -420,7 +420,7 @@ impl Render for Terminal {
         let failed = self.error.clone().filter(|_| self.open).map(|(_, e)| {
             let retry = (!self.chat.is_empty())
                 .then(|| kit::button("term-retry", "Retry", &c).on_click(cx.listener(|t, _, _, cx| t.retry(cx))));
-            kit::failed(e, retry, &c).flex_none().m(tokens::SPACE_8)
+            crate::theme::failed(cx, e, retry, &c).flex_none().m(tokens::SPACE_8)
         });
         let body = self.open.then(|| {
             div()

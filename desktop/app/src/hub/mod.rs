@@ -29,7 +29,7 @@ use hubstore::{LocalStore, Synced};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::net::Api;
+use crate::net::{Api, unreached};
 use crate::shell::wake::{self, Every, Scope};
 use crate::theme::{Colors, kit};
 use crate::time::now_ms;
@@ -136,6 +136,11 @@ impl Hub {
                 _timer: timer,
             }
         })
+    }
+
+    // Why Mordin refused the last sync. One that got no answer is not refused.
+    pub fn refused(&self) -> Option<&str> {
+        self.unsynced.as_deref().filter(|why| !unreached(why))
     }
 
     // Whether nothing of the hub ever reached this Mac, as the sync fails.

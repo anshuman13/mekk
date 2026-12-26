@@ -9,7 +9,6 @@ pub const CALENDAR: &str = "scan:calendar:";
 
 #[derive(Default)]
 pub struct Trouble {
-    offline: bool,
     // The number of accounts that were full.
     full: Option<usize>,
     calendar: bool,
@@ -22,10 +21,9 @@ impl Trouble {
         fresh.map(|b| b.0.as_str())
     }
 
-    fn see(&mut self, (offline, full, calendar): (bool, Option<usize>, bool), mac: &str, now: i64) {
+    fn see(&mut self, (offline, full, calendar): (bool, Option<usize>, bool), now: i64) {
         // Without a connection the rest is not known.
         if offline {
-            self.offline = true;
             return;
         }
         let said = if self.calendar && !calendar {
@@ -38,19 +36,19 @@ impl Trouble {
             };
             Some(format!("{who} What waited runs now."))
         } else {
-            self.offline.then(|| format!("{mac} is back."))
+            None
         };
         if let Some(said) = said {
             self.back = Some((said, now));
         }
-        (self.offline, self.full, self.calendar) = (false, full, calendar);
+        (self.full, self.calendar) = (full, calendar);
     }
 }
 
 impl Home {
     pub fn mac(&self) -> &str {
         if self.kept.mac.is_empty() {
-            "Mordin"
+            "Mordin's Mac"
         } else {
             &self.kept.mac
         }
@@ -69,17 +67,16 @@ impl Home {
             self.trouble.calendar
         };
         let seen = (hub.unsynced.is_some(), hub.full(now).map(|f| f.accounts), calendar);
-        let mac = self.mac().to_owned();
-        self.trouble.see(seen, &mac, now);
+        self.trouble.see(seen, now);
         if self.named || seen.0 {
             return;
         }
         self.named = true;
         let api = self.hub.read(cx).api();
         cx.spawn(async move |this, cx| {
-            let got = cx.background_executor().spawn(async move { api.mac_name() }).await;
+            let got = cx.background_executor().spawn(async move { api.mordin_mac() }).await;
             let _ = this.update(cx, |h, _| match got {
-                Ok(name) if name != h.kept.mac => {
+                Ok(name) if !name.is_empty() && name != h.kept.mac => {
                     h.kept.mac = name;
                     h.kept.save(now_ms());
                 }
@@ -99,17 +96,17 @@ mod tests {
     #[test]
     fn it_says_once_that_something_is_back() {
         let mut t = Trouble::default();
-        t.see((false, None, false), "Studio", 0);
+        t.see((false, None, false), 0);
         assert_eq!(t.back(0), None);
-        t.see((false, Some(2), true), "Studio", 1);
-        t.see((true, None, false), "Studio", 2);
+        t.see((false, Some(2), true), 1);
+        t.see((true, None, false), 2);
         // Offline nothing is known, so nothing is back.
         assert_eq!(t.back(2), None);
-        t.see((false, Some(2), true), "Studio", 3);
-        assert_eq!(t.back(3), Some("Studio is back."));
-        t.see((false, Some(2), false), "Studio", 4);
+        t.see((false, Some(2), true), 3);
+        assert_eq!(t.back(3), None);
+        t.see((false, Some(2), false), 4);
         assert_eq!(t.back(4), Some("The calendar is back. Nothing was missed."));
-        t.see((false, None, false), "Studio", 5);
+        t.see((false, None, false), 5);
         assert_eq!(t.back(5), Some("The accounts are free again. What waited runs now."));
         assert_eq!(t.back(5 + BACK_FOR), None);
     }

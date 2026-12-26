@@ -538,7 +538,7 @@ impl Sidebar {
     fn nothing_el(&self, c: &Colors, cx: &Context<Self>) -> Div {
         if self.failed {
             let retry = kit::button("sessions-retry", "Retry", c).on_click(cx.listener(|s, _, _, cx| s.load_saved(cx)));
-            return parts::nothing("The chats could not be loaded.", retry, c);
+            return parts::nothing("The chats could not be loaded.", crate::theme::again(cx, retry), c);
         }
         if !self.read {
             return kit::loading_lines("sessions-loading", 6)
@@ -549,7 +549,7 @@ impl Sidebar {
             .font_weight(FontWeight::NORMAL)
             .debug_selector(|| "sessions-first".into())
             .on_click(cx.listener(|s, _, _, cx| s.new_here(cx)));
-        parts::nothing("No chats yet", new, c)
+        parts::nothing("No chats yet", Some(new), c)
     }
 
     // The field over the list. Closing it shows every chat again.

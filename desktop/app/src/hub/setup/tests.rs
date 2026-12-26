@@ -69,7 +69,7 @@ fn a_sign_in_asks_for_what_its_page_needs() {
 
     // Coming back too early, or while the server is away, keeps the code on screen.
     assert_eq!(looked(reply(typed)), None);
-    assert_eq!(looked(Err("Not connected to the server".into())), None);
+    assert_eq!(looked(Err("The Mac does not answer".into())), None);
     assert!(matches!(looked(Err("No sign-in".into())), Some(Step::Failed(_))));
     let failed = json!({ "state": "failed", "error": "Expired" });
     assert_eq!(looked(reply(failed)), Some(Step::Failed("Expired".into())));

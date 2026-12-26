@@ -473,7 +473,7 @@ impl Finance {
             .then(|| kit::button("fn-sync-again", "Sync now", &c).on_click(cx.listener(|f, _, _, cx| f.sync(cx))));
         div()
             .id("fn-sync-failed")
-            .child(kit::failed(f.text, again, &c))
+            .child(crate::theme::failed(cx, f.text, again, &c))
             .tip(f.why)
     }
 
@@ -507,7 +507,7 @@ impl Finance {
     pub(super) fn failed(&self, e: String, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
         let retry = kit::button("fn-retry", "Retry", &c).on_click(cx.listener(|f, _, _, cx| f.load(cx)));
-        kit::failed(e, Some(retry), &c)
+        crate::theme::failed(cx, e, Some(retry), &c)
     }
 
     fn body_el(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

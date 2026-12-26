@@ -540,7 +540,7 @@ impl Settings {
         let unread = self.unread().cloned().map(|e| {
             let retry =
                 kit::button("st-retry", "Retry", &c).on_click(cx.listener(|s, _, window, cx| s.load(window, cx)));
-            kit::failed(format!("Could not load these settings: {e}"), Some(retry), &c)
+            crate::theme::failed(cx, format!("Could not load these settings: {e}"), Some(retry), &c)
         });
         div()
             .flex()

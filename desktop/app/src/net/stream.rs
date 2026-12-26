@@ -1,9 +1,11 @@
 use super::api::{Api, NetResult};
 use super::sse::{SseItem, SseParser, backoff_ms};
 use crate::protocol::{ServerMessage, parse_message};
+use crate::time::now_ms;
 use std::io::{BufRead, BufReader};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::thread::Thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 // The server pings every 20 s, so a read that waits longer means a dead link.
@@ -20,29 +22,47 @@ pub enum StreamEvent {
 pub struct EventStream {
     stop: Arc<AtomicBool>,
     chat: Arc<Mutex<String>>,
+    // When the server last sent anything, a ping too. 0 before it did.
+    seen: Arc<AtomicI64>,
+    // Its thread, which waits between two tries.
+    waits: Thread,
     pub cid: String,
 }
 
 impl EventStream {
     pub fn start(api: &Api, chat: &str) -> (Self, async_channel::Receiver<StreamEvent>) {
         let (tx, rx) = async_channel::unbounded();
-        let stream = Self {
-            stop: Arc::default(),
-            chat: Arc::new(Mutex::new(chat.to_owned())),
-            cid: uuid::Uuid::new_v4().to_string(),
-        };
         let run = Run {
             base: api.base().to_owned(),
-            cid: stream.cid.clone(),
-            chat: stream.chat.clone(),
-            stop: stream.stop.clone(),
+            cid: uuid::Uuid::new_v4().to_string(),
+            chat: Arc::new(Mutex::new(chat.to_owned())),
+            stop: Arc::default(),
+            seen: Arc::default(),
             tx,
         };
-        std::thread::Builder::new()
+        let (stop, chat, seen, cid) = (run.stop.clone(), run.chat.clone(), run.seen.clone(), run.cid.clone());
+        let thread = std::thread::Builder::new()
             .name("events".into())
             .spawn(move || run.run())
             .expect("event stream thread");
+        let waits = thread.thread().clone();
+        let stream = Self {
+            stop,
+            chat,
+            seen,
+            waits,
+            cid,
+        };
         (stream, rx)
+    }
+
+    pub fn seen(&self) -> Option<i64> {
+        Some(self.seen.load(Ordering::Relaxed)).filter(|at| *at > 0)
+    }
+
+    // Tries again now, in place of after the wait.
+    pub fn retry(&self) {
+        self.waits.unpark();
     }
 
     // The chat a reconnect asks for; switching chats on a live stream goes through the `view` command.
@@ -66,6 +86,7 @@ struct Run {
     cid: String,
     chat: Arc<Mutex<String>>,
     stop: Arc<AtomicBool>,
+    seen: Arc<AtomicI64>,
     tx: async_channel::Sender<StreamEvent>,
 }
 
@@ -91,7 +112,7 @@ impl Run {
             if !self.live() {
                 break;
             }
-            std::thread::sleep(Duration::from_millis(backoff_ms(attempt, random())));
+            std::thread::park_timeout(Duration::from_millis(backoff_ms(attempt, random())));
             attempt += 1;
         }
     }
@@ -115,6 +136,7 @@ impl Run {
             if reader.read_line(&mut line)? == 0 {
                 return Ok(());
             }
+            self.seen.store(now_ms(), Ordering::Relaxed);
             parser.line(line.trim_end_matches(['\n', '\r']), &mut items);
             for item in items.drain(..) {
                 match item {

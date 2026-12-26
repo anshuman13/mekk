@@ -860,7 +860,9 @@ impl Render for Changes {
             .children((self.status.is_some() || self.unread.is_none()).then(|| self.sync_bar(&c, cx)))
             .children(self.unread().map(|e| {
                 let retry = kit::button("scm-retry", "Retry", &c).on_click(cx.listener(|s, _, _, cx| s.refresh(cx)));
-                kit::failed(e, Some(retry), &c).flex_none().m(tokens::SPACE_8)
+                crate::theme::failed(cx, e, Some(retry), &c)
+                    .flex_none()
+                    .m(tokens::SPACE_8)
             }))
             .children(commits.then(|| self.commit_box(&c, cx)))
             .children(halted.map(|s| self.stopped_box(s, &c, cx)))

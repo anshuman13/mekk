@@ -113,7 +113,7 @@ pub fn started(reply: Result<SignIn, String>) -> Step {
     }
 }
 
-// A sign-in that still waits after its code did not take it. Try again goes on with the same one.
+// A sign-in that still waits after its code did not take it. Retry goes on with the same one.
 pub fn after_code(reply: Result<SignIn, String>) -> Step {
     match started(reply) {
         s if s.waits() => Step::Failed("The code was not accepted".into()),

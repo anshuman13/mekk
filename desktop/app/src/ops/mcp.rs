@@ -369,7 +369,7 @@ impl McpPage {
         let loading = rows.is_empty() && self.probed.is_none() && self.error.is_none();
         let mut body = kit::body().children(self.error.clone().map(|e| {
             let retry = kit::button("mcp-retry", "Retry", &c).on_click(cx.listener(|p, _, _, cx| p.load(true, cx)));
-            kit::failed(e, Some(retry), &c)
+            crate::theme::failed(cx, e, Some(retry), &c)
         }));
         if self.probed.is_some() && rows.is_empty() && self.error.is_none() {
             return (head, body.child(kit::empty("No MCP servers yet", &c)));

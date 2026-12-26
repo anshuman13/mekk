@@ -287,7 +287,7 @@ impl Travel {
     fn failed(&self, text: String, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
         let retry = kit::button("tv-retry", "Retry", &c).on_click(cx.listener(|t, _, _, cx| t.load(cx)));
-        kit::failed(text, Some(retry), &c)
+        crate::theme::failed(cx, text, Some(retry), &c)
     }
 
     fn list_el(&self, cx: &mut Context<Self>) -> Div {

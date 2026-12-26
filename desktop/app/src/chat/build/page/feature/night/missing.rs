@@ -90,7 +90,7 @@ impl BuildPage {
             }
             _ => None,
         };
-        let rests = self.rest.of(&format!("missing {:?}", it.of), cx);
+        let rests = self.rest.of(&format!("missing {:?}", it.of), cx) || crate::shell::away::is(cx);
         let out = it.out.then(|| {
             let (id, act) = (out_id(run, &it.of), leave_out(&it.of));
             let label = "Leave it out";

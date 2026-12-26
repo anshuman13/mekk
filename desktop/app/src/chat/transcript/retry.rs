@@ -75,7 +75,7 @@ impl Transcript {
         let head = if this.read(cx).retry.as_deref() == Some(id) {
             let list = this.clone();
             let retry = kit::button("retry", "Retry", c).on_click(move |_, _, cx| list.update(cx, |t, cx| t.retry(cx)));
-            kit::failed(line, Some(retry), c).into_any_element()
+            crate::theme::failed(cx, line, Some(retry), c).into_any_element()
         } else {
             note(line, c.err)
         };

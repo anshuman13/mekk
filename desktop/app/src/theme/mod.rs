@@ -1,8 +1,10 @@
 // The design system as Mekk uses it: every colour, size, icon and part is Tilework's. Here is only which theme the settings
 // ask for, and what Mekk answers for Tilework. Views read `Theme::of(cx)`.
+mod failed;
 pub mod press;
 mod reason;
 
+pub use failed::{again, failed};
 use gpui_kit::{AnyElement, App, Global, Hsla, IntoElement, Rgba, SharedString, Window, WindowAppearance};
 pub use tilework_gpui::{Colors, Rest, chart, dialog, file_icon, in_view, keys, kit, menu, themes, tokens};
 use tilework_gpui::{Hooks, Mode, NamedTheme};

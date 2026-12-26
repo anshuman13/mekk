@@ -871,7 +871,7 @@ impl Render for Explorer {
                 e.load_folds(cx);
             }));
             Some(
-                kit::failed(format!("Could not load the {what}: {why}"), Some(retry), &c)
+                crate::theme::failed(cx, format!("Could not load the {what}: {why}"), Some(retry), &c)
                     .flex_none()
                     .mx(tokens::SPACE_8)
                     .mb(tokens::SPACE_4),
@@ -912,7 +912,7 @@ impl Render for Explorer {
             )
             .children(self.unread.clone().map(|e| {
                 let retry = kit::button("ex-retry", "Retry", &c).on_click(cx.listener(|e, _, _, cx| e.refresh(cx)));
-                kit::failed(format!("Could not list the files: {e}"), Some(retry), &c)
+                crate::theme::failed(cx, format!("Could not list the files: {e}"), Some(retry), &c)
                     .flex_none()
                     .mx(tokens::SPACE_8)
             }))

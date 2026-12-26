@@ -181,19 +181,9 @@ impl Api {
             .map(|_| ())
     }
 
-    // GET /api/connect: the name of the server's Mac, without a look at the others.
-    pub fn mac_name(&self) -> Result<String, String> {
-        let v = self.json_call(
-            "GET",
-            "/api/connect",
-            &[("peer", "1")],
-            &Value::Null,
-            Duration::from_secs(15),
-        )?;
-        Ok(v["hostname"]
-            .as_str()
-            .unwrap_or_default()
-            .trim_end_matches(".local")
-            .to_owned())
+    // GET /api/connect: the name of Mordin's Mac, which can be another one than the Mac in use.
+    pub fn mordin_mac(&self) -> Result<String, String> {
+        let v = self.json_call("GET", "/api/connect", &[], &Value::Null, Duration::from_secs(15))?;
+        Ok(v["hub"].as_str().unwrap_or_default().to_owned())
     }
 }
