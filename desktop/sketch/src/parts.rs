@@ -6,7 +6,7 @@ use gpui_kit::{AnyElement, App, AssetSource, Div, SharedString, div, px};
 use serde::Deserialize;
 use tilework_gpui::prelude::*;
 use tilework_gpui::table::{self, Column, Row, Sort};
-use tilework_gpui::{Assets, code_block};
+use tilework_gpui::{Assets, code_block, status_bar, status_item};
 
 /// Which app a sketch is for: that one draws it live, the other shows pictures of it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
@@ -28,6 +28,8 @@ pub struct Screen {
     // The line over the page: its name and its buttons.
     bar: Option<Head>,
     page: Vec<Part>,
+    // The bar at the foot of the window.
+    foot: Option<Foot>,
     // The same screen at other times, such as when it is empty.
     #[serde(default)]
     states: Vec<State>,
@@ -38,6 +40,8 @@ pub struct Screen {
 struct State {
     name: String,
     page: Vec<Part>,
+    // Without one it has that of the screen.
+    foot: Option<Foot>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -51,6 +55,27 @@ struct Nav {
     count: usize,
     #[serde(default)]
     foot: bool,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Foot {
+    #[serde(default)]
+    left: Vec<Word>,
+    #[serde(default)]
+    right: Vec<Word>,
+}
+
+// A word in the foot, or only its icon.
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Word {
+    label: String,
+    icon: Option<String>,
+    #[serde(default)]
+    narrow: bool,
+    #[serde(default)]
+    tone: Mood,
 }
 
 #[derive(Clone, Deserialize)]
@@ -138,6 +163,9 @@ enum Part {
         icon: Option<String>,
         #[serde(default)]
         look: Look,
+        // It cannot be pressed now.
+        #[serde(default)]
+        off: bool,
     },
     IconButton {
         label: String,
@@ -214,6 +242,9 @@ impl Screen {
         for nav in &self.side {
             icon(&nav.icon)?;
         }
+        let feet = self.states.iter().filter_map(|s| s.foot.as_ref()).chain(&self.foot);
+        let words = feet.flat_map(|f| f.left.iter().chain(&f.right));
+        words.filter_map(|w| w.icon.as_deref()).try_for_each(icon)?;
         let bar = self.bar.iter().flat_map(|b| &b.end);
         let others = self.states.iter().flat_map(|s| &s.page);
         self.page.iter().chain(others).chain(bar).try_for_each(Part::check)
@@ -221,10 +252,9 @@ impl Screen {
 
     // `state` counts in the order of `states`.
     pub fn draw(&self, state: usize, cx: &App) -> Div {
-        let shown = state
-            .checked_sub(1)
-            .and_then(|i| self.states.get(i))
-            .map_or(&self.page, |s| &s.page);
+        let other = state.checked_sub(1).and_then(|i| self.states.get(i));
+        let shown = other.map_or(&self.page, |s| &s.page);
+        let foot = other.and_then(|s| s.foot.as_ref()).or(self.foot.as_ref());
         let c = Theme::of(cx).c;
         let ids = Ids::default();
         let mut head = None;
@@ -272,9 +302,31 @@ impl Screen {
                 .filter(|n| n.foot)
                 .fold(side, |side, nav| side.foot(item(nav)))
         });
-        kit::root(&c)
+        let window = div()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .flex()
             .children(side)
-            .child(div().flex_1().min_w_0().h_full().child(page))
+            .child(div().flex_1().min_w_0().h_full().child(page));
+        kit::root(&c)
+            .flex_col()
+            .child(window)
+            .children(foot.map(|foot| foot.draw(&ids, &c)))
+    }
+}
+
+impl Foot {
+    fn draw(&self, ids: &Ids, c: &Colors) -> Div {
+        let word = |w: &Word| {
+            let item = status_item(ids.next(), w.label.clone(), w.icon.as_deref().unwrap_or_default(), c)
+                .text_color(Tone::from(w.tone).color(c));
+            if w.narrow { item.menu(vec![]).icon_only() } else { item }
+        };
+        status_bar(c)
+            .children(self.left.iter().map(word))
+            .child(div().flex_1())
+            .children(self.right.iter().map(word))
     }
 }
 
@@ -388,8 +440,8 @@ impl Part {
                 )
                 .into_any_element()
             }
-            Part::Button { label, icon, look } => {
-                let button = Button::new(id, label.clone());
+            Part::Button { label, icon, look, off } => {
+                let button = Button::new(id, label.clone()).disabled(*off);
                 let button = match look {
                     Look::Plain => button,
                     Look::Primary => button.primary(),
@@ -421,9 +473,7 @@ impl Part {
             Part::Empty { icon, title, text } => {
                 kit::empty_state(icon, title.clone(), text.clone(), c).into_any_element()
             }
-            Part::Failed(text) => {
-                kit::failed(text.clone(), Some(kit::button(id, "Try again", c)), c).into_any_element()
-            }
+            Part::Failed(text) => kit::failed(text.clone(), Some(kit::button(id, "Retry", c)), c).into_any_element(),
             Part::Loading(rows) => kit::loading(id, *rows).into_any_element(),
             Part::Field { label, value, help } => {
                 let field = Field::new(label.clone(), kit::field(c).w_full().child(kit::cut(value.clone())));

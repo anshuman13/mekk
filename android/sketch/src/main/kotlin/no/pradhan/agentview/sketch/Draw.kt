@@ -2,11 +2,13 @@ package no.pradhan.agentview.sketch
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -108,7 +110,7 @@ private fun Part(part: JsonObject) {
             list.more?.let { Button(it, {}, variant = ButtonVariant.Plain, opens = true) }
         }
         "row" -> ButtonRow { with.jsonArray.forEach { Part(it.jsonObject) } }
-        "card" -> Boxed { with.jsonArray.forEach { Part(it.jsonObject) } }
+        "card" -> Boxed { with.jsonArray.forEach { Inside(it.jsonObject) } }
         "new" -> with.read<Fresh>().let { new ->
             Boxed {
                 Tag("New part: ${new.name}", Status.Info)
@@ -123,6 +125,15 @@ private fun Part(part: JsonObject) {
     }
 }
 
+// `ButtonRow` brings the margin of the page, which a card already has.
+@Composable
+private fun Inside(part: JsonObject) = part["row"]?.let { row ->
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Tokens.sp4),
+        itemVerticalAlignment = Alignment.CenterVertically
+    ) { row.jsonArray.forEach { Part(it.jsonObject) } }
+} ?: Part(part)
+
 @Composable
 private fun Boxed(content: @Composable () -> Unit) = Panel {
     Column(verticalArrangement = Arrangement.spacedBy(Tokens.sp4)) { content() }
@@ -131,7 +142,9 @@ private fun Boxed(content: @Composable () -> Unit) = Panel {
 @Composable
 private fun Small(word: String, with: JsonElement) {
     when (word) {
-        "button" -> with.read<Press>().let { Button(it.label, {}, variant = variant(it.look), icon = it.icon) }
+        "button" -> with.read<Press>().let {
+            Button(it.label, {}, variant = variant(it.look), icon = it.icon, enabled = !it.off)
+        }
         "icon-button" -> with.read<Press>().let { IconBtn(checkNotNull(it.icon), it.label, {}) }
         "switch" -> Switch(with.jsonPrimitive.boolean, {}, "")
         "segments" -> with.read<Pick>().let { p -> SegmentedControl(p.of.map { Choice(it, it) }, p.of[p.on], {}) }

@@ -4,6 +4,7 @@ A sketch is a JSON file that Mekk draws with the real parts of the design system
 - `side`: the pages in the menu, each with `name` and `icon`; `on` marks the open one.
 - `bar`: the line at the top, with `title` and the buttons in `end`.
 - `page`: the parts of the screen, from top to bottom.
+- `foot`: the bar at the foot of a window, with `left` and `right`: `{ "left": [{ "label": "main", "icon": "git-branch" }], "right": [{ "label": "Studio", "icon": "vm", "narrow": true }] }`. `narrow` shows only the icon, and `tone` gives a colour. A state can have its own.
 - `states`: the same screen when it is empty, loading or failed, each with `name` and its own `page`. Leave out a state that cannot occur.
 
 Parts:
@@ -35,7 +36,7 @@ Parts:
 
 `tick` on a row of a list puts a tick box before it, on or off. `code` is for code, a diff, a log or a terminal; `lang` is a language such as `ts`, or `diff`, and may be left out.
 
-`look` is `plain`, `primary`, `danger` or `quiet`. `tone` is `neutral`, `info`, `ok`, `warn` or `err`. Icons are codicons.
+`look` is `plain`, `primary`, `danger` or `quiet`. `off` is for a button that cannot be pressed now. `tone` is `neutral`, `info`, `ok`, `warn` or `err`. Icons are codicons.
 
 Rules:
 

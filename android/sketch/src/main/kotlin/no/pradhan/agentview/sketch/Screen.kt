@@ -14,6 +14,8 @@ data class Screen(
     val narrow: Boolean = false,
     val bar: Head? = null,
     val page: List<JsonObject>,
+    // Only a window has one.
+    val foot: JsonObject? = null,
     val states: List<State> = emptyList()
 ) {
     // The first is the screen as it mostly is.
@@ -27,7 +29,7 @@ data class Screen(
 }
 
 @Serializable
-data class State(val name: String, val page: List<JsonObject>)
+data class State(val name: String, val page: List<JsonObject>, val foot: JsonObject? = null)
 
 @Serializable
 data class Nav(
@@ -64,7 +66,7 @@ data class Section(val title: String, val end: List<JsonObject> = emptyList(), v
 data class Rows(val rows: List<Line>, val more: String? = null)
 
 @Serializable
-data class Press(val label: String, val icon: String? = null, val look: String = "plain")
+data class Press(val label: String, val icon: String? = null, val look: String = "plain", val off: Boolean = false)
 
 @Serializable
 data class Pick(val of: List<String>, val on: Int)
