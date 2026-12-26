@@ -502,7 +502,8 @@ To review also has the actions nobody took. There is no Not mine list, and a per
 
 ### Board
 
-A planning board of tasks in Unrefined backlog, Backlog, In progress and Done that only move by hand. The rules are in
+A planning board of tasks in Unrefined backlog, Backlog, In progress and Done. You move them by hand, and a
+build moves its own: to In progress when it starts and to Done when it is built (`server/src/board/builds.ts`). The rules are in
 `shared/board/board.ts` and `shared/board/sketch.ts` with `shared/fixtures/board-*.json`.
 
 - A card is an `items` row with status `card`, so it syncs and shows in Search but not in Tasks or Today
