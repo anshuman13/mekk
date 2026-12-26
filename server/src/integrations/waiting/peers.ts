@@ -23,6 +23,7 @@ const row = z.object({
   mac: text,
   since: z.number(),
   id: text,
+  ask: text.default(''),
   asks: z.array(text).max(100),
   text,
   detail: text.optional(),

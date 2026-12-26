@@ -181,6 +181,9 @@ data class LiveChat(
     // Such a build runs, or ran, in the chat itself, so no turn rings before then.
     val quietTurns: Boolean = false,
     val ask: String? = null,
+    // Everything that waits in it now, each time it came. ofTask: the first is of the agent of a build's task.
+    val asks: List<String> = emptyList(),
+    val ofTask: Boolean = false,
     val request: JsonObject? = null,
     val status: String = "",
     val lastActive: Long = 0,
@@ -354,6 +357,8 @@ data class ChatRun(
     val tokens: TurnTokens? = null,
     val rounds: List<Round> = emptyList(),
     val needsYou: Boolean = false,
+    // It asked in words, which its last round has.
+    val asked: Boolean = false,
     val branch: String = "",
     val review: String? = null,
     val pr: String? = null,

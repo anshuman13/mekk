@@ -8,15 +8,25 @@ import android.app.NotificationManager
 import android.os.Looper
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import no.pradhan.agentview.nativeapp.app.AppState
 import no.pradhan.agentview.nativeapp.app.KeptAnswer
 import no.pradhan.agentview.nativeapp.app.KnownMac
 import no.pradhan.agentview.nativeapp.app.Notice
 import no.pradhan.agentview.nativeapp.app.NoticeKind
 import no.pradhan.agentview.nativeapp.app.Notifier
+import no.pradhan.agentview.nativeapp.app.asked
 import no.pradhan.agentview.nativeapp.app.keptOf
+import no.pradhan.agentview.nativeapp.app.waiting.WaitingChat
+import no.pradhan.agentview.nativeapp.app.waiting.hear
+import no.pradhan.agentview.nativeapp.app.waiting.waitingOf
+import no.pradhan.agentview.nativeapp.chat.CHAT
 import no.pradhan.agentview.nativeapp.chat.ChatFixture
 import no.pradhan.agentview.nativeapp.codex.jobs.KeptSlackStops
+import no.pradhan.agentview.nativeapp.net.LiveChat
+import no.pradhan.agentview.nativeapp.net.ServerMessage
+import no.pradhan.agentview.nativeapp.net.parsePending
 import no.pradhan.agentview.nativeapp.net.protocolJson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,26 +51,52 @@ class NoticeMacTest {
         val options = """[{"label":"Yes $request"},{"label":"No $request"}]"""
         val question = """{"question":"Ask $request","options":$options}"""
         val asked = """{"id":"$request","kind":"question","questions":[$question]}"""
+        requests[request] = protocolJson.parseToJsonElement(asked).jsonObject
         return ChatFixture(mapOf("/api/state" to """{"pending":[$asked]}"""), readOnly = false, files = {
             if (away()) error("away") else null
         })
     }
 
-    private fun ChatFixture.asks() = hub.notify(Notice(NoticeKind.Approval, "c1", "Needs you in shop", "Gift cards"))
+    private val requests = mutableMapOf<String, JsonObject>()
 
-    private fun shown() = manager.activeNotifications.map { it.notification }
+    private fun chat(request: String, since: Long = 1) = LiveChat(
+        "c-$request",
+        "Chat $request",
+        pending = 1,
+        asks = listOf(request),
+        request = requests[request],
+        lastActive = since
+    )
+
+    private fun ChatFixture.waits(vararg chats: LiveChat) {
+        hub.hear(ServerMessage.Live(chats.toList()), hub.origin.value)
+        hub.hear(ServerMessage.Runs(emptyList()), hub.origin.value)
+    }
+
+    private fun shown() = manager.activeNotifications.sortedBy { it.id }.map { it.notification }
     private fun Notification.text(key: String) = "${extras.getCharSequence("android.$key") ?: ""}"
     private fun Notification.press(label: String) = actions.first { "${it.title}" == label }.actionIntent.send()
     private fun asking(request: String) = shown().first { it.text("text") == "Ask $request" }
+
+    // As a push from a Mac brings it.
+    private fun ChatFixture.pushes(request: String, since: Long) {
+        val mac = hub.origin.value
+        val n = Notice(NoticeKind.Approval, "c1", "", "", origin = mac, chat = "Chat $request", waits = request)
+        val asks = asked(n, listOf(parsePending(requests.getValue(request))!!))
+        waitingOf(app).pushed(WaitingChat(asks, listOf(request), since), quiet = false, minute = 0)
+    }
 
     @Test fun eachMacGetsTheAnswerToItsOwnQuestion() {
         val first = mac("q1")
         val second = mac("q2")
         try {
-            first.asks()
-            second.asks()
-            waitFor { shown().size == 2 }
+            // Each app tells which Mac it uses once it starts.
+            Thread.sleep(200)
+            first.pushes("q1", 1)
+            second.pushes("q2", 2)
+            assertEquals(listOf("Ask q1", "Chat q2 waits too"), shown().map { it.text("text") })
             asking("q1").press("Yes q1")
+            waitFor { shown().singleOrNull()?.text("text") == "Ask q2" }
             asking("q2").press("No q2")
             waitFor { shown().isEmpty() }
             assertEquals(listOf(true), first.sent.map { "\"Yes q1\"" in it })
@@ -71,6 +107,45 @@ class NoticeMacTest {
         }
     }
 
+    @Test fun openingTheAppLeavesTheQuestionYouHaveNotAnswered() {
+        val mac = mac("q1")
+        mac("q2").close()
+        try {
+            mac.waits(chat("q1", 1), chat("q2", 2))
+            waitFor { shown().size == 2 }
+            Notifier(app).clearChats()
+            assertEquals(listOf("Ask q1", "Chat q2 waits too"), shown().map { it.text("text") })
+            mac.waits(chat("q2", 2))
+            waitFor { shown().singleOrNull()?.text("text") == "Ask q2" }
+            // The one you look at stays out, and comes back when you leave it.
+            mac.show(emptyList(), chat("q2", 2).copy(id = CHAT))
+            mac.waits(chat("q2", 2).copy(id = CHAT))
+            mac.hub.shell.chatShows.value = true
+            waitFor { shown().isEmpty() }
+            mac.hub.foreground = false
+            waitFor { shown().singleOrNull()?.text("text") == "Ask q2" }
+        } finally {
+            mac.close()
+        }
+    }
+
+    @Test fun theListsOfTheMacYouLeftAreNotTakenForTheNewOne() {
+        val mac = mac("q1")
+        try {
+            val old = mac.hub.origin.value
+            mac.waits(chat("q1"))
+            waitFor { shown().size == 1 }
+            mac.hub.origin.value = "http://127.0.0.1:1"
+            waitFor { shown().isEmpty() }
+            mac.hub.hear(ServerMessage.Live(listOf(chat("q1"))), old)
+            Thread.sleep(200)
+            assertEquals(0, shown().size)
+        } finally {
+            mac.close()
+        }
+    }
+
+    private fun says(text: String) = shown().singleOrNull()?.text("text") == text
     private fun titled(title: String) = shown().singleOrNull { it.text("title") == title }
 
     @Test fun anAnswerIsKeptUntilItsMacIsBack() {
@@ -80,25 +155,24 @@ class NoticeMacTest {
         try {
             away = false
             asks.hub.keepMac("Laptop")
-            asks.asks()
+            asks.waits(chat("q1"))
             waitFor { shown().size == 1 }
             away = true
             asking("q1").press("Yes q1")
-            waitFor { titled("Your answer has not arrived") != null }
+            waitFor { says("Your answer has not arrived") }
             val kept = shown().single()
             val said = "Laptop is asleep or offline. \u201CYes q1\u201D is kept and goes out when it is back."
-            assertEquals(said, kept.text("text"))
-            assertEquals("Laptop", kept.text("subText"))
+            assertEquals("Your answer has not arrived\n$said", kept.text("bigText"))
+            assertEquals("Chat q1, on Laptop", kept.text("title"))
 
             Notifier(app).clearChats()
             kept.press("Retry")
-            waitFor { titled("Laptop does not answer yet") != null }
+            waitFor { says("Laptop does not answer yet") }
 
             away = false
             AppState.foreground = false
             shadowOf(app.getSystemService(AlarmManager::class.java)).peekNextScheduledAlarm()!!.operation!!.send()
-            waitFor { titled("Your answer has arrived") != null }
-            assertEquals(1, shown().size)
+            waitFor { shown().isEmpty() }
             assertEquals(listOf(true), asks.sent.map { "\"Yes q1\"" in it })
             assertEquals(emptyList<String>(), other.sent)
             assertEquals(emptyList<KeptAnswer>(), keptOf(app).all())
@@ -112,11 +186,11 @@ class NoticeMacTest {
         var away = false
         val asks = mac("q1", away = { away })
         try {
-            asks.asks()
+            asks.waits(chat("q1"))
             waitFor { shown().size == 1 }
             away = true
             asking("q1").press("Yes q1")
-            waitFor { titled("Your answer has not arrived") != null }
+            waitFor { says("Your answer has not arrived") }
             shown().single().press("Take it back")
             waitFor { shown().singleOrNull()?.text("text") == "Ask q1" }
             away = false

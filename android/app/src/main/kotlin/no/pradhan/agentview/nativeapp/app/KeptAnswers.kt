@@ -15,6 +15,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import no.pradhan.agentview.nativeapp.NoticeReceiver
+import no.pradhan.agentview.nativeapp.app.waiting.Offer
+import no.pradhan.agentview.nativeapp.app.waiting.waitingOf
 import no.pradhan.agentview.nativeapp.codex.jobs.stopReplies
 import no.pradhan.agentview.nativeapp.net.Api
 import no.pradhan.agentview.nativeapp.net.BuildApi
@@ -36,7 +38,15 @@ internal val quickHttp by lazy { sharedHttp.newBuilder().callTimeout(CALL_TIMEOU
 
 // An answer given in a notification, until the Mac that asked has it. `op` is the button and `text` what it says.
 @Serializable
-data class KeptAnswer(val key: String, val notice: Notice, val op: String, val text: String, val at: Long) {
+data class KeptAnswer(
+    val key: String,
+    val notice: Notice,
+    val op: String,
+    val text: String,
+    val at: Long,
+    // When a press on Retry did not reach its Mac either.
+    val tried: Long = 0
+) {
     val said
         get() = when (op) {
             NoticeOp.ALLOW -> "Allow"
@@ -55,18 +65,25 @@ class KeptAnswers(private val app: Application) {
     private val kv = PrefsKeyValue(app.getSharedPreferences("agentview", Context.MODE_PRIVATE))
     private val list = ListSerializer(KeptAnswer.serializer())
     private val notifier by lazy { Notifier(app) }
+    private val chats get() = waitingOf(app)
+
+    // On their way for the first time: not said to be kept yet.
+    private val going = ConcurrentHashMap.newKeySet<String>()
 
     // One at a time for each Mac, so none is sent twice.
     private val sending = ConcurrentHashMap<String, Mutex>()
 
     @Synchronized fun all(): List<KeptAnswer> = kv.decodeOrKeep(KEPT_KEY, list, emptyList())
 
-    private val waiting by lazy { MutableStateFlow(all()) }
-    val now: StateFlow<List<KeptAnswer>> get() = waiting
+    private val kept by lazy { MutableStateFlow(all()) }
+    val now: StateFlow<List<KeptAnswer>> get() = kept
+
+    // The answers whose Mac is away. A stop of Mordin's replies is about no chat.
+    fun waiting() = all().filter { it.key !in going && it.op != NoticeOp.STOP_REPLIES }
 
     @Synchronized private fun save(next: List<KeptAnswer>) {
         kv.put(KEPT_KEY, protocolJson.encodeToString(list, next))
-        waiting.value = next
+        kept.value = next
     }
 
     @Synchronized private fun add(a: KeptAnswer) = save(all() + a)
@@ -81,10 +98,31 @@ class KeptAnswers(private val app: Application) {
 
     suspend fun answer(n: Notice, op: String, text: String) {
         val a = KeptAnswer(UUID.randomUUID().toString(), n, op, text, System.currentTimeMillis())
+        going += a.key
         add(a)
         arm()
-        deliver(a, { notifier.answered(a, it) }) { notifier.kept(a) }
+        val reached = deliver(a, { done(a, it) })
+        going -= a.key
+        if (!reached && n.waits.isEmpty()) notifier.dismiss(noticeId(n))
+        chats.show()
         arm()
+    }
+
+    // It arrived, or its Mac would not have it.
+    private fun done(a: KeptAnswer, result: ActionResult) {
+        val n = a.notice
+        when {
+            a.op == NoticeOp.STOP_REPLIES -> notifier.stopped(a, result)
+            n.waits.isEmpty() -> notifier.answered(a, result)
+            result == ActionResult.Sent -> chats.over(n.waits)
+            else -> notSent(a, notifier.why(result))
+        }
+    }
+
+    private fun notSent(a: KeptAnswer, why: String) {
+        if (why != ANSWERED) return chats.say(a.notice, why, quoted(a.said), Offer.Answers)
+        chats.over(a.notice.waits)
+        chats.say(a.notice, ANSWERED)
     }
 
     // Turns `key` of the Slack replies off on the Mac at `origin`. While that Mac is away the page says that it waits.
@@ -114,24 +152,29 @@ class KeptAnswers(private val app: Application) {
         coroutineScope {
             all().groupBy { it.notice.origin }.values.forEach { own ->
                 launch {
-                    val reached = own.all { a -> deliver(a, { notifier.settled(a, it) }) }
+                    val reached = own.all { a -> deliver(a, { done(a, it) }) }
                     val waits = own.firstOrNull { it.key == pressed }
-                    if (!reached && waits != null && has(waits)) notifier.kept(waits, System.currentTimeMillis())
+                    if (!reached && waits != null) tried(waits.key)
                 }
             }
         }
+        chats.show()
         arm()
     }
+
+    @Synchronized private fun tried(key: String) =
+        save(all().map { if (it.key == key) it.copy(tried = System.currentTimeMillis()) else it })
 
     // The question is back with its buttons.
     fun takeBack(key: String) {
         val a = drop(key) ?: return
-        notifier.takenBack(a)
+        if (a.notice.waits.isEmpty()) notifier.post(a.notice, silent = true) else chats.back(a.notice)
+        chats.show()
         arm()
     }
 
     // False when the Mac is away. One taken back meanwhile is not sent.
-    private suspend fun deliver(a: KeptAnswer, onDone: (ActionResult) -> Unit, onAway: () -> Unit = {}): Boolean =
+    private suspend fun deliver(a: KeptAnswer, onDone: (ActionResult) -> Unit): Boolean =
         sending.getOrPut(a.notice.origin) { Mutex() }.withLock {
             if (!has(a)) return true
             val result = send(a)
@@ -139,8 +182,6 @@ class KeptAnswers(private val app: Application) {
             if (!away) {
                 drop(a.key)
                 onDone(result)
-            } else if (has(a)) {
-                onAway()
             }
             !away
         }
@@ -150,8 +191,8 @@ class KeptAnswers(private val app: Application) {
         val api = Api({ n.origin }, quickHttp)
         return when {
             a.op == NoticeOp.STOP_REPLIES -> stopReplies(api, AppState.readOnly, a.text)
-            a.op == NoticeOp.BUILD && n.build != null ->
-                answerBuild(BuildApi(api), AppState.readOnly, n.chatId, n.build, a.text)
+            n.build != null ->
+                answerBuild(BuildApi(api), AppState.readOnly, n.chatId, n.build, a.text, own = a.op == NoticeOp.REPLY)
             else -> {
                 val request = n.permissionId.ifEmpty { n.questionId }
                 runNoticeAction(api, AppState.readOnly, a.op, n.chatId, a.text, request) { a.key }

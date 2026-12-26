@@ -22,6 +22,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private const val VERSION = 1
 
+// What `ask` names waits no longer. It has no words, which older versions of the app leave out.
+const val ANSWERED_KIND = "answered"
+
 @Serializable
 data class PushTarget(val type: String, val id: String, val profile: String? = null)
 
@@ -45,14 +48,20 @@ data class PushPayload(
     // Only its id when the whole request did not fit.
     val request: JsonObject? = null,
     // What a build asks, only its task when the whole question did not fit.
-    val question: BuildQuestion? = null
+    val question: BuildQuestion? = null,
+    // A chat that waits: what it shows, everything that waits in it, since when, and quiet while you use the Mac.
+    val ask: String = "",
+    val asks: List<String> = emptyList(),
+    val at: Long = 0,
+    val quiet: Boolean = false,
+    val ofTask: Boolean = false
 ) {
     val chat get() = target?.takeIf { it.type == "chat" }?.id
 }
 
 fun parsePush(content: ByteArray): PushPayload? =
     runCatching { protocolJson.decodeFromString(PushPayload.serializer(), content.decodeToString()) }.getOrNull()
-        ?.takeIf { it.v == VERSION && it.title.isNotBlank() }
+        ?.takeIf { it.v == VERSION && (it.title.isNotBlank() || it.kind == ANSWERED_KIND) }
 
 private fun HttpUrl.address() = Triple(scheme, host, port)
 
@@ -88,7 +97,9 @@ fun pushNotice(p: PushPayload, state: PushState, known: List<KnownMac> = emptyLi
         link = pushedChatLink(chat, p.sessionId, mac.orEmpty()),
         origin = mac.orEmpty(),
         mac = mac?.let { macName(known, it) }.orEmpty(),
-        chat = lines[0]
+        chat = lines[0],
+        waits = p.ask,
+        ofTask = p.ofTask
     )
     val open = request?.let(::parsePending)
     return when {

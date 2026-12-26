@@ -14,8 +14,6 @@ class RunNoticeTest {
     @Test fun buildsAndRoutinesFollowTheKindsOfChats() {
         for (run in listOf(build, build.copy(kind = "job"))) {
             assertEquals(NoticeKind.Finished, runNotice(run, run.done(), chat, false)?.kind)
-            val stopped = run.copy(state = "paused", why = "blocked", needsYou = true)
-            assertEquals(NoticeKind.Approval, runNotice(run, stopped, chat, false)?.kind)
         }
     }
 
@@ -29,22 +27,9 @@ class RunNoticeTest {
 
     @Test fun aNightBuildIsSilentUntilItsStopTime() {
         val night = build.copy(until = 1000)
-        val asks = night.copy(state = "paused", needsYou = true)
-        for (now in listOf(night.done(), asks)) {
-            fun said(at: Long) = runNotices(listOf(night), listOf(now), listOf(chat), emptySet(), at).map { it.runId }
-            assertEquals(emptyList<String>(), said(999))
-            assertEquals(listOf("r"), said(1000))
-        }
-    }
-
-    @Test fun asksOnceWhenItStopsForYou() {
-        val stopped = build.copy(state = "paused", why = "blocked", needsYou = true)
-        assertNull(runNotice(build, stopped, chat, muted = true))
-        assertNull(runNotice(stopped, stopped, chat, false))
-        val asks = runNotice(build, stopped.copy(why = "Look at the design"), chat, false)
-        assertEquals("Build needs you in shop" to "Look at the design", asks?.title to asks?.body)
-        // The chat's own question or error has told you already.
-        assertNull(runNotice(build, stopped, chat.copy(pending = 1), false))
-        assertNull(runNotice(build, stopped, chat.copy(failed = true), false))
+        val runs = listOf(night.done())
+        fun said(at: Long) = runNotices(listOf(night), runs, listOf(chat), emptySet(), at).map { it.runId }
+        assertEquals(emptyList<String>(), said(999))
+        assertEquals(listOf("r"), said(1000))
     }
 }

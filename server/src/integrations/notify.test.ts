@@ -1,7 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { promises as realFs } from 'node:fs';
-import cases from '../../../shared/fixtures/ask-words.json' with { type: 'json' };
-import type { ChatRun, LiveChat, PendingPermission, ServerMessage } from '../../../shared/protocol.js';
+import type { ChatRun, LiveChat, ServerMessage } from '../../../shared/protocol.js';
 import { advanceTimersByTimeAsync, stubGlobal, unstubAllGlobals } from '../../../testing.js';
 
 const files = { observe: '', tmp: '' };
@@ -22,7 +21,7 @@ vi.mock('node:fs/promises', () => ({
     files.observe = files.tmp;
   }),
 }));
-const { notifyAway, notifyRunEnded, notifyRunNeeds, notifyStall, stallBody, stallWatch } = await import('./notify.js');
+const { notifyAway, notifyRunEnded, notifyStall, stallBody, stallWatch } = await import('./notify.js');
 const ntfy = await import('../../../shared/node/ntfy.js');
 
 describe('stallWatch', () => {
@@ -147,27 +146,6 @@ describe('what a chat push says', () => {
       ...more,
     }));
 
-  it('says needs you with the whole request', async () => {
-    const request = {
-      id: 'p1',
-      kind: 'permission' as const,
-      toolName: 'Bash',
-      title: 'Run ls',
-      input: { command: 'ls' },
-      canAlwaysAllow: false,
-    };
-    notifyAway({ type: 'pending', request }, () => chat);
-    expect(await last()).toEqual(['Claude needs you in repo', { kind: 'needs', target, sessionId: 's9', request }]);
-  });
-
-  it('asks with the shared question and what it is about', async () => {
-    for (const c of cases) {
-      notifyAway({ type: 'pending', request: c.request as PendingPermission }, () => ({ ...chat, id: c.name }));
-      await last();
-      expect(push.mock.lastCall?.[2]).toBe(c.line);
-    }
-  });
-
   it('tells a failed turn from a finished one, and names the turn of a run', async () => {
     end('e1');
     expect(await last()).toEqual([
@@ -199,17 +177,5 @@ describe('what a chat push says', () => {
       notifyRunEnded(run as ChatRun, 'repo', true, failed);
       expect((await last())[1]).toEqual({ kind, target, run: 'r1', sessionId: 's9', at: 8 });
     }
-  });
-
-  it('says what a stopped build needs, once', async () => {
-    const rounds = [{ line: 'Which colour?' }];
-    const run = { id: 'r1', kind: 'build', chatId: 'c9', sessionId: 's9', title: 'T', why: 'blocked', rounds };
-    notifyRunNeeds({ ...run, asked: true } as ChatRun, chat);
-    expect(await last()).toEqual(['Build needs you in repo', { kind: 'needs', target, run: 'r1', sessionId: 's9' }]);
-    expect(push.mock.lastCall?.[2]).toBe('Which colour?');
-    notifyRunNeeds(run as ChatRun, { ...chat, pending: 1 });
-    notifyRunNeeds(run as ChatRun, { ...chat, failed: true });
-    await last();
-    expect(push).toHaveBeenCalledTimes(1);
   });
 });

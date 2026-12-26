@@ -13,6 +13,7 @@ import { startDroppingCopies } from './workspace/undone.js';
 import { APP } from './integrations/notify.js';
 import { Waiting } from './integrations/waiting/waiting.js';
 import { sendBanner } from '../../shared/node/banner.js';
+import { pushNtfy } from '../../shared/node/ntfy.js';
 import { isMuted } from './agent/mutes.js';
 import { onPrsChanged } from './integrations/github.js';
 import { onAttention, startAttention } from './integrations/attention.js';
@@ -37,7 +38,7 @@ import { allowedPeer, allowedRequest, appOrigin, listenOn, requester } from '../
 import { Host } from './host/client.js';
 import { migrateSettings } from './migrateSettings.js';
 import { applyAccountLabels, askSettings, expandHome } from './settings.js';
-import { createPresence, isPhone, notePhone } from './presence.js';
+import { createPresence, desktopActive, isPhone, notePhone } from './presence.js';
 import type { Hello } from './host/protocol.js';
 import { protocolHash } from './http/protocolHash.js';
 import { PORT } from './config.js';
@@ -160,6 +161,8 @@ const waiting = new Waiting({
   mac: () => macLabel(),
   app: APP,
   banner: showsBanners ? sendBanner : () => true,
+  push: showsBanners ? pushNtfy : async () => false,
+  desktop: () => desktopActive(presence.at()),
   ...(showsBanners && { peers: () => peerMacs(String(PORT)) }),
 });
 

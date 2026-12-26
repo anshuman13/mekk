@@ -33,7 +33,6 @@ class DebugNotify : BroadcastReceiver() {
             val n = intent.getIntExtra("waiting", 0)
             val snap =
                 WaitingSnapshot(n, (1..minOf(n, WAITING_MAX)).map { WaitingLine("debug$it", "Chat $it", "agentview") })
-            notifier.waiting(snap)
             WaitingStore.write(context, snap)
         }
     }

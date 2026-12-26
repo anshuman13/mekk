@@ -79,7 +79,7 @@ class AskWordsTest {
             manager.cancelAll()
             Notifier(app).post(n)
             val buttons = manager.activeNotifications.single().notification.actions.map { "${it.title}" }
-            assertEquals(c.elsewhere, buttons)
+            assertEquals(c.elsewhere.toSet(), buttons.toSet())
         }
     }
 

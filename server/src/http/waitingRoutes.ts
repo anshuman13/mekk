@@ -18,6 +18,7 @@ export function waitingRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
     'GET /api/waiting/answered': entry(({ url }) =>
       d.host.req({ op: 'answered', id: url.searchParams.get('id') ?? '' }),
     ),
+    'GET /api/waiting/desktop': entry(() => ({ active: d.waiting.desktop() })),
     // A press on a notification of this Mac, from the menu bar app.
     'POST /api/waiting/answer': entry(({ ip, body }) => {
       if (ip !== '127.0.0.1' && ip !== '::1') return failed(403, 'Only from this Mac');

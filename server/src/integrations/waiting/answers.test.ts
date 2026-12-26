@@ -54,6 +54,7 @@ const row = (from: string, request: PendingRequest, more: Partial<WaitingRow> = 
   mac: from || 'Studio',
   since: 1,
   id: request.id,
+  ask: request.id,
   asks: [request.id],
   ...(from && { from }),
   ...askOfRequest(request),

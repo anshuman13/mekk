@@ -1,6 +1,7 @@
 import path from 'node:path';
-import type { BuildQuestion, BuildView, ChatRun, LiveChat, PendingRequest } from '../../../../shared/protocol.js';
+import type { BuildView, ChatRun, LiveChat, PendingRequest } from '../../../../shared/protocol.js';
 import type { BannerLine } from '../../../../shared/node/banner.js';
+import type { pushNtfy } from '../../../../shared/node/ntfy.js';
 import { errText } from '../../../../shared/util.js';
 import type { Host } from '../../host/client.js';
 import { STATE_DIR } from '../../config.js';
@@ -9,11 +10,10 @@ import { Answers } from './answers.js';
 import { wasCut } from './cutInput.js';
 import { Peers, type OwnRows } from './peers.js';
 import { Places, type PlaceId } from './places.js';
+import { Pushes, type ToldRow } from './pushes.js';
 import { Rang } from './rang.js';
-import { keyOf, rowOf, waitsOf, type WaitingRow, type Waits } from './rows.js';
+import { keyOf, rowOf, waitsOf, type BuildAsks, type WaitingRow, type Waits } from './rows.js';
 import { otherMac, thisMac, type Target } from './targets.js';
-
-type Asked = Exclude<BuildQuestion, { kind: 'request' }>;
 
 const LATELY = 50;
 const nameOf = (r: WaitingRow) => `${keyOf(r)} ${r.id}`;
@@ -32,6 +32,9 @@ type Deps = {
   mac: () => string;
   app: string;
   banner: (line: BannerLine) => boolean;
+  // Sends to the phone, and whether you use the desktop app now.
+  push: typeof pushNtfy;
+  desktop: () => boolean;
   rang?: Rang;
   // Where the kept files are.
   dir?: string;
@@ -46,12 +49,13 @@ type Press = { place: PlaceId; row?: string; request?: string; button: string; t
 export class Waiting {
   private rang: Rang;
   private places: Places;
+  private pushes: Pushes;
   private clock: NodeJS.Timeout | undefined;
   private timer: NodeJS.Timeout | undefined;
   private busy: Promise<void> | undefined;
   private again = false;
   private seen = new Map<string, number>();
-  private questions = new Map<string, Asked | undefined>();
+  private questions = new Map<string, BuildAsks | undefined>();
   private whole = new Map<string, PendingRequest>();
   // This Mac's own, once they are known, and who follows them.
   private own: OwnRows | undefined;
@@ -76,6 +80,7 @@ export class Waiting {
       back: (url) => void this.answers.sendAll(url, true),
     });
     this.places = new Places(d.banner, d.app);
+    this.pushes = new Pushes(d.push, d.app, path.join(dir, 'told-phone.json'));
   }
 
   // Before the first list of the host nothing is known. A host that restarts starts it again.
@@ -123,7 +128,9 @@ export class Waiting {
       const muted = w.sessionId ? await this.d.muted(w.sessionId).catch(() => false) : false;
       (muted || seen.has(w.chat) ? silent : away).push(w);
     }
-    const rows = await Promise.all(away.map((w) => this.row(w)));
+    const asked = await Promise.all(away.map((w) => this.row(w)));
+    const rows = asked.map((a) => a.row);
+    this.pushes.tell({ rows: asked, silent, rings: this.rang.rings, desktop: this.d.desktop() });
     this.tell({ rows, seen: silent.flatMap((w) => w.asks) });
     // One you looked at comes back without a sound.
     this.rang.note([...silent, { asks: this.peers.seen() }]);
@@ -180,9 +187,13 @@ export class Waiting {
     });
   }
 
-  private async row(w: Waits): Promise<WaitingRow> {
+  // Whether you use the desktop app, for the phone, which then makes no sound.
+  desktop = () => this.d.desktop();
+
+  private async row(w: Waits): Promise<ToldRow> {
     const question = w.run?.engine && !w.request ? await this.question(w, w.run) : undefined;
-    return rowOf({ ...w, ...(w.request && { request: await this.full(w.chat, w.request) }) }, this.d.mac(), question);
+    const waits = { ...w, ...(w.request && { request: await this.full(w.chat, w.request) }) };
+    return { row: rowOf(waits, this.d.mac(), question), waits, ...(question && { question }) };
   }
 
   // Long input is cut in the live list. A request that cannot be read stays cut, so it has no Allow.
@@ -205,7 +216,7 @@ export class Waiting {
     if (this.questions.has(key)) return this.questions.get(key);
     try {
       const view = await this.d.host.req<BuildView | null>({ op: 'build', id: w.chat, run: run.id, ask: 'view' });
-      const asks = view?.questions.find((q): q is Asked => q.kind !== 'request');
+      const asks = view?.questions.find((q): q is BuildAsks => q.kind !== 'request');
       if (this.questions.size > 50) this.questions.clear();
       this.questions.set(key, asks);
       return asks;

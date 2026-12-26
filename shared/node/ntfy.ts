@@ -131,7 +131,8 @@ export async function pushNtfy(
   const text = [subtitle, body].filter(Boolean).join('\n');
   const phone = await readTarget();
   if (phone) return sendEncrypted(phone, { server, socket }, { title, text, url, actions, extra }).catch(() => false);
-  if (!topic || refusal(topic, server)) return false;
+  // A plain message can't be taken back.
+  if (!topic || refusal(topic, server) || extra.kind === 'answered' || extra.quiet) return false;
   const headers = {
     Title: header(title),
     ...(url ? { Click: url } : {}),

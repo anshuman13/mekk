@@ -4,6 +4,8 @@ import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'bun:test';
 import type { BuildView, ChatRun, LiveChat, PendingPermission } from '../../../../shared/protocol.js';
 import type { BannerLine } from '../../../../shared/node/banner.js';
+import type { PushExtra } from '../../../../shared/node/pushPayload.js';
+import cases from '../../../../shared/fixtures/ask-words.json' with { type: 'json' };
 import { Waiting } from './waiting.js';
 
 const chat = (n: number, more: Partial<LiveChat> = {}): LiveChat => {
@@ -22,6 +24,8 @@ const chat = (n: number, more: Partial<LiveChat> = {}): LiveChat => {
 let dir = '';
 let sent: BannerLine[] = [];
 let open = true;
+let pushed: ({ title: string; chat: string; body: string } & PushExtra)[] = [];
+let atMac = false;
 const live = { chats: new Map<string, LiveChat>(), runs: [] as ChatRun[] };
 let screen = new Set<string>();
 let view: Partial<BuildView> = {};
@@ -40,6 +44,11 @@ const server = () =>
       if (open) sent.push(line);
       return open;
     },
+    push: async (title, chat, body, _url, _actions, extra) => {
+      pushed.push({ title, chat, body, ...extra });
+      return true;
+    },
+    desktop: () => atMac,
     dir,
   });
 
@@ -57,6 +66,8 @@ async function look(w: Waiting) {
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'waiting-'));
   open = true;
+  pushed = [];
+  atMac = false;
   screen = new Set();
   live.runs = [];
   view = { questions: [] };
@@ -124,6 +135,7 @@ describe('a build', () => {
     sessionId: 's1',
     title: 'Build: Shop',
     needsYou: true,
+    why: 'blocked',
     round: 0,
     rounds: [{ n: 1, at: 5, outcome: 'question', line: 'Colour: Which?' }],
   } as unknown as ChatRun;
@@ -140,6 +152,15 @@ describe('a build', () => {
     set(building);
     await look(server());
     expect(sent[0]).toMatchObject({ title: 'Chat 1, on Studio', subtitle: 'Which colour?' });
+    expect(pushed).toMatchObject([
+      {
+        title: 'Build needs you in shop',
+        body: 'Task 2: Which colour?',
+        ask: 'run:r:5:2',
+        run: 'r',
+        question: { task: 2 },
+      },
+    ]);
   });
 
   it('comes at its stop time and rings then', async () => {
@@ -149,5 +170,60 @@ describe('a build', () => {
     expect(await look(w)).toEqual(['waiting-first: gone', 'waiting-line: gone']);
     live.runs = [{ ...run, until: Date.now() - 1 }];
     expect(await look(w)).toEqual(['waiting-first!: Chat 1, on Studio']);
+  });
+});
+
+describe('the phone', () => {
+  const told = () => {
+    const all = pushed.map((p) => `${p.kind}${p.quiet ? ' quietly' : ''}: ${p.ask}`);
+    pushed = [];
+    return all;
+  };
+
+  it('hears of each new chat once, and when it is answered, also after a restart', async () => {
+    const w = server();
+    set(chat(1), chat(2));
+    await w.update();
+    expect(pushed[0]).toMatchObject({ kind: 'needs', target: { id: 'c1' }, sessionId: 's1', request: { id: 'p1' } });
+    expect(told()).toEqual(['needs: p1', 'needs: p2']);
+    const again = server();
+    set(chat(2));
+    await again.update();
+    expect(pushed[0]).toMatchObject({ title: '', target: { type: 'chat', id: 'c1' } });
+    expect(told()).toEqual(['answered: p1']);
+    await again.update();
+    expect(told()).toEqual([]);
+  });
+
+  it('keeps a chat you only look at, and is quiet about one you left', async () => {
+    const w = server();
+    set(chat(1));
+    await w.update();
+    screen = new Set(['c1', 'c2']);
+    set(chat(1), chat(2));
+    await w.update();
+    expect(told()).toEqual(['needs: p1']);
+    screen = new Set();
+    await w.update();
+    expect(told()).toEqual(['needs quietly: p2']);
+  });
+
+  it('is quiet while you use the Mac, and names the next request of the same chat', async () => {
+    const w = server();
+    atMac = true;
+    set(chat(1));
+    await w.update();
+    set(chat(1, { asks: ['p9'], request: { id: 'p9', kind: 'question', questions: [] } }));
+    atMac = false;
+    await w.update();
+    expect(told()).toEqual(['needs quietly: p1', 'answered: p1', 'needs: p9']);
+  });
+
+  it('asks with the shared question and what it is about', async () => {
+    for (const c of cases) {
+      set(chat(1, { asks: [c.name], request: c.request as PendingPermission }));
+      await server().update();
+      expect(pushed.at(-1)?.body).toBe(c.line);
+    }
   });
 });

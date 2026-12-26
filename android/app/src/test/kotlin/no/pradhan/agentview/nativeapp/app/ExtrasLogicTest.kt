@@ -2,7 +2,9 @@ package no.pradhan.agentview.nativeapp.app
 
 import no.pradhan.agentview.nativeapp.app.hub.RunningNote
 import no.pradhan.agentview.nativeapp.app.hub.repostRunning
+import no.pradhan.agentview.nativeapp.app.hub.runningNotes
 import no.pradhan.agentview.nativeapp.net.LiveChat
+import no.pradhan.agentview.nativeapp.net.LiveRun
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -18,7 +20,7 @@ class ExtrasLogicTest {
     )
 
     @Test fun runningNotesRepostOnChangeOrBeforeTheTimeout() {
-        val notes = listOf(RunningNote("a", "Fix tests", "Working", 5L, 0))
+        val notes = listOf(RunningNote("a", "Fix tests", "Working", 5L))
         assertEquals(true, repostRunning(notes, null, 0L, 10L))
         assertEquals(false, repostRunning(notes, notes, 0L, 10L))
         assertEquals(true, repostRunning(notes, notes, 0L, RUNNING_TIMEOUT_MS / 3))
@@ -46,17 +48,14 @@ class ExtrasLogicTest {
         )
     }
 
-    @Test fun approvalWinsOverFinished() {
-        assertEquals(
-            NoticeKind.Approval,
-            notices(listOf(chat("a", running = true)), listOf(chat("a", pending = 1))).single().kind
-        )
+    @Test fun aTurnThatEndsWithARequestIsNotFinished() {
+        assertEquals(emptyList<Notice>(), notices(listOf(chat("a", running = true)), listOf(chat("a", pending = 1))))
     }
 
-    @Test fun newChatsAndUnchangedChatsAreSilent() {
-        assertEquals(emptyList<Notice>(), notices(emptyList(), listOf(chat("a", pending = 2))))
-        assertEquals(emptyList<Notice>(), notices(listOf(chat("a", pending = 2)), listOf(chat("a", pending = 2))))
-        assertEquals(emptyList<Notice>(), notices(listOf(chat("a", pending = 2)), listOf(chat("a", pending = 1))))
+    @Test fun aChatThatWaitsHasNoRunningNote() {
+        val building = chat("c", running = true).copy(run = LiveRun(needsYou = true))
+        val live = listOf(chat("a", running = true), chat("b", running = true, pending = 1), building)
+        assertEquals(listOf("a"), runningNotes(live, emptyMap(), 1).map { it.chatId })
     }
 
     @Test fun chatLinkRoundTrips() {

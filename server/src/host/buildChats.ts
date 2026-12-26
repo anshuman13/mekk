@@ -2,13 +2,11 @@ import { STEP_FROM } from '../../../shared/build/build.js';
 import type { PendingRequest, ServerMessage } from '../../../shared/protocol.js';
 import { errText } from '../../../shared/util.js';
 import { log } from '../log.js';
-import { notifyBuildNeeds } from '../integrations/notify.js';
-import { desktopActive } from '../presence.js';
 import type { EngineBuild } from '../session/build/engine/runner.js';
-import type { Build, Command } from '../session/build/engine/types.js';
+import type { Build } from '../session/build/engine/types.js';
 import { isOver, linesOf, runOf } from '../session/build/engine/view.js';
 import type { AgentSession } from '../session/session.js';
-import { runs, summaryOf } from './listing.js';
+import { runs } from './listing.js';
 import { night } from './night/night.js';
 import { noteEnd } from './seen.js';
 import { bySession, hub, live, viewers } from './state.js';
@@ -36,14 +34,8 @@ export function tellChat(b: EngineBuild, before: Build) {
     void noteEnd(sessionId, false).catch((err) => log('seen', 'could not mark the end of a build', err));
 }
 
-export function askYou(b: EngineBuild, { task, needs }: Extract<Command, { kind: 'needs_you' }>) {
-  const chat = openChat(b.id);
-  const run = runs.get(b.id);
-  if (!run || night.hold(run) || desktopActive(hub.desktopAt) || (chat && viewers(chat))) return;
-  const { ask } = b.build;
-  const check = ask && ask.task === task ? { check: true as const, ...(ask.line && { line: ask.line }) } : {};
-  notifyBuildNeeds(run, { task, ...needs, ...check }, chat && summaryOf(chat));
-}
+// The list of what waits tells of its question. One for the night counts from its stop time.
+export const askYou = (b: EngineBuild) => void night.hold(runs.get(b.id));
 
 // The question stays the same, so the task that asks is named under it.
 function named(req: PendingRequest, task: number): PendingRequest {

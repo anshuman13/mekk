@@ -3,13 +3,20 @@ import { MAX_CONTENT } from './webPush.js';
 
 // What a push says besides its text, read by the phone. A view's id is its name: tasks, sessions, mordin or brief.
 export type PushExtra = {
-  kind: 'needs' | 'finished' | 'failed';
+  // answered: what `ask` names waits no longer. It has no words.
+  kind: 'needs' | 'finished' | 'failed' | 'answered';
   target?: { type: 'chat' | 'task' | 'meeting' | 'routine' | 'view'; id: string; profile?: string };
   // The run a push reports on. A turn that ended inside an active run has inRun instead: the run reports.
   run?: string;
   inRun?: true;
   sessionId?: string;
   at?: number;
+  // A chat that waits: what it shows, everything that waits in it, and quiet when the phone makes no sound. ofTask: the
+  // request is of the agent of a build's task.
+  ask?: string;
+  asks?: string[];
+  quiet?: true;
+  ofTask?: true;
   request?: PendingRequest;
   // What a build asks: POST /api/build/run answers it, with `answer` for the task. check: with `check`, where the first
   // answer runs the command in `line`.

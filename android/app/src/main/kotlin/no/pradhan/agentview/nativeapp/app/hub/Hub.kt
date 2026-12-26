@@ -35,11 +35,9 @@ import no.pradhan.agentview.nativeapp.app.History
 import no.pradhan.agentview.nativeapp.app.NoticeKind
 import no.pradhan.agentview.nativeapp.app.Notifier
 import no.pradhan.agentview.nativeapp.app.ShellState
-import no.pradhan.agentview.nativeapp.app.WaitingSnapshot
 import no.pradhan.agentview.nativeapp.app.alarmFailure
 import no.pradhan.agentview.nativeapp.app.alarmIntent
 import no.pradhan.agentview.nativeapp.app.alarmPlan
-import no.pradhan.agentview.nativeapp.app.answeredChats
 import no.pradhan.agentview.nativeapp.app.appCounts
 import no.pradhan.agentview.nativeapp.app.away.NowOnKept
 import no.pradhan.agentview.nativeapp.app.away.giveBackRefused
@@ -55,6 +53,9 @@ import no.pradhan.agentview.nativeapp.app.share.outboxOf
 import no.pradhan.agentview.nativeapp.app.text
 import no.pradhan.agentview.nativeapp.app.update.UpdateInstaller
 import no.pradhan.agentview.nativeapp.app.update.UpdateState
+import no.pradhan.agentview.nativeapp.app.waiting.Heard
+import no.pradhan.agentview.nativeapp.app.waiting.hear
+import no.pradhan.agentview.nativeapp.app.waiting.watchWaits
 import no.pradhan.agentview.nativeapp.app.waitingSnapshot
 import no.pradhan.agentview.nativeapp.chat.ChatStore
 import no.pradhan.agentview.nativeapp.chat.FindRequest
@@ -466,10 +467,15 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
     // The chat the stream was opened for. One that was opened since is asked for once the link is up.
     @Volatile private var askedChat = ""
 
+    // The Mac the stream was opened to, and its last lists.
+    @Volatile private var streamMac = ""
+    internal val lists = MutableStateFlow<Heard?>(null)
+
     // A chat that was opened while the link was down is asked for whole: to go on from the last event leaves it out.
     internal fun eventsUrl(last: String): String {
         val chat = store.wanted
         askedChat = chat
+        streamMac = origin.value
         val resumes = last.isNotEmpty() && (chat.isEmpty() || store.state.value.settled)
         return "${origin.value}/api/events?cid=$cid&client=phone" +
             (if (readOnly) "&readonly=1" else "") +
@@ -554,7 +560,6 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
     override fun onCleared() {
         val watch = app.getSystemService(ConnectivityManager::class.java)
         listOf(netWatch, realNetworks).forEach { runCatching { watch?.unregisterNetworkCallback(it) } }
-        notifier.waiting(WaitingSnapshot())
         notifier.running(emptyList(), origin.value)
         super.onCleared()
     }
@@ -584,13 +589,11 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
             }
             combine(
                 store.state.map { waitingSnapshot(it.live) }.distinctUntilChanged(),
-                liveLoaded,
-                noticesOn.map { NoticeKind.Approval in it }.distinctUntilChanged()
-            ) { snap, loaded, on -> Triple(snap, loaded, on) }.collect { (snap, loaded, on) ->
+                liveLoaded
+            ) { snap, loaded -> snap to loaded }.collect { (snap, loaded) ->
                 if (!loaded) return@collect
                 WaitingStore.write(app, snap)
                 WaitingWidget().updateAll(app)
-                notifier.waiting(if (on) snap else WaitingSnapshot())
             }
         }
     }
@@ -606,13 +609,16 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
     // The server's list, held here so a notice before the first answer respects it.
     val muted = MutableStateFlow(prefs.getStringSet("muted", null)?.toSet() ?: emptySet())
 
-    init { keepMuted() }
+    init {
+        keepMuted()
+        watchWaits()
+    }
 
     fun wantsStream() = notifyOn.value && notifier.granted()
 
     private fun handle(m: ServerMessage) {
         if (!foreground) noticesFor(m).forEach { notify(it) }
-        if (m is ServerMessage.Live) notifier.answered(answeredChats(store.state.value.live, m.chats))
+        hear(m, streamMac)
         if (m is ServerMessage.Error) notify(m.text)
         if (m is ServerMessage.PhoneAlarm) setPhoneAlarm(m)
         if (m is ServerMessage.LookAtPage) tellOpenPage(m)

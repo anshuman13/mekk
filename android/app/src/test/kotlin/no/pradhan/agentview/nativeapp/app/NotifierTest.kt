@@ -91,9 +91,9 @@ class NotifierTest {
     @Test fun allowShowsOnlyWhenTheWholeRequestDoes() {
         val n = Notice(NoticeKind.Approval, "c1", "Can it run this command?", "ls", NoticeAsk.Permission, "p1")
         Notifier(app).post(n)
-        assertEquals(listOf("Open", "Deny"), buttons())
+        assertEquals(listOf("Deny", "Open"), buttons())
         Notifier(app).post(n.copy(allow = true))
-        assertEquals(listOf("Allow", "Deny"), buttons())
+        assertEquals(listOf("Deny", "Allow"), buttons())
     }
 
     // Android 15 ignores cancel for it, which the fake manager here does not copy.
@@ -109,11 +109,9 @@ class NotifierTest {
         assertEquals(500L, manager.activeNotifications.single().notification.timeoutAfter)
     }
 
-    @Test fun aRunningChatHasStopAndNothingWhileItWaits() {
-        val note = RunningNote("c1", "Fix tests", "Working", 5L, 0)
+    @Test fun aRunningChatHasStop() {
+        val note = RunningNote("c1", "Fix tests", "Working", 5L)
         Notifier(app).running(listOf(note), "")
         assertEquals(listOf("Stop"), buttons())
-        Notifier(app).running(listOf(note.copy(pending = 1)), "")
-        assertEquals(emptyList<String>(), buttons())
     }
 }

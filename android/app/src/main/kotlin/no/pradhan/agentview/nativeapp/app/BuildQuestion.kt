@@ -53,6 +53,9 @@ fun answerLabels(answers: List<NeedsAnswer>): List<String> {
         ?: texts.mapIndexed { i, t -> "${i + 1}. $t".take(room) }
 }
 
+// The same for the answers of a chat's question.
+fun buttonLabels(options: List<String>) = answerLabels(options.map { NeedsAnswer(it) })
+
 // The notice with what the build asks, under the build's title. Without `answers` it only tells.
 fun asksBuild(n: Notice, q: BuildQuestion, answers: Boolean): Notice {
     if (q.text.isEmpty()) return n
@@ -73,7 +76,7 @@ fun asksBuild(n: Notice, q: BuildQuestion, answers: Boolean): Notice {
 // is.
 suspend fun buildAsk(remote: BuildRemote, n: Notice): Notice =
     attempt { remote.read(n.chatId, n.runId)?.let(::told)?.firstOrNull() }.getOrNull()
-        ?.let { asksBuild(n, it.told(), answers = true) } ?: n
+        ?.let { asksBuild(n, it.told(), answers = true).copy(waits = "${n.waits}:${it.n ?: "check"}") } ?: n
 
 private val sending = ConcurrentHashMap.newKeySet<String>()
 
@@ -84,14 +87,15 @@ suspend fun answerBuild(
     readOnly: Boolean,
     chat: String,
     q: BuildQuestion,
-    answer: String
+    answer: String,
+    own: Boolean = false
 ): ActionResult {
     val key = "${q.run} ${q.task} ${q.check}"
     return when {
         readOnly -> ActionResult.ReadOnly
         !sending.add(key) -> ActionResult.Sent
         else -> try {
-            attempt { sendAnswer(remote, chat, q, answer) }.getOrElse { failed(it) }
+            attempt { sendAnswer(remote, chat, q, answer, own) }.getOrElse { failed(it) }
         } finally {
             sending.remove(key)
         }
@@ -101,12 +105,20 @@ suspend fun answerBuild(
 private fun failed(e: Throwable) =
     if (e is Exception) notSent(e) else ActionResult.Failed("Not sent: ${e.javaClass.simpleName}")
 
-private suspend fun sendAnswer(remote: BuildRemote, chat: String, q: BuildQuestion, answer: String): ActionResult {
+private suspend fun sendAnswer(
+    remote: BuildRemote,
+    chat: String,
+    q: BuildQuestion,
+    answer: String,
+    own: Boolean
+): ActionResult {
     val build = remote.read(chat, q.run)
     val open = build?.let(::told)?.firstOrNull { it.isSame(q) }
-    val picked = open?.needs?.answers?.firstOrNull { it.text == answer }
-    if (open == null || picked == null) return ActionResult.Failed(ANSWERED)
-    remote.tell(chat, q.run, answerAct(open, answer))
+    val answers = open?.needs?.answers.orEmpty().map { it.text }
+    // Only a task takes your own words.
+    val said = if (own && open?.n != null) wordsFor(answers, answer) else answers.firstOrNull { it == answer }
+    if (open == null || said.isNullOrEmpty()) return ActionResult.Failed(ANSWERED)
+    remote.tell(chat, q.run, answerAct(open, said))
     return ActionResult.Sent
 }
 

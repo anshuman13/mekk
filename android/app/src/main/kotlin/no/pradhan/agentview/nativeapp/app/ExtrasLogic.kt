@@ -1,6 +1,7 @@
 package no.pradhan.agentview.nativeapp.app
 
 import kotlinx.serialization.Serializable
+import no.pradhan.agentview.nativeapp.app.waiting.isQuiet
 import no.pradhan.agentview.nativeapp.codex.autopilot.STOPPED_BY_YOU
 import no.pradhan.agentview.nativeapp.net.ChatRun
 import no.pradhan.agentview.nativeapp.net.LiveChat
@@ -45,7 +46,7 @@ data class Notice(
     // Of a build or a routine: it says it all, so nothing is looked up in the chat and there is no Reply.
     val run: Boolean = false,
     val runId: String = "",
-    // The newest open request, also when it cannot be answered from the notification.
+    // The open request, also when it cannot be answered from the notification.
     val requestId: String = "",
     // When it happened or was sent, 0 for now.
     val at: Long = 0,
@@ -60,7 +61,11 @@ data class Notice(
     val mordin: Boolean = false,
     val calls: List<NoticeCall> = emptyList(),
     // What a build asks; `options` are the labels of its answers.
-    val build: BuildQuestion? = null
+    val build: BuildQuestion? = null,
+    // Names what waits, the same on its Mac. It is shown by app/waiting then.
+    val waits: String = "",
+    // The request is of the agent of a build's task.
+    val ofTask: Boolean = false
 )
 
 // A button Mordin gave a push: `opens` shows the address, else it is called.
@@ -83,22 +88,20 @@ fun Notice.about(): String {
 
 // Two questions of one chat are two notifications, also from two tasks of its build.
 fun noticeId(n: Notice): Int {
-    val asks = n.requestId + n.build?.task?.toString().orEmpty()
+    val asks = n.requestId + n.build?.task?.toString().orEmpty() + if (n.waits.isEmpty()) "" else n.origin + n.waits
     val about = if (n.chatId.isEmpty()) n.link + n.title else n.chatId + asks
     return (n.kind.channel + about).hashCode()
 }
 
 fun repoName(c: LiveChat) = c.cwd.trimEnd('/').substringAfterLast('/')
 
-// Cases in shared/fixtures/chat-notices.json: the one notice a chat's live-list
-// change earns.
+// Cases in shared/fixtures/chat-notices.json: the notice a chat earns when it ends. What it waits with is in
+// app/waiting.
 // A muted chat sends nothing. The chat of a run stays silent when it finishes: the run reports.
-// Nothing of a build with a stop time comes before then: the Mac pushes what is still open at that time.
 fun chatNotice(before: LiveChat, c: LiveChat, muted: Boolean): Notice? {
     if (muted || c.quietTurns) return null
     val repo = repoName(c)
-    val asked = c.pending - before.pending - (c.quiet - before.quiet).coerceAtLeast(0)
-    if (asked > 0) return Notice(NoticeKind.Approval, c.id, "Needs you in $repo", c.title)
+    if (c.pending > before.pending) return null
     if (c.failed && !before.failed) return Notice(NoticeKind.Failed, c.id, "Failed in $repo", c.title)
     // The run can be gone from the list in the same change that ends the turn.
     val inRun = before.run != null || c.run != null
@@ -124,12 +127,6 @@ fun notices(was: List<LiveChat>, now: List<LiveChat>, muted: Set<String> = empty
         chatNotice(before, c, c.sessionId in muted)?.copy(at = c.lastActive)
     }
 
-// The chats whose last open request was answered.
-fun answeredChats(was: List<LiveChat>, now: List<LiveChat>): Set<String> {
-    val open = now.filter { it.pending > 0 }.map { it.id }.toSet()
-    return was.filter { it.pending > 0 }.map { it.id }.toSet() - open
-}
-
 private const val RUN_DONE = "done"
 
 private fun runWord(r: ChatRun) = if (r.kind == "job") "Routine" else "Build"
@@ -137,16 +134,11 @@ private fun runWord(r: ChatRun) = if (r.kind == "job") "Routine" else "Build"
 private fun hasEnded(before: ChatRun, r: ChatRun) =
     before.state != RUN_DONE && r.state == RUN_DONE && r.why != STOPPED_BY_YOU
 
-// The notice a build or a routine in a repo earns when it ends or stops for you. A run whose chat
-// already waits or failed says nothing more: the chat has its own notice.
+// The notice a build or a routine in a repo earns when it ends.
 fun runNotice(before: ChatRun, r: ChatRun, chat: LiveChat?, muted: Boolean): Notice? {
-    val ended = hasEnded(before, r)
-    val told = chat != null && (chat.pending > 0 || chat.failed)
-    val needs = r.needsYou && !before.needsYou && !told
-    if (muted || (!ended && !needs)) return null
-    val title = "${runWord(r)} ${if (needs) "needs you" else "ended"}${inRepo(chat?.cwd ?: r.cwd)}"
-    val kind = if (needs) NoticeKind.Approval else NoticeKind.Finished
-    val n = Notice(kind, r.chatId, title, r.title, run = true, runId = r.id, at = r.endedAt ?: 0)
+    if (muted || !hasEnded(before, r)) return null
+    val title = "${runWord(r)} ended${inRepo(chat?.cwd ?: r.cwd)}"
+    val n = Notice(NoticeKind.Finished, r.chatId, title, r.title, run = true, runId = r.id, at = r.endedAt ?: 0)
     return if (r.why.isEmpty()) n else n.copy(body = r.why, sub = r.title)
 }
 
@@ -156,8 +148,6 @@ private fun inRepo(cwd: String?): String {
 }
 
 // Before its stop time a build says nothing: the Mac pushes how it stands then.
-private fun isQuiet(r: ChatRun, at: Long) = r.kind == "build" && (r.until ?: 0) > at
-
 fun runNotices(
     was: List<ChatRun>,
     now: List<ChatRun>,
@@ -181,9 +171,10 @@ fun quietWindow(pref: String?): Pair<Int, Int>? {
     return start to end
 }
 
-// In quiet hours what only reports an end is silent; what failed or waits for you keeps its sound.
+// In quiet hours what failed keeps its sound, and so do Mordin's reminders.
 fun silentNotice(n: Notice, minuteOfDay: Int, window: Pair<Int, Int>?): Boolean {
-    if (window == null || n.kind != NoticeKind.Finished) return false
+    val loud = n.kind == NoticeKind.Failed || (n.kind == NoticeKind.Approval && n.mordin)
+    if (window == null || loud) return false
     val (start, end) = window
     return if (start <= end) minuteOfDay in start until end else minuteOfDay >= start || minuteOfDay < end
 }

@@ -29,5 +29,15 @@
     "name": "a build's question with its answers",
     "push": {"title": "Build needs you in shop", "text": "Refunds\nTask 3: Pay back shipping when only some items are returned?", "url": "", "actions": "", "extra": {"kind": "needs", "target": {"type": "chat", "id": "c1"}, "run": "r1", "sessionId": "s1", "question": {"task": 3, "text": "Pay back shipping when only some items are returned?", "example": "One item of 80 kr comes back, shipping was 49 kr.", "answers": [{"text": "Items only", "result": "80 kr"}, {"text": "With shipping", "result": "129 kr"}]}}},
     "payload": {"v": 1, "sent": 1000, "origin": "http://100.64.0.1:7777", "title": "Build needs you in shop", "text": "Refunds\nTask 3: Pay back shipping when only some items are returned?", "url": "", "actions": [], "kind": "needs", "target": {"type": "chat", "id": "c1"}, "run": "r1", "sessionId": "s1", "question": {"task": 3, "text": "Pay back shipping when only some items are returned?", "example": "One item of 80 kr comes back, shipping was 49 kr.", "answers": [{"text": "Items only", "result": "80 kr"}, {"text": "With shipping", "result": "129 kr"}]}}
+  },
+  {
+    "name": "a chat that waits while you use the Mac",
+    "push": { "title": "Claude needs you in shop", "text": "Winter prices\nThe plan is ready to read", "url": "", "actions": "", "extra": { "kind": "needs", "ask": "plan:winter:5", "asks": ["plan:winter:5"], "target": { "type": "chat", "id": "c1" }, "sessionId": "s1", "at": 900, "quiet": true } },
+    "payload": { "v": 1, "sent": 1000, "origin": "http://100.64.0.1:7777", "title": "Claude needs you in shop", "text": "Winter prices\nThe plan is ready to read", "url": "", "actions": [], "kind": "needs", "ask": "plan:winter:5", "asks": ["plan:winter:5"], "target": { "type": "chat", "id": "c1" }, "sessionId": "s1", "at": 900, "quiet": true }
+  },
+  {
+    "name": "a request that was answered",
+    "push": { "title": "", "text": "", "url": "", "actions": "", "extra": { "kind": "answered", "ask": "p1", "target": { "type": "chat", "id": "c1" } } },
+    "payload": { "v": 1, "sent": 1000, "origin": "http://100.64.0.1:7777", "title": "", "text": "", "url": "", "actions": [], "kind": "answered", "ask": "p1", "target": { "type": "chat", "id": "c1" } }
   }
 ]

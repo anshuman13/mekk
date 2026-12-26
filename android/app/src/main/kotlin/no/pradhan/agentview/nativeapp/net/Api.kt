@@ -406,6 +406,11 @@ class Api(
         return pending?.mapNotNull { parsePending(it) } ?: emptyList()
     }
 
+    // Whether you use the desktop app of this Mac now. An older one does not say.
+    suspend fun desktopInUse(): Boolean = attempt {
+        protocolJson.parseToJsonElement(get("/api/waiting/desktop")).jsonObject["active"]?.jsonPrimitive?.booleanOrNull
+    }.getOrNull() == true
+
     // Whether Mekk answers at this address.
     suspend fun answers(): Boolean = attempt { get("/api/connect?peer=1") }.isSuccess
 

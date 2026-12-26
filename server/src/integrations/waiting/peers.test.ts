@@ -36,6 +36,8 @@ function mac(name: string, chats: LiveChat[], peers: string[], seen: string[] = 
     mac: () => name,
     app: 'http://app',
     banner: (line) => sent.push(line) > 0,
+    push: async () => false,
+    desktop: () => false,
     dir: fs.mkdtempSync(path.join(os.tmpdir(), 'peers-')),
     peers: async () => peers,
   });

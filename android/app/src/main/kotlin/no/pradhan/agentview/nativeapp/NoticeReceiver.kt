@@ -29,6 +29,7 @@ import no.pradhan.agentview.nativeapp.app.push.pushOf
 import no.pradhan.agentview.nativeapp.app.quickHttp
 import no.pradhan.agentview.nativeapp.app.runCall
 import no.pradhan.agentview.nativeapp.app.runNoticeAction
+import no.pradhan.agentview.nativeapp.app.waiting.waitingOf
 import no.pradhan.agentview.nativeapp.net.Api
 import no.pradhan.agentview.nativeapp.net.protocolJson
 
@@ -48,6 +49,17 @@ class NoticeReceiver : BroadcastReceiver() {
     }
 
     private suspend fun press(app: Application, intent: Intent) {
+        when (intent.action) {
+            NoticeOp.PLACES -> waitingOf(app).show()
+            NoticeOp.SWIPED -> {
+                val asks = intent.getStringExtra(EXTRA_ANSWER).orEmpty().lines()
+                waitingOf(app).swiped(intent.getIntExtra(EXTRA_NOTICE_ID, 0), asks)
+            }
+            else -> answer(app, intent)
+        }
+    }
+
+    private suspend fun answer(app: Application, intent: Intent) {
         fun extra(key: String) = intent.getStringExtra(key).orEmpty()
         val id = intent.getIntExtra(EXTRA_NOTICE_ID, 0)
         val channel = extra(EXTRA_CHANNEL).ifEmpty { NoticeKind.Approval.channel }

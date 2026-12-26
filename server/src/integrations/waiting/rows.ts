@@ -11,6 +11,8 @@ export type WaitingRow = {
   since: number;
   // The request, build question or plan it shows.
   id: string;
+  // Names it for the phone. A request you put off and that came back has another one, though its id is the same.
+  ask: string;
   // Everything that waits in this chat, each time it came. One that has not rung yet rings.
   asks: string[];
   // The request is of the agent of a build's task.
@@ -83,19 +85,21 @@ function askOf({ request, run, live }: Waits, question?: BuildAsks): Ask {
   return onlyOpen((run.asked && run.rounds.at(-1)?.line) || run.why);
 }
 
-type BuildAsks = Exclude<BuildQuestion, { kind: 'request' }>;
+export type BuildAsks = Exclude<BuildQuestion, { kind: 'request' }>;
 
 // Two tasks of a build can ask at once, and the second stays when the first has its answer.
 export const buildAskId = (ask: string, task: number | 'check') => `${ask}:${task}`;
 
 export function rowOf(w: Waits, mac: string, question?: BuildAsks): WaitingRow {
   const asked = w.asks[0];
+  const own = question ? buildAskId(asked, question.kind === 'check' ? 'check' : question.task) : asked;
   return {
     chat: w.chat,
     title: w.title,
     mac,
     since: w.since,
-    id: w.request?.id ?? (question ? buildAskId(asked, question.kind === 'check' ? 'check' : question.task) : asked),
+    id: w.request?.id ?? own,
+    ask: own,
     asks: w.asks,
     ...askOf(w, question),
     ...(w.live?.ofTask && { ofTask: true as const }),

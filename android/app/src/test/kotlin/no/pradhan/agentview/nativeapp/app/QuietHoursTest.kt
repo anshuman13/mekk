@@ -18,12 +18,13 @@ class QuietHoursTest {
     }
 
     @Test fun approvalAndFailedKeepTheirSound() {
-        assertFalse(silentNotice(of(NoticeKind.Approval), at(23, 30), night))
+        assertTrue(silentNotice(of(NoticeKind.Approval), at(23, 30), night))
+        assertFalse(silentNotice(of(NoticeKind.Approval).copy(mordin = true), at(23, 30), night))
         assertFalse(silentNotice(of(NoticeKind.Failed), at(23, 30), night))
     }
 
     @Test fun aBuildIsSilentWhenItEndsButNotWhenItNeedsYou() {
         assertTrue(silentNotice(of(NoticeKind.Finished, run = true), at(23, 30), night))
-        assertFalse(silentNotice(of(NoticeKind.Approval, run = true), at(23, 30), night))
+        assertTrue(silentNotice(of(NoticeKind.Approval, run = true), at(23, 30), night))
     }
 }

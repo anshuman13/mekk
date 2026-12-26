@@ -6,7 +6,6 @@ import { smallTask } from '../../../shared/build/plan/testPlan.js';
 import * as assistant from '../integrations/assistant.js';
 import type { HubRow } from '../integrations/assistant.js';
 import * as ntfy from '../../../shared/node/ntfy.js';
-import type { PushExtra } from '../../../shared/node/pushPayload.js';
 import type { BuildAct, BuildPlan, BuildView, ChatRun, ClientMessage } from '../../../shared/protocol.js';
 import type { BuildFlow } from '../../../shared/build/flow.js';
 import { waitFor } from '../../../testing.js';
@@ -83,7 +82,6 @@ const { get, live, tasks } = await import('./state.js');
 const { restoreChats } = await import('./restore/restoreChats.js');
 const { RESTORE } = await import('./restore/persist.js');
 
-type Push = [title: string, chat: string, text: string, url: string, actions: string, extra: PushExtra];
 const SPEC = '.mekk/specs/demo.md';
 let root = '';
 let repo = '';
@@ -475,7 +473,7 @@ test('a screen goes back by itself after the review and by you after the end, wi
   expect((await view()).state).toBe('done');
 });
 
-test('a question goes to the chat, the needs list and the phone, and is answered once', async () => {
+test('a question goes to the chat and the needs list, and is answered once', async () => {
   spec(['One']);
   acts[1] = [asks, waits];
   say(`/build ${SPEC}`);
@@ -485,15 +483,6 @@ test('a question goes to the chat, the needs list and the phone, and is answered
     state: 'paused',
     why: 'Needs you: a task is blocked',
     needsYou: true,
-  });
-  const needs = () => (pushed.mock.calls as unknown as Push[]).filter((c) => c[5].kind === 'needs');
-  await until(() => expect(needs()).toHaveLength(1));
-  const [title, , text, , , extra] = needs()[0];
-  expect([title, text]).toEqual(['Build needs you in shop', 'Task 1: Which colour?']);
-  expect(extra).toMatchObject({
-    kind: 'needs',
-    run: runs.activeFor(chat.id)?.id,
-    question: { task: 1, answers: [{ text: 'Red', result: 'It stands out' }, { text: 'Grey' }] },
   });
   // What you write in the chat is for the chat.
   await chat.prompt('How is it going?');
@@ -882,16 +871,10 @@ test('a plan for the night asks its check, a command and a question first, and t
   await Bun.sleep(20);
   expect(pushed).not.toHaveBeenCalled();
   tellHeld(run, false);
-  await until(() => expect(pushed).toHaveBeenCalled());
-  expect(pushed.mock.calls.map(([title, , text]) => [title, text])).toEqual([
-    ['Claude needs you in shop', expect.stringMatching(/^Can it run this command\? ./)],
-  ]);
   await cmd({ type: 'permission', id: chat.state.pending[0].id, allow: false });
   await state('done');
   expect(ran).toEqual(['allow', 'deny']);
   expect((await view()).check).toBe('true #night');
-  await Bun.sleep(20);
-  expect(pushed).toHaveBeenCalledTimes(1);
 });
 
 const untilIn = (hours: number) => new Date(Date.now() + hours * 3_600_000).toTimeString().slice(0, 5);

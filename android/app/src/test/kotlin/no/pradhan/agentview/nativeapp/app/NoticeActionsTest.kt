@@ -83,9 +83,9 @@ class NoticeActionsTest {
         assertTrue(f.sent.isEmpty())
     }
 
-    @Test fun theNewestOfTwoOpenRequestsIsShownAndEachIsAnsweredByItsId() {
+    @Test fun theOldestOfTwoOpenRequestsIsShownAndEachIsAnsweredByItsId() {
         val f = Fake(listOf(perm("p1"), perm("p2")))
-        assertEquals("p2", runBlocking { noticeAsk(f, notice) }.permissionId)
+        assertEquals("p1", asked(notice, f.open).permissionId)
         run(f, NoticeOp.ALLOW, permissionId = "p2")
         run(f, NoticeOp.DENY, permissionId = "p1")
         assertEquals(listOf(permissionCmd("p2", true), permissionCmd("p1", false)), f.sent.map { it.second })
@@ -130,7 +130,7 @@ class NoticeActionsTest {
         val f = Fake(listOf(pick("Red", "Blue")))
         assertEquals(ActionResult.Failed("Already answered"), run(f, NoticeOp.ANSWER, "Blue", permissionId = "q0"))
         assertTrue(f.sent.isEmpty())
-        assertEquals("q1", runBlocking { noticeAsk(f, notice) }.questionId)
+        assertEquals("q1", asked(notice, f.open).questionId)
     }
 
     @Test fun aReplyThatNamesAnOptionAnswersWithItsLabel() {
@@ -203,9 +203,8 @@ class NoticeActionsTest {
         return asked(tool, input)
     }
 
-    private fun asked(tool: String, input: JsonObject) = runBlocking {
-        noticeAsk(Fake(listOf(Pending.Permission("p1", tool, "Can it do this?", "", input, true, false))), notice)
-    }
+    private fun asked(tool: String, input: JsonObject) =
+        asked(notice, listOf(Pending.Permission("p1", tool, "Can it do this?", "", input, true, false)))
 
     private fun shared(name: String): Notice {
         val cases = Json.parseToJsonElement(File("../../shared/fixtures/edit-files.json").readText()).jsonArray
@@ -381,10 +380,12 @@ class NoticeActionsTest {
         assertEquals(false, ask("Bash", "command" to " ", "timeout" to "5").allow)
     }
 
-    @Test fun aRequestThatCouldNotBeReadHasNoButtons() {
-        val n = runBlocking { noticeAsk(Fake(fail = true), notice) }
-        assertEquals(NoticeAsk.None, n.ask)
-        assertEquals(false, n.allow)
+    @Test fun aCutRequestIsReadWholeAndStaysCutWhenThatFails() {
+        fun bash(text: String) = JsonObject(mapOf("command" to JsonPrimitive(text)))
+        val cut = Pending.Permission("p1", "Bash", "Run", "", bash("x".repeat(4000) + "\n…"), true, false)
+        val whole = runBlocking { noticeAsk(Fake(listOf(perm("p0"), cut.copy(input = bash("ls")))), notice, cut) }
+        assertEquals("ls" to true, whole.detail to whole.allow)
+        assertEquals(false, runBlocking { noticeAsk(Fake(fail = true), notice, cut) }.allow)
     }
 
     @Test fun anEditThatIsCutHasNoAllowAndKeepsItsText() {

@@ -4,7 +4,6 @@ import io.github.anshuman13.tilework.plural
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import no.pradhan.agentview.nativeapp.app.hub.answer
 import no.pradhan.agentview.nativeapp.app.hub.permission
 import no.pradhan.agentview.nativeapp.app.hub.send
 import no.pradhan.agentview.nativeapp.app.push.sameAddress
@@ -39,6 +38,12 @@ object NoticeOp {
     const val KEPT_DUE = "no.pradhan.agentview.native.KEPT_DUE"
     const val KEPT_RETRY = "no.pradhan.agentview.native.KEPT_RETRY"
     const val KEPT_BACK = "no.pradhan.agentview.native.KEPT_BACK"
+
+    // A note about a waiting chat is over.
+    const val PLACES = "no.pradhan.agentview.native.PLACES"
+
+    // You swiped one of the two notifications about waiting chats away.
+    const val SWIPED = "no.pradhan.agentview.native.SWIPED"
 }
 
 // The server calls a notification action makes: read a chat's open requests and send it a command.
@@ -69,10 +74,12 @@ private const val PREVIEW_WIDTH = 100
 // The rows an open notification has, and about the characters in one; a longer line wraps, and wide letters take two
 // places.
 class Room(val rows: Int = 8, val width: Int = 40)
+private const val OPEN_ROWS = 9
+internal const val PLAN_READY = "The plan is ready to read"
 private val ONE_FILE_MARKS = setOf("New", "Deleted")
 
 private const val WIDE_FROM = '\u2E80'
-private const val OPEN_FOR_ALL = "Open to see all of it"
+internal const val OPEN_FOR_ALL = "Open to see all of it"
 
 // What a permission asks for, under its question in the notification: `title` says what it does, empty for a command,
 // and `detail` is all of it. `complete`: nothing is cut, missing or unreadable.
@@ -207,18 +214,22 @@ private fun shortNames(edits: List<FileEdit>): List<String> {
     return perFile(edits).map { it.copy(path = short(it.path), to = short(it.to)).title }
 }
 
-suspend fun noticeAsk(remote: NoticeRemote, n: Notice): Notice =
-    runCatching { remote.pending(n.chatId) }.getOrNull()?.let { asked(n, it) } ?: n
+// Reads the whole of a request that is cut in the live list. When that fails it stays cut.
+suspend fun noticeAsk(remote: NoticeRemote, n: Notice, shown: Pending): Notice {
+    val open = runCatching { remote.pending(n.chatId) }.getOrNull().orEmpty()
+    return asked(n, listOf(open.firstOrNull { it.id == shown.id } ?: shown))
+}
 
-// The notice with what the newest open request asks. The body of `n` is the chat's title.
+// The notice with what the oldest open request asks, as in the chat. The body of `n` is the chat's title.
 fun asked(n: Notice, open: List<Pending>): Notice {
-    val newest = open.lastOrNull { it.until == null } ?: return n
-    val permission = newest.permission()
-    val pick = newest.pick()
-    val told = n.copy(requestId = newest.id)
+    val oldest = open.firstOrNull { it.until == null } ?: return n
+    val permission = oldest.permission()
+    val question = (oldest as? Pending.Question)?.questions?.singleOrNull()
+    val told = n.copy(requestId = oldest.id)
     return when {
         permission != null -> {
-            val preview = askPreview(permission)
+            // The question stands above it in the same notification.
+            val preview = askPreview(permission, Room(OPEN_ROWS - rows(permission.title, Room().width)))
             told.copy(
                 ask = NoticeAsk.Permission,
                 permissionId = permission.id,
@@ -229,18 +240,19 @@ fun asked(n: Notice, open: List<Pending>): Notice {
                 allow = preview.complete && !permission.readFirst
             )
         }
-        pick != null -> {
-            val labels = pick.options.map { it.label }
+        question != null -> {
+            val labels = question.options.map { it.label }
             told.copy(
                 ask = NoticeAsk.Question,
-                questionId = newest.id,
-                body = pick.question,
+                questionId = oldest.id,
+                body = question.question,
                 detail = labels.withIndex().joinToString("\n") { (i, l) -> "${i + 1}. $l" },
-                options = labels
+                options = labels.takeUnless { question.multiSelect }.orEmpty()
             )
         }
-        newest is Pending.Question -> told.copy(ask = NoticeAsk.Question)
-        else -> told
+        // Several questions at once are answered in the chat.
+        oldest is Pending.Question -> told.copy(body = oldest.questions.firstOrNull()?.question ?: "It has a question")
+        else -> told.copy(body = PLAN_READY)
     }
 }
 
@@ -272,6 +284,13 @@ private fun command(op: String, open: List<Pending>, text: String, requestId: St
     }
 }
 
+// Your own words. The number or the label of an answer stands for that answer.
+internal fun wordsFor(labels: List<String>, typed: String): String {
+    val said = typed.trim()
+    return labels.getOrNull((said.toIntOrNull() ?: 0) - 1)
+        ?: labels.firstOrNull { it.equals(said, ignoreCase = true) } ?: said
+}
+
 // The text answers the question of the notification, by its number or label too. A finished chat gets it as a prompt.
 private fun reply(
     open: List<Pending>,
@@ -287,9 +306,7 @@ private fun reply(
         requestId.isNotEmpty() && asked == null -> Command(null, ANSWERED)
         question != null && only != null -> {
             val labels = question.pick()?.options?.map { it.label }.orEmpty()
-            val answer = labels.getOrNull((text.toIntOrNull() ?: 0) - 1)
-                ?: labels.firstOrNull { it.equals(text, ignoreCase = true) } ?: text
-            Command(answerCmd(question.id, mapOf(only.question to answer)))
+            Command(answerCmd(question.id, mapOf(only.question to wordsFor(labels, text))))
         }
         open.isNotEmpty() -> Command(null, OPEN_TO_ANSWER)
         else -> Command(promptCmd(text, false, newId()))

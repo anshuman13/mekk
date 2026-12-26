@@ -14,7 +14,7 @@ const { mute, unmute } = mutes;
 const { pin } = await import('../agent/claude/sessions/pins.js');
 const { linkSubChat } = await import('../agent/subChats.js');
 const ntfy = await import('../../../shared/node/ntfy.js');
-const { notifyAway, notifyRunEnded, notifyRunNeeds, notifyStall } = await import('../integrations/notify.js');
+const { notifyAway, notifyRunEnded, notifyStall } = await import('../integrations/notify.js');
 const { apis } = await import('./state.js');
 const { sendPins } = await import('./seen.js');
 const { summary } = await import('./summary.js');
@@ -48,23 +48,21 @@ const asking = (id: string, sessionId: string) =>
     { stalled: false, unseen: false, run: undefined, refresh: () => undefined },
   );
 
-// Everything a chat can send: a question, a failed turn, its run and a long silence.
+// What a chat can send by itself: a failed turn, the end of its run and a long silence.
 async function sends(id: string, sessionId: string) {
   push.mockClear();
   looks.mockClear();
   const chat = asking(id, sessionId);
   const quiet = { ...chat, pending: 0 };
   const run = { id: 'r', kind: 'build', chatId: id, sessionId, title: 'T', why: 'blocked', rounds: [] };
-  notifyAway({ type: 'pending', request }, () => chat);
   notifyAway({ type: 'event', event: { id: 'e', kind: 'result', text: 'No', isError: true, at: 1 } }, () => ({
     ...quiet,
     failed: true,
   }));
-  notifyRunNeeds(run as unknown as ChatRun, quiet);
   notifyRunEnded(run as unknown as ChatRun, 'repo', true, true);
   notifyStall(quiet, 'No output', 0, false);
   // Each one is sent or dropped right after it has read the mutes.
-  expect(looks).toHaveBeenCalledTimes(5);
+  expect(looks).toHaveBeenCalledTimes(3);
   await Promise.all(looks.mock.results.map((r) => r.value));
   await Bun.sleep(0);
   return push.mock.calls.length;
@@ -73,12 +71,12 @@ async function sends(id: string, sessionId: string) {
 it('sends nothing for a muted chat, which still shows in Needs you', async () => {
   await mute('muted');
   await linkSubChat('went-on', 'muted', 'clear');
-  expect(await sends('c1', 'loud')).toBe(5);
+  expect(await sends('c1', 'loud')).toBe(3);
   expect(await sends('c2', 'muted')).toBe(0);
   expect(await sends('c3', 'went-on')).toBe(0);
   expect(needsYou([asking('c2', 'muted')]).map((r) => [r.chat.id, r.state])).toEqual([['c2', 'needs']]);
   await unmute('muted');
-  expect(await sends('c4', 'muted')).toBe(5);
+  expect(await sends('c4', 'muted')).toBe(3);
 });
 
 it('tells every client which chats are pinned and muted', async () => {

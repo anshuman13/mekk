@@ -9,6 +9,7 @@ import no.pradhan.agentview.nativeapp.app.DeepLink
 import no.pradhan.agentview.nativeapp.app.HOME
 import no.pradhan.agentview.nativeapp.app.NoticeAsk
 import no.pradhan.agentview.nativeapp.app.NoticeKind
+import no.pradhan.agentview.nativeapp.app.PLAN_READY
 import no.pradhan.agentview.nativeapp.app.hub.isGone
 import no.pradhan.agentview.nativeapp.app.listOfRow
 import no.pradhan.agentview.nativeapp.app.parseDeepLink
@@ -37,7 +38,7 @@ class PushPayloadTest {
         PushPayload(1, 1000, "T", HUB, actions = actions.toList(), target = target)
 
     @Test fun theSharedPayloadsBecomeNotices() {
-        assertEquals(6, cases.size)
+        assertEquals(8, cases.size)
         val done = notice(shared("a finished chat"))
         val texts = done.run { listOf(title, body, sub) }
         assertEquals(listOf("Finished in repo", "All 12 tests pass.", "Fix the tests"), texts)
@@ -57,6 +58,10 @@ class PushPayloadTest {
         assertEquals("p2", cut.requestId)
         assertEquals(NoticeAsk.None, cut.ask)
         assertFalse(cut.allow)
+
+        val plan = notice(shared("a chat that waits while you use the Mac"))
+        assertEquals(listOf("plan:winter:5", "Winter prices", PLAN_READY), plan.run { listOf(waits, chat, body) })
+        assertEquals("p1", shared("a request that was answered").ask)
 
         val bare = notice(shared("a push with no kind or target, and a broken action"))
         assertEquals(NoticeKind.Finished, bare.kind)
