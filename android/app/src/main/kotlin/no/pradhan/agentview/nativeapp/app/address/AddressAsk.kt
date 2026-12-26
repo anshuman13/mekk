@@ -71,7 +71,7 @@ fun Hub.useFoundMac() {
     val ask = shell.address.value ?: return
     val found = ask.step as? AddressStep.Found ?: return
     val both = listOf(ask.now to origin.value, found.name to found.url)
-    val answered = both.map { (name, url) -> MacOption(name, url, 0, current = false) }
+    val answered = both.map { (name, url) -> MacOption(name, url) }
     keepAnswered(answered)
     shell.address.value = null
     useMac(found.url)

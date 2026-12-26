@@ -21,6 +21,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
 import no.pradhan.agentview.nativeapp.app.FEATURES
+import no.pradhan.agentview.nativeapp.app.KnownMac
+import no.pradhan.agentview.nativeapp.app.MacOption
 import no.pradhan.agentview.nativeapp.app.appCounts
 import no.pradhan.agentview.nativeapp.app.away.answerLine
 import no.pradhan.agentview.nativeapp.app.away.awayLine
@@ -32,6 +34,7 @@ import no.pradhan.agentview.nativeapp.app.away.sinceLine
 import no.pradhan.agentview.nativeapp.app.chatNotice
 import no.pradhan.agentview.nativeapp.app.countChat
 import no.pradhan.agentview.nativeapp.app.featureRows
+import no.pradhan.agentview.nativeapp.app.macRows
 import no.pradhan.agentview.nativeapp.app.shownFeature
 import no.pradhan.agentview.nativeapp.app.splitText
 import no.pradhan.agentview.nativeapp.chat.agents.elapsed
@@ -1103,6 +1106,24 @@ class SharedCasesTest {
             val mac = c.getValue("mac").jsonPrimitive.contentOrNull
             assertEquals(c.str("answer"), answerLine(mac))
             assertEquals(c.str("goes"), goesLine(mac))
+        }
+    }
+
+    @Test fun macRowsMatchTheDesktop() {
+        val f = Json.parseToJsonElement(File("../../shared/fixtures/mac-rows.json").readText()).jsonObject
+        val at = { t: String? -> t?.let { LocalDateTime.parse(it).atZone(codexZone).toInstant().toEpochMilli() } ?: 0L }
+        val known = f.getValue("known").jsonArray.map { it.jsonObject }.map {
+            KnownMac(it.str("name"), it.str("url"), at(it.getValue("seen").jsonPrimitive.contentOrNull))
+        }
+        for (c in f.getValue("cases").jsonArray.map { it.jsonObject }) {
+            val used = c.getValue("used").jsonObject.let { MacOption(it.str("name"), it.str("url")) }
+            val answers = c.getValue("answers").jsonObject.mapValues { it.value.jsonPrimitive.boolean }
+            val away = c.getValue("away").jsonPrimitive.boolean
+            val rows = macRows(known, used, away, answers, at(f.str("now")))
+            val expected = c.getValue("rows").jsonArray.map { it.jsonObject }.map {
+                listOf(it.str("name"), it.str("under"), it.str("button"), it.str("removable"))
+            }
+            assertEquals(c.str("name"), expected, rows.map { listOf(it.name, it.under, "${it.button}", "${!it.on}") })
         }
     }
 

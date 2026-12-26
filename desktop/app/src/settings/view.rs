@@ -10,12 +10,13 @@ use gpui_kit::*;
 use tilework_gpui::Button;
 
 use super::prefs::{CODE_FONT_SIZES, Prefs, TAB_SIZES, THEMES};
-use super::rules;
+use super::rules::{self, MacButton, MacRow};
 use super::{CONTEXT, GROUPS, Settings};
 use crate::hub::home::Go;
 use crate::page_picture;
 use crate::sidebar::Page;
 use crate::theme::Colors;
+use crate::theme::kit::Tip;
 use crate::theme::menu::{self, Entry};
 use crate::theme::{Theme, keys, kit, themes, tokens};
 
@@ -355,34 +356,39 @@ impl Settings {
 
     fn macs(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let c = Theme::of(cx).c;
-        let Some(connect) = self.connect.clone() else {
-            return vec![];
-        };
-        let base = self.api.base().to_string();
-        let mut out = vec![setting(
-            "mac-in-use",
-            &connect.hostname,
-            &format!("In use · {base}"),
-            if connect.running > 0 {
-                kit::pill(format!("{} working", connect.running), c.ok).into_any_element()
-            } else {
-                kit::pill("In use", c.fg_muted).into_any_element()
-            },
-            &c,
-        )];
-        for mac in rules::mac_rows(&base, &connect.macs) {
-            let meta = if mac.running > 0 {
-                format!("{} working · {}", mac.running, mac.url)
-            } else {
-                mac.url.clone()
+        let rows = self.mac_rows(cx);
+        rows.into_iter().map(|r| Self::mac_row(r, &c, cx)).collect()
+    }
+
+    fn mac_row(row: MacRow, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
+        let MacRow { name, url, under, .. } = row;
+        let button = row.button.map(|b| {
+            let (label, to) = match b {
+                MacButton::Use => ("Use", url.clone()),
+                MacButton::Retry => ("Retry", url.clone()),
             };
-            let pick = mac.clone();
-            let use_it = kit::button(SharedString::from(format!("st-mac-{}", mac.url)), "Use", &c)
-                .on_click(cx.listener(move |s, _, window, cx| s.use_mac(&pick, window, cx)))
-                .into_any_element();
-            out.push(setting(&format!("mac-row-{}", mac.url), &mac.name, &meta, use_it, &c));
-        }
-        out
+            Button::new(SharedString::from(format!("st-mac-{url}")), label).on_click(cx.listener(
+                move |s, _, window, cx| match b {
+                    MacButton::Use => s.use_mac(&to, window, cx),
+                    MacButton::Retry => s.retry_mac(to.clone(), cx),
+                },
+            ))
+        });
+        // This computer is always there to come back to.
+        let more = (!row.on && !rules::is_local(&url)).then(|| {
+            let (settings, gone) = (cx.entity(), url.clone());
+            let remove = Entry::new("Remove from the list", "trash", move |_, cx| {
+                settings.update(cx, |s, cx| s.remove_mac(&gone, cx));
+            });
+            menu::more(SharedString::from(format!("st-mac-more-{url}")), vec![remove])
+        });
+        kit::still_row(SharedString::from(format!("st-mac-row-{url}")))
+            .child(kit::icon("vm", tokens::ICON, c.fg_muted))
+            .child(kit::lines(name, Some(under), c))
+            .children(button)
+            .children(more)
+            .tip(url)
+            .into_any_element()
     }
 
     fn macs_notes(&self, c: &Colors) -> Vec<Div> {
@@ -529,7 +535,6 @@ impl Settings {
         };
         let waits = match self.group {
             "Models" => self.public.is_none(),
-            "Macs" => self.connect.is_none(),
             _ => false,
         } && self.unread().is_none();
         let notes = if self.group == "Macs" {

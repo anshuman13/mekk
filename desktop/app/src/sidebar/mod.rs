@@ -107,6 +107,8 @@ pub enum Page {
     AllChats,
     // Every chat of one project, `Sidebar::project`. Not a page to go to by name.
     Project,
+    // What is wrong with the Mac that does not answer. Not a page to go to by name.
+    Away,
 }
 
 impl Page {
@@ -138,6 +140,7 @@ impl Page {
             Page::Needs => "needs",
             Page::AllChats => "all-chats",
             Page::Project => "project",
+            Page::Away => "away",
         }
     }
 

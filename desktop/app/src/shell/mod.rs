@@ -58,8 +58,8 @@ use crate::page_picture::{self, Taken};
 use crate::page_text::PageText;
 use crate::palette::{self, Closed, Palette, Run};
 use crate::protocol::ClientMessage;
-use crate::settings::Settings;
 use crate::settings::prefs::{self, Prefs};
+use crate::settings::{LookAgain, Settings};
 use crate::sidebar::{
     self, AllChats, ClickedAgain, ListClicked, ListPage, OpenSelected, PAGES, Page, RowState, Sidebar, Started,
 };
@@ -125,6 +125,10 @@ pub struct Shell {
     // The hub's own, held here so that only a change of it draws the window again.
     unsynced: Option<String>,
     mordins: away::Mordins,
+    away_focus: FocusHandle,
+    now_on: Option<away::NowOn>,
+    // The switch under way is the line's own way back.
+    returns: bool,
     needs: Entity<Needs>,
     home: Entity<Home>,
     tasks: Entity<Tasks>,
@@ -503,6 +507,7 @@ impl Shell {
                 let page = go.0;
                 s.sidebar.update(cx, |b, cx| b.open_page(page, cx));
             }),
+            cx.subscribe(&settings, |s, _, _: &LookAgain, cx| s.look_again(cx)),
             cx.subscribe_in(&setup, window, |s, _, show: &ShowSettings, window, cx| {
                 s.show_settings(show.0, window, cx)
             }),
@@ -717,6 +722,9 @@ impl Shell {
             hub,
             unsynced: None,
             mordins: away::Mordins::default(),
+            away_focus: cx.focus_handle(),
+            now_on: None,
+            returns: false,
             needs,
             home,
             tasks,
@@ -829,6 +837,7 @@ impl Shell {
         if left == Page::Home {
             self.home.update(cx, |h, cx| h.left(cx));
         }
+        self.now_on = None;
         self.note.clear();
         if left == Page::Tasks && self.tasks.update(cx, |t, cx| t.leave_add(cx)) {
             self.note.say_kept();
@@ -921,6 +930,9 @@ impl Shell {
         if page == Page::Settings {
             self.settings.read(cx).focus.clone().focus(window, cx);
         }
+        if page == Page::Away {
+            self.away_focus.focus(window, cx);
+        }
         if page == Page::Summary {
             let focus = self.summary.read(cx).focus.clone();
             focus.focus(window, cx);
@@ -948,6 +960,7 @@ impl Shell {
             Page::Mcp => self.mcp.update(cx, |p, cx| p.load(false, cx)),
             Page::Usage => self.usage.update(cx, |p, cx| p.load(cx)),
             Page::Settings => self.settings.update(cx, |p, cx| p.load(window, cx)),
+            Page::Away => self.settings.update(cx, |p, cx| p.look_for_macs(true, cx)),
             _ => {}
         }
     }
@@ -1314,6 +1327,7 @@ impl Shell {
             Page::Mcp => &self.mcp.read(cx).focus,
             Page::Usage => &self.usage.read(cx).focus,
             Page::Settings => &self.settings.read(cx).focus,
+            Page::Away => &self.away_focus,
             Page::Design => &self.design.read(cx).focus,
             Page::Sketches => &self.sketches.read(cx).focus,
             Page::Needs | Page::Project => &self.chat_list.read(cx).focus,
@@ -1345,6 +1359,7 @@ impl Shell {
             Page::Mcp => self.mcp.read(cx).page_text(cx),
             Page::Usage => self.usage.read(cx).page_text(),
             Page::Settings => self.settings.read(cx).page_text(cx),
+            Page::Away => self.away_text(cx),
             Page::Design => self.design.read(cx).page_text(),
             Page::Sketches => self.sketches.read(cx).page_text(cx),
             Page::Needs | Page::Project => self.chat_list.read(cx).page_text(cx),
@@ -1422,7 +1437,7 @@ impl Shell {
         } else {
             page_chat_width
         };
-        width(f32::from(room)).filter(|_| !self.chat_alone(cx))
+        width(f32::from(room)).filter(|_| !self.chat_alone(cx) && self.page != Page::Away)
     }
 
     fn chat_in_view(&self, window: &Window, cx: &App) -> bool {
@@ -2090,6 +2105,7 @@ impl Render for Shell {
                 self.design.clone().into_any_element()
             }
             Page::Files | Page::Search | Page::Changes => self.workspace.clone().into_any_element(),
+            Page::Away => self.away_page(cx),
         };
         let shows = alone || width.is_some();
         if self.chat_shows != shows {
@@ -2219,7 +2235,7 @@ impl Render for Shell {
                             .flex_col()
                             .flex_1()
                             .min_w_0()
-                            .children(self.away_el(cx))
+                            .children(self.line_el(cx))
                             .child(
                                 div()
                                     .flex()

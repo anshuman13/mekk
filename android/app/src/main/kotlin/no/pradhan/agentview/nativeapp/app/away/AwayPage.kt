@@ -37,23 +37,19 @@ import no.pradhan.agentview.nativeapp.app.Place
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.knownMacs
 import no.pradhan.agentview.nativeapp.app.hub.lookAgain
+import no.pradhan.agentview.nativeapp.app.hub.macAnswers
 import no.pradhan.agentview.nativeapp.app.hub.mordinMac
 import no.pradhan.agentview.nativeapp.app.hub.seenAt
 import no.pradhan.agentview.nativeapp.app.push.sameAddress
 import no.pradhan.agentview.nativeapp.app.usedMac
 import no.pradhan.agentview.nativeapp.chat.waiting.shown
-import no.pradhan.agentview.nativeapp.net.Api
 import no.pradhan.agentview.nativeapp.net.Away
 import no.pradhan.agentview.nativeapp.ui.LocalAway
-import java.util.concurrent.TimeUnit
 
-private const val LOOK_S = 6L
-
-// The known Macs that answer, the one used last first. Each is asked itself, as the one in use can't tell.
+// The known Macs that answer, the one used last first.
 internal suspend fun Hub.macsThatAnswer(): List<KnownMac> = coroutineScope {
-    val quick = client.newBuilder().callTimeout(LOOK_S, TimeUnit.SECONDS).build()
     knownMacs().filterNot { sameAddress(it.url, origin.value) }.map { m ->
-        async { m.takeIf { Api({ m.url }, quick).answers() } }
+        async { m.takeIf { macAnswers(m.url) } }
     }.awaitAll().filterNotNull().sortedByDescending { it.used }
 }
 

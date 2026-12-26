@@ -7,6 +7,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use gpui_kit::{App, Global, Pixels, px};
 use serde::{Deserialize, Serialize};
 
+use super::data::Mac;
+use crate::net::local;
 use crate::theme::{FIRST, themes};
 use tilework_gpui::NamedTheme;
 
@@ -99,14 +101,34 @@ impl Prefs {
 
     pub fn saw(&mut self, url: &str, name: &str, at: i64) {
         if let Some(mac) = self.macs.iter_mut().find(|m| m.url == url) {
+            name.clone_into(&mut mac.name);
             mac.seen = mac.seen.max(at);
         } else {
             self.macs.push(KnownMac {
                 name: name.to_owned(),
                 url: url.to_owned(),
                 seen: at,
-                used: at,
+                used: 0,
             });
+        }
+    }
+
+    // The Macs another one lists as answering. Each keeps its place, also with a new name or address.
+    pub fn found(&mut self, macs: &[Mac], at: i64) {
+        for m in macs {
+            // Its server lists this computer by an address that it can't reach itself.
+            let url = if m.here { local() } else { m.url.as_str() };
+            let moved = |k: &KnownMac| k.name == m.name && !macs.iter().any(|o| o.url == k.url);
+            let place = self.macs.iter().position(|k| k.url == url);
+            let place = place.or_else(|| {
+                self.macs
+                    .iter()
+                    .position(|k| url != local() && k.url != local() && moved(k))
+            });
+            if let Some(i) = place {
+                url.clone_into(&mut self.macs[i].url);
+            }
+            self.saw(url, &m.name, at);
         }
     }
 

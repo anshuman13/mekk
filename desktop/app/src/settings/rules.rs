@@ -1,9 +1,12 @@
 // The Models and Macs rules: the model picker's selection and detail line, the New chats default and `thisComputer`.
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::data::{Connect, Mac, ProviderOption, RouterModel, RouterView};
+use super::data::{ProviderOption, RouterModel, RouterView};
+use super::prefs::KnownMac;
+use crate::shell::away::words::not_answered_line;
 
 static MODEL_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\w~.-]+/[\w.-]+(?::[\w.-]+)*$").unwrap());
 
@@ -117,77 +120,85 @@ pub fn current_provider<'a>(providers: &'a [ProviderOption], saved: Option<&str>
         .or_else(|| enabled().next())
 }
 
-fn is_local(base: &str) -> bool {
+pub fn is_local(base: &str) -> bool {
     let host = base.split("://").nth(1).unwrap_or(base).split('/').next().unwrap_or("");
     let host = host.rsplit_once(':').map_or(host, |(h, _)| h);
     matches!(host, "localhost" | "127.0.0.1" | "[::1]")
 }
 
-fn port(base: &str) -> &str {
-    base.rsplit_once(':')
-        .map(|(_, p)| p.trim_end_matches('/'))
-        .filter(|p| p.chars().all(|c| c.is_ascii_digit()) && !p.is_empty())
-        .unwrap_or("7777")
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MacButton {
+    Use,
+    Retry,
 }
 
-// The Macs to pick from: the connected Mac's list, plus This computer when the window talks to another Mac that does
-// not list it, so a Mac that stopped answering cannot hold the window.
-pub fn mac_rows(base: &str, macs: &[Mac]) -> Vec<Mac> {
-    let mut rows = macs.to_vec();
-    if !is_local(base) && !macs.iter().any(|m| m.here) {
-        rows.push(Mac {
-            name: "This computer".into(),
-            url: format!("http://localhost:{}", port(base)),
-            running: 0,
-            here: true,
-        });
-    }
-    rows
-}
-
-// A line of the status bar's menu of Macs.
+// A row of the list of Macs, and of the status bar's menu of them.
 #[derive(Debug, Clone, PartialEq)]
-pub struct MacLine {
-    pub mac: Mac,
-    pub note: String,
+pub struct MacRow {
+    pub name: String,
+    pub url: String,
+    pub under: String,
+    pub button: Option<MacButton>,
     // The Mac in use.
     pub on: bool,
 }
 
-// The Mac in use, which the server leaves out of its list, and then those of `mac_rows`. `connect` is None until the
-// server answered; the Mac then goes by its address.
-pub fn mac_lines(base: &str, connect: Option<&Connect>) -> Vec<MacLine> {
-    let here = is_local(base);
-    let host = base.split("://").nth(1).unwrap_or(base);
-    let mine = Mac {
-        name: match connect {
-            Some(c) => c.hostname.clone(),
-            None if here => "This computer".into(),
-            None => host.rsplit_once(':').map_or(host, |(h, _)| h).into(),
-        },
-        url: base.into(),
-        running: connect.map_or(0, |c| c.running),
-        here,
+// As `macRows` on the phone, both by `shared/fixtures/mac-rows.json`: the Mac in use, then the others in the order they
+// were first seen. `answers` lacks a Mac that was not heard yet, and `away` is of the one in use.
+pub fn mac_rows(
+    known: &[KnownMac],
+    used: (&str, &str),
+    away: bool,
+    answers: &BTreeMap<String, bool>,
+    now: i64,
+) -> Vec<MacRow> {
+    let (name, base) = used;
+    let seen = |url: &str| {
+        let mac = known.iter().find(|m| m.url == url);
+        mac.map(|m| m.seen).filter(|at| *at > 0)
     };
-    let others = mac_rows(base, connect.map_or(&[][..], |c| &c.macs[..]));
-    std::iter::once((mine, true))
-        .chain(others.into_iter().map(|m| (m, false)))
-        .map(|(mac, on)| {
-            let note = match mac.running {
-                _ if mac.here && mac.name != "This computer" => "This computer".into(),
-                0 => String::new(),
-                n => format!("{n} running"),
-            };
-            MacLine { mac, note, on }
-        })
-        .collect()
+    let first = MacRow {
+        name: name.to_owned(),
+        url: base.to_owned(),
+        under: if away {
+            format!("In use. {}", not_answered_line(seen(base), now))
+        } else {
+            "In use".into()
+        },
+        button: away.then_some(MacButton::Retry),
+        on: true,
+    };
+    let others = known.iter().filter(|m| m.url != base).map(|m| {
+        let (under, button) = match answers.get(&m.url) {
+            None => ("Looking".into(), None),
+            Some(true) => ("Answers".into(), Some(MacButton::Use)),
+            Some(false) => (not_answered_line(seen(&m.url), now), Some(MacButton::Retry)),
+        };
+        MacRow {
+            name: m.name.clone(),
+            url: m.url.clone(),
+            under,
+            button,
+            on: false,
+        }
+    });
+    std::iter::once(first).chain(others).collect()
+}
+
+// What to call a Mac that never answered: This computer, or the host of its address.
+pub fn host_name(base: &str) -> String {
+    if is_local(base) {
+        return "This computer".into();
+    }
+    let host = base.split("://").nth(1).unwrap_or(base);
+    host.rsplit_once(':').map_or(host, |(h, _)| h).into()
 }
 
 // The address to save for a picked Mac: this Mac is the empty default.
-pub fn saved_mac(mac: &Mac) -> String {
-    if mac.here || is_local(&mac.url) {
+pub fn saved_mac(url: &str) -> String {
+    if is_local(url) {
         String::new()
     } else {
-        mac.url.trim_end_matches('/').to_string()
+        url.trim_end_matches('/').to_string()
     }
 }

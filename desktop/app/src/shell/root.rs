@@ -9,7 +9,6 @@ use super::quick::QuickEntry;
 use crate::net::{Api, server_of};
 use crate::settings::UseMac;
 use crate::settings::prefs::Prefs;
-use crate::sidebar::Page;
 use crate::store::Store;
 
 pub struct Root {
@@ -39,20 +38,21 @@ impl Root {
     }
 
     fn switch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (quick, side, page) = self.shell.update(cx, |s, cx| {
+        let (quick, side, from, back) = self.shell.update(cx, |s, cx| {
             s.close_overlay(window, cx);
             s.save_typed(cx);
             s.send_held(cx);
-            let side = s.sidebar.read(cx);
-            (std::mem::take(&mut s.quick), side.shown, side.page)
+            let from = s.leaving(cx);
+            let back = std::mem::take(&mut s.returns).then(|| s.now_on.take()).flatten();
+            (std::mem::take(&mut s.quick), s.sidebar.read(cx).shown, from, back)
         });
         self.shell = Self::open(quick, self.dir.clone(), window, cx);
         self._picked = Self::follow(&self.shell, window, cx);
         self.shell.update(cx, |s, cx| {
             s.sidebar.update(cx, |b, _| b.shown = side);
-            // Picked in the status bar, the new Mac opens on its chats.
-            if page == Page::Settings {
-                s.show_settings("Macs", window, cx);
+            match back {
+                Some(first) => s.come_back(&first, window, cx),
+                None => s.arrive(from, window, cx),
             }
         });
         cx.notify();
@@ -71,9 +71,10 @@ mod tests {
     use serde_json::json;
 
     use super::super::open_file_tests::go;
-    use super::{Page, Prefs, QuickEntry, Root};
+    use super::{Prefs, QuickEntry, Root};
     use crate::settings::prefs;
     use crate::shell::{FocusComposer, wake};
+    use crate::sidebar::Page;
     use crate::theme::Theme;
 
     #[gpui_kit::test]
@@ -104,13 +105,29 @@ mod tests {
         let (old, store) = first.read_with(cx, |s, _| (first.downgrade(), s.store.downgrade()));
         let settings = first.read_with(cx, |s, _| s.settings.clone());
         drop(first);
-        let mac = serde_json::from_value(json!({ "name": "Studio", "url": "http://0.0.0.0:9" })).unwrap();
-        settings.update_in(cx, |s, window, cx| s.use_mac(&mac, window, cx));
+        settings.update_in(cx, |s, window, cx| s.use_mac("http://0.0.0.0:9", window, cx));
         drop(settings);
         cx.run_until_parked();
         assert_eq!(state(cx), json!(["settings", "http://0.0.0.0:9", "half a thought"]));
         assert_eq!(Prefs::load(&dir).mac, "http://0.0.0.0:9");
         assert!(old.upgrade().is_none(), "the old window content still runs");
         assert!(store.upgrade().is_none(), "the old Mac's stream is still open");
+
+        // The way back leads to the page of the first Mac, and an open chat to the chats of the other.
+        assert!(cx.debug_bounds("now-on").is_some());
+        let shell = |cx: &mut VisualTestContext| root.read_with(cx, |r, _| r.shell.clone());
+        shell(cx).update_in(cx, |s, window, cx| s.back_to_first(window, cx));
+        cx.run_until_parked();
+        assert_eq!(state(cx)[0], "settings");
+        assert_eq!(Prefs::load(&dir).mac, "");
+        assert!(cx.debug_bounds("now-on").is_none());
+        go(&shell(cx), Page::Chat, cx);
+        let settings = shell(cx).read_with(cx, |s, _| s.settings.clone());
+        settings.update_in(cx, |s, window, cx| s.use_mac("http://0.0.0.0:9", window, cx));
+        drop(settings);
+        cx.run_until_parked();
+        assert_eq!(state(cx)[0], "all-chats");
+        go(&shell(cx), Page::Travel, cx);
+        assert!(cx.debug_bounds("now-on").is_none(), "it goes with the next page");
     }
 }

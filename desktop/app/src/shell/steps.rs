@@ -2,6 +2,7 @@
 // and swipe that ask for it. A page tells its open item with `place` and shows it again with `go_to`.
 use gpui_kit::*;
 
+use super::away::{self, Away};
 use super::history::{Place, Spot};
 use super::{Back, Forward, Shell};
 use crate::hub::home;
@@ -49,6 +50,7 @@ impl Shell {
             Page::Needs | Page::Project => self.chat_list.read(cx).place(cx),
             Page::AllChats => self.all_chats.read(cx).place(),
             Page::GitHub => self.pulls.read(cx).place()?,
+            Page::Away => Spot::default(),
         };
         Some(Place { page, chat, spot })
     }
@@ -96,6 +98,7 @@ impl Shell {
             Page::Needs | Page::Project => self.chat_list.update(cx, |p, cx| p.go_to(spot, window, cx)),
             Page::AllChats => self.all_chats.update(cx, |p, cx| p.go_to(spot, cx)),
             Page::GitHub => self.pulls.update(cx, |p, cx| p.go_to(spot, window, cx)),
+            Page::Away => away::now(cx) != Away::No,
         }
     }
 

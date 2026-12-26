@@ -11,7 +11,7 @@ use crate::chat::transcript::timeline;
 use crate::chat::{Build, Stand, head, later};
 use crate::protocol::LiveChat;
 use crate::settings::Settings;
-use crate::settings::rules::MacLine;
+use crate::settings::rules::{MacButton, MacRow};
 use crate::sidebar::{Page, RowState, Sidebar, row_state};
 use crate::store::{Changed, Store};
 use crate::theme::kit::Tip;
@@ -192,15 +192,20 @@ impl StatusBar {
 
     // The Macs of Settings > Macs, in a menu that switches as it does.
     fn macs(&self, c: &Colors, cx: &App) -> impl IntoElement + use<> {
-        let entry = |line: MacLine| {
-            let (settings, mac) = (self.settings.clone(), line.mac);
-            Entry::toggle(mac.name.clone(), line.on, move |window, cx| {
-                settings.update(cx, |s, cx| s.use_mac(&mac, window, cx));
+        let entry = |row: MacRow| {
+            let (settings, url, button) = (self.settings.clone(), row.url, row.button);
+            Entry::toggle(row.name, row.on, move |window, cx| {
+                settings.update(cx, |s, cx| match button {
+                    Some(MacButton::Use) => s.use_mac(&url, window, cx),
+                    Some(MacButton::Retry) => s.retry_mac(url.clone(), cx),
+                    None => {}
+                });
             })
             .mark("vm", c.fg_muted)
-            .note(line.note)
+            .note(if button == Some(MacButton::Retry) { "Retry" } else { "" })
+            .about(row.under)
         };
-        let entries = self.settings.read(cx).mac_lines().into_iter().map(entry).collect();
+        let entries = self.settings.read(cx).mac_rows(cx).into_iter().map(entry).collect();
         let settings = self.settings.clone();
         status_item("status-mac", format!("Mac: {}", self.mac), "vm", c)
             .icon_only()

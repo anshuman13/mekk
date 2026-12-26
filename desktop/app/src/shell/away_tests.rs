@@ -43,7 +43,11 @@ fn every_page_has_one_line_about_the_mac(cx: &mut TestAppContext) {
         go(&shell, page, cx);
         assert!(cx.debug_bounds("away").is_some(), "{}", page.name());
     }
+    // The page behind the line says it itself, and closes when the Mac is back.
+    go(&shell, Page::Away, cx);
+    assert!(cx.debug_bounds("away").is_none() && cx.debug_bounds("away-page").is_some());
     link(true, &shell, cx);
+    assert_eq!(state(&shell, cx)["page"], "settings");
     assert!(cx.debug_bounds("away").is_none());
 }
 

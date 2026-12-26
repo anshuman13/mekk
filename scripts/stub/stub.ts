@@ -41,6 +41,8 @@
 // app that has seen the id has all that was sent before.
 // STUB_APPS="mac=50001,phone=50002" gives each app an address of its own: its writes then say which app sent them, POST
 // /stub/lose with `mac`, `phone` or both as the body cuts them off, and /stub/restore takes them back.
+// STUB_NAME is the name of the Mac, Studio without it. POST /stub/macs with `Laptop http://0.0.0.0:7799 Attic http://...`
+// sets the other Macs it lists, so a second stub can be one of them.
 import chat from './fixtures/chat.json';
 import diagram from './fixtures/diagram.json';
 import earlier from './fixtures/earlier.json';
@@ -1211,6 +1213,22 @@ const mcpServers = () => [
   mcpServer('browser', 'disabled'),
 ];
 
+let macs = [
+  { name: 'Laptop', url: 'http://laptop.example:7777', running: 2, self: false },
+  { name: 'Mini', url: 'http://mini.example:7777', running: 0, self: false },
+];
+function setMacs(body: string) {
+  if (!/^\s*(\S+\s+http:\/\/\S+(\s+|$))*$/.test(body))
+    return json({ error: 'body: a name and its address, for each Mac' }, 400);
+  macs = [...body.matchAll(/(\S+)\s+(http:\/\/\S+)/g)].map(([, name = '', url = '']) => ({
+    name,
+    url,
+    running: 0,
+    self: false,
+  }));
+  return json({ ok: true });
+}
+
 const html = { headers: { 'content-type': 'text/html; charset=utf-8' } };
 const GET: Record<string, (u: URL) => unknown> = {
   '/api/mcp/probe': mcpServers,
@@ -1432,14 +1450,11 @@ const GET: Record<string, (u: URL) => unknown> = {
   '/api/feature-use': featureUse,
   '/api/build/design': () => null,
   '/api/connect': () => ({
-    hostname: 'Studio',
+    hostname: process.env.STUB_NAME ?? 'Studio',
     hub: 'Studio',
     urls: [],
     running: 1,
-    macs: [
-      { name: 'Laptop', url: 'http://laptop.example:7777', running: 2, self: false },
-      { name: 'Mini', url: 'http://mini.example:7777', running: 0, self: false },
-    ],
+    macs,
   }),
   // Another stub on this computer is Laptop, 192.0.2.77 a Mac by name only, 192.0.2.78 is off, the rest are strangers.
   '/api/connect/who': (u) => {
@@ -1677,6 +1692,7 @@ const SCRIPTS: Record<string, (body: string, u: URL) => Response | Promise<Respo
   pace: (body) => (setPace(Number(body)) ? json({ ok: true }) : json({ error: 'body: 10 to 600000 (ms)' }, 400)),
   build: (body) => scriptBuild(body.trim()),
   builds: listBuilds,
+  macs: setMacs,
   mark: putMark,
   lose: (body) => connect(body, false),
   restore: (body) => connect(body, true),

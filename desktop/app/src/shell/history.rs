@@ -152,6 +152,12 @@ impl Trail {
         next.filter(|i| *i < self.list.len())
     }
 
+    // The place the window was at last, before it showed that page.
+    pub fn last_but(&self, page: Page) -> Option<&Place> {
+        let to = self.list.get(..=self.at)?;
+        to.iter().rev().find(|p| p.page != page)
+    }
+
     pub fn has(&self, back: bool) -> bool {
         self.beside(self.at, back).is_some()
     }

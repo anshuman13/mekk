@@ -1,0 +1,45 @@
+{
+  "about": "The rows of Settings, Macs, and of the menus that switch the Mac: the one in use first, then the others in the order they were first seen. answers has what each of the others said, and lacks one that was not heard yet. away: the Mac in use does not answer. button is null for none.",
+  "now": "2027-01-13T10:00:00",
+  "known": [
+    { "name": "Laptop", "url": "http://laptop.example:7777", "seen": "2027-01-13T09:59:00" },
+    { "name": "Studio", "url": "http://studio.example:7777", "seen": "2027-01-13T08:10:00" },
+    { "name": "Attic", "url": "http://attic.example:7777", "seen": null }
+  ],
+  "cases": [
+    {
+      "name": "one answers and one does not",
+      "used": { "name": "Studio", "url": "http://studio.example:7777" },
+      "away": false,
+      "answers": { "http://laptop.example:7777": true, "http://attic.example:7777": false },
+      "rows": [
+        { "name": "Studio", "under": "In use", "button": null, "removable": false },
+        { "name": "Laptop", "under": "Answers", "button": "Use", "removable": true },
+        { "name": "Attic", "under": "Does not answer", "button": "Retry", "removable": true }
+      ]
+    },
+    {
+      "name": "the one in use is away and nothing else was heard yet",
+      "used": { "name": "Studio", "url": "http://studio.example:7777" },
+      "away": true,
+      "answers": {},
+      "rows": [
+        { "name": "Studio", "under": "In use. Has not answered since 08:10", "button": "Retry", "removable": false },
+        { "name": "Laptop", "under": "Looking", "button": null, "removable": true },
+        { "name": "Attic", "under": "Looking", "button": null, "removable": true }
+      ]
+    },
+    {
+      "name": "the one in use was not in the list",
+      "used": { "name": "attic-2.example", "url": "http://attic-2.example:7777" },
+      "away": true,
+      "answers": { "http://laptop.example:7777": true, "http://studio.example:7777": false, "http://attic.example:7777": true },
+      "rows": [
+        { "name": "attic-2.example", "under": "In use. Does not answer", "button": "Retry", "removable": false },
+        { "name": "Laptop", "under": "Answers", "button": "Use", "removable": true },
+        { "name": "Studio", "under": "Has not answered since 08:10", "button": "Retry", "removable": true },
+        { "name": "Attic", "under": "Answers", "button": "Use", "removable": true }
+      ]
+    }
+  ]
+}

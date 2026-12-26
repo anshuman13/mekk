@@ -11,10 +11,14 @@ import no.pradhan.agentview.nativeapp.app.knownAfter
 import no.pradhan.agentview.nativeapp.app.macName
 import no.pradhan.agentview.nativeapp.app.mordinMacOf
 import no.pradhan.agentview.nativeapp.app.parseMacs
+import no.pradhan.agentview.nativeapp.net.Api
 import no.pradhan.agentview.nativeapp.net.Reach
 import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.net.protocolJson
+import java.util.concurrent.TimeUnit
 
+// A Mac that sleeps does not answer at all.
+private const val LOOK_S = 6L
 private const val MACS_KEY = "macs"
 private const val MORDIN_KEY = "mordinMac"
 private val knownList = ListSerializer(KnownMac.serializer())
@@ -60,7 +64,20 @@ fun knownMacs(prefs: SharedPreferences): List<KnownMac> = prefs.getString(MACS_K
     runCatching { protocolJson.decodeFromString(knownList, it) }.getOrNull()
 }.orEmpty()
 
-fun Hub.forgetMac(url: String) = keepMacs(knownMacs().filter { it.url != url })
+// What waits for it goes too, which the app asks about first.
+fun Hub.forgetMac(url: String) {
+    outbox.items.value.filter { it.mac == url }.forEach { outbox.cancel(it.id) }
+    keepMacs(knownMacs().filter { it.url != url })
+}
+
+// Asks this Mac itself, as the one in use can't tell.
+internal suspend fun Hub.macAnswers(url: String): Boolean {
+    val quick = client.newBuilder().callTimeout(LOOK_S, TimeUnit.SECONDS).build()
+    val answers = Api({ url }, quick).answers()
+    val now = System.currentTimeMillis()
+    if (answers) keepMacs(knownMacs().map { if (it.url == url) it.copy(seen = now) else it })
+    return answers
+}
 
 internal fun Hub.keepAnswered(macs: List<MacOption>) {
     keepMacs(knownAfter(knownMacs(), macs, System.currentTimeMillis()))

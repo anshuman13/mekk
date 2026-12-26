@@ -1,8 +1,11 @@
 use super::GROUPS;
 use super::accounts::looks;
-use super::data::{ClaudeAccount, Connect, Mac, ProviderOption, RouterCatalog, RouterModel, RouterView};
-use super::prefs::Prefs;
-use super::rules::{choice, current_provider, found, mac_lines, mac_rows, router_detail, saved_mac, suggestions};
+use super::data::{ClaudeAccount, Mac, ProviderOption, RouterCatalog, RouterModel, RouterView};
+use super::prefs::{KnownMac, Prefs};
+use super::rules::{choice, current_provider, found, mac_rows, router_detail, saved_mac, suggestions};
+use crate::net::local;
+use crate::time::parse;
+use serde_json::{Value, json};
 
 fn model(id: &str, billing: &str) -> RouterModel {
     RouterModel {
@@ -120,58 +123,75 @@ fn new_chats_provider() {
 }
 
 #[test]
-fn this_computer_row() {
-    let other = Mac {
-        name: "studio".into(),
-        url: "http://100.1.2.3:7777".into(),
-        running: 1,
-        here: false,
-    };
-    assert_eq!(mac_rows("http://127.0.0.1:7777", std::slice::from_ref(&other)).len(), 1);
-    let rows = mac_rows("http://studio.netbird.cloud:7777", std::slice::from_ref(&other));
-    assert_eq!(rows[1].name, "This computer");
-    assert_eq!(rows[1].url, "http://localhost:7777");
-    assert_eq!(saved_mac(&rows[1]), "");
-    assert_eq!(saved_mac(&other), "http://100.1.2.3:7777");
+fn the_list_of_macs_is_that_of_the_phone() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/fixtures/mac-rows.json");
+    let all: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let text = |v: &Value| v.as_str().unwrap().to_owned();
+    let known: Vec<_> = all["known"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| KnownMac {
+            name: text(&m["name"]),
+            url: text(&m["url"]),
+            seen: m["seen"].as_str().and_then(parse).unwrap_or(0),
+            used: 0,
+        })
+        .collect();
+    let now = parse(all["now"].as_str().unwrap()).unwrap();
+    for c in all["cases"].as_array().unwrap() {
+        let used = (c["used"]["name"].as_str().unwrap(), c["used"]["url"].as_str().unwrap());
+        let answers = serde_json::from_value(c["answers"].clone()).unwrap();
+        let rows = mac_rows(&known, used, c["away"] == true, &answers, now);
+        let said = rows.iter().map(|r| {
+            let button = r.button.map(|b| format!("{b:?}"));
+            json!({ "name": r.name, "under": r.under, "button": button, "removable": !r.on })
+        });
+        assert_eq!(said.collect::<Value>(), c["rows"], "{}", c["name"]);
+    }
 }
 
 #[test]
-fn the_menu_of_macs_has_the_one_in_use_first() {
-    let mac = |name: &str, running, here| Mac {
+fn a_mac_keeps_its_place_in_the_list() {
+    let mac = |name: &str, url: &str, here| Mac {
         name: name.into(),
-        url: format!("http://{name}.example:7777"),
-        running,
+        url: url.into(),
         here,
+        ..Mac::default()
     };
-    let lines = |base: &str, connect: Option<&Connect>| -> Vec<(String, String, bool)> {
-        let all = mac_lines(base, connect).into_iter();
-        all.map(|l| (l.mac.name, l.note, l.on)).collect()
-    };
-    let line = |name: &str, note: &str, on| (name.to_owned(), note.to_owned(), on);
-    let studio = Connect {
-        hostname: "Studio".into(),
-        running: 2,
-        macs: vec![mac("Laptop", 0, true), mac("Mini", 0, false)],
-        netbird: None,
-    };
+    let mut p = Prefs::default();
+    p.found(
+        &[
+            mac("Studio", "http://studio:7777", false),
+            mac("Attic", "http://attic:7777", false),
+        ],
+        5,
+    );
+    // Studio has another address, Attic is away, and this computer is listed by an address of its own.
+    p.found(
+        &[
+            mac("Laptop", "http://laptop:7777", true),
+            mac("Studio", "http://new:7777", false),
+        ],
+        9,
+    );
+    let list: Vec<_> = p
+        .macs
+        .iter()
+        .map(|m| (m.name.as_str(), m.url.as_str(), m.seen))
+        .collect();
     assert_eq!(
-        lines("http://studio.example:7777", Some(&studio)),
+        list,
         [
-            line("Studio", "2 running", true),
-            line("Laptop", "This computer", false),
-            line("Mini", "", false),
+            ("Studio", "http://new:7777", 9),
+            ("Attic", "http://attic:7777", 5),
+            ("Laptop", local(), 9)
         ]
     );
     assert_eq!(
-        lines("http://127.0.0.1:7777", Some(&Connect { macs: vec![], ..studio })),
-        [line("Studio", "This computer", true)]
+        [saved_mac(local()), saved_mac("http://new:7777/")],
+        ["", "http://new:7777"]
     );
-    // A Mac that never answered leaves the way back.
-    assert_eq!(
-        lines("http://studio.example:7777", None),
-        [line("studio.example", "", true), line("This computer", "", false)]
-    );
-    assert_eq!(lines("http://localhost:7777", None), [line("This computer", "", true)]);
 }
 
 #[test]

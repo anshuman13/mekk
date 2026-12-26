@@ -8,6 +8,8 @@ use super::Api;
 use crate::settings::data::{Connect, PublicSettings, RouterView};
 
 const WAIT: Duration = Duration::from_secs(30);
+// A Mac that sleeps does not answer at all.
+const LOOK: Duration = Duration::from_secs(6);
 // A catalog refresh asks OpenRouter.
 const SLOW: Duration = Duration::from_secs(60);
 
@@ -27,6 +29,12 @@ impl Api {
 
     pub fn connect(&self) -> Result<Connect, String> {
         parse(self.json_call("GET", "/api/connect", &[], &Value::Null, WAIT)?)
+    }
+
+    // Whether this Mac answers, asked for itself and not for the Macs it knows.
+    pub fn answers(&self) -> bool {
+        self.json_call("GET", "/api/connect", &[("peer", "1")], &Value::Null, LOOK)
+            .is_ok()
     }
 
     pub fn router(&self, refresh: bool) -> Result<RouterView, String> {

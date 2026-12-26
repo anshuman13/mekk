@@ -32,8 +32,10 @@ import io.github.anshuman13.tilework.rememberSideDrawer
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import no.pradhan.agentview.nativeapp.app.ORIGIN_ROUTE
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.track
+import no.pradhan.agentview.nativeapp.app.usedMac
 
 // What the button at the top left of a page does.
 fun Hub.openMenu() {
@@ -112,6 +114,7 @@ private fun MenuList(hub: Hub, onVoice: () -> Unit, go: (String) -> Unit) {
                 MenuRow(p.label, p.icon, line) { go(p.route) }
             }
         }
+        MenuRow("Mac", "vm", usedMac(hub)) { go(ORIGIN_ROUTE) }
     }
 }
 

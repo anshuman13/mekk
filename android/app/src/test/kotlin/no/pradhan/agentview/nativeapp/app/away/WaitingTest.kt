@@ -4,7 +4,9 @@ import android.content.Context
 import android.os.Looper
 import kotlinx.coroutines.runBlocking
 import no.pradhan.agentview.nativeapp.app.KnownMac
+import no.pradhan.agentview.nativeapp.app.hub.forgetMac
 import no.pradhan.agentview.nativeapp.app.hub.keepMacs
+import no.pradhan.agentview.nativeapp.app.hub.knownMacs
 import no.pradhan.agentview.nativeapp.app.hub.saveOrigin
 import no.pradhan.agentview.nativeapp.app.hub.submit
 import no.pradhan.agentview.nativeapp.app.share.sendWaiting
@@ -62,6 +64,16 @@ class WaitingTest {
         runBlocking { hub.outbox.sendWaiting() }
         assertEquals(listOf(listOf("two")), words(laptop))
         assertEquals(1, studio.sent.size)
+    }
+
+    @Test fun aMacTakenOutOfTheListTakesOnlyItsOwnMessages() {
+        val hub = mac().hub
+        hub.keepMacs(listOf(KnownMac("Attic", "http://attic.example"), KnownMac("Studio", hub.origin.value)))
+        hub.outbox.add(Queued("1", CHAT, "one", mac = "http://attic.example"))
+        hub.outbox.add(Queued("2", CHAT, "two", mac = hub.origin.value))
+        hub.forgetMac("http://attic.example")
+        assertEquals(listOf("2"), hub.outbox.items.value.map { it.id })
+        assertEquals(listOf("Studio"), hub.knownMacs().map { it.name })
     }
 
     @Test fun aRefusedMessageIsBackInItsBoxOnceAlsoWhenTheAppStoppedBetween() {

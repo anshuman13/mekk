@@ -1,9 +1,12 @@
 // What does not answer now, and the one line over every page that says it: the Mac in use, or Mordin's on the pages with
 // Mordin's rows. The shell sets it, and every view reads it.
+mod now_on;
+mod page;
 pub mod words;
 
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Div, Global, Task, Window, div};
+use gpui_kit::{App, Context, Div, Global, Role, Task, Window, div};
+pub(super) use now_on::NowOn;
 use tilework_gpui::{Banner, Button, Tone};
 
 use super::Shell;
@@ -106,6 +109,9 @@ impl Shell {
         cx.set_global(is);
         // Every view that shows it draws again.
         window.refresh();
+        if self.page == Page::Away && !self.travel(true, window, cx) {
+            self.sidebar.update(cx, |b, cx| b.open_page(Page::Chat, cx));
+        }
         if matches!(was, Away::Mac(_)) && linked {
             self.hub.update(cx, |h, cx| h.sync(cx));
             self.load_again(window, cx);
@@ -160,8 +166,15 @@ impl Shell {
         self.hub.update(cx, |h, cx| h.sync(cx));
     }
 
-    // Over the page and the chat beside it.
-    pub(super) fn away_el(&self, cx: &mut Context<Self>) -> Option<Div> {
+    // Over the page and the chat beside it. The page of what is wrong says it itself.
+    pub(super) fn line_el(&self, cx: &mut Context<Self>) -> Option<Div> {
+        if self.page == Page::Away {
+            return None;
+        }
+        self.away_el(cx).or_else(|| self.now_on_el(cx))
+    }
+
+    fn away_el(&self, cx: &mut Context<Self>) -> Option<Div> {
         let mordins = self.page.is_mordins();
         let synced = self.hub.read(cx).synced_at;
         let (mac, seen) = match now(cx) {
@@ -169,16 +182,32 @@ impl Shell {
             Away::Mordin(mac) if mordins => (mac, synced),
             _ => return None,
         };
-        let retry = cx.listener(|s, _, _, cx| s.look_again(cx));
-        let banner = Banner::new("away", Tone::Warn, words::away_line(&mac, seen, now_ms()))
-            .button(Button::new("away-retry", "Retry").on_click(retry));
-        Some(
-            div()
-                .debug_selector(|| "away".into())
-                .flex_none()
-                .px(tokens::SPACE_16)
-                .pt(tokens::SPACE_8)
-                .child(banner),
-        )
+        let retry = cx.listener(|s, _, _, cx| {
+            // The line under it opens the page.
+            cx.stop_propagation();
+            s.look_again(cx);
+        });
+        let open = cx.listener(|s, _, _, cx| s.sidebar.update(cx, |b, cx| b.open_page(Page::Away, cx)));
+        let text = words::away_line(&mac, seen, now_ms());
+        let banner =
+            Banner::new("away", Tone::Warn, text.clone()).button(Button::new("away-retry", "Retry").on_click(retry));
+        let opens = div()
+            .id("away-open")
+            .role(Role::Button)
+            .aria_label(text)
+            .tab_index(0)
+            .cursor_pointer()
+            .on_click(open)
+            .child(banner);
+        Some(line("away").child(opens))
     }
+}
+
+// The place of a line over the page.
+fn line(name: &'static str) -> Div {
+    div()
+        .debug_selector(|| name.into())
+        .flex_none()
+        .px(tokens::SPACE_16)
+        .pt(tokens::SPACE_8)
 }

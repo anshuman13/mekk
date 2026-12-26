@@ -8,6 +8,7 @@ pub mod rules;
 mod tests;
 mod view;
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -17,12 +18,14 @@ use serde_json::{Value, json};
 use crate::held::{Field, Pick};
 use crate::hub::home::Go;
 use crate::hub::setup::{Setup, SignedIn};
-use crate::net::Api;
+use crate::net::{Api, local};
 use crate::page_text::{self, PageText};
+use crate::shell::away;
 use crate::shell::history::{PageScroll, Spot};
 use crate::theme::Theme;
-use data::{ClaudeAccounts, Connect, Mac, PublicSettings, RouterView};
-use prefs::Prefs;
+use crate::time::now_ms;
+use data::{ClaudeAccounts, Connect, PublicSettings, RouterView};
+use prefs::{KnownMac, Prefs};
 
 actions!(settings, [Back]);
 
@@ -47,6 +50,8 @@ pub struct Settings {
     pub find: Entity<InputState>,
     pub public: Option<PublicSettings>,
     pub connect: Option<Connect>,
+    // Whether each other Mac answered, by its address. One that is still asked is not in it.
+    answers: BTreeMap<String, bool>,
     pub accounts: Option<ClaudeAccounts>,
     pub router: Option<RouterView>,
     pub router_open: bool,
@@ -54,9 +59,8 @@ pub struct Settings {
     pub note: Option<String>,
     // The note says what was saved, not what went wrong.
     pub note_ok: bool,
-    // Why the server's settings, or the list of Macs, could not be read.
+    // Why the server's settings could not be read.
     unread: Option<String>,
-    unlisted: Option<String>,
     accounts_unread: Option<String>,
     pub mac_label: Field<InputState>,
     pub key: Entity<InputState>,
@@ -72,6 +76,10 @@ impl EventEmitter<Go> for Settings {}
 // Another Mac was picked and saved.
 pub struct UseMac;
 impl EventEmitter<UseMac> for Settings {}
+
+// Retry of the Mac in use.
+pub struct LookAgain;
+impl EventEmitter<LookAgain> for Settings {}
 
 fn not_saved(e: String) -> String {
     format!("Not saved: {e}")
@@ -123,13 +131,13 @@ impl Settings {
             find,
             public: None,
             connect: None,
+            answers: BTreeMap::new(),
             accounts: None,
             router: None,
             router_open: false,
             busy: false,
             note: None,
             unread: None,
-            unlisted: None,
             accounts_unread: None,
             note_ok: false,
             mac_label: Field::new(mac_label),
@@ -194,23 +202,32 @@ impl Settings {
     pub fn load_macs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.fetch(
             |api| Ok(api.connect()),
-            |s, got, _, _| match got {
-                Ok(v) => {
-                    s.connect = Some(v);
-                    s.unlisted = None;
+            |s, got, _, cx| {
+                // The list has the Macs it had. The line over the page says that this one does not answer.
+                let Ok(v) = got else { return };
+                let base = s.api.base().to_owned();
+                let before = s.mac_rows(cx);
+                s.keep_macs(cx, |p| {
+                    p.found(&v.macs, now_ms());
+                    p.saw(&base, &v.hostname, now_ms());
+                });
+                s.connect = Some(v);
+                for row in s.mac_rows(cx).into_iter().skip(1) {
+                    if !before.iter().any(|b| b.url == row.url) {
+                        s.look_for(row.url, cx);
+                    }
                 }
-                Err(e) => s.unlisted = Some(e),
             },
             window,
             cx,
         );
+        self.look_for_macs(false, cx);
     }
 
     // What could not be read of what the open group shows.
     pub fn unread(&self) -> Option<&String> {
         match self.group {
             "Models" | "About" => self.unread.as_ref(),
-            "Macs" => self.unlisted.as_ref(),
             _ => None,
         }
     }
@@ -397,24 +414,112 @@ impl Settings {
         self.router_load(Some(patch), false, window, cx);
     }
 
-    // The Macs for the status bar's menu, the one in use first.
-    pub fn mac_lines(&self) -> Vec<rules::MacLine> {
-        rules::mac_lines(self.api.base(), self.connect.as_ref())
+    // Every Mac this one has used or found, and the way back to this computer.
+    pub fn mac_rows(&self, cx: &App) -> Vec<rules::MacRow> {
+        let mut known = Prefs::of(cx).macs.clone();
+        let base = self.api.base();
+        if !rules::is_local(base) && !known.iter().any(|m| rules::is_local(&m.url)) {
+            known.push(KnownMac {
+                name: rules::host_name(local()),
+                url: local().to_owned(),
+                ..KnownMac::default()
+            });
+        }
+        let name = self.mac_name(cx);
+        rules::mac_rows(&known, (&name, base), away::is(cx), &self.answers, now_ms())
     }
 
     // Of the Mac in use, as it said when it last answered.
     pub fn mac_name(&self, cx: &App) -> String {
-        let known = Prefs::of(cx).known(self.api.base()).filter(|_| self.connect.is_none());
-        known.map_or_else(|| self.mac_lines().swap_remove(0).mac.name, |m| m.name.clone())
+        let said = self.connect.as_ref().map(|c| c.hostname.clone());
+        let known = || Prefs::of(cx).known(self.api.base()).map(|m| m.name.clone());
+        said.or_else(known).unwrap_or_else(|| rules::host_name(self.api.base()))
+    }
+
+    // Asks each other Mac itself, as the one in use may be away. `again` forgets what they said before.
+    pub fn look_for_macs(&mut self, again: bool, cx: &mut Context<Self>) {
+        if again {
+            self.answers.clear();
+        }
+        let others: Vec<String> = self.mac_rows(cx).into_iter().skip(1).map(|r| r.url).collect();
+        for url in others {
+            self.look_for(url, cx);
+        }
+        cx.notify();
+    }
+
+    fn look_for(&mut self, url: String, cx: &mut Context<Self>) {
+        let api = Api::new(&url);
+        cx.spawn(async move |this, cx| {
+            let answers = cx.background_spawn(async move { api.answers() }).await;
+            let _ = this.update(cx, |s, cx| {
+                if answers {
+                    s.keep_macs(cx, |p| {
+                        if let Some(name) = p.known(&url).map(|m| m.name.clone()) {
+                            p.saw(&url, &name, now_ms());
+                        }
+                    });
+                }
+                s.answers.insert(url, answers);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn retry_mac(&mut self, url: String, cx: &mut Context<Self>) {
+        if url == self.api.base() {
+            cx.emit(LookAgain);
+            return;
+        }
+        self.answers.remove(&url);
+        self.look_for(url, cx);
+        cx.notify();
+    }
+
+    // The other Mac to go on with: of those that answer the one used last. `Err(true)` while some are still asked.
+    pub fn other_mac(&self, cx: &App) -> Result<KnownMac, bool> {
+        let rows = self.mac_rows(cx);
+        let others = || rows.iter().skip(1);
+        let used = |url: &str| Prefs::of(cx).known(url).map_or(0, |m| m.used);
+        let answering = others().filter(|r| r.button == Some(rules::MacButton::Use));
+        // The first of the list wins between two that were never used.
+        let last = answering.rev().max_by_key(|r| used(&r.url));
+        let known = last.map(|r| KnownMac {
+            name: r.name.clone(),
+            url: r.url.clone(),
+            ..KnownMac::default()
+        });
+        known.ok_or_else(|| others().any(|r| r.button.is_none()))
+    }
+
+    pub fn remove_mac(&mut self, url: &str, cx: &mut Context<Self>) {
+        self.keep_macs(cx, |p| p.macs.retain(|m| m.url != url));
+        self.answers.remove(url);
+        cx.notify();
+    }
+
+    fn keep_macs(&self, cx: &mut Context<Self>, edit: impl FnOnce(&mut Prefs)) {
+        let mut p = Prefs::of(cx).clone();
+        edit(&mut p);
+        p.save(&self.dir);
+        prefs::apply(p, cx);
     }
 
     // Saves the Mac; `shell::root` then puts it in the window.
-    pub fn use_mac(&mut self, mac: &Mac, window: &mut Window, cx: &mut Context<Self>) {
-        let url = rules::saved_mac(mac);
-        if url == Prefs::of(cx).mac {
+    pub fn use_mac(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let to = rules::saved_mac(url);
+        if to == Prefs::of(cx).mac {
             return;
         }
-        self.set_prefs(|p| p.mac = url, window, cx);
+        let (base, now) = (self.api.base().to_owned(), now_ms());
+        let edit = |p: &mut Prefs| {
+            p.mac = to;
+            for m in p.macs.iter_mut().filter(|m| m.url == base || m.url == url) {
+                m.used = now;
+            }
+        };
+        self.set_prefs(edit, window, cx);
         cx.emit(UseMac);
     }
 
@@ -458,11 +563,8 @@ impl Settings {
                     )
             }
             "Macs" => {
-                let macs = self
-                    .connect
-                    .iter()
-                    .flat_map(|c| rules::mac_rows(self.api.base(), &c.macs));
-                page.list("Macs", macs.map(|m| m.name))
+                let row = |r: rules::MacRow| format!("{}: {}", r.name, r.under);
+                page.list("Macs", self.mac_rows(cx).into_iter().map(row))
             }
             _ => page,
         }
@@ -478,7 +580,7 @@ impl Settings {
             "providers": self.public.as_ref().map(|s| s.providers.iter().map(|p| &p.id).collect::<Vec<_>>()),
             "defaultProvider": self.public.as_ref().and_then(|s| s.default_provider.clone()),
             "macLabel": self.public.as_ref().and_then(|s| s.mac_label.clone()),
-            "macs": self.connect.as_ref().map(|c| rules::mac_rows(self.api.base(), &c.macs).into_iter().map(|m| m.name).collect::<Vec<_>>()),
+            "macs": self.mac_rows(cx).into_iter().map(|r| json!([r.name, r.under])).collect::<Vec<_>>(),
             "router": self.router.as_ref().map(|r| json!({ "hasKey": r.has_key, "selection": r.selection.as_ref().map(|s| &s.id) })),
             // Without the emails: this state is printed.
             "accounts": self.accounts.as_ref().map(|v| json!({
