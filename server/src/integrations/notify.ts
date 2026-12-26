@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { isMuted } from '../agent/mutes.js';
 import { STEP_FROM } from '../../../shared/build/build.js';
+import { needsState } from '../../../shared/chat/needsYou.js';
 import { banner } from '../../../shared/node/banner.js';
 import { pushNtfy } from '../../../shared/node/ntfy.js';
 import { type PushExtra, view } from '../../../shared/node/pushPayload.js';
@@ -62,7 +63,10 @@ export function notifyAway(m: ServerMessage, away: () => LiveChat | null, deskto
   const title = `${providerLabel(chat.provider)} ${VERB[extra.kind]} in ${path.basename(chat.cwd)}`;
   const asks = m.type === 'pending' && m.request.kind === 'permission';
   const line = (asks ? body : body.split(/(?<=[.!?])\s|\n/)[0]).slice(0, 200);
-  post(title, chat.title, line, extra, `${APP}/?chat=${chat.id}`, !desktopActive());
+  const url = `${APP}/?chat=${chat.id}`;
+  // The Mac shows a request in the list of what waits (waiting/).
+  if (m.type !== 'pending') post(title, chat.title, line, extra, url, !desktopActive());
+  else if (!desktopActive()) void push(title, chat.title, line, url, '', extra);
 }
 
 export function notifyRunEnded(run: ChatRun, repo: string, push: boolean, failed: boolean) {
@@ -203,7 +207,8 @@ export function stallBody(
 }
 
 export function notifyStall(chat: LiveChat, body: string, viewers: number, desktopActive: boolean) {
-  if (viewers > 0) return;
+  // One that waits for you has its place already.
+  if (viewers > 0 || needsState(chat) === 'needs') return;
   post(
     `${providerLabel(chat.provider)} is quiet in ${path.basename(chat.cwd)}`,
     chat.title,

@@ -163,22 +163,18 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
   func received(_ d: Data) {
     buffer.append(d)
-    while let i = buffer.firstIndex(of: 10) {
-      let line = Data(buffer[..<i])
-      buffer = Data(buffer[(i + 1)...])
-      guard let m = (try? JSONSerialization.jsonObject(with: line)) as? [String: String] else { continue }
-      let content = UNMutableNotificationContent()
-      content.title = m["title"] ?? "Mekk"
-      content.subtitle = m["subtitle"] ?? ""
-      content.body = m["body"] ?? ""
-      content.sound = UNNotificationSound(named: UNNotificationSoundName("Glass"))
-      if let url = m["url"] { content.userInfo = ["url": url] }
-      UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    let center = UNUserNotificationCenter.current()
+    for n in noticeLines(&buffer) {
+      if let id = n.remove {
+        center.removeDeliveredNotifications(withIdentifiers: [id])
+      } else {
+        center.add(UNNotificationRequest(identifier: n.id ?? UUID().uuidString, content: n.content, trigger: nil))
+      }
     }
   }
 
   func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
-    done([.banner, .sound])
+    done(shown(n.request.content))
   }
 
   func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {

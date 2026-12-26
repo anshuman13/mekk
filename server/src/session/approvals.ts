@@ -57,6 +57,9 @@ export class Approvals {
   // Requests of build tasks shown in this chat, each answered where its agent waits.
   private shared = new Map<string, Approvals>();
 
+  // The ones you put off that came back, with the time you gave each.
+  private woken = new Map<string, number>();
+
   // When the build of this session starts nothing new any more.
   deadline: () => number | undefined = () => undefined;
   // How the chat goes on after a plan: whether it changed files without asking before, and what sets it.
@@ -157,12 +160,20 @@ export class Approvals {
     }
   }
 
+  // Names each time a request comes to you: one you put off comes a second time.
+  timeOf(id: string) {
+    const until = this.woken.get(id);
+    return until ? `${id}@${until}` : id;
+  }
+
   private get session() {
     return this.state.session?.sessionId ?? '';
   }
 
   // It keeps its place.
   private change(req: PendingRequest) {
+    const was = this.state.pending.find((p) => p.id === req.id)?.until;
+    if (was && !req.until) this.woken.set(req.id, was);
     this.state.pending = this.state.pending.map((p) => (p.id === req.id ? req : p));
     this.emit({ type: 'pending', request: req });
   }
@@ -216,6 +227,7 @@ export class Approvals {
   }
 
   private drop(id: string) {
+    this.woken.delete(id);
     this.state.pending = this.state.pending.filter((p) => p.id !== id);
     this.emit({ type: 'resolved', id });
   }

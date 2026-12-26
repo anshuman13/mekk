@@ -142,11 +142,18 @@ the desktop's Run button on shell code blocks (`shared/fixtures/run-in-terminal.
 ## Notifications
 
 When a chat asks a question, needs a permission or finishes a turn, Mekk notifies you. On the Mac the server
-shows a system notification with a sound if no window is viewing that chat, at most one per chat every 30 seconds;
-clicking it opens that chat in the desktop app when `Mekk.app` is installed (the window is raised and the chat
+shows a system notification with a sound if no window is viewing that chat, a finished turn at most once per chat every
+30 seconds; clicking it opens that chat in the desktop app when `Mekk.app` is installed (the window is raised and the chat
 shown, `app/menubar/Open.swift` and `desktop/app/src/shell/link.rs`), else a line says the app is not
 installed.
 The desktop app has no switch for this; macOS settings turn the notifications off.
+
+Chats that wait for you have two places on the Mac (`server/src/integrations/waiting/`): the one that has waited longest,
+titled with the chat and its Mac, and one line that names the others ("2 more chats wait: Gift cards and Winter prices",
+`shared/fixtures/waiting-line.json`). They are the chats of Needs you, in its order, without muted ones, ones on a screen
+and builds before their stop time. An answer anywhere removes the chat and the next one moves up. Each request rings
+once, when it comes, in the place where it shows; everything else changes without a sound. `~/.mekk/rang.json` keeps
+what has rung, so a restart does not ring again. Both places are sent again after the server starts.
 
 On the phone, a chat that stops running notifies "<Provider> finished in <repo>" with the reply's first line as the body (the chat title as the sub text; the title alone when there is no reply line), and "<Provider> failed in <repo>" when it failed. A chat with an active run (tries, a build or a job) never gets the Finished notice: the run reports itself, "Build ended in <repo>" with the reason, or "Build needs you in <repo>" when it stops for you and its chat has not said so already (`runNotice`; a run you stopped is silent). A muted chat sends nothing. The rule is `chatNotice` in `app/ExtrasLogic.kt`, checked against `shared/fixtures/chat-notices.json`. Nothing of a build with a stop time notifies before then (`quiet` and `quietTurns` in the live list, [runs.md](runs.md#how-a-build-runs)).
 
@@ -156,11 +163,11 @@ On the phone, a chat that asks one single-select question notifies with the ques
 
 Each notification about a chat names it and its Mac, "Gift cards, on Studio", and keeps that Mac's address: a button or a tap goes there, also while the app shows another Mac. When that Mac is away, the notification says "Your answer has not arrived" and the answer is kept (`app/KeptAnswers.kt`). It goes out on the next connect, on Retry, or on an alarm after 1 minute whose wait doubles to 15 minutes, also after Android stopped the app. Take it back drops the answer and shows the question again. An answer the Mac no longer wants shows why, with its words. Stop on a running chat is never kept.
 
-A running chat, or one waiting for an approval, with no new event for 10 minutes (build chats 8) sends one push per
-quiet spell (ntfy and menu bar) whose body names the reason: "Waiting for your approval: <ask>", "Running <tool> for N
+A running chat with no new event for 10 minutes (build chats 8) sends one push per
+quiet spell (ntfy and menu bar) whose body names the reason: "Running <tool> for N
 minutes" for a tool call that has not returned, or "No output for N minutes" (`stallReason` in
 `integrations/notify.ts`). A quiet build step is also stopped and retried, and its push adds "the build step was
-stopped and is retried"; a build waiting for approval is reported but not retried. The push is skipped while the chat
+stopped and is retried". A chat that waits for you sends none, since it has its place already. The push is skipped while the chat
 has a viewer, and goes to the menu bar only while a desktop client was active in the last 3 minutes; the stalled mark
 in the chat list shows either way.
 

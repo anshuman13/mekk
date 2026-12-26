@@ -1120,6 +1120,11 @@ export type LiveChat = {
   quietTurns?: true;
   // What the first one asks: "Question", "Plan approval", "Permission: Bash" or "Build plan".
   ask?: string;
+  // Every request that waits now, each time it came: one you put off has another name when it is back. Without those of
+  // `quiet`. A plan that is ready has one too.
+  asks?: string[];
+  // The first request is of a task of a build, not of the chat's own agent.
+  ofTask?: true;
   // That first request, so the session list can answer it without opening the chat.
   request?: PendingRequest;
   status: string;

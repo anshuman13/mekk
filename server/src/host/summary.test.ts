@@ -11,6 +11,7 @@ const chat = (text: string, title = '') =>
     titleFrom: 0,
     created: 1,
     plans: { ready: false },
+    approvals: { isShared: () => false, timeOf: (id: string) => id },
     state: {
       events: [{ kind: 'user', text, at: 2 }],
       pending: [],

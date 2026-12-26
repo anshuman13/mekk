@@ -18,6 +18,9 @@ what slows the server. "Open Mekk" and notification clicks open the installed de
 (`openPlan` in `app/menubar/Open.swift`). `app/menubar/check.sh` tests both with a small `swiftc` main and checks that the bar app still builds; run
 it when `app/menubar` changes.
 
+The server writes notifications as JSON lines to `~/.mekk/notify.fifo` (`shared/node/banner.ts`), which this app reads
+(`app/menubar/Notice.swift`). A line with a place id replaces the notification there, and one with `remove` takes it away.
+
 Quit in its menu asks `GET /api/busy` which chats are at work (`busyList()`), names them and offers "Keep Mekk open" first (`app/menubar/Quit.swift`).
 With none at work it closes at once. When the server does not answer while an agent host runs, it asks too. Signing out never asks. The app
 then exits with 0, which launchd does not start again; opening the desktop app does (`desktop/app/src/shell/menubar.rs`).

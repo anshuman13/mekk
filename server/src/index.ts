@@ -10,6 +10,10 @@ import { errText } from '../../shared/util.js';
 import { pushStatus } from '../../shared/node/ntfy.js';
 import { askFolder } from './workspace/files.js';
 import { startDroppingCopies } from './workspace/undone.js';
+import { APP } from './integrations/notify.js';
+import { Waiting } from './integrations/waiting/waiting.js';
+import { sendBanner } from '../../shared/node/banner.js';
+import { isMuted } from './agent/mutes.js';
 import { onPrsChanged } from './integrations/github.js';
 import { onAttention, startAttention } from './integrations/attention.js';
 import { startChatUpkeep } from './agent/upkeep.js';
@@ -21,7 +25,7 @@ import { startSelfUpdate } from './integrations/appUpdate/selfUpdate.js';
 import { startSharing } from './board/share.js';
 import { startFinanceSync } from './integrations/finance/financeSync.js';
 import { startSampler } from './usage/sampler.js';
-import { peerMacs } from './http/macs.js';
+import { macLabel, peerMacs } from './http/macs.js';
 import type { AttentionItem, ClientMessage, ServerMessage } from '../../shared/protocol.js';
 import type { HostLine } from './socket.js';
 import { Ring, frame } from './http/stream.js';
@@ -94,11 +98,15 @@ const host = new Host(PORT, PROJECT, {
     if ('closed' in l) return closeTerminals(l.closed);
     if ('alarm' in l) return sendAlarm(l.alarm);
     if ('page' in l) return askPage(l.page);
-    if (l.m.type === 'live') live.chats = new Map(l.m.chats.map((c) => [c.id, c]));
+    if (l.m.type === 'live') {
+      live.chats = new Map(l.m.chats.map((c) => [c.id, c]));
+      waiting.changed();
+    }
     if (l.m.type === 'restarting') Object.assign(live, { restarting: true, waitingOn: l.m.waitingOn });
     if (l.m.type === 'restart_cancelled') Object.assign(live, { restarting: false, waitingOn: undefined });
     if (l.m.type === 'runs') {
       live.runs = l.m.runs;
+      waiting.changed();
       return broadcast(runsMessage());
     }
     broadcast(l.m, l.chat);
@@ -111,6 +119,7 @@ const host = new Host(PORT, PROJECT, {
       live.runs = hello.runs ?? [];
       live.restarting = hello.restarting;
       live.waitingOn = hello.waitingOn;
+      waiting.start();
       live.lastViewed = live.chats.has(live.lastViewed) ? live.lastViewed : hello.last;
       // After a host restart the chats come back under new ids; a client follows its chat by session id.
       for (const c of clients)
@@ -138,7 +147,20 @@ const { clients, gate, runsMessage, broadcast, reportViewers, view, greet } = cr
   ring,
   BOOT,
   protocolHash(),
+  () => waiting.changed(),
 );
+
+// Another server on this Mac, such as a test one, must not take the places of the real one.
+const showsBanners = PORT === 7777 || os.homedir() !== os.userInfo().homedir;
+const waiting = new Waiting({
+  live,
+  onScreen: () => new Set([...clients].map((c) => c.view)),
+  host,
+  muted: isMuted,
+  mac: () => macLabel(),
+  app: APP,
+  banner: showsBanners ? sendBanner : () => true,
+});
 
 function sendAlarm(a: Extract<HostLine, { alarm: unknown }>['alarm']) {
   const phone = alarmPhone(clients);

@@ -1,0 +1,12 @@
+[
+  { "name": "nothing else waits", "titles": [], "expected": "" },
+  { "name": "one", "titles": ["Winter prices"], "expected": "Winter prices waits too" },
+  {
+    "name": "two",
+    "titles": ["Gift cards", "Winter prices"],
+    "expected": "2 more chats wait: Gift cards and Winter prices"
+  },
+  { "name": "three", "titles": ["A", "B", "C"], "expected": "3 more chats wait: A, B and C" },
+  { "name": "four", "titles": ["A", "B", "C", "D"], "expected": "4 more chats wait: A, B, C and 1 more" },
+  { "name": "five", "titles": ["A", "B", "C", "D", "E"], "expected": "5 more chats wait: A, B, C and 2 more" }
+]

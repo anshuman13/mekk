@@ -42,6 +42,7 @@ const asking = (id: string, sessionId: string) =>
       cwd: '/repo',
       title: 'Fix it',
       plans: { ready: false },
+      approvals: { isShared: () => false, timeOf: (x: string) => x },
       state: { events: [], pending: [request], status: '', session: { running: true, mcp: [], sessionId } },
     } as unknown as AgentSession,
     { stalled: false, unseen: false, run: undefined, refresh: () => undefined },
@@ -61,7 +62,7 @@ async function sends(id: string, sessionId: string) {
   }));
   notifyRunNeeds(run as unknown as ChatRun, quiet);
   notifyRunEnded(run as unknown as ChatRun, 'repo', true, true);
-  notifyStall(chat, 'No output', 0, false);
+  notifyStall(quiet, 'No output', 0, false);
   // Each one is sent or dropped right after it has read the mutes.
   expect(looks).toHaveBeenCalledTimes(5);
   await Promise.all(looks.mock.results.map((r) => r.value));

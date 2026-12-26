@@ -8,7 +8,7 @@ import type { EngineBuild } from '../../session/build/engine/runner.js';
 import { STOPPED_BY_YOU } from '../../session/build/runs.js';
 import type { AgentSession } from '../../session/session.js';
 import { buildOf, requestsOf } from '../engine.js';
-import { summaryOf } from '../listing.js';
+import { broadcastLive, summaryOf } from '../listing.js';
 import { hub, live, viewers } from '../state.js';
 
 // What the builds in the chat itself wait for is in their run or their chat.
@@ -36,6 +36,8 @@ function tellQuestions(run: ChatRun, b: EngineBuild, open?: AgentSession) {
 
 // One notification per build at its stop time, for all that was held: how it ended, or else what waits for you now.
 export function tellHeld(run: ChatRun, failed: boolean) {
+  // Its requests count as waiting from now on.
+  broadcastLive();
   const chat = live.get(run.chatId)?.chat;
   if (run.why === STOPPED_BY_YOU || (chat && viewers(chat))) return;
   const active = desktopActive(hub.desktopAt);

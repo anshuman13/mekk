@@ -46,7 +46,14 @@ export type Live = {
   waitingOn?: RestartWait[];
 };
 
-export function createClients(host: Host, live: Live, ring: Ring, boot: number, protocol: string) {
+export function createClients(
+  host: Host,
+  live: Live,
+  ring: Ring,
+  boot: number,
+  protocol: string,
+  onViews?: () => void,
+) {
   const clients = new Set<Client>();
   const gate = new RingGate(ring, (chat) => [...clients].some((c) => c.view === chat));
 
@@ -63,6 +70,7 @@ export function createClients(host: Host, live: Live, ring: Ring, boot: number, 
 
   let viewersTimer: NodeJS.Timeout | null = null;
   function reportViewers() {
+    onViews?.();
     if (viewersTimer) return;
     viewersTimer = setTimeout(() => {
       viewersTimer = null;

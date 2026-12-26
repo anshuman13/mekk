@@ -20,6 +20,22 @@ for (name, res, want) in cases where healthy(res) != want {
 }
 print(failed == 0 ? "health: \(cases.count) cases pass" : "health: \(failed) of \(cases.count) cases fail")
 
+// The pipe: lines in one go or in pieces, the four texts of an older server, a place, and one that goes.
+var pipe = Data("""
+{"title":"T","subtitle":"","body":"B","url":"u"}
+not a notification
+{"id":"a","title":"T","silent":true}
+""".utf8)
+let old = noticeLines(&pipe)
+pipe.append(Data("\n{\"remove\":\"a\"}\n".utf8))
+let new = noticeLines(&pipe)
+let lines = [old == [NoticeLine(title: "T", subtitle: "", body: "B", url: "u")], new == [NoticeLine(id: "a", title: "T", silent: true), NoticeLine(remove: "a")], pipe.isEmpty,
+  shown(old[0].content).contains(.banner), old[0].content.sound != nil, shown(new[0].content) == .list, new[0].content.sound == nil]
+if lines.contains(false) {
+  print("FAIL the lines of the notification pipe: \(lines)")
+  failed += 1
+}
+
 // stopGroup on real children in their own process group: one that exits on SIGTERM, one that ignores it.
 func spawnGroup(_ script: String) -> pid_t {
   var pid: pid_t = 0

@@ -24,14 +24,14 @@ INFO='<?xml version="1.0" encoding="UTF-8"?>
   <key>LSUIElement</key><true/>
 </dict>
 </plist>'
-STAMP=$({ cat app/menubar/AgentViewBar.swift app/menubar/Health.swift app/menubar/Open.swift app/menubar/Quit.swift; echo "$INFO"; } | shasum | cut -d' ' -f1)
+STAMP=$({ cat app/menubar/AgentViewBar.swift app/menubar/Health.swift app/menubar/Notice.swift app/menubar/Open.swift app/menubar/Quit.swift; echo "$INFO"; } | shasum | cut -d' ' -f1)
 BUILT=
 if [ ! -x "$BIN" ] || [ "$(cat dist/.bar-stamp 2>/dev/null)" != "$STAMP" ]; then
   mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
   rm -f "$APP/Contents/MacOS/AgentView"
   echo "$INFO" > "$APP/Contents/Info.plist"
   cp desktop/icon.icns "$APP/Contents/Resources/"
-  swiftc -O app/menubar/AgentViewBar.swift app/menubar/Health.swift app/menubar/Open.swift app/menubar/Quit.swift -o "$BIN"
+  swiftc -O app/menubar/AgentViewBar.swift app/menubar/Health.swift app/menubar/Notice.swift app/menubar/Open.swift app/menubar/Quit.swift -o "$BIN"
   codesign --force --sign - --identifier $LABEL "$APP"
   echo "$STAMP" > dist/.bar-stamp
   BUILT=1

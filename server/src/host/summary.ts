@@ -5,6 +5,7 @@ import { replyLine } from '../../../shared/workspace/edits.js';
 import { latestTodos, todoCount } from '../../../shared/tasks/todos.js';
 import { prChecks, repoKey } from '../integrations/github.js';
 import type { OpenTool } from '../integrations/notify.js';
+import { cut } from '../integrations/waiting/cutInput.js';
 import type { AgentSession } from '../session/session.js';
 import { costsOf, modelField } from './summaryCache.js';
 import { isQuiet } from './night/night.js';
@@ -60,16 +61,6 @@ export function askLabel(r: PendingRequest | undefined) {
   return r.toolName === 'ExitPlanMode' ? 'Plan approval' : r.title;
 }
 
-const CUT = 4000;
-const cut = (v: unknown): unknown =>
-  typeof v === 'string' && v.length > CUT
-    ? `${v.slice(0, CUT)}\n…`
-    : Array.isArray(v)
-      ? v.map(cut)
-      : v && typeof v === 'object'
-        ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, cut(x)]))
-        : v;
-
 export function firstRequest(r: PendingRequest | undefined): PendingRequest | undefined {
   if (!r || r.kind === 'question') return r;
   return { ...r, input: cut(r.input) as Record<string, unknown> };
@@ -91,22 +82,30 @@ function prChecksField(cwd: string, pr: number, refresh: () => void) {
 function asksField(
   { state: { pending, session }, plans, approvals }: AgentSession,
   run?: ChatRun,
-): Pick<LiveChat, 'pending' | 'later' | 'quiet' | 'ask' | 'request'> {
+): Pick<LiveChat, 'pending' | 'later' | 'quiet' | 'ask' | 'asks' | 'ofTask' | 'request'> {
   const open = pending.filter((r) => !r.until);
-  const quiet = run?.engine && isQuiet(run) ? open.filter((r) => approvals.isShared(r.id)).length : 0;
+  const held = (r: PendingRequest) => Boolean(run?.engine && isQuiet(run) && approvals.isShared(r.id));
+  const loud = open.filter((r) => !held(r));
+  const quiet = open.length - loud.length;
+  // One that is quiet until the stop time does not stand before one that is not.
+  const first = loud[0] ?? open[0];
   const times = pending.flatMap((r) => r.until ?? []);
   const later = times.length ? { later: Math.min(...times) } : {};
-  if (open.length)
+  if (first)
     return {
       pending: open.length,
       ...later,
       ...(quiet && { quiet }),
-      ask: askLabel(open[0]),
-      request: firstRequest(open[0]),
+      ask: askLabel(first),
+      ...(loud.length && { asks: loud.map((r) => approvals.timeOf(r.id)) }),
+      ...(approvals.isShared(first.id) && { ofTask: true as const }),
+      request: firstRequest(first),
     };
   if (pending.length) return { pending: 0, ...later };
   // Not while it works, because the turn may change the plan.
-  return plans.ready && !session.running && !session.readOnly ? { pending: 1, ask: 'Build plan' } : { pending: 0 };
+  if (!plans.ready || session.running || session.readOnly) return { pending: 0 };
+  const { slug = '', at = 0 } = session.plan ?? {};
+  return { pending: 1, ask: 'Build plan', asks: [`plan:${slug}:${at}`] };
 }
 
 const linksOf = ({
