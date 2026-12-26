@@ -79,7 +79,7 @@ class NoticeActionsTest {
 
     @Test fun anAnsweredRequestIsNotSentAgain() {
         val f = Fake()
-        assertEquals(ActionResult.Failed("Already answered"), run(f, NoticeOp.ALLOW))
+        assertEquals(ActionResult.Late(), run(f, NoticeOp.ALLOW))
         assertTrue(f.sent.isEmpty())
     }
 
@@ -93,7 +93,7 @@ class NoticeActionsTest {
 
     @Test fun aReplyToAnAnsweredQuestionIsNotSentToTheNext() {
         val f = Fake(listOf(pick("Red", "Blue")))
-        assertEquals(ActionResult.Failed("Already answered"), run(f, NoticeOp.REPLY, "Red", permissionId = "q0"))
+        assertEquals(ActionResult.Late(), run(f, NoticeOp.REPLY, "Red", permissionId = "q0"))
         assertTrue(f.sent.isEmpty())
     }
 
@@ -128,7 +128,7 @@ class NoticeActionsTest {
 
     @Test fun aNewQuestionIsNotAnsweredByAnOldNotification() {
         val f = Fake(listOf(pick("Red", "Blue")))
-        assertEquals(ActionResult.Failed("Already answered"), run(f, NoticeOp.ANSWER, "Blue", permissionId = "q0"))
+        assertEquals(ActionResult.Late(), run(f, NoticeOp.ANSWER, "Blue", permissionId = "q0"))
         assertTrue(f.sent.isEmpty())
         assertEquals("q1", asked(notice, f.open).questionId)
     }
@@ -146,7 +146,7 @@ class NoticeActionsTest {
 
     @Test fun aNewPermissionIsNotAnsweredByAnOldNotification() {
         val f = Fake(listOf(perm("p2")))
-        assertEquals(ActionResult.Failed("Already answered"), run(f, NoticeOp.ALLOW, permissionId = "p1"))
+        assertEquals(ActionResult.Late(), run(f, NoticeOp.ALLOW, permissionId = "p1"))
         assertTrue(f.sent.isEmpty())
     }
 

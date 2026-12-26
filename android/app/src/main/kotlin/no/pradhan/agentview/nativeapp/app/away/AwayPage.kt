@@ -33,6 +33,7 @@ import kotlinx.coroutines.coroutineScope
 import no.pradhan.agentview.nativeapp.app.AWAY_ROUTE
 import no.pradhan.agentview.nativeapp.app.KnownMac
 import no.pradhan.agentview.nativeapp.app.MORDINS
+import no.pradhan.agentview.nativeapp.app.NoticeOp
 import no.pradhan.agentview.nativeapp.app.Place
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.knownMacs
@@ -40,8 +41,10 @@ import no.pradhan.agentview.nativeapp.app.hub.lookAgain
 import no.pradhan.agentview.nativeapp.app.hub.macAnswers
 import no.pradhan.agentview.nativeapp.app.hub.mordinMac
 import no.pradhan.agentview.nativeapp.app.hub.seenAt
+import no.pradhan.agentview.nativeapp.app.keptOf
 import no.pradhan.agentview.nativeapp.app.push.sameAddress
 import no.pradhan.agentview.nativeapp.app.usedMac
+import no.pradhan.agentview.nativeapp.app.waiting.chatName
 import no.pradhan.agentview.nativeapp.chat.waiting.shown
 import no.pradhan.agentview.nativeapp.net.Away
 import no.pradhan.agentview.nativeapp.ui.LocalAway
@@ -112,9 +115,21 @@ private fun WaysOn(hub: Hub, others: Boolean) {
 private fun WaitsFor(hub: Hub, name: String, mac: String) {
     val outbox by hub.outbox.items.collectAsStateWithLifecycle()
     val waiting = outbox.filter { it.mac == mac }
-    if (waiting.isEmpty()) return
+    val kept = remember { keptOf(hub.app) }
+    val given by kept.now.collectAsStateWithLifecycle()
+    // A stop of Mordin's replies has its own page.
+    val answers = given.filter { sameAddress(it.notice.origin, mac) && it.op != NoticeOp.STOP_REPLIES }
+    if (waiting.isEmpty() && answers.isEmpty()) return
     SectionHeader("Waits for $name")
     Group {
+        answers.forEach { a ->
+            ListRow(
+                a.said,
+                a.notice.chatName().ifEmpty { null },
+                clamp = 2,
+                trailing = { Button("Undo", { kept.takeBack(a.key) }, variant = ButtonVariant.Plain) }
+            )
+        }
         waiting.forEach { q ->
             val chat = hub.store.state.value.live.firstOrNull { it.id == q.chat }?.title.orEmpty()
             ListRow(

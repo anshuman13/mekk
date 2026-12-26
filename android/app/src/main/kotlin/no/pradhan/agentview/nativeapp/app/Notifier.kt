@@ -199,7 +199,8 @@ class Notifier(private val app: Application) {
             label,
             PendingIntent.getBroadcast(app, (op + id + answer + url).hashCode(), intent, flags)
         )
-        if (reply) builder.addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel("Reply").build())
+        val hint = if (op == NoticeOp.WORDS) "Your answer" else "Reply"
+        if (reply) builder.addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel(hint).build())
         return builder.build()
     }
 
@@ -212,7 +213,7 @@ class Notifier(private val app: Application) {
             noticeId(this),
             kind.channel,
             label,
-            reply = op == NoticeOp.REPLY,
+            reply = op == NoticeOp.REPLY || op == NoticeOp.WORDS,
             answer = answer,
             origin = origin,
             link = tap(),
@@ -331,7 +332,11 @@ class Notifier(private val app: Application) {
         manager.notify(tag, id, again.build())
     }
 
-    fun why(result: ActionResult) = if (result is ActionResult.Failed) result.text else READ_ONLY_SENT
+    fun why(result: ActionResult) = when (result) {
+        is ActionResult.Failed -> result.text
+        is ActionResult.Late -> ANSWERED
+        else -> READ_ONLY_SENT
+    }
 
     // The same for a button of Mordin's. A failure keeps the title and the buttons, so it can be tried again.
     @android.annotation.SuppressLint("MissingPermission")
@@ -457,6 +462,7 @@ class Notifier(private val app: Application) {
 
     private fun offers(p: Place, n: Notice) = when (p.offer) {
         Offer.Answers -> buttons(n)
+        Offer.Instead -> listOf(n.button(NoticeOp.WORDS, "Reply"), n.button(NoticeOp.STOP, JUST_STOP))
         Offer.Kept -> listOf(NoticeOp.KEPT_RETRY to "Retry", NoticeOp.KEPT_BACK to "Take it back").map { (op, label) ->
             action(op, n.chatId, p.key.hashCode(), n.kind.channel, label, answer = p.key)
         }

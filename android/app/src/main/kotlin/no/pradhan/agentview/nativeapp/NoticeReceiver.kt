@@ -76,7 +76,8 @@ class NoticeReceiver : BroadcastReceiver() {
             readOnly -> if (op != NoticeOp.KEPT_DUE) Notifier(app).settle(id, channel, link, ActionResult.ReadOnly)
             op == NoticeOp.KEPT_DUE -> keptOf(app).sendAll()
             op == NoticeOp.KEPT_RETRY -> keptOf(app).sendAll(extra(EXTRA_ANSWER))
-            op == NoticeOp.STOP -> {
+            // Of a running chat. The one after Deny is an answer.
+            op == NoticeOp.STOP && !intent.hasExtra(EXTRA_NOTICE) -> {
                 val api = Api({ extra(EXTRA_ORIGIN) }, quickHttp)
                 Notifier(app).settle(id, channel, link, runNoticeAction(api, false, op, extra(EXTRA_CHAT)))
             }

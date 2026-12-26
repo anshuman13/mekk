@@ -411,6 +411,8 @@ class Api(
         protocolJson.parseToJsonElement(get("/api/waiting/desktop")).jsonObject["active"]?.jsonPrimitive?.booleanOrNull
     }.getOrNull() == true
 
+    override suspend fun answered(id: String): String = get("/api/waiting/answered?id=${enc(id)}")
+
     // Whether Mekk answers at this address.
     suspend fun answers(): Boolean = attempt { get("/api/connect?peer=1") }.isSuccess
 

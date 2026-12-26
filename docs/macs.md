@@ -85,9 +85,10 @@ server as the desktop app: the `/api/events` stream, `POST /api/cmd` and the `/a
 
 Colours, sizes, icons and general parts come from Tilework; see [Tilework](design-system.md#tilework), also for a new version of it.
 
-Each running chat has an ongoing, silent notification on the channel "Running chats": title, status, elapsed time and Stop,
-or Allow and Deny while it waits on a permission request (one for several files shows "Needs you" and opens the
-chat, as any other request does). It has no actions in read-only mode and goes when the turn ends or notifications are off.
+Each running chat has an ongoing, silent notification on the channel "Running chats": title, status, elapsed time and Stop.
+It goes while the chat or its build waits for you, since that has a notification of its own
+([workspace.md](features/workspace.md#notifications)), when the turn ends and when notifications are off. It has no Stop
+in read-only mode.
 
 `bun run native` runs the unit tests and builds a minified release APK signed with the Mekk key (below);
 `bun run native -- <adb serial>` also installs it. It needs JDK 17 and the Android SDK
@@ -331,6 +332,8 @@ A prompt in the stub is answered (`scripts/stub/prompt.ts`): in Plan mode with a
 once to edit one, make one and delete one, with 60 lines in the first for `long`.
 `POST /stub/chat` with `waiting` makes the second chat ask a question until it is answered, `questions` three at once, and a saved chat opens with the first
 chat's messages.
+`POST /stub/waits` with `command`, `question`, `plan`, `files` or several makes such chats wait for you (`scripts/stub/waits.ts`), for the
+notifications of both apps, and without a word none. An answer from an app ends the wait. A server's `Waiting` with the stub's address in `peers` follows them.
 The chats `b1` to `b7` have builds on the engine: a plan, a running build, a question, a finished one, one at night, the morning after and one that is being designed. `POST /stub/engine` with `asks`
 makes a task of `b2` ask, and `check` ends its feature with a check that waits for you.
 Pull requests in the stub (`scripts/stub/pulls.ts`) are #6 with a failed check and a long review, #8 that passes and #9 without checks.

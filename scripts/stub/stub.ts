@@ -43,6 +43,8 @@
 // /stub/lose with `mac`, `phone` or both as the body cuts them off, and /stub/restore takes them back.
 // STUB_NAME is the name of the Mac, Studio without it. POST /stub/macs with `Laptop http://0.0.0.0:7799 Attic http://...`
 // sets the other Macs it lists, so a second stub can be one of them.
+// POST /stub/waits with `command`, `question`, `plan`, `files` or several makes such chats wait (waits.ts), without a
+// word none. An answer from an app ends the wait, and other Macs are told over /api/waiting.
 import chat from './fixtures/chat.json';
 import diagram from './fixtures/diagram.json';
 import earlier from './fixtures/earlier.json';
@@ -58,6 +60,7 @@ import { ROW_WINDOW, type ChatEvent, type ClientMessage, type ServerState } from
 import { pageBefore } from '../../server/src/session/eventLog';
 import { BUILD_STATES, QUESTION, QUESTIONS, buildAfter, buildState, dropComments, takeComments } from './build';
 import { deployAct, deployJob, deployStatus } from './deploy';
+import { WAITS, WaitingChats } from './waits';
 import { cardSketch, linkable, setSketch, sketchPage, sketchWrite, taskImage } from './boardSketches';
 import { DESIGN_STATES, DesignBuild } from './design';
 import { EngineChats } from './engine/chats';
@@ -166,6 +169,8 @@ const engine = new EngineChats({
     sendLive();
   },
 });
+// The chats that wait for you, for the notifications.
+const waitingChats = new WaitingChats(process.env.STUB_NAME ?? 'Studio', sendLive);
 // When the build of the open chat began, as its last init said.
 let begun = Date.now() - 60_000;
 const runsMessage = () => ({ type: 'runs', runs: [...(IDLE ? [] : [buildRun(begun)]), ...engine.runList()] });
@@ -221,6 +226,7 @@ function liveChats() {
     ...(three ? [added('c8', { running: false, unseen: !three.seen })] : []),
     ...[...openedChats].map(([id, c]) => ({ ...c, ...(talks.has(id) && talkRow(id)) })),
     ...engineRows(),
+    ...waitingChats.rows(),
     ...newChats.map(({ id, cwd }) => ({
       id,
       cwd,
@@ -283,6 +289,12 @@ function leaveThree() {
   return json({ ok: true, watching: watching.size });
 }
 
+// Of a chat that waits, or one with a build on the engine.
+function madeState(id: string | null) {
+  const asked = waitingChats.stateOf(id);
+  if (asked) return { ...empty, session: { ...empty.session, ...asked.session }, pending: asked.pending };
+  return id && engine.has(id) ? { ...empty, session: { ...empty.session, ...engine.session(id) } } : undefined;
+}
 function stateOf(id: string | null) {
   const talk = talks.get(id ?? 'c1');
   if (talk) return talk.state;
@@ -292,7 +304,8 @@ function stateOf(id: string | null) {
     const status = session.running ? 'Working' : 'Idle';
     return { ...empty, status, session, pending: id === 'c2' && waiting ? [waiting] : [] };
   }
-  if (id && engine.has(id)) return { ...empty, session: { ...empty.session, ...engine.session(id) } };
+  const made = madeState(id);
+  if (made) return made;
   const known = {
     c1: chat,
     c2: waiting ? { ...second, events: chat.events, pending: [waiting] } : second,
@@ -1639,7 +1652,10 @@ function answered(body: string) {
   sendLive();
 }
 function acted(u: URL, body: string) {
-  if (u.pathname === '/api/cmd') command(body, u.searchParams.get('chat'));
+  if (u.pathname === '/api/cmd') {
+    if (waitingChats.take(u, body)) return;
+    command(body, u.searchParams.get('chat'));
+  }
   if (u.pathname === '/api/sessions/seen') sawFinished(u);
 }
 function command(body: string, chatId: string | null) {
@@ -1693,6 +1709,10 @@ const SCRIPTS: Record<string, (body: string, u: URL) => Response | Promise<Respo
   build: (body) => scriptBuild(body.trim()),
   builds: listBuilds,
   macs: setMacs,
+  waits: (body) =>
+    waitingChats.set(body.split(/\s+/).filter(Boolean))
+      ? json({ ok: true })
+      : json({ error: `body: ${WAITS.join(', ')}` }, 400),
   mark: putMark,
   lose: (body) => connect(body, false),
   restore: (body) => connect(body, true),
@@ -1776,7 +1796,11 @@ async function recorded(req: Request, app?: string) {
   if (act) return json(act.body, act.status);
   await Bun.sleep(searchWait(u));
   return (
-    terminals(req, u) ?? signInReply(req, u, body) ?? financeWrite(req.method, u, body, financePages(u)) ?? answer(req)
+    waitingChats.reply(req, u) ??
+    terminals(req, u) ??
+    signInReply(req, u, body) ??
+    financeWrite(req.method, u, body, financePages(u)) ??
+    answer(req)
   );
 }
 

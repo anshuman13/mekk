@@ -43,6 +43,8 @@ data class Notice(
     val options: List<String> = emptyList(),
     // Whether the notification shows all of what a permission asks: without that it has no Allow.
     val allow: Boolean = false,
+    // `detail` does not hold all of it.
+    val cut: Boolean = false,
     // Of a build or a routine: it says it all, so nothing is looked up in the chat and there is no Reply.
     val run: Boolean = false,
     val runId: String = "",

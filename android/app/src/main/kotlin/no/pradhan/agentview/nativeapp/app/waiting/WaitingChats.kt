@@ -49,8 +49,20 @@ class WaitingChats(private val app: Application) {
     fun back(n: Notice) = change { it.back(n, System.currentTimeMillis()) }
 
     // What came of a press, for a minute. The next chat has the place after it.
-    fun say(n: Notice, text: String, detail: String = "", offer: Offer = Offer.Nothing) =
-        change { it.copy(note = Note(n, text, detail, offer, System.currentTimeMillis() + NOTE_MS)) }
+    private fun note(n: Notice, text: String, detail: String, offer: Offer) =
+        Note(n, text, detail, offer, System.currentTimeMillis() + NOTE_MS)
+
+    fun notSent(n: Notice, why: String, said: String, again: Offer) =
+        change { it.copy(note = note(n, why, said, again)) }
+
+    // It arrived, or the request was gone.
+    fun done(n: Notice) = change { it.pressed(n.waits, System.currentTimeMillis(), null) }
+
+    fun done(n: Notice, text: String, detail: String = "", offer: Offer = Offer.Nothing) =
+        change { it.pressed(n.waits, System.currentTimeMillis(), note(n, text, detail, offer)) }
+
+    // The answer waits for its Mac, which the place says in place of the note it was given in.
+    fun kept(n: Notice) = change { s -> s.copy(note = s.note?.takeIf { it.notice.waits != n.waits }) }
 
     fun moved(mac: String) = change { it.onlyOf(mac, ::pushes) }
 

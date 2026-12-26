@@ -117,7 +117,7 @@ private suspend fun sendAnswer(
     val answers = open?.needs?.answers.orEmpty().map { it.text }
     // Only a task takes your own words.
     val said = if (own && open?.n != null) wordsFor(answers, answer) else answers.firstOrNull { it == answer }
-    if (open == null || said.isNullOrEmpty()) return ActionResult.Failed(ANSWERED)
+    if (open == null || said.isNullOrEmpty()) return ActionResult.Late()
     remote.tell(chat, q.run, answerAct(open, said))
     return ActionResult.Sent
 }

@@ -55,7 +55,7 @@ class BuildQuestionTest {
         // The task went on, asks something else with the same answers, or its build is gone.
         for (now in listOf(building, asking(SHIPPING.copy(text = "And for gifts?")), null)) {
             f.build = now
-            assertEquals(ActionResult.Failed("Already answered"), tap(f, asked, "Items only"))
+            assertEquals(ActionResult.Late(), tap(f, asked, "Items only"))
         }
         assertTrue(f.told.isEmpty())
     }
@@ -73,7 +73,7 @@ class BuildQuestionTest {
         tap(f, asked, "The approved one")
         assertEquals(listOf(BuildActs.check("bun test", true), BuildActs.check("bun test", false)), f.told)
         f.build = EngineBuild("r1", questions = listOf(CHECK.copy(line = "rm -r x")))
-        assertEquals(ActionResult.Failed("Already answered"), tap(f, asked, "The new one"))
+        assertEquals(ActionResult.Late(), tap(f, asked, "The new one"))
     }
 
     // It has a notice of its own, with Allow and Deny.

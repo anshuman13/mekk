@@ -19,8 +19,9 @@ const val NOTE_MS = 60_000L
 // Names a note among what the places tell of.
 const val NOTE_ASK = "note"
 
-// Which buttons the first place has: those of the request, those of an answer that waits for its Mac, or none.
-enum class Offer { Answers, Kept, Nothing }
+// Which buttons the first place has: those of the request, those of an answer that waits for its Mac, what
+// the chat should do instead after Deny, or none.
+enum class Offer { Answers, Kept, Instead, Nothing }
 
 // One of the at most two notifications about chats that wait. `asks`: what it tells of. `count`: how many chats.
 data class Place(
@@ -61,10 +62,8 @@ fun othersLine(titles: List<String>, kept: List<KeptFor> = emptyList()) =
 
 // What a chat asks, and what stands under it. Of a request that does not show whole there is only what it does.
 internal fun askWords(n: Notice): Pair<String, String> = when {
-    n.ask == NoticeAsk.Permission -> {
-        val cut = n.detail.endsWith(OPEN_FOR_ALL) && n.body != n.detail
-        n.title to if (cut) "${n.body}. $OPEN_FOR_ALL" else n.detail
-    }
+    n.ask == NoticeAsk.Permission ->
+        n.title to if (n.cut && n.body != n.detail) "${n.body}. $OPEN_FOR_ALL" else n.detail
     n.build != null -> n.body to n.detail.removePrefix(n.body).trim('\n')
     n.ask == NoticeAsk.Question -> n.body to if (buttonLabels(n.options) == n.options) "" else n.detail
     else -> n.body to ""
@@ -91,7 +90,7 @@ private fun waiting(a: KeptAnswer): Place {
     return Place(a.notice.about(), text, detail, a.notice, Offer.Kept, listOf(a.key), at = a.at, key = a.key)
 }
 
-private fun name(n: Notice) = n.chat.ifEmpty { n.sub }
+internal fun Notice.chatName() = chat.ifEmpty { sub }
 
 // The chat that has waited longest, and one line for the others. A note stands before it. A chat on a Mac that answers
 // goes before an answer that waits for its Mac, and one on that same Mac comes after it.
@@ -102,7 +101,7 @@ fun placesOf(chats: List<WaitingChat>, kept: List<KeptAnswer> = emptyList(), not
     val first = note?.let(::telling) ?: chat?.let(::asking) ?: answer?.let(::waiting)
     val others = all.filter { it !== chat }
     val away = kept.filter { it !== answer }
-    val line = othersLine(others.map { it.notice.chat }, away.map { KeptFor(name(it.notice), it.notice.mac) })
+    val line = othersLine(others.map { it.notice.chat }, away.map { KeptFor(it.notice.chatName(), it.notice.mac) })
     val asks = others.map { it.ask } + away.map { it.key }
     return buildMap {
         if (first != null) put(FIRST_PLACE, first)

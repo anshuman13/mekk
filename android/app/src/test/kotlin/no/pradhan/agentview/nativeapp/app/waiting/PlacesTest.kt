@@ -1,5 +1,6 @@
 package no.pradhan.agentview.nativeapp.app.waiting
 
+import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonArray
@@ -7,6 +8,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import no.pradhan.agentview.nativeapp.app.KeptAnswer
 import no.pradhan.agentview.nativeapp.app.Notice
+import no.pradhan.agentview.nativeapp.app.NoticeAsk
 import no.pradhan.agentview.nativeapp.app.NoticeKind
 import no.pradhan.agentview.nativeapp.app.NoticeOp
 import no.pradhan.agentview.nativeapp.net.ChatRun
@@ -38,6 +40,14 @@ class PlacesTest {
         }
     }
 
+    @Test fun howItWasAnsweredReadsTheSameAsOnTheMac() {
+        for (c in Json.parseToJsonElement(File("../../shared/fixtures/answered-by.json").readText()).jsonArray) {
+            val case = c.jsonObject
+            val how = Json.decodeFromJsonElement(Answered.serializer().nullable, case.getValue("answered"))
+            assertEquals(case.getValue("expected").jsonPrimitive.content, answeredBy(how))
+        }
+    }
+
     @Test fun oneTwoAndEightChatsGiveOneTwoAndTwo() {
         assertEquals(listOf("Which 1?"), says(placesOf(listOf(chat(1)))))
         assertEquals(listOf("Which 1?", "Chat 2 waits too"), says(placesOf(listOf(chat(2), chat(1)))))
@@ -55,6 +65,13 @@ class PlacesTest {
         // Another chat on the Mac that is away can wait.
         val same = placesOf(listOf(chat(2, LAPTOP)), listOf(kept))
         assertEquals(listOf("Your answer has not arrived", "Chat 2 waits too"), says(same))
+    }
+
+    @Test fun aRequestThatDoesNotShowWholeSaysOnlyWhatItDoes() {
+        val ask = chat(1).notice.copy(ask = NoticeAsk.Permission, title = "Change?", body = "Change 6 files")
+        val names = ask.copy(detail = "Change 6 files\na.ts\nb.ts")
+        assertEquals("Change 6 files\na.ts\nb.ts", askWords(names).second)
+        assertEquals("Change 6 files. Open to see all of it", askWords(names.copy(cut = true)).second)
     }
 
     @Test fun anotherMacKeepsItsChatsOnlyWhenItPushesHere() {

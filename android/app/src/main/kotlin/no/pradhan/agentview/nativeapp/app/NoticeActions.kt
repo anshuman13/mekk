@@ -7,6 +7,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import no.pradhan.agentview.nativeapp.app.hub.permission
 import no.pradhan.agentview.nativeapp.app.hub.send
 import no.pradhan.agentview.nativeapp.app.push.sameAddress
+import no.pradhan.agentview.nativeapp.app.waiting.Answered
+import no.pradhan.agentview.nativeapp.app.waiting.howAnswered
 import no.pradhan.agentview.nativeapp.chat.composer.FileEdit
 import no.pradhan.agentview.nativeapp.chat.composer.editFiles
 import no.pradhan.agentview.nativeapp.chat.transcript.editPairs
@@ -27,6 +29,9 @@ object NoticeOp {
     const val DENY = "no.pradhan.agentview.native.DENY"
     const val REPLY = "no.pradhan.agentview.native.REPLY"
     const val STOP = "no.pradhan.agentview.native.STOP"
+
+    // What the chat should do instead, after Deny.
+    const val WORDS = "no.pradhan.agentview.native.WORDS"
     const val ANSWER = "no.pradhan.agentview.native.ANSWER"
     const val CALL = "no.pradhan.agentview.native.CALL"
     const val BUILD = "no.pradhan.agentview.native.BUILD"
@@ -50,11 +55,17 @@ object NoticeOp {
 interface NoticeRemote {
     suspend fun pending(chat: String): List<Pending>
     suspend fun send(chat: String, body: String)
+
+    // How a request that is gone ended, as JSON.
+    suspend fun answered(id: String): String = "null"
 }
 
 sealed interface ActionResult {
     data object Sent : ActionResult
     data object ReadOnly : ActionResult
+
+    // The request was gone already. how: null when nobody knows.
+    data class Late(val how: Answered? = null) : ActionResult
 
     // away: it never reached the server, so it can be sent again.
     data class Failed(val text: String, val away: Boolean = false) : ActionResult
@@ -237,7 +248,8 @@ fun asked(n: Notice, open: List<Pending>): Notice {
                 body = preview.title.ifEmpty { preview.detail },
                 sub = n.body,
                 detail = preview.text,
-                allow = preview.complete && !permission.readFirst
+                allow = preview.complete && !permission.readFirst,
+                cut = !preview.complete
             )
         }
         question != null -> {
@@ -259,7 +271,7 @@ fun asked(n: Notice, open: List<Pending>): Notice {
 internal const val ANSWERED = "Already answered"
 private const val OPEN_TO_ANSWER = "Open the chat to answer"
 
-// What a notification action sends, or why it cannot.
+// What a notification action sends, or why it cannot. Without either the request is gone.
 private class Command(val body: String?, val why: String = "")
 
 private fun command(op: String, open: List<Pending>, text: String, requestId: String, newId: () -> String): Command {
@@ -272,13 +284,14 @@ private fun command(op: String, open: List<Pending>, text: String, requestId: St
             if (allow && permission?.readFirst == true) {
                 Command(null, OPEN_TO_ANSWER)
             } else {
-                Command(permission?.let { permissionCmd(it.id, allow) }, ANSWERED)
+                Command(permission?.let { permissionCmd(it.id, allow) })
             }
         }
         NoticeOp.ANSWER -> {
             val pick = asked?.pick()?.takeIf { p -> p.options.any { it.label == text } }
-            Command(pick?.let { answerCmd(requestId, mapOf(it.question to text)) }, ANSWERED)
+            Command(pick?.let { answerCmd(requestId, mapOf(it.question to text)) })
         }
+        NoticeOp.WORDS -> Command(promptCmd(text, false, newId()))
         NoticeOp.REPLY -> reply(open, asked, text.trim(), requestId, newId)
         else -> Command(null, "Unknown action")
     }
@@ -303,7 +316,7 @@ private fun reply(
     val only = (question as? Pending.Question)?.questions?.singleOrNull()
     return when {
         text.isEmpty() -> Command(null, "Nothing to send")
-        requestId.isNotEmpty() && asked == null -> Command(null, ANSWERED)
+        requestId.isNotEmpty() && asked == null -> Command(null)
         question != null && only != null -> {
             val labels = question.pick()?.options?.map { it.label }.orEmpty()
             Command(answerCmd(question.id, mapOf(only.question to wordsFor(labels, text))))
@@ -326,11 +339,16 @@ suspend fun runNoticeAction(
 ): ActionResult {
     if (readOnly) return ActionResult.ReadOnly
     return try {
-        val open = if (op == NoticeOp.STOP) emptyList() else remote.pending(chat)
+        val open = if (op == NoticeOp.STOP || op == NoticeOp.WORDS) emptyList() else remote.pending(chat)
         val command = command(op, open, text, requestId, newId)
-        if (command.body == null) return ActionResult.Failed(command.why)
-        remote.send(chat, command.body)
-        ActionResult.Sent
+        when {
+            command.body != null -> {
+                remote.send(chat, command.body)
+                ActionResult.Sent
+            }
+            command.why.isEmpty() -> ActionResult.Late(remote.howAnswered(requestId))
+            else -> ActionResult.Failed(command.why)
+        }
     } catch (e: Exception) {
         notSent(e)
     }

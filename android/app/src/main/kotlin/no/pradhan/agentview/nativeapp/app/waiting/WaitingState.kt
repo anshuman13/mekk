@@ -63,11 +63,16 @@ data class WaitingState(
         return copy(chats = chats - same.toSet() + c)
     }
 
+    // Its push can come after what you see about your own answer, which stays.
     fun over(ask: String, at: Long) = copy(
         chats = chats.filterNot { it.ask == ask },
         answered = (answered - ask + (ask to at)).entries.toList().takeLast(ANSWERED_MAX).associate { it.toPair() },
-        note = note?.takeIf { it.notice.waits != ask }
+        note = note?.takeIf { it.notice.waits != ask || it.offer != Offer.Answers }
     )
+
+    // You pressed a button, and `next` says what came of it.
+    fun pressed(ask: String, at: Long, next: Note?) =
+        over(ask, at).let { s -> s.copy(note = next ?: s.note?.takeIf { it.notice.waits != ask }) }
 
     // You took the answer back, and its Mac may not be the one in use.
     fun back(n: Notice, at: Long) =

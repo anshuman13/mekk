@@ -193,8 +193,12 @@ The place is titled with the chat and its Mac, "Gift cards, on Studio", and keep
 goes there, also while the app shows another Mac. When that Mac is away, it says "Your answer has not arrived" and the
 answer is kept (`app/KeptAnswers.kt`), with Retry and Take it back. It moves to the line while a chat waits on a Mac that
 does answer. It goes out on the next connect, on Retry, or on an alarm after 1 minute whose wait doubles to 15 minutes,
-also after Android stopped the app. An answer the Mac no longer wants shows why, with its words, for a minute. Stop on a
-running chat is never kept.
+also after Android stopped the app. The page about that Mac lists it beside the waiting messages, with Undo. An answer
+the Mac refuses shows why, with its words, for a minute. Stop on a running chat is never kept.
+
+After Deny the place asks "What should it do instead?" for a minute, as on the Mac, and your words or "Nothing, just stop"
+are kept too while that Mac is away. A denial that was kept itself asks nothing more. A press on a request that is gone
+says "Already answered" and how (`app/waiting/AnsweredBy.kt`), or only that when the Mac is older or was restarted.
 
 A running chat with no new event for 10 minutes (build chats 8) sends one push per
 quiet spell (ntfy and menu bar) whose body names the reason: "Running <tool> for N
@@ -204,7 +208,7 @@ stopped and is retried". A chat that waits for you sends none, since it has its 
 has a viewer, and goes to the menu bar only while a desktop client was active in the last 3 minutes; the stalled mark
 in the chat list shows either way.
 
-On the phone, an approval for Edit, Write or MultiEdit is titled "Can it change this file?" (or "these files") and shows the file name and "+N -M", then the first 7 changed lines (prefixed + or -) in the expanded text, so you can decide from the shade. A new or deleted file says so after its name, and so does an edit that replaces "every match" in the file. A request for several files says "Change 3 files +N -M", then one line per file, marked New, Deleted, Moved to or every match, without the folders they all share. When the names do not fit in 7 lines, the last line says "and 4 more files".
+On the phone, an approval for Edit, Write or MultiEdit is titled "Can it change this file?" (or "these files") and shows the file name and "+N -M", then the first 7 changed lines (prefixed + or -) in the expanded text, so you can decide from the shade. A new or deleted file says so after its name, and so does an edit that replaces "every match" in the file. A request for several files says "Change 3 files +N -M", then one line per file, marked New, Deleted, Moved to or every match, without the folders they all share.
 
 Any other approval shows what is asked: "Can it run this command?" with the command, or "Can it do this?" with "Open a web page" and the address, "Search the web" and the words, or the tool's name and its inputs, one per line. The agent's own description is left out. The text has 8 lines, and a line that wraps counts as more than one (`askPreview` in `app/NoticeActions.kt`). When it does not fit it says "Open to see all of it", and of an edit only the first line stays, "Change 6 files +84 -31. Open to see all of it".
 
@@ -216,7 +220,7 @@ With Mekk closed, a push from the server or Mordin becomes the same kind of noti
 
 - A tap opens the chat on the Mac that sent it, the task, the meeting, the routine, Mordin or Sessions (`Hub.follow`). A chat that was closed is opened again from the saved chats. What is gone, or not on the phone after a sync, leaves you on its list.
 - A chat's push has the buttons above. A request that did not fit in the push has only Open. Mordin's have Done, Snooze 1h, Open, Send reply, Skip, Make task or Retry; only Mordin's own address is called, and a button for another one is left out. When a call fails, the notification says why and keeps its buttons.
-- The notification of a build's question shows the question and its example, from a push or the event stream (`app/BuildQuestion.kt`). Two or three answers are buttons, with the result on them when it fits; otherwise the open notification lists every answer with its result. A tap answers only while that question is open, else the notification says "Already answered". A question too long for a push has only Open.
+- The notification of a build's question shows the question and its example, from a push or the event stream (`app/BuildQuestion.kt`). Two or three answers are buttons, with the result on them when it fits; otherwise the open notification lists every answer with its result. A tap answers only while that question is open, else the notification says "Already answered" and how. A question too long for a push has only Open.
 - What came over the event stream does not ring again from the push, nor the other way round: a request by its id (`WaitingState`), the end of a turn or run when both times are within a minute (`NoticeLog.kt`). A late push shows the time it was sent.
 - While the app is on screen, pushes about finished chats and runs stay away; Mordin's and what waits for you show. Opening the app clears what is finished.
 - The server sends no push for a muted chat ([layout.md](layout.md)). A turn inside an active run follows the rules above.

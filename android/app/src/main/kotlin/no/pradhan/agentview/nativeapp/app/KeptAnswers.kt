@@ -16,6 +16,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import no.pradhan.agentview.nativeapp.NoticeReceiver
 import no.pradhan.agentview.nativeapp.app.waiting.Offer
+import no.pradhan.agentview.nativeapp.app.waiting.answeredBy
+import no.pradhan.agentview.nativeapp.app.waiting.arrivedAs
+import no.pradhan.agentview.nativeapp.app.waiting.howAnswered
 import no.pradhan.agentview.nativeapp.app.waiting.waitingOf
 import no.pradhan.agentview.nativeapp.codex.jobs.stopReplies
 import no.pradhan.agentview.nativeapp.net.Api
@@ -36,6 +39,9 @@ private const val LAST_RETRY_MS = 15 * 60_000L
 private const val CALL_TIMEOUT_S = 15L
 internal val quickHttp by lazy { sharedHttp.newBuilder().callTimeout(CALL_TIMEOUT_S, TimeUnit.SECONDS).build() }
 
+internal const val JUST_STOP = "Nothing, just stop"
+private const val DENIED = "Denied. What should it do instead?"
+
 // An answer given in a notification, until the Mac that asked has it. `op` is the button and `text` what it says.
 @Serializable
 data class KeptAnswer(
@@ -51,9 +57,13 @@ data class KeptAnswer(
         get() = when (op) {
             NoticeOp.ALLOW -> "Allow"
             NoticeOp.DENY -> "Deny"
+            NoticeOp.STOP -> JUST_STOP
             NoticeOp.STOP_REPLIES -> "Stop"
             else -> text
         }
+
+    // Given after Deny: the request itself is answered.
+    val instead get() = op == NoticeOp.WORDS || op == NoticeOp.STOP
 }
 
 // The wait doubles, as each try comes when the newest answer is twice as old.
@@ -104,7 +114,7 @@ class KeptAnswers(private val app: Application) {
         val reached = deliver(a, { done(a, it) })
         going -= a.key
         if (!reached && n.waits.isEmpty()) notifier.dismiss(noticeId(n))
-        chats.show()
+        if (reached) chats.show() else chats.kept(n)
         arm()
     }
 
@@ -114,15 +124,21 @@ class KeptAnswers(private val app: Application) {
         when {
             a.op == NoticeOp.STOP_REPLIES -> notifier.stopped(a, result)
             n.waits.isEmpty() -> notifier.answered(a, result)
-            result == ActionResult.Sent -> chats.over(n.waits)
-            else -> notSent(a, notifier.why(result))
+            // Words in the chat would not reach the agent of a build's task, and one that was kept comes too late.
+            result == ActionResult.Sent && a.op == NoticeOp.DENY && a.key in going && !n.ofTask ->
+                chats.done(n, DENIED, offer = Offer.Instead)
+            result == ActionResult.Sent -> chats.done(n)
+            result is ActionResult.Late ->
+                if (a.key !in going && a.arrivedAs(result.how)) {
+                    chats.done(n)
+                } else {
+                    chats.done(n, ANSWERED, answeredBy(result.how))
+                }
+            else -> {
+                val again = if (a.instead) Offer.Instead else Offer.Answers
+                chats.notSent(n, notifier.why(result), quoted(a.said), again)
+            }
         }
-    }
-
-    private fun notSent(a: KeptAnswer, why: String) {
-        if (why != ANSWERED) return chats.say(a.notice, why, quoted(a.said), Offer.Answers)
-        chats.over(a.notice.waits)
-        chats.say(a.notice, ANSWERED)
     }
 
     // Turns `key` of the Slack replies off on the Mac at `origin`. While that Mac is away the page says that it waits.
@@ -165,10 +181,13 @@ class KeptAnswers(private val app: Application) {
     @Synchronized private fun tried(key: String) =
         save(all().map { if (it.key == key) it.copy(tried = System.currentTimeMillis()) else it })
 
-    // The question is back with its buttons.
+    // The question is back with its buttons. After Deny there is none.
     fun takeBack(key: String) {
         val a = drop(key) ?: return
-        if (a.notice.waits.isEmpty()) notifier.post(a.notice, silent = true) else chats.back(a.notice)
+        when {
+            a.notice.waits.isEmpty() -> notifier.post(a.notice, silent = true)
+            !a.instead -> chats.back(a.notice)
+        }
         chats.show()
         arm()
     }
@@ -191,8 +210,12 @@ class KeptAnswers(private val app: Application) {
         val api = Api({ n.origin }, quickHttp)
         return when {
             a.op == NoticeOp.STOP_REPLIES -> stopReplies(api, AppState.readOnly, a.text)
-            n.build != null ->
-                answerBuild(BuildApi(api), AppState.readOnly, n.chatId, n.build, a.text, own = a.op == NoticeOp.REPLY)
+            n.build != null -> {
+                val own = a.op == NoticeOp.REPLY
+                val result = answerBuild(BuildApi(api), AppState.readOnly, n.chatId, n.build, a.text, own)
+                if (result !is ActionResult.Late) return result
+                ActionResult.Late(api.howAnswered(n.waits))
+            }
             else -> {
                 val request = n.permissionId.ifEmpty { n.questionId }
                 runNoticeAction(api, AppState.readOnly, a.op, n.chatId, a.text, request) { a.key }

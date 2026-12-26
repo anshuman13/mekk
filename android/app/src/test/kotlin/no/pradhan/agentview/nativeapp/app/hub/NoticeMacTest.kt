@@ -5,12 +5,16 @@ import android.app.AlarmManager
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.RemoteInput
+import android.content.Intent
+import android.os.Bundle
 import android.os.Looper
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import no.pradhan.agentview.nativeapp.app.AppState
+import no.pradhan.agentview.nativeapp.app.KEY_REPLY
 import no.pradhan.agentview.nativeapp.app.KeptAnswer
 import no.pradhan.agentview.nativeapp.app.KnownMac
 import no.pradhan.agentview.nativeapp.app.Notice
@@ -198,6 +202,86 @@ class NoticeMacTest {
             assertEquals(emptyList<String>(), asks.sent)
         } finally {
             asks.close()
+        }
+    }
+
+    private fun permission(ended: String = "null", open: () -> Boolean = { true }, away: () -> Boolean = { false }) =
+        """{"id":"p1","kind":"permission","toolName":"Bash","title":"Run it?","input":{"command":"ls"}}""".let { ask ->
+            requests["p1"] = protocolJson.parseToJsonElement(ask).jsonObject
+            ChatFixture(readOnly = false, files = { uri ->
+                if (away()) error("away")
+                when (uri.path) {
+                    "/api/state" -> """{"pending":[${if (open()) ask else ""}]}""".toByteArray()
+                    "/api/waiting/answered" -> ended.toByteArray()
+                    else -> null
+                }
+            })
+        }
+
+    private fun Notification.write(label: String, text: String) {
+        val action = actions.first { "${it.title}" == label }
+        val typed = Intent()
+        RemoteInput.addResultsToIntent(action.remoteInputs, typed, Bundle().apply { putCharSequence(KEY_REPLY, text) })
+        action.actionIntent.send(app, 0, typed)
+    }
+
+    @Test fun afterDenyYourWordsGoToTheChat() {
+        var away = false
+        val mac = permission(away = { away })
+        try {
+            mac.waits(chat("p1"))
+            waitFor { says("Run it?") }
+            shown().single().press("Deny")
+            waitFor { says("Denied. What should it do instead?") }
+            assertEquals(listOf("Reply", "Nothing, just stop"), shown().single().actions.map { "${it.title}" })
+            // The Mac tells that the request is answered.
+            waitingOf(app).over("p1")
+            assertTrue(says("Denied. What should it do instead?"))
+            away = true
+            shown().single().write("Reply", "Use the list")
+            waitFor { says("Your answer has not arrived") }
+            away = false
+            runBlocking { keptOf(app).sendAll() }
+            waitFor { shown().isEmpty() }
+            // Each try has the same id, so the chat takes it once.
+            val words = mac.sent.distinct().drop(1).single()
+            assertTrue(words, "\"prompt\"" in words && "\"Use the list\"" in words)
+        } finally {
+            mac.close()
+        }
+    }
+
+    @Test fun aDenialThatWasKeptAsksNothingMore() {
+        var away = false
+        val mac = permission(away = { away })
+        try {
+            mac.waits(chat("p1"))
+            waitFor { says("Run it?") }
+            away = true
+            shown().single().press("Deny")
+            waitFor { says("Your answer has not arrived") }
+            away = false
+            runBlocking { keptOf(app).sendAll() }
+            waitFor { shown().isEmpty() }
+            assertEquals(1, mac.sent.size)
+        } finally {
+            mac.close()
+        }
+    }
+
+    @Test fun aLatePressSaysHowItWasAnswered() {
+        var open = true
+        val mac = permission("""{"how":"allowed","on":"Mac"}""", open = { open })
+        try {
+            mac.waits(chat("p1"))
+            waitFor { says("Run it?") }
+            open = false
+            shown().single().press("Deny")
+            waitFor { says("Already answered") }
+            assertEquals("Already answered\nYou allowed it on the Mac.", shown().single().text("bigText"))
+            assertEquals(emptyList<String>(), mac.sent)
+        } finally {
+            mac.close()
         }
     }
 
