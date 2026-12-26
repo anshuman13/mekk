@@ -4,7 +4,7 @@ use gpui_kit::{AppContext, Context, Task};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Changed, Store};
+use super::{Changed, Chats, Store};
 use crate::chat::permission;
 use crate::protocol::{ClientMessage, SessionInfo};
 
@@ -77,6 +77,29 @@ pub struct Fresh {
     stop: bool,
     // Why it did not start.
     pub failed: Option<String>,
+}
+
+// The open chat and the live ones as this window last had them, for the way back to a Mac that may still be away.
+pub struct Left {
+    chats: Chats,
+    fresh: Option<Fresh>,
+}
+
+impl Store {
+    // Takes them out: this store's window is about to close.
+    pub fn leave(&mut self) -> Left {
+        Left {
+            chats: std::mem::take(&mut self.chats),
+            fresh: self.fresh.take().filter(|f| f.starting.is_none()),
+        }
+    }
+
+    // Shows them until the Mac answers. Nothing of a chat that was still opening is on its way any more.
+    pub fn bring_back(&mut self, left: Left, cx: &mut Context<Self>) {
+        (self.chats, self.fresh) = (left.chats, left.fresh);
+        self.chats.settled = !self.chat_id().is_empty();
+        self.tell(Changed::all(), true, cx);
+    }
 }
 
 impl Fresh {

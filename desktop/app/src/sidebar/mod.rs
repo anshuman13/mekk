@@ -314,6 +314,16 @@ pub struct Sidebar {
     walk: Vec<String>,
 }
 
+// The list as the Mac last gave it.
+pub struct Listed {
+    saved: Vec<SavedSession>,
+    read: bool,
+    bin: Option<Vec<Binned>>,
+    pins: Vec<String>,
+    mutes: Vec<String>,
+    places: Places,
+}
+
 // A chat by name, for the palette.
 pub struct ChatName {
     // The live chat's id, or the session of a closed one.
@@ -485,6 +495,25 @@ impl Sidebar {
             reveal: Rc::default(),
             scroll: ScrollHandle::new(),
         }
+    }
+
+    // Takes the list out: this window is about to close.
+    pub fn leave(&mut self) -> Listed {
+        Listed {
+            saved: std::mem::take(&mut self.saved),
+            read: self.read,
+            bin: self.bin.take(),
+            pins: std::mem::take(&mut self.pins),
+            mutes: std::mem::take(&mut self.mutes),
+            places: std::mem::take(&mut self.places),
+        }
+    }
+
+    // Shows it until the Mac answers.
+    pub fn bring_back(&mut self, was: Listed, cx: &mut Context<Self>) {
+        (self.saved, self.read, self.bin) = (was.saved, was.read, was.bin);
+        (self.pins, self.mutes, self.places) = (was.pins, was.mutes, was.places);
+        cx.notify();
     }
 
     pub(crate) fn load_saved(&self, cx: &mut Context<Self>) {

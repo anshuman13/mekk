@@ -19,7 +19,7 @@ pub struct Root {
 
 impl Root {
     pub fn new(quick: QuickEntry, dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let shell = Self::open(quick, dir.clone(), window, cx);
+        let shell = Self::open(quick, "", dir.clone(), window, cx);
         Self {
             _picked: Self::follow(&shell, window, cx),
             shell,
@@ -27,8 +27,8 @@ impl Root {
         }
     }
 
-    fn open(quick: QuickEntry, dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Entity<Shell> {
-        let store = Store::connect(Api::new(server_of(&Prefs::of(cx).mac)), "", cx);
+    fn open(quick: QuickEntry, chat: &str, dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Entity<Shell> {
+        let store = Store::connect(Api::new(server_of(&Prefs::of(cx).mac)), chat, cx);
         cx.new(|cx| Shell::new(store, quick, dir, window, cx))
     }
 
@@ -46,12 +46,13 @@ impl Root {
             let back = std::mem::take(&mut s.returns).then(|| s.now_on.take()).flatten();
             (std::mem::take(&mut s.quick), s.sidebar.read(cx).shown, from, back)
         });
-        self.shell = Self::open(quick, self.dir.clone(), window, cx);
+        let chat = back.as_ref().map_or("", |b| b.chat.as_str());
+        self.shell = Self::open(quick, chat, self.dir.clone(), window, cx);
         self._picked = Self::follow(&self.shell, window, cx);
         self.shell.update(cx, |s, cx| {
             s.sidebar.update(cx, |b, _| b.shown = side);
             match back {
-                Some(first) => s.come_back(&first, window, cx),
+                Some(first) => s.come_back(first, window, cx),
                 None => s.arrive(from, window, cx),
             }
         });
@@ -70,7 +71,7 @@ mod tests {
     use gpui_kit::{TestAppContext, VisualTestContext, WindowAppearance};
     use serde_json::json;
 
-    use super::super::open_file_tests::go;
+    use super::super::open_file_tests::{go, say};
     use super::{Prefs, QuickEntry, Root};
     use crate::settings::prefs;
     use crate::shell::{FocusComposer, wake};
@@ -121,6 +122,59 @@ mod tests {
         assert_eq!(state(cx)[0], "settings");
         assert_eq!(Prefs::load(&dir).mac, "");
         assert!(cx.debug_bounds("now-on").is_none());
+
+        // The first Mac is still away on the way back: its chat, request, list and text show all the same.
+        let store = shell(cx).read_with(cx, |s, _| s.store.clone());
+        store.update(cx, |s, _| s.unplug());
+        drop(store);
+        go(&shell(cx), Page::Chat, cx);
+        for msg in [
+            json!({ "type": "init", "seq": 1, "state": {
+                "session": { "id": "c1", "sessionId": "s1" }, "status": "", "pending": [],
+                "events": [{ "id": "e1", "kind": "user", "text": "Let customers book on Saturdays too", "at": 1 }],
+            } }),
+            json!({ "type": "pending", "request": {
+                "kind": "permission", "id": "p1", "toolName": "Bash", "title": "Run a command",
+                "input": { "command": "ls" }, "canAlwaysAllow": true,
+            } }),
+        ] {
+            say(&shell(cx), &msg, cx);
+        }
+        let saved = json!([{ "sessionId": "s1", "title": "Online booking", "cwd": "/repo", "lastModified": 1 }]);
+        shell(cx).update_in(cx, |s, window, cx| {
+            let saved = serde_json::from_value(saved).unwrap();
+            s.sidebar.update(cx, |b, cx| b.answer(saved, cx));
+            s.focus_composer(&FocusComposer, window, cx);
+        });
+        cx.simulate_input("More of ");
+        let shows = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| {
+                let shell = root.read(cx).shell.clone();
+                let s = shell.read(cx);
+                let chats = &s.store.read(cx).chats;
+                let chat = json!([chats.session.id, chats.events.len(), chats.pending.len(), chats.settled]);
+                let list = s.sidebar.read(cx).bridge_state(cx)["saved"][0]["title"].clone();
+                json!([s.state(window, cx)["page"], chat, list, s.state(window, cx)["composer"]])
+            })
+        };
+        let left = shows(cx);
+        assert_eq!(
+            left,
+            json!(["chat", ["c1", 1, 1, true], "Online booking", "More of half a thought"])
+        );
+        for page in [Page::Chat, Page::Settings] {
+            go(&shell(cx), page, cx);
+            let settings = shell(cx).read_with(cx, |s, _| s.settings.clone());
+            settings.update_in(cx, |s, window, cx| s.use_mac("http://0.0.0.0:9", window, cx));
+            drop(settings);
+            cx.run_until_parked();
+            assert_eq!(shows(cx)[1], json!(["", 0, 0, false]), "the other Mac has the chat too");
+            shell(cx).update_in(cx, |s, window, cx| s.back_to_first(window, cx));
+            cx.run_until_parked();
+            let back = shows(cx);
+            assert_eq!((&back[0], &back[1]), (&json!(page.name()), &left[1]));
+            assert_eq!((&back[2], &back[3]), (&left[2], &left[3]));
+        }
         go(&shell(cx), Page::Chat, cx);
         let settings = shell(cx).read_with(cx, |s, _| s.settings.clone());
         settings.update_in(cx, |s, window, cx| s.use_mac("http://0.0.0.0:9", window, cx));

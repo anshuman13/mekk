@@ -13,7 +13,7 @@ mod sending;
 pub use changed::Changed;
 pub use chats::Chats;
 pub use drafts::{ASK, Drafts, Half, read_list, restore_unsent, write_list};
-pub use fresh::{Fresh, How, NEW, NewChatInfo};
+pub use fresh::{Fresh, How, Left, NEW, NewChatInfo};
 pub use held::{Go, Held, Stage, UNDO};
 pub use old::{Restored, Sought, ToAllChats};
 pub use rules::{append_to, held_order, merge_tail, own_page, trim_held, with_new};

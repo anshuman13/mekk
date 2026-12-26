@@ -1,13 +1,13 @@
 // The line after a switch to another Mac, with the way back to the page and chat of the first one.
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Div, Window};
+use gpui_kit::{Context, Div, Window};
 use tilework_gpui::{Banner, Button, Tone};
 
 use super::{line, words};
 use crate::shell::Shell;
-use crate::sidebar::Page;
+use crate::sidebar::{Listed, Page};
+use crate::store::Left;
 
-#[derive(Debug, Clone, PartialEq)]
 pub struct NowOn {
     // The first Mac.
     pub name: String,
@@ -16,19 +16,27 @@ pub struct NowOn {
     pub chat: String,
     // The folder of the project whose page showed.
     pub project: String,
+    // What it showed, as it may still be away on the way back.
+    left: Left,
+    listed: Listed,
 }
 
 impl Shell {
     // Where the window is, for the way back. The page of what is wrong is no place to come back to.
-    pub(in crate::shell) fn leaving(&self, cx: &App) -> NowOn {
+    // It takes the chats along, so the window has to close after it.
+    pub(in crate::shell) fn leaving(&mut self, cx: &mut Context<Self>) -> NowOn {
         let last = self.trail.last_but(Page::Away).filter(|_| self.page == Page::Away);
+        let page = last.map_or(self.page, |p| p.page);
         let store = self.store.read(cx);
+        let (url, chat) = (store.api().base().to_owned(), store.chat_id().to_owned());
         NowOn {
             name: self.settings.read(cx).mac_name(cx),
-            url: store.api().base().to_owned(),
-            page: last.map_or(self.page, |p| p.page),
-            chat: store.chat_id().to_owned(),
+            url,
+            page,
+            chat,
             project: self.sidebar.read(cx).project.clone(),
+            left: self.store.update(cx, |s, _| s.leave()),
+            listed: self.sidebar.update(cx, |b, _| b.leave()),
         }
     }
 
@@ -46,11 +54,10 @@ impl Shell {
         cx.notify();
     }
 
-    pub(in crate::shell) fn come_back(&mut self, to: &NowOn, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::shell) fn come_back(&mut self, to: NowOn, window: &mut Window, cx: &mut Context<Self>) {
+        self.store.update(cx, |s, cx| s.bring_back(to.left, cx));
         self.sidebar.update(cx, |b, cx| {
-            if !to.chat.is_empty() {
-                b.open_chat(&to.chat, cx);
-            }
+            b.bring_back(to.listed, cx);
             if to.page == Page::Project {
                 b.open_project(&to.project, cx);
             } else {
