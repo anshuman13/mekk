@@ -440,10 +440,12 @@ impl Part {
                 .children(parts.iter().map(|p| p.draw(ids, c)))
                 .into_any_element(),
             Part::Card(parts) => kit::card(c)
+                .p(kit::ROW_PAD)
                 .gap(tokens::SPACE_12)
                 .children(parts.iter().map(|p| p.draw(ids, c)))
                 .into_any_element(),
             Part::New { name, what } => kit::card(c)
+                .p(kit::ROW_PAD)
                 .gap(tokens::SPACE_8)
                 .child(
                     div()

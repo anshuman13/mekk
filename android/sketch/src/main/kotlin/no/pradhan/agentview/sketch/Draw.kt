@@ -67,7 +67,7 @@ fun SketchScreen(screen: Screen, state: Int = 0) = AppScaffold(
 }
 
 // What reaches the edges of the screen by itself; the rest gets the margin of the page.
-private val WIDE = setOf("title", "section", "list", "tabs", "search", "empty", "failed", "loading")
+private val WIDE = setOf("title", "section", "list", "row", "tabs", "search", "empty", "failed", "loading")
 
 @Composable
 private fun Placed(parts: List<JsonObject>) = Column(verticalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
@@ -118,7 +118,7 @@ private fun Part(part: JsonObject) {
 
 @Composable
 private fun Boxed(content: @Composable () -> Unit) = Panel {
-    Column(Modifier.padding(Tokens.listPad), Arrangement.spacedBy(Tokens.sp4)) { content() }
+    Column(verticalArrangement = Arrangement.spacedBy(Tokens.sp4)) { content() }
 }
 
 @Composable
