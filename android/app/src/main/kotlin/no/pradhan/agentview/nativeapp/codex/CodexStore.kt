@@ -407,7 +407,8 @@ class CodexStore(
         } finally {
             syncing = false
             retryWait = null
-            if (state.value.reconnecting) publish(reconnecting = false)
+            // Stopped between two tries, as its page closed: Mordin is still away.
+            if (state.value.reconnecting) publish(error = CANT_REACH, reconnecting = false)
         }
     }
 

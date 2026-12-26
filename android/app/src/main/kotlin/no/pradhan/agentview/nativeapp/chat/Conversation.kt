@@ -26,6 +26,7 @@ import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.readingDensity
+import no.pradhan.agentview.nativeapp.app.away.rememberMacAway
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.runInTerminal
 import no.pradhan.agentview.nativeapp.app.hub.submit
@@ -100,7 +101,9 @@ internal fun ColumnScope.Conversation(hub: Hub, talk: ChatTalk, withChats: Boole
             LocalDensity provides readingDensity()
         ) { if (tasks == null) Messages(hub, talk) else OldTasks(hub, talk, tasks, tasksList) }
     }
-    if (tasks == null) ChatAsks(hub, talk, stops = talk.running)
+    // A request can't be answered while the Mac is away, but a message can be written.
+    val macAway = rememberMacAway(hub)
+    if (tasks == null) ChatAsks(hub, talk, stops = talk.running && !macAway)
     OverBox(hub, talk, asks, withChats)
     val archivedId = session?.takeIf { it.archived != null }?.let { live.sessionId ?: it.sessionId }
     if (archivedId != null) {
@@ -109,7 +112,7 @@ internal fun ColumnScope.Conversation(hub: Hub, talk: ChatTalk, withChats: Boole
         EmptyState("Folder missing: this chat is read-only")
     } else {
         // In the tasks the request is answered in their list, and the box stays.
-        val over = tasks == null && asks
+        val over = tasks == null && asks && !macAway
         Box(if (rememberLoads(hub, talk.view)) Modifier.unseen() else Modifier) {
             Composer(hub, live.id, live.sessionId, session, talk.running, over, panels)
         }

@@ -210,7 +210,7 @@ runs Mekk can then be used, by its NetBird name. A machine outside NetBird is re
 a connection without data from the Mac. After the change a line offers the way back.
 
 The desktop app lists the other Macs on NetBird that run Mekk in Settings > Macs, the phone under Settings > Mac.
-The Mac the client talks to is marked "In use", and the phone shows how many chats work on each. Pick one to switch to it:
+The Mac the client talks to is marked "In use". Pick one to switch to it:
 both change over in place, without a restart. Each app keeps the Macs it has used or found, with when each last answered,
 and asks every one itself with `GET /api/connect?peer=1`; the Mac in use adds those it finds on NetBird. One that does not
 answer keeps its place, with "Has not answered since 08:10" and Retry. Remove from the list is in the … menu of a Mac that

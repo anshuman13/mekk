@@ -175,7 +175,8 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
 - **While a request waits** no line with moving dots or a running time shows in the chat. On the phone the box is away then, so
   Stop stands under the card while the chat works (`UnderAsk` in `chat/composer/Pending.kt`)
 - **While the Mac does not answer** Allow, Deny and the other buttons that answer are off, with "You can answer when Studio is
-  back." under them, in both apps. What you typed in a card stays. The line at the top is in
+  back." under them, in both apps. What you typed in a card stays. On the phone the box is there under the card meanwhile,
+  as a message can still be written. The line at the top is in
   [layout.md](layout.md#when-a-mac-does-not-answer)
 - **Plan in the chat**: "Proposed plan" with its title, then "Approved", or "Not approved" and your reason. The line stays
   outside the folds, also in an older turn, and a click shows the plan as text (`plan_step` in `transcript/rows.rs`, `plan-step.json`)

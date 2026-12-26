@@ -278,7 +278,9 @@ class CodexStoreTest {
         job.cancel()
         runCurrent()
         assertFalse(s.state.value.reconnecting)
+        assertEquals(CANT_REACH, s.state.value.error)
         s.sync()
+        assertNull(s.state.value.error)
         assertEquals(2, calls)
         assertEquals(1, s.state.value.items.size)
     }

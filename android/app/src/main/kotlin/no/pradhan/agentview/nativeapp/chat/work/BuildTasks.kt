@@ -34,6 +34,7 @@ import no.pradhan.agentview.nativeapp.app.hub.setHelpers
 import no.pradhan.agentview.nativeapp.app.hub.subChats
 import no.pradhan.agentview.nativeapp.net.ChatRun
 import no.pradhan.agentview.nativeapp.net.LiveChat
+import no.pradhan.agentview.nativeapp.ui.LocalAway
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 
 private const val HELPERS_WAIT_MS = 900L
@@ -47,6 +48,8 @@ private fun rememberPage(hub: Hub, live: LiveChat, run: ChatRun): Pair<Page?, St
     // Everything the server makes the lanes from.
     val agents = live.agentList.map { it.id }
     val from = listOf(run.id, run.specAt, run.progress, run.state, run.why, run.phase, agents, live.pending)
+    // The line over the page says why.
+    val away = LocalAway.current
     val (flow) = rememberLoad(live.id, from) { hub.buildFlow(live.id) }
     val (subs) = rememberLoad(live.id, run.progress, run.rounds.lastOrNull()?.n, session) {
         hub.subChats(session, all = true)
@@ -57,7 +60,7 @@ private fun rememberPage(hub: Hub, live: LiveChat, run: ChatRun): Pair<Page?, St
     LaunchedEffect(subs.data) { subs.data?.let { rounds = it } }
     return remember(lanes, rounds) {
         lanes?.let { Page(it, taskResults(it.tasks, rounds.orEmpty())) }
-    } to flow.error
+    } to if (away && flow.error.isNotEmpty()) "Could not load the tasks" else flow.error
 }
 
 // A build's page: what it needs from you, every task being worked on, by whom and on which step, then what is next by
