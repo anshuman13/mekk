@@ -8,5 +8,23 @@
   },
   { "name": "three", "titles": ["A", "B", "C"], "expected": "3 more chats wait: A, B and C" },
   { "name": "four", "titles": ["A", "B", "C", "D"], "expected": "4 more chats wait: A, B, C and 1 more" },
-  { "name": "five", "titles": ["A", "B", "C", "D", "E"], "expected": "5 more chats wait: A, B, C and 2 more" }
+  { "name": "five", "titles": ["A", "B", "C", "D", "E"], "expected": "5 more chats wait: A, B, C and 2 more" },
+  {
+    "name": "an answer waits for a Mac that is away",
+    "titles": [],
+    "kept": [{ "title": "Online booking", "mac": "Laptop" }],
+    "expected": "Your answer to Online booking waits for Laptop"
+  },
+  {
+    "name": "another chat waits as well",
+    "titles": ["Winter prices"],
+    "kept": [{ "title": "Online booking", "mac": "Laptop" }],
+    "expected": "Winter prices waits too. Your answer to Online booking waits for Laptop"
+  },
+  {
+    "name": "answers for two Macs",
+    "titles": [],
+    "kept": [{ "title": "A", "mac": "Laptop" }, { "title": "B", "mac": "Attic" }, { "title": "C", "mac": "Laptop" }],
+    "expected": "3 answers wait for Laptop and Attic"
+  }
 ]

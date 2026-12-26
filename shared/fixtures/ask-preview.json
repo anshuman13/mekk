@@ -1,0 +1,420 @@
+[
+  {
+    "name": "a short command has Allow",
+    "tool": "Bash",
+    "input": {
+      "command": "bun scripts/prices.ts --dry"
+    },
+    "rows": 2,
+    "width": 40,
+    "title": "",
+    "detail": "bun scripts/prices.ts --dry",
+    "complete": true
+  },
+  {
+    "name": "two rows are full",
+    "tool": "Bash",
+    "input": {
+      "command": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "rows": 2,
+    "width": 40,
+    "title": "",
+    "detail": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "complete": true
+  },
+  {
+    "name": "one more letter does not fit",
+    "tool": "Bash",
+    "input": {
+      "command": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "rows": 2,
+    "width": 40,
+    "title": "",
+    "detail": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…\nOpen to see all of it",
+    "complete": false
+  },
+  {
+    "name": "a long command keeps its start",
+    "tool": "Bash",
+    "input": {
+      "command": "echo 1\necho 2\necho 3\necho 4\necho 5\necho 6\necho 7\necho 8\necho 9\necho 10\necho 11\necho 12\necho 13\necho 14\necho 15\necho 16\necho 17\necho 18\necho 19\necho 20"
+    },
+    "rows": 8,
+    "width": 40,
+    "title": "",
+    "detail": "echo 1\necho 2\necho 3\necho 4\necho 5\necho 6\necho 7\nOpen to see all of it",
+    "complete": false
+  },
+  {
+    "name": "one line that wraps is cut where the room ends",
+    "tool": "Bash",
+    "input": {
+      "command": "echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "rows": 8,
+    "width": 40,
+    "title": "",
+    "detail": "echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…\nOpen to see all of it",
+    "complete": false
+  },
+  {
+    "name": "wide letters take two places",
+    "tool": "Bash",
+    "input": {
+      "command": "字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字"
+    },
+    "rows": 2,
+    "width": 40,
+    "title": "",
+    "detail": "字字字字字字字字字字字字字字字字字字字…\nOpen to see all of it",
+    "complete": false
+  },
+  {
+    "name": "an empty line counts",
+    "tool": "Bash",
+    "input": {
+      "command": "ls\n\n\nrm x"
+    },
+    "rows": 2,
+    "width": 40,
+    "title": "",
+    "detail": "ls\nOpen to see all of it",
+    "complete": false
+  },
+  {
+    "name": "what else a command takes stands under it",
+    "tool": "Bash",
+    "input": {
+      "command": "ls",
+      "description": "Look around",
+      "timeout": 5,
+      "dangerouslyDisableSandbox": true
+    },
+    "rows": 2,
+    "width": 40,
+    "title": "",
+    "detail": "ls\ndangerouslyDisableSandbox: true",
+    "complete": true
+  },
+  {
+    "name": "a character that hides the text around it",
+    "tool": "Bash",
+    "input": {
+      "command": "ls ‮txt"
+    },
+    "rows": 8,
+    "width": 40,
+    "title": "",
+    "detail": "ls ‮txt\nOpen to see all of it",
+    "complete": false
+  },
+  {
+    "name": "nothing to show",
+    "tool": "Bash",
+    "input": {},
+    "rows": 2,
+    "width": 40,
+    "title": "",
+    "detail": "Open to see all of it",
+    "complete": false
+  },
+  {
+    "name": "a page",
+    "tool": "WebFetch",
+    "input": {
+      "url": "https://example.com/a?b=1",
+      "prompt": "Sum it up"
+    },
+    "rows": 2,
+    "width": 40,
+    "title": "Open a web page",
+    "detail": "https://example.com/a?b=1",
+    "complete": true
+  },
+  {
+    "name": "a search",
+    "tool": "WebSearch",
+    "input": {
+      "query": "tide tables"
+    },
+    "rows": 2,
+    "width": 40,
+    "title": "Search the web",
+    "detail": "tide tables",
+    "complete": true
+  },
+  {
+    "name": "another tool shows its name and inputs",
+    "tool": "mcp__tracker__create_issue",
+    "input": {
+      "title": "Broken link",
+      "labels": [
+        "bug"
+      ],
+      "note": ""
+    },
+    "rows": 8,
+    "width": 40,
+    "title": "mcp__tracker__create_issue",
+    "detail": "title: Broken link\nlabels: [\"bug\"]\nnote:",
+    "complete": true
+  },
+  {
+    "name": "another tool with more than fits",
+    "tool": "mcp__tracker__create_issue",
+    "input": {
+      "title": "Broken link",
+      "labels": [
+        "bug"
+      ]
+    },
+    "rows": 2,
+    "width": 40,
+    "title": "mcp__tracker__create_issue",
+    "detail": "Open to see all of it",
+    "complete": false
+  },
+  {
+    "name": "another tool without inputs",
+    "tool": "mcp__tracker__list",
+    "input": {},
+    "rows": 8,
+    "width": 40,
+    "title": "mcp__tracker__list",
+    "detail": "Open to see all of it",
+    "complete": false
+  },
+  {
+    "name": "one changed line of one file",
+    "tool": "Write",
+    "input": {
+      "file_path": "/r/n.txt",
+      "content": "hello"
+    },
+    "rows": 2,
+    "width": 40,
+    "title": "Write n.txt +1 -0",
+    "detail": "+hello",
+    "complete": true
+  },
+  {
+    "name": "two changed lines do not fit in the closed banner",
+    "tool": "Edit",
+    "input": {
+      "file_path": "/r/login.ts",
+      "old_string": "a",
+      "new_string": "b"
+    },
+    "rows": 2,
+    "width": 40,
+    "title": "Edit login.ts +1 -1",
+    "detail": "-a",
+    "complete": false
+  },
+  {
+    "name": "two changed lines fit on the phone",
+    "tool": "Edit",
+    "input": {
+      "file_path": "/r/login.ts",
+      "old_string": "a",
+      "new_string": "b"
+    },
+    "rows": 8,
+    "width": 40,
+    "title": "Edit login.ts +1 -1",
+    "detail": "-a\n+b",
+    "complete": true
+  },
+  {
+    "name": "every match is said",
+    "tool": "Edit",
+    "input": {
+      "file_path": "/r/login.ts",
+      "old_string": "a",
+      "new_string": "b",
+      "replace_all": true
+    },
+    "rows": 8,
+    "width": 40,
+    "title": "Edit login.ts · every match +1 -1",
+    "detail": "-a\n+b",
+    "complete": true
+  },
+  {
+    "name": "a title that wraps hides the name",
+    "tool": "Edit",
+    "input": {
+      "file_path": "/r/session-storage-of-the-shop-window.ts",
+      "old_string": "a",
+      "new_string": "b"
+    },
+    "rows": 8,
+    "width": 40,
+    "title": "Edit session-storage-of-the-shop-window.ts +1 -1",
+    "detail": "-a\n+b",
+    "complete": false
+  },
+  {
+    "name": "several files by name",
+    "tool": "MultiEdit",
+    "input": {
+      "edits": [
+        {
+          "file_path": "/r/a/x.ts",
+          "old_string": "a",
+          "new_string": "b"
+        },
+        {
+          "file_path": "/r/b/x.ts",
+          "new_string": "n",
+          "kind": "add"
+        },
+        {
+          "file_path": "/r/b/y.ts",
+          "old_string": "o",
+          "kind": "delete"
+        }
+      ]
+    },
+    "rows": 8,
+    "width": 40,
+    "title": "Change 3 files +2 -2",
+    "detail": "a/x.ts\nb/x.ts · New\nb/y.ts · Deleted\n-a\n+b\n+n\n-o",
+    "complete": true
+  },
+  {
+    "name": "more files than fit",
+    "tool": "MultiEdit",
+    "input": {
+      "edits": [
+        {
+          "file_path": "/r/1/f.ts",
+          "kind": "add"
+        },
+        {
+          "file_path": "/r/2/f.ts",
+          "kind": "add"
+        },
+        {
+          "file_path": "/r/3/f.ts",
+          "kind": "add"
+        },
+        {
+          "file_path": "/r/4/f.ts",
+          "kind": "add"
+        },
+        {
+          "file_path": "/r/5/f.ts",
+          "kind": "add"
+        },
+        {
+          "file_path": "/r/6/f.ts",
+          "kind": "add"
+        },
+        {
+          "file_path": "/r/7/f.ts",
+          "kind": "add"
+        },
+        {
+          "file_path": "/r/8/f.ts",
+          "kind": "add"
+        },
+        {
+          "file_path": "/r/9/f.ts",
+          "kind": "add"
+        },
+        {
+          "file_path": "/r/10/f.ts",
+          "kind": "add"
+        },
+        {
+          "file_path": "/r/11/f.ts",
+          "kind": "add"
+        }
+      ]
+    },
+    "rows": 8,
+    "width": 40,
+    "title": "Change 11 files +0 -0",
+    "detail": "1/f.ts · New\n2/f.ts · New\n3/f.ts · New\n4/f.ts · New\n5/f.ts · New\n6/f.ts · New\nand 5 more files",
+    "complete": false
+  },
+  {
+    "name": "six files in the closed banner",
+    "tool": "MultiEdit",
+    "input": {
+      "edits": [
+        {
+          "file_path": "/r/1.ts",
+          "old_string": "a",
+          "new_string": "b"
+        },
+        {
+          "file_path": "/r/2.ts",
+          "old_string": "a",
+          "new_string": "b"
+        },
+        {
+          "file_path": "/r/3.ts",
+          "old_string": "a",
+          "new_string": "b"
+        },
+        {
+          "file_path": "/r/4.ts",
+          "old_string": "a",
+          "new_string": "b"
+        },
+        {
+          "file_path": "/r/5.ts",
+          "old_string": "a",
+          "new_string": "b"
+        },
+        {
+          "file_path": "/r/6.ts",
+          "old_string": "a",
+          "new_string": "b"
+        }
+      ]
+    },
+    "rows": 2,
+    "width": 40,
+    "title": "Change 6 files +6 -6",
+    "detail": "and 6 more files",
+    "complete": false
+  },
+  {
+    "name": "a file that moves",
+    "tool": "Edit",
+    "input": {
+      "file_path": "/r/a/x.ts",
+      "move_path": "/r/b/x.ts"
+    },
+    "rows": 8,
+    "width": 40,
+    "title": "Edit x.ts +0 -0",
+    "detail": "a/x.ts · Moved to b/x.ts",
+    "complete": true
+  },
+  {
+    "name": "an edit without a file",
+    "tool": "MultiEdit",
+    "input": {
+      "edits": [
+        {
+          "file_path": "a.ts",
+          "new_string": "x"
+        },
+        {
+          "new_string": "y"
+        }
+      ]
+    },
+    "rows": 8,
+    "width": 40,
+    "title": "Change 2 files +2 -0",
+    "detail": "a.ts\n\n+x\n+y",
+    "complete": false
+  }
+]

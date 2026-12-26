@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { askQuestion } from '../../../shared/chat/ask.js';
 import type { PendingRequest, ServerMessage, ServerState } from '../../../shared/protocol.js';
 import type { AskOptions, PermissionDecision } from '../agent/types.js';
+import { noteAnswered } from '../integrations/waiting/answered.js';
 import { cantUndo } from './cantUndo.js';
 import { asksOf, laterStore } from './later.js';
 
@@ -128,6 +129,8 @@ export class Approvals {
     this.emit({ type: 'pending', request: req });
   }
 
+  isOpen = (id: string) => this.state.pending.some((p) => p.id === id);
+
   // It is the request of a build task, not the chat's own.
   isShared = (id: string) => this.shared.has(id);
 
@@ -227,6 +230,7 @@ export class Approvals {
   }
 
   private drop(id: string) {
+    noteAnswered(id, { how: 'gone' });
     this.woken.delete(id);
     this.state.pending = this.state.pending.filter((p) => p.id !== id);
     this.emit({ type: 'resolved', id });

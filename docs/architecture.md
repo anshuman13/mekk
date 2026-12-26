@@ -20,6 +20,11 @@ it when `app/menubar` changes.
 
 The server writes notifications as JSON lines to `~/.mekk/notify.fifo` (`shared/node/banner.ts`), which this app reads
 (`app/menubar/Notice.swift`). A line with a place id replaces the notification there, and one with `remove` takes it away.
+A press on a button goes to `POST /api/waiting/answer`, which only this Mac may call.
+
+Each server follows the waiting chats of the other Macs over `GET /api/waiting?peer=1`, an event stream that sends the
+whole list on each change (`server/src/integrations/waiting/peers.ts`). It carries only that Mac's own chats and counts as
+no viewer. `GET /api/waiting/answered?id=` says how a request that is gone was answered.
 
 Quit in its menu asks `GET /api/busy` which chats are at work (`busyList()`), names them and offers "Keep Mekk open" first (`app/menubar/Quit.swift`).
 With none at work it closes at once. When the server does not answer while an agent host runs, it asks too. Signing out never asks. The app

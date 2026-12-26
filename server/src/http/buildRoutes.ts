@@ -2,7 +2,9 @@ import { z } from 'zod';
 import { errText } from '../../../shared/util.js';
 import type { BuildAct } from '../../../shared/protocol.js';
 import { failed } from '../../../shared/node/json.js';
+import type { Device } from '../host/commands.js';
 import type { BuildAsk } from '../host/protocol.js';
+import { isPhone } from '../presence.js';
 import { clock, designReply } from './designRoutes.js';
 import { entry, type Ctx, type Entry, type RouteDeps } from './routeTypes.js';
 
@@ -50,11 +52,11 @@ const count = (url: URL, name: string) => {
 
 // The builds of a chat on the engine; the types say what each answers. Without `run` the one that goes on now.
 export function buildRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
-  const ask = async (url: URL, req: BuildAsk, status = 404) => {
+  const ask = async (url: URL, req: BuildAsk, status = 404, on: Device = 'Mac') => {
     const chat = d.chats().get(url.searchParams.get('chat') ?? '');
     if (!chat) return failed(404, 'That chat is gone, reopen it');
     try {
-      return await d.host.req({ op: 'build', id: chat.id, run: url.searchParams.get('run') || undefined, ...req });
+      return await d.host.req({ op: 'build', id: chat.id, run: url.searchParams.get('run') || undefined, on, ...req });
     } catch (err) {
       return failed(status, errText(err));
     }
@@ -76,9 +78,9 @@ export function buildRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
       const at = (await ask(url, { ask: 'design' })) as { cwd: string; slug: string } | ReturnType<typeof failed>;
       return 'slug' in at ? designReply(at.cwd, at.slug, url) : at;
     }),
-    'POST /api/build/run': entry(
-      async ({ url, body }) => (await ask(url, { ask: 'act', act: body }, 409)) ?? { ok: true },
-      act,
-    ),
+    'POST /api/build/run': entry(async ({ req, url, body }) => {
+      const phone = isPhone(url.searchParams.get('client'), req.headers.get('user-agent') ?? undefined);
+      return (await ask(url, { ask: 'act', act: body }, 409, phone ? 'phone' : 'Mac')) ?? { ok: true };
+    }, act),
   };
 }

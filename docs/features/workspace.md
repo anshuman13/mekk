@@ -155,6 +155,24 @@ and builds before their stop time. An answer anywhere removes the chat and the n
 once, when it comes, in the place where it shows; everything else changes without a sound. `~/.mekk/rang.json` keeps
 what has rung, so a restart does not ring again. Both places are sent again after the server starts.
 
+You answer in the notification, and Mekk stays in the background. `asks.ts` in the same folder decides what it offers:
+
+- Deny and Allow, when the closed banner holds the whole request (`shared/chat/askPreview.ts`, two rows of 40) and it can
+  be undone. Else Deny and Open.
+- Two or three answers as buttons, and Reply for your own words. More answers are numbered in the text. A number or a
+  label you type stands for that answer.
+- A plan, and several questions at once, have only Open.
+
+Deny goes out at once. For a minute the notification then asks "What should it do instead?": your words go to the chat as
+a message, and "Nothing, just stop" stops it. The request of a build's task has no such step. A press on a request that is
+gone says "Already answered" and how ("You allowed it on the phone.", `shared/fixtures/answered-by.json`); the agent host
+remembers the last 200 answers until it restarts.
+
+The chats that wait on your other Macs stand there too, and an answer goes to the Mac that asked (`peers.ts`,
+`answers.ts`). When that Mac is away the answer is kept in `~/.mekk/kept-answers.json` and goes out once it is back. It
+has the first place with Retry and Take it back, or the line while a chat waits on a Mac that does answer. An answer is
+sent only while the same request is still open.
+
 On the phone, a chat that stops running notifies "<Provider> finished in <repo>" with the reply's first line as the body (the chat title as the sub text; the title alone when there is no reply line), and "<Provider> failed in <repo>" when it failed. A chat with an active run (tries, a build or a job) never gets the Finished notice: the run reports itself, "Build ended in <repo>" with the reason, or "Build needs you in <repo>" when it stops for you and its chat has not said so already (`runNotice`; a run you stopped is silent). A muted chat sends nothing. The rule is `chatNotice` in `app/ExtrasLogic.kt`, checked against `shared/fixtures/chat-notices.json`. Nothing of a build with a stop time notifies before then (`quiet` and `quietTurns` in the live list, [runs.md](runs.md#how-a-build-runs)).
 
 Settings > Notifications on the phone has one switch per kind: Needs you, Finished and Failed. Builds and routines follow the same three; the channels they had in older versions are removed once, and a kind stays on when any of its old channels was on (`kindsOf`). Each is an Android channel, and the channel is the only state: off removes it, on brings it back with its sound, and a channel blocked in Android's settings shows as off, where turning it on opens Android's page for it (`Notifier.kt`). With every kind off the app drops its background stream. The same switches and quiet hours hold for pushes, Mordin's too (below). Quiet hours, on Settings itself (22 to 07 or 20 to 08), silence finished chats and runs that ended; what failed or needs you keeps its sound.

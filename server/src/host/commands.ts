@@ -1,5 +1,6 @@
 import type { ClientMessage } from '../../../shared/protocol.js';
 import { errText } from '../../../shared/util.js';
+import { noteAnswered } from '../integrations/waiting/answered.js';
 import { ARCHIVED, type AgentSession } from '../session/session.js';
 import { parseBuild, parsePause } from '../../../shared/build/build.js';
 import { buildApart, subtask } from './chats.js';
@@ -9,6 +10,8 @@ import { specComments } from '../session/build/specComments.js';
 import { parseSubtask } from '../session/commands.js';
 import { randomUUID } from 'node:crypto';
 
+// Where the command came from, for who answered a request.
+export type Device = 'Mac' | 'phone';
 type Msg<T extends ClientMessage['type']> = Extract<ClientMessage, { type: T }>;
 
 const shortId = (id: unknown) => (typeof id === 'string' ? id.slice(0, 64) : undefined);
@@ -39,11 +42,11 @@ const IN_TASK: ClientMessage['type'][] = [
   'mcp_status',
 ];
 
-function taskCommand(chat: AgentSession, msg: ClientMessage) {
+function taskCommand(chat: AgentSession, msg: ClientMessage, on: Device) {
   if ((msg.type === 'prompt' || msg.type === 'queue' || msg.type === 'steer') && typeof msg.text === 'string')
     toTask(chat, msg.text, shortId(msg.id));
   else if (!IN_TASK.includes(msg.type)) throw new Error('This is a task of a build. Write to it, or pause its build');
-  else return chatCommand(chat, msg);
+  else return chatCommand(chat, msg, on);
 }
 
 // An archived chat is only read, so its agent never starts. What a client asks for by itself is left out quietly.
@@ -116,15 +119,35 @@ function reviewCommand(chat: AgentSession, msg: Msg<'review'>) {
   return chat.review.act(String(msg.id), action, file, typeof msg.hunk === 'number' ? msg.hunk : undefined);
 }
 
+function answerQuestion(chat: AgentSession, { id, answers }: Msg<'answer'>, on: Device) {
+  const open = chat.approvals.isOpen(id);
+  chat.approvals.answerQuestion(id, answers);
+  const said = Object.values(answers ?? {});
+  if (open) noteAnswered(id, { how: 'answered', on, ...(said.length === 1 && { text: String(said[0]) }) });
+}
+
+function answerPermission(chat: AgentSession, msg: Msg<'permission'>, on: Device) {
+  const open = chat.approvals.isOpen(msg.id);
+  chat.answerPermission(
+    msg.id,
+    msg.allow,
+    msg.always,
+    typeof msg.note === 'string' ? msg.note : undefined,
+    msg.read === true,
+    typeof msg.changes === 'boolean' ? msg.changes : undefined,
+  );
+  if (open) noteAnswered(msg.id, { how: msg.allow ? 'allowed' : 'denied', on });
+}
+
 // Chat-level commands from a client. The ones whose failure the client should hear about return their promise.
 // biome-ignore lint/suspicious/noConfusingVoidType: it forwards handlers that return void or a promise, and main.ts awaits either
-export function command(chat: AgentSession, msg: ClientMessage): Promise<unknown> | void {
+export function command(chat: AgentSession, msg: ClientMessage, on: Device = 'Mac'): Promise<unknown> | void {
   if (chat.archived) return archivedCommand(chat, msg);
-  return chat.task ? taskCommand(chat, msg) : chatCommand(chat, msg);
+  return chat.task ? taskCommand(chat, msg, on) : chatCommand(chat, msg, on);
 }
 
 // biome-ignore lint/suspicious/noConfusingVoidType: as command()
-function chatCommand(chat: AgentSession, msg: ClientMessage): Promise<unknown> | void {
+function chatCommand(chat: AgentSession, msg: ClientMessage, on: Device): Promise<unknown> | void {
   switch (msg.type) {
     case 'prompt':
       return promptCommand(chat, msg);
@@ -143,16 +166,9 @@ function chatCommand(chat: AgentSession, msg: ClientMessage): Promise<unknown> |
     case 'steer':
       return steerCommand(chat, msg);
     case 'answer':
-      return void chat.approvals.answerQuestion(msg.id, msg.answers);
+      return answerQuestion(chat, msg, on);
     case 'permission':
-      return void chat.answerPermission(
-        msg.id,
-        msg.allow,
-        msg.always,
-        typeof msg.note === 'string' ? msg.note : undefined,
-        msg.read === true,
-        typeof msg.changes === 'boolean' ? msg.changes : undefined,
-      );
+      return answerPermission(chat, msg, on);
     case 'later':
       return chat.approvals.later(String(msg.id), Number(msg.until));
     case 'retry':

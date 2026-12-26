@@ -5,9 +5,21 @@ import path from 'node:path';
 const FIFO = path.join(os.homedir(), '.mekk/notify.fifo');
 
 // One line to the menu bar app (app/menubar/Notice.swift). id: a place, where a new notification replaces the one before
-// and `remove` takes it away. silent: no sound and no banner, only in the Notification Centre.
+// and `remove` takes it away. silent: no sound and no banner, only in the Notification Centre. pops: with a
+// banner after all. buttons: what stands under it; a press goes to POST /api/waiting/answer with `row` and `request`.
 export type BannerLine =
-  | { title: string; subtitle: string; body: string; url: string; id?: string; silent?: true }
+  | {
+      title: string;
+      subtitle: string;
+      body: string;
+      url: string;
+      id?: string;
+      silent?: true;
+      pops?: true;
+      row?: string;
+      request?: string;
+      buttons?: { id: string; label: string; reply?: true; open?: true }[];
+    }
   | { remove: string };
 
 // A macOS notification from the menu bar app, so it has Mekk's icon and a click opens the url in Mekk. False when the

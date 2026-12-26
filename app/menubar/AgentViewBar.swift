@@ -146,6 +146,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
   let path = logs.deletingLastPathComponent().appendingPathComponent("notify.fifo").path
   var buffer = Data()
   var onClick: () -> Void = {}
+  // The buttons of each place that shows.
+  var categories: [String: UNNotificationCategory] = [:]
 
   func start() {
     let center = UNUserNotificationCenter.current()
@@ -167,8 +169,14 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     for n in noticeLines(&buffer) {
       if let id = n.remove {
         center.removeDeliveredNotifications(withIdentifiers: [id])
+        categories[id] = nil
       } else {
-        center.add(UNNotificationRequest(identifier: n.id ?? UUID().uuidString, content: n.content, trigger: nil))
+        let id = n.id ?? UUID().uuidString
+        categories[id] = n.category
+        center.setNotificationCategories(Set(categories.values))
+        let request = UNNotificationRequest(identifier: id, content: n.content, trigger: nil)
+        // Read back first: macOS takes the buttons a moment later than it says, and one added before has none.
+        center.getNotificationCategories { _ in center.add(request) }
       }
     }
   }
@@ -178,8 +186,28 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
   }
 
   func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
-    if let s = r.notification.request.content.userInfo["url"] as? String, let url = URL(string: s) { openAgentView(url) } else { onClick() }
-    done()
+    let content = r.notification.request.content
+    let press = pressed(content.userInfo, action: r.actionIdentifier, text: (r as? UNTextInputNotificationResponse)?.userText)
+    if press == nil || press?["button"] == "open" {
+      if let s = content.userInfo["url"] as? String, let url = URL(string: s) { openAgentView(url) } else { onClick() }
+    }
+    guard let press else { return done() }
+    var post = URLRequest(url: URL(string: "http://127.0.0.1:7777/api/waiting/answer")!, timeoutInterval: 10)
+    post.httpMethod = "POST"
+    post.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    post.httpBody = try? JSONSerialization.data(withJSONObject: press)
+    URLSession.shared.dataTask(with: post) { _, res, _ in
+      if res == nil, press["button"] != "open" { self.notSent(r.notification.request) }
+      DispatchQueue.main.async(execute: done)
+    }.resume()
+  }
+
+  // The server is away, so the notification comes back with its buttons.
+  func notSent(_ was: UNNotificationRequest) {
+    guard let again = was.content.mutableCopy() as? UNMutableNotificationContent else { return }
+    again.subtitle = "Not sent. Mekk's server does not answer"
+    again.sound = nil
+    UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: was.identifier, content: again, trigger: nil))
   }
 }
 

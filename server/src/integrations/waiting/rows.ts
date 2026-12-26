@@ -1,6 +1,7 @@
 import { needsYou, type NeedsRow } from '../../../../shared/chat/needsYou.js';
 import type { BuildQuestion, ChatRun, LiveChat, PendingRequest } from '../../../../shared/protocol.js';
 import { isQuiet } from '../../host/night/night.js';
+import { askOfBuild, askOfRequest, onlyOpen, readPlan, type Ask } from './asks.js';
 
 // One chat that waits for you, with what its notification says. Other Macs get it as it is.
 export type WaitingRow = {
@@ -12,11 +13,14 @@ export type WaitingRow = {
   id: string;
   // Everything that waits in this chat, each time it came. One that has not rung yet rings.
   asks: string[];
-  // What it asks, and what that is about.
-  text: string;
-  detail?: string;
+  // The request is of the agent of a build's task.
   ofTask?: true;
-};
+  // The address of the Mac it waits on; this Mac without it.
+  from?: string;
+} & Ask;
+
+// Names a row among those of all Macs.
+export const keyOf = (r: Pick<WaitingRow, 'from' | 'chat'>) => `${r.from ?? ''} ${r.chat}`;
 
 // What a row is made from, on the Mac of the chat.
 export type Waits = {
@@ -44,7 +48,7 @@ function closedChats(chats: Map<string, LiveChat>, runs: ChatRun[]): (NeedsRow &
 }
 
 // Names what a run waits with. A build on the engine asks again under the same task, so the time of the question counts.
-const askOfRun = (r: ChatRun) =>
+export const askOfRun = (r: ChatRun) =>
   `run:${r.id}:${(r.engine && r.rounds.filter((x) => x.outcome === 'question').at(-1)?.at) || r.round}`;
 
 // The chats that wait, in the order of Needs you. A build before its stop time stays out.
@@ -72,35 +76,28 @@ export function waitsOf(chats: Map<string, LiveChat>, runs: ChatRun[], now = Dat
   });
 }
 
-export const PLAN_READY = 'The plan is ready to read';
-
-function wordsOf({ request, run, live }: Waits, question?: BuildQuestion): Pick<WaitingRow, 'text' | 'detail'> {
-  if (request?.kind === 'question') return { text: request.questions[0]?.question ?? 'It has a question' };
-  if (request) {
-    if (request.toolName === 'ExitPlanMode') return { text: PLAN_READY };
-    const { command } = request.input;
-    return { text: request.title, detail: typeof command === 'string' ? command : request.detail };
-  }
-  if (question) return { text: question.needs.text, detail: question.needs.example };
-  if (!run || live?.asks?.some((a) => a.startsWith('plan:'))) return { text: PLAN_READY };
-  return { text: (run.asked && run.rounds.at(-1)?.line) || run.why };
+function askOf({ request, run, live }: Waits, question?: BuildAsks): Ask {
+  if (request) return askOfRequest(request);
+  if (question && run) return askOfBuild(run.id, question);
+  if (!run || live?.asks?.some((a) => a.startsWith('plan:'))) return readPlan();
+  return onlyOpen((run.asked && run.rounds.at(-1)?.line) || run.why);
 }
 
-// Two tasks of a build can ask at once, and the second stays when the first has its answer.
-const idOf = (ask: string, question?: BuildQuestion) =>
-  question ? `${ask}:${question.kind === 'check' ? 'check' : question.task}` : ask;
+type BuildAsks = Exclude<BuildQuestion, { kind: 'request' }>;
 
-export function rowOf(w: Waits, mac: string, question?: BuildQuestion): WaitingRow {
-  const { detail, text } = wordsOf(w, question);
+// Two tasks of a build can ask at once, and the second stays when the first has its answer.
+export const buildAskId = (ask: string, task: number | 'check') => `${ask}:${task}`;
+
+export function rowOf(w: Waits, mac: string, question?: BuildAsks): WaitingRow {
+  const asked = w.asks[0];
   return {
     chat: w.chat,
     title: w.title,
     mac,
     since: w.since,
-    id: w.request?.id ?? idOf(w.asks[0], question),
+    id: w.request?.id ?? (question ? buildAskId(asked, question.kind === 'check' ? 'check' : question.task) : asked),
     asks: w.asks,
-    text,
-    ...(detail && { detail }),
+    ...askOf(w, question),
     ...(w.live?.ofTask && { ofTask: true as const }),
   };
 }

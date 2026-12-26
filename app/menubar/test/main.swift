@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 
 // Run by app/menubar/check.sh, compiled together with Health.swift.
 let url = URL(string: "http://127.0.0.1:7777/api/health")!
@@ -33,6 +34,21 @@ let lines = [old == [NoticeLine(title: "T", subtitle: "", body: "B", url: "u")],
   shown(old[0].content).contains(.banner), old[0].content.sound != nil, shown(new[0].content) == .list, new[0].content.sound == nil]
 if lines.contains(false) {
   print("FAIL the lines of the notification pipe: \(lines)")
+  failed += 1
+}
+
+// A request with buttons that comes up without a sound, and what a press on it sends.
+var line = Data(#"{"id":"waiting-first","title":"T","silent":true,"pops":true,"row":"r","request":"q","url":"u","buttons":[{"id":"deny","label":"Deny"},{"id":"reply","label":"Reply","reply":true}]}"#.utf8 + [10])
+let asked = noticeLines(&line)[0]
+let words = pressed(asked.content.userInfo, action: "reply", text: "No")
+let buttons = [shown(asked.content) == [.banner, .list], asked.content.categoryIdentifier == asked.category?.identifier,
+  asked.category?.actions.map(\.title) == ["Deny", "Reply"], asked.category?.actions[1] is UNTextInputNotificationAction,
+  asked.category?.actions.contains { $0.options.contains(.foreground) } == false,
+  words == ["place": "waiting-first", "row": "r", "request": "q", "button": "reply", "text": "No"],
+  pressed(asked.content.userInfo, action: UNNotificationDefaultActionIdentifier, text: nil)?["button"] == "open",
+  pressed(old[0].content.userInfo, action: UNNotificationDefaultActionIdentifier, text: nil) == nil]
+if buttons.contains(false) {
+  print("FAIL the buttons of a notification: \(buttons)")
   failed += 1
 }
 

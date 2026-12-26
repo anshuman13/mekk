@@ -4,7 +4,6 @@ import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'bun:test';
 import type { BuildView, ChatRun, LiveChat, PendingPermission } from '../../../../shared/protocol.js';
 import type { BannerLine } from '../../../../shared/node/banner.js';
-import { Rang } from './rang.js';
 import { Waiting } from './waiting.js';
 
 const chat = (n: number, more: Partial<LiveChat> = {}): LiveChat => {
@@ -20,7 +19,7 @@ const chat = (n: number, more: Partial<LiveChat> = {}): LiveChat => {
   return { ...base, lastActive: n, pending: 1, asks: [request.id], request, ...more };
 };
 
-let file = '';
+let dir = '';
 let sent: BannerLine[] = [];
 let open = true;
 const live = { chats: new Map<string, LiveChat>(), runs: [] as ChatRun[] };
@@ -41,7 +40,7 @@ const server = () =>
       if (open) sent.push(line);
       return open;
     },
-    rang: new Rang(file),
+    dir,
   });
 
 // What was sent since the last look, as "place: words", with ! for a sound.
@@ -56,7 +55,7 @@ async function look(w: Waiting) {
 }
 
 beforeEach(() => {
-  file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'waiting-')), 'rang.json');
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'waiting-'));
   open = true;
   screen = new Set();
   live.runs = [];

@@ -64,14 +64,11 @@ private fun Pending.pick() = (this as? Pending.Question)?.questions?.singleOrNul
     !it.multiSelect && it.options.isNotEmpty()
 }
 
-private const val PREVIEW_LINES = 8
 private const val PREVIEW_WIDTH = 100
 
-// The title takes one.
-private const val EDIT_LINES = PREVIEW_LINES - 1
-
-// About the characters in one row of an open notification; a longer line wraps, and wide letters take two places.
-private const val ROW_WIDTH = 40
+// The rows an open notification has, and about the characters in one; a longer line wraps, and wide letters take two
+// places.
+class Room(val rows: Int = 8, val width: Int = 40)
 private val ONE_FILE_MARKS = setOf("New", "Deleted")
 
 private const val WIDE_FROM = '\u2E80'
@@ -83,23 +80,24 @@ class AskPreview(val title: String, val detail: String, val complete: Boolean) {
     val text get() = "$title\n$detail".trim('\n')
 }
 
-fun askPreview(p: Pending.Permission): AskPreview = editPreview(p) ?: when (p.toolName) {
-    "Bash" -> mainInput(p, "", "command")
-    "WebFetch" -> mainInput(p, "Open a web page", "url")
-    "WebSearch" -> mainInput(p, "Search the web", "query")
+// shared/chat/askPreview.ts is the same for the Mac; shared/fixtures/ask-preview.json holds the cases of both.
+fun askPreview(p: Pending.Permission, room: Room = Room()) = editPreview(p, room) ?: when (p.toolName) {
+    "Bash" -> mainInput(p, "", "command", room)
+    "WebFetch" -> mainInput(p, "Open a web page", "url", room)
+    "WebSearch" -> mainInput(p, "Search the web", "query", room)
     else -> {
         val known = p.toolName.isNotBlank() && p.input.keys.any { inputText(p.input, it).isNotBlank() }
-        textPreview(p.toolName, p.input.keys.map { inputLine(p.input, it) }, known)
+        textPreview(p.toolName, p.input.keys.map { inputLine(p.input, it) }, known, room)
     }
 }
 
 // What the agent says about its own request, and how long it may take: not part of what is allowed.
 private val SAID_BESIDE = setOf("description", "prompt", "timeout")
 
-private fun mainInput(p: Pending.Permission, title: String, key: String): AskPreview {
+private fun mainInput(p: Pending.Permission, title: String, key: String, room: Room): AskPreview {
     val main = p.input.s(key).trim('\n')
     val others = p.input.keys - SAID_BESIDE - key
-    return textPreview(title, listOf(main) + others.map { inputLine(p.input, it) }, main.isNotBlank())
+    return textPreview(title, listOf(main) + others.map { inputLine(p.input, it) }, main.isNotBlank(), room)
 }
 
 private fun inputText(input: JsonObject, key: String): String {
@@ -109,33 +107,33 @@ private fun inputText(input: JsonObject, key: String): String {
 
 private fun inputLine(input: JsonObject, key: String) = "$key: ${inputText(input, key)}".trimEnd()
 
-private fun textPreview(title: String, parts: List<String>, known: Boolean): AskPreview {
+private fun textPreview(title: String, parts: List<String>, known: Boolean, room: Room): AskPreview {
     val lines = parts.filter { it.isNotBlank() }.flatMap { it.lines() }
-    val room = PREVIEW_LINES - if (title.isEmpty()) 0 else rows(title)
-    val complete = known && fits(lines, room) && !hides(title)
-    val text = (if (complete) lines else cutLines(lines, room - 1) + OPEN_FOR_ALL).joinToString("\n")
-    return AskPreview(title, text, complete)
+    val left = room.rows - if (title.isEmpty()) 0 else rows(title, room.width)
+    val complete = known && fits(lines, Room(left, room.width)) && !hides(title)
+    val shown = if (complete) lines else cutLines(lines, Room(left - 1, room.width)) + OPEN_FOR_ALL
+    return AskPreview(title, shown.joinToString("\n"), complete)
 }
 
-// The lines that fit in `rows` rows, the last of them cut where the room ends.
-private fun cutLines(lines: List<String>, rows: Int): List<String> {
-    var room = rows
+// The lines that fit, the last of them cut where the room ends.
+private fun cutLines(lines: List<String>, of: Room): List<String> {
+    var room = of.rows
     return lines.mapNotNull { line ->
         val left = room
-        room -= rows(line)
+        room -= rows(line, of.width)
         when {
             left <= 0 -> null
             room >= 0 -> line
             else -> {
                 var used = 0
-                line.takeWhile { c -> (used + width(c) < left * ROW_WIDTH).also { used += width(c) } } + "…"
+                line.takeWhile { c -> (used + width(c) < left * of.width).also { used += width(c) } } + "…"
             }
         }
     }
 }
 
 // An edit request: every file by name, then the changed lines that still fit. Null for any other tool.
-fun editPreview(p: Pending.Permission): AskPreview? {
+fun editPreview(p: Pending.Permission, room: Room = Room()): AskPreview? {
     if (editPairs(p.toolName, p.input) == null) return null
     val edits = editFiles(p.toolName, p.input)
     val changed = edits.flatMap { e -> lineDiff(e.old, e.new).filter { it.mark != ' ' } }
@@ -146,9 +144,11 @@ fun editPreview(p: Pending.Permission): AskPreview? {
 
     val listed = if (names.size > 1 || edits.any { it.to.isNotEmpty() }) names else emptyList()
     val all = listed + changed.map { it.mark + it.text }
-    val lines = editLines(listed, changed)
-    val named = listed.isNotEmpty() || fits(listOf(title), 1)
-    val complete = named && readable(p, edits) && lines == all && fits(all, EDIT_LINES)
+    // The title takes one row.
+    val left = Room(room.rows - 1, room.width)
+    val lines = editLines(listed, changed, left)
+    val named = listed.isNotEmpty() || fits(listOf(title), Room(1, room.width))
+    val complete = named && readable(p, edits) && lines == all && fits(all, left)
     val detail = lines.joinToString("\n").ifEmpty { if (complete) "" else OPEN_FOR_ALL }
     return AskPreview(title, detail, complete)
 }
@@ -163,11 +163,14 @@ private fun oneName(edits: List<FileEdit>): String? = perFile(edits).firstOrNull
 private fun perFile(edits: List<FileEdit>) =
     edits.groupBy { Triple(it.path, it.mark, it.to) }.values.map { same -> same[0].copy(all = same.any { it.all }) }
 
-private fun editLines(names: List<String>, changed: List<DiffLine>): List<String> {
-    val room = EDIT_LINES - names.sumOf(::rows)
-    if (room >= 0) return names + changed.take(room).map { it.mark + it.text.take(PREVIEW_WIDTH) }
+private fun editLines(names: List<String>, changed: List<DiffLine>, room: Room): List<String> {
+    val left = room.rows - names.sumOf { rows(it, room.width) }
+    if (left >= 0) return names + changed.take(left).map { it.mark + it.text.take(PREVIEW_WIDTH) }
     var used = 0
-    val shown = names.takeWhile { name -> (used + rows(name) < EDIT_LINES).also { used += rows(name) } }
+    val shown = names.takeWhile { name ->
+        val takes = rows(name, room.width)
+        (used + takes < room.rows).also { used += takes }
+    }
     return shown + "and ${plural(names.size - shown.size, "more file")}"
 }
 
@@ -178,8 +181,8 @@ private fun readable(p: Pending.Permission, edits: List<FileEdit>): Boolean {
         edits.all { it.path.isNotBlank() && (it.mark.isNotEmpty() || it.old != it.new) }
 }
 
-private fun fits(lines: List<String>, room: Int) =
-    lines.sumOf(::rows) <= room && lines.none(::hides)
+private fun fits(lines: List<String>, room: Room) =
+    lines.sumOf { rows(it, room.width) } <= room.rows && lines.none(::hides)
 
 // Characters that can hide or reorder the text around them.
 private val HIDING = setOf(
@@ -194,7 +197,7 @@ private fun hides(line: String) =
 
 private fun width(c: Char) = if (c >= WIDE_FROM) 2 else 1
 
-private fun rows(line: String) = maxOf(1, (line.sumOf(::width) + ROW_WIDTH - 1) / ROW_WIDTH)
+private fun rows(line: String, wide: Int) = maxOf(1, (line.sumOf(::width) + wide - 1) / wide)
 
 // Each file once, without the folders they all share, so files with the same name can be told apart.
 private fun shortNames(edits: List<FileEdit>): List<String> {

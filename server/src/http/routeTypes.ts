@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type os from 'node:os';
 import type { ChatRun, ClientMessage, LiveChat } from '../../../shared/protocol.js';
 import type { Host } from '../host/client.js';
+import type { Waiting } from '../integrations/waiting/waiting.js';
 import type { Client } from './clients.js';
 import type { apkShare } from '../integrations/appUpdate/apkShare.js';
 import type { Sources } from '../integrations/attention.js';
@@ -22,6 +23,7 @@ export type RouteDeps = {
   allowedPeer: (addr?: string) => boolean;
   networkInterfaces: typeof os.networkInterfaces;
   PORT: number;
+  waiting: Pick<Waiting, 'follow' | 'press'>;
   apk: Pick<ReturnType<typeof apkShare>, 'version' | 'file' | 'peerBuilt'>;
 };
 

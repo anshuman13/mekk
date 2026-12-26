@@ -84,7 +84,7 @@ fun Hub.answerPlan(key: String, chat: String, slug: String, line: String, act: J
 private fun planRoute(slug: String) = "/api/build/plan?slug=${enc(slug)}"
 
 private fun runRoute(rest: String, run: String?) =
-    "/api/build/run$rest" + run?.let { "?run=${enc(it)}" }.orEmpty()
+    "/api/build/run$rest?client=phone" + run?.let { "&run=${enc(it)}" }.orEmpty()
 
 // A build of the chat on the engine: without `run` the one that goes on now, else the newest; null without one.
 suspend fun Hub.engineBuild(chat: String, run: String? = null): EngineBuild? =

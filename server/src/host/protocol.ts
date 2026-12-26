@@ -1,4 +1,5 @@
 import type { SketchAct } from '../../../shared/board/sketch.js';
+import type { Device } from './commands.js';
 import type { FindingAnswer } from './findings/answer.js';
 import type {
   Account,
@@ -31,10 +32,13 @@ export type HostRequest =
   // A sketch of a card on the Board. Answers which one it is, also for a new one.
   | { op: 'sketch'; card: string; act: SketchAct }
   // The builds of a chat on the engine; without run the one that goes on now.
-  | ({ op: 'build'; id: string; run?: string } & BuildAsk)
+  // on: the device an answer came from.
+  | ({ op: 'build'; id: string; run?: string; on?: Device } & BuildAsk)
   | { op: 'build_stop'; run: string }
   | { op: 'crons' }
-  | { op: 'cmd'; id: string; msg: ClientMessage }
+  | { op: 'cmd'; id: string; msg: ClientMessage; on?: Device }
+  // How a request that is gone was answered; null when that is not known.
+  | { op: 'answered'; id: string }
   | { op: 'open'; sessionId: string }
   | {
       op: 'new';

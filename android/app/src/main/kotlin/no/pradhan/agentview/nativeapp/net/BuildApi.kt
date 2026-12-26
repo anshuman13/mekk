@@ -9,7 +9,7 @@ interface BuildRemote {
 }
 
 class BuildApi(private val api: Api) : BuildRemote {
-    private fun route(run: String) = "/api/build/run?run=${enc(run)}"
+    private fun route(run: String) = "/api/build/run?run=${enc(run)}&client=phone"
 
     override suspend fun read(chat: String, run: String): EngineBuild? =
         protocolJson.decodeFromString(api.get(route(run), chat))

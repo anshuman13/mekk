@@ -1,0 +1,9 @@
+[
+  { "name": "allowed on the Mac", "answered": { "how": "allowed", "on": "Mac" }, "expected": "You allowed it on the Mac." },
+  { "name": "denied on the phone", "answered": { "how": "denied", "on": "phone" }, "expected": "You denied it on the phone." },
+  { "name": "an answer that was picked", "answered": { "how": "answered", "text": "Never", "on": "phone" }, "expected": "You chose “Never” on the phone." },
+  { "name": "several questions at once", "answered": { "how": "answered", "on": "Mac" }, "expected": "You answered it on the Mac." },
+  { "name": "long words of your own", "answered": { "how": "answered", "text": "Use the list from December, but leave out the rooms that are closed", "on": "Mac" }, "expected": "You answered it on the Mac." },
+  { "name": "the chat stopped by itself", "answered": { "how": "gone" }, "expected": "The chat no longer asks." },
+  { "name": "nobody knows, as after a restart", "answered": null, "expected": "" }
+]

@@ -1,11 +1,22 @@
-import type { BuildQuestion, BuildView, ChatRun, LiveChat } from '../../../../shared/protocol.js';
+import path from 'node:path';
+import type { BuildQuestion, BuildView, ChatRun, LiveChat, PendingRequest } from '../../../../shared/protocol.js';
 import type { BannerLine } from '../../../../shared/node/banner.js';
 import { errText } from '../../../../shared/util.js';
 import type { Host } from '../../host/client.js';
+import { STATE_DIR } from '../../config.js';
 import { log } from '../../log.js';
-import { Places } from './places.js';
+import { Answers } from './answers.js';
+import { wasCut } from './cutInput.js';
+import { Peers, type OwnRows } from './peers.js';
+import { Places, type PlaceId } from './places.js';
 import { Rang } from './rang.js';
-import { rowOf, waitsOf, type WaitingRow, type Waits } from './rows.js';
+import { keyOf, rowOf, waitsOf, type WaitingRow, type Waits } from './rows.js';
+import { otherMac, thisMac, type Target } from './targets.js';
+
+type Asked = Exclude<BuildQuestion, { kind: 'request' }>;
+
+const LATELY = 50;
+const nameOf = (r: WaitingRow) => `${keyOf(r)} ${r.id}`;
 
 const SOON_MS = 200;
 // A stop time that has passed changes no message of the host.
@@ -22,9 +33,16 @@ type Deps = {
   app: string;
   banner: (line: BannerLine) => boolean;
   rang?: Rang;
+  // Where the kept files are.
+  dir?: string;
+  // The addresses of the other Macs, and what sends an answer to one.
+  peers?: () => Promise<string[]>;
+  other?: (base: string) => Target;
 };
 
-// The chats of this Mac that wait for you, kept up to date, and the notifications about them.
+type Press = { place: PlaceId; row?: string; request?: string; button: string; text?: string };
+
+// The chats that wait for you, of this Mac and of the others, and the notifications about them.
 export class Waiting {
   private rang: Rang;
   private places: Places;
@@ -33,10 +51,30 @@ export class Waiting {
   private busy: Promise<void> | undefined;
   private again = false;
   private seen = new Map<string, number>();
-  private questions = new Map<string, BuildQuestion | undefined>();
+  private questions = new Map<string, Asked | undefined>();
+  private whole = new Map<string, PendingRequest>();
+  // This Mac's own, once they are known, and who follows them.
+  private own: OwnRows | undefined;
+  private followers = new Set<(own: OwnRows) => void>();
+  private peers: Peers;
+  private answers: Answers;
+  // What the places showed lately, for a press that comes when its request has just gone.
+  private lately = new Map<string, WaitingRow>();
 
   constructor(private d: Deps) {
-    this.rang = d.rang ?? new Rang();
+    const dir = d.dir ?? STATE_DIR;
+    this.rang = d.rang ?? new Rang(path.join(dir, 'rang.json'));
+    const other = d.other ?? otherMac;
+    this.answers = new Answers({
+      target: (from) => (from ? other(from) : thisMac(d.host)),
+      changed: this.changed,
+      file: path.join(dir, 'kept-answers.json'),
+    });
+    this.peers = new Peers({
+      find: d.peers ?? (async () => []),
+      changed: this.changed,
+      back: (url) => void this.answers.sendAll(url, true),
+    });
     this.places = new Places(d.banner, d.app);
   }
 
@@ -44,8 +82,10 @@ export class Waiting {
   start() {
     this.clock ??= setInterval(() => {
       this.places.flush();
+      for (const url of ['', ...this.peers.urls()]) if (!url || this.peers.up(url)) void this.answers.sendAll(url);
       this.changed();
     }, EVERY_MS).unref();
+    this.peers.start();
     this.changed();
   }
 
@@ -83,15 +123,48 @@ export class Waiting {
       const muted = w.sessionId ? await this.d.muted(w.sessionId).catch(() => false) : false;
       (muted || seen.has(w.chat) ? silent : away).push(w);
     }
-    // One you looked at comes back without a sound.
-    this.rang.note(silent);
     const rows = await Promise.all(away.map((w) => this.row(w)));
-    this.show(rows);
+    this.tell({ rows, seen: silent.flatMap((w) => w.asks) });
+    // One you looked at comes back without a sound.
+    this.rang.note([...silent, { asks: this.peers.seen() }]);
+    this.show([...rows, ...this.peers.rows()].sort((a, b) => a.since - b.since));
   }
 
-  private show(rows: WaitingRow[]) {
-    this.places.show(rows, this.rang.rings);
+  private show(all: WaitingRow[]) {
+    const rows = all.filter((r) => !this.answers.has(r));
+    const note = this.answers.noteNow();
+    const up = (r: WaitingRow) => !r.from || this.peers.up(r.from);
+    this.places.show({ rows, kept: this.answers.waiting(), note, up }, this.rang.rings, this.answers.takePop());
     this.rang.note(rows);
+    for (const r of rows) this.lately.set(nameOf(r), r);
+    for (const name of [...this.lately.keys()].slice(0, -LATELY)) this.lately.delete(name);
+  }
+
+  private tell(own: OwnRows) {
+    if (JSON.stringify(own) === JSON.stringify(this.own)) return;
+    this.own = own;
+    for (const f of this.followers) f(own);
+  }
+
+  // This Mac's own chats for another Mac, now and on each change. Those of other Macs are never passed on.
+  follow = (tell: (own: OwnRows) => void) => {
+    this.followers.add(tell);
+    if (this.own) tell(this.own);
+    return () => void this.followers.delete(tell);
+  };
+
+  // A press on a notification. False when nobody knows its request, as after a restart: it is shown again then.
+  press({ place, row, request, button, text }: Press): boolean {
+    this.places.pressed(place);
+    if (button === 'open' || !row || !request) return true;
+    if (button === 'retry') void this.answers.retry(request);
+    else if (button === 'back') this.answers.takeBack(request);
+    else {
+      const asked = this.lately.get(`${row} ${request}`);
+      if (!asked) return false;
+      void this.answers.press(asked, button, text);
+    }
+    return true;
   }
 
   private settled(waits: Waits[], now = Date.now()) {
@@ -108,7 +181,22 @@ export class Waiting {
   }
 
   private async row(w: Waits): Promise<WaitingRow> {
-    return rowOf(w, this.d.mac(), w.run?.engine && !w.request ? await this.question(w, w.run) : undefined);
+    const question = w.run?.engine && !w.request ? await this.question(w, w.run) : undefined;
+    return rowOf({ ...w, ...(w.request && { request: await this.full(w.chat, w.request) }) }, this.d.mac(), question);
+  }
+
+  // Long input is cut in the live list. A request that cannot be read stays cut, so it has no Allow.
+  private async full(chat: string, request: PendingRequest) {
+    if (request.kind !== 'permission' || !wasCut(request.input)) return request;
+    const known = this.whole.get(request.id);
+    if (known) return known;
+    const open = await thisMac(this.d.host)
+      .pending(chat)
+      .catch(() => []);
+    const found = open.find((r) => r.id === request.id);
+    if (this.whole.size > 50) this.whole.clear();
+    if (found) this.whole.set(request.id, found);
+    return found ?? request;
   }
 
   // The live list only says that a build asks something. Read once for each question.
@@ -117,7 +205,7 @@ export class Waiting {
     if (this.questions.has(key)) return this.questions.get(key);
     try {
       const view = await this.d.host.req<BuildView | null>({ op: 'build', id: w.chat, run: run.id, ask: 'view' });
-      const asks = view?.questions.find((q) => q.kind !== 'request');
+      const asks = view?.questions.find((q): q is Asked => q.kind !== 'request');
       if (this.questions.size > 50) this.questions.clear();
       this.questions.set(key, asks);
       return asks;

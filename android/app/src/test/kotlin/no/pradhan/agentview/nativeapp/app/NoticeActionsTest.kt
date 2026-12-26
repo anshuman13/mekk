@@ -213,6 +213,17 @@ class NoticeActionsTest {
         return asked(case.getValue("tool").jsonPrimitive.content, case.getValue("input").jsonObject)
     }
 
+    @Test fun aRequestShowsTheSameAsOnTheMac() {
+        for (e in Json.parseToJsonElement(File("../../shared/fixtures/ask-preview.json").readText()).jsonArray) {
+            val c = e.jsonObject
+            fun text(key: String) = c.getValue(key).jsonPrimitive.content
+            val p = Pending.Permission("p1", text("tool"), "Can it?", "", c.getValue("input").jsonObject, true, false)
+            val shown = askPreview(p, Room(text("rows").toInt(), text("width").toInt()))
+            val wanted = listOf(text("title"), text("detail"), text("complete"))
+            assertEquals(text("name"), wanted, listOf(shown.title, shown.detail, "${shown.complete}"))
+        }
+    }
+
     @Test fun everyFileOfARequestIsNamedBeforeItsLines() {
         val n = shared("every file has its path, and a new and a deleted one say so")
         assertEquals("Can it do this?", n.title)

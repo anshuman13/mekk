@@ -223,4 +223,6 @@ and each session reports its driver's capabilities, so another provider can be a
 
 **A Claude chat starts with two of Mekk's tools, and loads the others when it needs them.** All 18 took about 11,400 tokens before the first message, and most chats use only a few. In six real requests the agent found the right tool each time. Build tasks and OpenRouter chats still get all of theirs at the start (26 Dec 2026).
 
+**Each server watches the waiting chats of the other Macs.** You answer where you sit, so a Mac shows them all, and an answer goes straight to the Mac that asked. A list on one Mac for all would be gone when that Mac sleeps (27 Dec 2026).
+
 **The phone asks for a network that is not a VPN.** NetBird is a VPN and can look connected in flight mode, so Android's default network would put the blame on the Mac. The app counts the networks with internet besides the VPN, and with none it says "No network" (26 Dec 2026).

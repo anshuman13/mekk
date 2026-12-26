@@ -36,6 +36,7 @@ import { tellHeld } from './night/morning.js';
 import { night } from './night/night.js';
 import { newChatInfo } from './start/how.js';
 import { refreshMarks, sendMark, sendPins } from './seen.js';
+import { answeredOf } from '../integrations/waiting/answered.js';
 import { LAST, remember, saveAndExit } from './restore/persist.js';
 import { moveProjects } from './restore/moveProjects.js';
 import { restoreChats } from './restore/restoreChats.js';
@@ -169,8 +170,10 @@ async function handle(req: HostRequest): Promise<unknown> {
         Date.now(),
       );
     case 'cmd':
-      await command(get(req.id), req.msg);
+      await command(get(req.id), req.msg, req.on);
       return null;
+    case 'answered':
+      return answeredOf(req.id);
     case 'open':
       return (await openSaved(req.sessionId)).id;
     case 'new':

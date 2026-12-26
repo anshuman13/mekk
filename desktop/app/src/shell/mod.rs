@@ -332,9 +332,18 @@ pub fn run(dir: PathBuf, raises: async_channel::Receiver<Option<link::Target>>, 
             while let Ok(asked) = raises.recv().await {
                 cx.update(|cx| {
                     raise(false, cx);
+                    // A chat of another Mac: that Mac comes in the window first.
+                    if let Some(link::Target::Chat { mac, .. }) = &asked {
+                        let settings = linked.read(cx).shell.read(cx).settings.clone();
+                        let _ = handle.update(cx, |_, window, cx| {
+                            settings.update(cx, |s, cx| s.use_mac(mac, window, cx));
+                        });
+                    }
+                });
+                cx.update(|cx| {
                     let sidebar = linked.read(cx).shell.read(cx).sidebar.clone();
                     sidebar.update(cx, |b, cx| match asked {
-                        Some(link::Target::Chat(id)) => b.open_chat(&id, cx),
+                        Some(link::Target::Chat { id, .. }) => b.open_chat(&id, cx),
                         Some(link::Target::Home) => {
                             // One of Home's pages may be open.
                             cx.emit(ClickedAgain);

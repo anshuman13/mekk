@@ -160,6 +160,7 @@ const waiting = new Waiting({
   mac: () => macLabel(),
   app: APP,
   banner: showsBanners ? sendBanner : () => true,
+  ...(showsBanners && { peers: () => peerMacs(String(PORT)) }),
 });
 
 function sendAlarm(a: Extract<HostLine, { alarm: unknown }>['alarm']) {
@@ -248,6 +249,7 @@ const { dispatch } = createRoutes({
   networkInterfaces: os.networkInterfaces,
   PORT,
   apk,
+  waiting,
 });
 
 async function handle(req: Request, server: Bun.Server<SocketData>): Promise<Response | undefined> {
@@ -260,7 +262,8 @@ async function handle(req: Request, server: Bun.Server<SocketData>): Promise<Res
   const url = new URL(req.url);
   // Hub syncs, git pushes and worktree creation may run past the 255 s idle limit; their own timeouts end them. The event
   // stream stays open for as long as the tab does.
-  if (req.method === 'POST' || req.method === 'DELETE' || url.pathname === '/api/events') server.timeout(req, 0);
+  if (req.method === 'POST' || req.method === 'DELETE' || ['/api/events', '/api/waiting'].includes(url.pathname))
+    server.timeout(req, 0);
   if (url.pathname === '/ws') {
     const data: SocketData = { url: req.url };
     return server.upgrade(req, { data }) ? undefined : new Response('Expected a WebSocket upgrade', { status: 400 });
@@ -478,7 +481,7 @@ function handleCommand(client: Client, msg: ClientMessage, target?: string): Pro
       const id = ('run' in msg ? live.runs.find((r) => r.id === msg.run)?.chatId : undefined) ?? target ?? client.view;
       // No pre-check against live.chats: the host's live broadcast is debounced, so a prompt sent right after a new
       // chat's init would be dropped. The host itself answers "This chat was closed" for an unknown id.
-      const taken = host.req({ op: 'cmd', id, msg });
+      const taken = host.req({ op: 'cmd', id, msg, on: client.phone ? 'phone' : 'Mac' });
       if (ANSWERED.has(msg.type)) return taken;
       taken.catch(fail);
     }

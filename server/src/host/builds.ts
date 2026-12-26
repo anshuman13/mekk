@@ -20,6 +20,8 @@ import type { ChatBuilds } from '../agent/types.js';
 import { readyTasks, tasksStarted } from '../board/builds.js';
 import { linkBuild } from '../board/link.js';
 import { onBattery } from '../integrations/battery.js';
+import { askOfRun, buildAskId } from '../integrations/waiting/rows.js';
+import { noteAnswered } from '../integrations/waiting/answered.js';
 import { pageBefore } from '../session/eventLog.js';
 import { specFile, withFiles } from '../session/build/engine/whole.js';
 import { everyTask } from '../session/build/engine/draft.js';
@@ -48,6 +50,7 @@ import {
   weekFull,
   weekUsed,
 } from './engine.js';
+import type { Device } from './commands.js';
 import { runs } from './listing.js';
 import type { BuildAsk } from './protocol.js';
 import { runningAgents } from './restore/restore.js';
@@ -594,7 +597,18 @@ export const chatBuilds = (chat: AgentSession): ChatBuilds => ({
   },
 });
 
-export async function buildOp(chat: AgentSession, { run, ...req }: { run?: string } & BuildAsk) {
+// Names what an answer is about, as the notification that asked does.
+async function askedBy(chat: AgentSession, id: string | undefined, a: BuildAct) {
+  if (a.op !== 'answer' && a.op !== 'check') return undefined;
+  const { b } = await pick(chat, id);
+  const run = b && runs.shown().find((r) => r.id === b.id);
+  return run && buildAskId(askOfRun(run), a.op === 'answer' ? a.task : 'check');
+}
+
+export async function buildOp(
+  chat: AgentSession,
+  { run, on = 'Mac', ...req }: { run?: string; on?: Device } & BuildAsk,
+) {
   if (req.ask === 'transcript') return transcript(chat, run, req);
   if (req.ask === 'design') {
     const { b } = await pick(chat, run);
@@ -602,6 +616,8 @@ export async function buildOp(chat: AgentSession, { run, ...req }: { run?: strin
     return { cwd: b.home, slug: b.design };
   }
   if (req.ask !== 'act') return req.ask === 'view' ? view(chat, run) : history(chat, run);
+  const asked = await askedBy(chat, run, req.act);
   await act(chat, run, req.act);
+  if (asked) noteAnswered(asked, { how: 'answered', on, ...(req.act.op === 'answer' && { text: req.act.text }) });
   return null;
 }
