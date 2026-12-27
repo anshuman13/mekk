@@ -54,7 +54,7 @@ fn on_off(
 }
 
 // A row of a settings card: the label over its muted hint, the control at the end.
-fn setting(id: &str, label: &str, hint: &str, trailing: AnyElement, c: &Colors) -> AnyElement {
+pub(super) fn setting(id: &str, label: &str, hint: &str, trailing: AnyElement, c: &Colors) -> AnyElement {
     div()
         .id(SharedString::from(format!("st-{id}")))
         .flex()
@@ -76,7 +76,7 @@ fn setting(id: &str, label: &str, hint: &str, trailing: AnyElement, c: &Colors) 
 }
 
 // A muted line under a card.
-fn footnote(text: impl Into<SharedString>, c: &Colors) -> Div {
+pub(super) fn footnote(text: impl Into<SharedString>, c: &Colors) -> Div {
     div()
         .px(kit::ROW_PAD)
         .text_size(tokens::TEXT_SMALL)
@@ -88,6 +88,7 @@ fn group_icon(group: &str) -> &'static str {
     match group {
         "Appearance" => "color-mode",
         "Editor" => "code",
+        "Notifications" => "bell",
         "Models" => "sparkle",
         "Macs" => "vm",
         "Tools" => "plug",
@@ -523,11 +524,12 @@ impl Settings {
     }
 
     // The open group's settings.
-    fn group_el(&self, cx: &mut Context<Self>) -> Div {
+    fn group_el(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
         let rows = match self.group {
             "Appearance" => self.appearance(cx),
             "Editor" => self.editor(cx),
+            "Notifications" => vec![],
             "Models" => self.models(cx),
             "Macs" => self.macs(cx),
             "Tools" => self.tools(cx),
@@ -542,6 +544,7 @@ impl Settings {
         } else {
             vec![]
         };
+        let notices = (self.group == "Notifications").then(|| self.notices_el(window, cx));
         let unread = self.unread().cloned().map(|e| {
             let retry =
                 kit::button("st-retry", "Retry", &c).on_click(cx.listener(|s, _, window, cx| s.load(window, cx)));
@@ -552,6 +555,7 @@ impl Settings {
             .flex_col()
             .gap(tokens::SPACE_12)
             .children(unread)
+            .children(notices)
             .when(self.group == "Models", |d| d.child(self.accounts_card(cx)))
             .when(waits, |d| d.child(kit::loading("st-loading", 3)))
             .when(!rows.is_empty(), |d| d.child(kit::list(rows, kit::ROW_PAD, &c)))
@@ -560,7 +564,7 @@ impl Settings {
 }
 
 impl Render for Settings {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = Theme::of(cx).c;
         let narrow = self.room < BOTH_MIN;
         let query = self.query(cx);
@@ -581,7 +585,7 @@ impl Render for Settings {
         let content = if searches {
             self.found_el(&query, cx)
         } else {
-            self.group_el(cx)
+            self.group_el(window, cx)
         };
         let list = (!narrow).then(|| self.groups_el(cx));
         // The menu and the search say what shows by themselves.

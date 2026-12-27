@@ -146,7 +146,9 @@ shows a system notification with a sound if no window is viewing that chat, a fi
 30 seconds; clicking it opens that chat in the desktop app when `Mekk.app` is installed (the window is raised and the chat
 shown, `app/menubar/Open.swift` and `desktop/app/src/shell/link.rs`), else a line says the app is not
 installed.
-The desktop app has no switch for this; macOS settings turn the notifications off.
+Settings > Notifications has a switch for Needs you, Finished and Failed on this Mac (kept by the server of the computer you sit
+at), and Quiet nights with its hours and the switch that lets a chat ring at night, which hold on every device. While a device
+still has the old hours, a line under them names it.
 
 Chats that wait for you have two places on the Mac (`server/src/integrations/waiting/`): the one that has waited longest,
 titled with the chat and its Mac, and one line that names the others ("2 more chats wait: Gift cards and Winter prices",

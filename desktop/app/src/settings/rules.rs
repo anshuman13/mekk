@@ -11,12 +11,19 @@ use crate::shell::away::words::not_answered_line;
 static MODEL_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\w~.-]+/[\w.-]+(?::[\w.-]+)*$").unwrap());
 
 // Every setting's group and name, as its row shows it, for the search. The Macs' rows have their own names.
-const NAMES: [(&str, &str); 14] = [
+const NAMES: [(&str, &str); 21] = [
     ("Appearance", "Theme"),
     ("Editor", "Code font size"),
     ("Editor", "Tab size"),
     ("Editor", "Insert spaces"),
     ("Editor", "Word wrap"),
+    ("Notifications", "Needs you"),
+    ("Notifications", "Finished"),
+    ("Notifications", "Failed"),
+    ("Notifications", "Quiet nights"),
+    ("Notifications", "From"),
+    ("Notifications", "To"),
+    ("Notifications", "Ring when a chat needs you or fails"),
     ("Models", "Claude accounts"),
     ("Models", "OpenRouter"),
     ("Models", "Codex"),

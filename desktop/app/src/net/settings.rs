@@ -2,10 +2,10 @@
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::Api;
-use crate::settings::data::{Connect, PublicSettings, RouterView};
+use crate::settings::data::{Connect, NoticeKinds, NoticePage, PublicSettings, Quiet, RouterView};
 
 const WAIT: Duration = Duration::from_secs(30);
 // A Mac that sleeps does not answer at all.
@@ -35,6 +35,18 @@ impl Api {
     pub fn answers(&self) -> bool {
         self.json_call("GET", "/api/connect", &[("peer", "1")], &Value::Null, LOOK)
             .is_ok()
+    }
+
+    pub fn notices(&self) -> Result<NoticePage, String> {
+        parse(self.json_call("GET", "/api/quiet", &[], &Value::Null, WAIT)?)
+    }
+
+    pub fn save_quiet(&self, quiet: &Quiet) -> Result<NoticePage, String> {
+        parse(self.json_call("POST", "/api/quiet", &[], &json!(quiet), WAIT)?)
+    }
+
+    pub fn save_notice_kinds(&self, kinds: &NoticeKinds) -> Result<NoticePage, String> {
+        parse(self.json_call("POST", "/api/quiet/kinds", &[], &json!(kinds), WAIT)?)
     }
 
     pub fn router(&self, refresh: bool) -> Result<RouterView, String> {

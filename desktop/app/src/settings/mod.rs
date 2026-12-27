@@ -1,7 +1,8 @@
-// The Settings page: Appearance and Editor saved on this Mac (`prefs.rs`), Models and the Mac name on the server,
+// The Settings page: Appearance and Editor saved on this Mac (`prefs.rs`), Notifications (`notices.rs`), Models and the Mac name on the server,
 // and Macs, which picks the server this window talks to and restarts the app on it. A search finds a setting by its name.
 mod accounts;
 pub mod data;
+mod notices;
 pub mod prefs;
 pub mod rules;
 #[cfg(test)]
@@ -35,7 +36,15 @@ pub fn init(cx: &mut App) {
     cx.bind_keys([KeyBinding::new("escape", Back, Some(CONTEXT))]);
 }
 
-pub const GROUPS: [&str; 6] = ["Appearance", "Editor", "Models", "Macs", "Tools", "About"];
+pub const GROUPS: [&str; 7] = [
+    "Appearance",
+    "Editor",
+    "Notifications",
+    "Models",
+    "Macs",
+    "Tools",
+    "About",
+];
 
 pub struct Settings {
     api: Api,
@@ -62,6 +71,7 @@ pub struct Settings {
     // Why the server's settings could not be read.
     unread: Option<String>,
     accounts_unread: Option<String>,
+    notices: notices::Notices,
     pub mac_label: Field<InputState>,
     pub key: Entity<InputState>,
     pub model: Entity<InputState>,
@@ -139,6 +149,7 @@ impl Settings {
             note: None,
             unread: None,
             accounts_unread: None,
+            notices: notices::Notices::default(),
             note_ok: false,
             mac_label: Field::new(mac_label),
             key,
@@ -197,6 +208,9 @@ impl Settings {
         if self.group == "Models" {
             self.load_accounts(window, cx);
         }
+        if self.group == "Notifications" {
+            self.load_notices(window, cx);
+        }
     }
 
     pub fn load_macs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -228,6 +242,7 @@ impl Settings {
     pub fn unread(&self) -> Option<&String> {
         match self.group {
             "Models" | "About" => self.unread.as_ref(),
+            "Notifications" => self.notices.unread(),
             _ => None,
         }
     }
@@ -275,6 +290,9 @@ impl Settings {
         }
         if group == "Models" {
             self.load_accounts(window, cx);
+        }
+        if group == "Notifications" {
+            self.load_notices(window, cx);
         }
         cx.notify();
     }
@@ -547,6 +565,7 @@ impl Settings {
         let here = |s: &str| if s.is_empty() { "not set" } else { "set" }.to_owned();
         match self.group {
             "Appearance" | "Editor" => page.fact("Your choices", page_text::fields(Prefs::of(cx))),
+            "Notifications" => page.fact("Your choices", page_text::fields(&self.notices.facts())),
             "Models" => {
                 let s = self.public.clone().unwrap_or_default();
                 let on = |p: &data::ProviderOption| format!("{}: {}", p.label, if p.enabled { "on" } else { "off" });
@@ -587,6 +606,7 @@ impl Settings {
                 "mac": v.mac,
                 "slots": v.accounts.iter().map(|a| json!([a.slot, a.state, a.same])).collect::<Vec<_>>(),
             })),
+            "notices": self.notices.facts(),
             "routerOpen": self.router_open,
             "note": self.note,
             "unread": self.unread(),

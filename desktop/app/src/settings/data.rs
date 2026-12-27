@@ -1,5 +1,5 @@
-// The settings routes' replies: `/api/settings`, `/api/connect`, `/api/openrouter/native` and `/api/setup/accounts`.
-use serde::Deserialize;
+// The settings routes' replies: `/api/settings`, `/api/connect`, `/api/openrouter/native`, `/api/setup/accounts` and `/api/quiet`.
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -87,4 +87,31 @@ pub struct ClaudeAccount {
     pub email: Option<String>,
     pub org: Option<String>,
     pub same: Option<String>,
+}
+
+// `GET /api/quiet` (server/src/http/quietRoutes.ts). waits: which devices still have older hours, as a sentence.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct NoticePage {
+    pub quiet: Quiet,
+    pub waits: String,
+    pub kinds: NoticeKinds,
+}
+
+// The hours of `Quiet` in shared/quiet.ts, as a change sends them: the server says when it was made.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Quiet {
+    pub on: bool,
+    pub from: u32,
+    pub to: u32,
+    pub ring: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct NoticeKinds {
+    pub needs: bool,
+    pub finished: bool,
+    pub failed: bool,
 }
