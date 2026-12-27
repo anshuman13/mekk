@@ -28,7 +28,7 @@ The phone's page is in [layout.md](layout.md#source-control-on-the-phone).
   `shared/fixtures/commit-ticks.json`). All are ticked at the start, or only what was staged before, and then a line says so. The app keeps
   the ticks per chat until the commit, and git's staging is written then. The heading has a tick for all. A file opens as
   an inline diff where one change is left out or put in ([editor.md](editor.md)); that is git's staging of the file, its
-  tick is then half and the row says "1 of 2 changes goes in". The keys are in [keyboard.md](keyboard.md)
+  tick is then half and the row says "1 of 2 changes goes in" in the place of its lines. The keys are in [keyboard.md](keyboard.md)
 - **Undo** puts files back to what is staged or committed and removes new ones. The server keeps a copy first
   (`server/src/workspace/undone.ts`), and without one nothing is undone and the page says why, with Retry. A line under the files then
   offers to bring them back until the next write, and that can be undone too. Undo All asks first, one file does not. A file that

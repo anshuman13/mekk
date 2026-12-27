@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,13 +45,20 @@ fun StepBox(
     StepButtons(s, c.idle, onAct)
     when (s.shows) {
         StepShows.TAIL -> push?.tail?.let {
-            CodeBlock(it, modifier = Modifier.padding(horizontal = Tokens.listPad), runnable = false)
+            LastLines(it, Modifier.padding(horizontal = Tokens.listPad).padding(bottom = Tokens.sp8))
         }
         StepShows.COMMITS -> Unpushed(c.next, opens.commits)
         StepShows.TORN -> c.tornRows.forEach { TornRow(it, c, opens) }
         else -> Unit
     }
 }
+
+// What a check or git printed. It opens at the end, where they say why.
+@Composable
+private fun LastLines(text: String, modifier: Modifier = Modifier) =
+    Column(modifier.heightIn(max = Tokens.scrollShort).verticalScroll(rememberScrollState(Int.MAX_VALUE))) {
+        CodeBlock(text, runnable = false)
+    }
 
 @Composable
 private fun StepButtons(s: CommitStep, enabled: Boolean, onAct: (StepDoes) -> Unit) =
@@ -173,7 +182,7 @@ fun StopDialog(c: Committing, onOpen: (ConflictMarks) -> Unit) {
         null -> Unit
         is CommitStop.Marked -> MarkedDialog(stop.marks, { onOpen(stop.marks) }, stop.anyway, close)
         is CommitStop.Refused -> Dialog(stop.title, close, actions = { Button("Close", close) }) {
-            CodeBlock(stop.text, modifier = Modifier.heightIn(max = Tokens.scrollShort), runnable = false)
+            LastLines(stop.text)
         }
         is CommitStop.InTheWay -> Dialog(
             "Not pulled",

@@ -83,7 +83,6 @@ impl Changes {
             })
             .children(match s.shows {
                 Shows::Tail => push.and_then(|p| p.tail.clone()).map(|t| self.tail(t, c)),
-                Shows::Commits => next.map(|n| self.commits(n, c, cx)),
                 _ => None,
             })
     }
@@ -123,7 +122,7 @@ impl Changes {
     }
 
     // The commits that are not pushed. A press shows one in the history.
-    fn commits(&self, next: &GitNext, c: &Colors, cx: &mut Context<Self>) -> Div {
+    pub(super) fn commits(&self, next: &GitNext, c: &Colors, cx: &mut Context<Self>) -> Div {
         let now = now_ms();
         let more = next.unpushed.saturating_sub(next.commits.len());
         let row = |(n, commit): (usize, &crate::net::UnpushedCommit)| {
@@ -149,8 +148,9 @@ impl Changes {
         };
         div()
             .flex()
+            .flex_none()
             .flex_col()
-            .mx(-tokens::SPACE_8)
+            .px(tokens::SPACE_4)
             .children(next.commits.iter().enumerate().map(row))
             .when(more > 0, |d| {
                 d.child(

@@ -9,7 +9,7 @@ use gpui_kit::*;
 use tilework_gpui::{Button, Checkbox};
 
 use super::rules::{self, Next, SUBJECT_MAX};
-use super::step::{self, CommitBox};
+use super::step::{self, CommitBox, Shows};
 use super::ticks::{self, Row, Tick};
 use super::{AskRun, CONTEXT, Changes, Draft, Keys, NextChange, OpenDiff, PreviousChange, ShowHistory, StepDiff};
 use crate::sidebar::parts;
@@ -474,7 +474,10 @@ impl Changes {
         let torn = f.conflict;
         // What a half tick means takes the folder's place.
         let half = (tick == Tick::Half).then(|| self.status.as_ref().map(|s| ticks::half_text(&f.path, s)));
-        let (beside, twin) = match half.flatten() {
+        let half = half.flatten();
+        // The narrow row has no room for its lines too.
+        let end = (torn || half.is_none()).then(|| ticks::row_end(f, self.lines.get(&f.path).copied()));
+        let (beside, twin) = match half {
             Some(text) => (text, false),
             None => (folder, twin),
         };
@@ -593,7 +596,7 @@ impl Changes {
                     .flex_none()
                     .text_size(tokens::TEXT_SMALL)
                     .text_color(if torn { c.err } else { c.fg_muted })
-                    .child(ticks::row_end(f, self.lines.get(&f.path).copied())),
+                    .children(end),
             )
             .child(hover_acts)
             .tip(format!("{} • {}", f.path, rules::status_name(&rules::letter(f))))
@@ -687,6 +690,9 @@ impl Render for Changes {
             .as_ref()
             .and_then(|n| step::also_push(n, shown))
             .filter(|_| self.amend.is_none());
+        // They can be more than the pane has room for, so they scroll in the place of the files.
+        let commits = step.as_ref().is_some_and(|s| s.shows == Shows::Commits);
+        let commits = self.next.as_ref().filter(|_| commits).map(|n| self.commits(n, &c, cx));
         let empty = files.is_empty() && step.is_none() && shown == CommitBox::Hidden && self.next.is_some();
         div()
             .key_context(CONTEXT)
@@ -741,6 +747,7 @@ impl Render for Changes {
                     .overflow_y_scroll()
                     .track_scroll(&self.reveal.scroll)
                     .restrict_scroll_to_axis()
+                    .children(commits)
                     .children(files)
                     .when(empty, |d| {
                         d.child(div().px(tokens::SPACE_12).child(kit::empty_state(

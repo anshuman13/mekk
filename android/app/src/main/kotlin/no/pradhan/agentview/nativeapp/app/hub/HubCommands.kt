@@ -128,11 +128,17 @@ fun Hub.closeChat(id: String) {
 
 fun Hub.retryTurn(chat: String) = post(retryCmd(), chat)
 
-fun Hub.submit(text: String, steer: Boolean, saved: String = text, voice: Boolean = false, onLost: () -> Unit) {
+fun Hub.submit(
+    text: String,
+    steer: Boolean,
+    saved: String = text,
+    voice: Boolean = false,
+    chat: String = store.wanted,
+    onLost: () -> Unit
+) {
     val t = text.trim()
     if (t.isEmpty()) return
     if (!readOnly) savedPrompts.add(saved.trim())
-    val chat = store.wanted
     denied.update { it - chat }
     // Shows the message and its answer instead of the build's tasks.
     showTranscript(chat)

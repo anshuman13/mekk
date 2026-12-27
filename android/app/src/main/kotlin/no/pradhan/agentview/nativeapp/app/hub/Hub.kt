@@ -835,13 +835,13 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
 
     // Sends a prompt to the chat on screen and shows the chat.
     fun askChat(text: String) {
-        val chat = store.wanted
-        submit(text, false) { notify("That did not reach the chat") }
+        val chat = promptChat
+        submit(text, false, chat = chat) { notify("That did not reach the chat") }
         if (!readOnly) showChat(chat)
     }
 
     fun draftPrompt(text: String) {
-        val chat = store.wanted
+        val chat = promptChat
         appendDraft(chat, text)
         link.value = DeepLink(chat = chat)
     }
@@ -866,4 +866,7 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
 
     // The chat the workspace pages act on: the one on screen, else the server's last viewed chat.
     val pageChat: String get() = store.state.value.shownId
+
+    // Where a prompt from such a page goes. After a start no chat was opened yet.
+    private val promptChat get() = store.wanted.ifEmpty { pageChat }
 }
