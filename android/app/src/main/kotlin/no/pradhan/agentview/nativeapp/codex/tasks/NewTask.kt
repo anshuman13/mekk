@@ -33,9 +33,6 @@ data class NewTask(
 
     // What else was read: the tags and the length.
     val more get() = tags.map { "#$it" } + listOfNotNull(estimateOf(title)?.let(::minutesText))
-
-    // What the line after it says.
-    fun added(now: Long) = "Added " + (whenIn(at, repeat, now, " ")?.let { "for $it" } ?: WITHOUT_DATE)
 }
 
 // "tomorrow 10:00" or "every Monday 09:00", with sep before the time.
@@ -45,14 +42,13 @@ private fun whenIn(at: Long?, repeat: String?, now: Long, sep: String): String? 
     return words.substringBeforeLast(' ') + sep + words.substringAfterLast(' ')
 }
 
-// What Mordin says about a task that was added in his box, also after it was changed.
-fun listed(task: Row, now: Long): String {
-    val title = "\u201c${taskTitle(task)}\u201d"
+// Where a task that was added in his box went, also after it was changed: "On your list for tomorrow at 10:00".
+fun listedWhere(task: Row, now: Long): String {
     val rule = task.text?.takeIf(::isRepeat)?.substringBefore('\n')
     return when (task.status) {
-        "done" -> "$title is done."
-        "dismissed" -> "$title is off your list."
-        else -> "$title is on your list ${whenIn(task.at, rule, now, " at ")?.let { "for $it" } ?: WITHOUT_DATE}."
+        "done" -> "Done"
+        "dismissed" -> "Off your list"
+        else -> "On your list ${whenIn(task.at, rule, now, " at ")?.let { "for $it" } ?: WITHOUT_DATE}"
     }
 }
 

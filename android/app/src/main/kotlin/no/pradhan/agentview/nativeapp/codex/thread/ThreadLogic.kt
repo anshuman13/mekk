@@ -10,6 +10,7 @@ import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.SYNCED_FIELDS
 import no.pradhan.agentview.nativeapp.codex.dayStart
 import no.pradhan.agentview.nativeapp.codex.edited
+import no.pradhan.agentview.nativeapp.codex.shownTitle
 import no.pradhan.agentview.nativeapp.codex.told.TELL
 import no.pradhan.agentview.nativeapp.net.protocolJson
 import java.util.UUID
@@ -72,20 +73,27 @@ private fun messageOf(row: Row, tasks: Map<String, Row>): Message? = when (row.s
 }
 
 // The messages of one profile, or of both, the oldest first. Today opens with its brief when there is one. A card whose
-// task is gone goes too, and a kind this app does not know is left out.
+// task is gone goes too, and a kind this app does not know is left out. kept are those that stand there all the same.
 fun threadOf(
     rows: List<Row>,
     items: List<Row>,
     profile: String?,
-    brief: Row? = null
+    brief: Row? = null,
+    kept: List<Message> = emptyList()
 ): List<Message> {
     val tasks = items.filterNot { it.deleted }.associateBy { it.id }
     val greeting = listOfNotNull(brief?.let { Message(it, greets = true) })
     val said = rows.filterNot { it.deleted }.mapNotNull { messageOf(it, tasks) }
         .filter { profile == null || it.profile == profile }
-    val shown = (greeting + said)
+    val shown = (greeting + said + kept.filter { k -> said.none { it.key == k.key } })
         .sortedWith(compareBy({ dayStart(it.at) }, { !it.greets }, { it.at }, { it.key }))
     return shown.mapIndexed { i, m -> m.copy(opensDay = i == 0 || !sameDay(shown[i - 1].at, m.at)) }
+}
+
+// Whether every word of a search is in what was said.
+fun Message.says(find: String): Boolean {
+    val said = listOfNotNull(row.text, row.str("answer"), task?.let(::shownTitle)).joinToString(" ").lowercase()
+    return find.lowercase().split(' ').all { it in said }
 }
 
 // How many messages show once the reader is near the oldest of them.

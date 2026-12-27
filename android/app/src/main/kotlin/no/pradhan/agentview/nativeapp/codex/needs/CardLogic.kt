@@ -1,6 +1,5 @@
 package no.pradhan.agentview.nativeapp.codex.needs
 
-import io.github.anshuman13.tilework.ButtonVariant
 import no.pradhan.agentview.nativeapp.codex.AskFirst
 import no.pradhan.agentview.nativeapp.codex.ReplyPlace
 import no.pradhan.agentview.nativeapp.codex.Row
@@ -300,11 +299,4 @@ fun laterOf(card: Card, now: Long): List<Pair<String, Long>> {
     val by = neededBy(card)
     val week = Shift.NextWeek.at(now)?.takeIf { by == null }
     return laterTimes(now, by) + listOfNotNull(week?.let { "Next week" to it })
-}
-
-// The last is filled and the one before it outlined; a third is only its text.
-fun variantOf(index: Int, count: Int) = when (count - index) {
-    1 -> ButtonVariant.Filled
-    2 -> ButtonVariant.Outlined
-    else -> ButtonVariant.Plain
 }

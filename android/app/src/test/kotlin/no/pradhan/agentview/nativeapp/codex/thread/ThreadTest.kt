@@ -21,7 +21,7 @@ import no.pradhan.agentview.nativeapp.codex.overview.HomeFixture.now
 import no.pradhan.agentview.nativeapp.codex.sendTo
 import no.pradhan.agentview.nativeapp.codex.showsStop
 import no.pradhan.agentview.nativeapp.codex.tasks.NewTask
-import no.pradhan.agentview.nativeapp.codex.tasks.listed
+import no.pradhan.agentview.nativeapp.codex.tasks.listedWhere
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -197,9 +197,14 @@ class ThreadTest {
         val st = s.state.value
         val shown = threadOf(st.thread, st.items, null).single()
         assertEquals("Call the bank tomorrow 10", shown.row.text)
-        assertEquals("\u201cCall the bank\u201d is on your list for tomorrow at 10:00.", listed(shown.task!!, now))
-        ops.undo(added)
+        assertEquals("On your list for tomorrow at 10:00", listedWhere(shown.task!!, now))
+        ops.take(added, off = true)
         assertTrue(s.state.value.items.single().deleted && s.state.value.thread.single().deleted)
+        // It stands there until the page is left, to put it back.
+        val gone = s.state.value.let { threadOf(it.thread, it.items, null, kept = listOf(shown)) }
+        assertEquals(listOf(shown.key), gone.map { it.key })
+        ops.take(added, off = false)
+        assertFalse(s.state.value.items.single().deleted || s.state.value.thread.single().deleted)
     }
 
     @Test fun aQuestionGoesToTheThreadAndOneWithAPhotoToAChat() {

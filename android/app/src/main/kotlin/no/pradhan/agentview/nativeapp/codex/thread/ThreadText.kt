@@ -5,21 +5,19 @@ import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.clock
 import no.pradhan.agentview.nativeapp.codex.daysFrom
-import no.pradhan.agentview.nativeapp.codex.dueLabel
 import no.pradhan.agentview.nativeapp.codex.meetingTitle
 import no.pradhan.agentview.nativeapp.codex.meetingWhen
 import no.pradhan.agentview.nativeapp.codex.meetings.meetings
 import no.pradhan.agentview.nativeapp.codex.meetings.safeHref
 import no.pradhan.agentview.nativeapp.codex.pageTitle
-import no.pradhan.agentview.nativeapp.codex.profileLabel
-import no.pradhan.agentview.nativeapp.codex.shownTitle
+import no.pradhan.agentview.nativeapp.codex.tasks.taskTitle
 import no.pradhan.agentview.nativeapp.codex.untilLine
 import no.pradhan.agentview.nativeapp.codex.weekdayDate
 import java.net.URI
 
 // The words of the thread.
 
-const val NOT_SENT = "Not sent. Your question is kept here."
+const val NOT_SENT = "Not sent. It goes by itself later."
 
 internal fun sameDay(a: Long, b: Long) = daysFrom(a, b) == 0L
 
@@ -35,10 +33,6 @@ internal fun dayOf(at: Long, now: Long) = when (daysFrom(at, now)) {
 // Why a question failed, as Mordin wrote it, and when a usage limit ends while it lasts.
 internal fun failure(row: Row, now: Long, unsaid: String = "Mordin could not answer this.") =
     untilLine(row.str("error") ?: unsaid, row.long("until"), now)
-
-// "Tomorrow 10:00 · Personal".
-fun taskLine(task: Row, now: Long) =
-    listOfNotNull(task.at?.let { dueLabel(it, now) }, profileLabel(task.profile)).joinToString(" · ")
 
 // A row under an answer and what a tap on it opens.
 data class SourceRow(val icon: String, val title: String, val line: String?, val opens: Opens)
@@ -70,7 +64,7 @@ fun sourceRows(question: Row, st: CodexState, now: Long): List<SourceRow> = sour
 private fun syncedSource(s: Source, profile: String, st: CodexState, now: Long): SourceRow? {
     fun find(rows: List<Row>) = rows.firstOrNull { !it.deleted && it.profile == profile && it.id == s.id }
     return when (s.type) {
-        "task" -> find(st.items)?.let { SourceRow("checklist", shownTitle(it), taskLine(it, now), Opens.Task(it)) }
+        "task" -> find(st.items)?.let { SourceRow("checklist", taskTitle(it), null, Opens.Task(it)) }
         "meeting" -> find(st.meetings)?.let { m ->
             SourceRow("calendar", meetingTitle(m), m.startsAt?.let { meetingWhen(it, now) }, Opens.Meeting(m))
         }

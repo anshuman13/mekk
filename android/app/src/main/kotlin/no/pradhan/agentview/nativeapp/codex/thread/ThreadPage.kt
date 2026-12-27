@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -20,10 +21,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import io.github.anshuman13.tilework.EmptyState
+import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
+import io.github.anshuman13.tilework.Type
+import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.dayStart
 import no.pradhan.agentview.nativeapp.codex.overview.briefToGreet
+import no.pradhan.agentview.nativeapp.ui.ItemRow
+import no.pradhan.agentview.nativeapp.ui.RowLead
 
 // So many messages from the oldest one shown, the ones before it are added.
 private const val NEAR_OLDEST = 10
@@ -36,11 +43,16 @@ fun ThreadPage(
     profile: String?,
     now: Long,
     does: ThreadDoes,
+    find: String,
+    onExample: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val messages = remember(st.thread, st.items, st.briefs, profile, dayStart(now)) {
-        threadOf(st.thread, st.items, profile, briefToGreet(st.briefs, profile, now))
+    val all = remember(st.thread, st.items, st.briefs, profile, does.take.gone, dayStart(now)) {
+        threadOf(st.thread, st.items, profile, briefToGreet(st.briefs, profile, now), does.take.gone.values.toList())
     }
+    val messages = remember(all, find) { if (find.isBlank()) all else all.filter { it.says(find.trim()) } }
+    if (all.isEmpty()) return Examples(onExample)
+    if (messages.isEmpty()) return EmptyState("Nothing was said about that", small = false)
     var limit by rememberSaveable(profile) { mutableIntStateOf(THREAD_PAGE) }
     val shown = remember(messages, limit) { messages.takeLast(limit).asReversed() }
     val list = rememberLazyListState()
@@ -76,4 +88,24 @@ private fun ShowNewest(list: LazyListState, newest: Message?) {
         // A request holds until the new rows are laid out.
         list.requestScrollToItem(0)
     }
+}
+
+private class Example(val icon: String, val title: String, val words: String)
+
+// What can be written, each of which goes in the box to be finished.
+private val EXAMPLES = listOf(
+    Example("search", "Ask what was decided", "What was decided about "),
+    Example("checklist", "Call the bank tomorrow at 10", "Call the bank tomorrow at 10"),
+    Example("sparkle", "Give Mordin a job", "Can you look up ")
+)
+
+@Composable
+private fun Examples(onPick: (String) -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.Bottom) {
+    Text(
+        "Such as",
+        Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp4),
+        style = Type.body,
+        color = palette.fgMuted
+    )
+    EXAMPLES.forEach { e -> ItemRow(e.title, { onPick(e.words) }, RowLead.Icon(e.icon), low = true) }
 }

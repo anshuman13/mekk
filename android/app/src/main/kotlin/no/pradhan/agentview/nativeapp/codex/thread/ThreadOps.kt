@@ -5,6 +5,7 @@ import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.tasks.NewTask
 
 private val DELETED = mapOf<String, Any?>("deleted" to true)
+private val KEPT = mapOf<String, Any?>("deleted" to false)
 private val STARTED = mapOf<String, Any?>("state" to "started")
 private val UNDONE = mapOf<String, Any?>("state" to "undone")
 private val NO_ITEM = mapOf<String, Any?>("item_id" to null)
@@ -30,10 +31,15 @@ class ThreadOps(internal val store: CodexStore, private val now: () -> Long = Sy
         return Message(card, task)
     }
 
-    fun undo(m: Message) {
-        m.task?.let { store.update(it, DELETED) }
-        store.update(m.row, DELETED)
+    // Takes a typed task off the list, or puts it back.
+    fun take(m: Message, off: Boolean) {
+        val to = if (off) DELETED else KEPT
+        m.task?.let { store.update(it, to) }
+        store.update(m.row, to)
     }
+
+    // A question that was not sent yet.
+    fun takeBack(question: Row) = store.update(question, DELETED)
 
     // A choice or typed text for a job that waits. False when it no longer waits, or it was not saved.
     fun answer(job: Row?, text: String): Boolean {

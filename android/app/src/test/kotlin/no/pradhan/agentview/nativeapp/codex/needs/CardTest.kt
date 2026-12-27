@@ -1,7 +1,6 @@
 package no.pradhan.agentview.nativeapp.codex.needs
 
 import androidx.compose.runtime.mutableStateOf
-import io.github.anshuman13.tilework.ButtonVariant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -125,13 +124,6 @@ class CardTest {
         d.does.putOff(chat(checkout), at("08:00", 23))
         assertEquals("Gift card checkout comes back tomorrow at 08:00", d.notes.last().first)
         assertNull(first(chats = listOf(checkout), around = Around(away = d.log.away)))
-    }
-
-    @Test fun theLastButtonIsTheOneFilled() {
-        for (n in 1..3) {
-            val filled = (0 until n).filter { variantOf(it, n) == ButtonVariant.Filled }
-            assertEquals(listOf(n - 1), filled)
-        }
     }
 
     @Test fun aSessionComesFirstThenAReplyThatIsReady() {

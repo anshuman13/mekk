@@ -33,6 +33,8 @@ import io.github.anshuman13.tilework.MoreButton
 import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.PageTitle
 import io.github.anshuman13.tilework.PullToRefresh
+import io.github.anshuman13.tilework.RoundAction
+import io.github.anshuman13.tilework.SearchField
 import io.github.anshuman13.tilework.Status
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
@@ -70,6 +72,7 @@ import no.pradhan.agentview.nativeapp.app.meetingRoutes
 import no.pradhan.agentview.nativeapp.app.nav.RootBox
 import no.pradhan.agentview.nativeapp.app.nav.RootHeader
 import no.pradhan.agentview.nativeapp.app.routeTitle
+import no.pradhan.agentview.nativeapp.chat.composer.BoxAsk
 import no.pradhan.agentview.nativeapp.codex.CodexPage.Board
 import no.pradhan.agentview.nativeapp.codex.CodexPage.Extra
 import no.pradhan.agentview.nativeapp.codex.CodexPage.Overview
@@ -130,10 +133,12 @@ import no.pradhan.agentview.nativeapp.codex.tasks.TaskPicks
 import no.pradhan.agentview.nativeapp.codex.tasks.TasksMenu
 import no.pradhan.agentview.nativeapp.codex.tasks.TasksPage
 import no.pradhan.agentview.nativeapp.codex.tasks.meetingTitles
+import no.pradhan.agentview.nativeapp.codex.thread.Message
 import no.pradhan.agentview.nativeapp.codex.thread.Opens
 import no.pradhan.agentview.nativeapp.codex.thread.RowCardDoes
 import no.pradhan.agentview.nativeapp.codex.thread.RowCardSheets
 import no.pradhan.agentview.nativeapp.codex.thread.RowSheet
+import no.pradhan.agentview.nativeapp.codex.thread.TakeBack
 import no.pradhan.agentview.nativeapp.codex.thread.ThreadDoes
 import no.pradhan.agentview.nativeapp.codex.thread.ThreadOps
 import no.pradhan.agentview.nativeapp.codex.thread.ThreadPage
@@ -147,7 +152,6 @@ import no.pradhan.agentview.nativeapp.codex.wiki.ReviewOps
 import no.pradhan.agentview.nativeapp.net.PrefsKeyValue
 import no.pradhan.agentview.nativeapp.ops.CONNECTORS_URL
 import no.pradhan.agentview.nativeapp.ui.FootFade
-import no.pradhan.agentview.nativeapp.ui.MordinMark
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
 import no.pradhan.agentview.nativeapp.ui.openLink
 
@@ -156,6 +160,9 @@ private class CodexNav(val page: CodexPage, val route: String?, val push: (Strin
     var onRefresh: () -> Unit = {}
 
     var picked by mutableStateOf<Set<String>?>(null)
+
+    // What is looked for in the conversation, null while nothing is.
+    var find by mutableStateOf<String?>(null)
 
     val board = BoardSheets()
 
@@ -332,11 +339,7 @@ private fun CodexHeader(
     val menu = pageMenu(hub, nav, profile, now)
     when {
         tab != null -> RootHeader(hub, tab, note, menu)
-        onThread(nav) -> FloatingHeader(onBack = nav.pop, shown = { 1f }, title = {
-            MordinMark()
-            Text("Mordin", style = Type.headline, color = palette.fgStrong)
-            if (note != null) Text(note, style = Type.meta, color = palette.fgMuted)
-        })
+        onThread(nav) -> TalkHeader(nav, note)
         else -> PageHeader(
             routeTitle(nav.extra.orEmpty(), st),
             onBack = nav.pop,
@@ -346,6 +349,21 @@ private fun CodexHeader(
             if (menu != null) MoreButton { close -> menu(close) }
         }
     }
+}
+
+@Composable
+private fun TalkHeader(nav: CodexNav, note: String?) = Column {
+    FloatingHeader(onBack = nav.pop, shown = { 1f }, title = {
+        Text("Mordin", style = Type.headline, color = palette.fgStrong)
+        if (note != null) Text(note, style = Type.meta, color = palette.fgMuted)
+    }, actions = {
+        if (nav.find == null) {
+            RoundAction("search", "Search", { nav.find = "" })
+        } else {
+            RoundAction("close", "Close search", { nav.find = null })
+        }
+    })
+    nav.find?.let { SearchField(it, { to -> nav.find = to }, "Search in what was said", focus = true) }
 }
 
 private fun pageMenu(
@@ -549,22 +567,30 @@ private fun MordinPage(
     // The form, result or session a job's or routine's card opened.
     var sheet by rememberSaveable { mutableStateOf<RowSheet?>(null) }
     val ops = remember(hub) { ThreadOps(hub.codex) }
+    // Taken off the list here, until the page is left.
+    var gone by remember { mutableStateOf(emptyMap<String, Message>()) }
     val say = { said: String, undo: (() -> Unit)? -> hub.notify(said, undo) }
     val rowCards = RowCardDoes(ops, say, { nav.push("job:${it.key}") }) { sheet = it }
+    val take = TakeBack(gone, { m, off ->
+        ops.take(m, off)
+        gone = if (off) gone + (m.key to m) else gone - m.key
+    }) { q ->
+        // Its words are in the box again, unless others are.
+        if (ops.takeBack(q) && hub.codexDraft.value.isBlank()) hub.setCodexDraft(q.text.orEmpty())
+    }
     val does = ThreadDoes(
         ops,
         runningQuestion(st.thread, profile, st.reached) != null,
         opens::open,
-        { m ->
-            ops.undo(m)
-            // Its words are in the box again, unless others are.
-            if (hub.codexDraft.value.isBlank()) hub.setCodexDraft(m.row.text.orEmpty())
-        },
+        take,
         { q -> hub.askCodex(askIn(st, q.text.orEmpty(), q.profile), q.profile) },
         { nav.push(NEED_ROUTE + BRIEF) },
         rowCards
     )
-    ThreadPage(st, profile, now, does)
+    ThreadPage(st, profile, now, does, nav.find.orEmpty(), { words ->
+        hub.setCodexDraft(words)
+        hub.shell.boxAsk.value = BoxAsk.Type
+    })
     sheet?.let { RowCardSheets(hub, st, now, it, rowCards, { to -> sheet = to }, opens::open) }
 }
 

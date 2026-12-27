@@ -10,7 +10,7 @@ import no.pradhan.agentview.nativeapp.ui.RingState
 enum class RowPress(val label: String) {
     Stop("Stop"),
     Answer("Answer"),
-    Again("Retry"),
+    Again("Try again"),
     MakeTask("Make a task"),
     Open("Open"),
     Session("Start session"),
@@ -68,8 +68,3 @@ internal fun outcomeOf(answer: String?): String? {
     if (first.length <= OUTCOME_MAX) return first.ifEmpty { null }
     return first.take(OUTCOME_MAX).substringBeforeLast(' ') + "…"
 }
-
-private const val LONG_LABEL = 16
-
-// Mordin writes the choices of a job, so they can be too long to stand side by side.
-fun ownLines(buttons: List<RowButton>) = buttons.size > 1 && buttons.any { it.label.length > LONG_LABEL }

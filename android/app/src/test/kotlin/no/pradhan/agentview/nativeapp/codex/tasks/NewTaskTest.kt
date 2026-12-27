@@ -42,9 +42,9 @@ class NewTaskTest {
                 c["name"].text,
                 listOf(want["title"].text, time(want["at"]), want["repeat"].text) +
                     want.getValue("tags").jsonArray.map { it.text } +
-                    listOf("profile", "when", "added", "listed").map { want[it].text },
+                    listOf("profile", "when", "listed").map { want[it].text },
                 listOf(new.title, new.at, new.repeat) + new.tags +
-                    listOf(side, new.whenRead(now), new.added(now), listed(row, now))
+                    listOf(side, new.whenRead(now), listedWhere(row, now))
             )
         }
     }

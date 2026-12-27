@@ -134,7 +134,7 @@ messages come 50 at a time as you scroll up. Each day starts with its name. The 
   chat with the question
 - **An answer from the other account** has a line under it: which account answered, why, and what is missing, such as Slack
   and the work calendar. With both accounts full the question says "Mordin reads this at 12:10." and is answered then
-- **A question that failed** says why. It has Try again, as a stopped one has, while no other
+- **A question that failed** says why. It has Try again, and a stopped one Go on, while no other
   question runs
 - **A longer job** is one card (`JobCard.kt`, `RowCardView.kt`) with its steps, which are done and Stop. It asks with
   "Waiting for you", up to two choices and Stop beside its title. Meanwhile the box answers it, also with a photo in it,
@@ -144,13 +144,15 @@ messages come 50 at a time as you scroll up. Each day starts with its name. The 
 - **A proposed routine** (`RoutineCard.kt`) has its name, its time in words and when it tells you, with Change and Start. Nothing is
   saved before Start or the form's Create. Change opens the routine form filled in, without tools. A started one has Open routine
 - **A routine that found something or failed** is one card with Open routine; a long result has Open, a failed one Try again
-- **Without a connection** the question stays under "Not sent. Your question is kept here." and goes by itself once Mordin
-  answers, also after the app was closed. The line at the top says which Mac does not answer, with the last sync time
-- **A typed task** is your words, and under them where the task went: "“Call the bank” is on your list for tomorrow at
-  10:00.", with Open and Undo. Undo puts your words back in the box, and is there until the task is changed, done or a day old.
+- **Without a connection** the question stays under "Not sent. It goes by itself later." and goes once Mordin
+  answers, also after the app was closed. Take it back puts its words in the box. The line at the top says which Mac does not answer, with the last sync time
+- **A typed task** is your words, and under them where the task went: "On your list for tomorrow at
+  10:00", which opens it, with Undo until the task is changed, done or a day old. After Undo it says "Taken off your list" with Put it back,
+  until the page is left.
   The message goes when its task is deleted
 - **Work and personal**: a message has the profile of the filter, else of the chip, else the guessed one. With the filter
-  on only that profile shows. With both, a line under an answer says which it was asked as
+  on only that profile shows. With both, a line says when a message is personal
+- **Search** at the top finds what was said. An empty conversation shows what can be written in it, and a tap puts that in the box
 
 ### Mordin's conversation on the desktop
 
@@ -175,8 +177,7 @@ the open items and the recent meetings' commitments (work), or the next days of 
 guessed profile. Typed text shows the Task or Ask the agent and Work or Personal chips, and a tap switches each.
 
 A task is read as Add task reads it ([Tasks](#tasks)): the time and Work or Personal stand over the box while you type, and a
-press on the time takes it off. After it Mordin says where the task went, with Open and Undo, and Undo puts your words
-back.
+press on the time takes it off. After it Mordin says where the task went, with Undo.
 
 On the phone the bar is under the thread only (`codex/overview/AskBar.kt`) and grows to 4 lines. A photo or a canned question from / is
 always for Claude unless you tap the chip or a job waits for the photo. A photo stays on the phone until Send

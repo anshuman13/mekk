@@ -57,6 +57,7 @@ internal fun jobCard(row: Row, reached: Boolean, now: Long): RowCard {
         WAITING -> card.copy(
             line = "Waiting for you",
             tone = LineTone.Wait,
+            steps = stepLines(data, running = false),
             say = data.ask?.text,
             buttons = data.ask?.choices.orEmpty().take(MAX_CHOICES).map { RowButton(RowPress.Answer, it) },
             aside = RowButton(RowPress.Stop)
