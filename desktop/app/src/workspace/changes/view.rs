@@ -760,12 +760,13 @@ impl Render for Changes {
                     .children(commits)
                     .children(files)
                     .when(empty, |d| {
-                        d.child(div().px(tokens::SPACE_12).child(kit::empty_state(
-                            "check",
-                            "No changes",
-                            "What a chat changes shows up here.",
-                            &c,
-                        )))
+                        d.child(
+                            div()
+                                .px(tokens::SPACE_12)
+                                .text_size(tokens::TEXT_SMALL)
+                                .text_color(c.fg_muted)
+                                .child("No changes"),
+                        )
                     }),
             )
             // Under the files, so a note does not move the buttons the pointer is on.
