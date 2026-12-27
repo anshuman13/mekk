@@ -527,5 +527,5 @@ replaced by the defaults. Keys, all optional:
 | `unattended` | `{ "allowWrite": [], "allowedDomains": ["registry.npmjs.org", "pypi.org", "files.pythonhosted.org"] }` | Limits of a scheduled coding chat: folders it may write besides its worktree and the temp folder, and the hosts its sandbox and WebFetch may reach. `localhost`, IP addresses and `*.netbird.cloud` entries are dropped; github.com is not a default. |
 
 The server reads the file on each request, `roots` included, and the host process applies the labels at start, so restart the
-server after editing `accountLabels` or `personalRoot`. The phone app starts on `http://localhost:7777` until another Mac is picked under Settings > Mac.
+server after editing `accountLabels` or `personalRoot`. The phone app starts on `http://localhost:7777` until another Mac is picked under Settings > Macs.
 ntfy and Sentry stay in `~/.mekk/observe.json` and show only when configured there.

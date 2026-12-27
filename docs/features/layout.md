@@ -475,7 +475,7 @@ them in a menu in place.
   from every Mac that has it. The page says when ntfy uses another server, when a Mac has no ntfy server set or did not get
   the address, and, checked only while Settings is open, when the phone or a Mac cannot reach the server. A read-only app
   changes nothing
-- **Connection**: Macs, with the one in use ([macs.md](../macs.md#macs))
+- **Connection**: Macs, with the one in use. Its page also has what Mordin last read there and the update of the app ([macs.md](../macs.md#macs))
 - **About**: the version, and Count which features I use (off by default; turning it off asks first and deletes the counts).
   Counts are per feature per day, kept on the Mac for 90 days and never sent anywhere. Feature use, under it once something is
   counted or hidden, lists used and never used features for 7 or 30 days and hides or shows each. A hidden page leaves the

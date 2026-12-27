@@ -33,6 +33,13 @@ pub struct Item {
     pub click: bool,
 }
 
+impl Item {
+    // The new app is installed, and only a restart is missing.
+    pub fn restarts(&self) -> bool {
+        self.text == RESTART
+    }
+}
+
 // `built` is the commit the installed app was built from; they differ from `running` until the app restarts.
 pub fn item(state: &str, built: &str, running: &str) -> Option<Item> {
     match state {
@@ -67,6 +74,9 @@ impl EventEmitter<Restart> for AppUpdate {}
 pub struct AppUpdate {
     api: Api,
     state: String,
+    // A build that was asked for here ended without a new app.
+    pub failed: bool,
+    asked: bool,
     pub built: String,
     // The build this copy was restarted for.
     tried: String,
@@ -85,6 +95,8 @@ impl AppUpdate {
         let mut update = Self {
             api,
             state: String::new(),
+            failed: false,
+            asked: false,
             built: String::new(),
             tried: cx.try_global::<Return>().map(|r| r.built.clone()).unwrap_or_default(),
             _look: wake::reads(Scope::Window, cx, Self::look),
@@ -136,6 +148,10 @@ impl AppUpdate {
             self.state = s.to_string();
         }
         self.built = v["built"].as_str().unwrap_or_default().to_string();
+        if self.state != "building" {
+            self.failed = self.asked && self.state == "ready";
+            self.asked = false;
+        }
         self.follow_build(cx);
         if self.gone && due(&self.state, &self.built, RUNNING, &self.tried) {
             cx.emit(Restart { quiet: true });
@@ -167,6 +183,7 @@ impl AppUpdate {
 
     fn build(&mut self, cx: &mut Context<Self>) {
         self.state = "building".into();
+        (self.asked, self.failed) = (true, false);
         self.follow_build(cx);
         cx.notify();
         self.ask(cx, |api| api.app_build());

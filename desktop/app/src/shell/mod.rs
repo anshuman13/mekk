@@ -484,6 +484,7 @@ impl Shell {
         let usage = cx.new(|cx| UsagePage::new(store.read(cx).api(), cx));
         let settings = cx.new(|cx| Settings::new(store.read(cx).api(), setup.clone(), dir.clone(), window, cx));
         let update = cx.new(AppUpdate::new);
+        settings.update(cx, |s, cx| s.show_with(hub.clone(), update.clone(), cx));
         sidebar.update(cx, |s, cx| {
             s.settings = Some(settings.clone());
             s.update = Some(update.clone());

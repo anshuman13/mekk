@@ -213,7 +213,7 @@ When another app or a web link gives the phone an address (the `origin` extra), 
 runs Mekk can then be used, by its NetBird name. A machine outside NetBird is refused, and the only thing that reaches it is
 a connection without data from the Mac. After the change a line offers the way back.
 
-The desktop app lists the other Macs on NetBird that run Mekk in Settings > Macs, the phone under Settings > Mac.
+The desktop app lists the other Macs on NetBird that run Mekk in Settings > Macs, the phone under Settings > Macs. Both show there what Mordin last read on the Mac in use and the update of the app.
 The Mac the client talks to is marked "In use". Pick one to switch to it:
 both change over in place, without a restart. Each app keeps the Macs it has used or found, with when each last answered,
 and asks every one itself with `GET /api/connect?peer=1`; the Mac in use adds those it finds on NetBird. One that does not
@@ -410,7 +410,7 @@ did not follow the rules. `--keep` leaves the temp home with its logs.
 
 A Mac cannot reach its own NetBird address, so the Mac you are on is recognised by its address and opens on
 localhost.
-Each Mac can carry a label, set in the desktop app under Settings > About > Mac name on that Mac (`macLabel` in its settings.json, at
+Each Mac can carry a label, set in the desktop app under Settings > General > Name on that Mac (`macLabel` in its settings.json, at
 most 64 characters, no control characters; empty goes back to the hostname). `/api/connect` answers the label as
 `hostname`, read on each request, so the other Macs' lists show it
 within their 5 s probe cache.

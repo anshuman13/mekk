@@ -84,7 +84,7 @@ A build keeps its designs in `.mekk/designs/<slug>/`, which git ignores: each ve
 | `TEXT_SIDE_TITLE` | the title of what a chat changed or a review found, beside the chat |
 | `TEXT_LARGE_TITLE` | the title of a Mordin page |
 
-Code uses `FONT_CODE` at `code_size()`, the size set in Settings > Editor.
+Code uses `FONT_CODE` at `code_size()`, the size set in Settings > General.
 
 ### Colour roles
 

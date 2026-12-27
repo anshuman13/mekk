@@ -4,6 +4,7 @@
 mod accounts;
 pub mod data;
 mod general;
+mod macs;
 mod models;
 mod notices;
 pub mod parts;
@@ -21,12 +22,14 @@ use gpui_kit::*;
 use serde_json::{Value, json};
 
 use crate::held::{Field, Pick};
+use crate::hub::Hub;
 use crate::hub::home::Go;
 use crate::hub::setup::{Setup, SignedIn};
 use crate::net::{Api, local};
 use crate::page_text::{self, PageText};
 use crate::shell::away;
 use crate::shell::history::{PageScroll, Spot};
+use crate::shell::update::AppUpdate;
 use crate::theme::Theme;
 use crate::time::now_ms;
 pub use accounts::ShowUsage;
@@ -61,6 +64,9 @@ pub struct Settings {
     answers: BTreeMap<String, bool>,
     pub accounts: Option<ClaudeAccounts>,
     pub router: Option<RouterView>,
+    // The one that asks before it leaves the list.
+    mac_asks: Option<String>,
+    beside: Option<(Entity<Hub>, Entity<AppUpdate>)>,
     // The login whose page is open, by its id.
     account: Option<String>,
     // What the login that signs in now held up.
@@ -156,6 +162,8 @@ impl Settings {
             answers: BTreeMap::new(),
             accounts: None,
             router: None,
+            mac_asks: None,
+            beside: None,
             account: None,
             held: None,
             key_edits: false,
