@@ -1,32 +1,38 @@
 {
-  "about": "What the day's brief still shows. rows are the lines of its rows of work and personal, by n; those without a key are from an older hub. open are the cards that still wait, chats the open chats that wait, by id and title.",
+  "about": "What the day's brief still shows. rows are the lines of its rows of work and personal, by n; those without a key are from an older hub, and a line `chats` is several chats as an older hub names them. open are the cards that still wait, chats the open chats that wait, by id and title, which name those of such a line.",
   "cases": [
     {
-      "name": "work and personal by their place, the chats once",
+      "name": "work and personal by their place, each chat on its own",
       "rows": [
         [
           { "key": "task:work:ada", "n": 0, "section": "asks", "title": "Answer Ada about the vans", "why": "Ada books them at noon." },
-          { "key": "chats", "n": 2, "section": "chats", "title": "Two chats stopped at a question", "why": "Online booking and Gift cards can't go on without you.", "chats": ["c1", "c2"] }
+          { "key": "chat:c1", "n": 2, "section": "chats", "title": "Online booking has a question", "why": "Which days are open?", "chats": ["c1"], "mac": "Studio" }
         ],
         [
           { "key": "task:personal:bill", "n": 1, "section": "tasks", "title": "Pay the garage", "why": "It is due today." },
-          { "key": "chats", "n": 2, "section": "chats", "title": "Two chats stopped at a question", "why": "Online booking and Gift cards can't go on without you.", "chats": ["c1", "c2"] }
+          { "key": "chat:c1", "n": 2, "section": "chats", "title": "Online booking has a question", "why": "Which days are open?", "chats": ["c1"], "mac": "Studio" },
+          { "key": "failed:c4", "n": 3, "section": "chats", "title": "Stock import failed", "why": "It stopped at 02:14.", "chats": ["c4"], "mac": "Studio" },
+          { "key": "built:r1", "n": 4, "section": "chats", "title": "Gift cards is built", "why": "Five screens to look at.", "chats": ["c2"], "mac": "Laptop" }
         ]
       ],
-      "open": ["task:work:ada", "task:personal:bill"],
-      "chats": [["c1", "Online booking"], ["c2", "Gift cards"], ["c3", "Another"]],
+      "open": ["task:work:ada", "task:personal:bill", "chat:c1", "failed:c4", "built:r1"],
+      "chats": [["c1", "Online booking"], ["c3", "Another"]],
       "out": [
         ["task:work:ada", "Answer Ada about the vans", "Ada books them at noon."],
         ["task:personal:bill", "Pay the garage", "It is due today."],
-        ["chats", "Two chats stopped at a question", "Online booking and Gift cards can't go on without you."]
+        ["chat:c1", "Online booking has a question", "Which days are open?"],
+        ["failed:c4", "Stock import failed", "It stopped at 02:14."],
+        ["built:r1", "Gift cards is built", "Five screens to look at."]
       ]
     },
     {
-      "name": "what was answered or done since is gone",
+      "name": "what was answered, opened or done since is gone",
       "rows": [
         [
           { "key": "task:work:ada", "n": 0, "section": "asks", "title": "Answer Ada", "why": "" },
-          { "key": "after:work:m", "n": 1, "section": "left", "title": "See what came out of Planning", "why": "It ended yesterday." }
+          { "key": "chat:c1", "n": 1, "section": "chats", "title": "Online booking has a plan", "why": "Read it before it starts.", "chats": ["c1"] },
+          { "key": "built:r1", "n": 2, "section": "chats", "title": "Gift cards is built", "why": "", "chats": ["c2"] },
+          { "key": "after:work:m", "n": 3, "section": "left", "title": "See what came out of Planning", "why": "It ended yesterday." }
         ]
       ],
       "open": ["after:work:m"],
@@ -34,29 +40,20 @@
       "out": [["after:work:m", "See what came out of Planning", "It ended yesterday."]]
     },
     {
-      "name": "of two chats one is left",
+      "name": "the several chats of an older hub, each on its own as long as it waits",
       "rows": [
-        [{ "key": "chats", "n": 0, "section": "chats", "title": "Two chats stopped at a question", "why": "Online booking and Gift cards can't go on without you.", "chats": ["c1", "c2"] }]
+        [
+          { "key": "chats", "n": 0, "section": "chats", "title": "Three chats wait for you", "why": "", "chats": ["c1", "c2", "c3"] },
+          { "key": "task:work:ada", "n": 1, "section": "asks", "title": "Answer Ada", "why": "" }
+        ]
       ],
-      "open": [],
-      "chats": [["c2", "Gift cards"]],
-      "out": [["chats", "Gift cards waits for you", "It can't go on without you."]]
-    },
-    {
-      "name": "of three chats two are left",
-      "rows": [
-        [{ "key": "chats", "n": 0, "section": "chats", "title": "Three chats wait for you", "why": "", "chats": ["c1", "c2", "c3"] }]
-      ],
-      "open": [],
+      "open": ["chat:c1", "chat:c3", "task:work:ada"],
       "chats": [["c3", "Prices"], ["c1", "Online booking"]],
-      "out": [["chats", "Two chats wait for you", "Online booking and Prices can't go on without you."]]
-    },
-    {
-      "name": "no chat is left",
-      "rows": [[{ "key": "chats", "n": 0, "section": "chats", "title": "Gift cards waits for you", "why": "", "chats": ["c1"] }]],
-      "open": [],
-      "chats": [],
-      "out": []
+      "out": [
+        ["chat:c1", "Online booking waits for you", "It can't go on without you."],
+        ["chat:c3", "Prices waits for you", "It can't go on without you."],
+        ["task:work:ada", "Answer Ada", ""]
+      ]
     },
     {
       "name": "the brief of an older hub has nothing to show",
@@ -77,10 +74,5 @@
     { "profile": "work", "at": "2027-01-12T17:00:00", "out": "Your work calendar was last read yesterday at 17:00." },
     { "profile": "personal", "at": "2027-01-13T06:05:00", "out": "Your personal calendar was last read at 06:05." },
     { "profile": "work", "at": "2027-01-08T17:00:00", "out": "Your work calendar was last read 5 days ago." }
-  ],
-  "together": [
-    { "titles": ["Online booking", "Gift cards"], "question": true, "at": ["2027-01-12T22:00:00", "2027-01-13T02:00:00"], "out": ["Online booking and Gift cards need you", "They stopped at a question last night."] },
-    { "titles": ["Prices", "Gift cards", "Labels"], "question": true, "at": ["2027-01-12T12:00:00", "2027-01-13T02:00:00", "2027-01-13T02:00:00"], "out": ["Prices, Gift cards and Labels need you", "They stopped at a question."] },
-    { "titles": ["Prices", "Gift cards", "Labels", "Vans"], "question": false, "at": ["2027-01-13T02:00:00", "2027-01-13T02:00:00", "2027-01-13T02:00:00", "2027-01-13T02:00:00"], "out": ["Prices, Gift cards and others need you", "They can't go on without you."] }
   ]
 }

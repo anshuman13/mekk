@@ -14,7 +14,7 @@ use super::first::{
     FULL, Kind, Meet, Need, REFUSED, Waiting, asks, focus_of, later, made_at, order, row_comes_up, sentence,
 };
 use super::old_top::{OLD, old_key};
-use super::rules::CHATS;
+use super::others;
 use super::same::{SameRows, same_rows};
 use super::send::{Stage, can_reply, draft_of, you_decide};
 use super::today::{Today, span_of};
@@ -46,7 +46,9 @@ use tilework_gpui::Button;
 const MIN: i64 = 60_000;
 // More of a message or a reply is read on its own page, so Home stays one page.
 const LINES: usize = 4;
-const REPLY_H: Pixels = px(200.);
+// The same as in shared/chat/waitingWords.ts.
+const READ_IT: &str = "Read it before it starts.";
+pub const REPLY_H: Pixels = px(200.);
 // The bars of the card, over the rows that are stored here.
 const CARD_BARS: usize = 2;
 
@@ -201,7 +203,11 @@ impl Home {
         let (hub, now) = (self.hub.read(cx), now_ms());
         let away = hub.unsynced.is_some();
         let setup = self.setup.read(cx);
-        let known = !hub.reading() && setup.known && self.needs.read(cx).calls().is_some();
+        let brief = Self::brief_lines(t);
+        let known = !hub.reading()
+            && setup.known
+            && self.needs.read(cx).calls().is_some()
+            && !(self.others.unread() && brief.iter().any(others::asks_for));
         if !away && !known {
             return None;
         }
@@ -235,7 +241,7 @@ impl Home {
         let calls = self.needs.read(cx).calls().into_iter().flatten();
         needs.extend(calls.map(|c| plain(format!("chat:{}", c.row), Kind::Chat, c.at)));
         needs.extend(missing.iter().map(|r| plain(r.id.clone(), Kind::Setup, 0)));
-        self.by_brief(&mut needs, t, now, cx);
+        self.by_brief(&mut needs, t, cx);
         let meetings = t.all.iter().map(|m| {
             let (starts, ends) = span_of(m);
             Meet {
@@ -279,7 +285,8 @@ impl Home {
     pub(super) fn now_page(&mut self, t: &Today, now: i64, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
         let column = super::list::column();
-        let Some(order) = self.order(t, cx) else {
+        let order = self.order(t, cx).filter(|_| !self.awaits_brief(t, now, cx));
+        let Some(order) = order else {
             if self.greets(t, now, cx) {
                 return column.child(hello(&c)).child(kit::loading_lines("home-loading", 6));
             }
@@ -358,9 +365,8 @@ impl Home {
         if let Some(r) = self.setup.read(cx).rows().iter().find(|r| r.id == k).cloned() {
             return Some(self.fault(&r, c, cx));
         }
-        if k == CHATS {
-            let waits = self.brief_chats(&Self::brief_lines(t), now, cx);
-            return Some(self.chats_top(&waits, now, rests, c, cx));
+        if let Some(card) = self.brief_top(k, rests, c, cx) {
+            return Some(card);
         }
         if k.starts_with("same:") {
             let g = self.same(now, cx).into_iter().find(|g| g.group.key() == k)?;
@@ -468,6 +474,8 @@ impl Home {
     fn chat(&self, k: &str, call: &Call, rests: bool, c: &Colors, cx: &mut Context<Self>) -> Div {
         let head = if call.question {
             format!("{} has a question", call.title)
+        } else if call.plan {
+            format!("{} has a plan", call.title)
         } else {
             format!("{} waits for you", call.title)
         };
@@ -507,7 +515,7 @@ impl Home {
                     pick(0, "home-pick", Button::primary),
                     pick(1, "home-other", Button::quiet),
                 );
-                other.into_iter().chain(later).chain(first).collect()
+                later.into_iter().chain(other).chain(first).collect()
             }
             Ask::Allow { id, title } => {
                 let mut decide = |allow: bool, name, label, look| {
@@ -525,24 +533,26 @@ impl Home {
                     decide(false, "home-deny", "Deny", Button::quiet),
                     decide(true, "home-allow", "Allow", Button::primary),
                 );
-                [Some(no), later, Some(yes)].into_iter().flatten().collect()
+                [later, Some(no), Some(yes)].into_iter().flatten().collect()
             }
             Ask::Open => {
                 let row = call.row.clone();
-                let open = press("home-chat", "Open chat", Button::primary, rests, cx, move |h, _, cx| {
+                let label = if call.plan { "Read the plan" } else { "Open chat" };
+                let open = press("home-chat", label, Button::primary, rests, cx, move |h, _, cx| {
                     h.needs.update(cx, |n, cx| n.open(&row, cx));
                 });
                 later.into_iter().chain([open]).collect::<Vec<_>>()
             }
         };
-        words(head, call.text.clone(), c)
+        let text = if call.plan { READ_IT } else { &call.text };
+        words(head, text.to_owned(), c)
             .children(call.ask.id().and_then(|id| self.why_not(id, c, cx)))
             .child(foot(buttons))
             .children(waits(wait.filter(|_| call.ask.id().is_some()), c))
     }
 
     // Why the last answer did not arrive.
-    fn why_not(&self, id: &str, c: &Colors, cx: &App) -> Option<Div> {
+    pub(super) fn why_not(&self, id: &str, c: &Colors, cx: &App) -> Option<Div> {
         let why = self.store.read(cx).not_sent(id)?;
         Some(small(format!("Not sent: {why}"), c.err).pt(tokens::SPACE_8))
     }
@@ -828,7 +838,7 @@ pub fn shown(reply: &str) -> Stateful<Div> {
 }
 
 // Why the buttons over it are off.
-fn waits(why: Option<String>, c: &Colors) -> Option<Div> {
+pub fn waits(why: Option<String>, c: &Colors) -> Option<Div> {
     why.map(|why| small(why, c.fg_muted).pt(tokens::SPACE_12))
 }
 

@@ -23,7 +23,10 @@ export type RouteDeps = {
   allowedPeer: (addr?: string) => boolean;
   networkInterfaces: typeof os.networkInterfaces;
   PORT: number;
-  waiting: Pick<Waiting, 'follow' | 'press' | 'desktop' | 'list' | 'hours' | 'forMorning' | 'say' | 'opened'>;
+  waiting: Pick<
+    Waiting,
+    'follow' | 'press' | 'desktop' | 'list' | 'hours' | 'forMorning' | 'others' | 'say' | 'opened'
+  >;
   apk: Pick<ReturnType<typeof apkShare>, 'version' | 'file' | 'peerBuilt'>;
 };
 

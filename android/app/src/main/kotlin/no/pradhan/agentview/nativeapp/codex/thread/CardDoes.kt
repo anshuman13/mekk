@@ -63,7 +63,7 @@ class CardDoes(
         is Card.Refused, is Card.Full, is Card.Broken -> onTrouble(press)
         is Card.Meeting -> if (press == Press.OpenMeeting) openCard(card) else join(card.row)
         is Card.After -> onAfter(press, card, picked)
-        is Card.Same, is Card.Chats -> openCard(card)
+        is Card.Same -> openCard(card)
         is Card.Due -> if (press == Press.Keep) keep(card) else openCard(card)
         is Card.Unsure -> if (press == Press.Done) tasks.done(card.row) else tasks.notDone(card.row)
         is Card.Old -> onOld(press, card.ask)
@@ -109,13 +109,11 @@ class CardDoes(
         val day = if (daysFrom(until, now()) == 0L) "" else "tomorrow "
         val by = neededBy(card)?.second?.takeIf { it > until && daysFrom(it, now()) == 0L }
         val before = by?.let { ", before ${hourWord(it)}" }.orEmpty()
-        val comes = if (card is Card.Chats) "come" else "comes"
-        val said = "${awayName(card)} $comes back ${day}at ${clock(until)}$before"
+        val said = "${awayName(card)} comes back ${day}at ${clock(until)}$before"
         if (card is Card.Same) return putOffAll(card.rows.all, until, said)
         rowOf(card)?.let { return tasks.change(it, mapOf("snoozed_until" to until), said) }
-        val keys = if (card is Card.Chats) card.chats.map { Need.Chat(it).key } else listOf(card.key)
-        keys.forEach { log.putOff(it, until, now()) }
-        tasks.undoable(said) { keys.forEach(log::back) }
+        log.putOff(card.key, until, now())
+        tasks.undoable(said) { log.back(card.key) }
     }
 
     private fun putOffAll(rows: List<Row>, until: Long, said: String) {
@@ -132,7 +130,6 @@ class CardDoes(
         is Card.Unsure -> opens.open(Opens.Task(card.row))
         is Card.Old -> openOld(card.ask)
         is Card.Due -> opens.open(Opens.Task(card.row))
-        is Card.Chats -> opens.chat(card.chats.first().id)
         is Card.Waits -> openNeed(card.need)
     }
 
@@ -233,7 +230,6 @@ private fun rowOf(card: Card): Row? = when (card) {
 
 private fun awayName(card: Card): String = when (card) {
     is Card.Due -> taskTitle(card.row)
-    is Card.Chats -> "The chats"
     is Card.Same -> card.rows.group.same.name
     is Card.Broken -> if (isCalendar(card.row.id)) "The calendar" else card.row.text.substringBefore(": ")
     is Card.Waits -> when (val n = card.need) {

@@ -50,8 +50,8 @@ class BriefTest {
     private val chats = listOf("c1" to "Online booking", "c2" to "Gift cards").map { (id, title) ->
         HomeFixture.login.copy(id, title, "/repo/bike-shop", request = null, lastActive = at("02:00"))
     }
-    private val chatLine = line("chats", 1, ""","chats":["c2","c1"]""")
-    private val work = brief(planLine, chatLine)
+    private val chatLines = listOf("c2", "c1").mapIndexed { i, id -> line("chat:$id", i + 1, ""","chats":["$id"]""") }
+    private val work = brief(planLine, *chatLines.toTypedArray())
     private val rows = CardRows(chats, listOf(plan), emptyList(), listOf(work))
 
     private fun front(r: CardRows, around: Around = Around()) = frontOf(r, null, morning, around = around)
@@ -66,37 +66,32 @@ class BriefTest {
         assertEquals(listOf("Later", "Open", "Keep 14:00 for it"), labels(card))
         assertEquals(listOf("Later", "Open"), labels(frontOf(rows, null, slot.first)!!))
         fun with(vararg f: Pair<String, Any?>) = front(rows.copy(items = listOf(item("plan", "a", *f))))?.key
-        assertEquals("chats", with("at" to slot.first))
-        assertEquals("chats", with("at" to at("09:00", 23)))
-        assertEquals("chats", with("at" to at("09:00"), "snoozed_until" to at("10:00")))
-        assertEquals("chats", with("at" to at("09:00"), "status" to "done"))
+        assertEquals("chat:c2", with("at" to slot.first))
+        assertEquals("chat:c2", with("at" to at("09:00", 23)))
+        assertEquals("chat:c2", with("at" to at("09:00"), "snoozed_until" to at("10:00")))
+        assertEquals("chat:c2", with("at" to at("09:00"), "status" to "done"))
         // Only the brief makes a task a card.
         assertNull(front(rows.copy(chats = emptyList(), briefs = emptyList())))
     }
 
-    @Test fun theChatsOfTheBriefAreOneCardWhileMoreThanOneWaits() {
-        val card = front(rows.copy(items = emptyList())) as Card.Chats
-        assertEquals(listOf("c2", "c1"), card.chats.map { it.id })
-        assertEquals("They can't go on without you.", sentenceOf(card, morning) { null })
-        val words = CardWords("Gift cards and Online booking need you", "Two chats in bike-shop")
-        assertEquals(words, cardWords(card, morning, false) { null })
-        assertEquals("chat:c1", front(rows.copy(chats = chats.take(1), items = emptyList()))?.key)
+    @Test fun eachChatOfTheBriefHasItsPlace() {
+        val left = rows.copy(items = emptyList())
+        assertEquals("chat:c2", front(left)?.key)
+        assertEquals("chat:c1", front(left.copy(chats = chats.take(1)))?.key)
     }
 
     @Test fun whatWasTappedInTheBriefIsOnTop() {
-        assertEquals("chats", front(rows, Around(chosen = "chats"))?.key)
+        assertEquals("chat:c1", front(rows, Around(chosen = "chat:c1"))?.key)
         assertEquals("task:work:plan", front(rows, Around(chosen = "gone"))?.key)
     }
 
     @Test fun theSheetHasWhatStillWaits() {
         fun view(r: CardRows, loading: Boolean = false) = briefView(r, cards(r), null, morning, loading)
         val things = view(rows) as BriefView.Things
-        assertEquals(listOf("task:work:plan", "chats"), things.lines.map { it.key })
+        assertEquals(listOf("task:work:plan", "chat:c2", "chat:c1"), things.lines.map { it.key })
         val one = rows.copy(chats = chats.take(1), items = emptyList())
         val left = (view(one) as BriefView.Things).lines.single()
-        assertEquals("Online booking waits for you", left.title)
-        assertEquals("chat:c1", cardOf(left, cards(one)))
-        assertEquals("chats", cardOf(things.lines[1], cards(rows)))
+        assertEquals("chat:c1", left.key)
         val none = rows.copy(chats = emptyList(), items = emptyList())
         assertEquals(BriefView.Quiet("Nothing waits for you."), view(none))
         assertEquals(BriefView.Failed, view(none.copy(briefs = emptyList())))

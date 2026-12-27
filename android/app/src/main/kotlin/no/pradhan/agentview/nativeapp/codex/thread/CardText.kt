@@ -16,7 +16,6 @@ import no.pradhan.agentview.nativeapp.codex.overview.Need
 import no.pradhan.agentview.nativeapp.codex.overview.askPerson
 import no.pradhan.agentview.nativeapp.codex.overview.askPlace
 import no.pradhan.agentview.nativeapp.codex.overview.askWords
-import no.pradhan.agentview.nativeapp.codex.overview.countOf
 import no.pradhan.agentview.nativeapp.codex.overview.focusOf
 import no.pradhan.agentview.nativeapp.codex.overview.isCalendar
 import no.pradhan.agentview.nativeapp.codex.overview.joined
@@ -24,7 +23,6 @@ import no.pradhan.agentview.nativeapp.codex.overview.needTitle
 import no.pradhan.agentview.nativeapp.codex.overview.originOf
 import no.pradhan.agentview.nativeapp.codex.overview.sentence
 import no.pradhan.agentview.nativeapp.codex.overview.shortPerson
-import no.pradhan.agentview.nativeapp.codex.overview.together
 import no.pradhan.agentview.nativeapp.codex.same.SameRows
 import no.pradhan.agentview.nativeapp.codex.same.countWord
 import no.pradhan.agentview.nativeapp.codex.tasks.OldAsk
@@ -55,7 +53,6 @@ fun sentenceOf(card: Card, now: Long, titles: (String) -> String?): String? = wh
     is Card.Old -> null
     is Card.Same -> sameSentence(card.rows)
     is Card.Due -> card.why.ifEmpty { null }
-    is Card.Chats -> chatsWords(card, now).second
     is Card.Waits -> needSentence(card.need, titles)
 }
 
@@ -83,16 +80,6 @@ private fun brokenSentence(card: Card.Broken, now: Long): String {
     }
     val day = if (sameDay(card.checked, now)) "" else "${dayInLine(card.checked, now)} "
     return "$head Meetings are as they were ${day}at ${clock(card.checked)}. New ones are missing until then."
-}
-
-private fun chatsWords(card: Card.Chats, now: Long) = card.chats.let { all ->
-    together(all.map(::chatName), all.all { it.asked is Pending.Question }, all.map { it.lastActive }, now)
-}
-
-// "Two chats in bike-shop", or only how many when they are in more than one.
-private fun whereChats(card: Card.Chats): String {
-    val folder = card.chats.map { folderName(it.cwd) }.distinct().singleOrNull()
-    return "${countOf(card.chats.size)} chats" + if (folder.isNullOrEmpty()) "" else " in $folder"
 }
 
 fun chatName(c: LiveChat) = c.title.ifBlank { "A chat" }
@@ -181,7 +168,6 @@ fun cardWords(card: Card, now: Long, readOnly: Boolean, titles: (String) -> Stri
     }
     is Card.Same -> CardWords(card.rows.group.same.ask, card.rows.group.people)
     is Card.Due -> CardWords(taskTitle(card.row), "Your task")
-    is Card.Chats -> CardWords(chatsWords(card, now).first, whereChats(card))
     is Card.Waits -> needWords(card.need, now, readOnly, titles)
 }
 

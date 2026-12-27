@@ -42,6 +42,8 @@ pub struct Call {
     pub title: String,
     // Whether it asks a question, or waits for something else.
     pub question: bool,
+    // It has written a plan to read.
+    pub plan: bool,
     pub text: String,
     pub at: i64,
     pub ask: Ask,
@@ -55,10 +57,21 @@ impl Call {
             chat: r.id.to_owned(),
             title: if r.title.is_empty() { "New chat" } else { r.title }.to_owned(),
             question: matches!(request, Some(PendingRequest::Question { .. })),
+            plan: r.live.is_some_and(has_plan),
             text: r.live.map(text_of).unwrap_or_default(),
             at: r.last_active as i64,
             ask: request.map_or(Ask::Open, ask_of),
         }
+    }
+}
+
+fn has_plan(c: &LiveChat) -> bool {
+    let asks = c.rest.get("asks").and_then(serde_json::Value::as_array);
+    let written = asks.is_some_and(|a| a.iter().any(|x| x.as_str().is_some_and(|x| x.starts_with("plan:"))));
+    match &c.request {
+        Some(PendingRequest::Permission { tool_name, .. }) => tool_name == "ExitPlanMode",
+        Some(_) => false,
+        None => written,
     }
 }
 

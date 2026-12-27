@@ -260,13 +260,12 @@ class CardTest {
         assertEquals("Nothing needs you now. Rollout review is at $time.", quietLine(day, now) { "Rollout review" })
     }
 
-    // Under the brief a task is put off everywhere, its chats one by one on this phone.
-    @Test fun theCardsOfTheBriefAreKeptOrPutOffWithUndo() = runTest {
+    // A chat is put off on this phone only.
+    @Test fun aChatIsPutOffWithUndo() = runTest {
         val d = Desk(this)
-        val chats = Card.Chats(listOf(HomeFixture.login, checkout))
-        d.does.putOff(chats, at("17:00"))
-        assertEquals("The chats come back at 17:00", d.notes.single().first)
-        assertEquals(setOf("chat:login", "chat:checkout"), d.log.away.keys)
+        d.does.putOff(Card.Waits(Need.Chat(HomeFixture.login)), at("17:00"))
+        assertEquals("${HomeFixture.login.title} comes back at 17:00", d.notes.single().first)
+        assertEquals(setOf("chat:login"), d.log.away.keys)
         d.notes.single().second!!()
         assertEquals(emptySet<String>(), d.log.away.keys)
     }

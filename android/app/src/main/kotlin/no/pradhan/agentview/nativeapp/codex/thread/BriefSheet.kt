@@ -71,7 +71,7 @@ internal fun BriefSheet(hub: Hub, st: CodexState, profile: String?, now: Long, l
                 Text(view.line, Modifier.padding(horizontal = Tokens.listPad), style = Type.body, color = palette.fg)
             is BriefView.Things -> {
                 brokenNow(hub, st).firstOrNull()?.let { NotRead(hub, it, now, links.close) }
-                Things(view.lines) { line -> links.start(cardOf(line, waits)) }
+                Things(view.lines) { line -> links.start(line.key) }
             }
         }
     }

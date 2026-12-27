@@ -341,7 +341,12 @@ pub fn run(dir: PathBuf, raises: async_channel::Receiver<Option<link::Target>>, 
                     }
                 });
                 cx.update(|cx| {
-                    let sidebar = linked.read(cx).shell.read(cx).sidebar.clone();
+                    let shell = linked.read(cx).shell.clone();
+                    if matches!(asked, Some(link::Target::Go)) {
+                        let _ = handle.update(cx, |_, window, cx| shell.update(cx, |s, cx| s.go_through(window, cx)));
+                        return;
+                    }
+                    let sidebar = shell.read(cx).sidebar.clone();
                     sidebar.update(cx, |b, cx| match asked {
                         Some(link::Target::Chat { id, .. }) => b.open_chat(&id, cx),
                         Some(link::Target::Home) => {
@@ -349,7 +354,7 @@ pub fn run(dir: PathBuf, raises: async_channel::Receiver<Option<link::Target>>, 
                             cx.emit(ClickedAgain);
                             b.open_page(Page::Home, cx);
                         }
-                        None => {}
+                        Some(link::Target::Go) | None => {}
                     });
                 });
             }
@@ -392,6 +397,12 @@ pub fn raise(focus: bool, cx: &mut App) {
 }
 
 impl Shell {
+    // What a press on the message of the morning opens.
+    pub fn go_through(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sidebar.update(cx, |b, cx| b.open_page(Page::Home, cx));
+        self.home.update(cx, |h, cx| h.go(window, cx));
+    }
+
     fn new(store: Entity<Store>, quick: QuickEntry, dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let sidebar = cx.new(|cx| Sidebar::new(store.clone(), window, cx));
         let drafts = cx.new(|_| Drafts::open(&dir));

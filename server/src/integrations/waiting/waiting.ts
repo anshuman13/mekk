@@ -9,6 +9,7 @@ import { log } from '../../log.js';
 import { phoneSeen } from '../../presence.js';
 import { type NoticeKinds, noticeKinds } from '../../settings.js';
 import { Answers } from './answers.js';
+import { cardOf, type OtherCard } from './card.js';
 import { askKind } from './asks.js';
 import { wasCut } from './cutInput.js';
 import type { MorningChats } from '../../../../shared/hub/types.js';
@@ -57,7 +58,8 @@ type Deps = {
   phoneSeen?: () => boolean;
 };
 
-type Press = { place: PlaceId | 'morning'; row?: string; request?: string; button: string; text?: string };
+// place: the notification it was on; a card in an app has none.
+type Press = { place?: PlaceId | 'morning'; row?: string; request?: string; button: string; text?: string };
 
 // The chats that wait for you, of this Mac and of the others, and the notifications about them.
 export class Waiting {
@@ -272,6 +274,16 @@ export class Waiting {
       url: `${r.from ?? this.d.app}/?chat=${r.chat}`,
     }));
 
+  // For the cards of the apps: the chats that wait on the other Macs, and what ended on all of them.
+  others = (): { rows: OtherCard[] } & Ended => {
+    const all = [this.ended, ...this.peers.ended()];
+    return {
+      rows: this.all.flatMap((r) => (r.from ? [cardOf(r, r.from)] : [])),
+      failed: all.flatMap((e) => e.failed),
+      built: all.flatMap((e) => e.built),
+    };
+  };
+
   private tell(own: OwnRows) {
     if (JSON.stringify(own) === JSON.stringify(this.own)) return;
     this.own = own;
@@ -292,14 +304,14 @@ export class Waiting {
       else this.morning.swipe();
       return true;
     }
-    this.places.pressed(place);
+    if (place) this.places.pressed(place);
     if (button === 'open' || !row || !request) return true;
     if (button === 'retry') void this.answers.retry(request);
     else if (button === 'back') this.answers.takeBack(request);
     else {
       const asked = this.lately.get(`${row} ${request}`);
       if (!asked) return false;
-      void this.answers.press(asked, button, text);
+      void this.answers.press(asked, button, text, !place);
     }
     return true;
   }

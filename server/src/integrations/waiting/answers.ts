@@ -13,7 +13,15 @@ const NOTE_MS = 60_000;
 const RETRY_MS = 60_000;
 
 // An answer until the Mac that asked has it. tried: when a press on Retry did not reach it either.
-export type Kept = { key: string; row: WaitingRow; button: string; said: string; at: number; tried?: number };
+export type Kept = {
+  key: string;
+  row: WaitingRow;
+  button: string;
+  said: string;
+  at: number;
+  tried?: number;
+  onCard?: true;
+};
 // What has the first place for a minute after a press, about that chat.
 export type Note = { row: WaitingRow; text: string; detail?: string; buttons: Button[]; until: number };
 
@@ -69,12 +77,14 @@ export class Answers {
     return was;
   }
 
-  async press(row: WaitingRow, button: string, typed = '') {
+  // onCard: it was pressed in an app, which asks nothing more after Deny.
+  async press(row: WaitingRow, button: string, typed = '', onCard = false) {
     const pick = /^pick:(\d+)$/.exec(button);
-    const k = { key: randomUUID(), row, button, said: pick ? (row.picks?.[Number(pick[1])] ?? '') : typed.trim() };
+    const said = pick ? (row.picks?.[Number(pick[1])] ?? '') : typed.trim();
+    const k: Kept = { key: randomUUID(), row, button, said, at: Date.now(), ...(onCard && { onCard: true as const }) };
     this.note = undefined;
     this.going.add(k.key);
-    this.save([...this.kept, { ...k, at: Date.now() }]);
+    this.save([...this.kept, k]);
     await this.deliver(k.key, true);
     this.going.delete(k.key);
     this.pop();
@@ -134,7 +144,7 @@ export class Answers {
       const gone = !(await this.send(k));
       if (gone) await this.late(k, first);
       // Stopping or writing to the chat would not reach the agent of a build's task.
-      else if (first && k.button === 'deny' && !k.row.ofTask)
+      else if (first && k.button === 'deny' && !k.row.ofTask && !k.onCard)
         this.say(k.row, 'Denied. What should it do instead?', '', AFTER_DENY);
     } catch (err) {
       if (err instanceof Away) return false;

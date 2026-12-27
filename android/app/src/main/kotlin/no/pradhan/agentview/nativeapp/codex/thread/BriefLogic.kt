@@ -4,7 +4,6 @@ import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.dayEnd
 import no.pradhan.agentview.nativeapp.codex.meetingTitle
 import no.pradhan.agentview.nativeapp.codex.overview.BriefLine
-import no.pradhan.agentview.nativeapp.codex.overview.CHATS
 import no.pradhan.agentview.nativeapp.codex.overview.Need
 import no.pradhan.agentview.nativeapp.codex.overview.NeedKind
 import no.pradhan.agentview.nativeapp.codex.overview.Waiter
@@ -38,26 +37,15 @@ private fun dueOf(line: BriefLine, items: List<Row>, now: Long): Card.Due? {
 private fun placed(waits: List<Pair<Card, Waiter>>, key: String, n: Int) =
     waits.map { (card, w) -> card to if (w.key == key) w.copy(brief = n) else w }
 
-// Gives what the brief names its place there. A task that is only due today is a card because the brief has it, and
-// several chats are one card.
+// Gives what the brief names its place there. A task that is only due today is a card because the brief has it.
 internal fun byBrief(
     waits: List<Pair<Card, Waiter>>,
     lines: List<BriefLine>,
     items: List<Row>,
     now: Long
 ): List<Pair<Card, Waiter>> = lines.fold(waits) { all, line ->
-    if (line.key != CHATS) {
-        val due = if (all.any { it.second.key == line.key }) null else dueOf(line, items, now)
-        placed(all + listOfNotNull(due?.let { it to Waiter(it.key, NeedKind.Due, 0L) }), line.key, line.n)
-    } else {
-        val ours = all.filter { chatOf(it.first)?.id in line.chats }
-        val chats = ours.mapNotNull { chatOf(it.first) }.sortedBy { line.chats.indexOf(it.id) }
-        when (ours.size) {
-            0 -> all
-            1 -> placed(all, ours.single().second.key, line.n)
-            else -> all - ours.toSet() + (Card.Chats(chats) to Waiter(CHATS, NeedKind.Chat, 0L, brief = line.n))
-        }
-    }
+    val due = if (all.any { it.second.key == line.key }) null else dueOf(line, items, now)
+    placed(all + listOfNotNull(due?.let { it to Waiter(it.key, NeedKind.Due, 0L) }), line.key, line.n)
 }
 
 // What the sheet shows.
@@ -79,15 +67,9 @@ private fun quietBrief(meetings: List<Row>, profile: String?, now: Long): String
 // waits: the cards there are now. loading: the brief is fetched.
 fun briefView(rows: CardRows, waits: List<Card>, profile: String?, now: Long, loading: Boolean): BriefView {
     val lines = briefToday(rows.briefs, profile, now) ?: return if (loading) BriefView.Loading else BriefView.Failed
-    val chats = waits.flatMap { (it as? Card.Chats)?.chats ?: listOfNotNull(chatOf(it)) }
+    val chats = waits.mapNotNull(::chatOf)
     val left = briefLeft(lines, waits.map { it.key }.toSet(), chats.associate { it.id to chatName(it) })
     return if (left.isEmpty()) BriefView.Quiet(quietBrief(rows.meetings, profile, now)) else BriefView.Things(left)
-}
-
-// The card a line of the sheet leads to. One chat that is left has its own.
-fun cardOf(line: BriefLine, waits: List<Card>): String {
-    val one = waits.firstOrNull { chatOf(it)?.id in line.chats }
-    return if (one == null || waits.any { it is Card.Chats }) line.key else one.key
 }
 
 // What could not be read, and what may be missing for it.

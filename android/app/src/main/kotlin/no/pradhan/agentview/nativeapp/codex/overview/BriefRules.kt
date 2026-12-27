@@ -7,23 +7,21 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import no.pradhan.agentview.nativeapp.codex.DAY_MS
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.WORK
-import no.pradhan.agentview.nativeapp.codex.atHour
 import no.pradhan.agentview.nativeapp.codex.clock
-import no.pradhan.agentview.nativeapp.codex.codexZone
 import no.pradhan.agentview.nativeapp.codex.dayEnd
 import no.pradhan.agentview.nativeapp.codex.dayStart
 import no.pradhan.agentview.nativeapp.codex.daysFrom
 import no.pradhan.agentview.nativeapp.codex.tasks.matchesProfile
 import no.pradhan.agentview.nativeapp.net.protocolJson
-import java.time.Instant
 
 // The rules of the morning brief, which Mordin stores as one row for work and one for personal (docs/assistant.md). The
 // desktop has the same in hub/home/rules.rs; both run shared/fixtures/morning-brief.json.
 
-const val CHATS = "chats"
+// One line for several chats, as an older hub writes it.
+private const val CHATS = "chats"
 
-// One thing of the brief. key is its card, or CHATS; n its place over work and personal; slot the free time a task fits
-// in; chats the live chats that waited.
+// One thing of the brief. key is its card; n its place over work and personal; slot the free time a task fits
+// in; chats the live chat it is about.
 @Serializable
 data class BriefLine(
     val key: String,
@@ -44,49 +42,22 @@ private fun linesIn(json: String?): List<BriefLine>? = runCatching {
 // The lines of the day's rows in their order, each once; null when none can be read.
 fun briefLines(rows: List<String?>): List<BriefLine>? {
     val read = rows.mapNotNull(::linesIn)
-    return if (read.isEmpty()) null else read.flatten().distinctBy { it.key }.sortedBy { it.n }
+    return if (read.isEmpty()) null else read.flatten().flatMap(::oneEach).distinctBy { it.key }.sortedBy { it.n }
+}
+
+// The chats of an older hub's one line, without a title, which briefLeft gives them.
+private fun oneEach(l: BriefLine) = if (l.key != CHATS) {
+    listOf(l)
+} else {
+    l.chats.map { l.copy(key = "chat:$it", title = "", why = "It can't go on without you.", chats = listOf(it)) }
 }
 
 // What still waits. open are the cards, chats those that wait, by id and title.
 fun briefLeft(lines: List<BriefLine>, open: Set<String>, chats: Map<String, String>): List<BriefLine> =
-    lines.mapNotNull { l -> if (l.key == CHATS) chatsLeft(l, chats) else l.takeIf { it.key in open } }
-
-private fun chatsLeft(l: BriefLine, chats: Map<String, String>): BriefLine? {
-    val waits = l.chats.filter { it in chats }
-    if (waits.size == l.chats.size || waits.isEmpty()) return l.takeIf { waits.isNotEmpty() }
-    val titles = waits.map(chats::getValue)
-    val one = titles.singleOrNull()
-    val title = if (one != null) "$one waits for you" else "${countOf(titles.size)} chats wait for you"
-    val who = if (one != null) "It" else names(titles)
-    return l.copy(title = title, why = "$who can't go on without you.", chats = waits)
-}
-
-private val COUNT = listOf("Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten")
-
-fun countOf(n: Int) = COUNT.getOrElse(n - 2) { "$n" }
-
-private const val NAMED = 3
-
-private fun names(list: List<String>) = when {
-    list.size > NAMED -> "${list.take(2).joinToString(", ")} and others"
-    list.size > 1 -> "${list.dropLast(1).joinToString(", ")} and ${list.last()}"
-    else -> list.joinToString("")
-}
-
-private const val NIGHT_FROM = 17
-private const val NIGHT_TO = 8
-
-// The head and the line of the card of several chats. at is when each stopped.
-fun together(titles: List<String>, question: Boolean, at: List<Long>, now: Long): Pair<String, String> {
-    val day = Instant.ofEpochMilli(now).atZone(codexZone).toLocalDate()
-    val night = atHour(day.minusDays(1), NIGHT_FROM)..atHour(day, NIGHT_TO)
-    val line = when {
-        !question -> "They can't go on without you."
-        at.all { it in night } -> "They stopped at a question last night."
-        else -> "They stopped at a question."
+    lines.filter { it.key in open }.mapNotNull { l ->
+        if (l.title.isNotEmpty()) return@mapNotNull l
+        l.chats.firstNotNullOfOrNull(chats::get)?.let { l.copy(title = "$it waits for you") }
     }
-    return "${names(titles)} need you" to line
-}
 
 // What a quiet brief says. meetings are by start.
 fun nothingWaits(meetings: List<Pair<String, Long>>, now: Long): String {

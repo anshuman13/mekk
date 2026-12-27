@@ -1,5 +1,6 @@
 // What a link names: a notification click or "Open Mekk" in the menu bar app opens the app with a Mekk URL, where a
-// plain `?chat=<id>` from a trusted host opens that chat, on the Mac of that host, and `?view=home` opens Home.
+// plain `?chat=<id>` from a trusted host opens that chat, on the Mac of that host, `?view=home` opens Home and
+// `?view=go` goes through what waits there.
 use std::net::Ipv4Addr;
 
 use url::Url;
@@ -22,6 +23,8 @@ pub enum Target {
     // mac: the address of the Mac that has it.
     Chat { id: String, mac: String },
     Home,
+    // Through what the message of the morning is about.
+    Go,
 }
 
 pub fn target(link: &str) -> Option<Target> {
@@ -29,8 +32,11 @@ pub fn target(link: &str) -> Option<Target> {
     if !matches!(url.scheme(), "http" | "https") || !trusted(&url) {
         return None;
     }
-    if url.query_pairs().any(|(k, v)| k == "view" && v == "home") {
-        return Some(Target::Home);
+    let view = url.query_pairs().find(|(k, _)| k == "view");
+    match view.as_ref().map(|(_, v)| v.as_ref()) {
+        Some("home") => return Some(Target::Home),
+        Some("go") => return Some(Target::Go),
+        _ => {}
     }
     let (_, id) = url.query_pairs().find(|(k, _)| k == "chat")?;
     let ok = !id.is_empty() && id.len() <= 100 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
@@ -53,7 +59,8 @@ mod tests {
             })
         };
         assert_eq!(target("http://127.0.0.1:7777/?view=home"), Some(Target::Home));
-        assert_eq!(target("https://example.com/?view=home"), None);
+        assert_eq!(target("http://127.0.0.1:7777/?view=go"), Some(Target::Go));
+        assert_eq!(target("https://example.com/?view=go"), None);
         assert_eq!(
             target("http://localhost:7777/?chat=abc-1_2"),
             on("http://localhost:7777", "abc-1_2")

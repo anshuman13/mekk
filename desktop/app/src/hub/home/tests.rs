@@ -4,7 +4,7 @@ use super::ask_first::{AskFirst, to_ask};
 use super::day::{Entry, day, late_for};
 use super::first::{FULL, Kind, Meet, Need, Waiting, asks, comes_up, later, order};
 use super::plan::{self, Job, On, fit_words, fits, long_row, no_tasks, not_saved, short_length};
-use super::rules::{last_read, left, lines, nothing_waits, together};
+use super::rules::{Line, last_read, left, lines, nothing_waits};
 use super::same::{Asker, SameAsk, groups};
 use super::today::{due_at, today};
 use super::top::pressing;
@@ -34,6 +34,8 @@ fn what_stands_first_cases() {
     let now = ms(&fx["now"]).unwrap();
     let kind = |v: &Value| match v.as_str().unwrap() {
         "chat" => Kind::Chat,
+        "failed" => Kind::Failed,
+        "built" => Kind::Built,
         "after" => Kind::After,
         "drafted" => Kind::Drafted,
         "ask" => Kind::Ask,
@@ -191,7 +193,7 @@ fn morning_brief_cases() {
     for c in list(&fx["cases"]) {
         let rows: Vec<String> = list(&c["rows"]).iter().map(Value::to_string).collect();
         let chats: Vec<(String, String)> = list(&c["chats"]).iter().map(|x| (word(&x[0]), word(&x[1]))).collect();
-        let open = |k: &str| list(&c["open"]).iter().any(|o| o == k);
+        let open = |l: &Line| list(&c["open"]).iter().any(|o| *o == l.key);
         let got: Vec<Value> = left(&lines(rows.iter().map(String::as_str)), open, &chats)
             .iter()
             .map(|l| json!([l.key, l.title, l.why]))
@@ -208,12 +210,6 @@ fn morning_brief_cases() {
     for c in list(&fx["read"]) {
         let said = last_read(c["profile"].as_str().unwrap(), ms(&c["at"]).unwrap(), now);
         assert_eq!(json!(said), c["out"]);
-    }
-    for c in list(&fx["together"]) {
-        let titles: Vec<&str> = list(&c["titles"]).iter().filter_map(Value::as_str).collect();
-        let at: Vec<i64> = list(&c["at"]).iter().filter_map(ms).collect();
-        let (head, line) = together(&titles, c["question"] == true, &at, now);
-        assert_eq!(json!([head, line]), c["out"]);
     }
 }
 

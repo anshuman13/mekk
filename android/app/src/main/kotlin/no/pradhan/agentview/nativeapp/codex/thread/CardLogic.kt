@@ -9,7 +9,6 @@ import no.pradhan.agentview.nativeapp.codex.canMarkNotDone
 import no.pradhan.agentview.nativeapp.codex.clock
 import no.pradhan.agentview.nativeapp.codex.decides
 import no.pradhan.agentview.nativeapp.codex.meetings.joinLink
-import no.pradhan.agentview.nativeapp.codex.overview.CHATS
 import no.pradhan.agentview.nativeapp.codex.overview.FULL
 import no.pradhan.agentview.nativeapp.codex.overview.FullAccounts
 import no.pradhan.agentview.nativeapp.codex.overview.Meet
@@ -88,11 +87,6 @@ sealed interface Card {
     // A task of the morning brief that is due. slot is free time ahead that can be kept for it.
     data class Due(val row: Row, val why: String, val slot: Pair<Long, Long>?) : Card {
         override val key get() = taskKey(row.key)
-    }
-
-    // The chats of the morning brief, as long as more than one waits.
-    data class Chats(val chats: List<LiveChat>) : Card {
-        override val key get() = CHATS
     }
 
     // A task that kept sliding from day to day, or the line about many of them. Tasks asks the same.
@@ -258,7 +252,6 @@ enum class Press(val label: String) {
 
     // Its button says when: "Keep 14:00 for it".
     Keep("Keep"),
-    OpenFirst("Open the first"),
     Deny("Deny"),
     Allow("Allow"),
     OpenChat("Open chat"),
@@ -299,7 +292,6 @@ fun buttonsOf(
     is Card.Old -> oldButtons(card.ask)
     is Card.Same -> listOf(Press.Later, Press.ReadReply)
     is Card.Due -> listOfNotNull(Press.Later, Press.Open, Press.Keep.takeIf { card.slot != null })
-    is Card.Chats -> listOf(Press.Later, Press.OpenFirst)
     is Card.Waits -> waitsButtons(card.need, readOnly, editing, asks)
 }
 

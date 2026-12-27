@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite';
+import { waitsHead, waitsText } from '../../../shared/chat/waitingWords.js';
 import type { MorningChats } from '../../../shared/hub/types.js';
 import { type Span, taskMin, workGaps } from '../../../shared/tasks/plan.js';
 import { DAY, dayStart, MIN } from '../../../shared/time.js';
@@ -202,14 +203,13 @@ const waits = (key: string, title: string, why: string, mac: string, chat: strin
   lead: title,
   next: '',
 });
-const HAS = { question: 'has a question', plan: 'has a plan', request: 'needs you' };
 
 // The chats that wait, those that failed and the builds that ended, each on its own.
 function chatsFound({ chats, failed, built }: MorningChats, profile: Profile): Found[] {
   return [
     ...chats.map((c) => {
-      const why = c.ask === 'plan' ? 'Read it before it starts.' : c.text;
-      const found = waits(`chat:${c.id}`, `${c.title} ${HAS[c.ask]}`, why, c.mac, c.id, profile);
+      const why = waitsText(c.ask, c.text);
+      const found = waits(`chat:${c.id}`, waitsHead(c.title, c.ask), why, c.mac, c.id, profile);
       return { ...found, next: `${c.title}, which waits` };
     }),
     ...failed.map((c) => {

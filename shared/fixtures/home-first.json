@@ -134,16 +134,27 @@
       "order": ["ada", "same", "grace", "lin"]
     },
     {
+      "name": "a chat that failed and then a build that ended come after the chats that wait",
+      "needs": [
+        { "key": "m", "kind": "after", "at": 9 },
+        { "key": "b", "kind": "built", "at": 9 },
+        { "key": "f", "kind": "failed", "at": 9 },
+        { "key": "c", "kind": "chat", "at": 1 }
+      ],
+      "out": "c",
+      "order": ["c", "f", "b", "m"]
+    },
+    {
       "name": "the things of the brief come first, in its order, after what is in the way",
       "connections": ["work"],
       "needs": [
         { "key": "new", "kind": "chat", "at": 9 },
-        { "key": "chats", "kind": "chat", "at": 5, "brief": 2 },
+        { "key": "booking", "kind": "chat", "at": 5, "brief": 2 },
         { "key": "plan", "kind": "due", "at": 1, "brief": 1 },
         { "key": "ada", "kind": "drafted", "at": 2, "brief": 0 }
       ],
       "out": "work",
-      "order": ["work", "ada", "plan", "chats", "new"]
+      "order": ["work", "ada", "plan", "booking", "new"]
     },
     {
       "name": "full accounts are not put off",

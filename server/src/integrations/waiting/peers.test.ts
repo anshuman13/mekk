@@ -136,3 +136,34 @@ it('shows the message of the morning on each Mac once, also one that wakes later
   await until(() => shown(laptop).length === 2);
   expect([shown(mini), shown(laptop)]).toEqual(Array(2).fill(['Lin waits for your answer', 'gone']));
 });
+
+it('gives the apps the chats of the other Mac as cards, and sends an answer there without more words', async () => {
+  const laptop = mac('Laptop', [chat('booking', 1)], []);
+  await laptop.w.update();
+  const studio = mac('Studio', [chat('cards', 2)], [laptop.url]);
+  studio.w.start();
+  await until(() => studio.w.others().rows.length === 1);
+  const [card] = studio.w.others().rows;
+  expect(card).toEqual({
+    chat: 'booking',
+    title: 'booking',
+    mac: 'Laptop',
+    from: laptop.url,
+    row: `${laptop.url} booking`,
+    request: 'p-booking',
+    head: 'booking needs you',
+    text: 'On Laptop. Can it run this command?',
+    detail: 'ls',
+    code: true,
+    buttons: [
+      { id: 'deny', label: 'Deny' },
+      { id: 'allow', label: 'Allow' },
+    ],
+  });
+  expect(studio.w.press({ row: card.row, request: 'gone', button: 'allow' })).toBe(false);
+  // The Mac is away, so the answer is kept and its card is gone.
+  laptop.server.stop(true);
+  expect(studio.w.press({ row: card.row, request: card.request, button: 'allow' })).toBe(true);
+  await studio.w.update();
+  expect(studio.w.others().rows).toEqual([]);
+});

@@ -26,9 +26,10 @@ private const val LATE_JOIN_MS = 10 * MINUTE_MS
 const val REFUSED = "offline"
 const val FULL = "full"
 
-// In the order of what waits. After is a meeting that is over, Drafted an ask with a reply that can be sent, Old the
-// question about tasks that kept sliding, Due a task of today that only the brief makes a card.
-enum class NeedKind { Chat, After, Drafted, Ask, Confirm, Unsure, Old, Due, Setup }
+// In the order of what waits. Failed is a chat and Built a build that ended, which only the brief makes cards. After is
+// a meeting that is over, Drafted an ask with a reply that can be sent, Old the question about tasks that kept sliding,
+// Due a task of today that only the brief makes a card.
+enum class NeedKind { Chat, Failed, Built, After, Drafted, Ask, Confirm, Unsure, Old, Due, Setup }
 
 // by is when a person needs the answer, follows the card it comes right after, brief its place in the
 // brief of the morning, which goes before the kind.

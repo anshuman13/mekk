@@ -25,6 +25,9 @@ pub const FULL: &str = "full";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Chat,
+    // A chat that failed and a build that ended, which only the brief makes cards.
+    Failed,
+    Built,
     // A meeting that is over, with what came out of it.
     After,
     // An ask with a reply that can be sent.

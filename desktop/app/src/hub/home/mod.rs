@@ -9,6 +9,7 @@ mod first;
 mod kept;
 mod list;
 mod old_top;
+mod others;
 mod plan;
 mod plan_page;
 mod rules;
@@ -24,6 +25,7 @@ mod trouble;
 pub use day::late_for;
 pub(crate) use first::sentence;
 pub(crate) use list::{lined, part, row};
+pub use others::{Elsewhere, OpenElsewhere};
 pub use rules::has_time;
 pub use send::{can_reply, draft_of};
 pub use today::due_at;
@@ -55,6 +57,7 @@ use crate::theme::press::on;
 use crate::theme::{Theme, keys, kit, tokens};
 use crate::time::{clock, local, now_ms};
 use kept::Kept;
+use others::Others;
 use plan_page::Planning;
 use same::Batch;
 use send::Sending;
@@ -195,9 +198,13 @@ pub struct Home {
     // The card that was clicked in the brief, on top until it is handled.
     chosen: Option<String>,
     planning: Planning,
+    // What the brief names on the other Macs and what ended, None until it was read.
+    others: Others,
+    // When you went through the morning, until its brief is here.
+    going: Option<i64>,
     scroll: ScrollHandle,
     _subs: [Subscription; 4],
-    _tick: Entity<Every>,
+    _tick: [Entity<Every>; 2],
 }
 
 impl EventEmitter<Go> for Home {}
@@ -206,6 +213,7 @@ impl EventEmitter<Said> for Home {}
 impl EventEmitter<OpenMeeting> for Home {}
 impl EventEmitter<OpenTask> for Home {}
 impl EventEmitter<GoThrough> for Home {}
+impl EventEmitter<OpenElsewhere> for Home {}
 
 impl Home {
     pub fn new(
@@ -219,12 +227,16 @@ impl Home {
             h.look(cx);
             cx.notify();
         });
+        let look = wake::every(others::LOOK, Scope::Page(Page::Home), cx, |h, cx| h.read_others(cx));
         let reply = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 8).placeholder("Your reply"));
         Self {
             focus: cx.focus_handle(),
             _subs: [
                 cx.observe(&hub, |h, _, cx| {
                     h.look(cx);
+                    if h.others.unread() {
+                        h.read_others(cx);
+                    }
                     h.see_asked(cx);
                     cx.notify();
                 }),
@@ -263,8 +275,10 @@ impl Home {
             rest: Rest::default(),
             chosen: None,
             planning: Planning::default(),
+            others: Others::default(),
+            going: None,
             scroll: ScrollHandle::new(),
-            _tick: tick,
+            _tick: [tick, look],
         }
     }
 

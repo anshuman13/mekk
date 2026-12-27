@@ -8,10 +8,36 @@ use serde_json::{Value, json};
 use super::Api;
 use super::api::{error_text, read};
 use crate::hub::heard::{SaidHit, Span, Spot};
+use crate::hub::home::Elsewhere;
 
 const SYNC_TIMEOUT: Duration = Duration::from_secs(30);
 
 impl Api {
+    // GET /api/waiting/others: the chats that wait on the other Macs, and what ended on all of them.
+    pub fn waits_elsewhere(&self) -> Result<Elsewhere, String> {
+        let got = self.json_call("GET", "/api/waiting/others", &[], &Value::Null, Duration::from_secs(10))?;
+        serde_json::from_value(got).map_err(|e| e.to_string())
+    }
+
+    // POST /api/waiting/press: a button of such a chat. The server keeps it while that Mac is away.
+    pub fn press_elsewhere(&self, row: &str, request: &str, button: &str) -> Result<(), String> {
+        let body = json!({ "row": row, "request": request, "button": button });
+        self.json_call("POST", "/api/waiting/press", &[], &body, Duration::from_secs(30))
+            .map(drop)
+    }
+
+    // POST /api/morning/opened: the message of the morning goes from every device.
+    pub fn morning_opened(&self) -> Result<(), String> {
+        self.json_call(
+            "POST",
+            "/api/morning/opened",
+            &[],
+            &Value::Null,
+            Duration::from_secs(10),
+        )
+        .map(drop)
+    }
+
     // POST /api/assistant/sync: pushes `changes` and pulls the page after `since`; a failure carries the hub's error.
     pub fn hub_sync(&self, since: i64, changes: &[Change], full: bool) -> Result<Reply, String> {
         let mut body = json!({ "since": since, "changes": changes, "app": "mac" });

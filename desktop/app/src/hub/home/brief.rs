@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::first::{Kind, Need, REFUSED};
 use super::list::lined;
-use super::rules::{CHATS, Line, last_read, left, lines, nothing_waits, together};
+use super::rules::{Line, last_read, left, lines, nothing_waits};
 use super::today::{Today, span_of};
 use super::top::{fault_words, foot, is_fault, plain, press, small, words};
 use super::trouble::CALENDAR;
@@ -15,7 +15,6 @@ use crate::hub::rows::meeting_title;
 use crate::hub::tasks::actions::{Deed, due_patch};
 use crate::hub::tasks::parts::task_title;
 use crate::hub::undo::Change;
-use crate::needs::Call;
 use crate::theme::Colors;
 use crate::theme::press::edged;
 use crate::theme::{Theme, keys, kit, tokens};
@@ -24,6 +23,8 @@ use tilework_gpui::Button;
 
 const HELLO: &str = "Good morning";
 const NOON: i8 = 12;
+// How long the brief is waited for.
+const BRIEF_WAIT: i64 = 15_000;
 const NOTICE_W: Pixels = px(220.);
 
 impl Home {
@@ -45,19 +46,17 @@ impl Home {
             let shows = quiet && order.is_empty() && !t.day.is_empty() && now < at_hour(now, 0, NOON);
             return shows.then(|| Self::quiet_page(t, now, cx));
         }
-        let waits = self.brief_chats(&all, now, cx);
-        let ids: Vec<(String, String)> = waits.iter().map(|x| (x.chat.clone(), x.title.clone())).collect();
-        let left = left(&all, |k| order.iter().any(|o| o == k), &ids);
+        let left = left(
+            &all,
+            |l| order.contains(&self.card_key(l, cx)),
+            &self.waiting_titles(cx),
+        );
         if left.is_empty() {
             return None;
         }
         let c = Theme::of(cx).c;
         let rows = left.iter().enumerate().map(|(i, l)| {
-            // One chat that is left has its own card.
-            let card = match &waits[..] {
-                [one] if l.key == CHATS => format!("chat:{}", one.row),
-                _ => l.key.clone(),
-            };
+            let card = self.card_key(l, cx);
             let row = keys::stop(kit::row(("home-brief", i), &c), &c, cx)
                 .debug_selector(|| format!("home-brief-{i}"))
                 .mx(-kit::ROW_PAD)
@@ -108,6 +107,32 @@ impl Home {
         self.kept.save(now);
         self.chosen = first;
         self.show(View::Now, window, cx);
+        // The message of the morning goes from the other devices.
+        let api = self.hub.read(cx).api();
+        cx.background_spawn(async move {
+            if let Err(e) = api.morning_opened() {
+                log::warn!("the message of the morning stays on the other devices: {e}");
+            }
+        })
+        .detach();
+    }
+
+    // Opened from the message of the morning, which can come before the brief itself.
+    pub fn go(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.start(None, window, cx);
+        self.going = Some(now_ms());
+        self.hub.update(cx, |hub, cx| hub.sync(cx));
+        self.read_others(cx);
+    }
+
+    pub(super) fn awaits_brief(&mut self, t: &Today, now: i64, cx: &App) -> bool {
+        let Some(since) = self.going else { return false };
+        let hub = self.hub.read(cx);
+        let read = hub.synced_at.is_some_and(|at| at >= since) || hub.unsynced.is_some();
+        if read || !Self::brief_lines(t).is_empty() || now - since > BRIEF_WAIT {
+            self.going = None;
+        }
+        self.going.is_some()
     }
 
     // What could not be read, so it may be missing from the brief, with the button that mends it.
@@ -130,43 +155,21 @@ impl Home {
         Some(div().pb(tokens::SPACE_12).child(notice).children(line))
     }
 
-    // The chats of the brief that still wait and were not put off.
-    pub(super) fn brief_chats(&self, lines: &[Line], now: i64, cx: &App) -> Vec<Call> {
-        let Some(line) = lines.iter().find(|l| l.key == CHATS) else {
-            return Vec::new();
-        };
-        let calls = self.needs.read(cx).calls().unwrap_or_default();
-        let away = |x: &Call| self.kept.away.get(&chat_key(x)).is_some_and(|t| *t > now);
-        let one = |id: &String| calls.iter().find(|x| x.chat == *id && !away(x)).cloned();
-        line.chats.iter().filter_map(one).collect()
-    }
-
-    // Gives what the brief names its place there. A task that is only due today is a card because the brief has it, and
-    // several chats are one card.
-    pub(super) fn by_brief(&self, needs: &mut Vec<Need>, t: &Today, now: i64, cx: &App) {
-        let all = Self::brief_lines(t);
-        let waits = self.brief_chats(&all, now, cx);
-        for l in &all {
-            if l.key == CHATS {
-                if waits.len() > 1 {
-                    let ours: Vec<String> = waits.iter().map(chat_key).collect();
-                    needs.retain(|n| !ours.contains(&n.key));
-                    needs.push(plain(CHATS.into(), Kind::Chat, 0));
-                }
-                let key = match &waits[..] {
-                    [one] => chat_key(one),
-                    _ => l.key.clone(),
-                };
-                place(needs, &key, l.n);
-                continue;
-            }
+    // Gives what the brief names its place there. A task that is only due today, a chat on another Mac and what ended
+    // are cards because the brief has them.
+    pub(super) fn by_brief(&self, needs: &mut Vec<Need>, t: &Today, cx: &App) {
+        for l in Self::brief_lines(t) {
+            let key = self.card_key(&l, cx);
             let due = l.key.strip_prefix("task:").and_then(|k| t.tasks.get(k));
             // One that has its time is planned.
             let open = due.filter(|r| l.slot.is_none_or(|s| at_time(r.get("at")) != Some(s.0)));
-            if open.is_some() && !needs.iter().any(|n| n.key == l.key) {
-                needs.push(plain(l.key.clone(), Kind::Due, 0));
+            let kind = open.map(|_| Kind::Due).or_else(|| self.other_kind(&l.key, cx));
+            if let Some(kind) = kind.filter(|_| !needs.iter().any(|n| n.key == key)) {
+                needs.push(plain(key.clone(), kind, 0));
             }
-            place(needs, &l.key, l.n);
+            if let Some(need) = needs.iter_mut().find(|x| x.key == key) {
+                need.brief = Some(l.n);
+            }
         }
     }
 
@@ -194,41 +197,10 @@ impl Home {
         });
         words(title, l.why.clone(), c).child(foot(later.into_iter().chain([open]).chain(keep)))
     }
-
-    // Several chats of the brief at once.
-    pub(super) fn chats_top(&self, waits: &[Call], now: i64, rests: bool, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let titles: Vec<&str> = waits.iter().map(|x| x.title.as_str()).collect();
-        let at: Vec<i64> = waits.iter().map(|x| x.at).collect();
-        let (head, line) = together(&titles, waits.iter().all(|x| x.question), &at, now);
-        let ours = waits.iter().map(chat_key).collect();
-        let later = self.later("home-later", ours, "The chats".into(), Vec::new(), None, cx);
-        let first = waits.first().map(|x| x.row.clone()).unwrap_or_default();
-        let open = press(
-            "home-chat",
-            "Open the first",
-            Button::primary,
-            rests,
-            cx,
-            move |h, _, cx| {
-                h.needs.update(cx, |n, cx| n.open(&first, cx));
-            },
-        );
-        words(head, line, c).child(foot(later.into_iter().chain([open])))
-    }
 }
 
 pub(super) fn hello(c: &Colors) -> Div {
     kit::item_title(HELLO, c).pt(tokens::SPACE_4).pb(tokens::SPACE_8)
-}
-
-fn chat_key(x: &Call) -> String {
-    format!("chat:{}", x.row)
-}
-
-fn place(needs: &mut [Need], key: &str, n: usize) {
-    if let Some(need) = needs.iter_mut().find(|x| x.key == key) {
-        need.brief = Some(n);
-    }
 }
 
 // A thing and why it matters today, in full.

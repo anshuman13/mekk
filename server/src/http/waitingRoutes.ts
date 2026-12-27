@@ -11,6 +11,8 @@ const press = z.object({
   text: z.string().max(100_000).optional(),
 });
 
+const cardPress = press.omit({ place: true }).required({ row: true, request: true });
+
 const words = z.object({ title: z.string().min(1).max(500), text: z.string().max(2000) });
 
 const fromHere = (ip: string) => ip === '127.0.0.1' || ip === '::1';
@@ -32,6 +34,12 @@ export function waitingRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
       if (!fromHere(ip)) return failed(403, 'Only from this Mac');
       return d.waiting.press(body) ? { ok: true } : failed(410, 'This request is gone');
     }, press),
+    // The chats that wait on the other Macs and what ended on all, for the cards of the apps, and a press on such a card.
+    'GET /api/waiting/others': entry(() => d.waiting.others()),
+    'POST /api/waiting/press': entry(
+      ({ body }) => (d.waiting.press(body) ? { ok: true } : failed(410, 'This request is gone')),
+      cardPress,
+    ),
     // What waits and what ended on all Macs, for Mordin's message of the morning.
     'GET /api/morning': entry(
       ({ url }) =>

@@ -139,10 +139,6 @@ class HomeCasesTest {
         for (c in f.rows("read")) {
             assertEquals(c.getValue("out").text, lastRead(c.getValue("profile").text, c.getValue("at").time, now))
         }
-        for (c in f.rows("together")) {
-            val said = together(c.list("titles").map { it.text }, c.on("question"), c.list("at").map { it.time }, now)
-            assertEquals(c.list("out").map { it.text }, said.toList())
-        }
     }
 
     @Test fun theRowsOfToday() {

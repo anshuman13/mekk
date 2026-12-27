@@ -12,12 +12,23 @@ pub const UNDO: Duration = Duration::from_secs(5);
 // How long the line stays once the answer is out, for the server to take the card away.
 const SETTLE: Duration = Duration::from_secs(2);
 
-// What goes out: to the chat, to a build of it or to its plan.
+// What goes out: to the chat, to a build of it, to its plan or to a chat on another Mac.
 #[derive(Debug, Clone)]
 pub enum Go {
     Chat(ClientMessage),
-    Build { run: String, act: BuildAct },
-    Plan { slug: String, act: PlanAct },
+    Build {
+        run: String,
+        act: BuildAct,
+    },
+    Plan {
+        slug: String,
+        act: PlanAct,
+    },
+    Elsewhere {
+        row: String,
+        request: String,
+        button: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -132,6 +143,10 @@ impl Store {
             Go::Plan { slug, act } => {
                 let api = self.api();
                 cx.background_spawn(async move { api.plan_act(&chat, &slug, &act) })
+            }
+            Go::Elsewhere { row, request, button } => {
+                let api = self.api();
+                cx.background_spawn(async move { api.press_elsewhere(&row, &request, &button) })
             }
         };
         self.held_changed(cx);
