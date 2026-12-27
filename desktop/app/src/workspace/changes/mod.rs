@@ -6,10 +6,13 @@
 // Delete undoes the file's changes, p pushes, u pulls and h shows the history.
 // While git has stopped on conflicts the box says so, a takes it back, a tick means that the file is solved, and a file in
 // conflict opens at its first marker. In a merge m keeps my side of it and t takes theirs. With none left ⌘Enter finishes.
-// Otherwise a changes the last commit, and Escape gives that up. x removes the copy a pull left in the stash.
+// Otherwise a changes the last commit, and Escape gives that up. x opens the copy a pull left in Kept copies.
 // After a push the form of a new pull request can take the place of all this: ⌘Enter opens it and Escape cancels.
 mod amend;
+mod changed;
 mod commit;
+pub mod copies;
+mod copy_words;
 pub mod history;
 mod lanes;
 mod pull;
@@ -23,6 +26,8 @@ mod view;
 #[cfg(test)]
 #[path = "chat_tests.rs"]
 mod chat_tests;
+#[cfg(test)]
+mod copies_tests;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -66,7 +71,7 @@ actions!(
         AbortOrAmend,
         CancelAmend,
         FinishStopped,
-        RemoveKept,
+        OpenKept,
         ViewHistory
     ]
 );
@@ -78,6 +83,7 @@ const NO_QUESTION: &str = "SourceControl && !Question";
 
 pub fn init(cx: &mut App) {
     history::init(cx);
+    copies::init(cx);
     pull::init(cx);
     cx.bind_keys([
         KeyBinding::new("down", NextFile, Some(LIST_ONLY)),
@@ -94,7 +100,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("m", KeepMine, Some(LIST_ONLY)),
         KeyBinding::new("t", TakeTheirs, Some(LIST_ONLY)),
         KeyBinding::new("a", AbortOrAmend, Some(LIST_ONLY)),
-        KeyBinding::new("x", RemoveKept, Some(LIST_ONLY)),
+        KeyBinding::new("x", OpenKept, Some(LIST_ONLY)),
         KeyBinding::new("escape", CancelAmend, Some(LIST_ONLY)),
         KeyBinding::new("cmd-enter", FinishStopped, Some(LIST_ONLY)),
         KeyBinding::new("delete", UndoFile, Some(LIST_ONLY)),
@@ -128,10 +134,13 @@ pub struct OpenDiff {
 pub struct StepDiff(pub bool);
 // Asks to show the history graph in the main area.
 pub struct ShowHistory;
+// Asks to show the kept copies in the main area, with the one of this id open.
+pub struct ShowCopies(pub Option<String>);
 
 // A write that waits for a yes in the dialog.
 #[derive(Clone)]
 enum AskRun {
+    // Undoes all changes.
     Undo(Vec<String>),
     // Brings the last undo back over files that changed since.
     BringBack,
@@ -142,8 +151,6 @@ enum AskRun {
     Abort,
     // Commits what is staged with the marks of a conflict in it.
     CommitMarked,
-    // Drops the stash entry with this hash.
-    RemoveKept(String),
 }
 
 #[derive(Clone)]
@@ -224,8 +231,8 @@ pub struct Changes {
     or_ask: Option<Ask>,
     // By chat, the stash entries that its pulls left after a clash, the newest last.
     kept: HashMap<String, Vec<String>>,
-    // By chat, the files of the undo made last, for when it is tried again.
-    undoing: HashMap<String, Vec<String>>,
+    // By chat, the files of the undo made last and whether it was of all changes, for when it is tried again.
+    undoing: HashMap<String, (Vec<String>, bool)>,
     // By chat, the copy of the last undo until the next write, and whether it was brought back.
     undone: HashMap<String, (Undone, bool)>,
     // The running write: stage, commit, fetch, pull, push...
@@ -264,6 +271,7 @@ pub struct Changes {
 impl EventEmitter<OpenDiff> for Changes {}
 impl EventEmitter<StepDiff> for Changes {}
 impl EventEmitter<ShowHistory> for Changes {}
+impl EventEmitter<ShowCopies> for Changes {}
 impl EventEmitter<Wrote> for Changes {}
 impl EventEmitter<OpenFile> for Changes {}
 
@@ -465,11 +473,6 @@ impl Changes {
             },
             move |c, (r, now), cx| {
                 c.busy = None;
-                // The one asked about is the last, as no other write ran meanwhile.
-                let gone = r.as_ref().map_or_else(|e| rules::is_gone(e), |_| true);
-                if what == "remove" && gone {
-                    c.kept.entry(asked.clone()).or_default().pop();
-                }
                 if let Ok(Some(After::Clash(Clash { kept: Some(hash), .. }))) = &r {
                     c.kept.entry(asked.clone()).or_default().push(hash.clone());
                 }
@@ -763,17 +766,24 @@ impl Changes {
         self.kept.get(&self.chat)?.last().filter(|_| solved)
     }
 
-    fn ask_remove_kept(&mut self, cx: &mut Context<Self>) {
-        let Some(hash) = self.left_over().filter(|_| self.busy.is_none()).cloned() else {
-            return;
-        };
-        self.ask = Some(Ask {
-            title: "Remove the kept copy?".to_owned(),
-            text: "It has your changes as they were before the pull. This cannot be undone.".into(),
-            action: "Remove Copy",
-            run: AskRun::RemoveKept(hash),
-        });
-        cx.notify();
+    fn open_kept(&mut self, cx: &mut Context<Self>) {
+        if let Some(hash) = self.left_over() {
+            cx.emit(ShowCopies(Some(format!("stash:{hash}"))));
+        }
+    }
+
+    // Kept copies says that this one is gone.
+    pub fn copy_gone(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let (Some(hash), Some(kept)) = (id.strip_prefix("stash:"), self.kept.get_mut(&self.chat)) {
+            kept.retain(|k| k != hash);
+            cx.notify();
+        }
+    }
+
+    // Kept copies wrote files, so the line about the last undo is over.
+    pub fn copies_wrote(&mut self, cx: &mut Context<Self>) {
+        self.undone.remove(&self.chat);
+        self.refresh(cx);
     }
 
     // The files whose changes can be undone, and which of them git has to let go of first, as they are staged whole. Git
@@ -803,14 +813,14 @@ impl Changes {
         cx.notify();
     }
 
-    fn undo(&mut self, mut paths: Vec<String>, cx: &mut Context<Self>) {
+    fn undo(&mut self, mut paths: Vec<String>, all: bool, cx: &mut Context<Self>) {
         let (rows, mut staged) = self.can_undo();
         paths.retain(|p| rows.iter().any(|r| r.file.path == *p));
         staged.retain(|p| paths.contains(p));
         if paths.is_empty() || self.busy.is_some() {
             return;
         }
-        self.undoing.insert(self.chat.clone(), paths.clone());
+        self.undoing.insert(self.chat.clone(), (paths.clone(), all));
         self.write(
             "undo",
             None,
@@ -818,7 +828,7 @@ impl Changes {
                 if !staged.is_empty() {
                     api.stage(chat, &staged, false)?;
                 }
-                let said = api.undo_changes(chat, &paths)?;
+                let said = api.undo_changes(chat, &paths, all)?;
                 Ok(said.undone.map(|copy| After::Undone(copy, false)))
             },
             cx,
@@ -847,19 +857,13 @@ impl Changes {
     fn confirm(&mut self, cx: &mut Context<Self>) {
         let Some(ask) = self.ask.take() else { return };
         match ask.run {
-            AskRun::Undo(paths) => self.undo(paths, cx),
+            AskRun::Undo(paths) => self.undo(paths, true, cx),
             AskRun::BringBack => self.bring_back(true, cx),
             AskRun::Take(path, side) => self.take(path, side, true, cx),
             AskRun::StageMarked(paths) => self.post("stage", paths, cx),
             AskRun::Abort => self.end("abort", false, cx),
             AskRun::CommitMarked if self.stopped.is_some() => self.end("continue", true, cx),
             AskRun::CommitMarked => self.commit_now(self.sent_push, true, cx),
-            AskRun::RemoveKept(hash) => self.write(
-                "remove",
-                Some(Done::Removed),
-                move |api, chat| api.drop_stash(chat, &hash).map(|()| None),
-                cx,
-            ),
         }
     }
 
@@ -1086,7 +1090,7 @@ impl Changes {
 
     fn undo_file(&mut self, _: &UndoFile, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(path) = self.picked() {
-            self.undo(vec![path], cx);
+            self.undo(vec![path], false, cx);
         }
     }
 

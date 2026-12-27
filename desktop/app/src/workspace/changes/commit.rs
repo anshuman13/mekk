@@ -7,28 +7,24 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tilework_gpui::Button;
 
+use super::changed;
 use super::history::History;
 use super::rules::step_to;
-use crate::diff::{DiffMode, diff_view};
+use crate::diff::DiffMode;
 use crate::net::{Api, GraphCommit, NetResult};
 use crate::theme::Colors;
 use crate::theme::{Theme, keys, kit, tokens};
 use crate::time::{now_ms, stamp};
-use crate::workspace::editor::{code_lang, grammar};
 use crate::workspace::files::fetch;
-use crate::workspace::wide::wide_diff;
 
 // Git's hash of an empty folder, which a first commit is compared with.
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 // A side naming the work tree, as the server's compare route takes it.
 const WORKTREE: &str = "WORKTREE";
-const FILES_H: Pixels = px(200.);
 // The most of the window's height a message takes before it scrolls.
 const MESSAGE_SHARE: f32 = 0.25;
 // The same once the whole of it is asked for.
 const WHOLE_SHARE: f32 = 0.6;
-// The column of added or deleted lines.
-const COUNT_W: Pixels = px(44.);
 // What stays on screen of the page before.
 const KEPT: Pixels = px(32.);
 
@@ -388,69 +384,22 @@ impl History {
     }
 
     fn files_el(&self, s: &Shown, files: &[Changed], keys: bool, c: &Colors, cx: &mut Context<Self>) -> Stateful<Div> {
-        let count = |text: String, tone: Hsla| div().flex_none().w(COUNT_W).text_right().text_color(tone).child(text);
         let rows = files.iter().enumerate().map(|(i, f)| {
             let tip = if f.was == f.path {
                 f.path.clone()
             } else {
                 format!("{} → {}", f.was, f.path)
             };
-            div()
-                .id(("changed", i))
-                .relative()
-                .flex()
-                .flex_none()
-                .items_center()
-                .h(tokens::H_TREE)
-                .px(tokens::SPACE_16)
-                .cursor_pointer()
-                .map(|d| {
-                    if i == s.at {
-                        kit::picked(d, keys, c)
-                    } else {
-                        d.hover(|d| d.bg(c.list_hover))
-                    }
-                })
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis_middle()
-                        .child(f.path.clone()),
-                )
-                .when(f.new, |d| {
-                    d.child(
-                        div()
-                            .flex_none()
-                            .ml(tokens::SPACE_8)
-                            .text_size(tokens::TEXT_SMALL)
-                            .text_color(c.fg_muted)
-                            .child("New"),
-                    )
-                })
-                .child(count(format!("+{}", f.additions), c.ok))
-                .child(count(format!("−{}", f.deletions), c.err))
+            changed::row(i, &f.path, (i == s.at).then_some(keys), c)
+                .when(f.new, |d| d.child(changed::word("New", c)))
+                .children(changed::counts(f.additions, f.deletions, c))
                 .tip(tip)
                 .on_click(cx.listener(move |h, _, window, cx| {
                     h.focus.focus(window, cx);
                     h.pick(i, cx);
                 }))
         });
-        div()
-            .id("changed-files")
-            .flex()
-            .flex_none()
-            .flex_col()
-            .max_h(FILES_H)
-            .py(tokens::SPACE_4)
-            .overflow_y_scroll()
-            .restrict_scroll_to_axis()
-            .track_scroll(&self.files_scroll)
-            .border_b_1()
-            .border_color(c.border)
-            .children(rows)
+        changed::list(&self.files_scroll, c).children(rows)
     }
 
     fn diff_el(&self, s: &Shown, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
@@ -460,41 +409,23 @@ impl History {
                 .as_ref()
                 .and_then(|f| f.get(s.at))
                 .map_or("the file", |f| &f.path);
-            let retry = kit::button("diff-retry", "Retry", c).on_click(cx.listener(|h, _, _, cx| {
+            let retry = cx.listener(|h, _, _, cx| {
                 let at = h.shown.as_ref().map_or(0, |s| s.at);
                 h.pick(at, cx);
-            }));
-            return crate::theme::failed(cx, format!("Could not load {path}: {why}"), Some(retry), c)
-                .w_auto()
-                .m(tokens::SPACE_8)
-                .into_any_element();
+            });
+            return changed::no_diff(path, why, retry, c, cx);
         }
         let Some(p) = &s.picked else {
-            return div()
-                .p(tokens::SPACE_8)
-                .child(kit::loading(("diff-loading", self.reads as usize), 3))
-                .into_any_element();
+            return changed::loading(self.reads);
         };
-        if p.old == p.new {
-            return div()
-                .px(tokens::SPACE_16)
-                .py(tokens::SPACE_12)
-                .text_color(c.fg_muted)
-                .child("No changed text in this file")
-                .into_any_element();
+        changed::Texts {
+            id: "commit",
+            path: &p.path,
+            old: &p.old,
+            new: &p.new,
+            mode: self.mode,
         }
-        let lang = grammar(code_lang(&p.path));
-        let diff = diff_view(
-            "commit-diff",
-            &p.old,
-            &p.new,
-            lang,
-            self.mode,
-            &self.diff_pane,
-            None,
-            cx,
-        );
-        wide_diff("commit-wide", diff, &p.old, &p.new, self.mode, &self.wide, cx)
+        .diff(&self.diff_pane, &self.wide, c, cx)
     }
 
     // How the diffs show, in the header.

@@ -141,7 +141,7 @@ All other keys go to the shell.
 | a | Source control | Change the last commit, starting from its message; Escape gives it up and brings back what you had typed |
 | Enter, m / t | Source control, a file in conflict | Open it at its first conflict; in a merge keep my side or take theirs |
 | ⌘Enter / a | Source control, git stopped on conflicts | Finish once no conflict is left, or abort (asks first) |
-| x | Source control | Remove the copy of your changes that a pull left in the stash, once the clash is solved (asks first) |
+| x | Source control | Open the copy of your changes that a pull left in Kept copies, once the clash is solved |
 | ⌘Enter / Escape | Source control, a new pull request | Open it, or cancel; what you wrote is kept |
 | h | Source control | Show the history, which then has the keys |
 | ↑ / ↓, Enter | The history | Move over the commits, open one |
@@ -149,6 +149,9 @@ All other keys go to the shell.
 | Page Up / Page Down | The history | Go 20 commits further; in a commit read on, first the message and then the diff |
 | ⌘F or / | The history | Search the commits; Enter opens the first one found |
 | Escape | The history | One step back: from a commit to its row, then out of the search, then to Source control's list |
+| ↑ / ↓, Enter | Kept copies | Move over the copies and open one; in a copy ↑ and ↓ pick the file |
+| Page Up / Page Down | Kept copies, a copy | Read the change on |
+| Escape | Kept copies | Back to the list, then to Source control. No key brings back or removes at once |
 | F7 / ⇧F7 | Source control | Next or previous change in the shown diff, which opens at its first one |
 | ↑ / ↓, Enter | Pull requests | Move over the list, open one; its page then has the keys, and Escape goes back to the list |
 | ↑ / ↓, Enter | A pull request | Move over its rows: open a review or a file, or a check or commit in the browser |

@@ -267,7 +267,6 @@ pub fn refused(what: &str, e: &str) -> Refusal {
         "amend" => "Not amended".to_owned(),
         "continue" => "Not finished".to_owned(),
         "abort" => "Not aborted".to_owned(),
-        "remove" => "Not removed".to_owned(),
         "stop" => "Not stopped".to_owned(),
         "init" => "Git was not started".to_owned(),
         _ => {
@@ -317,11 +316,6 @@ fn in_the_way(e: &str) -> Option<Refusal> {
     })
 }
 
-// The stash entry the user wants removed was dropped by someone else.
-pub fn is_gone(e: &str) -> bool {
-    e.contains("no longer in the stash")
-}
-
 // The write went through, but git could not put the user's own changes back. Where they are in the stash only, git's text
 // says how to get them out.
 pub fn clashed(what: &str, clash: &Clash) -> Refusal {
@@ -331,7 +325,7 @@ pub fn clashed(what: &str, clash: &Clash) -> Refusal {
         _ => "Pulled",
     };
     Refusal {
-        line: format!("{did}, but your changes clash with it. They are safe in the stash."),
+        line: format!("{did}, but your changes clash with it. They are safe in Kept copies."),
         raw: Some(clash.said.trim().to_owned()).filter(|e| clash.kept.is_none() && !e.is_empty()),
         next: None,
         marks: None,
@@ -382,8 +376,6 @@ pub enum Done {
     // With the operation's name.
     Continued(&'static str),
     Aborted(&'static str),
-    // The copy a clash had left in the stash.
-    Removed,
 }
 
 pub fn done_text(done: Done) -> String {
@@ -394,7 +386,6 @@ pub fn done_text(done: Done) -> String {
         Done::Continued("Merge") => "Merged".into(),
         Done::Continued(name) => format!("{name} continued"),
         Done::Aborted(name) => format!("{name} aborted"),
-        Done::Removed => "The kept copy is removed.".into(),
     }
 }
 
@@ -480,7 +471,7 @@ pub fn changed_ask(files: &[String]) -> (String, String) {
     (title, text)
 }
 
-fn name_of(path: &str) -> &str {
+pub fn name_of(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 

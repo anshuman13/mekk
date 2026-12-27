@@ -63,6 +63,7 @@ impl Doc {
         self.mtime = f.mtime;
         self.draft = None;
         self.dirty = false;
+        self.reverted = false;
         self.meanwhile = None;
         self.problem = None;
         // The chat wrote over what was kept, so an Undo would take its newer text away.
@@ -112,12 +113,13 @@ impl Editor {
         };
         doc.saving += 1;
         doc.saves += 1;
+        let undoes = !matches!(why, Write::Undo { .. }) && std::mem::take(&mut doc.reverted);
         let (api, chat, key, p) = (self.api.clone(), self.chat.clone(), path.to_owned(), path.to_owned());
         let asked = chat.clone();
         let sent = text.clone();
         fetch(
             cx,
-            move || api.write_file(&chat, &p, &sent, mtime),
+            move || api.put_file(&chat, &p, &sent, mtime, undoes),
             move |e, r, cx| {
                 // Another chat may have a file of the same name open by now.
                 let Some(doc) = e.docs.get_mut(&key).filter(|_| e.chat == asked) else {
@@ -125,6 +127,8 @@ impl Editor {
                 };
                 doc.saving = doc.saving.saturating_sub(1);
                 doc.saves += 1;
+                // Nothing was written, so no copy was kept either.
+                doc.reverted |= undoes && !matches!(r, Ok(Saved::Done(_)));
                 match r {
                     Ok(Saved::Done(m)) => e.written(&key, text, m, why, cx),
                     Ok(Saved::Conflict) => e.look(&key, why, cx),

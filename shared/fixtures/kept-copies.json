@@ -1,0 +1,129 @@
+{
+  "now": "2026-01-12T10:00:00",
+  "rows": [
+    {"kind": "undo", "title": "You undid all changes", "at": "2026-01-12T09:31:00", "line": "Today, 09:31"},
+    {"kind": "undo", "title": "You undid invoice.ts", "at": "2026-01-11T18:00:00", "line": "Yesterday"},
+    {"kind": "pull", "title": "Did not fit after a pull", "at": "2026-01-09T09:00:00", "line": "Friday"},
+    {"kind": "chat", "title": "Undone in Round the prices", "at": "2026-01-05T09:00:00", "line": "5 January"},
+    {"kind": "terminal", "title": "Try the new rounding", "at": "2025-12-12T09:00:00", "line": "Made in a terminal, 12 December 2025"},
+    {"kind": "terminal", "title": "Try the new rounding", "at": "2026-01-12T09:31:00", "line": "Made in a terminal, today"},
+    {"kind": "terminal", "title": "Made in a terminal", "at": "2026-01-04T09:00:00", "line": "4 January"}
+  ],
+  "ends": [
+    {"file": {"path": "a", "state": "ready", "add": 4, "del": 4}, "end": "+4 −4"},
+    {"file": {"path": "a", "state": "ready", "add": 2, "del": 0}, "end": "+2"},
+    {"file": {"path": "a", "state": "there", "add": 0, "del": 3}, "end": "−3"},
+    {"file": {"path": "a", "state": "ready", "add": 0, "del": 0, "binary": true}, "end": ""},
+    {"file": {"path": "a", "state": "changed", "add": 1, "del": 1}, "end": "Changed since"},
+    {"file": {"path": "a", "state": "changed", "add": 1, "del": 1}, "mine": true, "end": "Yours stays"}
+  ],
+  "pages": [
+    {
+      "name": "all can come back",
+      "copy": {"kind": "chat", "title": "Undone in Round the prices", "at": "2026-01-05T09:00:00", "until": "2026-01-12T09:00:00"},
+      "files": [["src/prices.ts", "ready"], ["src/invoice.ts", "ready"], ["src/refund.ts", "ready"]],
+      "title": "Undone in Round the prices", "under": "Undone on 5 January. Goes today.",
+      "main": {"label": "Bring back 3 files", "does": "back"}, "sends": ["src/prices.ts", "src/invoice.ts", "src/refund.ts"]
+    },
+    {
+      "name": "one file, into the folder of another chat",
+      "copy": {"kind": "undo", "title": "You undid invoice.ts", "at": "2026-01-12T09:00:00", "until": "2026-01-19T09:00:00", "where": "Round the prices"},
+      "files": [["src/invoice.ts", "ready"]],
+      "title": "You undid invoice.ts", "under": "Undone today. Goes on 19 January. It goes back into the folder of Round the prices.",
+      "main": {"label": "Bring back invoice.ts", "does": "back"}, "sends": ["src/invoice.ts"]
+    },
+    {
+      "name": "from a pull",
+      "copy": {"kind": "pull", "title": "Did not fit after a pull", "at": "2026-01-09T09:00:00"},
+      "files": [["a.ts", "ready"], ["b.ts", "ready"]],
+      "title": "Did not fit after a pull", "under": "Your changes from before the pull on Friday.",
+      "main": {"label": "Bring back 2 files", "does": "back"}, "sends": ["a.ts", "b.ts"]
+    },
+    {
+      "name": "from a terminal",
+      "copy": {"kind": "terminal", "title": "Try the new rounding", "at": "2025-12-12T09:00:00"},
+      "files": [["a.ts", "ready"], ["b.ts", "ready"]],
+      "title": "Try the new rounding", "under": "Made in a terminal on 12 December 2025. It stays until you remove it.",
+      "main": {"label": "Bring back 2 files", "does": "back"}, "sends": ["a.ts", "b.ts"]
+    },
+    {
+      "name": "one has changed",
+      "copy": {"kind": "chat", "title": "Undone in Round the prices", "at": "2026-01-05T09:00:00", "until": "2026-01-12T09:00:00"},
+      "files": [["src/prices.ts", "ready"], ["src/invoice.ts", "ready"], ["src/refund.ts", "changed"]],
+      "title": "refund.ts has changed since", "under": "The two others can come back now.",
+      "main": {"label": "Bring back 2 files", "does": "back"}, "second": {"label": "Compare refund.ts", "does": "compare"}, "sends": ["src/prices.ts", "src/invoice.ts"]
+    },
+    {
+      "name": "two have changed and one can come back",
+      "copy": {"kind": "chat", "title": "Undone in Round the prices", "at": "2026-01-05T09:00:00", "until": "2026-01-12T09:00:00"},
+      "files": [["prices.ts", "changed"], ["invoice.ts", "ready"], ["refund.ts", "changed"]],
+      "title": "2 files have changed since", "under": "invoice.ts can come back now.",
+      "main": {"label": "Bring back invoice.ts", "does": "back"}, "second": {"label": "Compare prices.ts", "does": "compare"}, "sends": ["invoice.ts"]
+    },
+    {
+      "name": "one has changed and one is there already",
+      "copy": {"kind": "pull", "title": "Did not fit after a pull", "at": "2026-01-09T09:00:00"},
+      "files": [["a.ts", "changed"], ["b.ts", "ready"], ["c.ts", "ready"], ["d.ts", "there"]],
+      "title": "a.ts has changed since", "under": "Two others can come back now.",
+      "main": {"label": "Bring back 2 files", "does": "back"}, "second": {"label": "Compare a.ts", "does": "compare"}, "sends": ["b.ts", "c.ts"]
+    },
+    {
+      "name": "the only file has changed",
+      "copy": {"kind": "undo", "title": "You undid invoice.ts", "at": "2026-01-12T09:00:00", "until": "2026-01-19T09:00:00"},
+      "files": [["src/invoice.ts", "changed"]],
+      "title": "invoice.ts has changed since", "under": "Read both texts and choose one.",
+      "main": {"label": "Compare invoice.ts", "does": "compare"}, "sends": []
+    },
+    {
+      "name": "all have changed",
+      "copy": {"kind": "undo", "title": "You undid 2 files", "at": "2026-01-12T09:00:00", "until": "2026-01-19T09:00:00"},
+      "files": [["a.ts", "changed"], ["b.ts", "changed"]],
+      "title": "2 files have changed since", "under": "Read both texts of each and choose one.",
+      "main": {"label": "Compare a.ts", "does": "compare"}, "sends": []
+    },
+    {
+      "name": "while both texts are compared",
+      "copy": {"kind": "chat", "title": "Undone in Round the prices", "at": "2026-01-05T09:00:00", "until": "2026-01-12T09:00:00"},
+      "files": [["prices.ts", "ready"], ["refund.ts", "changed"]], "comparing": true,
+      "title": "Undone in Round the prices", "under": "Undone on 5 January. Goes today.", "sends": ["prices.ts"]
+    },
+    {
+      "name": "mine was kept",
+      "copy": {"kind": "chat", "title": "Undone in Round the prices", "at": "2026-01-05T09:00:00", "until": "2026-01-12T09:00:00"},
+      "files": [["prices.ts", "ready"], ["refund.ts", "changed"]], "mine": ["refund.ts"],
+      "title": "Undone in Round the prices", "under": "Undone on 5 January. Goes today.",
+      "main": {"label": "Bring back prices.ts", "does": "back"}, "sends": ["prices.ts"]
+    },
+    {
+      "name": "mine was kept and nothing else is left",
+      "copy": {"kind": "undo", "title": "You undid invoice.ts", "at": "2026-01-12T09:00:00", "until": "2026-01-19T09:00:00"},
+      "files": [["invoice.ts", "changed"]], "mine": ["invoice.ts"],
+      "title": "You undid invoice.ts", "under": "Undone today. Goes on 19 January.", "sends": []
+    },
+    {
+      "name": "some are there already",
+      "copy": {"kind": "pull", "title": "Did not fit after a pull", "at": "2026-01-09T09:00:00"},
+      "files": [["src/a.ts", "ready"], ["src/b.ts", "there"]],
+      "title": "Did not fit after a pull", "under": "Your changes from before the pull on Friday. The text of b.ts is already there.",
+      "main": {"label": "Bring back a.ts", "does": "back"}, "sends": ["src/a.ts"]
+    },
+    {
+      "name": "all are there already",
+      "copy": {"kind": "pull", "title": "Did not fit after a pull", "at": "2026-01-09T09:00:00", "lost": 0},
+      "files": [["a.ts", "there"], ["b.ts", "there"]],
+      "title": "Did not fit after a pull", "under": "From Friday. Its text is already in your files.",
+      "main": {"label": "Remove the copy", "does": "remove"}, "sends": []
+    },
+    {
+      "name": "all are there, but not what was staged",
+      "copy": {"kind": "terminal", "title": "Try the new rounding", "at": "2026-01-05T09:00:00", "lost": 1},
+      "files": [["a.ts", "there"], ["b.ts", "there"]],
+      "title": "Try the new rounding", "under": "Made in a terminal on 5 January. It stays until you remove it. The text of 2 files is already there.", "sends": []
+    }
+  ],
+  "remove": [
+    {"lost": 3, "title": "Remove this copy?", "text": "The text of 3 files is not in your project now. It is gone for good."},
+    {"lost": 1, "title": "Remove this copy?", "text": "The text of 1 file is not in your project now. It is gone for good."},
+    {"lost": 0, "title": "Remove this copy?", "text": "Its text is already in your files."}
+  ]
+}

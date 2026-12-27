@@ -210,7 +210,7 @@ private fun clashTitle(op: String?, pull: GitPush?, torn: Int): String {
 private fun whyTorn(pull: GitPush, torn: Int): String {
     val what = if (torn == 1) "it" else "them"
     return when {
-        pull.kept != null -> "Your own text is also in the stash."
+        pull.kept != null -> "Your own text is also in Kept copies."
         pull.by != null -> "Both of you changed $what."
         else -> "Both sides changed $what."
     }

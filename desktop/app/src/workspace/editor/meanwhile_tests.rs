@@ -6,15 +6,17 @@ use std::sync::{Arc, Mutex};
 use gpui_kit::{Entity, TestAppContext, VisualTestContext, WindowAppearance};
 use serde_json::{Value, json};
 
-use super::{Editor, replace_text};
+use super::blocks::BlockAction;
+use super::{Editor, Problem, replace_text};
 use crate::net::Api;
 use crate::settings::prefs::Prefs;
 use crate::theme::Theme;
 
 const FILE: &str = "notes.txt";
 
-// The one file on disk: its text and when it was written.
-type Disk = Arc<Mutex<(String, u64)>>;
+// The one file on disk: its text and when it was written, and whether each write asked for a copy. A text with "full" in
+// it is refused when it does.
+type Disk = Arc<Mutex<(String, u64, Vec<bool>)>>;
 
 fn answer(stream: TcpStream, disk: &Disk) {
     let mut from = BufReader::new(stream);
@@ -30,8 +32,15 @@ fn answer(stream: TcpStream, disk: &Disk) {
     let mut disk = disk.lock().unwrap();
     let (status, reply) = if head.starts_with("put") {
         let read_at = url.split("mtime=").nth(1).unwrap().split('&').next().unwrap();
-        if read_at == disk.1.to_string() {
-            *disk = (String::from_utf8(body).unwrap(), disk.1 + 1);
+        let (text, undoes) = (String::from_utf8(body).unwrap(), url.contains("&undo=1"));
+        if undoes && text.contains("full") {
+            (
+                500,
+                json!({ "error": "Nothing was undone. The disk has no space left" }),
+            )
+        } else if read_at == disk.1.to_string() {
+            (disk.0, disk.1) = (text, disk.1 + 1);
+            disk.2.push(undoes);
             (200, json!({ "mtime": disk.1 }))
         } else {
             (409, json!({ "error": "Changed on disk" }))
@@ -62,7 +71,7 @@ impl Pane<'_> {
     // With the file open, which has "one" in it.
     fn new(cx: &mut TestAppContext) -> Pane<'_> {
         cx.executor().allow_parking();
-        let disk: Disk = Arc::new(Mutex::new(("one\n".into(), 5)));
+        let disk: Disk = Arc::new(Mutex::new(("one\n".into(), 5, vec![])));
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let api = Api::new(&format!("http://{}", listener.local_addr().unwrap()));
         let seen = disk.clone();
@@ -114,7 +123,7 @@ impl Pane<'_> {
 
     fn chat_writes_unheard(&self, text: &str) {
         let mut disk = self.disk.lock().unwrap();
-        *disk = (text.into(), disk.1 + 1);
+        (disk.0, disk.1) = (text.into(), disk.1 + 1);
     }
 
     fn differs(&mut self, key: &str) -> Value {
@@ -208,4 +217,27 @@ fn another_chat_in_between_keeps_both_texts(cx: &mut TestAppContext) {
     assert_eq!((pane.text(), pane.on_disk()), ("mine\n".into(), "two\n".into()));
     pane.save();
     assert_eq!((pane.differs("open"), pane.on_disk()), (json!(true), "two\n".into()));
+}
+
+#[gpui_kit::test]
+fn a_save_after_revert_asks_for_a_copy_and_the_next_one_does_not(cx: &mut TestAppContext) {
+    let mut pane = Pane::new(cx);
+    // The last commit is empty, so this takes the only line away.
+    let revert = |pane: &mut Pane| pane.run(|e, window, cx| e.act_on_block(0, BlockAction::Revert, window, cx));
+    revert(&mut pane);
+    pane.run(|e, _, cx| e.changed(FILE, cx));
+    pane.save();
+    pane.write("two\n");
+    pane.save();
+    assert_eq!(pane.disk.lock().unwrap().2, [true, false]);
+    // Without a copy nothing is written, the text stays and the next try asks again.
+    revert(&mut pane);
+    pane.write("full\n");
+    pane.save();
+    assert_eq!((pane.text(), pane.on_disk()), ("full\n".into(), "two\n".into()));
+    let said = pane.editor.read_with(pane.cx, |e, _| e.docs[FILE].problem.clone());
+    assert!(matches!(said, Some(Problem::Save(e)) if e.contains("Nothing was undone")));
+    pane.write("three\n");
+    pane.save();
+    assert_eq!(pane.disk.lock().unwrap().2, [true, false, true]);
 }

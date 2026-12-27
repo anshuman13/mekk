@@ -219,7 +219,7 @@ fn clash(next: &GitNext, stopped: Option<Stopped>, torn: usize) -> Step {
     let said = match (pull, stopped) {
         (Some(p), _) => {
             let why = match (&p.kept, &p.by, torn) {
-                (Some(_), ..) => "Your own text is also in the stash.",
+                (Some(_), ..) => "Your own text is also in Kept copies.",
                 (None, Some(_), 1) => "Both of you changed it.",
                 (None, Some(_), _) => "Both of you changed them.",
                 (None, None, 1) => "Both sides changed it.",

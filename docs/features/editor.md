@@ -60,7 +60,7 @@ A file without unsaved text takes a new text on disk by itself. With unsaved tex
 - **Diff**: the Diff button at the end of a group's tab strip, or ⌥⌘D, steps the file through the editor, an inline diff
   and a split diff against HEAD (read-only, `desktop/app/src/diff/`). It is coloured as code, starts at the first change, and folds unchanged lines behind a line that opens them. F7 and ⇧F7 jump between changes, also right after a click in Source Control, and Put in, Leave out
   and Undo act on the block F7 last moved to, the first before that; an accent bar at its left edge marks it. Undo edits the text as one undo step
-  (`editor/blocks.rs`). An image or binary file has no diff
+  (`editor/blocks.rs`), and the save after it keeps a copy of the file in [Kept copies](workspace.md#source-control) first. An image or binary file has no diff
 - **Markdown** opens rendered or as source, a **CSV** file as a table or text (`editor/csv.rs`), and a spec with its
   Tasks header ([layout.md](layout.md#specs)). A new empty file, and one opened at a line, shows as text. Images show as
   pictures

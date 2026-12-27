@@ -70,12 +70,13 @@ impl Editor {
         let Some(path) = self.shown().map(str::to_owned) else {
             return;
         };
-        let Some(doc) = self.docs.get(&path) else {
+        let Some(doc) = self.docs.get_mut(&path) else {
             return;
         };
         let (head, work) = (doc.head.clone(), doc.text(cx));
         if action == BlockAction::Revert {
             let reverted = revert_block(&head, &work, k);
+            doc.reverted |= reverted != work;
             if let Some(view) = self.focused_view()
                 && reverted != work
             {

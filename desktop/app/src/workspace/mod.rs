@@ -1,4 +1,4 @@
-// The chat folder's workspace: the editor (or the history graph) with the terminal panel under it, the Explorer,
+// The chat folder's workspace: the editor (or the history graph, or the kept copies) with the terminal panel under it, the Explorer,
 // Search or Source Control pane the sidebar shows, and the ⌘P switcher over the window.
 pub mod changes;
 pub mod editor;
@@ -11,8 +11,9 @@ use gpui_kit::*;
 use crate::page_text::PageText;
 use crate::shell::history::Spot;
 use crate::store::{Changed, ShowFile, ShowRange, Store};
+use changes::copies::{CloseCopies, Copies, CopyGone};
 use changes::history::{CloseHistory, History};
-use changes::{Changes, Leads, OpenDiff, ShowHistory, StepDiff, Wrote};
+use changes::{Changes, Leads, OpenDiff, ShowCopies, ShowHistory, StepDiff, Wrote};
 use editor::{Editor, GitChanged};
 use files::{Explorer, Moved, OpenFile, PreviewFile, Search, ShowCommit, Switcher, search::FilesChanged};
 use std::path::PathBuf;
@@ -23,6 +24,14 @@ pub enum Pane {
     Explorer,
     Search,
     Changes,
+}
+
+// What the main area shows. The other two stand in place of the editor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Main {
+    Editor,
+    History,
+    Copies,
 }
 
 pub struct Workspace {
@@ -37,9 +46,9 @@ pub struct Workspace {
     pub editor: Entity<Editor>,
     pub changes: Entity<Changes>,
     pub history: Entity<History>,
+    pub copies: Entity<Copies>,
     pub terminal: Entity<Terminal>,
-    // The history graph shows in place of the editor.
-    pub show_history: bool,
+    pub main: Main,
     // No file is open and the terminal is folded.
     empty: bool,
     pub focus: FocusHandle,
@@ -57,6 +66,7 @@ impl Workspace {
         let switcher = cx.new(|cx| Switcher::new(api.clone(), window, cx));
         let changes = cx.new(|cx| Changes::new(api.clone(), window, cx));
         let history = cx.new(|cx| History::new(api.clone(), window, cx));
+        let copies = cx.new(|cx| Copies::new(api.clone(), cx));
         let terminal = cx.new(|cx| Terminal::new(api.clone(), cx));
         let editor = cx.new(|cx| Editor::new(api, dir, window, cx));
         let texts = editor.clone();
@@ -101,7 +111,7 @@ impl Workspace {
                 w.explorer.update(cx, |e, cx| e.refresh(cx));
             }),
             cx.subscribe_in(&changes, window, |w, _, ev: &OpenDiff, window, cx| {
-                w.show_history = false;
+                w.main = Main::Editor;
                 w.editor.update(cx, |e, cx| e.open_diff(&ev.path, !ev.stay, window, cx));
                 cx.notify();
             }),
@@ -109,17 +119,17 @@ impl Workspace {
                 w.editor.update(cx, |e, cx| e.step_change(ev.0, cx));
             }),
             cx.subscribe_in(&changes, window, |w, _, ev: &OpenFile, window, cx| {
-                w.show_history = false;
+                w.main = Main::Editor;
                 w.open(ev, window, cx)
             }),
             cx.subscribe_in(&changes, window, |w, _, _: &ShowHistory, window, cx| {
-                w.show_history = true;
+                w.main = Main::History;
                 w.history.update(cx, |h, cx| h.open(window, cx));
                 cx.notify();
             }),
             cx.subscribe_in(&changes, window, |w, _, ev: &Leads, window, cx| {
                 if let Leads::Commit(commit) = ev {
-                    let opens = !std::mem::replace(&mut w.show_history, true);
+                    let opens = std::mem::replace(&mut w.main, Main::History) != Main::History;
                     w.history.update(cx, |h, cx| {
                         if opens {
                             h.reload(cx);
@@ -132,6 +142,7 @@ impl Workspace {
             cx.subscribe_in(&changes, window, |w, _, _: &Wrote, window, cx| {
                 w.editor.update(cx, |e, cx| e.reload_changed(window, cx));
                 w.explorer.update(cx, |e, cx| e.refresh(cx));
+                w.read_copies(cx);
             }),
             cx.subscribe(&explorer, |w, _, ev: &Moved, cx| {
                 w.editor.update(cx, |e, cx| match &ev.to {
@@ -140,7 +151,7 @@ impl Workspace {
                 })
             }),
             cx.subscribe_in(&explorer, window, |w, _, ev: &ShowCommit, window, cx| {
-                let opens = !std::mem::replace(&mut w.show_history, true);
+                let opens = std::mem::replace(&mut w.main, Main::History) != Main::History;
                 w.history.update(cx, |h, cx| {
                     if opens {
                         h.reload(cx);
@@ -151,15 +162,23 @@ impl Workspace {
                 cx.notify();
             }),
             cx.subscribe_in(&history, window, |w, _, _: &CloseHistory, window, cx| {
-                w.show_history = false;
-                // The list beside it takes the keys, when the window has room for one.
-                let list = w.list_focus(cx);
-                if list.is_rendered(window) {
-                    list.focus(window, cx);
-                } else {
-                    w.editor.update(cx, |e, cx| e.focus_shown(cx));
-                }
+                w.leave_main(window, cx)
+            }),
+            cx.subscribe_in(&changes, window, |w, _, ev: &ShowCopies, window, cx| {
+                w.main = Main::Copies;
+                w.copies.update(cx, |p, cx| p.show(ev.0.as_deref(), window, cx));
                 cx.notify();
+            }),
+            cx.subscribe_in(&copies, window, |w, _, _: &CloseCopies, window, cx| {
+                w.leave_main(window, cx)
+            }),
+            cx.subscribe(&copies, |w, _, ev: &CopyGone, cx| {
+                w.changes.update(cx, |c, cx| c.copy_gone(&ev.0, cx));
+            }),
+            cx.subscribe_in(&copies, window, |w, _, _: &Wrote, window, cx| {
+                w.changes.update(cx, |c, cx| c.copies_wrote(cx));
+                w.editor.update(cx, |e, cx| e.reload_changed(window, cx));
+                w.explorer.update(cx, |e, cx| e.refresh(cx));
             }),
             cx.observe(&editor, |w, editor, cx| {
                 let shown = editor.read(cx).shown().map(str::to_owned);
@@ -175,6 +194,7 @@ impl Workspace {
                     c.refresh(cx);
                 });
                 w.explorer.update(cx, |e, cx| e.load_git(cx));
+                w.read_copies(cx);
                 w.editor.update(cx, |e, cx| e.reload_changed(window, cx));
             }),
         ];
@@ -189,8 +209,9 @@ impl Workspace {
             editor,
             changes,
             history,
+            copies,
             terminal,
-            show_history: false,
+            main: Main::Editor,
             empty: true,
             focus: cx.focus_handle(),
             events: 0,
@@ -201,15 +222,15 @@ impl Workspace {
 
     // Nothing to show beside the chat, so the chat takes the room.
     pub fn is_bare(&self) -> bool {
-        self.empty && !self.show_history
+        self.empty && self.main == Main::Editor
     }
 
-    // What a chat reads of it: the editor or the history, then the list beside it.
+    // What a chat reads of it: what the main area shows, then the list beside it.
     pub fn page_text(&self, cx: &App) -> PageText {
-        let page = if self.show_history {
-            self.history.read(cx).page_text()
-        } else {
-            self.editor.read(cx).page_text(cx)
+        let page = match self.main {
+            Main::Editor => self.editor.read(cx).page_text(cx),
+            Main::History => self.history.read(cx).page_text(),
+            Main::Copies => self.copies.read(cx).page_text(),
         };
         page.also(&match self.pane {
             Pane::Explorer => self.explorer.read(cx).page_text(),
@@ -227,18 +248,36 @@ impl Workspace {
         }
     }
 
-    // What takes the keys when Source control opens: the history while it shows, else the changed files.
+    // What takes the keys when Source control opens: the history or the copies while they show, else the changed files.
     pub fn changes_focus(&self, cx: &App) -> FocusHandle {
-        if self.show_history {
-            self.history.read(cx).focus.clone()
+        match self.main {
+            Main::Editor => self.changes.read(cx).focus.clone(),
+            Main::History => self.history.read(cx).focus.clone(),
+            Main::Copies => self.copies.read(cx).focus.clone(),
+        }
+    }
+
+    // The editor again. The list beside it takes the keys, when the window has room for one.
+    fn leave_main(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.main = Main::Editor;
+        let list = self.list_focus(cx);
+        if list.is_rendered(window) {
+            list.focus(window, cx);
         } else {
-            self.changes.read(cx).focus.clone()
+            self.editor.update(cx, |e, cx| e.focus_shown(cx));
+        }
+        cx.notify();
+    }
+
+    fn read_copies(&self, cx: &mut Context<Self>) {
+        if self.main == Main::Copies {
+            self.copies.update(cx, |p, cx| p.refresh(cx));
         }
     }
 
     // Gives the open file the keys; false when none shows.
     pub fn focus_file(&mut self, cx: &mut Context<Self>) -> bool {
-        let shows = !self.show_history && self.editor.read(cx).shown().is_some();
+        let shows = self.main == Main::Editor && self.editor.read(cx).shown().is_some();
         if shows {
             self.editor.update(cx, |e, cx| e.focus_shown(cx));
         }
@@ -280,6 +319,7 @@ impl Workspace {
                     e.refresh(cx)
                 });
                 self.changes.update(cx, |c, cx| c.refresh(cx));
+                self.read_copies(cx);
             }
             return;
         }
@@ -292,6 +332,8 @@ impl Workspace {
         self.editor.update(cx, |e, cx| e.set_chat(&id, cx));
         self.changes.update(cx, |c, cx| c.set_chat(&id, cx));
         self.history.update(cx, |h, cx| h.set_chat(&id, cx));
+        self.copies.update(cx, |p, cx| p.set_chat(&id, cx));
+        self.read_copies(cx);
         self.terminal.update(cx, |t, cx| t.set_chat(&id, cx));
     }
 
@@ -321,16 +363,17 @@ impl Workspace {
             self.explorer.update(cx, |e, cx| e.refresh(cx));
         }
         self.editor.update(cx, |e, cx| e.reload_changed(window, cx));
+        self.read_copies(cx);
     }
 
     fn preview(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_history = false;
+        self.main = Main::Editor;
         self.editor.update(cx, |e, cx| e.preview(path, window, cx));
         cx.emit(Opened);
     }
 
     fn open(&mut self, ev: &OpenFile, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_history = false;
+        self.main = Main::Editor;
         self.editor.update(cx, |e, cx| e.open(&ev.path, ev.line, window, cx));
         cx.emit(Opened);
     }
@@ -338,7 +381,7 @@ impl Workspace {
     // A file the open chat's agent shows.
     pub fn show_file(&mut self, file: &ShowFile, window: &mut Window, cx: &mut Context<Self>) {
         self.follow_chat(cx);
-        self.show_history = false;
+        self.main = Main::Editor;
         self.editor
             .update(cx, |e, cx| e.show(&file.path, file.line, window, cx));
         cx.emit(Opened);
@@ -348,7 +391,7 @@ impl Workspace {
     pub fn show_range(&mut self, range: &ShowRange, window: &mut Window, cx: &mut Context<Self>) {
         self.follow_chat(cx);
         self.show_pane(Pane::Changes, cx);
-        let opens = !std::mem::replace(&mut self.show_history, true);
+        let opens = std::mem::replace(&mut self.main, Main::History) != Main::History;
         self.history.update(cx, |h, cx| {
             if opens {
                 h.reload(cx);
@@ -369,7 +412,7 @@ impl Workspace {
             }
             _ => return false,
         }
-        self.show_history = false;
+        self.main = Main::Editor;
         cx.notify();
         true
     }
@@ -386,10 +429,10 @@ pub struct Opened;
 impl EventEmitter<Opened> for Workspace {}
 
 impl Workspace {
-    // Another sidebar pane brings the editor back in place of the history and reads its own data again.
+    // Another sidebar pane brings the editor back in place of what stood there and reads its own data again.
     pub fn show_pane(&mut self, pane: Pane, cx: &mut Context<Self>) {
         if self.pane != pane {
-            self.show_history = false;
+            self.main = Main::Editor;
         }
         self.pane = pane;
         match pane {
@@ -412,10 +455,10 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let main = if self.show_history {
-            self.history.clone().into_any_element()
-        } else {
-            self.editor.clone().into_any_element()
+        let main = match self.main {
+            Main::Editor => self.editor.clone().into_any_element(),
+            Main::History => self.history.clone().into_any_element(),
+            Main::Copies => self.copies.clone().into_any_element(),
         };
         div().track_focus(&self.focus).flex().size_full().child(
             div()

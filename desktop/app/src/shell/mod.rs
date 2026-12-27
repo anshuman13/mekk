@@ -71,7 +71,7 @@ use crate::workspace::changes::Leads;
 use crate::workspace::editor::Placed;
 use crate::workspace::files::Moved;
 use crate::workspace::terminal::Folded;
-use crate::workspace::{Opened, Pane, Workspace};
+use crate::workspace::{Main, Opened, Pane, Workspace};
 use bridge::{Click, Label, Press, Request, Route, Swipe, WindowTo};
 use frame::Rect;
 use frames::{Cause, Frames};
@@ -1694,7 +1694,8 @@ impl Shell {
             "switcher": switcher.open.then(|| switcher.shown()),
             "searchHits": ws.search.read(cx).hits.len(),
             "changes": ws.changes.read(cx).bridge_state(cx),
-            "history": ws.show_history.then(|| ws.history.read(cx).bridge_state()),
+            "history": (ws.main == Main::History).then(|| ws.history.read(cx).bridge_state()),
+            "copies": (ws.main == Main::Copies).then(|| ws.copies.read(cx).bridge_state()),
             "terminal": ws.terminal.read(cx).bridge_state(cx),
             "hub": self.hub.read(cx).bridge_state(),
             "home": self.home.read(cx).bridge_state(cx),

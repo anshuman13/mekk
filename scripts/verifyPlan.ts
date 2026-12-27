@@ -93,8 +93,10 @@ function checksFor(sel: Selection): Check[] {
   }
   if (sel.why.android) {
     const only = sel.packages.has('*') ? [] : [...sel.packages].flatMap((p) => ['--tests', p]);
+    // Every filter names a test of the app, and Gradle fails for a module where none matches.
+    const task = only.length ? ':app:testDebugUnitTest' : 'testDebugUnitTest';
     // Without `-q`, which hides the names of failing tests.
-    add('android', 'android', 'android', ['./gradlew', '--console=plain', ':app:detekt', 'testDebugUnitTest', ...only]);
+    add('android', 'android', 'android', ['./gradlew', '--console=plain', ':app:detekt', task, ...only]);
   }
   if (sel.why.menubar) add('menu bar', 'menubar', 'app/menubar', ['./check.sh']);
   return checks;

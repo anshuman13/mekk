@@ -23,7 +23,8 @@ The phone's page is in [layout.md](layout.md#source-control-on-the-phone).
 - **The box** (`step.rs`, `step_view.rs`, words in `shared/fixtures/commit-step.json`) shows the first of these that is true: git
   has stopped on a conflict, a push runs, the last push did not go through, commits are not pushed, the last push arrived. It has
   one filled button. With files to commit the commit takes its place, and a quiet line under it has Push for commits that are
-  not pushed, or what comes after a push. The ··· menu has Get the newest, Change the last commit, Commits, Refresh and Undo all
+  not pushed, or what comes after a push. The ··· menu has Get the newest, Change the last commit, Commits, Kept copies, Refresh
+  and Undo all
 - **The list** has each changed file once, and a tick means that it goes into the commit (`ticks.rs`,
   `shared/fixtures/commit-ticks.json`). All are ticked at the start, or only what was staged before, and then a line says so. The app keeps
   the ticks per chat until the commit, and git's staging is written then. The heading has a tick for all. A file opens as
@@ -78,11 +79,15 @@ The phone's page is in [layout.md](layout.md#source-control-on-the-phone).
   shows when you come back, and a question it would ask is dropped
 - **A pull your own changes block** says so with the files' names and has Pull & keep my changes beside it, and `u` again does
   the same: git sets the changes aside, pulls and puts them back in one command. A changed file that was staged is then no
-  longer staged; a new one still is. When the changes clash with the pull the line says that they are safe in the stash, and
-  the file has both texts. Once no file is in conflict, Remove the kept copy (`x`) stands under the files and asks first. It
-  drops the entry this pull made, found by its hash, and says so when that is gone. The app forgets which entry it was when it
-  quits; then it is dropped in a terminal. When the merge stops on conflicts they come back once it is finished or aborted. A file in the way
+  longer staged; a new one still is. When the changes clash with the pull the line says that they are safe in Kept copies, and
+  the file has both texts. Once no file is in conflict, Open the copy (`x`) stands under the files and shows that copy.
+  When the merge stops on conflicts they come back once it is finished or aborted. A file in the way
   that is not in git has to be moved or deleted
+- **Kept copies** (`copies.rs`, words in `copy_words.rs`, shared as `kept-copies.json`): in the ··· menu, also without git. It
+  lists what was undone in the project, what a pull set aside and what was stashed by hand, newest first, in the main area. A
+  copy shows its files and the change of the picked one. Bring back takes the files that are as the undo left them. A file with
+  other text since says Changed since: both texts show, with Keep mine, which writes nothing, and Use the copy. After it a
+  banner has Undo. When all of its text is in your files, Remove the copy leads; Remove is in its ··· menu else, and always asks
 - **History** (`history.rs`): `h`, a click on the branch or Commits in the ··· menu puts the graph in the main area, 200 commits a page,
   each with its author and day. A page under 720 px shows two branches or tags of a commit and keeps the rest, and the hash,
   in the row's tooltip. The search field finds words in the messages, and takes `author:`, `file:` and `sha:`.

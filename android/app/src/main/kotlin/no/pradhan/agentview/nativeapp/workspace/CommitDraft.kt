@@ -260,7 +260,7 @@ class Committing(
                 val reply = protocolJson.decodeFromString<PullReply>(
                     hub.slowGit(chat, "$op-$how", """{"force":$force}""")
                 )
-                if (reply.clash != null) hub.notify("Your changes clash with it. They are safe in the stash.")
+                if (reply.clash != null) hub.notify("Your changes clash with it. They are safe in Kept copies.")
             } catch (e: ApiError) {
                 if (!e.isConflict) throw e
             }
@@ -340,7 +340,7 @@ private fun pulledText(reply: PullReply, keeping: Boolean): String {
         else -> "Pulled $n ${if (n == 1) "commit" else "commits"}"
     }
     return when {
-        reply.clash != null -> "Pulled, but your changes clash with it. They are safe in the stash."
+        reply.clash != null -> "Pulled, but your changes clash with it. They are safe in Kept copies."
         keeping -> "$said. Your changes are back."
         else -> said
     }

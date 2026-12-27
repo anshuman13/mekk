@@ -175,8 +175,17 @@ impl Api {
 
     // PUT /api/file with the mtime of its read: a file changed on disk since answers 409.
     pub fn write_file(&self, chat: &str, path: &str, text: &str, mtime: Option<f64>) -> NetResult<Saved> {
+        self.put_file(chat, path, text, mtime, false)
+    }
+
+    // The same for a text that takes a change back: with `undoes` the server keeps a copy of the file first.
+    pub fn put_file(&self, chat: &str, path: &str, text: &str, mtime: Option<f64>, undoes: bool) -> NetResult<Saved> {
         let mtime = mtime.map(|m| m.to_string()).unwrap_or_default();
-        let url = self.url("/api/file", &[("chat", chat), ("path", path), ("mtime", &mtime)]);
+        let mut query = vec![("chat", chat), ("path", path), ("mtime", &mtime)];
+        if undoes {
+            query.push(("undo", "1"));
+        }
+        let url = self.url("/api/file", &query);
         let r = self
             .agent
             .put(&url)

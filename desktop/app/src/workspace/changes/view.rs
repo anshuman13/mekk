@@ -11,7 +11,9 @@ use tilework_gpui::{Button, Checkbox};
 use super::rules::{self, Next, SUBJECT_MAX};
 use super::step::{self, CommitBox, Shows};
 use super::ticks::{self, Row, Tick};
-use super::{AskRun, CONTEXT, Changes, Draft, Keys, NextChange, OpenDiff, PreviousChange, ShowHistory, StepDiff};
+use super::{
+    AskRun, CONTEXT, Changes, Draft, Keys, NextChange, OpenDiff, PreviousChange, ShowCopies, ShowHistory, StepDiff,
+};
 use crate::sidebar::parts;
 use crate::theme::Colors;
 use crate::theme::dialog::Dialog;
@@ -79,6 +81,7 @@ impl Changes {
                     .on(amend)
                     .about(why.unwrap_or_default()),
                     entry("Commits", "history", "H", git, |_, cx| cx.emit(ShowHistory)),
+                    entry("Kept copies", "archive", "", true, |_, cx| cx.emit(ShowCopies(None))),
                     entry("Refresh", "refresh", "", true, Changes::refresh),
                     entry("Undo all", "discard", "", idle && undoes, Changes::ask_undo_all).apart(),
                 ]
@@ -295,7 +298,10 @@ impl Changes {
                     .tip(tip)
                     .on_click(cx.listener(move |ch, _, _, cx| match next {
                         Next::PullKeeping => ch.pull(cx),
-                        Next::Undo => ch.undo(ch.undoing.get(&ch.chat).cloned().unwrap_or_default(), cx),
+                        Next::Undo => {
+                            let (files, all) = ch.undoing.get(&ch.chat).cloned().unwrap_or_default();
+                            ch.undo(files, all, cx)
+                        }
                         Next::BringBack => ch.bring_back(false, cx),
                     })),
             )
@@ -350,12 +356,12 @@ impl Changes {
         )
     }
 
-    // The copy of the user's changes that a clash left in the stash, once the files are solved.
+    // The copy of the user's changes from before a pull that clashed, once the files are solved.
     fn kept_line(&self, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
         self.left_over()?;
-        let remove = kit::button("scm-remove-kept", "Remove the kept copy", c)
-            .tip("Remove the copy of your changes from the stash (X)")
-            .on_click(cx.listener(|ch, _, _, cx| ch.ask_remove_kept(cx)));
+        let open = kit::button("scm-open-kept", "Open the copy", c)
+            .tip("Open the copy (X)")
+            .on_click(cx.listener(|ch, _, _, cx| ch.open_kept(cx)));
         Some(
             div()
                 .flex()
@@ -366,14 +372,14 @@ impl Changes {
                 .py(tokens::SPACE_6)
                 .text_size(tokens::TEXT_SMALL)
                 .text_color(c.fg)
-                .child("The stash still has a copy of your changes from before the pull.")
-                .child(div().flex().child(remove)),
+                .child("A copy of your changes from before the pull is kept.")
+                .child(div().flex().child(open)),
         )
     }
 
     fn question(&self, cx: &mut Context<Self>) -> Option<Dialog> {
         let ask = self.ask.as_ref()?;
-        let discards = matches!(ask.run, AskRun::Take(..) | AskRun::Abort | AskRun::RemoveKept(_));
+        let discards = matches!(ask.run, AskRun::Take(..) | AskRun::Abort);
         let dialog = dialog::dialog(
             "scm-ask",
             ask.title.clone(),
@@ -534,7 +540,7 @@ impl Changes {
                             .tip("Undo Changes (Delete)")
                             .on_click(cx.listener(move |ch, _, _, cx| {
                                 cx.stop_propagation();
-                                ch.undo(vec![gone.clone()], cx)
+                                ch.undo(vec![gone.clone()], false, cx)
                             })),
                     )
                 })
@@ -640,7 +646,7 @@ impl Changes {
             cx.write_to_clipboard(ClipboardItem::new_string(p));
         }));
         if undoes {
-            entries.push(entry("Undo Changes", idle, |ch, p, cx| ch.undo(vec![p], cx)).apart());
+            entries.push(entry("Undo Changes", idle, |ch, p, cx| ch.undo(vec![p], false, cx)).apart());
         }
         menu::on_right_click(&format!("scm-row-{n}"), row, Rc::new(entries))
     }
@@ -718,7 +724,7 @@ impl Render for Changes {
             .on_action(cx.listener(|ch, _: &super::TakeTheirs, _, cx| ch.take_picked("theirs", cx)))
             .on_action(cx.listener(Self::abort_or_amend))
             .on_action(cx.listener(Self::escape))
-            .on_action(cx.listener(|ch, _: &super::RemoveKept, _, cx| ch.ask_remove_kept(cx)))
+            .on_action(cx.listener(|ch, _: &super::OpenKept, _, cx| ch.open_kept(cx)))
             .on_action(cx.listener(|ch, _: &super::FinishStopped, _, cx| ch.end("continue", false, cx)))
             .on_action(cx.listener(|ch, _: &Escape, window, cx| ch.cancel_amend(window, cx)))
             .on_action(cx.listener(|_, _: &NextChange, _, cx| cx.emit(StepDiff(true))))

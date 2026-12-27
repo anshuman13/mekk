@@ -265,6 +265,72 @@ pub struct UndoReply {
     pub changed: Vec<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CopyKind {
+    Undo,
+    Chat,
+    Pull,
+    Terminal,
+}
+
+// A kept copy as the list has it, with how many files. Without `until` it stays until it is removed.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct KeptCopy {
+    pub id: String,
+    pub kind: CopyKind,
+    pub title: String,
+    pub at: f64,
+    pub until: Option<f64>,
+    pub files: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CopyState {
+    // As the undo left it, so it can come back.
+    Ready,
+    // It has other text since.
+    Changed,
+    // The text of the copy is in it already.
+    There,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct CopyFile {
+    pub path: String,
+    pub state: CopyState,
+    #[serde(default)]
+    pub add: usize,
+    #[serde(default)]
+    pub del: usize,
+    #[serde(default)]
+    pub binary: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct CopyPage {
+    pub kind: CopyKind,
+    pub title: String,
+    pub at: f64,
+    pub until: Option<f64>,
+    // The chat or folder its files go back to, when that is not this one.
+    #[serde(rename = "where")]
+    pub place: Option<String>,
+    // How many files have text that is only in the copy.
+    pub lost: usize,
+    pub files: Vec<CopyFile>,
+}
+
+// The file now and in the copy; once the text is there, the last commit and the copy.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct CopyText {
+    pub old: String,
+    pub new: String,
+    pub binary: bool,
+}
+
 impl Api {
     fn git_get<T: for<'de> Deserialize<'de>>(&self, chat: &str, route: &str, query: &[(&str, &str)]) -> NetResult<T> {
         let mut q = vec![("chat", chat)];
@@ -325,9 +391,9 @@ impl Api {
         Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
     }
 
-    // Undoes the changes of these files. The server keeps a copy first.
-    pub fn undo_changes(&self, chat: &str, paths: &[String]) -> NetResult<UndoReply> {
-        let said = self.git_post_value(chat, "discard", json!({ "paths": paths }))?;
+    // Undoes the changes of these files. The server keeps a copy first, which `all` names.
+    pub fn undo_changes(&self, chat: &str, paths: &[String], all: bool) -> NetResult<UndoReply> {
+        let said = self.git_post_value(chat, "discard", json!({ "paths": paths, "all": all }))?;
         Ok(serde_json::from_value(said)?)
     }
 
@@ -357,9 +423,30 @@ impl Api {
         self.git_post(chat, "init", json!({}))
     }
 
-    // Drops the stash entry with this hash, and never another one.
-    pub fn drop_stash(&self, chat: &str, hash: &str) -> NetResult<()> {
-        self.git_post(chat, "stash-drop", json!({ "hash": hash }))
+    pub fn copies(&self, chat: &str) -> NetResult<Vec<KeptCopy>> {
+        #[derive(Deserialize)]
+        struct Listed {
+            copies: Vec<KeptCopy>,
+        }
+        Ok(self.git_get::<Listed>(chat, "copies", &[])?.copies)
+    }
+
+    pub fn copy(&self, chat: &str, id: &str) -> NetResult<CopyPage> {
+        self.git_get(chat, "copy", &[("id", id)])
+    }
+
+    pub fn copy_text(&self, chat: &str, id: &str, path: &str) -> NetResult<CopyText> {
+        self.git_get(chat, "copy-file", &[("id", id), ("path", path)])
+    }
+
+    // `over` are the files that changed since and are to be replaced.
+    pub fn copy_back(&self, chat: &str, id: &str, paths: &[String], over: &[String]) -> NetResult<UndoReply> {
+        let body = json!({ "id": id, "paths": paths, "over": over });
+        Ok(serde_json::from_value(self.git_post_value(chat, "copy-back", body)?)?)
+    }
+
+    pub fn copy_remove(&self, chat: &str, id: &str) -> NetResult<()> {
+        self.git_post(chat, "copy-remove", json!({ "id": id }))
     }
 
     // The file at a commit, or at `INDEX` for its staged text.

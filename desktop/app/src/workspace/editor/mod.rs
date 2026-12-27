@@ -143,6 +143,8 @@ struct Doc {
     saving: usize,
     saves: usize,
     dirty: bool,
+    // A change was reverted since the last save, so the next one asks the server to keep a copy.
+    reverted: bool,
     // Unsaved text from hot exit, used until a view holds the text.
     draft: Option<Draft>,
     views: [Option<Entity<EditorState>>; 2],
