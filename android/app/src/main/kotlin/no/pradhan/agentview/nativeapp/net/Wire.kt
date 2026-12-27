@@ -104,5 +104,7 @@ data class McpServer(
     val version: String? = null,
     val ms: Long? = null,
     val error: String? = null,
+    // Mekk does not start it, and these words say why.
+    val blocked: String? = null,
     val tools: List<McpTool>? = null,
 )

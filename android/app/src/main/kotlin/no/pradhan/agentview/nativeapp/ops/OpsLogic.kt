@@ -64,6 +64,7 @@ fun mergeMcp(probed: List<McpServer>, live: List<McpServer>): List<McpRow> {
 }
 
 fun mcpState(r: McpRow): Pair<String, BadgeTone> = when {
+    r.server.blocked != null -> r.server.blocked to BadgeTone.Quiet
     r.status == "needs-auth" && !r.live && r.account == null && r.connector == null ->
         "OAuth via Claude" to BadgeTone.Quiet
     else -> when (r.status) {
@@ -80,14 +81,20 @@ fun mcpState(r: McpRow): Pair<String, BadgeTone> = when {
 
 fun mcpShortName(name: String) = name.removePrefix("claude.ai ")
 
-private fun splitMcpName(name: String): String {
+// Before keys went by the whole name they went by its first word. Those still count until the name has its own.
+private fun firstWord(name: String): String {
     val i = name.indexOfFirst { it == '_' || it == '-' }
     return if (i > 0) name.substring(0, i) else name
 }
 
-fun mcpGroupKey(r: McpRow) = splitMcpName(r.name)
-fun mcpHideKey(name: String) = "hide:${splitMcpName(name)}"
-fun mcpHideKey(r: McpRow) = mcpHideKey(r.name)
+fun mcpGroupKey(name: String) = "group:$name"
+fun mcpHideKey(name: String) = "hidden:$name"
+
+fun mcpHidden(name: String, groups: Map<String, String>) =
+    (groups[mcpHideKey(name)] ?: groups["hide:${firstWord(name)}"]) == "hidden"
+
+fun mcpPersonal(name: String, groups: Map<String, String>) =
+    (groups[mcpGroupKey(name)] ?: groups[firstWord(name)]) == "personal"
 
 fun mcpScope(scope: String?): Pair<String, String> = when (scope) {
     "user" -> "Your servers" to "~/.claude.json"
@@ -104,8 +111,8 @@ data class McpSections(val work: List<McpRow>, val personal: List<McpRow>, val h
 
 fun mcpSections(rows: List<McpRow>, groups: Map<String, String>): McpSections {
     val sorted = rows.sortedBy { it.name.lowercase() }
-    val (hidden, shown) = sorted.partition { groups[mcpHideKey(it)] == "hidden" }
-    val personal = { r: McpRow -> if (r.account != null) r.account == "main" else groups[mcpGroupKey(r)] == "personal" }
+    val (hidden, shown) = sorted.partition { mcpHidden(it.name, groups) }
+    val personal = { r: McpRow -> if (r.account != null) r.account == "main" else mcpPersonal(r.name, groups) }
     return McpSections(shown.filterNot(personal), shown.filter(personal), hidden)
 }
 
@@ -183,7 +190,9 @@ fun mcpList(rows: List<McpRow>, f: McpFilter, isHidden: (McpRow) -> Boolean): Li
 // The phone's order: the servers that need you (a login or a failure) first, else as mcpList has them.
 fun mcpNeedsFirst(rows: List<McpRow>) = rows.sortedBy { !mcpNeedsYou(it) }
 
-private fun mcpNeedsYou(r: McpRow) = mcpStatusGroup(r).let { it == "Needs login" || it == "Failed" }
+// One that is signed out or does not start. One that Claude signs in to itself does not.
+fun mcpNeedsYou(r: McpRow) =
+    r.status == "failed" || (r.status == "needs-auth" && mcpState(r).second == BadgeTone.Waiting)
 
 // Menu counts: the Show items count the rows the Source lets through, and the other way round; empty sources are left
 // out (web filterCounts).
@@ -349,7 +358,11 @@ fun mcpKey(r: McpRow) = r.name + "\n" + (r.account ?: "")
 // What the setup button asks the chat's agent for.
 fun setupPrompt(kind: String, repo: String, mcpCommand: String) = when (kind) {
     "deploy" -> "Set up deploys for $repo: add a .deploy/app.yaml that names the app and its environments."
-    else -> "Help me add an MCP server: run `$mcpCommand` with the right arguments, then check the list again."
+    else ->
+        "I want to add a connection. Ask me what my chats should be able to use: a name or a pasted line is enough. " +
+            "Then say what you found and for which chats it will be, and ask me once before you add it with " +
+            "`$mcpCommand`. When it needs a sign-in, send me to its own page and check that it works when I am back. " +
+            "If I did not sign in, say so and offer to try again or to take it out."
 }
 
 // Claude's connector page splits tools into Interactive and Read-only; a server without read-only hints keeps one Tools

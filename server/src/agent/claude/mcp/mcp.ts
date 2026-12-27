@@ -178,6 +178,7 @@ export async function probeOne(
     return {
       ...base,
       status: 'disabled',
+      blocked: 'Not for Mekk',
       error: 'The MCP tab cannot probe SSE servers. Claude Code still connects to it in chats.',
     };
   const key = `probe:${cwd}:${name}:${JSON.stringify(def)}`;
@@ -238,6 +239,7 @@ export async function mcpProbe(cwd: string, refresh = false): Promise<McpServer[
         return {
           ...rowOf(name, scope, def),
           status: 'disabled',
+          blocked: 'Not approved',
           error: 'Not approved in Claude Code, so Mekk does not start it',
         };
       return probeCached(cwd, name, scope, def, refresh);

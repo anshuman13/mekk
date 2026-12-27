@@ -4,5 +4,7 @@
   {"name": "live failed server reconnects and shows its error", "row": {"name": "beta", "status": "failed", "type": "http", "live": true, "error": "boom"}, "canEdit": false, "connectors": false,
    "expected": {"login": null, "reconnect": true, "toggle": null, "use": false, "manage": false, "showError": true, "inChat": "Loaded", "noTools": {"title": "No tools yet", "hint": "They load once the server connects"}}},
   {"name": "probed claude.ai connector needing login logs in on claude.ai and hides its error", "row": {"name": "claude.ai Slack", "status": "needs-auth", "type": "claudeai", "error": "needs auth", "account": "alt"}, "canEdit": true, "connectors": true,
-   "expected": {"login": "claudeai", "reconnect": false, "toggle": null, "use": false, "manage": false, "showError": false, "inChat": "Not loaded", "noTools": {"title": "No tools yet", "hint": "Connect to load them"}}}
+   "expected": {"login": "claudeai", "reconnect": false, "toggle": null, "use": false, "manage": false, "showError": false, "inChat": "Not loaded", "noTools": {"title": "No tools yet", "hint": "Connect to load them"}}},
+  {"name": "one Mekk does not start has no error, only its reason", "row": {"name": "events", "status": "disabled", "type": "sse", "error": "Mekk can't read this kind", "blocked": "Not for Mekk"}, "canEdit": true, "connectors": true,
+   "expected": {"login": null, "reconnect": false, "toggle": null, "use": false, "manage": false, "showError": false, "inChat": "Not loaded", "noTools": {"title": "No tools yet", "hint": "They load once the server connects"}}}
 ]

@@ -251,8 +251,11 @@ import no.pradhan.agentview.nativeapp.ops.McpMenu
 import no.pradhan.agentview.nativeapp.ops.McpRow
 import no.pradhan.agentview.nativeapp.ops.mcpDetailState
 import no.pradhan.agentview.nativeapp.ops.mcpFilterCounts
+import no.pradhan.agentview.nativeapp.ops.mcpHidden
 import no.pradhan.agentview.nativeapp.ops.mcpList
 import no.pradhan.agentview.nativeapp.ops.mcpMatches
+import no.pradhan.agentview.nativeapp.ops.mcpNeedsYou
+import no.pradhan.agentview.nativeapp.ops.mcpPersonal
 import no.pradhan.agentview.nativeapp.ops.mcpStatusCounts
 import no.pradhan.agentview.nativeapp.ops.mcpValidFilter
 import no.pradhan.agentview.nativeapp.ops.setupPrompt
@@ -2456,7 +2459,8 @@ class SharedCasesTest {
                     r.str("name"),
                     r.str("status"),
                     type = r.prim("type")?.contentOrNull,
-                    error = r.prim("error")?.contentOrNull
+                    error = r.prim("error")?.contentOrNull,
+                    blocked = r.prim("blocked")?.contentOrNull
                 ),
                 live = flag(r, "live"),
                 account = r.prim("account")?.contentOrNull,
@@ -2484,6 +2488,15 @@ class SharedCasesTest {
         }
     }
 
+    @Test fun mcpHiddenAndMoved() {
+        for (c in cases("mcp-hidden")) {
+            fun list(k: String) = c.getValue(k).jsonArray.map { it.jsonPrimitive.content }
+            val groups = c.getValue("groups").jsonObject.mapValues { it.value.jsonPrimitive.content }
+            assertEquals(c.str("name"), list("hidden"), list("rows").filter { mcpHidden(it, groups) })
+            assertEquals(c.str("name"), list("personal"), list("rows").filter { mcpPersonal(it, groups) })
+        }
+    }
+
     @Test fun mcpGroups() {
         for (c in cases("mcp-groups")) {
             val rows = c.getValue("rows").jsonArray.map { it.jsonObject }.map { r ->
@@ -2493,7 +2506,8 @@ class SharedCasesTest {
                         r.str("status"),
                         scope = r.prim("scope")?.contentOrNull,
                         type = r.prim("type")?.contentOrNull,
-                        error = r.prim("error")?.contentOrNull
+                        error = r.prim("error")?.contentOrNull,
+                        blocked = r.prim("blocked")?.contentOrNull
                     ),
                     live = r["live"]?.jsonPrimitive?.boolean == true,
                     account = r.prim("account")?.contentOrNull
@@ -2508,6 +2522,10 @@ class SharedCasesTest {
             c["counts"]?.jsonObject?.let { n ->
                 fun i(k: String) = n.getValue(k).jsonPrimitive.content.toInt()
                 assertEquals(c.str("name"), McpCounts(i("connected"), i("total"), i("needsYou")), mcpStatusCounts(rows))
+            }
+            c["needsYou"]?.jsonArray?.let { needs ->
+                val got = mcpList(rows, mcpValidFilter(f, menu), isHidden).filter(::mcpNeedsYou).map { it.name }
+                assertEquals(c.str("name"), needs.map { it.jsonPrimitive.content }, got)
             }
             c["menu"]?.jsonObject?.let { n ->
                 fun pairs(

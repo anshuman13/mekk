@@ -33,7 +33,7 @@ import no.pradhan.agentview.nativeapp.codex.jobName
 import no.pradhan.agentview.nativeapp.net.McpServer
 import no.pradhan.agentview.nativeapp.net.Queued
 import no.pradhan.agentview.nativeapp.net.attempt
-import no.pradhan.agentview.nativeapp.ops.mcpHideKey
+import no.pradhan.agentview.nativeapp.ops.mcpHidden
 import no.pradhan.agentview.nativeapp.ops.mcpScope
 
 @Composable
@@ -85,7 +85,7 @@ internal fun JobToolsSheet(
     val groups by hub.mcpGroups.collectAsStateWithLifecycle()
     val picked = toolIds(tools)
     val toggle = { id: String -> onTools(toggleConnector(tools, id).ifEmpty { null }) }
-    val shown = probe.servers.orEmpty().filter { groups[mcpHideKey(it.name)] != "hidden" }
+    val shown = probe.servers.orEmpty().filter { !mcpHidden(it.name, groups) }
     val known = listOf("browser") + shown.map { mcpToolId(it.name) }
     Sheet(onDismiss, "Allowed tools", padded = false) {
         Group {

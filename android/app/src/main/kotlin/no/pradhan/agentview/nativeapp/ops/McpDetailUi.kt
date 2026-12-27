@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonRow
 import io.github.anshuman13.tilework.ButtonVariant
+import io.github.anshuman13.tilework.ConfirmDialog
 import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.HintLine
 import io.github.anshuman13.tilework.ListRow
@@ -48,9 +49,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.Undoable
 import no.pradhan.agentview.nativeapp.app.hub.command
 import no.pradhan.agentview.nativeapp.app.hub.loginMcp
 import no.pradhan.agentview.nativeapp.app.hub.openConnectors
+import no.pradhan.agentview.nativeapp.app.hub.quietCommand
 import no.pradhan.agentview.nativeapp.app.hub.saveMcpGroup
 import no.pradhan.agentview.nativeapp.app.hub.setMcpConnector
 import no.pradhan.agentview.nativeapp.chat.can
@@ -114,7 +117,11 @@ private fun toolMatches(t: McpTool, q: String) =
 
 @Composable
 private fun McpStatus(hub: Hub, r: McpRow, st: McpDetailState, onCheck: () -> Unit) {
-    if (!st.showError) return SettingsRow("Status", value = mcpState(r).first)
+    if (!st.showError) {
+        SettingsRow("Status", value = mcpState(r).first)
+        r.server.error?.takeIf { r.server.blocked != null }?.let { HintLine(it) }
+        return
+    }
     ErrorState(
         "Could not connect to ${mcpShortName(r.name)}",
         small = true,
@@ -181,7 +188,7 @@ private fun McpDetailMenu(hub: Hub, r: McpRow, st: McpDetailState, recheck: () -
     val entries = accountEntries(hub, r, st, recheck) + listOfNotNull(
         st.toggle?.let { chatEntry(hub, r, it == "enable") },
         if (r.account == null) moveEntry(hub, r, groups) else null,
-        hideEntry(hub, r, groups[mcpHideKey(r)] == "hidden"),
+        hideEntry(hub, r, mcpHidden(r.name, groups)),
         url?.let { McpEntry("Open URL", "link-external") { link(it) } }
     )
     entries.forEach { e ->
@@ -212,24 +219,30 @@ private fun chatEntry(hub: Hub, r: McpRow, on: Boolean) =
 private fun moveEntry(hub: Hub, r: McpRow, groups: Map<String, String>): McpEntry {
     val to = if (mcpGroup(r, groups) == "work") "personal" else "work"
     return McpEntry("Move to ${to.replaceFirstChar { it.uppercase() }}", "arrow-swap") {
-        hub.setMcpGroup(mcpGroupKey(r), to)
+        hub.setMcpGroup(mcpGroupKey(r.name), to)
     }
 }
 
 private fun hideEntry(hub: Hub, r: McpRow, hidden: Boolean) =
-    McpEntry(if (hidden) "Show in the list" else "Hide from the list", if (hidden) "eye" else "eye-closed") {
-        hub.setMcpGroup(mcpHideKey(r), if (hidden) "shown" else "hidden")
+    McpEntry(if (hidden) "Show it again" else "Hide from the list", if (hidden) "eye" else "eye-closed") {
+        hub.hideMcp(r, !hidden)
     }
+
+private fun Hub.hideMcp(r: McpRow, hide: Boolean) {
+    setMcpGroup(mcpHideKey(r.name), if (hide) "hidden" else "shown")
+    if (!hide) return
+    undoable.tryEmit(Undoable("${mcpShortName(r.name)} is hidden. Chats still have it.") { hideMcp(r, false) })
+}
 
 private fun Hub.setMcpGroup(service: String, group: String) {
     val before = mcpGroups.value
-    mcpGroups.value = if (group == "shown") before - service else before + (service to group)
+    mcpGroups.value = before + (service to group)
     saveMcpGroup(service, group) { ok -> if (!ok) mcpGroups.value = before }
 }
 
 private fun mcpGroup(r: McpRow, groups: Map<String, String>) = when {
     r.account != null -> if (r.account == "main") "personal" else "work"
-    else -> if (groups[mcpGroupKey(r)] == "personal") "personal" else "work"
+    else -> if (mcpPersonal(r.name, groups)) "personal" else "work"
 }
 
 // The page's buttons: Connect or Sign in where the server waits for that, else Add to chat, with Reconnect beside.
@@ -261,38 +274,73 @@ private fun ActionRow(
     if (main != null) Button(main, run, each, variant = ButtonVariant.Filled, enabled = enabled, fill = true)
 }
 
-// The login page opens in a browser on the Mac; the line under the button says which and what to do next (web
-// ClaudeAiLogin).
+// A connection of claude.ai is signed in to on this phone. The page of any other one ends on the Mac, so the phone asks
+// first whether you are there. Both are looked at every 5 s, for up to 10 min, until the sign-in shows.
 @Composable
 private fun McpLoginButtons(hub: Hub, r: McpRow, st: McpDetailState, login: McpLogin, recheck: () -> Unit) {
+    val claude = login == McpLogin.ClaudeAi
     var opened by remember(r.name, r.account) { mutableStateOf(false) }
     var busy by remember(r.name, r.account) { mutableStateOf(false) }
-    // After Connect opens claude.ai, fresh connector lists every 5 s for up to 10 min until the login shows up.
-    if (login == McpLogin.ClaudeAi && opened) {
-        WhileStarted(r.name, r.account) {
-            repeat(LOGIN_POLLS) {
-                delay(LOGIN_POLL_MS)
-                recheck()
-            }
+    var asks by remember(r.name) { mutableStateOf(false) }
+    val link = openLink()
+    val mac = macName(hub)
+    WhileStarted(r.name) { hub.setup.readAccounts() }
+    if (opened) LookForLogin(r) { if (claude) recheck() else hub.quietCommand(mcpStatusCmd()) }
+    val there = {
+        busy = true
+        hub.loginMcp(r.name, r.live) { ok ->
+            busy = false
+            opened = opened || ok
         }
     }
-    val done = { ok: Boolean ->
-        busy = false
-        opened = opened || ok
+    ActionRow(hub, r, st.reconnect && !st.showError, if (opened) "Open it again" else "Sign in", enabled = !busy) {
+        when {
+            claude -> {
+                link(CONNECTORS_URL)
+                opened = true
+            }
+            opened -> there()
+            else -> asks = true
+        }
     }
-    val main = if (opened && login == McpLogin.OAuth) "Open again" else "Connect"
-    ActionRow(hub, r, st.reconnect && !st.showError, main, enabled = !busy) {
-        busy = true
-        if (login == McpLogin.ClaudeAi) hub.openConnectors(r.account, done) else hub.loginMcp(r.name, r.live, done)
-    }
-    HintLine(loginHint(login, opened, connectorsBrowser(r.account)))
+    HintLine(loginHint(claude, opened, emailOf(hub, r), mac))
+    if (asks) AskThere(mac, there) { asks = false }
 }
 
-private fun loginHint(kind: McpLogin, opened: Boolean, browser: String) = when {
-    kind == McpLogin.ClaudeAi && opened -> "Opened in $browser on the Mac. This page updates once you finish there."
-    kind == McpLogin.ClaudeAi -> "Opens in $browser on the Mac."
-    opened -> "Opened in Chrome on the Mac. Reconnect once you finish there."
-    else -> "Opens the login page in Chrome on the Mac."
+@Composable
+private fun LookForLogin(r: McpRow, look: () -> Unit) = WhileStarted(r.name, r.account) {
+    repeat(LOGIN_POLLS) {
+        delay(LOGIN_POLL_MS)
+        look()
+    }
+}
+
+@Composable
+private fun AskThere(mac: String, onOpen: () -> Unit, onDismiss: () -> Unit) = ConfirmDialog(
+    "Are you at $mac?",
+    "The sign-in page opens in Chrome there and can only be finished there.",
+    "Open it there",
+    onOpen,
+    onDismiss = onDismiss
+)
+
+private fun macName(hub: Hub) = hub.setup.accounts?.mac?.ifEmpty { null } ?: "the Mac"
+
+private fun emailOf(hub: Hub, r: McpRow) =
+    hub.setup.accounts?.accounts?.firstOrNull { it.id == "claude:${r.account ?: "main"}" }?.email
+
+private fun loginHint(claude: Boolean, opened: Boolean, email: String?, mac: String) =
+    if (claude) claudeHint(opened, email) else macHint(opened, mac)
+
+private fun claudeHint(opened: Boolean, email: String?): String {
+    val who = email?.let { "Use $it there." } ?: "Use the account of this connection there."
+    return if (opened) "$who This page goes on when you are done." else "Opens claude.ai on this phone. $who"
+}
+
+private fun macHint(opened: Boolean, mac: String) = if (opened) {
+    "Finish in Chrome on $mac. This page goes on when you are done."
+} else {
+    "The sign-in page opens in Chrome on $mac."
 }
 
 @Composable

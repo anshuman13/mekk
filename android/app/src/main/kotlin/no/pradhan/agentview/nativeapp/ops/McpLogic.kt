@@ -42,7 +42,8 @@ fun mcpDetailState(r: McpRow, canEdit: Boolean, connectors: Boolean) = McpDetail
     toggle = if (canEdit && r.live) (if (r.status == "disabled") "enable" else "disable") else null,
     use = mcpCanUse(r),
     manage = connectors && mcpCanManage(r),
-    showError = r.server.error != null && (r.live || r.status != "needs-auth"),
+    showError = r.server.error != null && r.server.blocked == null &&
+        (r.live || r.status != "needs-auth"),
     inChat = if (r.live) "Loaded" else "Not loaded",
     noTools = mcpNoTools(r),
 )

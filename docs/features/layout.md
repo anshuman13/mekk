@@ -372,16 +372,20 @@ Back to the chat. Back leads to the list.
 **MCP servers** lists the servers in two groups: Needs attention (a sign-in or a failure) and Working, seven until Show all.
 Servers that are turned off stand behind one line under them. The search and the filter for Show (all, connected, not
 connected, hidden) and Source show all they find (`shared/fixtures/mcp-groups.json`). The phone has one list by name, with
-the servers that need a login or failed first under Needs you. The rest of its page's actions, adding a server and checking
+the servers that need a login or failed first under Needs you. Both apps go by one rule: a server that is signed out or does not
+start needs you. One you have not approved in Claude Code says Not approved, one Mekk can't check says Not for Mekk, and neither is red or first (`blocked`). The rest of its page's actions, adding a server and checking
 them all, are in its menu.
 
 - A row on the desktop has the name without the `claude.ai ` prefix and, under it, where the server comes from or why it does
   not work. One that needs attention has the button that helps: Sign in, Retry, or Details. "OAuth via Claude" is a server
   Claude signs in to itself. No row shows an icon
 - A server's page has its facts and tools, and the actions that fit its state: Sign in, Retry (Reconnect on the phone),
-  Enable or Disable for this chat, Hide or Show, and Move to Work or Personal. A claude.ai connector is managed on
+  Enable or Disable for this chat, Hide or Show it again, and Move to Work or Personal. A claude.ai connector is managed on
   claude.ai, which opens in the browser
-- Add gives the text to add a server: the desktop app copies it, the phone puts the set-up prompt in a chat. On the phone
+- Hide and Move go by the whole name, and Hide has Undo. What was hidden or moved by the first word of a name before stays so (`shared/fixtures/mcp-hidden.json`)
+- Sign in on the phone opens claude.ai there for a claude.ai connector and names the account to use. Any other sign-in ends on the Mac,
+  so the phone asks "Are you at Studio?" before it opens. The page goes on by itself when you are done
+- Add a connection, also on the empty page, sends the open chat a prompt: it asks what to add, adds it after your yes and checks that it works. On the phone
   a server's facts and its error text are behind Show details. It can also add a claude.ai connector and shows each tool's inputs in a sheet
 - No client can run a tool from a form
 

@@ -1,5 +1,5 @@
 // The MCP page's rules, run against
-// shared/fixtures/mcp-groups.json, mcp-detail.json and toggle-connector.json.
+// shared/fixtures/mcp-groups.json, mcp-hidden.json, mcp-detail.json, setup-prompts.json and toggle-connector.json.
 use std::collections::BTreeMap;
 
 use serde::Serialize;
@@ -38,7 +38,9 @@ fn status_of(s: &str) -> (&'static str, String) {
 }
 
 pub fn state_of(r: &McpRow) -> (&'static str, String) {
-    if r.status == "needs-auth" && !r.live && r.account.is_none() && r.connector.is_none() {
+    if let Some(why) = &r.blocked {
+        ("skipped", why.clone())
+    } else if r.status == "needs-auth" && !r.live && r.account.is_none() && r.connector.is_none() {
         ("skipped", "OAuth via Claude".into())
     } else {
         status_of(&r.status)
@@ -202,15 +204,32 @@ pub fn short_name(name: &str) -> &str {
     name.strip_prefix("claude.ai ").unwrap_or(name)
 }
 
-pub fn group_key(r: &McpRow) -> &str {
-    match r.name.find(['_', '-']) {
-        Some(i) if i > 0 => &r.name[..i],
-        _ => &r.name,
+// Before keys went by the whole name they went by its first word. Those still count until the name has its own.
+fn first_word(name: &str) -> &str {
+    match name.find(['_', '-']) {
+        Some(i) if i > 0 => &name[..i],
+        _ => name,
     }
 }
 
-pub fn hide_key(r: &McpRow) -> String {
-    format!("hide:{}", group_key(r))
+pub fn group_key(name: &str) -> String {
+    format!("group:{name}")
+}
+
+pub fn hide_key(name: &str) -> String {
+    format!("hidden:{name}")
+}
+
+fn saved<'a>(groups: &'a serde_json::Value, key: &str, before: &str) -> &'a serde_json::Value {
+    groups.get(key).unwrap_or(&groups[before])
+}
+
+pub fn is_hidden(name: &str, groups: &serde_json::Value) -> bool {
+    *saved(groups, &hide_key(name), &format!("hide:{}", first_word(name))) == "hidden"
+}
+
+pub fn is_personal(name: &str, groups: &serde_json::Value) -> bool {
+    *saved(groups, &group_key(name), first_word(name)) == "personal"
 }
 
 pub fn status_group(r: &McpRow) -> &'static str {
@@ -287,7 +306,7 @@ pub fn tag_of(r: &McpRow) -> Option<&'static str> {
 }
 
 // Its row asks for something: a sign-in, or a look at why it failed. One that Claude signs in to itself does not.
-fn needs_you(r: &McpRow) -> bool {
+pub fn needs_you(r: &McpRow) -> bool {
     r.status == "failed" || (r.status == "needs-auth" && state_of(r).0 == "waiting")
 }
 
@@ -346,7 +365,7 @@ pub fn group_of(r: &McpRow, groups: &serde_json::Value) -> &'static str {
     match r.account.as_deref() {
         Some("main") => "personal",
         Some(_) => "work",
-        None if groups[group_key(r)] == "personal" => "personal",
+        None if is_personal(&r.name, groups) => "personal",
         None => "work",
     }
 }
@@ -457,10 +476,7 @@ pub fn status_counts(rows: &[McpRow]) -> StatusCounts {
     StatusCounts {
         connected: rows.iter().filter(|r| status_group(r) == "Connected").count(),
         total: rows.len(),
-        needs_you: rows
-            .iter()
-            .filter(|r| matches!(status_group(r), "Needs login" | "Failed"))
-            .count(),
+        needs_you: rows.iter().filter(|r| needs_you(r)).count(),
     }
 }
 
@@ -561,7 +577,7 @@ pub fn detail_state(r: &McpRow, edit: bool, connectors: bool) -> DetailState {
         toggle: (edit && r.live).then(|| if r.status == "disabled" { "enable" } else { "disable" }),
         add: r.live && r.status == "connected",
         manage: connectors && kind(r) == "claudeai" && !needs_auth,
-        show_error: r.error.as_deref().is_some_and(|e| !e.is_empty()) && (r.live || !needs_auth),
+        show_error: r.error.as_deref().is_some_and(|e| !e.is_empty()) && (r.live || !needs_auth) && r.blocked.is_none(),
         in_chat: if r.live { "Loaded" } else { "Not loaded" },
         no_tools: if r.status == "connected" {
             NoTools {
@@ -586,4 +602,15 @@ pub fn row_key(r: &McpRow) -> String {
         Some(a) => format!("{a}:{}", r.name),
         None => r.name.clone(),
     }
+}
+
+// What Add a connection asks the chat's agent for.
+pub fn setup_prompt(command: &str) -> String {
+    format!(
+        "I want to add a connection. \
+         Ask me what my chats should be able to use: a name or a pasted line is enough. \
+         Then say what you found and for which chats it will be, and ask me once before you add it with `{command}`. \
+         When it needs a sign-in, send me to its own page and check that it works when I am back. \
+         If I did not sign in, say so and offer to try again or to take it out."
+    )
 }

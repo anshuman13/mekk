@@ -214,7 +214,12 @@ private fun ServersState(hub: Hub, probe: Loaded<*>, none: Boolean, provider: St
         LoadState("the servers", probe, check)
     } else if (none) {
         EmptyState("No MCP servers yet", small = false, action = {
-            SetupButton(hub, "mcp", mcpCommand = if (provider == "codex") "codex mcp add" else "claude mcp add")
+            SetupButton(
+                hub,
+                "mcp",
+                mcpCommand = if (provider == "codex") "codex mcp add" else "claude mcp add",
+                label = "Add a connection"
+            )
         })
     }
 }
@@ -262,7 +267,7 @@ private fun BadgeTone.status() = when (this) {
 private fun McpAddItems(hub: Hub, claudeAi: Boolean, account: String?, close: () -> Unit) {
     val provider by hub.store.state.select { it.session?.provider }
     val prompt = setupPrompt("mcp", pageRepo(hub), if (provider == "codex") "codex mcp add" else "claude mcp add")
-    MenuItem("Add MCP server with ${providerLabel(provider)}", "add", {
+    MenuItem("Add a connection", "add", {
         close()
         hub.askChat(prompt)
     })

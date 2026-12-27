@@ -987,6 +987,8 @@ export type McpServer = {
   version?: string;
   ms?: number;
   error?: string;
+  // Mekk does not start it, which needs nothing from you: Not approved or Not for Mekk. error says why.
+  blocked?: string;
   tools?: McpTool[];
 };
 

@@ -51,8 +51,13 @@ fn deploy_back_fixture() {
 
 #[test]
 fn setup_prompt_fixture() {
-    for c in cases("setup-prompts").iter().filter(|c| c["kind"] == "deploy") {
-        assert_eq!(super::deploy::setup_prompt(c["repo"].as_str().unwrap()), c["expected"]);
+    for c in cases("setup-prompts") {
+        let got = if c["kind"] == "deploy" {
+            super::deploy::setup_prompt(c["repo"].as_str().unwrap())
+        } else {
+            mcp::setup_prompt(c["mcpCommand"].as_str().unwrap())
+        };
+        assert_eq!(got, c["expected"]);
     }
 }
 
@@ -148,9 +153,28 @@ fn mcp_groups() {
         if let Some(counts) = c.get("counts") {
             assert_eq!(serde_json::to_value(mcp::status_counts(&rows)).unwrap(), *counts, "{n}");
         }
+        if let Some(needs) = c.get("needsYou") {
+            let list = mcp::mcp_list(&rows, &f, &is_hidden);
+            let got: Vec<&str> = list
+                .iter()
+                .filter(|r| mcp::needs_you(r))
+                .map(|r| r.name.as_str())
+                .collect();
+            assert_eq!(Value::from(got), *needs, "{n}");
+        }
         if let Some(m) = c.get("menu") {
             assert_eq!(serde_json::to_value(&menu).unwrap(), *m, "{n}");
         }
+    }
+}
+
+#[test]
+fn mcp_hidden() {
+    for c in cases("mcp-hidden") {
+        let rows: Vec<String> = serde_json::from_value(c["rows"].clone()).unwrap();
+        let of = |f: fn(&str, &Value) -> bool| -> Vec<&String> { rows.iter().filter(|r| f(r, &c["groups"])).collect() };
+        assert_eq!(json!(of(mcp::is_hidden)), c["hidden"], "{}", c["name"]);
+        assert_eq!(json!(of(mcp::is_personal)), c["personal"], "{}", c["name"]);
     }
 }
 
@@ -251,7 +275,10 @@ fn mcp_rows_say_what_is_wrong_and_what_helps() {
     assert_eq!(sections, [("Needs attention", 3), ("Working", 2), ("Off", 1)]);
 
     assert_eq!(mcp::group_of(&mail, &Value::Null), "personal");
-    assert_eq!(mcp::group_of(&local, &json!({"db": "personal"})), "personal");
+    assert_eq!(
+        mcp::group_of(&local, &json!({"group:db_local": "personal"})),
+        "personal"
+    );
     assert_eq!(mcp::group_of(&web, &Value::Null), "work");
 }
 

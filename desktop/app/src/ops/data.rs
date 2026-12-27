@@ -105,6 +105,8 @@ pub struct McpRow {
     pub tools: Option<Vec<McpTool>>,
     #[serde(default)]
     pub live: bool,
+    // Mekk does not start it, and these words say why.
+    pub blocked: Option<String>,
     pub account: Option<String>,
     pub connector: Option<Connector>,
     pub source: Option<String>,

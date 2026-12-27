@@ -4,7 +4,7 @@ import no.pradhan.agentview.nativeapp.chat.ChatTone
 import no.pradhan.agentview.nativeapp.chat.statusLine
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.net.McpServer
-import no.pradhan.agentview.nativeapp.ops.mcpHideKey
+import no.pradhan.agentview.nativeapp.ops.mcpHidden
 import no.pradhan.agentview.nativeapp.sessions.ChatState
 import no.pradhan.agentview.nativeapp.sessions.needsState
 
@@ -34,7 +34,7 @@ val CountChat.waits get() = tone == ChatTone.Needs || runNeeds
 private val MCP_BAD = setOf("failed", "needs-auth")
 
 private fun shownMcp(mcp: List<McpServer>, hidden: Map<String, String>) = mcp.filter {
-    hidden[mcpHideKey(it.name)] != "hidden"
+    !mcpHidden(it.name, hidden)
 }
 
 // attention is there for the shared fixture; the app passes 0, as it does not read the

@@ -1,0 +1,6 @@
+[
+  { "name": "hiding one leaves the other whose name starts the same", "groups": { "hidden:documents": "hidden" }, "hidden": ["documents"], "personal": [], "rows": ["documents", "documents-archive", "documents_old"] },
+  { "name": "moving one leaves the other", "groups": { "group:documents-archive": "personal" }, "hidden": [], "personal": ["documents-archive"], "rows": ["documents", "documents-archive"] },
+  { "name": "what was hidden or moved by its first word stays so", "groups": { "hide:slack": "hidden", "docs": "personal", "hide:claude.ai Notion": "hidden" }, "hidden": ["slack", "slack_work", "claude.ai Notion"], "personal": ["docs-a", "docs_b"], "rows": ["slack", "slack_work", "claude.ai Notion", "docs-a", "docs_b", "mail"] },
+  { "name": "one of those can be shown or moved back alone", "groups": { "hide:slack": "hidden", "hidden:slack_work": "shown", "docs": "personal", "group:docs-a": "work" }, "hidden": ["slack"], "personal": ["docs_b"], "rows": ["slack", "slack_work", "docs-a", "docs_b"] }
+]

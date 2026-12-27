@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use tilework_gpui::{Button, IconButton};
 
 use super::data::{ConnectorGroup, McpRow};
+use super::deploy::AskAgent;
 use super::mcp_rules::{self as rules, Filter, Help, Labels, SHOWS};
 use super::{CARD_ROW_H, card_row, chat_id, session_field, tag};
 use crate::hub::wiki::index::small;
@@ -47,6 +48,8 @@ pub struct McpPage {
     pub filter: Filter,
     pub open: Option<String>,
     pub note: Option<String>,
+    // What the note hid.
+    undo: Option<McpRow>,
     // The groups that show all their rows.
     unfolded: Vec<&'static str>,
     pub query: Entity<InputState>,
@@ -55,6 +58,8 @@ pub struct McpPage {
     detail_scroll: ScrollHandle,
     _subs: Vec<Subscription>,
 }
+
+impl EventEmitter<AskAgent> for McpPage {}
 
 impl McpPage {
     pub fn new(api: Api, store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -84,6 +89,7 @@ impl McpPage {
             filter: Filter::default(),
             open: None,
             note: None,
+            undo: None,
             unfolded: vec![],
             query,
             scroll: ScrollHandle::new(),
@@ -149,7 +155,7 @@ impl McpPage {
     }
 
     fn is_hidden(&self, r: &McpRow) -> bool {
-        self.groups[rules::hide_key(r)] == "hidden"
+        rules::is_hidden(&r.name, &self.groups)
     }
 
     fn back(&mut self, _: &Back, _: &mut Window, cx: &mut Context<Self>) {
@@ -169,6 +175,7 @@ impl McpPage {
 
     fn say(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
         self.note = Some(text.into());
+        self.undo = None;
         cx.notify();
     }
 
@@ -205,8 +212,21 @@ impl McpPage {
     }
 
     fn hide(&mut self, r: &McpRow, cx: &mut Context<Self>) {
-        let group = if self.is_hidden(r) { "shown" } else { "hidden" };
-        self.save_group(rules::hide_key(r), group, cx);
+        let hides = !self.is_hidden(r);
+        let group = if hides { "hidden" } else { "shown" };
+        self.save_group(rules::hide_key(&r.name), group, cx);
+        if hides {
+            let name = rules::short_name(&r.name);
+            self.say(format!("{name} is hidden. Chats still have it."), cx);
+            self.undo = Some(r.clone());
+        }
+    }
+
+    // A chat asks what to add, adds it and checks that it works.
+    fn add(&mut self, cx: &mut Context<Self>) {
+        let codex = session_field(&self.store, "provider", cx) == "codex";
+        let command = if codex { "codex mcp add" } else { "claude mcp add" };
+        cx.emit(AskAgent(rules::setup_prompt(command)));
     }
 
     fn save_group(&mut self, key: String, group: &'static str, cx: &mut Context<Self>) {
@@ -321,22 +341,10 @@ impl McpPage {
             .disabled(self.busy)
             .on_click(cx.listener(|p, _, _, cx| p.load(true, cx)));
         let claude = session_field(&self.store, "provider", cx) != "codex";
-        let command = if claude { "claude mcp add" } else { "codex mcp add" };
-        let provider = if claude { "Claude" } else { "Codex" };
         let me = cx.entity().downgrade();
-        let mut ways = vec![Entry::new(
-            format!("Add MCP server with {provider}"),
-            "terminal",
-            move |_, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(command.to_string()));
-                let _ = me.update(cx, |p, cx| {
-                    p.say(
-                        format!("Copied \"{command}\"; run it in a terminal with the server's name"),
-                        cx,
-                    );
-                });
-            },
-        )];
+        let mut ways = vec![Entry::new("Add a connection", "comment", move |_, cx| {
+            let _ = me.update(cx, |p, cx| p.add(cx));
+        })];
         if claude {
             ways.push(Entry::new("Add claude.ai connector", "globe", |_, cx| {
                 cx.open_url(CONNECTORS_URL);
@@ -372,7 +380,13 @@ impl McpPage {
             crate::theme::failed(cx, e, Some(retry), &c)
         }));
         if self.probed.is_some() && rows.is_empty() && self.error.is_none() {
-            return (head, body.child(kit::empty("No MCP servers yet", &c)));
+            let add = kit::primary("mcp-add-first", "Add a connection", "add", &c)
+                .on_click(cx.listener(|p, _, _, cx| p.add(cx)));
+            return (
+                head,
+                body.child(kit::empty("No MCP servers yet", &c))
+                    .child(div().flex().child(add)),
+            );
         }
         if rows.is_empty() && self.error.is_some() {
             return (head, body);
@@ -477,11 +491,11 @@ impl McpPage {
         let (row, is_hidden) = (r.clone(), self.is_hidden(r));
         let other = if group == "work" { "personal" } else { "work" };
         let (label, icon_name) = if is_hidden {
-            ("Show", "eye")
+            ("Show it again", "eye")
         } else {
             ("Hide", "eye-closed")
         };
-        let (page, gk) = (me.clone(), rules::group_key(&row).to_string());
+        let (page, gk) = (me.clone(), rules::group_key(&row.name));
         let mut entries = vec![];
         if row.account.is_none() {
             let to = if other == "work" {
@@ -595,7 +609,7 @@ impl McpPage {
         }
         let row_c = r.clone();
         actions.push(
-            small("mcp-hide", if self.is_hidden(r) { "Show" } else { "Hide" })
+            small("mcp-hide", if self.is_hidden(r) { "Show it again" } else { "Hide" })
                 .on_click(cx.listener(move |p, _, _, cx| p.hide(&row_c, cx))),
         );
         let (_, reason) = rules::state_of(r);
@@ -647,6 +661,12 @@ impl McpPage {
             .flex_col()
             .gap(tokens::SPACE_24)
             .child(div().flex().flex_wrap().gap(tokens::SPACE_4).children(actions))
+            .children(
+                r.error
+                    .clone()
+                    .filter(|_| r.blocked.is_some())
+                    .map(|why| muted(why, &c)),
+            )
             .when(s.show_error, |d| {
                 d.child(kit::error_line(r.error.clone().unwrap_or_default(), &c))
             })
@@ -694,7 +714,13 @@ impl Render for McpPage {
                     p.note = None;
                     cx.notify();
                 }));
-            kit::note(n, c.fg_strong, vec![close], &c)
+            let undo = self.undo.clone().map(|r| {
+                kit::button("mcp-undo", "Undo", &c).on_click(cx.listener(move |p, _, _, cx| {
+                    p.note = None;
+                    p.hide(&r, cx);
+                }))
+            });
+            kit::note(n, c.fg_strong, undo.into_iter().chain([close]).collect(), &c)
         });
         let scroll = if open.is_some() {
             &self.detail_scroll

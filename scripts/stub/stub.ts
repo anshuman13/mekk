@@ -1256,6 +1256,7 @@ const mcpServer = (name: string, status: string, more: object = {}) => ({
   tools: [],
   ...more,
 });
+const mcpHidden: Record<string, string> = {};
 const mcpServers = () => [
   mcpServer('orders', 'failed', { error: 'The file /usr/local/bin/orders does not exist' }),
   mcpServer('claude.ai Mail', 'needs-auth', { type: 'claudeai', scope: 'claudeai' }),
@@ -1266,6 +1267,11 @@ const mcpServers = () => [
     tools: [{ name: 'query', description: 'Reads rows with a query', readOnly: true }],
   }),
   mcpServer('browser', 'disabled'),
+  mcpServer('docs-archive', 'disabled', {
+    scope: 'project',
+    blocked: 'Not approved',
+    error: 'Not approved in Claude Code, so Mekk does not start it',
+  }),
 ];
 
 let macs = [
@@ -1287,7 +1293,7 @@ function setMacs(body: string) {
 const html = { headers: { 'content-type': 'text/html; charset=utf-8' } };
 const GET: Record<string, (u: URL) => unknown> = {
   '/api/mcp/probe': mcpServers,
-  '/api/mcp/groups': () => ({}),
+  '/api/mcp/groups': () => mcpHidden,
   '/api/usage': () => ({
     accounts: [
       {
@@ -1889,6 +1895,7 @@ async function recorded(req: Request, app?: string) {
     morning.reply(req.method, u.pathname, body) ??
     terminals(req, u) ??
     signInReply(req, u, body) ??
+    mcpReply(req, u, body) ??
     financeWrite(req.method, u, body, financePages(u)) ??
     answer(req)
   );
@@ -2064,6 +2071,12 @@ const SIGN_IN: Record<string, (sent: { id: string; code: string; install?: boole
     );
   },
 };
+function mcpReply(req: Request, u: URL, body: string) {
+  if (req.method !== 'POST' || u.pathname !== '/api/mcp/groups') return null;
+  const { service, group } = JSON.parse(body);
+  mcpHidden[service] = group;
+  return json(mcpHidden);
+}
 function signInReply(req: Request, u: URL, body: string) {
   if (u.pathname === '/api/signout') {
     who[JSON.parse(body).id] = { signedIn: false };

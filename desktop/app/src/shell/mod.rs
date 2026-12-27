@@ -736,10 +736,8 @@ impl Shell {
             cx.subscribe_in(&deploy, window, |s, _, start: &StartChat, window, cx| {
                 s.start_chat(Page::Deploy, start, window, cx);
             }),
-            cx.subscribe(&deploy, |s, _, ask: &AskAgent, cx| {
-                s.tell_chat(&ask.0, cx);
-                s.sidebar.update(cx, |b, cx| b.open_page(Page::Chat, cx));
-            }),
+            cx.subscribe(&deploy, |s, _, ask: &AskAgent, cx| s.ask_agent(ask, cx)),
+            cx.subscribe(&mcp, |s, _, ask: &AskAgent, cx| s.ask_agent(ask, cx)),
             cx.subscribe_in(&hub_search, window, |s, _, open: &search::Open, window, cx| {
                 s.open_hit(open, window, cx);
             }),
@@ -1120,6 +1118,11 @@ impl Shell {
         if let Some(msg) = crate::chat::composer::message(text, running, false, id.clone()) {
             self.store.update(cx, |s, cx| s.say(&id, text, msg, cx)).detach();
         }
+    }
+
+    fn ask_agent(&mut self, ask: &AskAgent, cx: &mut Context<Self>) {
+        self.tell_chat(&ask.0, cx);
+        self.sidebar.update(cx, |b, cx| b.open_page(Page::Chat, cx));
     }
 
     // What a button of Source control's box leads to.

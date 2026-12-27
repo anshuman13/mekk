@@ -21,5 +21,15 @@
     {"name": "grafana", "status": "connected", "scope": "user"},
     {"name": "gamma", "status": "connected", "scope": "user"}
   ], "expected": ["grafana"],
-  "menu": {"show": [["all", 1], ["connected", 1], ["not-connected", 0], ["hidden", 1]], "where": [["all", 1], ["servers", 1]]}}
+  "menu": {"show": [["all", 1], ["connected", 1], ["not-connected", 0], ["hidden", 1]], "where": [["all", 1], ["servers", 1]]}},
+  {"name": "only one that is signed out or does not start needs you", "rows": [
+    {"name": "signs-in-itself", "status": "needs-auth", "scope": "user"},
+    {"name": "unapproved", "status": "disabled", "scope": "project", "blocked": "Not approved"},
+    {"name": "events", "status": "disabled", "scope": "user", "blocked": "Not for Mekk"},
+    {"name": "gone", "status": "failed", "scope": "user"},
+    {"name": "claude.ai Mail", "status": "needs-auth", "type": "claudeai", "account": "main"},
+    {"name": "tickets", "status": "needs-auth", "live": true, "scope": "user"}
+  ], "expected": ["events", "gone", "claude.ai Mail", "signs-in-itself", "tickets", "unapproved"],
+  "needsYou": ["gone", "claude.ai Mail", "tickets"],
+  "counts": {"connected": 0, "total": 6, "needsYou": 3}}
 ]
