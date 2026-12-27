@@ -163,6 +163,7 @@ export class AccountChats {
     if (!chat) return false;
     if (msg.type === 'set_account') this.move(chat, msg.account);
     else if (msg.type === 'unqueue') this.keep(chat.events, (e) => e.id !== msg.id);
+    else if (msg.type === 'unqueue_all') this.keep(chat.events, (e) => !msg.ids.includes(e.id));
     else if (msg.type === 'prompt' || msg.type === 'queue' || msg.type === 'steer')
       chat.events.push(chat.on.waits ? this.queued(msg.text, msg.id) : this.event('user', msg.text, { id: msg.id }));
     else return true;

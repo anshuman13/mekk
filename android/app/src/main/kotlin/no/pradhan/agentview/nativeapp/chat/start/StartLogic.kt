@@ -5,11 +5,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import no.pradhan.agentview.nativeapp.chat.composer.joinMarks
 import no.pradhan.agentview.nativeapp.chat.composer.restoreUnsent
+import no.pradhan.agentview.nativeapp.net.AccountName
 import no.pradhan.agentview.nativeapp.net.AskOption
 import no.pradhan.agentview.nativeapp.net.CHECK_MODE
 import no.pradhan.agentview.nativeapp.net.KeyValue
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.net.NewChatInfo
+import no.pradhan.agentview.nativeapp.net.OnAccount
 import no.pradhan.agentview.nativeapp.net.Repo
 import no.pradhan.agentview.nativeapp.net.StartHow
 import no.pradhan.agentview.nativeapp.net.decodeOrKeep
@@ -101,6 +103,8 @@ data class Fresh(
     val marks: List<String> = emptyList(),
     // What was chosen here; the rest is as in the last chat of the project.
     val picked: StartHow = StartHow(),
+    // The account you chose in place of the own one of the project.
+    val account: PickedAccount? = null,
     // Sent with these words. The same words again keep it, so a start that did arrive opens the chat it made.
     val id: String = "",
     val sent: String = "",
@@ -108,7 +112,17 @@ data class Fresh(
     val failed: String? = null
 ) {
     val words get() = joinMarks(text.trim(), marks).trim()
+
+    // With the account you chose, unless the project now has another own one.
+    fun onAccount(info: NewChatInfo?): OnAccount? {
+        val on = info?.onAccount
+        val to = account?.takeIf { it.own == on?.own?.id }?.to ?: return on
+        return on?.copy(used = to, waits = null, other = null)
+    }
 }
+
+@Serializable
+data class PickedAccount(val own: String, val to: AccountName)
 
 // What was done while the chat started.
 class Meanwhile(val typed: String, val stop: Boolean)
@@ -168,6 +182,11 @@ class NewChatDraft(private val kv: KeyValue) {
     fun files(marks: List<String>) = set(state.value.copy(marks = marks))
 
     fun choose(how: StartHow) = set(state.value.let { it.copy(picked = how.over(it.picked)) })
+
+    fun chooseAccount(to: AccountName) {
+        val own = info.value?.onAccount?.own?.id ?: return
+        set(state.value.copy(account = PickedAccount(own, to).takeIf { to.id != own }))
+    }
 
     fun pick(cwd: String?) {
         val f = state.value

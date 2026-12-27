@@ -37,6 +37,11 @@ import no.pradhan.agentview.nativeapp.app.featureRows
 import no.pradhan.agentview.nativeapp.app.macRows
 import no.pradhan.agentview.nativeapp.app.shownFeature
 import no.pradhan.agentview.nativeapp.app.splitText
+import no.pradhan.agentview.nativeapp.chat.account.Does
+import no.pradhan.agentview.nativeapp.chat.account.accountLine
+import no.pradhan.agentview.nativeapp.chat.account.goesText
+import no.pradhan.agentview.nativeapp.chat.account.listedText
+import no.pradhan.agentview.nativeapp.chat.account.moveQuestion
 import no.pradhan.agentview.nativeapp.chat.agents.elapsed
 import no.pradhan.agentview.nativeapp.chat.build.BuildCardOpen
 import no.pradhan.agentview.nativeapp.chat.build.BuildCardResume
@@ -210,6 +215,8 @@ import no.pradhan.agentview.nativeapp.codex.wiki.reviewList
 import no.pradhan.agentview.nativeapp.codex.wiki.similarClaim
 import no.pradhan.agentview.nativeapp.codex.wiki.staleFacts
 import no.pradhan.agentview.nativeapp.codex.wiki.wikiAskText
+import no.pradhan.agentview.nativeapp.net.AccountName
+import no.pradhan.agentview.nativeapp.net.AccountWaits
 import no.pradhan.agentview.nativeapp.net.ApiError
 import no.pradhan.agentview.nativeapp.net.Ask
 import no.pradhan.agentview.nativeapp.net.AskOption
@@ -223,6 +230,7 @@ import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.net.LiveRun
 import no.pradhan.agentview.nativeapp.net.McpServer
 import no.pradhan.agentview.nativeapp.net.ModelInfo
+import no.pradhan.agentview.nativeapp.net.OnAccount
 import no.pradhan.agentview.nativeapp.net.Pending
 import no.pradhan.agentview.nativeapp.net.Repo
 import no.pradhan.agentview.nativeapp.net.ReviewFile
@@ -1109,6 +1117,41 @@ class SharedCasesTest {
         }
     }
 
+    @Test fun accountLineMatchesTheDesktop() {
+        val f = Json.parseToJsonElement(File("../../shared/fixtures/account-line.json").readText()).jsonObject
+        val at = { t: String -> LocalDateTime.parse(t).atZone(codexZone).toInstant().toEpochMilli() }
+        val now = at(f.str("now"))
+        for (c in f.getValue("cases").jsonArray.map { it.jsonObject }) {
+            val name = c.str("name")
+            val said = c.getValue("on").jsonObject
+            val waits = said.nullable("waits")?.jsonObject?.let { w ->
+                AccountWaits(w.str("why"), w.nullable("until")?.jsonPrimitive?.content?.let(at))
+            }
+            val on = JsonObject(said - "waits").decode<OnAccount>().copy(waits = waits)
+            val line = accountLine(on, c.nullable("begins") != null, now)
+            assertEquals(name, c.words("line"), line?.text)
+            assertEquals(name, c.nullable("warns")?.jsonPrimitive?.boolean, line?.warns)
+            assertEquals(name, c.words("button"), line?.does?.label)
+            assertEquals(name, c.words("account"), line?.does?.to?.id)
+            val kind = when (line?.does) {
+                is Does.Ask -> "ask"
+                is Does.Back -> "back"
+                is Does.Retry -> "retry"
+                is Does.SignIn -> "sign_in"
+                null -> null
+            }
+            assertEquals(name, c.words("does"), kind)
+            assertEquals(name, c.words("goes"), goesText(on, now))
+            assertEquals(name, c.words("listed"), waits?.let { listedText(it, now) })
+        }
+        for (q in f.getValue("questions").jsonArray.map { it.jsonObject }) {
+            val to = q.getValue("to").jsonObject.decode<AccountName>()
+            assertEquals(q.str("title") to q.str("text"), moveQuestion(to, q.str("own")))
+        }
+    }
+
+    private fun JsonObject.words(k: String) = nullable(k)?.jsonPrimitive?.contentOrNull
+
     @Test fun macRowsMatchTheDesktop() {
         val f = Json.parseToJsonElement(File("../../shared/fixtures/mac-rows.json").readText()).jsonObject
         val at = { t: String? -> t?.let { LocalDateTime.parse(it).atZone(codexZone).toInstant().toEpochMilli() } ?: 0L }
@@ -1451,6 +1494,7 @@ class SharedCasesTest {
                 pending = chat.nullable("pending")?.jsonPrimitive?.int ?: 0,
                 status = chat.nullable("status")?.jsonPrimitive?.content ?: "",
                 failed = chat.nullable("failed")?.jsonPrimitive?.booleanOrNull == true,
+                accountWaits = chat.nullable("waits")?.jsonObject?.decode<AccountWaits>(),
                 stalled = chat.nullable("stalled")?.jsonPrimitive?.booleanOrNull == true,
                 agentList = agents,
                 commands = chat.nullable("commands")?.jsonPrimitive?.int ?: 0,

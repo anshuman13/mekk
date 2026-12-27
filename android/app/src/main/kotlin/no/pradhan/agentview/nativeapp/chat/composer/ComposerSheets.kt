@@ -36,6 +36,7 @@ import no.pradhan.agentview.nativeapp.app.hub.setDirs
 import no.pradhan.agentview.nativeapp.app.hub.setEffort
 import no.pradhan.agentview.nativeapp.app.hub.setModel
 import no.pradhan.agentview.nativeapp.app.hub.setOutputStyle
+import no.pradhan.agentview.nativeapp.chat.account.MoveSheet
 import no.pradhan.agentview.nativeapp.chat.can
 import no.pradhan.agentview.nativeapp.chat.effortChoices
 import no.pradhan.agentview.nativeapp.chat.router.RouterPicker
@@ -46,6 +47,7 @@ import no.pradhan.agentview.nativeapp.chat.start.ProjectSheet
 import no.pradhan.agentview.nativeapp.chat.start.permissionOf
 import no.pradhan.agentview.nativeapp.chat.transcript.TRANSCRIPT_VIEWS
 import no.pradhan.agentview.nativeapp.chat.transcript.VIEW_NOTE
+import no.pradhan.agentview.nativeapp.net.AccountName
 import no.pradhan.agentview.nativeapp.net.Capabilities
 import no.pradhan.agentview.nativeapp.net.SessionInfo
 import no.pradhan.agentview.nativeapp.net.StartHow
@@ -203,17 +205,35 @@ private fun FoldersSheet(hub: Hub, session: SessionInfo?, onSheet: (Picker?) -> 
 @Composable
 private fun AccountSheet(hub: Hub, session: SessionInfo?, onDismiss: () -> Unit) {
     val current = session?.account ?: "main"
+    var asked by remember { mutableStateOf<AccountName?>(null) }
+    val own = session?.onAccount?.own
+    asked?.let { to ->
+        return MoveSheet(to, own?.name.orEmpty()) { yes ->
+            if (yes) hub.setAccount(to.id)
+            onDismiss()
+        }
+    }
     PickerSheet(
         "Select Claude account",
         (session?.accounts?.ifEmpty { null } ?: listOf(current)).map {
             val usage = usageText(session?.usage).takeIf { u -> u.isNotEmpty() && it == current }
-            Choice(it, ACCOUNT_LABEL[it] ?: it, listOfNotNull(ACCOUNT_NOTE[it], usage).joinToString(" · "))
+            Choice(it, accountName(session, it), listOfNotNull(ACCOUNT_NOTE[it], usage).joinToString(" · "))
         },
         current,
-        { hub.setAccount(it) },
-        onDismiss = onDismiss
+        {
+            when (it) {
+                current -> Unit
+                // Going back to the own account never asks.
+                own?.id ?: it -> hub.setAccount(it)
+                else -> asked = AccountName(it, accountName(session, it))
+            }
+        },
+        onDismiss = { if (asked == null) onDismiss() }
     )
 }
+
+private fun accountName(session: SessionInfo?, id: String) =
+    session?.accountNames?.get(id) ?: ACCOUNT_LABEL[id] ?: id
 
 internal fun dirName(path: String) = path.trimEnd('/').substringAfterLast('/').ifEmpty { path }
 
@@ -337,7 +357,7 @@ private fun ColumnScope.RunSettings(hub: Hub, session: SessionInfo?, onSheet: (P
             }
             if (showAccount) {
                 if (effort != null) Hairline()
-                ListRow("Account", ACCOUNT_LABEL[account] ?: account, onClick = {
+                ListRow("Account", accountName(session, account), onClick = {
                     hub.refreshUsage()
                     onSheet(Picker.Account)
                 }, trailing = { Chevron() })

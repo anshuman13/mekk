@@ -221,6 +221,7 @@ internal fun AboveBuild(page: BuildPage, plan: BuildPlan) {
             color = palette.fg
         )
     }
+    if (plan.account != null) PageText("Runs on ${plan.account}", Type.footnote, palette.fgMuted)
     if (why != null) PageText(why, Type.footnote, palette.fgMuted)
 }
 

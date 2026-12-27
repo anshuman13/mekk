@@ -57,8 +57,10 @@ fun Hub.startNew() {
     }
     val f = fresh.start() ?: return
     val how = f.picked.copy(model = f.picked.model ?: usualModel())
+    val account = f.onAccount(fresh.info.value)?.takeIf { it.moved }?.used?.id
     viewModelScope.launch {
-        val (id, why) = startChat(newSessionCmd(cwd = f.cwd, text = f.words, id = f.id, how = how))
+        val new = newSessionCmd(cwd = f.cwd, text = f.words, id = f.id, how = how, account = account)
+        val (id, why) = startChat(new)
         fresh.uncovered()
         if (id == null) {
             boxFiles.move(NEXT_BOX, NEW_BOX)

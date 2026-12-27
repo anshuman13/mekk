@@ -64,6 +64,7 @@ import no.pradhan.agentview.nativeapp.app.hub.projects
 import no.pradhan.agentview.nativeapp.app.hub.readNewInfo
 import no.pradhan.agentview.nativeapp.app.hub.refreshWorkspace
 import no.pradhan.agentview.nativeapp.app.hub.startNew
+import no.pradhan.agentview.nativeapp.chat.account.AccountBanner
 import no.pradhan.agentview.nativeapp.chat.composer.Attach
 import no.pradhan.agentview.nativeapp.chat.composer.FileList
 import no.pradhan.agentview.nativeapp.chat.composer.KeyboardImages
@@ -123,6 +124,7 @@ private fun StartForm(hub: Hub, onBack: () -> Unit) {
             }
             StartRows(hub, f) { sheet = it }
         }
+        StartAccount(hub, f)
         StartBar(
             attach,
             voice,
@@ -197,6 +199,14 @@ private fun StartRows(hub: Hub, f: Fresh, onSheet: (StartSheet) -> Unit) {
     }
     ValueRow("play", "Starts", wayOf(how).label) { onSheet(StartSheet.Way) }
     ValueRow("settings-gear", "More", if (known) moreValue(how) else "") { onSheet(StartSheet.More) }
+}
+
+// It stands over Start, so the words keep their place.
+@Composable
+private fun StartAccount(hub: Hub, f: Fresh) {
+    val info by hub.fresh.info.collectAsStateWithLifecycle()
+    val on = f.onAccount(info) ?: return
+    AccountBanner(hub, f.cwd, on, begins = true, enabled = true, onMove = hub.fresh::chooseAccount)
 }
 
 @Composable

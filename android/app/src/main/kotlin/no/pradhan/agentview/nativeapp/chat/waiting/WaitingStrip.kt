@@ -30,7 +30,9 @@ import no.pradhan.agentview.nativeapp.app.away.takeBack
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.openWaiting
 import no.pradhan.agentview.nativeapp.app.hub.sendNow
+import no.pradhan.agentview.nativeapp.app.hub.takeBackQueued
 import no.pradhan.agentview.nativeapp.app.usedMac
+import no.pradhan.agentview.nativeapp.chat.account.goesText
 import no.pradhan.agentview.nativeapp.chat.transcript.Late
 import no.pradhan.agentview.nativeapp.codex.meetingWhen
 import no.pradhan.agentview.nativeapp.net.Away
@@ -51,21 +53,20 @@ internal fun rememberWaiting(hub: Hub, chat: String, compacting: Boolean): List<
     return queued + unsent
 }
 
-// The next message that waits, as one line above the box. A tap opens all of them. One alone that waits for a Mac says
-// when it goes.
+// The next message that waits, as one line above the box. A tap opens all of them. One alone that waits for a Mac or
+// for the account says when it goes.
 @Composable
 internal fun WaitingStrip(hub: Hub, chat: String, session: SessionInfo?) {
     val compacting = session?.compacting == true
     val messages = rememberWaiting(hub, chat, compacting)
     val first = messages.firstOrNull() ?: return
-    val goes = goesNow(hub)
-    if (first.unsent && messages.size == 1 && goes != null) return UnsentRow(hub, chat, first, goes)
-    val held = session?.queueHeld
-    val until = remember(held) { held?.until?.let { meetingWhen(it, System.currentTimeMillis()) } }
+    val goes = if (messages.size == 1) goesLater(hub, first, session) else null
+    if (goes != null) return OneRow(hub, chat, first, goes)
+    val held = rememberHeld(session)
     val line = if (first.unsent) {
         unsentLine(messages.size)
     } else {
-        waitingLine(messages.size, held != null, until, compacting)
+        waitingLine(messages.size, held, compacting)
     }
     StripRow(hub, chat) {
         OneLine(
@@ -82,6 +83,24 @@ internal fun WaitingStrip(hub: Hub, chat: String, session: SessionInfo?) {
     }
 }
 
+// When one alone goes, null when it goes by itself after the turn.
+@Composable
+private fun goesLater(hub: Hub, message: WaitingMessage, session: SessionInfo?): String? = when {
+    message.unsent -> goesNow(hub)
+    WaitingAction.Remove !in message.actions -> null
+    else -> session?.onAccount?.let { goesText(it, System.currentTimeMillis()) }
+}
+
+@Composable
+private fun rememberHeld(session: SessionInfo?): Held? {
+    val (held, waits) = session?.queueHeld to session?.onAccount?.waits
+    return remember(held, waits) {
+        val signIn = waits?.signedOut == true
+        val until = held?.until?.let { meetingWhen(it, System.currentTimeMillis()) }
+        if (held == null && !signIn) null else Held(until, signIn)
+    }
+}
+
 // When a message that is still on the phone goes, null while the Mac answers.
 @Composable
 private fun goesNow(hub: Hub): String? {
@@ -95,13 +114,20 @@ private fun goesNow(hub: Hub): String? {
 }
 
 @Composable
-private fun UnsentRow(hub: Hub, chat: String, message: WaitingMessage, goes: String) = StripRow(hub, chat) {
+private fun OneRow(hub: Hub, chat: String, message: WaitingMessage, goes: String) = StripRow(hub, chat) {
     Column(Modifier.weight(1f)) {
         OneLine(message.line, style = Type.body, color = palette.fg, popup = false)
         Text(goes, style = Type.subheadline, color = palette.fgMuted)
     }
-    val undo = { hub.outbox.items.value.firstOrNull { it.id == message.id }?.let(hub::takeBack) }
-    Button("Undo", { undo() }, variant = ButtonVariant.Plain)
+    val back = {
+        if (message.unsent) {
+            hub.outbox.items.value.firstOrNull { it.id == message.id }?.let(hub::takeBack)
+        } else {
+            hub.takeBackQueued(message, chat)
+        }
+        Unit
+    }
+    Button(if (message.unsent) "Undo" else "Take it back", back, variant = ButtonVariant.Plain)
 }
 
 @Composable

@@ -40,6 +40,8 @@ data class BuildPlan(
     val tasks: Int = 0,
     // Why Build all has to wait.
     val waits: String? = null,
+    // The name of the account its build runs on, when that is not the chat's own.
+    val account: String? = null,
     val approved: Boolean = false,
     val started: Boolean = false,
     // What its build would look for with Find more work, for you to change.

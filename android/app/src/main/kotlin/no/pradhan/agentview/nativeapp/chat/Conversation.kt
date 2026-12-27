@@ -30,6 +30,7 @@ import no.pradhan.agentview.nativeapp.app.away.rememberMacAway
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.runInTerminal
 import no.pradhan.agentview.nativeapp.app.hub.submit
+import no.pradhan.agentview.nativeapp.chat.account.ChatAccountLine
 import no.pradhan.agentview.nativeapp.chat.build.UndoneLine
 import no.pradhan.agentview.nativeapp.chat.composer.Composer
 import no.pradhan.agentview.nativeapp.chat.composer.FullLine
@@ -144,6 +145,7 @@ private fun ColumnScope.OverBox(hub: Hub, talk: ChatTalk, asks: Boolean, withCha
     val paused = talk.build?.run?.takeIf { talk.build.view == null && !it.engine && !asks }
     if (paused != null) PausedLine(hub, paused)
     if (!asks && talk.build?.view != BuildView.Tasks) Running(hub, talk, withChats)
+    ChatAccountLine(hub, talk.live.id, talk.session)
     WaitingStrip(hub, talk.live.id, talk.session)
     if (!asks) RestLines(hub, talk)
     WentBackLine(hub, talk.live.id, talk.session)

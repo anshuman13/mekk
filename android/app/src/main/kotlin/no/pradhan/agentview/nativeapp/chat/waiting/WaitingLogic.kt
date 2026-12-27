@@ -55,13 +55,17 @@ fun waitingMessages(
     return queued + unsent.map { message(it.id, it.shown, listOf(WaitingAction.Remove)).copy(unsent = true) }
 }
 
-// What they wait for, with their number when there are several. until is the time in words.
-fun waitingLine(count: Int, held: Boolean, until: String?, compacting: Boolean): String {
+// Until when they wait, in words. signIn: until you sign in to the account.
+class Held(val until: String? = null, val signIn: Boolean = false)
+
+// What they wait for, with their number when there are several.
+fun waitingLine(count: Int, held: Held?, compacting: Boolean): String {
     val what = if (count == 1) "Waiting" else "$count waiting"
     return when {
         count == 0 -> ""
-        held && until != null -> "$what until $until"
-        held -> "$what for Send now"
+        held?.signIn == true -> "$what for sign in"
+        held?.until != null -> "$what until ${held.until}"
+        held != null -> "$what for Send now"
         compacting -> "$what for compacting to finish"
         // One that goes by itself needs no words.
         count == 1 -> ""

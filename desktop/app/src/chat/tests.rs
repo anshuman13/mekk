@@ -464,9 +464,11 @@ struct Strip {
     rows: Vec<serde_json::Value>,
 }
 
-#[derive(serde::Deserialize)]
+#[derive(Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 struct StripHeld {
     until: Option<String>,
+    sign_in: bool,
 }
 
 #[test]
@@ -492,8 +494,9 @@ fn waiting_messages_read_as_the_shared_list_says() {
             .collect();
         let held = match c.held {
             None => Held::No,
-            Some(StripHeld { until: None }) => Held::Yes,
-            Some(StripHeld { until: Some(at) }) => Held::Until(at),
+            Some(StripHeld { sign_in: true, .. }) => Held::SignIn,
+            Some(StripHeld { until: None, .. }) => Held::Yes,
+            Some(StripHeld { until: Some(at), .. }) => Held::Until(at),
         };
         let got = waiting(&events);
         assert_eq!(line(got.len(), &held, c.compacting), c.line, "{}", c.name);

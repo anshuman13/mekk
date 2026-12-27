@@ -7,6 +7,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import no.pradhan.agentview.nativeapp.app.Place
 import no.pradhan.agentview.nativeapp.app.WAITING_ROUTE
 import no.pradhan.agentview.nativeapp.app.share.ShareJob
+import no.pradhan.agentview.nativeapp.chat.composer.restoreUnsent
+import no.pradhan.agentview.nativeapp.chat.waiting.WaitingMessage
 import no.pradhan.agentview.nativeapp.chat.waiting.removedText
 import no.pradhan.agentview.nativeapp.net.Queued
 import no.pradhan.agentview.nativeapp.net.changeQueuedCmd
@@ -31,6 +33,20 @@ fun Hub.removeWaiting(ids: List<String>, chat: String, done: () -> Unit = {}) {
         if (why != null) notify(why) else if (count == 0) notify("The chat had already read it")
         if (count > 0) undoable.tryEmit(Undoable(removedText(count)) { bringBack(here, gone, chat) })
         done()
+    }
+}
+
+// Its words are in the box again, unless the agent had read it.
+internal fun Hub.takeBackQueued(message: WaitingMessage, chat: String) {
+    if (!writes.allowed()) return
+    viewModelScope.launch {
+        val why = send(unqueueAllCmd(listOf(message.id)), chat)
+        if (why != null || taken(listOf(message.id), chat).isEmpty()) {
+            notify(why ?: "The chat had already read it")
+            return@launch
+        }
+        setDraft(chat, restoreUnsent(draft(chat), message.sent))
+        draftChanged.tryEmit(chat)
     }
 }
 

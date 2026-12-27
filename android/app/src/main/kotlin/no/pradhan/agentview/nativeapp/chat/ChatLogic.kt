@@ -1,6 +1,7 @@
 package no.pradhan.agentview.nativeapp.chat
 
 import io.github.anshuman13.tilework.plural
+import no.pradhan.agentview.nativeapp.chat.account.listedText
 import no.pradhan.agentview.nativeapp.chat.later.laterRow
 import no.pradhan.agentview.nativeapp.chat.transcript.firstLine
 import no.pradhan.agentview.nativeapp.codex.autopilot.nextRoundText
@@ -29,6 +30,12 @@ private fun turnLine(live: LiveChat, session: SessionInfo?): StatusLine = when {
     (session?.running ?: live.running) -> StatusLine("Working", ChatTone.Running)
     live.agentList.isNotEmpty() -> StatusLine("Running · ${plural(live.agentList.size, "agent")}", ChatTone.Running)
     live.commands > 0 -> StatusLine("Running · ${plural(live.commands, "command")}", ChatTone.Running)
+    else -> restLine(live)
+}
+
+private fun restLine(live: LiveChat): StatusLine = when {
+    live.accountWaits != null ->
+        StatusLine(listedText(live.accountWaits, System.currentTimeMillis()), ChatTone.Idle)
     live.run?.state == "paused" -> StatusLine(
         live.run.why?.takeIf {
             it.isNotEmpty()

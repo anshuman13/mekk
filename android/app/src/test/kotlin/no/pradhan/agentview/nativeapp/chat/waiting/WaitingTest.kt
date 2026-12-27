@@ -69,8 +69,8 @@ class WaitingTest {
             }
             val compacting = case.flag("compacting")
             val messages = waitingMessages(events, compacting = compacting)
-            val held = case["held"]?.jsonObject
-            val line = waitingLine(messages.size, held != null, held?.s("until"), compacting)
+            val held = case["held"]?.jsonObject?.let { Held(it.s("until"), it.flag("signIn")) }
+            val line = waitingLine(messages.size, held, compacting)
             assertEquals(name, case.s("line"), line)
             assertEquals(name, case.s("next"), waitingNext(messages))
             val want = case.list("rows").map { r ->

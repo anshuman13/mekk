@@ -25,6 +25,7 @@ import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.archive
 import no.pradhan.agentview.nativeapp.app.hub.pin
 import no.pradhan.agentview.nativeapp.chat.FindRequest
+import no.pradhan.agentview.nativeapp.chat.account.listedText
 import no.pradhan.agentview.nativeapp.chat.later.laterRow
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.ui.ChatSign
@@ -79,7 +80,7 @@ class SessionRows(
     @Composable
     fun Row(e: SessionEntry) {
         val mark = e.mark()
-        ChatRow(e, mark, if (mark == ChatState.Later) e.askedAgain() else e.place, timed = mark != ChatState.Running)
+        ChatRow(e, mark, e.waitsLine(mark) ?: e.place, timed = mark != ChatState.Running)
     }
 
     // What the chat asks under the title, and how long it waits.
@@ -91,7 +92,7 @@ class SessionRows(
     fun ProjectRow(e: SessionEntry) {
         val state = e.mark()
         val sign = if (state == ChatState.Done) ChatSign.Ready else state?.sign()
-        ChatRow(e, state, if (state == ChatState.Later) e.askedAgain() else sign?.label, sign = sign)
+        ChatRow(e, state, e.waitsLine(state) ?: sign?.label, sign = sign)
     }
 
     @Composable
@@ -134,8 +135,15 @@ class SessionRows(
     }
 }
 
-// When one you put off asks again.
-private fun SessionEntry.askedAgain() = laterRow(chat.later ?: 0, System.currentTimeMillis())
+// When one you put off asks again, or what one that rests waits for with its account.
+private fun SessionEntry.waitsLine(mark: ChatState?): String? {
+    val now = System.currentTimeMillis()
+    return when (mark) {
+        ChatState.Later -> laterRow(chat.later ?: 0, now)
+        ChatState.Needs, ChatState.Running -> null
+        ChatState.Done, ChatState.Failed, null -> chat.accountWaits?.let { listedText(it, now) }
+    }
+}
 
 // A put off one has words and no sign.
 fun ChatState.sign() = when (this) {

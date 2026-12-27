@@ -1,6 +1,7 @@
 package no.pradhan.agentview.nativeapp.net
 
 import androidx.compose.runtime.Immutable
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.builtins.ListSerializer
@@ -189,6 +190,8 @@ data class LiveChat(
     val lastActive: Long = 0,
     val last: String? = null,
     val failed: Boolean = false,
+    // It waits for its account, with a message or a turn that was cut.
+    @SerialName("waits") val accountWaits: AccountWaits? = null,
     // Its last turn ended after you last had it on screen, or you marked it as unread.
     val unseen: Boolean = false,
     val sessionId: String? = null,
@@ -455,6 +458,8 @@ data class SessionInfo(
     val told: List<ToldAt> = emptyList(),
     val account: String? = null,
     val accounts: List<String> = emptyList(),
+    val accountNames: Map<String, String> = emptyMap(),
+    val onAccount: OnAccount? = null,
     val usage: PlanUsage? = null,
     val review: Boolean = false,
     val outputStyle: String? = null,
@@ -475,6 +480,32 @@ data class SessionInfo(
     // Set from going back until the next message.
     val wentBack: WentBack? = null,
 )
+
+// shared/protocol.ts OnAccount: the account of the chat's folder and the one it uses now.
+@Serializable
+data class OnAccount(
+    val own: AccountName = AccountName(),
+    val used: AccountName = AccountName(),
+    // It waits for the one it uses.
+    val waits: AccountWaits? = null,
+    // It can go on with this one.
+    val other: AccountName? = null,
+    // The own account has room again.
+    val back: Boolean = false,
+    // Why the chat could not go back.
+    val failed: String? = null
+) {
+    val moved get() = own.id != used.id
+}
+
+@Serializable
+data class AccountName(val id: String = "", val name: String = "")
+
+// why: "full", with when it has room again, or "signed_out".
+@Serializable
+data class AccountWaits(val why: String = "full", val until: Long? = null) {
+    val signedOut get() = why == "signed_out"
+}
 
 // shared/protocol.ts wentBack: the message the chat is before now, and how many files changed back.
 @Serializable
@@ -891,7 +922,8 @@ fun newSessionCmd(
     text: String? = null,
     upTo: String? = null,
     id: String? = null,
-    how: StartHow? = null
+    how: StartHow? = null,
+    account: String? = null
 ) = cmd("new_session") {
     val texts = listOf(
         "profile" to profile,
@@ -901,7 +933,8 @@ fun newSessionCmd(
         "fork" to fork,
         "provider" to provider,
         "text" to text,
-        "id" to id
+        "id" to id,
+        "account" to account
     )
     for ((key, value) in texts) if (value != null) put(key, value)
     if (how != null) put("how", protocolJson.encodeToJsonElement(StartHow.serializer(), how))
