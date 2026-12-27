@@ -11,9 +11,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import no.pradhan.agentview.nativeapp.app.ChoiceSetting
-import no.pradhan.agentview.nativeapp.app.HintedRow
+import io.github.anshuman13.tilework.SettingsRow
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.settings.ChoiceSetting
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
 import org.unifiedpush.android.connector.UnifiedPush
 
@@ -42,7 +42,7 @@ internal fun PushSetting(hub: Hub, macName: String) {
         return
     }
     val tap = { hub.tapPush(row.tap, activity) }
-    HintedRow(LABEL, row.value, row.line, tap.takeIf { row.tap != PushTap.Nothing })
+    SettingsRow(LABEL, hint = row.line, value = row.value, onClick = tap.takeIf { row.tap != PushTap.Nothing })
 }
 
 private fun Hub.tapPush(tap: PushTap, activity: Activity?) {

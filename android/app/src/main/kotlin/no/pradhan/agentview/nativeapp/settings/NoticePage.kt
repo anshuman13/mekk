@@ -1,24 +1,19 @@
-package no.pradhan.agentview.nativeapp.app
+package no.pradhan.agentview.nativeapp.settings
 
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Banner
 import io.github.anshuman13.tilework.ListRow
-import io.github.anshuman13.tilework.Menu
-import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.SettingsRow
 import io.github.anshuman13.tilework.Status
@@ -29,6 +24,7 @@ import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import no.pradhan.agentview.nativeapp.app.NoticeKind
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.setNotice
 import no.pradhan.agentview.nativeapp.app.quiet.HOURS
@@ -133,50 +129,3 @@ private fun Context.openChannel(k: NoticeKind) = startActivity(
         .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
         .putExtra(Settings.EXTRA_CHANNEL_ID, k.channel)
 )
-
-// A setting's row with a muted line under it.
-@Composable
-internal fun HintedRow(label: String, value: String, hint: String?, onClick: (() -> Unit)?) = Column {
-    SettingsRow(label, value = value, onClick = onClick)
-    if (hint != null) {
-        Text(
-            hint,
-            Modifier.padding(horizontal = Tokens.listPad),
-            style = Type.meta,
-            color = palette.fgMuted
-        )
-    }
-}
-
-// A setting with a few choices: the row shows the current one and a tap opens them all in a menu.
-// The hint is a muted line under it, `under` a short one in the row, and `off` a choice that can't be picked.
-@Composable
-internal fun ChoiceSetting(
-    label: String,
-    choices: List<Pair<String, String>>,
-    current: String,
-    hint: String? = null,
-    under: String? = null,
-    off: String? = null,
-    onPick: (String) -> Unit
-) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        val value = choices.firstOrNull { it.first == current }?.second.orEmpty()
-        if (under == null) {
-            HintedRow(label, value, hint) { open = true }
-        } else {
-            SettingsRow(label, hint = under, value = value, onClick = { open = true })
-        }
-        Box(Modifier.align(Alignment.BottomEnd).padding(end = Tokens.listPad)) {
-            Menu(open, { open = false }) {
-                choices.forEach { (value, text) ->
-                    MenuItem(text, "", {
-                        open = false
-                        onPick(value)
-                    }, enabled = value != off, checked = value == current)
-                }
-            }
-        }
-    }
-}

@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performTextInput
 import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.chat.ChatFixture
 import no.pradhan.agentview.nativeapp.net.ProviderOption
+import no.pradhan.agentview.nativeapp.settings.SettingsScreen
 import no.pradhan.agentview.nativeapp.ui.AgentViewTheme
 import org.junit.After
 import org.junit.Assert.assertEquals

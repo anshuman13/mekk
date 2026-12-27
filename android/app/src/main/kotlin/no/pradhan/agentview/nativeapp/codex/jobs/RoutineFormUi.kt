@@ -21,11 +21,11 @@ import io.github.anshuman13.tilework.TextField
 import io.github.anshuman13.tilework.TimeDialog
 import io.github.anshuman13.tilework.Toggle
 import io.github.anshuman13.tilework.Tokens
-import no.pradhan.agentview.nativeapp.app.ChoiceSetting
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.codex.DAYS_PER_WEEK
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.TaskActions
+import no.pradhan.agentview.nativeapp.settings.ChoiceSetting
 
 internal const val QUIET_TITLE = "Only push when it found something"
 private const val PROMPT_LINES = 4

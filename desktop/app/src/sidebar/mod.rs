@@ -164,6 +164,11 @@ impl Page {
         matches!(self, Page::Needs | Page::AllChats | Page::Project)
     }
 
+    // Settings and the pages its list has beside its own groups.
+    pub fn in_settings(self) -> bool {
+        matches!(self, Page::Settings | Page::Mcp | Page::Usage)
+    }
+
     // The Board and Projects show the same tasks, with one list of them at the side.
     pub fn has_board(self) -> bool {
         matches!(self, Page::Board | Page::Projects)
@@ -768,7 +773,11 @@ impl Sidebar {
 
     // Up and Down move a cursor over the pages and the sessions, and Enter opens: opening each session passed would start
     // an agent for it.
-    fn select(&mut self, delta: i32, cx: &mut Context<Self>) {
+    fn select(&mut self, delta: i32, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(settings) = self.settings.clone().filter(|_| self.page.in_settings()) {
+            let page = self.page;
+            return settings.update(cx, |s, cx| s.step(page, delta, window, cx));
+        }
         let now = now();
         let live = self.live_rows(cx);
         let mordin = nav::MORDIN.iter().filter(|_| !self.mordin_folded);
@@ -822,7 +831,13 @@ impl Render for Sidebar {
             self.opened = None;
         }
         let list_w = list_w(window.viewport_size().width);
+        let settings = self.settings.clone().filter(|_| self.page.in_settings());
         let panel = self.shown.then(|| {
+            if let Some(settings) = settings {
+                let page = self.page;
+                let list = settings.update(cx, |s, cx| s.side(page, cx));
+                return div().w(list_w).h_full().child(list);
+            }
             div()
                 .flex()
                 .flex_col()
@@ -854,8 +869,8 @@ impl Render for Sidebar {
             .id("sidebar")
             .key_context(CONTEXT)
             .track_focus(&self.focus)
-            .on_action(cx.listener(|s, _: &SelectPrev, _, cx| s.select(-1, cx)))
-            .on_action(cx.listener(|s, _: &SelectNext, _, cx| s.select(1, cx)))
+            .on_action(cx.listener(|s, _: &SelectPrev, window, cx| s.select(-1, window, cx)))
+            .on_action(cx.listener(|s, _: &SelectNext, window, cx| s.select(1, window, cx)))
             .on_action(cx.listener(|s, _: &OpenSelected, _, cx| {
                 s.open_cursor(cx);
                 // The shell hands the keys to the chat.

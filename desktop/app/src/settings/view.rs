@@ -1,6 +1,4 @@
-// The Settings page's view, in the manner of macOS System Settings: the groups as a card of rows with icon tiles on
-// the left, which stays, and the picked group's rows as grouped inset cards on the right. In a narrow window the groups
-// are a menu beside the search.
+// The page of the open group of Settings, one column in the middle. The groups stand in the window's own list (`side.rs`).
 use std::rc::Rc;
 
 use gpui_kit::component::Sizable;
@@ -9,19 +7,13 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tilework_gpui::Button;
 
-use super::prefs::{CODE_FONT_SIZES, Prefs, TAB_SIZES, THEMES};
 use super::rules::{self, MacButton, MacRow};
-use super::{CONTEXT, GROUPS, Settings};
-use crate::hub::home::Go;
+use super::{CONTEXT, Settings, parts};
 use crate::page_picture;
-use crate::sidebar::Page;
 use crate::theme::Colors;
 use crate::theme::kit::Tip;
 use crate::theme::menu::{self, Entry};
-use crate::theme::{Theme, keys, kit, themes, tokens};
-
-// Room for the list of groups and the settings beside it.
-const BOTH_MIN: Pixels = px(900.);
+use crate::theme::{Theme, keys, kit, tokens};
 
 type Pick = Box<dyn Fn(&mut Settings, &str, &mut Window, &mut Context<Settings>)>;
 
@@ -38,19 +30,6 @@ fn seg(id: &str, options: Vec<(String, String)>, current: &str, pick: Pick, cx: 
         })
         .collect();
     kit::segmented(items, &c).into_any_element()
-}
-
-fn on_off(
-    id: &str,
-    label: &'static str,
-    on: bool,
-    set: fn(&mut Prefs, bool),
-    cx: &mut Context<Settings>,
-) -> AnyElement {
-    let c = Theme::of(cx).c;
-    kit::toggle(SharedString::from(id.to_string()), label, on, &c)
-        .on_click(cx.listener(move |s, _, window, cx| s.set_prefs(|p| set(p, !on), window, cx)))
-        .into_any_element()
 }
 
 // A row of a settings card: the label over its muted hint, the control at the end.
@@ -84,103 +63,7 @@ pub(super) fn footnote(text: impl Into<SharedString>, c: &Colors) -> Div {
         .child(text.into())
 }
 
-fn group_icon(group: &str) -> &'static str {
-    match group {
-        "Appearance" => "color-mode",
-        "Editor" => "code",
-        "Notifications" => "bell",
-        "Models" => "sparkle",
-        "Macs" => "vm",
-        "Tools" => "plug",
-        _ => "info",
-    }
-}
-
 impl Settings {
-    fn appearance(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let c = Theme::of(cx).c;
-        let p = Prefs::of(cx).clone();
-        let themes = THEMES.iter().map(|(v, l)| (v.to_string(), l.to_string())).collect();
-        let theme = seg(
-            "st-theme",
-            themes,
-            &p.theme,
-            Box::new(|s, v, window, cx| {
-                let v = v.to_string();
-                s.set_prefs(|p| p.theme = v, window, cx);
-            }),
-            cx,
-        );
-        let look = seg(
-            "st-look",
-            themes::ALL
-                .iter()
-                .map(|t| (t.id().to_owned(), t.name().to_owned()))
-                .collect(),
-            &p.look,
-            Box::new(|s, v, window, cx| {
-                let v = v.to_string();
-                s.set_prefs(|p| p.look = v, window, cx);
-            }),
-            cx,
-        );
-        vec![
-            setting("theme", "Theme", "System follows macOS", theme, &c),
-            setting("look", "Colours", "", look, &c),
-        ]
-    }
-
-    fn editor(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let c = Theme::of(cx).c;
-        let p = Prefs::of(cx).clone();
-        let sizes = CODE_FONT_SIZES.iter().map(|n| (n.to_string(), n.to_string())).collect();
-        let size = seg(
-            "st-size",
-            sizes,
-            &p.code_font_size.to_string(),
-            Box::new(|s, v, window, cx| {
-                let n = v.parse().unwrap_or(13);
-                s.set_prefs(|p| p.code_font_size = n, window, cx);
-            }),
-            cx,
-        );
-        let tabs = TAB_SIZES.iter().map(|n| (n.to_string(), n.to_string())).collect();
-        let tab = seg(
-            "st-tab",
-            tabs,
-            &p.tab_size.to_string(),
-            Box::new(|s, v, window, cx| {
-                let n = v.parse().unwrap_or(2);
-                s.set_prefs(|p| p.tab_size = n, window, cx);
-            }),
-            cx,
-        );
-        vec![
-            setting("size", "Code font size", "13 is the default", size, &c),
-            setting("tab", "Tab size", "For files opened from now on", tab, &c),
-            setting(
-                "spaces",
-                "Insert spaces",
-                "Tab inserts spaces",
-                on_off(
-                    "st-spaces",
-                    "Insert spaces",
-                    p.insert_spaces,
-                    |p, on| p.insert_spaces = on,
-                    cx,
-                ),
-                &c,
-            ),
-            setting(
-                "wrap",
-                "Word wrap",
-                "Wrap lines at 80 characters in files and diffs",
-                on_off("st-wrap", "Word wrap", p.word_wrap, |p, on| p.word_wrap = on, cx),
-                &c,
-            ),
-        ]
-    }
-
     fn models(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let c = Theme::of(cx).c;
         let Some(public) = self.public.clone() else {
@@ -417,236 +300,49 @@ impl Settings {
         problem.into_iter().map(|t| footnote(t, c)).collect()
     }
 
-    fn about(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let c = Theme::of(cx).c;
-        let version = option_env!("AGENTVIEW_VERSION").unwrap_or("Development build");
-        let saved = self.saved_label().unwrap_or_default();
-        let pick = cx.listener(|s, pick, window, cx| s.settle_label(*pick, window, cx));
-        let line = self
-            .mac_label
-            .line("mac-name-line", &saved, crate::held::ELSEWHERE, pick, &c, cx);
-        let mut rows = vec![
-            setting("version", "App version", version, div().into_any_element(), &c),
-            setting(
-                "mac-name",
-                "Mac name",
-                "Shown instead of the hostname",
-                div()
-                    .w(px(200.))
-                    .child(Input::new(&self.mac_label.input).xsmall())
-                    .into_any_element(),
-                &c,
-            ),
-        ];
-        rows.extend(line.map(IntoElement::into_any_element));
-        rows
-    }
-
-    fn tools(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let c = Theme::of(cx).c;
-        [
-            ("mcp", "MCP servers", "Tools the agents can call", Page::Mcp),
-            (
-                "design",
-                "Design system",
-                "Guidelines, colours and components",
-                Page::Design,
-            ),
-        ]
-        .map(|(id, label, meta, page)| {
-            let open = kit::button(SharedString::from(format!("st-{id}")), "Open", &c)
-                .on_click(cx.listener(move |_, _, _, cx| cx.emit(Go(page))))
-                .into_any_element();
-            setting(id, label, meta, open, &c)
-        })
-        .into()
-    }
-
-    // The groups as a card, beside the open one's settings.
-    fn groups_el(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let c = Theme::of(cx).c;
-        let searches = !self.query(cx).is_empty();
-        let rows: Vec<_> = GROUPS
-            .iter()
-            .map(|&g| {
-                let on = g == self.group;
-                let row = div()
-                    .id(SharedString::from(format!("st-group-{g}")))
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(tokens::SPACE_8)
-                    .h(tokens::H_HEADER)
-                    .px(tokens::SPACE_6)
-                    .rounded(tokens::R_ROW)
-                    .cursor_pointer()
-                    .when(on, |d| d.bg(c.list_focus_selected))
-                    .when(!on, |d| d.hover(|d| d.bg(c.card_hover)))
-                    .child(
-                        kit::tile(group_icon(g), c.fg_muted)
-                            .size(tokens::H_TREE)
-                            .rounded(tokens::R_CONTROL),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_color(c.fg_strong)
-                            .when(on, |d| d.font_weight(FontWeight::MEDIUM))
-                            .child(g),
-                    )
-                    .on_click(cx.listener(move |s, _, window, cx| s.open(g, window, cx)));
-                // While a search shows, the arrows go over what it found.
-                if searches { row.into() } else { kit::stop(row, &c, cx) }
-            })
-            .collect();
-        kit::card(&c)
-            .id("settings-groups")
-            .flex_none()
-            .w(px(200.))
-            .max_h_full()
-            .overflow_y_scroll()
-            .track_scroll(&self.list_scroll)
-            .p(tokens::SPACE_4)
-            .gap(tokens::SPACE_2)
-            .children(rows)
-    }
-
-    // The same groups as a menu, where the list has no room.
-    fn groups_menu(&self, cx: &mut Context<Self>) -> Div {
-        let entries = GROUPS.map(|g| {
-            let me = cx.entity().downgrade();
-            Entry::toggle(g, g == self.group, move |window, cx| {
-                let _ = me.update(cx, |s, cx| s.open(g, window, cx));
-            })
-        });
-        div()
-            .flex_none()
-            .child(menu::select("st-groups", self.group, Rc::new(entries.into())))
-    }
-
-    // What the search found; a click opens the setting's group.
-    fn found_el(&self, query: &str, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let rows: Vec<_> = rules::found(query)
-            .into_iter()
-            .map(|(group, name)| {
-                kit::stop(kit::row(format!("st-found-{name}"), &c), &c, cx)
-                    .child(kit::lines(name, Some(group.to_string()), &c))
-                    .child(kit::icon("chevron-right", tokens::ICON, c.fg_muted))
-                    .on_click(cx.listener(move |s, _, window, cx| s.open(group, window, cx)))
-                    .into_any_element()
-            })
-            .collect();
-        if rows.is_empty() {
-            return kit::empty("No settings match", &c);
-        }
-        kit::list(rows, kit::ROW_PAD, &c)
-    }
-
-    // The open group's settings.
+    // The open group's page.
     fn group_el(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
-        let rows = match self.group {
-            "Appearance" => self.appearance(cx),
-            "Editor" => self.editor(cx),
-            "Notifications" => vec![],
-            "Models" => self.models(cx),
-            "Macs" => self.macs(cx),
-            "Tools" => self.tools(cx),
-            _ => self.about(cx),
-        };
-        let waits = match self.group {
-            "Models" => self.public.is_none(),
-            _ => false,
-        } && self.unread().is_none();
-        let notes = if self.group == "Macs" {
-            self.macs_notes(&c)
-        } else {
-            vec![]
-        };
-        let notices = (self.group == "Notifications").then(|| self.notices_el(window, cx));
         let unread = self.unread().cloned().map(|e| {
             let retry =
                 kit::button("st-retry", "Retry", &c).on_click(cx.listener(|s, _, window, cx| s.load(window, cx)));
             crate::theme::failed(cx, format!("Could not load these settings: {e}"), Some(retry), &c)
         });
-        div()
-            .flex()
-            .flex_col()
-            .gap(tokens::SPACE_12)
-            .children(unread)
-            .children(notices)
-            .when(self.group == "Models", |d| d.child(self.accounts_card(cx)))
-            .when(waits, |d| d.child(kit::loading("st-loading", 3)))
-            .when(!rows.is_empty(), |d| d.child(kit::list(rows, kit::ROW_PAD, &c)))
-            .children(notes)
+        let page = match self.group {
+            "Notifications" => parts::column()
+                .child(parts::title("Notifications", "What makes a sound on this Mac", &c))
+                .child(self.notices_el(window, cx)),
+            "Accounts" => parts::column()
+                .child(parts::title("Accounts", "The logins your sessions run on", &c))
+                .child(self.accounts_card(cx)),
+            "Models" => {
+                let about = "What a new session starts with. You can change it in the session.";
+                let rows = self.models(cx);
+                let waits = self.public.is_none() && self.unread().is_none();
+                parts::column()
+                    .child(parts::title("Models", about, &c))
+                    .when(waits, |d| d.child(kit::loading("st-loading", 3)))
+                    .when(!rows.is_empty(), |d| d.child(parts::card(rows, &c)))
+            }
+            "Macs" => parts::column()
+                .child(parts::title(
+                    "Macs",
+                    "Where Mekk runs. This window shows one of them.",
+                    &c,
+                ))
+                .child(parts::card(self.macs(cx), &c))
+                .children(self.macs_notes(&c)),
+            _ => self.general_el(cx),
+        };
+        page.children(unread)
     }
 }
 
 impl Render for Settings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = Theme::of(cx).c;
-        let narrow = self.room < BOTH_MIN;
-        let query = self.query(cx);
-        let searches = !query.is_empty();
-        let head = div()
-            .flex()
-            .flex_col()
-            .gap(tokens::SPACE_12)
-            .child(kit::title_bar("Settings", None, &c))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(tokens::SPACE_8)
-                    .children(narrow.then(|| self.groups_menu(cx)))
-                    .child(kit::search(&self.find, &c)),
-            );
-        let content = if searches {
-            self.found_el(&query, cx)
-        } else {
-            self.group_el(window, cx)
-        };
-        let list = (!narrow).then(|| self.groups_el(cx));
-        // The menu and the search say what shows by themselves.
-        let title = (!narrow && !searches).then(|| {
-            div()
-                .flex_none()
-                .pb(tokens::SPACE_12)
-                .text_size(tokens::TEXT_TITLE)
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(c.fg_strong)
-                .child(self.group)
-        });
-        let part = if searches { "search" } else { self.group };
-        let scroll = self.scroll.show(part, true);
-        let pane = div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .children(title)
-            .child(
-                div()
-                    .id(part)
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .restrict_scroll_to_axis()
-                    .track_scroll(scroll)
-                    .child(div().pb(tokens::SPACE_48).child(content)),
-            );
-        let body = div()
-            .flex()
-            .items_start()
-            .gap(tokens::SPACE_24)
-            .size_full()
-            .max_w(kit::COLUMN_W)
-            .mx_auto()
-            .px(tokens::SPACE_32)
-            .children(list)
-            .child(pane);
+        let page = self.group_el(window, cx);
+        let scroll = self.scroll.show(self.group, true);
         let tone = if self.note_ok { c.fg_strong } else { c.err };
         let note = self.note.clone().map(|n| {
             let close = kit::icon_button("st-note-close", "Close", "close", &c).on_click(cx.listener(|s, _, _, cx| {
@@ -655,12 +351,10 @@ impl Render for Settings {
             }));
             kit::note(n, tone, vec![close], &c)
         });
-        // The arrow keys go over what was found, else over the groups.
-        let keyed = if searches { scroll } else { &self.list_scroll };
-        keys::over(div().id("settings-page"), CONTEXT, Some(keyed))
+        keys::over(div().id("settings-page"), CONTEXT, Some(scroll))
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::back))
             .size_full()
-            .child(kit::noted(kit::held(head, body), note))
+            .child(kit::noted(kit::page(self.group, page).track_scroll(scroll), note))
     }
 }

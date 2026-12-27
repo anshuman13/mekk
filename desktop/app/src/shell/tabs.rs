@@ -76,6 +76,17 @@ impl Shell {
         if let ["file", path, ..] = place.spot.parts().as_slice() {
             return Some(file(path));
         }
+        if place.page.in_settings() {
+            let group = match place.spot.parts().first() {
+                Some(group) if place.page == Page::Settings => (*group).to_owned(),
+                _ => title(place.page).to_owned(),
+            };
+            return Some(Look {
+                icon: page_icon(Page::Settings),
+                state: None,
+                name: format!("Settings › {group}").into(),
+            });
+        }
         if place.page != Page::Chat {
             return Some(Look {
                 icon: page_icon(place.page),

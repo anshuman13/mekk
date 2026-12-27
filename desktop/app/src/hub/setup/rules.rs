@@ -41,7 +41,7 @@ pub fn shown(rows: Vec<SetupRow>) -> Vec<SetupRow> {
 
 // The Settings group a row's Page action opens.
 pub fn settings_group(page: &str) -> &'static str {
-    if page == "models" { "Models" } else { "Macs" }
+    if page == "models" { "Accounts" } else { "Macs" }
 }
 
 pub fn due(last: Option<Instant>, now: Instant) -> bool {

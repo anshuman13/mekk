@@ -453,19 +453,19 @@ The desktop page is in [workspace.md](workspace.md).
 
 ## Settings
 
-**Desktop** (`desktop/app/src/settings/`): Appearance (Theme System, Light or Dark), Editor (code font size, tab size,
-insert spaces, word wrap), Models (the Claude accounts of the connected Mac, OpenRouter key, model search, favourites and default, Codex status, the New chats
-provider), Macs (every Mac you have used, with Use or Retry; the window changes over in place), Tools (opens MCP servers and Design system) and About (version, Mac name).
-Saved in `gpui-settings.json` in the app data folder. The list of groups stays at the left, and in a narrow window it is a
-menu beside the search. The search (⌘F) finds a setting by its name or its group's, Enter opens the first one's group.
+**Desktop** (`desktop/app/src/settings/`): Settings takes over the sidebar with Back to app, which returns to the page it was opened
+from, a search and the groups: General (Theme System, Light or Dark, Colours, code size, tab size, Tab inserts spaces, word wrap, and this Mac's
+name, the [Design system](../design-system.md) and the version), Notifications, Accounts, Models, MCP servers, Usage and Macs. Each is one column in the
+middle. The search (⌘F) finds a setting by its name or its group's, and a press on one or Enter opens its group. Up and
+Down in the list open the group beside. The choices of this Mac are saved in `gpui-settings.json` in the app data folder.
 
-**Phone** (`app/SettingsUi.kt`): one page where every row shows its value, in four groups. A row with a few choices opens
+**Phone** (`settings/`): one page where every row shows its value, in four cards. A row with a few choices opens
 them in a menu in place.
 
-- **Agents**: Accounts with how many are signed in, New chats use, OpenRouter, On or Off, and MCP servers
+- **Agents**: Accounts with how many are signed in, New sessions use, OpenRouter, On or Off, and MCP servers
   ([models.md](models.md#personal-and-work-claude-accounts))
-- **This phone**: Theme, Text and code, Notifications ([workspace.md](workspace.md)) and When Mekk is closed. Text and code has the
-  transcript's Text size (on top of Android's font size), the Transcript view of chats without their own, Code size and Wrap
+- **This phone**: Theme, Colours with the dot of each, Text and code, Notifications ([workspace.md](workspace.md)) and When Mekk is closed. Text and code has the
+  transcript's Text size (on top of Android's font size), the Transcript view of sessions without their own, Code size and Wrap
   long lines. Transcript width is there only on a screen wide enough for two panes
 - **When Mekk is closed** (`app/push/`): On, Off, Setting up or Not set up, with a line under it when there is something to
   do. It needs the ntfy app with your own server as its default. A tap registers with ntfy, and the phone sends the address
@@ -474,7 +474,7 @@ them in a menu in place.
   from every Mac that has it. The line says when ntfy uses another server, when a Mac has no ntfy server set or did not get
   the address, and, checked only while Settings is open, when the phone or a Mac cannot reach the server. A read-only app
   changes nothing
-- **Connection**: the Mac in use ([macs.md](../macs.md#macs))
+- **Connection**: Macs, with the one in use ([macs.md](../macs.md#macs))
 - **About**: the version, and Count which features I use (off by default; turning it off asks first and deletes the counts).
   Counts are per feature per day, kept on the Mac for 90 days and never sent anywhere. Feature use, under it once something is
   counted or hidden, lists used and never used features for 7 or 30 days and hides or shows each. A hidden page leaves the

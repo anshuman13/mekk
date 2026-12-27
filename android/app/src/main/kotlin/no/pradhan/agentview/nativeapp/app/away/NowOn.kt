@@ -25,8 +25,8 @@ import no.pradhan.agentview.nativeapp.app.hub.saveOrigin
 import no.pradhan.agentview.nativeapp.app.macName
 import no.pradhan.agentview.nativeapp.app.macUrl
 import no.pradhan.agentview.nativeapp.app.overChat
-import no.pradhan.agentview.nativeapp.app.usedMac
 import no.pradhan.agentview.nativeapp.net.protocolJson
+import no.pradhan.agentview.nativeapp.settings.usedMac
 
 private const val KEY = "nowOn"
 

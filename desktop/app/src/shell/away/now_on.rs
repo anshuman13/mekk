@@ -25,7 +25,10 @@ impl Shell {
     // Where the window is, for the way back. The page of what is wrong is no place to come back to.
     // It takes the chats along, so the window has to close after it.
     pub(in crate::shell) fn leaving(&mut self, cx: &mut Context<Self>) -> NowOn {
-        let last = self.trail.last_but(Page::Away).filter(|_| self.page == Page::Away);
+        let last = self
+            .trail
+            .last_but(|p| p == Page::Away)
+            .filter(|_| self.page == Page::Away);
         let page = last.map_or(self.page, |p| p.page);
         let store = self.store.read(cx);
         let (url, chat) = (store.api().base().to_owned(), store.chat_id().to_owned());

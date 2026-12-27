@@ -43,10 +43,10 @@ import no.pradhan.agentview.nativeapp.app.hub.mordinMac
 import no.pradhan.agentview.nativeapp.app.hub.seenAt
 import no.pradhan.agentview.nativeapp.app.keptOf
 import no.pradhan.agentview.nativeapp.app.push.sameAddress
-import no.pradhan.agentview.nativeapp.app.usedMac
 import no.pradhan.agentview.nativeapp.app.waiting.chatName
 import no.pradhan.agentview.nativeapp.chat.waiting.shown
 import no.pradhan.agentview.nativeapp.net.Away
+import no.pradhan.agentview.nativeapp.settings.usedMac
 import no.pradhan.agentview.nativeapp.ui.LocalAway
 
 // The known Macs that answer, the one used last first.

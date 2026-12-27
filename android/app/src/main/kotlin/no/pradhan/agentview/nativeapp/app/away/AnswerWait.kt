@@ -8,8 +8,8 @@ import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.mordinMac
-import no.pradhan.agentview.nativeapp.app.usedMac
 import no.pradhan.agentview.nativeapp.net.Away
+import no.pradhan.agentview.nativeapp.settings.usedMac
 
 // Why you can't answer a request now, null when you can. mordins: the answer goes to Mordin.
 @Composable

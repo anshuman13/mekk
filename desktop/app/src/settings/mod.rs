@@ -1,10 +1,14 @@
-// The Settings page: Appearance and Editor saved on this Mac (`prefs.rs`), Notifications (`notices.rs`), Models and the Mac name on the server,
-// and Macs, which picks the server this window talks to and restarts the app on it. A search finds a setting by its name.
+// The Settings page: General, saved on this Mac (`prefs.rs`) but for its name on the server, Notifications, Accounts,
+// Models, and Macs, which picks the server this window talks to and restarts the app on it. `side.rs` lists them in the
+// window's own list, with MCP servers and Usage, which are pages of their own, and a search over the settings' names.
 mod accounts;
 pub mod data;
+mod general;
 mod notices;
+pub mod parts;
 pub mod prefs;
 pub mod rules;
+mod side;
 mod view;
 
 use std::collections::BTreeMap;
@@ -34,15 +38,8 @@ pub fn init(cx: &mut App) {
     cx.bind_keys([KeyBinding::new("escape", Back, Some(CONTEXT))]);
 }
 
-pub const GROUPS: [&str; 7] = [
-    "Appearance",
-    "Editor",
-    "Notifications",
-    "Models",
-    "Macs",
-    "Tools",
-    "About",
-];
+// The groups that show here.
+pub const GROUPS: [&str; 5] = ["General", "Notifications", "Accounts", "Models", "Macs"];
 
 pub struct Settings {
     api: Api,
@@ -50,11 +47,11 @@ pub struct Settings {
     pub setup: Entity<Setup>,
     dir: PathBuf,
     pub focus: FocusHandle,
-    // The width beside the sidebar, from the shell.
-    pub room: Pixels,
     pub group: &'static str,
     // The search over the settings' names.
     pub find: Entity<InputState>,
+    // What was opened of the found ones.
+    picked: Option<(&'static str, &'static str)>,
     pub public: Option<PublicSettings>,
     pub connect: Option<Connect>,
     // Whether each other Mac answered, by its address. One that is still asked is not in it.
@@ -76,12 +73,14 @@ pub struct Settings {
     pub key: Entity<InputState>,
     pub model: Entity<InputState>,
     scroll: PageScroll,
-    // Of the list of groups, in a low window.
-    list_scroll: ScrollHandle,
     _subs: Vec<Subscription>,
 }
 
 impl EventEmitter<Go> for Settings {}
+
+// Back to app was pressed.
+pub struct Leave;
+impl EventEmitter<Leave> for Settings {}
 
 // Another Mac was picked and saved.
 pub struct UseMac;
@@ -100,15 +99,17 @@ impl Settings {
         let mac_label = cx.new(|cx| InputState::new(window, cx).placeholder("Hostname"));
         let key = cx.new(|cx| InputState::new(window, cx).masked(true).placeholder("OpenRouter key"));
         let model = cx.new(|cx| InputState::new(window, cx).placeholder("Search or enter a model ID"));
-        let find = cx.new(|cx| InputState::new(window, cx).placeholder("Search settings"));
+        let find = cx.new(|cx| InputState::new(window, cx).placeholder("Search..."));
         let subs = vec![
             cx.subscribe_in(&find, window, |s, _, ev: &InputEvent, window, cx| match ev {
-                InputEvent::Change => cx.notify(),
+                InputEvent::Change => {
+                    s.picked = None;
+                    cx.notify();
+                }
                 InputEvent::PressEnter { .. } => {
-                    let first = rules::found(&s.query(cx)).first().map(|(group, _)| *group);
-                    if let Some(group) = first.filter(|_| !s.query(cx).is_empty()) {
-                        s.open(group, window, cx);
-                        s.focus.focus(window, cx);
+                    let first = rules::found(&s.query(cx)).first().copied();
+                    if let Some(found) = first.filter(|_| !s.query(cx).is_empty()) {
+                        s.show_found(found, window, cx);
                     }
                 }
                 _ => {}
@@ -136,9 +137,9 @@ impl Settings {
             setup,
             dir,
             focus: cx.focus_handle(),
-            room: px(0.),
             group: GROUPS[0],
             find,
+            picked: None,
             public: None,
             connect: None,
             answers: BTreeMap::new(),
@@ -156,7 +157,6 @@ impl Settings {
             key,
             model,
             scroll: PageScroll::default(),
-            list_scroll: ScrollHandle::new(),
             _subs: subs,
         }
     }
@@ -206,7 +206,7 @@ impl Settings {
             cx,
         );
         self.load_macs(window, cx);
-        if self.group == "Models" {
+        if self.group == "Accounts" {
             self.load_accounts(window, cx);
         }
         if self.group == "Notifications" {
@@ -242,7 +242,7 @@ impl Settings {
     // What could not be read of what the open group shows.
     pub fn unread(&self) -> Option<&String> {
         match self.group {
-            "Models" | "About" => self.unread.as_ref(),
+            "Models" | "General" => self.unread.as_ref(),
             "Notifications" => self.notices.unread(),
             _ => None,
         }
@@ -265,6 +265,7 @@ impl Settings {
     }
 
     fn clear_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.picked = None;
         self.find.update(cx, |i, cx| i.set_value("", window, cx));
         cx.notify();
     }
@@ -279,17 +280,13 @@ impl Settings {
         self.focus.focus(window, cx);
     }
 
-    // Shows a group, in place of what a search found.
     pub fn open(&mut self, group: &'static str, window: &mut Window, cx: &mut Context<Self>) {
         self.group = group;
         self.note = None;
-        if !self.query(cx).is_empty() {
-            self.clear_find(window, cx);
-        }
         if group == "Macs" {
             self.load_macs(window, cx);
         }
-        if group == "Models" {
+        if group == "Accounts" {
             self.load_accounts(window, cx);
         }
         if group == "Notifications" {
@@ -575,7 +572,7 @@ impl Settings {
         let page = PageText::new("Settings").on(self.group);
         let here = |s: &str| if s.is_empty() { "not set" } else { "set" }.to_owned();
         match self.group {
-            "Appearance" | "Editor" => page.fact("Your choices", page_text::fields(Prefs::of(cx))),
+            "General" => page.fact("Your choices", page_text::fields(Prefs::of(cx))),
             "Notifications" => page.fact("Your choices", page_text::fields(&self.notices.facts())),
             "Models" => {
                 let s = self.public.clone().unwrap_or_default();

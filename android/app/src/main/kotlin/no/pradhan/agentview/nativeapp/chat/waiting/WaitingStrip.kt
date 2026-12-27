@@ -31,12 +31,12 @@ import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.openWaiting
 import no.pradhan.agentview.nativeapp.app.hub.sendNow
 import no.pradhan.agentview.nativeapp.app.hub.takeBackQueued
-import no.pradhan.agentview.nativeapp.app.usedMac
 import no.pradhan.agentview.nativeapp.chat.account.goesText
 import no.pradhan.agentview.nativeapp.chat.transcript.Late
 import no.pradhan.agentview.nativeapp.codex.meetingWhen
 import no.pradhan.agentview.nativeapp.net.Away
 import no.pradhan.agentview.nativeapp.net.SessionInfo
+import no.pradhan.agentview.nativeapp.settings.usedMac
 import no.pradhan.agentview.nativeapp.ui.select
 
 // What waits in `chat`: the messages the server has, then those still on the phone.

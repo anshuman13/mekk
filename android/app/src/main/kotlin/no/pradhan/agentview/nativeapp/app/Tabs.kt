@@ -8,6 +8,7 @@ import no.pradhan.agentview.nativeapp.app.menu.listRoute
 import no.pradhan.agentview.nativeapp.codex.CodexPage.Tasks
 import no.pradhan.agentview.nativeapp.codex.needs.BRIEF
 import no.pradhan.agentview.nativeapp.codex.needs.NEED_ROUTE
+import no.pradhan.agentview.nativeapp.settings.settingsGroup
 
 // The two parts of the app, which the switch at the bottom of a phone or the rail of a wide window has.
 enum class Part(val label: String) {

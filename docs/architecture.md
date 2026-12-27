@@ -225,7 +225,7 @@ or instrument page over the server's `/api/finance*` routes, `net/finance.rs`; `
 `ops/` (Going live in `ops/deploy/`, whose `words.rs` runs against `going-live.json` as Android's `ops/DeployLogic.kt` does, Pull requests, MCP servers and Usage over the chat's ops routes, `net/ops.rs`; `mcp_rules.rs`,
 `usage.rs` and `pulls/github.rs` hold the page rules, run against `mcp-groups.json`, `mcp-detail.json`, `toggle-connector.json`
 and `usage.json`),
-`settings/` (Settings: Appearance, Editor, Models, Macs, Tools and About groups; `prefs.rs` keeps
+`settings/` (Settings: a file for each group, `parts.rs` with the pieces they share and `side.rs` with the list in the sidebar; `prefs.rs` keeps
 `gpui-settings.json`, and picking a Mac restarts the app on it), `design/` (the design system site: guidelines from
 `docs/design/*.md`, the token swatches in dark and light, and the shared GPUI pieces with live demos; beside it
 `preview.rs` and `pins.rs`, the guarded web view for HTML an agent drew, `notes.rs`, the notes pinned on it, `camera.rs`, which

@@ -15,7 +15,6 @@
     <ID>CognitiveComplexMethod:DocEdit.kt$fun docBlocks(text: String): List&lt;DocBlock&gt;</ID>
     <ID>CognitiveComplexMethod:EventStream.kt$EventStream$@Synchronized fun start()</ID>
     <ID>CognitiveComplexMethod:ExtraRoutes.kt$@Composable fun ExtraContent( route: String, hub: Hub, st: CodexState, profile: String?, now: Long, actions: TaskActions, ops: CodexOps, push: (String) -&gt; Unit, pop: () -&gt; Unit, onTask: (Row) -&gt; Unit, )</ID>
-    <ID>CognitiveComplexMethod:FeatureUseUi.kt$@Composable fun FeatureUseSheet(hub: Hub, onDismiss: () -&gt; Unit)</ID>
     <ID>CognitiveComplexMethod:FilesUi.kt$@Composable fun FileScreen( hub: Hub, path: String, onBack: () -&gt; Unit, diffFirst: Boolean = true, line: Int? = null, chat: String = hub.pageChat )</ID>
     <ID>CognitiveComplexMethod:FilesUi.kt$@Composable fun FilesScreen(hub: Hub, onBack: () -&gt; Unit, start: String = "", frame: PageFrame? = null)</ID>
     <ID>CognitiveComplexMethod:FinanceLogic.kt$fun financeText(data: FinanceData, now: Long): String</ID>
@@ -114,7 +113,6 @@
     <ID>CyclomaticComplexMethod:DiagramLogic.kt$fun flowchartLabels(src: String): List&lt;String&gt;?</ID>
     <ID>CyclomaticComplexMethod:DocEdit.kt$fun docBlocks(text: String): List&lt;DocBlock&gt;</ID>
     <ID>CyclomaticComplexMethod:ExtraRoutes.kt$@Composable fun ExtraContent( route: String, hub: Hub, st: CodexState, profile: String?, now: Long, actions: TaskActions, ops: CodexOps, push: (String) -&gt; Unit, pop: () -&gt; Unit, onTask: (Row) -&gt; Unit, )</ID>
-    <ID>CyclomaticComplexMethod:FeatureUseUi.kt$@Composable fun FeatureUseSheet(hub: Hub, onDismiss: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:FilesUi.kt$@Composable fun FileScreen( hub: Hub, path: String, onBack: () -&gt; Unit, diffFirst: Boolean = true, line: Int? = null, chat: String = hub.pageChat )</ID>
     <ID>CyclomaticComplexMethod:FilesUi.kt$@Composable fun FilesScreen(hub: Hub, onBack: () -&gt; Unit, start: String = "", frame: PageFrame? = null)</ID>
     <ID>CyclomaticComplexMethod:FinanceLogic.kt$fun dividendsAndFees(data: FinanceData): DividendsAndFees</ID>
@@ -230,8 +228,6 @@
     <ID>MagicNumber:EventStream.kt$8</ID>
     <ID>MagicNumber:FeatureUseLogic.kt$30</ID>
     <ID>MagicNumber:FeatureUseLogic.kt$7</ID>
-    <ID>MagicNumber:FeatureUseUi.kt$30</ID>
-    <ID>MagicNumber:FeatureUseUi.kt$7</ID>
     <ID>MagicNumber:Prices.kt$0.01</ID>
     <ID>MagicNumber:Prices.kt$0.02</ID>
     <ID>MagicNumber:Prices.kt$0.025</ID>
@@ -295,7 +291,6 @@
     <ID>MaxLineLength:FeatureUseLogic.kt$Feature$// shared/workspace/featureUse.ts: the catalogue and the never used and used split, without the palette helper (the phone has no palette).</ID>
     <ID>MaxLineLength:FeatureUseLogic.kt$private</ID>
     <ID>MaxLineLength:FeatureUseLogic.kt$}</ID>
-    <ID>MaxLineLength:FeatureUseUi.kt$// Every feature the Mac has counted (web FeatureUseSheet), split into never used and used, for the last 7 or 30 days; hidden features are listed apart.</ID>
     <ID>MaxLineLength:MacsLogicTest.kt$MacsLogicTest$val body = """{"hostname":"Odas-Mac-mini","urls":["http://100.1.1.1:7777"],"running":1,"macs":[{"name":"Anshumans-MacBook-Pro","url":"http://mbp.netbird.cloud:7777","running":2,"self":false},{"name":"x"}]}"""</ID>
     <ID>MaximumLineLength:CodexRows.kt$ </ID>
     <ID>MaximumLineLength:FeatureUseLogic.kt$ </ID>
@@ -311,7 +306,6 @@
     <ID>ModifierMissing:DiagramCard.kt$DiagramCard</ID>
     <ID>ModifierMissing:DocBlocksUi.kt$DocAskSheet</ID>
     <ID>ModifierMissing:ExtraRoutes.kt$ExtraContent</ID>
-    <ID>ModifierMissing:FeatureUseUi.kt$FeatureUseSheet</ID>
     <ID>ModifierMissing:FilesUi.kt$CodeView</ID>
     <ID>ModifierMissing:FilesUi.kt$DiffLinesView</ID>
     <ID>ModifierMissing:FilesUi.kt$FileScreen</ID>
@@ -337,7 +331,7 @@
     <ID>ModifierMissing:TravelSheets.kt$HomeSheet</ID>
     <ID>ModifierMissing:TravelSheets.kt$TripSheet</ID>
     <ID>ModifierMissing:TravelUi.kt$TravelScreen</ID>
-    <ID>ModifierMissing:Ui.kt$OriginScreen</ID>
+    <ID>ModifierMissing:MacsPage.kt$OriginScreen</ID>
     <ID>ModifierMissing:UsageUi.kt$UsageScreen</ID>
     <ID>ModifierMissing:Voice.kt$ListeningRing</ID>
     <ID>ModifierMissing:Voice.kt$VoiceButton</ID>
@@ -350,7 +344,6 @@
     <ID>ModifierWithoutDefault:Transcript.kt$modifier</ID>
     <ID>MultipleEmitters:JobPageUi.kt$SearchedOutput</ID>
     <ID>MultipleEmitters:MeetingParts.kt$NotesField</ID>
-    <ID>MutableStateAutoboxing:FeatureUseUi.kt$mutableStateOf(30)</ID>
     <ID>MutableStateAutoboxing:FilesUi.kt$mutableStateOf(0)</ID>
     <ID>MutableStateParam:ChangesUi.kt$message</ID>
     <ID>MutableStateParam:StickyScroll.kt$pin</ID>

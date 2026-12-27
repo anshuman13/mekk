@@ -99,6 +99,9 @@ import no.pradhan.agentview.nativeapp.ops.UsageScreen
 import no.pradhan.agentview.nativeapp.ops.pulls.PullsPage
 import no.pradhan.agentview.nativeapp.ops.pulls.PullsScreen
 import no.pradhan.agentview.nativeapp.sessions.SessionsScreen
+import no.pradhan.agentview.nativeapp.settings.MacSheet
+import no.pradhan.agentview.nativeapp.settings.OriginScreen
+import no.pradhan.agentview.nativeapp.settings.SettingsScreen
 import no.pradhan.agentview.nativeapp.travel.TravelScreen
 import no.pradhan.agentview.nativeapp.ui.LocalAway
 import no.pradhan.agentview.nativeapp.ui.LocalCodeColors

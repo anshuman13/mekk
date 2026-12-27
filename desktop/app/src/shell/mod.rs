@@ -61,7 +61,7 @@ use crate::page_text::PageText;
 use crate::palette::{self, Closed, Palette, Run};
 use crate::protocol::ClientMessage;
 use crate::settings::prefs::{self, Prefs};
-use crate::settings::{LookAgain, Settings};
+use crate::settings::{Leave, LookAgain, Settings};
 use crate::sidebar::{
     self, AllChats, ClickedAgain, ListClicked, ListPage, OpenSelected, PAGES, Page, RowState, Sidebar, Started,
 };
@@ -603,6 +603,9 @@ impl Shell {
             cx.subscribe(&settings, |s, _, go: &Go, cx| {
                 let page = go.0;
                 s.sidebar.update(cx, |b, cx| b.open_page(page, cx));
+            }),
+            cx.subscribe_in(&settings, window, |s, _, _: &Leave, window, cx| {
+                s.leave_settings(window, cx)
             }),
             cx.subscribe(&settings, |s, _, _: &LookAgain, cx| s.look_again(cx)),
             cx.subscribe_in(&setup, window, |s, _, show: &ShowSettings, window, cx| {
@@ -1339,6 +1342,14 @@ impl Shell {
         self.sidebar.update(cx, |s, cx| s.open_page(Page::Settings, cx));
     }
 
+    // To the page that Settings was opened from.
+    fn leave_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let last = self.trail.last_but(Page::in_settings).cloned();
+        if !last.is_some_and(|place| self.show_place(&place, window, cx)) {
+            self.sidebar.update(cx, |s, cx| s.open_page(Page::Home, cx));
+        }
+    }
+
     fn show_settings(&mut self, group: &'static str, window: &mut Window, cx: &mut Context<Self>) {
         self.sidebar.update(cx, |b, cx| b.open_page(Page::Settings, cx));
         self.settings.update(cx, |p, cx| p.open(group, window, cx));
@@ -1561,7 +1572,7 @@ impl Shell {
             Page::Sketches => self.sketches.read(cx).query.clone(),
             Page::Project => self.chat_list.read(cx).search.clone(),
             Page::AllChats => self.all_chats.read(cx).search.clone(),
-            Page::Settings => self.settings.read(cx).find.clone(),
+            Page::Settings | Page::Usage => self.settings.read(cx).find.clone(),
             _ => return false,
         };
         keys::find(&field, window, cx)
@@ -2357,10 +2368,7 @@ impl Render for Shell {
             Page::GitHub => self.pulls.clone().into_any_element(),
             Page::Mcp => self.mcp.clone().into_any_element(),
             Page::Usage => self.usage.clone().into_any_element(),
-            Page::Settings => {
-                self.settings.update(cx, |p, _| p.room = left);
-                self.settings.clone().into_any_element()
-            }
+            Page::Settings => self.settings.clone().into_any_element(),
             Page::Design => {
                 self.design.update(cx, |p, _| p.room = left);
                 self.design.clone().into_any_element()

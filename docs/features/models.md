@@ -41,7 +41,7 @@ for an unverified chat-only ID). A removed catalog choice needs a new selection.
 metadata. Free choices require a free route and zero prices for every listed charge. Offline results are display-only.
 
 **Codex**: chats can run on the Codex CLI with a ChatGPT plan (`codex app-server`, one process per chat). Sign in once from
-Settings > Models > ChatGPT, or Settings > Accounts on the phone, which opens the ChatGPT page and shows the code to type there. When Codex is not
+Settings > Accounts, which opens the ChatGPT page and shows the code to type there. When Codex is not
 on the Mac, Install runs OpenAI's own installer first (`curl -fsSL https://chatgpt.com/codex/install.sh | sh`, into `~/.local/bin`, which it adds to the shell's PATH)
 and goes on with the sign-in; Read the docs opens OpenAI's page. Switch account signs in beside the login there is, which stays until the new one
 is good (`agent/codex/signIn.ts`); with the login in the keychain it is replaced directly. A Codex chat that is open keeps the account of before until it is opened again.
@@ -72,9 +72,9 @@ allowed domains).
 
 `scripts/claude-alt.sh` sets up `~/.claude-alt` for a work Claude login and `scripts/claude-alt.sh 2` sets up `~/.claude-alt2` for a third
 account, next to the personal one in `~/.claude`. Each shares settings, skills, plugins and chat history with `~/.claude` and keeps its own
-login. Run the script before the first sign-in, then sign in under Settings > Models.
+login. Run the script before the first sign-in, then sign in under Settings > Accounts.
 
-Settings > Models on the desktop lists the Claude accounts and ChatGPT of the Mac the app is connected to, which it names. Each
+Settings > Accounts on the desktop lists the Claude accounts and ChatGPT of the Mac the app is connected to, which it names. Each
 shows the email and organisation it is signed in with, "62% left" or "Full until 12:10", and Sign in, or Switch account and Sign out when it is
 signed in. Sign out asks first. The number is the lower one of the next 5 hours and the week; pointing at it shows both. A signed out account stands first, with the chats and routines that wait for it. A routine whose
 account is signed out does not run, and runs once you are signed in again. The link is

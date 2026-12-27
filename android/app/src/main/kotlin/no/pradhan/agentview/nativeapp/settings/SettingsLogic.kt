@@ -1,5 +1,6 @@
-package no.pradhan.agentview.nativeapp.app
+package no.pradhan.agentview.nativeapp.settings
 
+import no.pradhan.agentview.nativeapp.app.NoticeKind
 import no.pradhan.agentview.nativeapp.app.quiet.Quiet
 import no.pradhan.agentview.nativeapp.app.quiet.hourText
 

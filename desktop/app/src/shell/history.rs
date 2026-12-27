@@ -152,10 +152,10 @@ impl Trail {
         next.filter(|i| *i < self.list.len())
     }
 
-    // The place the window was at last, before it showed that page.
-    pub fn last_but(&self, page: Page) -> Option<&Place> {
+    // The place the window was at last, before it showed such a page.
+    pub fn last_but(&self, such: impl Fn(Page) -> bool) -> Option<&Place> {
         let to = self.list.get(..=self.at)?;
-        to.iter().rev().find(|p| p.page != page)
+        to.iter().rev().find(|p| !such(p.page))
     }
 
     pub fn now(&self) -> Option<&Place> {

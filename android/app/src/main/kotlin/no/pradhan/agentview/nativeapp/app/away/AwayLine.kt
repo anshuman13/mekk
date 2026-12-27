@@ -20,8 +20,8 @@ import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.hub.lookAgain
 import no.pradhan.agentview.nativeapp.app.hub.mordinMac
 import no.pradhan.agentview.nativeapp.app.hub.seenAt
-import no.pradhan.agentview.nativeapp.app.usedMac
 import no.pradhan.agentview.nativeapp.net.Away
+import no.pradhan.agentview.nativeapp.settings.usedMac
 import no.pradhan.agentview.nativeapp.ui.select
 
 // The one line about the Macs over a page. The page of what is wrong says it itself.

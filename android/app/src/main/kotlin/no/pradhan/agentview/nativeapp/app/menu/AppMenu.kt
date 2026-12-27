@@ -40,7 +40,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.track
-import no.pradhan.agentview.nativeapp.app.usedMac
+import no.pradhan.agentview.nativeapp.settings.usedMac
 
 // What the button at the top left of a page does.
 fun Hub.openMenu() {

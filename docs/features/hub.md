@@ -106,14 +106,14 @@ done and tasks that kept moving. The number of them stands beside Needs you in t
   opens and when the window becomes the active one, at most once a minute, and again after Retry,
   Check again or a sign-in. Reconnect opens the connectors on claude.ai, a terminal action runs in the chat's terminal,
   Show address opens Settings > Macs, and Show accounts, on the row for two Claude accounts with the same login, opens
-  Settings > Models. On the phone Reconnect opens claude.ai on the Mac and a terminal action copies its
+  Settings > Accounts. On the phone Reconnect opens claude.ai on the Mac and a terminal action copies its
   command. A message then says to go on at the Mac, in the Status sheet under the row
 - **Sign in** on the desktop: Claude shows Open page and Copy link, with which browser to open it in: the browser approves the account
   it is already signed in to, so nothing opens on its own, and the row names the address of before. The page then shows a code to paste in the row. For Codex its
   page opens at once and asks for the code the row shows. The code is on the clipboard already, and a press on it copies it again. The row goes on by itself.
   When it worked the steps close, and the account's row has the address.
   Another account than before, or one Mekk already has, is said with Sign in again first. A failure is one sentence with one button (a wrong
-  code has Get a new code) and the command's own line behind Show why. Settings > Models has the same sign-in for each Claude account
+  code has Get a new code) and the command's own line behind Show why. Settings > Accounts has the same sign-in for each Claude account
   ([models.md](models.md#personal-and-work-claude-accounts)) and for Codex
 - **Sign in** on the phone (`codex/setup/SignInPage.kt`) is a page with one step at a time, from Settings > Accounts or a setup
   row. The sign-in page opens in the browser at once, and Copy link is for another browser or a private window. For Claude,

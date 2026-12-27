@@ -1,4 +1,4 @@
-package no.pradhan.agentview.nativeapp.app
+package no.pradhan.agentview.nativeapp.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +32,9 @@ import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.palette
 import kotlinx.coroutines.launch
+import no.pradhan.agentview.nativeapp.app.MacButton
+import no.pradhan.agentview.nativeapp.app.MacOption
+import no.pradhan.agentview.nativeapp.app.MacRow
 import no.pradhan.agentview.nativeapp.app.away.useMac
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.forgetMac
@@ -39,6 +42,9 @@ import no.pradhan.agentview.nativeapp.app.hub.knownMacs
 import no.pradhan.agentview.nativeapp.app.hub.lookAgain
 import no.pradhan.agentview.nativeapp.app.hub.macAnswers
 import no.pradhan.agentview.nativeapp.app.hub.macs
+import no.pradhan.agentview.nativeapp.app.macName
+import no.pradhan.agentview.nativeapp.app.macRows
+import no.pradhan.agentview.nativeapp.app.removeAsks
 import no.pradhan.agentview.nativeapp.net.Away
 import no.pradhan.agentview.nativeapp.net.attempt
 

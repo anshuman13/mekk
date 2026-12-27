@@ -241,7 +241,7 @@ impl Transcript {
     fn sign_in(&self, account: &str, window: &mut Window, cx: &mut Context<Self>) {
         let id = format!("claude:{account}");
         self.setup.update(cx, |s, cx| {
-            cx.emit(ShowSettings("Models"));
+            cx.emit(ShowSettings("Accounts"));
             s.sign_in(&id, window, cx);
         });
     }
