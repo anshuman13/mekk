@@ -10,6 +10,7 @@ import { operation } from './graph.js';
 import { guardedGit, guardedRun } from './guard.js';
 import { type Follow, LITERAL, writing } from './gitExec.js';
 import { refuseMarks } from './marks.js';
+import { pickSide, solvePlaces } from './places.js';
 import { applyPatch } from './patch.js';
 import { picks, stagePicked } from './picked.js';
 import { clearOriginTags } from './refs.js';
@@ -138,6 +139,17 @@ async function pulling(cwd: string, body: Body, flags: string[]) {
   const left = body.autostash === true ? await puttingBack(cwd, [...args, '--autostash']) : {};
   if (body.autostash !== true) await guardedGit(cwd, args);
   return { ...left, ...(await cameIn(cwd, before)) };
+}
+
+// Gets the newest of `base` into the branch of a folder, and leaves it stopped when both changed the same lines.
+export async function beginMerge(cwd: string, base: string) {
+  if (await exists(cwd, 'MERGE_HEAD')) return;
+  if ((await git(cwd, ['status', '--porcelain', '--untracked-files=no'])).trim())
+    throw new Error('The folder of this branch has changes that are not committed. Commit them first');
+  await guardedGit(cwd, ['fetch', 'origin', base]);
+  await merging(cwd, guardedGit(cwd, ['merge', '--no-edit', `origin/${base}`]), 'The merge').catch((err) => {
+    if (!/stopped on conflicts/.test((err as Error).message)) throw err;
+  });
 }
 
 export const pullMerge = (cwd: string, body: Body) =>
@@ -500,6 +512,7 @@ const ACTIONS: Record<string, (cwd: string, body: Body) => Promise<unknown>> = {
   ...STASH_ACTIONS,
   ...REWRITE_ACTIONS,
   ...CONFLICT_ACTIONS,
+  'pick-side': pickSide,
 };
 
 // Continue (no editor: git's prepared message) or abort a stopped cherry-pick, revert, merge or rebase.
@@ -523,6 +536,8 @@ ACTIONS['rebase-continue'] = (cwd) =>
 for (const op of ['cherry-pick', 'revert', 'merge', 'rebase']) {
   const goOn = ACTIONS[`${op}-continue`];
   ACTIONS[`${op}-continue`] = async (cwd, body) => {
+    // The places you chose on the page are written first.
+    if (op === 'merge' && body.places === true) await solvePlaces(cwd);
     await refuseMarks(cwd, body);
     return goOn(cwd, body);
   };

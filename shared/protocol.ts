@@ -1625,6 +1625,34 @@ export type OpenedPull = { state: 'open'; pr: number } | { state: 'refused'; why
 // POST /api/gh/pr/:n/merge: the branch it went into, and whether that can go live from there.
 // removed: its branch is gone on GitHub. folder: Mekk made its folder, and removes it once the chat there is quiet.
 export type MergedPull = { ok: true; base: string; live: boolean; removed: boolean; folder: boolean };
+// GET /api/git/conflict: a file in a stopped merge, as the lines around the places and the places themselves.
+export type ConflictSide = 'ours' | 'theirs' | 'both';
+export type ConflictPart =
+  | { lines: string[]; at: number }
+  // at is the line each side starts at in the file as that choice leaves it.
+  | { place: number; ours: string[]; theirs: string[]; at: number; pick?: ConflictSide };
+export type ConflictFile = {
+  path: string;
+  // The names of the two sides.
+  ours: string;
+  theirs: string;
+  // Of the text the places were read from. A choice for another text is refused.
+  hash: string;
+  parts: ConflictPart[];
+  // whole: it has no places, as one side removed it or it is no text. edited: you solved it by hand. odd: only the editor
+  // can show it.
+  kind: 'places' | 'whole' | 'edited' | 'odd';
+  // For a file that is chosen whole. gone names the side that removed it.
+  pick?: Exclude<ConflictSide, 'both'>;
+  gone?: 'ours' | 'theirs';
+};
+export type ConflictState = {
+  ours: string;
+  theirs: string;
+  files: { path: string; places: number; left: number }[];
+  // Of the files outside the chat's folder.
+  outside: number;
+};
 export type UnpushedCommit = {
   hash: string;
   subject: string;
@@ -1741,6 +1769,22 @@ export type PullRequest = {
   reviewRequested: boolean;
   // The repository the PR list was read in (repoKey), to match it with a chat's prRepo.
   repo?: string;
+  conflicts?: true;
+  // Only for one that is no longer open.
+  state?: 'MERGED' | 'CLOSED';
+};
+
+// Where a pull request stands in the list of all projects: somebody asks for your review, your own stopped, can be merged
+// or waits, it is between others, or it is over.
+export type PullGroup = 'review' | 'stopped' | 'ready' | 'waiting' | 'others' | 'done';
+// GET /api/gh/pulls. dir is a folder of the project, which the other routes take in place of a chat, and why says what
+// stopped it.
+export type PullRow = PullRequest & { dir: string; project: string; group: PullGroup; why?: string };
+export type PullList = {
+  pulls: PullRow[];
+  projects: { dir: string; name: string }[];
+  // What could not be read; the rows of the other projects are here.
+  error?: string;
 };
 
 export type PullSide = 'LEFT' | 'RIGHT';
@@ -1800,6 +1844,26 @@ export type MergeWay = 'squash' | 'merge' | 'rebase';
 // the one picked last for the project, with POST .../way { method }.
 export type PullMerge = { stops: boolean; text: string; way: MergeWay };
 
+// Who reviews it. state is the last thing they did, and text says it.
+export type PullPerson = {
+  name: string;
+  you?: true;
+  state: 'waiting' | 'approved' | 'changes' | 'commented';
+  text: string;
+};
+// What happened to it, the oldest first.
+export type PullMoment = {
+  kind: 'opened' | 'asked' | 'approved' | 'changes' | 'commented' | 'merged' | 'closed' | 'reopened' | 'pushed';
+  text: string;
+  at: string;
+};
+// What keeps it from being merged, or that it is over.
+export type PullStand = {
+  step: 'checks' | 'conflicts' | 'running' | 'review' | 'draft' | 'ready' | 'merged' | 'closed';
+  title: string;
+  text: string;
+};
+
 // Your review of one pull request, in the words of both apps. It is the answer to each write.
 export type PullReview = {
   // The commit these words are about.
@@ -1845,6 +1909,14 @@ export type PullRequestDetail = {
   diff: string;
   threads?: PullThread[];
   review?: PullReview;
+  branch?: string;
+  draft?: boolean;
+  conflicts?: boolean;
+  // GitHub merges it by itself once nothing stands in the way.
+  auto?: boolean;
+  people?: PullPerson[];
+  moments?: PullMoment[];
+  stand?: PullStand;
 };
 
 export type DeployRecord = {

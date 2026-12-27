@@ -6,7 +6,10 @@ import type { ProviderLogin } from '../agent/types.js';
 import { defaultBase } from '../workspace/git.js';
 
 const LIST =
-  'number,title,author,headRefName,isDraft,reviewDecision,statusCheckRollup,updatedAt,url,headRefOid,additions,deletions';
+  'number,title,author,headRefName,isDraft,reviewDecision,statusCheckRollup,updatedAt,url,headRefOid,additions,deletions,mergeable';
+const CLOSED = 'number,title,author,headRefName,isDraft,state,updatedAt,url,headRefOid,additions,deletions';
+// Your own that are over, for each project.
+const MOST_CLOSED = '5';
 const lists = new Map<string, { at: number; prs: PullRequest[] }>();
 const refreshing = new Map<string, Promise<PullRequest[]>>();
 const keys = new Map<string, string>();
@@ -96,6 +99,7 @@ export const forgetPrs = (cwd: string) => {
   lists.delete(repoKey(cwd));
   refreshing.delete(repoKey(cwd));
   polled.delete(repoKey(cwd));
+  closed.delete(repoKey(cwd));
   tellHost(cwd);
 };
 
@@ -124,6 +128,7 @@ async function fetchList(cwd: string): Promise<PullRequest[]> {
       mine: mine.some((m: { number: number }) => m.number === p.number),
       reviewRequested: requested.some((m: { number: number }) => m.number === p.number),
       repo: repoKey(cwd),
+      ...(p.mergeable === 'CONFLICTING' && { conflicts: true as const }),
     });
   }
   const prs = [...byNumber.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -152,6 +157,63 @@ export function listPrs(cwd: string, fresh = false): Promise<PullRequest[]> {
       // The cached list is served; a failed refresh is tried again on the next call.
     });
   return Promise.resolve(hit.prs);
+}
+
+type ClosedPull = {
+  number: number;
+  title: string;
+  author: { login?: string } | null;
+  headRefName: string;
+  isDraft: boolean;
+  state: 'MERGED' | 'CLOSED';
+  updatedAt: string;
+  url: string;
+  headRefOid?: string;
+  additions: number;
+  deletions: number;
+};
+const closed = new Map<string, { at: number; prs: PullRequest[] }>();
+const CLOSED_FOR = 5 * 60_000;
+
+// Your own that were merged or closed last.
+export async function closedPrs(cwd: string, fresh = false): Promise<PullRequest[]> {
+  const hit = closed.get(repoKey(cwd));
+  if (hit && !fresh && Date.now() - hit.at < CLOSED_FOR) return hit.prs;
+  const flags = ['--author', '@me', '--state', 'closed', '--limit', MOST_CLOSED];
+  const out = JSON.parse(await gh(cwd, 'pr', 'list', '--json', CLOSED, ...flags)) as ClosedPull[];
+  const prs = out.map((p) => ({
+    number: p.number,
+    title: p.title,
+    author: p.author?.login ?? '',
+    branch: p.headRefName,
+    draft: p.isDraft,
+    review: '',
+    checks: 'none' as const,
+    updatedAt: p.updatedAt,
+    url: p.url,
+    sha: p.headRefOid ?? '',
+    additions: p.additions,
+    deletions: p.deletions,
+    mine: true,
+    reviewRequested: false,
+    repo: repoKey(cwd),
+    state: p.state,
+  }));
+  closed.set(repoKey(cwd), { at: Date.now(), prs });
+  return prs;
+}
+
+let viewer: { login: Promise<string>; of: number } | undefined;
+// Your name on GitHub, which another sign-in changes.
+export function viewerName(cwd: string) {
+  if (viewer?.of !== logins) {
+    const entry = { of: logins, login: gh(cwd, 'api', 'user', '--jq', '.login').then((s) => s.trim()) };
+    viewer = entry;
+    entry.login.catch(() => {
+      if (viewer === entry) viewer = undefined;
+    });
+  }
+  return viewer.login.catch(() => '');
 }
 
 // A pull request as the last list had it, without asking GitHub.
@@ -272,8 +334,19 @@ export async function prForBranch(cwd: string, branch: string): Promise<string |
   }
 }
 
-export async function openPr(cwd: string, branch: string, base: string, title: string, body: string) {
-  const out = await gh(cwd, 'pr', 'create', '--head', branch, '--base', base, '--title', title, '--body', body);
+type Extra = { draft?: boolean; reviewers?: string[] };
+export async function openPr(
+  cwd: string,
+  branch: string,
+  base: string,
+  title: string,
+  body: string,
+  extra: Extra = {},
+) {
+  const asked = (extra.reviewers ?? []).flatMap((name) => ['--reviewer', name]);
+  const flags = [...(extra.draft ? ['--draft'] : []), ...asked];
+  const text = ['--title', title, '--body', body, ...flags];
+  const out = await gh(cwd, 'pr', 'create', '--head', branch, '--base', base, ...text);
   forgetPrs(cwd);
   return out.trim().split('\n').pop() ?? '';
 }

@@ -57,6 +57,7 @@ const github = (cwd: string, method: string, url: URL, body: () => Promise<strin
     folder: async () => '',
     goesLive: async () => true,
     chat: { id: 'c1', sessionId: null },
+    projects: () => [],
     running: () => false,
     findings: async () => null,
   });

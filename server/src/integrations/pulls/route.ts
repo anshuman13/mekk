@@ -1,11 +1,15 @@
 import { NotFound, parseObject } from '../../../../shared/node/http.js';
 import type { PullRequestDetail, PullReview, ReviewFindings } from '../../../../shared/protocol.js';
 import { git } from '../../workspace/git.js';
-import { failedLog, knownPr, listPrs, repoKey } from '../github.js';
+import { beginMerge } from '../../workspace/history/actions.js';
+import { defaultBranch, failedLog, knownPr, listPrs, repoKey } from '../github.js';
+import { allPulls } from './all.js';
 import { detail, headOf, shownDetail } from './detail.js';
 import { changeDraft, type Draft, isDraftAct, readDraft, updateDraft } from './draft.js';
-import { fixPrompt, openPrompt, wishesOf } from './prompts.js';
+import { fileOf, isOwnAct, ownAct, reviewersOf } from './own.js';
+import { fixPrompt, openPrompt, solvePrompt, wishesOf } from './prompts.js';
 import { merge, review, send } from './send.js';
+import { standOf } from './stand.js';
 import { keepWay, wayOf } from './way.js';
 import { inOrder, reviewOf } from './words.js';
 
@@ -21,14 +25,23 @@ export type Uses = {
   chat: { id: string; sessionId: string | null };
   running: (chat: string, session: string | null) => boolean;
   findings: (target: string) => Promise<ReviewFindings | null>;
+  // The folders of the projects the list is about.
+  projects: () => string[];
 };
 
 export async function github(cwd: string, method: string, url: URL, readBody: () => Promise<string>, uses: Uses) {
   const { pathname } = url;
   const [, , , what, n, action] = pathname.split('/');
-  if (what === 'prs' && method === 'GET') return prList(cwd, url.searchParams.has('fresh'));
+  const fresh = url.searchParams.has('fresh');
+  const lists: Record<string, () => Promise<unknown>> = {
+    pulls: () => allPulls(uses.projects(), fresh),
+    people: () => reviewersOf(cwd),
+    prs: () => prList(cwd, fresh),
+  };
+  if (method === 'GET' && Object.hasOwn(lists, what)) return lists[what]();
   if (what !== 'pr' || !/^\d+$/.test(n ?? '')) throw new NotFound(`Unknown GitHub route ${pathname}`);
   if (method === 'GET' && action === 'head') return look(cwd, n);
+  if (method === 'GET' && action === 'file') return fileOf(cwd, url.searchParams);
   if (method === 'GET' && !action) return page(cwd, n, uses);
   if (method !== 'POST') throw new NotFound(`Unknown GitHub route ${pathname}`);
   return prAction(cwd, n, action, parseObject(await readBody()), uses);
@@ -66,7 +79,8 @@ async function page(cwd: string, n: string, uses: Uses): Promise<PullRequestDeta
   // The words need to know whose it is, which only the list says.
   if (!knownPr(cwd, Number(n))) await listPrs(cwd).catch(() => []);
   const [d, draft] = await Promise.all([detail(cwd, Number(n)), readDraft(repoKey(cwd), n)]);
-  return { ...inOrder(d, draft), review: await reviewNow(cwd, n, d, draft, uses) };
+  const review = await reviewNow(cwd, n, d, draft, uses);
+  return { ...inOrder(d, draft), review, stand: standOf(d, knownPr(cwd, Number(n))?.review) };
 }
 
 async function change(cwd: string, n: string, uses: Uses, to: (draft: Draft, d: PullRequestDetail) => Draft) {
@@ -93,8 +107,22 @@ async function checkoutOf(cwd: string, branch: string) {
   return hit?.match(/^worktree (.+)$/m)?.[1];
 }
 
+const folderOf = async (cwd: string, { branch, number }: { branch: string; number: number }, { folder }: Uses) =>
+  (await checkoutOf(cwd, branch).catch(() => undefined)) ?? folder(cwd, number);
+
+// A chat that solves the conflicts with the branch it goes into. With `self` the merge is begun in the folder, and you
+// choose the lines on the Changes page.
+async function solveChat(cwd: string, n: string, body: Record<string, unknown>, uses: Uses) {
+  const [pr, d] = await Promise.all([openPull(cwd, n), detail(cwd, Number(n))]);
+  const dir = await folderOf(cwd, pr, uses);
+  const base = d.base || (await defaultBranch(cwd));
+  if (body.self !== true) return { cwd: dir, text: solvePrompt(pr, base) };
+  await beginMerge(dir, base);
+  return { cwd: dir, text: '' };
+}
+
 // A chat that repairs one check, or all that failed, and does what reviewers ask for.
-async function fixChat(cwd: string, n: string, body: Record<string, unknown>, { folder }: Uses) {
+async function fixChat(cwd: string, n: string, body: Record<string, unknown>, uses: Uses) {
   const [pr, d] = await Promise.all([openPull(cwd, n), detail(cwd, Number(n))]);
   const name = String(body.name ?? '');
   const failed = name
@@ -104,8 +132,7 @@ async function fixChat(cwd: string, n: string, body: Record<string, unknown>, { 
   if (!failed.length && !wishes.length) throw new Error('No check failed, and nobody asks for changes');
   const logs = await Promise.all(failed.slice(0, MOST_LOGS).map((c) => failedLog(cwd, c.url)));
   const checks = failed.map((c, i) => ({ name: c.name, log: logs[i] }));
-  const local = await checkoutOf(cwd, pr.branch).catch(() => undefined);
-  return { cwd: local ?? (await folder(cwd, pr.number)), text: fixPrompt(pr, checks, wishes) };
+  return { cwd: await folderOf(cwd, pr, uses), text: fixPrompt(pr, checks, wishes) };
 }
 
 async function openChat(cwd: string, n: string, { folder }: Uses) {
@@ -126,7 +153,9 @@ async function prAction(cwd: string, n: string, action = '', body: Record<string
     return change(cwd, n, uses, (draft) => draft);
   }
   if (action === 'merge') return merge(cwd, n, body, uses.goesLive);
+  if (isOwnAct(action)) return ownAct(cwd, n, action, body);
   if (action === 'fix') return fixChat(cwd, n, body, uses);
+  if (action === 'solve') return solveChat(cwd, n, body, uses);
   if (action === 'open') return openChat(cwd, n, uses);
   throw new NotFound(`Unknown GitHub route ${action}`);
 }

@@ -7,6 +7,7 @@ import { blobAt, commitStats, compareRefs, fileAt, graphPage, searchCommits } fr
 import { branchPrs } from '../../integrations/github.js';
 import { gitOutput, stopGit } from './gitExec.js';
 import { gitNext, startGit } from './next.js';
+import { conflictFile, conflictState } from './places.js';
 import { patchOf } from './patch.js';
 import { type FromChat, openPull, pullText } from './pullRequest.js';
 import { pushNow, startPush, stopPush } from './push.js';
@@ -27,6 +28,8 @@ const READS: Record<string, (cwd: string, query: URLSearchParams) => Promise<unk
   patch: patchOf,
   prs: branchPrs,
   next: gitNext,
+  conflicts: conflictState,
+  conflict: conflictFile,
   push: async (cwd) => pushNow(cwd),
   output: async (cwd) => gitOutput(cwd),
 };

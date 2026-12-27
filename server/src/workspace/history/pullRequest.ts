@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { OpenedPull, PullText } from '../../../../shared/protocol.js';
+import { z } from 'zod';
 import { quickAnswer } from '../../agent/quickAnswer.js';
 import { strategyOf } from '../../agent/registry.js';
 import { excerptOf } from '../../agent/transcriptText.js';
@@ -140,24 +141,40 @@ function found(cwd: string, { number, merged }: { number: number; merged: boolea
   return merged ? refused(`Pull request #${number} has these commits and is merged`) : now;
 }
 
+const EXTRA = z.object({
+  draft: z.boolean().optional(),
+  reviewers: z
+    .array(z.string().regex(/^[\w.-]+(\/[\w.-]+)?$/))
+    .max(15)
+    .optional(),
+  // The branch it goes into, else the default one.
+  base: z
+    .string()
+    .regex(/^[^-\s][^\s]*$/)
+    .optional(),
+});
+
 export async function openPull(cwd: string, body: Body): Promise<OpenedPull> {
   const title = String(body.title ?? '').trim();
   if (!title) return refused('It needs a title');
-  const [branch, base] = await Promise.all([branchOf(cwd), defaultBranch(cwd)]);
+  const { base: into, ...extra } = EXTRA.parse({ draft: body.draft, reviewers: body.reviewers, base: body.base });
+  const [branch, main] = await Promise.all([branchOf(cwd), defaultBranch(cwd)]);
+  const base = into ?? main;
   if (!branch || branch === base) return refused('A pull request needs a branch of its own');
   // The text was written for the branch the app showed.
   if (body.branch && body.branch !== branch) return refused(`The folder is on the branch ${branch} now`);
-  return ask(cwd, branch, base, title, String(body.body ?? '').trim());
+  return ask(cwd, { branch, base, title, text: String(body.body ?? '').trim(), extra });
 }
 
-async function ask(cwd: string, branch: string, base: string, title: string, text: string): Promise<OpenedPull> {
+type Asked = { branch: string; base: string; title: string; text: string; extra: Omit<z.infer<typeof EXTRA>, 'base'> };
+async function ask(cwd: string, { branch, base, title, text, extra }: Asked): Promise<OpenedPull> {
   const head = (await git(cwd, ['rev-parse', 'HEAD'])).trim();
   const there = () => pullOfBranch(cwd, branch, head);
   try {
     // An earlier request can have opened it after we stopped waiting for GitHub.
     const before = await there();
     if (before) return found(cwd, before);
-    const url = await openPr(cwd, branch, base, title, text);
+    const url = await openPr(cwd, branch, base, title, text, extra);
     const number = Number(/\/pull\/(\d+)/.exec(url)?.[1]) || (await there())?.number;
     return number ? opened(cwd, number) : refused('GitHub did not say which number it has');
   } catch (err) {

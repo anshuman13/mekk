@@ -12,20 +12,20 @@ const MERGE: Record<MergeWay, string> = { squash: '--squash', merge: '--merge', 
 
 class NotRead extends Error {}
 
-function commitOf(body: Record<string, unknown>, done: string) {
+export function commitOf(body: Record<string, unknown>, done: string) {
   const sha = String(body.sha ?? '');
   if (!/^[0-9a-f]{40}$/i.test(sha))
     throw new Error(`Nothing was ${done}: the app did not say which commit you read. Update the app.`);
   return sha;
 }
 
-function refuse(cwd: string, n: string, done: string): never {
+export function refuse(cwd: string, n: string, done: string): never {
   changedPull(cwd, n);
   throw new NotRead(`Nothing was ${done}: there are commits you have not read`);
 }
 
 // The page can show newer commits than the ones you went on with.
-const isSeen = (d: Draft, sha: string) => !d.seen || d.seen.sha === sha;
+export const isSeen = (d: Draft, sha: string) => !d.seen || d.seen.sha === sha;
 
 // Does something for the commit that was read, and nothing when the pull request has a newer one. Gives the branch it
 // goes into.

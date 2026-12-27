@@ -195,7 +195,13 @@ async function rebaseNames(cwd: string) {
   };
 }
 
-async function operationNames(cwd: string, op: GitOperation | undefined) {
+type OperationNames = {
+  pick?: { sha: string; subject: string };
+  branch?: string;
+  onto?: string;
+  editing?: { sha: string; subject: string };
+};
+export async function operationNames(cwd: string, op: GitOperation | undefined): Promise<OperationNames> {
   if (op === 'cherry-pick' || op === 'revert') {
     const head = await gitText(cwd, op === 'revert' ? 'REVERT_HEAD' : 'CHERRY_PICK_HEAD');
     const subject = head && (await trimmed(safeGit(cwd, ['log', '-1', '--format=%s', head], [0, 128])));

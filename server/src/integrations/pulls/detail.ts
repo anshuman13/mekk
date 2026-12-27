@@ -1,8 +1,9 @@
 // One pull request with its patch and the comments on its lines, kept until GitHub has something newer.
 import type { PullFile, PullRequestDetail, PullSide, PullThread } from '../../../../shared/protocol.js';
-import { defaultBranch, forgetPrs, gh, knownPr, repoKey, type Check, checkState } from '../github.js';
+import { defaultBranch, forgetPrs, gh, knownPr, repoKey, type Check, checkState, viewerName } from '../github.js';
 import { api } from '../deploy/gh.js';
 import { safeGit } from '../../workspace/git.js';
+import { eventsOf, momentsOf, peopleOf } from './moments.js';
 import { cutPatch, filesOf, hashOf, splitPatch } from './patch.js';
 
 type Entry = { updatedAt: string; detail: Promise<PullRequestDetail>; size?: number };
@@ -161,7 +162,7 @@ export function withPatch(diff: string, viewed: PullFile[] | null) {
 }
 
 const VIEW =
-  'title,author,url,state,baseRefName,headRefOid,body,reviews,comments,files,commits,statusCheckRollup' as const;
+  'title,author,url,state,baseRefName,headRefOid,body,reviews,comments,files,commits,statusCheckRollup,headRefName,isDraft,mergeable,reviewRequests,autoMergeRequest,createdAt';
 
 type Viewed = {
   title: string;
@@ -176,6 +177,13 @@ type Viewed = {
   files: PullFile[];
   commits: { oid: string; messageHeadline: string; committedDate?: string; authors: NonNullable<Author>[] }[];
   statusCheckRollup: Check[];
+  headRefName?: string;
+  isDraft?: boolean;
+  mergeable?: string;
+  // A person has a login, a team a name.
+  reviewRequests?: { login?: string; name?: string; slug?: string }[];
+  autoMergeRequest?: object | null;
+  createdAt?: string;
 };
 
 const reviewsOf = (d: Viewed) =>
@@ -193,10 +201,12 @@ const reviewsOf = (d: Viewed) =>
 
 // known: the newest commit as the list had it.
 async function prDetail(cwd: string, n: string, known?: string): Promise<PullRequestDetail> {
-  const [view, early, threads] = await Promise.all([
+  const [view, early, threads, events, me] = await Promise.all([
     gh(cwd, 'pr', 'view', n, '--json', VIEW),
     ghDiff(cwd, n),
     threadsOf(cwd, n),
+    eventsOf(cwd, n),
+    viewerName(cwd),
   ]);
   const d = JSON.parse(view) as Viewed;
   // A commit may have come between the two answers, and the page must not name one that its diff does not have.
@@ -204,10 +214,20 @@ async function prDetail(cwd: string, n: string, known?: string): Promise<PullReq
   const base = d.baseRefName || (await defaultBranch(cwd));
   const diff = given ?? (await gitDiff(cwd, n, base, d.headRefOid));
   const viewed = given === null || d.files.length >= MAX_VIEWED ? null : d.files;
+  const author = d.author?.login ?? '';
+  const reviews = reviewsOf(d);
+  const asked = (d.reviewRequests ?? []).map((r) => r.login || r.name || r.slug || '').filter(Boolean);
+  const opened = { author, at: d.createdAt ?? '', commits: d.commits.length };
   return {
+    branch: d.headRefName ?? '',
+    draft: d.isDraft ?? false,
+    conflicts: d.mergeable === 'CONFLICTING',
+    auto: !!d.autoMergeRequest,
+    people: peopleOf(reviews, asked, author, me),
+    moments: momentsOf(opened, reviews, events, base, me),
     sha: d.headRefOid ?? '',
     title: d.title,
-    author: d.author?.login ?? '',
+    author,
     url: d.url,
     base,
     state: d.state,
@@ -217,7 +237,7 @@ async function prDetail(cwd: string, n: string, known?: string): Promise<PullReq
       state: checkState(c),
       url: c.detailsUrl || c.targetUrl || '',
     })),
-    reviews: reviewsOf(d),
+    reviews,
     commits: d.commits.map((c) => ({
       oid: c.oid,
       message: c.messageHeadline,

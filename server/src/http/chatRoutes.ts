@@ -32,7 +32,7 @@ import { PY_FILE, pyRequest } from '../workspace/language/pyright.js';
 import { searchFiles, searchOptions, searchPlaces } from '../workspace/search.js';
 import type { ClientMessage } from '../../../shared/protocol.js';
 import { failed } from '../../../shared/node/json.js';
-import { readBody } from '../../../shared/node/http.js';
+import { NotFound, readBody } from '../../../shared/node/http.js';
 import type { FindingAnswer } from '../host/findings/answer.js';
 import { isPhone } from '../presence.js';
 import { latestOf } from '../agent/subChats.js';
@@ -433,6 +433,14 @@ export function chatMcpRoutes(d: RouteDeps): Record<string, Entry<ChatCtx>> {
   };
 }
 
+// The chat a pull request of any project is read in: the one used last in its folder.
+function projectChat(d: RouteDeps, dir: string | null, shown: ChatCtx['chat']) {
+  if (!dir) return shown;
+  const chat = d.chats().get(d.attentionSources().chats?.[dir] ?? '');
+  if (!chat) throw new NotFound('No session is open in that project any more');
+  return chat;
+}
+
 export const chatPrefixes = (d: RouteDeps): Prefix<ChatCtx>[] => [
   {
     prefix: '/api/git/',
@@ -448,15 +456,18 @@ export const chatPrefixes = (d: RouteDeps): Prefix<ChatCtx>[] => [
   },
   {
     prefix: '/api/gh/',
-    run: ({ req, method, url, chat }) =>
-      github(chat.cwd, method, url, () => readBody(req), {
+    run: ({ req, method, url, chat: shown }) => {
+      const chat = projectChat(d, url.searchParams.get('dir'), shown);
+      return github(chat.cwd, method, url, () => readBody(req), {
         folder: pullFolder,
         goesLive,
         chat,
         // A chat gets another id when the chat host restarts, and keeps its session.
         running: (id, session) => !!(d.chats().get(id) ?? d.chats().get(d.bySession(session) ?? ''))?.running,
         findings: (target) => getFindings(chat.cwd, target, chat),
-      }),
+        projects: () => d.attentionSources().cwds,
+      });
+    },
   },
   {
     prefix: '/api/deploy/',

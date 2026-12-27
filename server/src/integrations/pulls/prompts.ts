@@ -52,6 +52,12 @@ export function fixPrompt(pr: Pr, checks: FailedCheck[], wishes: string[]) {
   ].join('\n\n');
 }
 
+export const solvePrompt = (pr: Pr, base: string) =>
+  [
+    `Pull request #${pr.number} (${pr.title}, branch ${pr.branch}) has conflicts with ${base}.`,
+    `Get the newest ${base} into its branch and solve the conflicts, so that both changes keep working. Run the checks. Do not push.`,
+  ].join('\n\n');
+
 export const openPrompt = (pr: Pr) =>
   [
     `This folder has pull request #${pr.number} (${pr.title}), on a branch of its own. The pull request's branch is ${pr.branch}.`,

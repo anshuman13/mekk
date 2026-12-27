@@ -103,6 +103,7 @@ const uses = {
   folder: async (_: string, n: number) => `/own/${n}`,
   goesLive: async () => true,
   chat: { id: 'c1', sessionId: null },
+  projects: () => [],
   running: () => false,
   findings: async () => null,
 };
@@ -349,6 +350,34 @@ describe('merge and the older review', () => {
     await expect(post('review', { event: 'approve', sha: READ })).rejects.toThrow('Nothing was approved');
     await expect(post('merge', {})).rejects.toThrow('Update the app');
     expect(sent('/reviews')).toEqual([]);
+  });
+});
+
+describe('Merge when ready', () => {
+  const asked = () => calls.filter((c) => c.args.some((a) => a.includes('enablePullRequestAutoMerge')));
+  const merges = () => calls.filter((c) => c.args[1] === 'merge');
+
+  it('asks GitHub to wait for the commit that was read, and merges nothing itself', async () => {
+    await page();
+    await post('auto', { on: true, sha: READ, method: 'rebase' });
+    expect(asked()).toHaveLength(1);
+    expect(asked()[0].args).toEqual(expect.arrayContaining([`sha=${READ}`, 'way=REBASE']));
+    expect(merges()).toEqual([]);
+  });
+
+  it('refuses when a commit came after reading', async () => {
+    await arrived();
+    await expect(post('auto', { on: true, sha: NEWER })).rejects.toThrow('commits you have not read');
+    await expect(post('auto', { on: true, sha: READ })).rejects.toThrow('commits you have not read');
+    expect(asked()).toEqual([]);
+  });
+
+  it('says plainly that the project does not allow it', async () => {
+    onAct = (args) => {
+      if (args.some((a) => a.includes('enablePullRequestAutoMerge')))
+        throw refused('gh: Auto merge is not allowed for this repository (enablePullRequestAutoMerge)');
+    };
+    await expect(post('auto', { on: true, sha: READ })).rejects.toThrow('This project does not allow Merge when ready');
   });
 });
 
