@@ -743,12 +743,12 @@ impl Render for Changes {
                     .restrict_scroll_to_axis()
                     .children(files)
                     .when(empty, |d| {
-                        d.child(kit::empty_state(
+                        d.child(div().px(tokens::SPACE_12).child(kit::empty_state(
                             "check",
                             "No changes",
                             "What a chat changes shows up here.",
                             &c,
-                        ))
+                        )))
                     }),
             )
             // Under the files, so a note does not move the buttons the pointer is on.

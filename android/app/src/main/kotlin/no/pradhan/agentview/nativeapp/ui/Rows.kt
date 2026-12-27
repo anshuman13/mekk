@@ -147,9 +147,9 @@ private fun Lead(lead: RowLead, onRing: (() -> Unit)?, ringLabel: String) {
 // TickMark with a bar in place of its tick.
 @Composable
 private fun HalfMark() = Box(
-    Modifier.size(Tokens.icon).clip(RoundedCornerShape(Tokens.sp2)).background(palette.primary),
+    Modifier.size(Tokens.icon).clip(RoundedCornerShape(Tokens.sp1)).background(palette.primary),
     contentAlignment = Alignment.Center
-) { Box(Modifier.size(Tokens.icon / 2, Tokens.sp2).background(palette.onPrimary)) }
+) { Box(Modifier.size(Tokens.sp5 + Tokens.sp1, Tokens.sp1).background(palette.onPrimary)) }
 
 // A step of a list to tick. A done one stays, muted.
 @Composable

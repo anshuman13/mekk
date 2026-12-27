@@ -1419,6 +1419,7 @@ const GET: Record<string, (u: URL) => unknown> = {
     ],
   }),
   '/api/git/show': () => branchDiff,
+  '/api/findings': () => null,
   '/api/git/prs': () => [{ branch: 'fix-login', number: 7, url: 'https://github.com/o/r/pull/7', state: 'open' }],
   '/api/git/file': revFile,
   '/api/git/blob': () => new Response(PNG, { headers: { 'content-type': 'image/png' } }),
