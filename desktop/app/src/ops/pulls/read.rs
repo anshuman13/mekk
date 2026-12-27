@@ -144,13 +144,14 @@ pub fn rows(patch: &Patch, d: &Loaded, review: &PullReview, path: &str, on: Opti
     out
 }
 
-// How much of a file that is too long shows.
+// How much of a file that is too long shows. The phone writes the same (`cutText`).
 pub fn cut_text(f: &PrFile) -> Option<String> {
-    let (all, shown) = (f.lines.unwrap_or_default(), f.shown?);
+    let count = |n| grouped(n).replace('\u{a0}', ",");
+    let (all, shown) = (count(f.lines.unwrap_or_default()), f.shown?);
     Some(if shown == 0 {
-        format!("None of its {} lines are shown", grouped(all))
+        format!("None of its {all} lines are shown")
     } else {
-        format!("The first {} of {} lines are shown", grouped(shown), grouped(all))
+        format!("The first {} of {all} lines are shown", count(shown))
     })
 }
 

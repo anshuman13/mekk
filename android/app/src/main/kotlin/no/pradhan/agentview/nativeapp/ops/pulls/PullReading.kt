@@ -241,7 +241,7 @@ class PullReading(private val hub: Hub, val number: Int, private val places: Mut
 
     // Keeps the comment on the server until the review goes out.
     fun add(on: WriteOn, text: String) = write("comment", commentBody(on, text.trim(), sha, newId())) { why ->
-        if (why == null) kept.remove(on.key) else refused = "$why Your text is kept."
+        if (why == null) kept.remove(on.key) else refused = "${why.trimEnd('.')}. Your text is kept."
     }
 
     fun remove(c: PullComment) {
