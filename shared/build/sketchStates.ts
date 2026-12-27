@@ -52,3 +52,19 @@ export function stateKinds({ states = [] }: SketchFile) {
   }
   return kinds;
 }
+
+// Each state once, in the order of the sketch. kind: the one of the four it is, none for a state the four do not have.
+export type SketchState = { name: string; slug: string; kind?: DesignState };
+
+export function statesOf(sketch: SketchFile): SketchState[] {
+  const kinds = stateKinds(sketch);
+  const names = ['Filled', ...(sketch.states ?? []).map((s) => s.name)];
+  const all = names.map((name) => ({ name, slug: stateSlug(name) }));
+  return all
+    .filter((s, i) => all.findIndex((o) => o.slug === s.slug) === i)
+    .map((s) => ({ ...s, ...(kinds.has(s.slug) && { kind: kinds.get(s.slug) }) }));
+}
+
+// By its name in the sketch, or else by the one of the four it is.
+export const stateNamed = (states: SketchState[], said: string) =>
+  states.find((s) => s.slug === stateSlug(said.trim())) ?? states.find((s) => s.kind === said.trim().toLowerCase());

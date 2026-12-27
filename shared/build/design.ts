@@ -60,7 +60,7 @@ export const versionSketch = (id: string, version: number) => `${id}.v${version}
 export const versionPath = (slug: string, id: string, version: number) =>
   `${designDir(slug)}/${versionSketch(id, version)}`;
 export const pagePath = (slug: string, id: string, version: number) => `${designDir(slug)}/${versionFile(id, version)}`;
-export const builtFile = (id: string, state: DesignState, theme: DesignTheme) => `${id}.${state}.${theme}.png`;
+export const builtFile = (id: string, state: string, theme: DesignTheme) => `${id}.${state}.${theme}.png`;
 // A screen with a small change as it was before the build.
 export const beforeFile = (id: string, theme: DesignTheme) => `${id}.before.${theme}.png`;
 

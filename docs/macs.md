@@ -50,8 +50,11 @@ on one stub (`scripts/stub/stub.ts`), and prints how each is reached. The code i
   overlaps, and what is partly outside the screen. Text shortened with an ellipsis comes apart, since it can be meant.
   An app without mistakes says so in one line. Mistakes exit with 0, an app that gives no answer with 1.
 - `bun scripts/apps.ts compare .mekk/designs/<spec>/<screen>.v2.sketch.json` puts the drawing beside the screen each running app
-  shows, light above dark, on a sheet for each app, and prints the path of the sheets and of each picture. `--mac <file>` and `--phone <file>` give
-  each app its own drawing, and `--state empty` picks the drawing's state: bring the app to the same one with `drive` first.
+  shows, light above dark, on a sheet for each app, and prints the path of the sheets and of each picture. A drawing
+  goes only with its own app, and the Mac window has the drawing's size while the pictures are taken. `--mac <file>` and `--phone <file>` give
+  each app its own drawing, and `--state "The map failed"` picks one of the drawing's states by its name: bring the app to
+  the same one with `drive` first. A wrong name lists the right ones. `--out <folder>` keeps the pictures there, with an
+  overview of all states so far.
   Both apps get their theme back. Drawings are kept in `~/Library/Caches/agentview-launch/drawings` by their content,
   state, theme and size, so one that did not change is not rendered again.
 - Each app has its own address on the stub (`STUB_APPS`), so a write in `/stub/writes` has `app`, and `lose` cuts off one

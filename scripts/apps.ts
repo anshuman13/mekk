@@ -4,7 +4,7 @@
 //   bun scripts/apps.ts drive ["<steps for both>"] [--mac "<steps>"] [--phone "<steps>"] [--save <name>]
 //   bun scripts/apps.ts retest <name>
 //   bun scripts/apps.ts inspect
-//   bun scripts/apps.ts compare [<drawing.html>] [--mac <drawing.html>] [--phone <drawing.html>] [--state <drawing's state>]
+//   bun scripts/apps.ts compare [<drawing>] [--mac <drawing>] [--phone <drawing>] [--state "<name>"] [--out <folder>]
 import { USAGE as COMPARE, compareWord } from './apps/compare';
 import { USAGE as DRIVE, driveWord } from './apps/drive';
 import { USAGE as INSPECT, inspectWord } from './apps/inspect';

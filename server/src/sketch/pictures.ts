@@ -4,7 +4,7 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promise
 import path from 'node:path';
 import { SKETCH_FILE, sketchTitle } from '../../../shared/text/sketches.js';
 import { sketchPage } from '../../../shared/build/sketchPage.js';
-import { stateKinds, stateSlug, type SketchFile } from '../../../shared/build/sketchStates.js';
+import { stateKinds, statesOf, type SketchFile } from '../../../shared/build/sketchStates.js';
 
 // The pictures of a `.sketch.json`, drawn on this Mac with the real parts: desktop/sketch checks every sketch and draws
 // one for the desktop, android/sketch draws one for the phone. They are kept in `.pictures/<name>` beside the file until
@@ -89,10 +89,9 @@ function drawn(file: string, text: Buffer) {
 export async function picturesOf(file: string, text: Buffer) {
   const dir = await drawn(file, text);
   const sketch = JSON.parse(text.toString('utf8')) as SketchFile;
-  const names = ['Filled', ...(sketch.states ?? []).map((s) => s.name)];
   const there = await readdir(dir);
-  const pictures = names
-    .flatMap((name) => THEMES.map((theme) => ({ state: stateSlug(name), theme })))
+  const pictures = statesOf(sketch)
+    .flatMap(({ slug }) => THEMES.map((theme) => ({ state: slug, theme })))
     .map((p) => ({ ...p, file: `${p.state}-${p.theme}.png` }))
     .filter((p) => there.includes(p.file))
     .map((p) => ({ ...p, file: path.join(dir, p.file) }));

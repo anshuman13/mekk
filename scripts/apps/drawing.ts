@@ -3,16 +3,20 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { DesignApp, DesignState, DesignTheme } from '../../shared/build/design';
+import type { DesignApp, DesignTheme } from '../../shared/build/design';
 import { run } from './processes';
 import { CACHE } from './state';
 
-export type Look = { device: DesignApp; state: DesignState; theme: DesignTheme };
+// state: one of the four, or the slug of a sketch's own.
+export type Look = { device: DesignApp; state: string; theme: DesignTheme };
 type Size = { width: number; height: number };
 type Render = (html: string, size: Size, out: string) => Promise<unknown>;
 
 // As device_size in desktop/app/src/design/preview.rs.
-const SIZES: Record<DesignApp, Size> = { desktop: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } };
+export const SIZES: Record<DesignApp, Size> = {
+  desktop: { width: 1280, height: 800 },
+  phone: { width: 390, height: 844 },
+};
 
 const GUARD = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">`;
 

@@ -297,7 +297,7 @@ fn answer(path: &str, body: &str, tx: &async_channel::Sender<Request>) -> (u16, 
         },
         "/window" => match window_to(body) {
             Some(to) => Route::Window(to),
-            None => return (400, "body: minimise, hide or show".to_string()),
+            None => return (400, "body: minimise, hide, show or size <width> <height>".to_string()),
         },
         "/shot" => {
             let path = body.trim();
@@ -330,8 +330,9 @@ fn answer(path: &str, body: &str, tx: &async_channel::Sender<Request>) -> (u16, 
         .unwrap_or((504, "no answer in 20s".to_string()))
 }
 
-// One key per line: a single character, a name (Enter, Backspace, Tab, Escape,
-// Space, Delete, Left, Right, Up, Down, PageUp, PageDown, Home, End, F1 to F12) or modifiers joined with + (shift+Enter, cmd+a). "text <s>" types s and "hold <key>" holds a key down.
+const KEYS: &str = "one character, Enter, Backspace, Tab, Escape, Space, Delete, Left, Right, Up, Down, PageUp, PageDown, Home, End or F1 to F12, with shift, cmd, alt or ctrl before it, such as cmd+k";
+
+// One key per line: one of KEYS (shift+Enter, cmd+a). "text <s>" types s and "hold <key>" holds a key down.
 pub fn keystrokes(body: &str) -> Result<Vec<Press>, String> {
     let mut out = Vec::new();
     for line in body.lines() {
@@ -342,7 +343,7 @@ pub fn keystrokes(body: &str) -> Result<Vec<Press>, String> {
             }));
         } else if !line.is_empty() {
             let (name, held) = line.strip_prefix("hold ").map_or((line, false), |name| (name, true));
-            let stroke = stroke(name).ok_or_else(|| format!("unknown key {name}"))?;
+            let stroke = stroke(name).ok_or_else(|| format!("unknown key {name}, use {KEYS}"))?;
             out.push(Press { stroke, held });
         }
     }
