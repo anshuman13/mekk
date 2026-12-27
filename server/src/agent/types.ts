@@ -338,6 +338,8 @@ export type UsageSource = {
 
 export type ProviderUsage = UsageSource & {
   chatKey(sessionId?: string): UsageKey | undefined;
+  // Until when the provider refuses the account, 0 when it does not.
+  limitedUntil?(account: Account): number;
   // Reads past usage the provider kept before this server recorded it.
   backfill?(): void;
 };
@@ -350,8 +352,23 @@ export type ProviderLogin = {
   id: string;
   name: string;
   state: 'in' | 'lost' | 'none';
-  run: { cmd: string[]; env?: Record<string, string | undefined>; paste: boolean; done: () => void } | null;
+  run: SignInRun | null;
+  // Signs out through the CLI.
+  out?: { cmd: string[]; env?: Record<string, string | undefined>; done: () => void };
+  // The CLI is not on this Mac. after: the sign-in once it is there, null when installing did not bring it.
+  install?: { cmd: string[]; env?: Record<string, string | undefined>; after: () => SignInRun | null };
   account?: { slot: string; who: Who | null };
+};
+
+export type SignInRun = {
+  cmd: string[];
+  env?: Record<string, string | undefined>;
+  paste: boolean;
+  done: () => void;
+  // Signs in beside the login there is, which `done` replaces. end: runs after every attempt.
+  aside?: () => { env: Record<string, string | undefined>; done: () => void; end: () => void };
+  note?: string;
+  docs?: string;
 };
 
 export type Who = { signedIn: boolean; email?: string; org?: string; orgId?: string };
@@ -364,6 +381,8 @@ export type ProviderStrategy = {
   accounts(): Account[];
   // The sign-ins the setup list shows, one per account.
   logins(): Promise<ProviderLogin[]>;
+  // The id of the sign-in a chat uses, for a provider with several.
+  signInOf?(chat: { sessionId: string | null; cwd: string }): string;
   // Notes the account a chat runs on, so it reopens there.
   rememberAccount?(sessionId: string, account: Account): void;
   // What a chat that starts in the folder says about its account.

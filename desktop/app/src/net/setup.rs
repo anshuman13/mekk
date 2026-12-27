@@ -27,8 +27,14 @@ impl Api {
         self.json_call("POST", path, &[], &Value::Null, SLOW).map(drop)
     }
 
-    pub fn sign_in(&self, id: &str) -> Result<SignIn, String> {
-        self.sign_in_call("POST", "/api/signin", &[], &json!({ "id": id }))
+    // install: puts the provider's program on the Mac first.
+    pub fn sign_in(&self, id: &str, install: bool) -> Result<SignIn, String> {
+        self.sign_in_call("POST", "/api/signin", &[], &json!({ "id": id, "install": install }))
+    }
+
+    pub fn sign_out(&self, id: &str) -> Result<(), String> {
+        self.json_call("POST", "/api/signout", &[], &json!({ "id": id }), WAIT)
+            .map(drop)
     }
 
     pub fn sign_in_code(&self, id: &str, code: &str) -> Result<SignIn, String> {

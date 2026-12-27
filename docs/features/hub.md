@@ -122,15 +122,15 @@ taken out elsewhere is not saved back: the phone says so and offers Add again.
   command. A message then says to go on at the Mac, in the morning brief in place of the button and in the Status sheet under
   the row
 - **Sign in** on the desktop: Claude shows Open page and Copy link, with which browser to open it in: the browser approves the account
-  it is already signed in to, so nothing opens on its own. The page then shows a code to paste in the row. For Codex its
-  page opens at once and asks for the code the row shows, and the row asks the server if it went through when the window becomes active again,
-  or on Check. Cancel ends it, a failure says why with Try again; one the server no longer knows says "This sign-in is
-  over". Settings > Models has the same sign-in for each Claude account
+  it is already signed in to, so nothing opens on its own, and the row names the address of before. The page then shows a code to paste in the row. For Codex its
+  page opens at once and asks for the code the row shows, and the row goes on by itself. The end names the address, with Done and Wrong account.
+  Another account than before, or one Mekk already has, is said with Sign in again first. A failure is one sentence with one button (a wrong
+  code has Get a new code) and the command's own line behind Show why. Settings > Models has the same sign-in for each Claude account
   ([models.md](models.md#personal-and-work-claude-accounts)) and for Codex
 - **Sign in** on the phone (`codex/setup/SignInPage.kt`) is a page with one step at a time, from Settings > Accounts or a setup
   row. The sign-in page opens in the browser at once, and Copy link is for another browser or a private window. For Claude,
   Paste code takes the code from the clipboard and sends it; a link or a sentence is not sent. For ChatGPT the page shows the
-  code to type and asks the server when the app comes back. The code is in no saved state, log or error
+  code to type and asks the server every 3 seconds while it is on screen. The code is in no saved state, log or error
 - **Phone**: the [thread](#thread) is in place of Home. What needs you, there and in Go through (`codex/overview/HomeLists.kt`), is
   the chats that wait for an answer, open Slack and mail asks without a date, and tasks to confirm, in that order with the asks
   that have a drafted reply first, and the newest first in each. Failed and finished chats are only in Sessions, and a task

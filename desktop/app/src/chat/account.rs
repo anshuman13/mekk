@@ -23,7 +23,7 @@ fn day_of(until: i64, now: i64) -> Option<String> {
     Some(local(until).strftime(form).to_string())
 }
 
-fn until_time(until: i64, now: i64) -> String {
+pub fn until_time(until: i64, now: i64) -> String {
     let day = day_of(until, now).map(|d| format!("{d} ")).unwrap_or_default();
     format!("{day}{}", clock(until))
 }

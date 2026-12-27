@@ -1,4 +1,10 @@
-import { ACCOUNT_NAME, type Provider, type UsageAccount, type UsageReport } from '../../../shared/protocol.js';
+import {
+  ACCOUNT_NAME,
+  type Account,
+  type Provider,
+  type UsageAccount,
+  type UsageReport,
+} from '../../../shared/protocol.js';
 import { burnRate, helperAdvice } from '../../../shared/build/build.js';
 import { limitLabel } from '../../../shared/workspace/providers.js';
 import { provider, providerIds, providerOf } from '../agent/registry.js';
@@ -37,6 +43,14 @@ export async function usageReport(
         };
       }),
   };
+}
+
+// When a full account has room again, by the refusal it got and by its last sample. Null when it has room.
+export function fullUntilOf(account: Account | 'codex', now = Date.now()) {
+  const u = latestSample(account);
+  const full = [u?.fiveHour, u?.week].filter((w) => w && w.pct >= 100).map((w) => w?.resetsAt ?? 0);
+  const until = Math.max(account === 'codex' ? 0 : (provider('claude').usage.limitedUntil?.(account) ?? 0), ...full);
+  return until > now ? until : null;
 }
 
 export function usageKey(o: { chat?: string; provider?: Provider }): UsageKey | undefined {

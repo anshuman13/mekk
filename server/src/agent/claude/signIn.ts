@@ -35,6 +35,7 @@ export function claudeLogins(): Promise<ProviderLogin[]> {
         paste: true,
         done: () => clearRefused(a),
       },
+      out: { cmd: ['claude', 'auth', 'logout'], env: accountEnv(a), done: () => clearRefused(a) },
       account: { slot: labels[a], who },
     };
   };

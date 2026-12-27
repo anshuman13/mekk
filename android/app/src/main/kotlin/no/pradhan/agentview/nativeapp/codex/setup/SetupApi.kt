@@ -21,7 +21,17 @@ class SetupApi(private val api: Api) {
     // Opens the connectors of a Claude account on the Mac.
     suspend fun connectors(account: String) = attempt { api.post("/api/open", openConnectorsBody(account)) }
 
-    suspend fun signIn(id: String) = signIn { api.post(SIGN_IN, buildJsonObject { put("id", id) }.toString()) }
+    // install: puts the provider's program on the Mac first.
+    suspend fun signIn(id: String, install: Boolean) = signIn {
+        val body = buildJsonObject {
+            put("id", id)
+            put("install", install)
+        }
+        api.post(SIGN_IN, body.toString())
+    }
+
+    suspend fun signOut(id: String) =
+        attempt { api.post("/api/signout", buildJsonObject { put("id", id) }.toString()) }
 
     suspend fun signInState(id: String) = signIn { api.get("$SIGN_IN?id=${enc(id)}") }
 

@@ -7,7 +7,8 @@ import { codexInstructionFiles } from './instructions.js';
 import { codexRules, codexSandbox } from './unattended.js';
 import { codexMcpConfig, codexMcpDef, codexMcpProbe, readCodexServers } from './mcp.js';
 import { codexInfo, codexTranscript, renameThread } from './threads.js';
-import { codexBin, codexSignedIn, codexUsed, forgetCodexLogin, NOT_SIGNED_IN } from './binary.js';
+import { codexSignedIn, NOT_SIGNED_IN } from './binary.js';
+import { codexLogin } from './signIn.js';
 import { codexUsage } from './usage.js';
 import { codexFirstCommit, codexList, codexOutput, codexRead, codexRemove, searchRollouts } from './transcripts.js';
 
@@ -19,11 +20,7 @@ export const codexStrategy: ProviderStrategy = {
     if (!(await codexSignedIn())) throw new Error(NOT_SIGNED_IN);
   },
   accounts: () => [],
-  logins: async () => {
-    const lost = () => (codexUsed() ? 'lost' : 'none');
-    const run = { cmd: [codexBin(), 'login', '--device-auth'], paste: false, done: forgetCodexLogin };
-    return [{ id: 'codex', name: 'Codex', state: (await codexSignedIn()) ? 'in' : lost(), run }];
-  },
+  logins: async () => [await codexLogin()],
   usage: {
     keys: async () => ((await codexSignedIn()) ? ['codex'] : []),
     sample: () => codexUsage(),

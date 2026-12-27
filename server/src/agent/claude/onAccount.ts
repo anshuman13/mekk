@@ -72,6 +72,10 @@ export function accountUse(used: Account, cwd: string): AccountUse {
   };
 }
 
+// The sign-in a chat uses, for the process that does not run it.
+export const signInOf = (c: { sessionId: string | null; cwd: string }) =>
+  `claude:${(c.sessionId && savedAccounts()[c.sessionId]) || homeAccount(c.cwd)}`;
+
 // For a chat that has not started in the folder yet.
 export function onAccountIn(cwd: string): OnAccount {
   const mordin = mordinOn(cwd);

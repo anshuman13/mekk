@@ -3,7 +3,7 @@
 pub mod rules;
 mod view;
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
@@ -14,12 +14,14 @@ use crate::net::Api;
 use crate::ops::mcp::CONNECTORS_URL;
 use crate::shell::{RunInTerminal, wake};
 use crate::sidebar::Page;
-use rules::{Kind, SetupAction, SetupRow, SignIn, Step, after_code, due, looked, settings_group, shown, started};
+use rules::{Kind, SetupAction, SetupRow, SignIn, Step, due, looked, settings_group, shown, started};
+
+const LOOK_AGAIN: Duration = Duration::from_secs(3);
 
 // Asks the shell for a group of Settings.
 pub struct ShowSettings(pub &'static str);
 
-// A sign-in went through.
+// An account was signed in or out.
 pub struct SignedIn;
 
 struct Signing {
@@ -29,6 +31,16 @@ struct Signing {
     not_yet: bool,
     // Its link was copied.
     copied: bool,
+    // The command's own line is open.
+    shows: bool,
+}
+
+// Sign out was pressed: it asks, runs, or failed with why.
+#[derive(Clone, PartialEq)]
+pub enum Leaving {
+    Asks,
+    Runs,
+    Failed(String),
 }
 
 pub struct Setup {
@@ -45,6 +57,7 @@ pub struct Setup {
     busy: Option<String>,
     failed: Option<(String, String)>,
     signing: Option<Signing>,
+    leaving: Option<(String, Leaving)>,
     // Counts the sign-in's requests: an answer to an earlier one is dropped.
     asks: u64,
     code: Entity<InputState>,
@@ -75,6 +88,7 @@ impl Setup {
             busy: None,
             failed: None,
             signing: None,
+            leaving: None,
             asks: 0,
             code,
             _subs: subs,
@@ -119,7 +133,10 @@ impl Setup {
 
     fn took(&mut self, got: Result<Vec<SetupRow>, String>, cx: &mut Context<Self>) {
         let busy = self.busy.take();
-        let done = self.signing.take_if(|s| s.step == Step::Done).is_some();
+        let done = self
+            .signing
+            .take_if(|s| matches!(s.step, Step::Done { email: None, .. }))
+            .is_some();
         let mut changed = busy.is_some() || done || !std::mem::replace(&mut self.known, true);
         match got {
             Ok(rows) => {
@@ -179,12 +196,18 @@ impl Setup {
     // Starts the sign-in on the server. Codex's link opens here; Claude's waits for the user to pick the browser, since
     // the page approves the account that browser is signed in to. Only one runs, so another one ends.
     pub fn sign_in(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.start(id, false, window, cx);
+    }
+
+    pub(super) fn start(&mut self, id: &str, install: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.leaving = None;
         if self.signing.as_ref().is_some_and(|s| s.id != id) {
             self.cancel(cx);
         }
         self.code.update(cx, |i, cx| i.set_value("", window, cx));
         let window = window.window_handle();
-        self.ask(id, Step::Starting, Api::sign_in, cx, move |s, reply, cx| {
+        let begin = move |api: &Api, id: &str| api.sign_in(id, install);
+        self.ask(id, Step::Starting, begin, cx, move |s, reply, cx| {
             let step = started(reply);
             match &step {
                 Step::Paste { .. } => {
@@ -215,24 +238,78 @@ impl Setup {
         }
         let id = id.clone();
         let send = move |api: &Api, id: &str| api.sign_in_code(id, &code);
-        self.ask(&id, Step::Checking, send, cx, |_, reply, _| Some(after_code(reply)));
+        self.ask(&id, Step::Checking, send, cx, |_, reply, _| Some(started(reply)));
     }
 
     // Whether a sign-in that waits for its page went through, asked when the user comes back from it or
     // presses Check.
     fn check_sign_in(&mut self, pressed: bool, cx: &mut Context<Self>) {
-        let Some(s) = self.signing.as_ref().filter(|s| s.step.waits()) else {
+        let Some(s) = self.signing.as_ref().filter(|s| s.step.waits() || s.step.follows()) else {
             return;
         };
         let (id, step) = (s.id.clone(), s.step.clone());
+        let now = step.clone();
         self.ask(&id, step, Api::sign_in_state, cx, move |s, reply, cx| {
-            let step = looked(reply);
+            let step = looked(&now, reply);
+            // Installing went over into signing in.
+            if let Some(Step::Type { url, .. }) = &step {
+                cx.open_url(url);
+            }
             if let (true, None, Some(signing)) = (pressed, &step, &mut s.signing) {
                 signing.not_yet = true;
                 cx.notify();
             }
+            if step.is_none() {
+                s.follow(cx);
+            }
             step
         });
+    }
+
+    // Looks again in a while. Another request meanwhile looks for itself.
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        if !self.signing.as_ref().is_some_and(|s| s.step.follows()) {
+            return;
+        }
+        let n = self.asks;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(LOOK_AGAIN).await;
+            let _ = this.update(cx, |s, cx| {
+                if s.asks == n {
+                    s.check_sign_in(false, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub fn ask_out(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.leaving = Some((id.to_owned(), Leaving::Asks));
+        cx.notify();
+    }
+
+    fn stay(&mut self, cx: &mut Context<Self>) {
+        self.leaving = None;
+        cx.notify();
+    }
+
+    fn sign_out(&mut self, id: String, cx: &mut Context<Self>) {
+        self.leaving = Some((id.clone(), Leaving::Runs));
+        cx.notify();
+        let api = self.api.clone();
+        cx.spawn(async move |this, cx| {
+            let of = id.clone();
+            let done = cx.background_spawn(async move { api.sign_out(&of) }).await;
+            let _ = this.update(cx, |s, cx| {
+                s.leaving = done.err().map(|e| (id, Leaving::Failed(e)));
+                if s.leaving.is_none() {
+                    cx.emit(SignedIn);
+                    s.read(cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     // Sends one request of the sign-in and shows `step` meanwhile; `f` gives the next step, None to stay.
@@ -249,12 +326,14 @@ impl Setup {
         if self.signing.as_ref().is_none_or(|s| s.step != step) {
             cx.notify();
         }
-        self.signing = Some(Signing {
+        let same = self.signing.take().filter(|s| s.id == id && s.step == step);
+        self.signing = Some(same.unwrap_or_else(|| Signing {
             id: id.clone(),
             step,
             not_yet: false,
             copied: false,
-        });
+            shows: false,
+        }));
         cx.spawn(async move |this, cx| {
             let reply = cx.background_spawn(async move { call(&api, &id) }).await;
             let _ = this.update(cx, |s, cx| {
@@ -277,8 +356,15 @@ impl Setup {
         cx.notify();
     }
 
+    fn show_why(&mut self, cx: &mut Context<Self>) {
+        if let Some(s) = &mut self.signing {
+            s.shows = true;
+        }
+        cx.notify();
+    }
+
     fn stepped(&mut self, step: Step, cx: &mut Context<Self>) {
-        let done = step == Step::Done;
+        let done = matches!(step, Step::Done { .. });
         if let Some(s) = &mut self.signing {
             s.step = step;
         }
@@ -286,6 +372,7 @@ impl Setup {
             cx.emit(SignedIn);
             self.read(cx);
         }
+        self.follow(cx);
         cx.notify();
     }
 

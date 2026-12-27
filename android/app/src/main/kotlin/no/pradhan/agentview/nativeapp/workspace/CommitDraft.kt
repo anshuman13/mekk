@@ -286,7 +286,7 @@ class Committing(
             StepDoes.SIGN_IN -> {
                 // The form then has Open it again, also when you give up on it.
                 draft.pull.refused = null
-                hub.setup.signIn(GITHUB, link)
+                hub.setup.signIn(GITHUB, open = link)
             }
             StepDoes.CHAT -> hub.showChat(chat)
         }

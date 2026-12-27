@@ -3,7 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { PROFILE_ACCOUNT } from '../../../shared/protocol.js';
 import type { ScanHealth } from '../../../shared/hub/types.js';
 import { neverStore } from '../../../shared/wiki/neverStore.js';
-import type { ClaudeAccounts, SetupAction, SetupRow } from '../../../shared/workspace/setup.js';
+import type { ClaudeAccounts, SetupAction, SetupRow, SignIn } from '../../../shared/workspace/setup.js';
+import type { Account, LiveChat } from '../../../shared/protocol.js';
 import { provider, providerIds } from '../agent/registry.js';
 import type { ProviderLogin } from '../agent/types.js';
 import { githubLogin } from '../integrations/github.js';
@@ -11,7 +12,10 @@ import { hubConfigured, hubRunsHere, hubScans } from '../integrations/assistant.
 import { notePhone, phoneSeen } from '../presence.js';
 import { homeRelative, shellPath } from '../settings.js';
 import { workspaceDirs } from '../workspace/files.js';
-import { claudeAccounts, sameAccountRow } from './claudeAccounts.js';
+import { startSignIn } from '../agent/signIn.js';
+import { fullUntilOf } from '../usage/report.js';
+import { sampleAll } from '../usage/sampler.js';
+import { claudeAccounts, codexAccount, type Room, sameAccountRow, signedInAs } from './claudeAccounts.js';
 import { macLabel } from './macs.js';
 
 export type Setup = {
@@ -170,10 +174,33 @@ const readLogins = async () => (await Promise.all(providerIds().map((id) => prov
 export const loginOf = async (id: string) =>
   id === githubLogin.id ? githubLogin : (await readLogins()).find((l) => l.id === id && l.run);
 
-export const readClaudeAccounts = async (): Promise<ClaudeAccounts> => ({
-  mac: macLabel(),
-  accounts: claudeAccounts(await provider('claude').logins()),
+// Starts a sign-in whose end says who it took.
+export async function signInTo(id: string, install?: boolean): Promise<SignIn | null> {
+  const login = await loginOf(id);
+  const before = login?.account?.who?.email;
+  const told = async () => {
+    // The usage Mekk has is of the account before.
+    void sampleAll();
+    return signedInAs(await readLogins(), id, before);
+  };
+  return login ? startSignIn(login, { install, told }) : null;
+}
+
+const roomFor = (chats: LiveChat[]): Room => ({
+  fullUntil: (id) => fullUntilOf(id.replace('claude:', '') as Account | 'codex'),
+  waiting: (id) =>
+    chats
+      .filter(
+        (c) => c.waits?.why === 'signed_out' && id === (provider(c.provider ?? 'claude').signInOf?.(c) ?? c.provider),
+      )
+      .map((c) => ({ id: c.id, title: c.title })),
 });
+
+export async function readClaudeAccounts(chats: LiveChat[] = []): Promise<ClaudeAccounts> {
+  const [claude, [codex]] = await Promise.all([provider('claude').logins(), provider('codex').logins()]);
+  const room = roomFor(chats);
+  return { mac: macLabel(), accounts: claudeAccounts(claude, room), codex: codexAccount(codex, room) };
+}
 
 export async function readSetup(phoneElsewhere: () => Promise<boolean>): Promise<SetupRow[]> {
   const roots = workspaceDirs();

@@ -1,11 +1,11 @@
 package no.pradhan.agentview.nativeapp.codex.setup
 
 import kotlinx.serialization.Serializable
+import no.pradhan.agentview.nativeapp.chat.account.untilTime
 import no.pradhan.agentview.nativeapp.net.ApiError
 import no.pradhan.agentview.nativeapp.net.ProviderOption
 import no.pradhan.agentview.nativeapp.ops.UsageAccount
 import no.pradhan.agentview.nativeapp.ui.loadErrorText
-import kotlin.math.roundToInt
 
 // What Mekk still needs (shared/workspace/setup.ts) and the steps of a sign-in, the same as the desktop's
 // (desktop/app/src/hub/setup/rules.rs).
@@ -24,13 +24,33 @@ data class ClaudeAccount(
     val state: String = "none",
     val email: String? = null,
     val org: String? = null,
-    val same: String? = null
+    val same: String? = null,
+    val fullUntil: Long? = null,
+    // The chats that go on once it is signed in again.
+    val waiting: List<WaitingChat> = emptyList(),
+    // Its program is not on the Mac yet.
+    val install: Boolean = false
 ) {
     override fun toString() = "ClaudeAccount($id, $state)"
 }
 
 @Serializable
-data class ClaudeAccounts(val mac: String = "", val accounts: List<ClaudeAccount> = emptyList())
+data class WaitingChat(val id: String, val title: String = "")
+
+// codex: the ChatGPT account.
+@Serializable
+data class ClaudeAccounts(
+    val mac: String = "",
+    val accounts: List<ClaudeAccount> = emptyList(),
+    val codex: ClaudeAccount? = null
+)
+
+// How much is left, only for an account that can be used.
+fun roomText(a: ClaudeAccount, now: Long): String = when {
+    a.state != "in" -> ""
+    a.fullUntil != null -> "Full until ${untilTime(a.fullUntil, now)}"
+    else -> "Enough for today"
+}
 
 // The line under an account's name. The organisation is there only when another account has the same email, because
 // then it is what tells them apart.
@@ -40,16 +60,13 @@ fun accountLine(account: ClaudeAccount, all: List<ClaudeAccount>): String {
     return when (account.state) {
         "in" -> who.ifEmpty { "Signed in" }
         "lost" -> listOf("Signed out", who).filter { it.isNotEmpty() }.joinToString(" · ")
-        else -> "Not signed in"
+        else -> if (account.install) "Not installed on this Mac" else "Not signed in"
     }
 }
 
 // The usage of a sign-in's account: "claude:alt" is "alt" there, "codex" is "codex".
 fun usageOf(usage: List<UsageAccount>?, id: String): UsageAccount? =
     usage?.firstOrNull { it.account == id.removePrefix("claude:") }
-
-fun weekUsed(usage: List<UsageAccount>?, id: String): String =
-    usageOf(usage, id)?.latest?.week?.let { "${it.pct.roundToInt()}% of the week" }.orEmpty()
 
 // Empty until the accounts are read.
 fun signedInText(accounts: List<ClaudeAccount>?, providers: List<ProviderOption>): String {
@@ -85,7 +102,14 @@ data class SignIn(
     val url: String? = null,
     val userCode: String? = null,
     val error: String? = null,
-    val slot: String? = null
+    val slot: String? = null,
+    val expects: String? = null,
+    val email: String? = null,
+    val warns: String? = null,
+    val detail: String? = null,
+    val again: String? = null,
+    val note: String? = null,
+    val docs: String? = null
 ) {
     override fun toString() = "SignIn($state)"
 }
@@ -105,19 +129,31 @@ sealed interface Step {
     data object Starting : Step
 
     // The page shows a code to paste here.
-    data class Paste(val url: String, val slot: String? = null) : Step {
+    data class Paste(val url: String, val slot: String? = null, val expects: String? = null) : Step {
         override fun toString() = "Paste"
     }
 
-    // The page asks for this code.
-    data class Type(val url: String, val code: String) : Step {
+    // The page asks for this code. note: what helps when it refuses.
+    data class Type(val url: String, val code: String, val note: String? = null) : Step {
         override fun toString() = "Type"
     }
 
+    // The provider's program is not on the Mac; docs is its page about it.
+    data class Missing(val why: String, val install: String, val docs: String?) : Step
+    data object Installing : Step
     data object Checking : Step
-    data object Done : Step
-    data class Failed(val why: String) : Step
+
+    // Who is signed in now, and what is wrong with that.
+    data class Done(val email: String? = null, val warns: String? = null) : Step {
+        override fun toString() = "Done"
+    }
+
+    // A sentence, the label of the button that starts over, and the command's own line.
+    data class Failed(val why: String, val again: String = "Retry", val detail: String? = null) : Step
 }
+
+// It ends on its own, so it is asked again and again.
+val Step.follows get() = this is Step.Installing || this is Step.Type
 
 val Step.page
     get() = when (this) {
@@ -130,30 +166,33 @@ fun failure(e: Throwable) = loadErrorText(e.message?.ifEmpty { null } ?: "Reques
 
 fun started(reply: Result<SignIn>): Step {
     val s = reply.getOrElse { return Step.Failed(failure(it)) }
-    val url = s.url?.takeIf { it.startsWith("https://") }
-    return when {
-        s.state == "done" -> Step.Done
-        s.state != "waiting" -> Step.Failed(s.error ?: "The sign-in failed")
-        url == null -> Step.Failed("The sign-in gave no link")
-        s.paste -> Step.Paste(url, s.slot)
-        s.userCode == null -> Step.Failed("The sign-in gave no code to type")
-        else -> Step.Type(url, s.userCode)
+    return when (s.state) {
+        "done" -> Step.Done(s.email, s.warns)
+        "installing" -> Step.Installing
+        "missing" -> Step.Missing(s.error.orEmpty(), s.again ?: "Install", s.docs)
+        "waiting" -> waiting(s) ?: failed(s, "The sign-in page did not come")
+        else -> failed(s, "Signing in did not work")
     }
 }
 
-// A sign-in that still waits after its code did not take it.
-fun afterCode(reply: Result<SignIn>): Step =
-    started(reply).let { if (it.page == null) it else Step.Failed("The code was not accepted") }
+private fun failed(s: SignIn, why: String) = Step.Failed(s.error ?: why, s.again ?: "Retry", s.detail)
 
-// The sign-in on the Mac may repeat what it was given, so a failure that holds the code is said in other words.
-fun withoutCode(step: Step, code: String): Step =
-    if (step is Step.Failed && code in step.why) Step.Failed("The code was not accepted") else step
+private fun waiting(s: SignIn): Step? {
+    val url = s.url?.takeIf { it.startsWith("https://") } ?: return null
+    return if (s.paste) Step.Paste(url, s.slot, s.expects) else s.userCode?.let { Step.Type(url, it, s.note) }
+}
 
-// What a look at a waiting sign-in changes. Null keeps the step: it still waits, or the server did not answer.
-fun looked(reply: Result<SignIn>): Step? {
-    val error = reply.exceptionOrNull() ?: return started(reply).takeIf { it.page == null }
-    // The server restarted, or the sign-in was cancelled elsewhere.
-    return if ((error as? ApiError)?.code == HTTP_NOT_FOUND) Step.Failed("This sign-in is over") else null
+// What a look at a sign-in changes. Null keeps the step: it is where it was, or the server did not answer.
+fun looked(now: Step, reply: Result<SignIn>): Step? {
+    val error = reply.exceptionOrNull()
+    return when {
+        error != null ->
+            Step.Failed("Mekk was restarted, so this sign-in is over")
+                .takeIf { (error as? ApiError)?.code == HTTP_NOT_FOUND }
+        // Installed, and its page does not have a link yet.
+        reply.getOrNull()?.let { it.state == "waiting" && it.url == null } == true -> null
+        else -> started(reply).takeIf { it != now }
+    }
 }
 
 private const val HTTP_NOT_FOUND = 404

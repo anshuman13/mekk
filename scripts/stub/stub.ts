@@ -28,7 +28,7 @@
 // `hook` stands for 30 lines of a failing git hook. DELETE /stub/fail clears them all, or one with ?path.
 // POST /api/signin gives a sign-in that waits: Codex and GitHub show a code to type, any other login takes a pasted one. The code
 // "wrong" fails and any other signs in: a Claude slot then holds sam@<slot>.example, or Personal's account after the code
-// "same". The two are done once POST /stub/signin says so.
+// "same". The two are done once POST /stub/signin says so. Codex has to be installed first, which takes until the next GET.
 // POST /stub/build with a state of build.ts (working, permission, command, question, round, approval, limit, retry, blocked, paused,
 // check, done) as the body puts a build with a spec on the open chat. An answer or Resume there leads to working.
 // The states of design.ts (design-choose to design-done) put a build with a design there.
@@ -107,7 +107,13 @@ import type { ProviderLogin, Who } from '../../server/src/agent/types';
 import described from './travel.sketch.json';
 import pocket from './travel-phone.sketch.json';
 import { pageOf } from '../../server/src/sketch/pictures';
-import { claudeAccounts, sameAccountRow } from '../../server/src/http/claudeAccounts';
+import {
+  claudeAccounts,
+  codexAccount,
+  type Room,
+  sameAccountRow,
+  signedInAs,
+} from '../../server/src/http/claudeAccounts';
 import {
   MACRO,
   SECTOR_ETFS,
@@ -1370,7 +1376,11 @@ const GET: Record<string, (u: URL) => unknown> = {
       action: { label: 'Sign in', kind: 'connectors', value: 'alt' },
     },
   ],
-  '/api/setup/accounts': () => ({ mac: 'Stub-Mac', accounts: claudeAccounts(claudeLogins()) }),
+  '/api/setup/accounts': () => ({
+    mac: 'Stub-Mac',
+    accounts: claudeAccounts(claudeLogins(), stubRoom),
+    codex: codexAccount(codexLogin(), stubRoom),
+  }),
   '/api/travel': () => travel(),
   '/api/sketches': () =>
     [
@@ -1979,44 +1989,86 @@ const who: Record<string, Who> = {
   'claude:main': PERSONAL,
   'claude:alt': { signedIn: true, email: 'sam@work.example', org: 'Example Ltd', orgId: 'org-alt' },
 };
+const loginState = (id: string) => (who[id]?.signedIn ? 'in' : who[id] ? 'lost' : 'none');
 const claudeLogins = (): ProviderLogin[] =>
   Object.entries(SLOTS).map(([id, slot]) => ({
     id,
     name: `The ${slot} Claude account`,
-    state: who[id] ? 'in' : 'none',
+    state: loginState(id),
     run: null,
     account: { slot, who: who[id] ?? null },
   }));
 
+// Codex is not on the Mac until its sign-in has installed it. Personal is full.
+let codexOnMac = false;
+const codexLogin = (): ProviderLogin => ({
+  id: 'codex',
+  name: 'Codex',
+  state: loginState('codex'),
+  run: null,
+  account: { slot: 'ChatGPT', who: who.codex ?? null },
+  ...(!codexOnMac && { install: { cmd: [], after: () => null } }),
+});
+const stubRoom: Room = {
+  fullUntil: (id) => (id === 'claude:main' ? Date.now() + 2 * 3600_000 : null),
+  waiting: (id) =>
+    id === 'claude:alt'
+      ? [
+          { id: 'w1', title: 'Refund twice' },
+          { id: 'w2', title: 'Opening hours' },
+        ]
+      : [],
+};
+
 let signIn: SignIn | null = null;
 function takeCode(code: string): SignIn | null {
   if (!signIn) return null;
-  if (code === 'wrong') return { ...signIn, state: 'failed', error: 'Invalid code' };
+  if (code === 'wrong')
+    return {
+      ...signIn,
+      state: 'failed',
+      error: 'That code is wrong or too old',
+      again: 'Get a new code',
+      detail: "Couldn't log in: That code wasn't accepted.",
+    };
   const { id, slot } = signIn;
   if (slot) {
     const name = slot.toLowerCase();
     const own = { signedIn: true, email: `sam@${name}.example`, org: `${slot} Ltd`, orgId: `org-${name}` };
     who[id] = code === 'same' ? PERSONAL : own;
   }
-  return { ...signIn, state: 'done' };
+  return { ...signIn, state: 'done', ...signedInAs(claudeLogins(), id, code === 'same' ? undefined : signIn.expects) };
 }
-const newSignIn = (id: string): SignIn => {
+const newSignIn = (id: string, install?: boolean): SignIn => {
+  if (id === 'codex' && !codexOnMac) {
+    codexOnMac = !!install;
+    const docs = 'https://learn.chatgpt.com/docs/auth';
+    const missing = { error: 'Codex is not installed on this Mac', again: 'Install Codex', docs };
+    return { id, paste: false, ...(install ? { state: 'installing' } : { state: 'missing', ...missing }) };
+  }
   const paste = id !== 'codex' && id !== 'github';
   const page = { id, slot: SLOTS[id], state: 'waiting' as const, paste, url: 'https://example.com/sign-in' };
   return paste ? page : { ...page, userCode: 'ABCD-12345' };
 };
 // By method and path, with the body of the request.
-const SIGN_IN: Record<string, (sent: { id: string; code: string }) => SignIn | null> = {
-  'GET /api/signin': () => signIn,
+const SIGN_IN: Record<string, (sent: { id: string; code: string; install?: boolean }) => SignIn | null> = {
+  'GET /api/signin': () => (signIn?.state === 'installing' ? newSignIn(signIn.id) : signIn),
   'DELETE /api/signin': () => null,
-  'POST /api/signin': ({ id }) => newSignIn(id),
+  'POST /api/signin': ({ id, install }) => newSignIn(id, install),
   'POST /api/signin/code': ({ code }) => takeCode(code),
   'POST /stub/signin': () => {
     if (signIn?.id === 'github') gitHubSignedIn();
-    return signIn && { ...signIn, state: 'done' };
+    if (signIn?.id === 'codex') who.codex = { signedIn: true, email: 'sam@example.com' };
+    return (
+      signIn && { ...signIn, state: 'done', ...(who.codex && signIn.id === 'codex' && { email: who.codex.email }) }
+    );
   },
 };
 function signInReply(req: Request, u: URL, body: string) {
+  if (u.pathname === '/api/signout') {
+    who[JSON.parse(body).id] = { signedIn: false };
+    return json({ ok: true });
+  }
   const next = SIGN_IN[`${req.method} ${u.pathname}`];
   if (!next) return null;
   signIn = next(JSON.parse(body || '{}'));

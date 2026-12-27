@@ -26,7 +26,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.CloseHeader
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.Mono
 import io.github.anshuman13.tilework.Text
@@ -48,6 +47,7 @@ fun SignInPage(setup: SetupState, signing: Signing, modifier: Modifier = Modifie
         runCatching { uri.openUri(url) }
         Unit
     }
+    WhileStarted(signing.step.follows) { setup.follow(open) }
     Column(modifier.fillMaxSize().background(palette.bg)) {
         CloseHeader(
             "Sign in to ${signInName(setup.accounts, signing)}",
@@ -57,15 +57,25 @@ fun SignInPage(setup: SetupState, signing: Signing, modifier: Modifier = Modifie
         when (val step = signing.step) {
             Step.Starting -> Loading("Getting the sign-in page")
             Step.Checking -> Loading("Checking the code")
-            Step.Done -> Loading("Signed in")
-            is Step.Paste -> StepBody { PasteCode(setup, step.url) { open(step.url) } }
+            Step.Installing -> Loading("Installing on the Mac. The sign-in page opens after that.")
+            is Step.Done -> if (step.email == null) {
+                Loading("Signed in")
+            } else {
+                StepBody { SignedInAs(step, setup::cancel) { setup.signIn(signing.id, open = open) } }
+            }
+            is Step.Missing -> StepBody {
+                Say(step.why)
+                Button(
+                    step.install,
+                    { setup.signIn(signing.id, install = true, open = open) },
+                    variant = ButtonVariant.Filled,
+                    fill = true
+                )
+                step.docs?.let { url -> Button("Read the docs", { open(url) }, fill = true) }
+            }
+            is Step.Paste -> StepBody { PasteCode(setup, step) { open(step.url) } }
             is Step.Type -> StepBody { TypeCode(setup, step, signing.notYet) { open(step.url) } }
-            is Step.Failed -> ErrorState(
-                step.why,
-                small = false,
-                action = "Retry",
-                onRetry = { setup.signIn(signing.id, open) }
-            )
+            is Step.Failed -> StepBody { DidNotWork(step) { setup.signIn(signing.id, open = open) } }
         }
     }
 }
@@ -77,9 +87,33 @@ private fun StepBody(content: @Composable ColumnScope.() -> Unit) = Column(
     content = content
 )
 
+// The browser gives the account it has open, so the address is said, and what is wrong with it.
+@Composable
+private fun ColumnScope.SignedInAs(step: Step.Done, onDone: () -> Unit, onAgain: () -> Unit) {
+    Say("Signed in as ${step.email}")
+    val warns = step.warns
+    if (warns == null) {
+        Button("Done", onDone, variant = ButtonVariant.Filled, fill = true)
+        Button("Wrong account", onAgain, fill = true)
+    } else {
+        Text(warns, style = Type.subheadline, color = palette.warn)
+        Button("Sign in again", onAgain, variant = ButtonVariant.Filled, fill = true)
+        Button("Keep it", onDone, fill = true)
+    }
+}
+
+@Composable
+private fun ColumnScope.DidNotWork(step: Step.Failed, onAgain: () -> Unit) {
+    var shows by remember(step) { mutableStateOf(false) }
+    Say(step.why)
+    if (shows) step.detail?.let { SelectionContainer { Muted(it) } }
+    Button(step.again, onAgain, variant = ButtonVariant.Filled, fill = true)
+    if (step.detail != null && !shows) Button("Show why", { shows = true }, fill = true)
+}
+
 // The code stays in plain remember: it must not be in the state Android saves.
 @Composable
-private fun ColumnScope.PasteCode(setup: SetupState, url: String, onOpen: () -> Unit) {
+private fun ColumnScope.PasteCode(setup: SetupState, step: Step.Paste, onOpen: () -> Unit) {
     val paste = rememberPasteText()
     val focus = remember { FocusRequester() }
     var code by remember { mutableStateOf("") }
@@ -92,7 +126,11 @@ private fun ColumnScope.PasteCode(setup: SetupState, url: String, onOpen: () -> 
         focus.requestFocus()
         setup.check(pressed = false)
     }
-    Say("The sign-in page is open in your browser. Copy the code it shows, then come back.")
+    Say(
+        "The sign-in page is open in your browser. " +
+            step.expects?.let { "Use $it. " }.orEmpty() +
+            "Copy the code it shows, then come back."
+    )
     TextField(
         code,
         {
@@ -116,7 +154,7 @@ private fun ColumnScope.PasteCode(setup: SetupState, url: String, onOpen: () -> 
         Button("Send code", { send(code) }, variant = ButtonVariant.Filled, fill = true)
     }
     Muted("Wrong account in the browser? Copy the link and open it in a private window.")
-    LinkButtons(url, onOpen)
+    LinkButtons(step.url, onOpen)
 }
 
 @Composable
@@ -127,12 +165,13 @@ private fun ColumnScope.TypeCode(setup: SetupState, step: Step.Type, notYet: Boo
         if (notYet) {
             "Not signed in yet. Type this code on the page, then check again."
         } else {
-            "The sign-in page is open in your browser. Type this code there, then come back."
+            "The sign-in page is open in your browser. Type this code there. Mekk goes on by itself."
         }
     )
     SelectionContainer { Text(step.code, style = Type.headline.copy(fontFamily = Mono.fontFamily), color = palette.fg) }
     Button("Copy code", { copy(step.code, "Code") }, variant = ButtonVariant.Filled, fill = true)
     Button("Check now", { setup.check(pressed = true) }, fill = true)
+    step.note?.let { Muted(it) }
     Muted("Wrong account in the browser? Copy the link and open it in a private window.")
     LinkButtons(step.url, onOpen)
 }

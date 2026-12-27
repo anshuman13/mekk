@@ -41,7 +41,11 @@ for an unverified chat-only ID). A removed catalog choice needs a new selection.
 metadata. Free choices require a free route and zero prices for every listed charge. Offline results are display-only.
 
 **Codex**: chats can run on the Codex CLI with a ChatGPT plan (`codex app-server`, one process per chat). Sign in once from
-the desktop app: Settings > Models > Codex has Sign in, which opens the ChatGPT page and shows the code to type there. A login that
+Settings > Models > ChatGPT, or Settings > Accounts on the phone, which opens the ChatGPT page and shows the code to type there. When Codex is not
+on the Mac, Install runs OpenAI's own installer first (`curl -fsSL https://chatgpt.com/codex/install.sh | sh`, into `~/.local/bin`, which it adds to the shell's PATH)
+and goes on with the sign-in; Read the docs opens OpenAI's page. Switch account signs in beside the login there is, which stays until the new one
+is good (`agent/codex/signIn.ts`); with the login in the keychain it is replaced directly. A Codex chat that is open keeps the account of before until it is opened again.
+Device code sign-in may first have to be turned on in ChatGPT's security settings. A login that
 was lost also has its row on Home (see [hub.md](hub.md)). Start one by making Codex the provider for new chats. The
 "New chats" choice in Settings > Models sets the provider a chat starts on
 (`defaultProvider` in settings.json); Fork chat keeps the parent's provider. The
@@ -70,15 +74,16 @@ allowed domains).
 account, next to the personal one in `~/.claude`. Each shares settings, skills, plugins and chat history with `~/.claude` and keeps its own
 login. Run the script before the first sign-in, then sign in under Settings > Models.
 
-Settings > Models on the desktop lists the Claude accounts of the Mac the app is connected to, which it names. Each
-shows the email and organisation it is signed in with, and Sign in, or Switch account when it is signed in. The link is
+Settings > Models on the desktop lists the Claude accounts and ChatGPT of the Mac the app is connected to, which it names. Each
+shows the email and organisation it is signed in with, "Enough for today" or "Full until 12:10", and Sign in, or Switch account and Sign out when it is
+signed in. Sign out asks first. A signed out account stands first, with the chats that wait for it. The link is
 opened by hand, with Open page or Copy link, in the browser or private window that has that account, and the page's code is pasted
 in the row, which then shows the account it got. Two that hold the same email and organisation both say "Same account as Work", and Home
 has a Setup row for it.
 
-On the phone, Settings > Accounts has a row per account with its email and how much of the week it has used, then ChatGPT and
+On the phone, Settings > Accounts has a row per account with its email and the same words, then ChatGPT and
 OpenRouter. The organisation is in the row only when two accounts share an email. Only an account that is not signed in has a
-button; a tap on another one shows its limits and Sign in as someone else. A sign-in is a page of its own ([hub.md](hub.md)).
+button; a tap on another one shows what is left of its limits, Switch account and Sign out. A sign-in is a page of its own ([hub.md](hub.md)).
 
 The list is read when the page opens and after a sign-in (`GET /api/setup/accounts`). Emails are
 shown in the apps only, never logged.

@@ -140,9 +140,11 @@ app has connected to this Mac (`~/.mekk/phone-seen.json`) or to another Mac on N
 An expired or missing provider has a `signin` action: `POST /api/signin` `{id}` runs the CLI's own login on the server
 (`server/src/agent/signIn.ts`) and answers with a link for the app to open. Claude's page shows a code that goes back with
 `POST /api/signin/code` `{id, code}`; Codex gives a `userCode` to type on its page, and `GET /api/signin?id=` tells when it is done.
-`DELETE` cancels. A login waits at most 15 minutes, and a good one clears the expired state at once.
+`DELETE` cancels. With Codex not installed the answer is `missing`; the same POST with `install` installs it and answers `installing`, which GET follows.
+`POST /api/signout` `{id}` runs the CLI's own logout. A login waits at most 15 minutes, and a good one clears the expired state at once.
 `GET /api/setup/accounts` names the server's Mac and lists each Claude slot with its login id, state and the email and organisation it
-is signed in with. `same` says which other slots hold that account: the same email and organisation (`http/claudeAccounts.ts`). The emails
+is signed in with. `same` says which other slots hold that account: the same email and organisation (`http/claudeAccounts.ts`). `fullUntil` is when a full account has room again, by its refusal and its
+last usage sample, `waiting` the open chats a signed out one holds up, and `codex` the ChatGPT account, its email read from Codex's login file. The emails
 go to the apps only, never to a log.
 A scan's error is left out when it holds a key or an address.
 `/api/state` holds every event; the `init` the session broadcasts (queue changes, history replace) is a tail too. A tail `init`

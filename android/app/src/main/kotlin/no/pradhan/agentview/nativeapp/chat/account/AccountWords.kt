@@ -24,7 +24,7 @@ private fun dayOf(until: Long, now: Long): String? {
     return DateTimeFormatter.ofPattern(form, Locale.ENGLISH).format(localDay(until))
 }
 
-private fun untilTime(until: Long, now: Long) = listOfNotNull(dayOf(until, now), clock(until)).joinToString(" ")
+internal fun untilTime(until: Long, now: Long) = listOfNotNull(dayOf(until, now), clock(until)).joinToString(" ")
 
 internal fun atTime(until: Long, now: Long) = dayOf(until, now)?.let { "on $it " }.orEmpty() + "at ${clock(until)}"
 

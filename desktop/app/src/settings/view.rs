@@ -200,22 +200,6 @@ impl Settings {
         if self.router_open {
             out.push(self.router_form(cx));
         }
-        if let Some(codex) = public.providers.iter().find(|p| p.id == "codex") {
-            let steps = self.setup.update(cx, |s, cx| s.steps("codex", &c, cx));
-            let (hint, end) = if codex.enabled {
-                ("Signed in", div().into_any_element())
-            } else if steps.is_some() {
-                ("Not signed in", div().into_any_element())
-            } else {
-                let sign_in = kit::button("st-codex", "Sign in", &c).on_click(cx.listener(|s, _, window, cx| {
-                    s.setup.update(cx, |s, cx| s.sign_in("codex", window, cx));
-                }));
-                ("Not signed in", sign_in.into_any_element())
-            };
-            let steps = steps.filter(|_| !codex.enabled);
-            out.push(setting("codex", "Codex", hint, end, &c));
-            out.extend(steps.map(|s| div().px(kit::ROW_PAD).py(tokens::SPACE_12).child(s).into_any_element()));
-        }
         let enabled: Vec<_> = public.providers.iter().filter(|p| p.enabled).collect();
         if let Some(current) = rules::current_provider(&public.providers, public.default_provider.as_deref()) {
             let trailing = if enabled.len() > 1 {

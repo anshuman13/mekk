@@ -14,6 +14,7 @@ import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonRow
 import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ButtonVariant
+import io.github.anshuman13.tilework.ConfirmDialog
 import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.SectionHeader
@@ -30,11 +31,11 @@ import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 
-private const val CODEX = "codex"
 private const val OPENROUTER = "openrouter"
+private const val FULL = 100
 
-// Settings, Accounts: who the connected Mac is signed in as and how much of the week each account has used. Only an
-// account that is not signed in has a button; the rest is behind a tap.
+// Settings, Accounts: who the connected Mac is signed in as and which account has room. A signed out one stands first
+// with what waits for it; the rest of a signed in one is behind a tap.
 @Composable
 fun AccountsPage(hub: Hub, onRouter: () -> Unit, modifier: Modifier = Modifier) {
     val setup = hub.setup
@@ -45,14 +46,16 @@ fun AccountsPage(hub: Hub, onRouter: () -> Unit, modifier: Modifier = Modifier) 
     val signIn = { id: String -> setup.signIn(id) { runCatching { uri.openUri(it) } } }
     WhileStarted(connected) { if (connected) setup.readAccounts() }
     val got = setup.accounts
+    val all = got?.let { it.accounts + listOfNotNull(it.codex) }.orEmpty()
+    val (out, rest) = all.partition { it.state == "lost" }
     Column(modifier) {
-        SectionHeader("Claude")
+        out.forEach { SignedOut(it, onSignIn = { signIn(it.id) }.takeIf { !hub.readOnly }) }
+        SectionHeader("Accounts")
         when {
-            got != null -> got.accounts.forEach { a ->
+            got != null -> rest.forEach { a ->
                 AccountRow(
-                    a.slot,
-                    accountLine(a, got.accounts),
-                    weekUsed(usage.data, a.id),
+                    a,
+                    accountLine(a, all),
                     onSignIn = { signIn(a.id) }.takeIf { a.state != "in" && !hub.readOnly },
                     onOpen = { opened = a.id }.takeIf { a.state == "in" }
                 )
@@ -65,91 +68,100 @@ fun AccountsPage(hub: Hub, onRouter: () -> Unit, modifier: Modifier = Modifier) 
             )
             else -> Loading("Reading the accounts")
         }
-        OtherAccounts(hub, usage.data, onRouter, signIn) { opened = CODEX }
+        OpenRouterRow(hub, onRouter)
     }
-    opened?.let { id ->
-        val account = got?.accounts?.firstOrNull { it.id == id }
+    all.firstOrNull { it.id == opened && it.state == "in" }?.let { a ->
         AccountSheet(
-            account?.slot ?: "ChatGPT",
-            account,
-            usageOf(usage.data, id),
-            onSignIn = { signIn(id) }.takeIf { !hub.readOnly }
+            a,
+            usageOf(usage.data, a.id),
+            setup.stayed?.takeIf { it.first == a.id }?.second,
+            onSignIn = { signIn(a.id) }.takeIf { !hub.readOnly },
+            onSignOut = { setup.signOut(a.id) }.takeIf { !hub.readOnly }
         ) { opened = null }
     }
 }
 
 @Composable
-private fun OtherAccounts(
-    hub: Hub,
-    usage: List<UsageAccount>?,
-    onRouter: () -> Unit,
-    onSignIn: (String) -> Unit,
-    onCodex: () -> Unit
-) {
+private fun OpenRouterRow(hub: Hub, onRouter: () -> Unit) {
     val providers by hub.providers.collectAsStateWithLifecycle()
-    Column {
-        SectionHeader("Other")
-        providers.firstOrNull { it.id == CODEX }?.let { p ->
-            AccountRow(
-                "ChatGPT",
-                if (p.enabled) null else p.note ?: "Not signed in",
-                weekUsed(usage, CODEX),
-                onSignIn = { onSignIn(CODEX) }.takeIf { !p.enabled && !hub.readOnly },
-                onOpen = onCodex.takeIf { p.enabled }
-            )
+    val ready = providers.any { it.id == OPENROUTER && it.enabled }
+    ListRow(
+        "OpenRouter",
+        if (ready) "Pay per use" else "Pay per use, needs a key",
+        trailing = if (ready || hub.readOnly) null else ({ Button("Add key", onRouter, size = ButtonSize.Sm) }),
+        dense = true,
+        onClick = onRouter
+    )
+}
+
+@Composable
+private fun SignedOut(a: ClaudeAccount, onSignIn: (() -> Unit)?) {
+    var shows by remember { mutableStateOf(false) }
+    val n = a.waiting.size
+    val waits = if (n == 1) "1 chat waits for it" else "$n chats wait for it"
+    ListRow("${a.slot} is signed out", waits.takeIf { n > 0 }, onClick = { shows = true }.takeIf { n > 0 })
+    if (onSignIn != null) ButtonRow { Button("Sign in", onSignIn, variant = ButtonVariant.Filled, fill = true) }
+    if (shows) {
+        Sheet({ shows = false }, "Waits for ${a.slot}", padded = false, full = false) {
+            a.waiting.forEach { ListRow(it.title, dense = true) }
         }
-        val ready = providers.any { it.id == OPENROUTER && it.enabled }
-        ListRow(
-            "OpenRouter",
-            if (ready) "Pay per use" else "Pay per use, needs a key",
-            trailing = if (ready || hub.readOnly) null else ({ Button("Add key", onRouter, size = ButtonSize.Sm) }),
-            dense = true,
-            onClick = onRouter
-        )
     }
 }
 
 @Composable
-private fun AccountRow(
-    name: String,
-    line: String?,
-    week: String,
-    onSignIn: (() -> Unit)?,
-    onOpen: (() -> Unit)?
-) {
+private fun AccountRow(a: ClaudeAccount, line: String, onSignIn: (() -> Unit)?, onOpen: (() -> Unit)?) {
+    val room = roomText(a, System.currentTimeMillis())
     val end: (@Composable RowScope.() -> Unit)? = when {
-        onSignIn != null -> ({ Button("Sign in", onSignIn, size = ButtonSize.Sm) })
-        onOpen != null && week.isNotEmpty() -> ({ Text(week, style = Type.meta, color = palette.fgMuted) })
+        onSignIn != null -> ({ Button(if (a.install) "Install" else "Sign in", onSignIn, size = ButtonSize.Sm) })
+        room.isNotEmpty() -> (
+            {
+                Text(room, style = Type.meta, color = if (a.fullUntil != null) palette.warn else palette.fgMuted)
+            }
+            )
         else -> null
     }
-    ListRow(name, line, trailing = end, dense = true, onClick = onOpen)
+    ListRow(a.slot, line, trailing = end, dense = true, onClick = onOpen)
 }
 
-// One signed-in account: who, how much of its limits is used, and the way to another one.
+// One signed-in account: who, how much of its limits is left, and the ways to another one and out.
 @Composable
 private fun AccountSheet(
-    name: String,
-    account: ClaudeAccount?,
+    account: ClaudeAccount,
     usage: UsageAccount?,
+    stayed: String?,
     onSignIn: (() -> Unit)?,
+    onSignOut: (() -> Unit)?,
     onDismiss: () -> Unit
-) = Sheet(onDismiss, name, padded = false, full = false) {
-    account?.email?.let { SettingsRow("Email", value = it) }
-    account?.org?.let { SettingsRow("Organisation", value = it) }
+) = Sheet(onDismiss, account.slot, padded = false, full = false) {
+    var asks by remember { mutableStateOf(false) }
+    account.email?.let { SettingsRow("Email", value = it) }
+    account.org?.let { SettingsRow("Organisation", value = it) }
     val latest = usage?.latest?.copy(models = emptyList(), extra = null)
     limitRows(latest, System.currentTimeMillis()).forEach { r ->
+        val left = "${(FULL - r.pct).coerceAtLeast(0)}% left"
         SettingsRow(
-            r.label,
-            value = listOf("${r.pct}% used", r.text).filter { it.isNotEmpty() }.joinToString(", ")
+            if (r.label == "5-hour") "Next 5 hours" else "This week",
+            value = listOf(left, r.text).filter { it.isNotEmpty() }.joinToString(", ")
         )
     }
-    account?.same?.let { Text(it, style = Type.meta, color = palette.warn) }
+    account.same?.let { Text(it, style = Type.meta, color = palette.warn) }
+    stayed?.let { Text("Not signed out: $it", style = Type.meta, color = palette.err) }
     if (onSignIn != null) {
         ButtonRow {
-            Button("Sign in as someone else", {
+            Button("Switch account", {
                 onDismiss()
                 onSignIn()
             }, variant = ButtonVariant.Outlined, fill = true)
         }
+    }
+    if (onSignOut != null) ButtonRow { Button("Sign out", { asks = true }, fill = true) }
+    if (asks && onSignOut != null) {
+        ConfirmDialog(
+            "Sign out of ${account.slot}?",
+            "Its chats wait until you sign in again.",
+            "Sign out",
+            onSignOut,
+            onDismiss = { asks = false }
+        )
     }
 }

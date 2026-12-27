@@ -4,7 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private const val LOOK_AGAIN_MS = 3000L
 
 data class Signing(val id: String, val step: Step, val notYet: Boolean = false)
 
@@ -61,7 +64,7 @@ class SetupState(private val scope: CoroutineScope, private val api: SetupApi) {
             if (n != reads) return@launch
             val acted = busy
             busy = null
-            if (signing?.step == Step.Done) signing = null
+            if ((signing?.step as? Step.Done)?.email == null && signing?.step is Step.Done) signing = null
             got.onSuccess { rows = shownSetup(it) }.onFailure {
                 last = 0
                 if (acted != null) failed = acted to failure(it)
@@ -114,10 +117,10 @@ class SetupState(private val scope: CoroutineScope, private val api: SetupApi) {
 
     // Starts the sign-in on the Mac and opens its page here. The page approves the account the browser is signed in
     // to, so SignInPage also offers the link for another browser. Only one runs, so another one ends.
-    fun signIn(id: String, open: (String) -> Unit) {
+    fun signIn(id: String, install: Boolean = false, open: (String) -> Unit) {
         if (signing?.let { it.id != id } == true) cancel()
         failed = null
-        ask(id, Step.Starting, { api.signIn(id) }) { reply ->
+        ask(id, Step.Starting, { api.signIn(id, install) }) { reply ->
             started(reply).also { it.page?.let(open) }
         }
     }
@@ -125,14 +128,39 @@ class SetupState(private val scope: CoroutineScope, private val api: SetupApi) {
     fun sendCode(code: String) {
         val id = signing?.takeIf { it.step is Step.Paste }?.id ?: return
         val sent = code.trim()
-        ask(id, Step.Checking, { api.sendCode(id, sent) }) { withoutCode(afterCode(it), sent) }
+        ask(id, Step.Checking, { api.sendCode(id, sent) }) { started(it) }
     }
 
     // Whether a sign-in that waits for its page went through, asked on coming back from it and on Check.
-    fun check(pressed: Boolean) {
-        val s = signing?.takeIf { it.step.page != null } ?: return
+    fun check(pressed: Boolean, open: ((String) -> Unit)? = null) {
+        val s = signing?.takeIf { it.step.page != null || it.step.follows } ?: return
         ask(s.id, s.step, { api.signInState(s.id) }) { reply ->
-            looked(reply) ?: s.step.also { if (pressed) signing = s.copy(notYet = true) }
+            val next = looked(s.step, reply)
+            // Installing went over into signing in.
+            if (s.step == Step.Installing) next?.page?.let { open?.invoke(it) }
+            next ?: s.step.also { if (pressed) signing = s.copy(notYet = true) }
+        }
+    }
+
+    // Looks again and again while the page is on screen, until the step ends.
+    suspend fun follow(open: (String) -> Unit) {
+        while (signing?.step?.follows == true) {
+            delay(LOOK_AGAIN_MS)
+            check(pressed = false, open)
+        }
+    }
+
+    // The account whose sign-out failed with why.
+    var stayed by mutableStateOf<Pair<String, String>?>(null)
+        private set
+
+    fun signOut(id: String) {
+        stayed = null
+        scope.launch {
+            val done = api.signOut(id)
+            stayed = done.exceptionOrNull()?.let { id to failure(it) }
+            readAccounts()
+            read()
         }
     }
 
@@ -152,7 +180,7 @@ class SetupState(private val scope: CoroutineScope, private val api: SetupApi) {
             if (n != asks) return@launch
             val to = next(reply)
             if (signing?.step != to) signing = Signing(id, to)
-            if (to == Step.Done) {
+            if (to is Step.Done) {
                 read()
                 if (accounts != null) readAccounts()
             }

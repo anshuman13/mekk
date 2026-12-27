@@ -3,8 +3,8 @@ use gpui_kit::component::input::Input;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::Setup;
-use super::rules::{Kind, SetupRow, Step, where_to_open};
+use super::rules::{Failure, Kind, SetupRow, Step, where_to_open};
+use super::{Leaving, Setup};
 use crate::shell::frames;
 use crate::theme::Colors;
 use crate::theme::{kit, tokens};
@@ -84,8 +84,8 @@ impl Setup {
                     .child(said("Getting the sign-in page", c.fg_muted))
                     .child(cancel("Cancel")),
             ),
-            Step::Paste { url, slot } => out
-                .child(said(where_to_open(slot.as_deref()), c.fg_muted))
+            Step::Paste { url, slot, expects } => out
+                .child(said(where_to_open(slot.as_deref(), expects.as_deref()), c.fg_muted))
                 .child(line().child(again(url)).child(copy_link(url)))
                 .child(said("Then paste the code the page shows", c.fg_muted))
                 .child(
@@ -97,13 +97,13 @@ impl Setup {
                         )
                         .child(cancel("Cancel")),
                 ),
-            Step::Type { url, code } => {
+            Step::Type { url, code, note } => {
                 let copied = code.clone();
                 out.child(said(
                     if signing.not_yet {
                         "Not signed in yet. Type this code on the page, then check again"
                     } else {
-                        "Type this code on the page that opened, then come back here"
+                        "Type this code on the page that opened. Mekk goes on by itself"
                     },
                     c.fg_muted,
                 ))
@@ -129,24 +129,103 @@ impl Setup {
                         )
                         .child(cancel("Cancel")),
                 )
+                .children(note.clone().map(|n| said(n, c.fg_muted)))
             }
             Step::Checking => out.child(
                 line()
                     .child(said("Checking the code", c.fg_muted))
                     .child(cancel("Cancel")),
             ),
-            Step::Done => out.child(said("Signed in", c.ok)),
-            Step::Failed(why) => {
+            Step::Missing { why, install, docs } => {
                 let id = id.to_owned();
-                out.child(said(why.clone(), c.err)).child(
+                out.child(said(why.clone(), c.fg_muted)).child(
                     line()
                         .child(
-                            kit::button("signin-retry", "Retry", c)
-                                .on_click(cx.listener(move |s, _, window, cx| s.sign_in(&id, window, cx))),
+                            kit::primary("signin-install", install.clone(), "", c)
+                                .on_click(cx.listener(move |s, _, window, cx| s.start(&id, true, window, cx))),
                         )
-                        .child(cancel("Close")),
+                        .children(docs.clone().map(|url| {
+                            kit::button("signin-docs", "Read the docs", c).on_click(move |_, _, cx| cx.open_url(&url))
+                        }))
+                        .child(cancel("Cancel")),
                 )
             }
+            Step::Installing => out.child(
+                line()
+                    .child(said("Installing. The sign-in page opens after that", c.fg_muted))
+                    .child(cancel("Cancel")),
+            ),
+            Step::Done { email: None, .. } => out.child(said("Signed in", c.ok)),
+            Step::Done {
+                email: Some(email),
+                warns,
+            } => {
+                let id = id.to_owned();
+                let again = if warns.is_some() {
+                    kit::primary("signin-again", "Sign in again", "", c)
+                } else {
+                    kit::button("signin-again", "Wrong account", c)
+                }
+                .on_click(cx.listener(move |s, _, window, cx| s.sign_in(&id, window, cx)));
+                let done = cancel(if warns.is_some() { "Keep it" } else { "Done" });
+                let buttons = if warns.is_some() {
+                    line().child(again).child(done)
+                } else {
+                    line().child(done).child(again)
+                };
+                out.child(said(format!("Signed in as {email}"), c.ok))
+                    .children(warns.clone().map(|w| said(w, c.warn)))
+                    .child(buttons)
+            }
+            Step::Failed(Failure { why, again, detail }) => {
+                let id = id.to_owned();
+                let show = detail.is_some() && !signing.shows;
+                out.child(said(why.clone(), c.err))
+                    .children(detail.clone().filter(|_| signing.shows).map(|d| said(d, c.fg_muted)))
+                    .child(
+                        line()
+                            .child(
+                                kit::button("signin-retry", again.clone(), c)
+                                    .on_click(cx.listener(move |s, _, window, cx| s.sign_in(&id, window, cx))),
+                            )
+                            .children(show.then(|| {
+                                kit::button("signin-why", "Show why", c)
+                                    .on_click(cx.listener(|s, _, _, cx| s.show_why(cx)))
+                            }))
+                            .child(cancel("Close")),
+                    )
+            }
         })
+    }
+
+    // The question before login `id`, called `name`, is signed out, and what came of it.
+    pub fn leaving(&self, id: &str, name: &str, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
+        let (_, leaving) = self.leaving.as_ref().filter(|l| l.0 == id)?;
+        let id = id.to_owned();
+        let stay = kit::button("signout-cancel", "Cancel", c).on_click(cx.listener(|s, _, _, cx| s.stay(cx)));
+        let out = |label: &'static str| {
+            kit::button("signout-go", label, c).on_click(cx.listener(move |s, _, _, cx| s.sign_out(id.clone(), cx)))
+        };
+        let (text, color, buttons) = match leaving {
+            Leaving::Asks => (
+                format!("Sign out of {name}? Its chats wait until you sign in again"),
+                c.fg_muted,
+                Some(line().child(out("Sign out")).child(stay)),
+            ),
+            Leaving::Runs => ("Signing out".into(), c.fg_muted, None),
+            Leaving::Failed(why) => (
+                format!("Not signed out: {why}"),
+                c.err,
+                Some(line().child(out("Retry")).child(stay)),
+            ),
+        };
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(tokens::SPACE_8)
+                .child(said(text, color))
+                .children(buttons),
+        )
     }
 }

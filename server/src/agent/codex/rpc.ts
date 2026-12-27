@@ -150,6 +150,18 @@ export function codexAdmin(idleMs = ADMIN_IDLE_MS): Promise<CodexRpc> {
   return cur.rpc;
 }
 
+// Another account is signed in: the process there is still has the login of before.
+export function closeCodexAdmin() {
+  const cur = admin;
+  if (!cur) return;
+  dropAdmin(cur);
+  adminApps = null;
+  void cur.rpc.then(
+    (rpc) => rpc.close(),
+    () => undefined,
+  );
+}
+
 function dropAdmin(cur: NonNullable<typeof admin>) {
   if (admin !== cur) return;
   clearTimeout(cur.timer);

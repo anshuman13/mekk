@@ -78,10 +78,12 @@ pub struct RouterView {
 pub struct ClaudeAccounts {
     pub mac: String,
     pub accounts: Vec<ClaudeAccount>,
+    // The ChatGPT account, which Codex uses.
+    pub codex: Option<ClaudeAccount>,
 }
 
 #[derive(Clone, Default, Deserialize)]
-#[serde(default)]
+#[serde(rename_all = "camelCase", default)]
 pub struct ClaudeAccount {
     // The login id for `POST /api/signin`.
     pub id: String,
@@ -90,6 +92,17 @@ pub struct ClaudeAccount {
     pub email: Option<String>,
     pub org: Option<String>,
     pub same: Option<String>,
+    pub full_until: Option<i64>,
+    // The chats that go on once it is signed in again.
+    pub waiting: Vec<WaitingChat>,
+    // Its program is not on this Mac yet.
+    pub install: bool,
+}
+
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct WaitingChat {
+    pub title: String,
 }
 
 // `GET /api/quiet` (server/src/http/quietRoutes.ts). waits: which devices still have older hours, as a sentence.

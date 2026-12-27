@@ -28,18 +28,39 @@ export type ClaudeAccount = {
   email?: string;
   org?: string;
   same?: string;
+  // When a full account has room again.
+  fullUntil?: number;
+  // The open chats that go on by themselves once a signed out account is back.
+  waiting?: { id: string; title: string }[];
 };
-export type ClaudeAccounts = { mac: string; accounts: ClaudeAccount[] };
+// codex: the ChatGPT account. install: Codex is not on this Mac, so its sign-in installs it first.
+export type ClaudeAccounts = {
+  mac: string;
+  accounts: ClaudeAccount[];
+  codex?: ClaudeAccount & { install?: boolean };
+};
 
 // One sign-in the server runs through the provider's CLI. Open url in a browser. paste: the page then shows a code to send
 // with POST /api/signin/code. Without paste, userCode is typed on the page and GET /api/signin tells when it is done.
-// slot: the name of the Claude account it signs in.
+// slot: the name of the Claude account it signs in. A missing one needs the CLI first: POST it again with install, and GET
+// /api/signin tells when installing went over into waiting. expects: the address it is signed in with now.
+// done: email is who is signed in, and warns says that this is another account than before or one Mekk already has.
+// failed: error is a sentence, detail the CLI's own line, again the label of the button that starts over.
+// POST /api/signout with an id signs that account out.
 export type SignIn = {
   id: string;
   slot?: string;
-  state: 'waiting' | 'done' | 'failed';
+  state: 'waiting' | 'missing' | 'installing' | 'done' | 'failed';
   paste: boolean;
   url?: string;
   userCode?: string;
+  expects?: string;
+  email?: string;
+  warns?: string;
   error?: string;
+  detail?: string;
+  again?: string;
+  // What helps when the page refuses, and the provider's own page about it.
+  note?: string;
+  docs?: string;
 };

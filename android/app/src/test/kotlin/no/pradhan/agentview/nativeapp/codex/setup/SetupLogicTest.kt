@@ -2,9 +2,6 @@ package no.pradhan.agentview.nativeapp.codex.setup
 
 import no.pradhan.agentview.nativeapp.net.ApiError
 import no.pradhan.agentview.nativeapp.net.ProviderOption
-import no.pradhan.agentview.nativeapp.ops.UsageAccount
-import no.pradhan.agentview.nativeapp.ops.UsageLatest
-import no.pradhan.agentview.nativeapp.ops.UsageWindow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -29,11 +26,12 @@ class SetupLogicTest {
     @Test fun aSignInAsksForTheCodeOrShowsIt() {
         assertEquals(Step.Paste(PAGE, "Work"), started(ok(paste)))
         assertEquals(Step.Type(PAGE, "ABCD-1234"), started(ok(type)))
-        assertEquals(Step.Done, started(ok(SignIn("done"))))
+        assertEquals(Step.Done(), started(ok(SignIn("done"))))
         assertEquals(Step.Failed("No link"), started(ok(SignIn("failed", error = "No link"))))
         // Only a web page is opened.
-        assertEquals(Step.Failed("The sign-in gave no link"), started(ok(paste.copy(url = "intent://x"))))
-        assertEquals(Step.Failed("The sign-in gave no code to type"), started(ok(type.copy(userCode = null))))
+        val none = Step.Failed("The sign-in page did not come")
+        assertEquals(none, started(ok(paste.copy(url = "intent://x"))))
+        assertEquals(none, started(ok(type.copy(userCode = null))))
     }
 
     private val sam = "sam@example.com"
@@ -67,34 +65,23 @@ class SetupLogicTest {
         assertEquals("Not signed in", signedInText(emptyList(), emptyList()))
     }
 
-    @Test fun theUsageOfASignInIsFoundByItsAccount() {
-        val usage = listOf(UsageAccount("alt", latest = UsageLatest(week = UsageWindow(68.6))), UsageAccount("codex"))
-        assertEquals("69% of the week", weekUsed(usage, "claude:alt"))
-        assertEquals("", weekUsed(usage, "codex"))
-        assertEquals("", weekUsed(null, "claude:alt"))
-    }
-
     @Test fun onlyWhatLooksLikeACodeIsSent() {
         assertTrue(isCode(" abc123#def456 \n"))
         for (text in listOf("", "  ", PAGE, "two words")) assertFalse(text, isCode(text))
     }
 
-    @Test fun theCodeIsNotInAnErrorOrALog() {
-        val refused = afterCode(ok(SignIn("failed", error = "Bad code abc123")))
-        assertEquals(Step.Failed("The code was not accepted"), withoutCode(refused, "abc123"))
-        assertEquals(refused, withoutCode(refused, "xyz789"))
+    @Test fun theCodeAndTheAddressAreNotInALog() {
         assertFalse("ABCD-1234" in "$type ${Signing("codex", started(ok(type)))}")
-    }
-
-    @Test fun aCodeThatDidNotEndTheSignInWasNotAccepted() {
-        assertEquals(Step.Failed("The code was not accepted"), afterCode(ok(paste)))
-        assertEquals(Step.Done, afterCode(ok(SignIn("done"))))
+        assertFalse(sam in "${Signing("codex", started(ok(SignIn("done", email = sam))))}")
     }
 
     @Test fun aLookKeepsWaitingUntilTheServerKnowsMore() {
-        assertNull(looked(ok(type)))
-        assertNull(looked(failed("timeout")))
-        assertEquals(Step.Done, looked(ok(SignIn("done"))))
-        assertEquals(Step.Failed("This sign-in is over"), looked(failed("No sign-in", 404)))
+        val now = started(ok(type))
+        assertNull(looked(now, ok(type)))
+        assertNull(looked(now, failed("timeout")))
+        assertNull(looked(Step.Installing, ok(SignIn("waiting"))))
+        assertEquals(now, looked(Step.Installing, ok(type)))
+        assertEquals(Step.Done(), looked(now, ok(SignIn("done"))))
+        assertEquals(Step.Failed("Mekk was restarted, so this sign-in is over"), looked(now, failed("No sign-in", 404)))
     }
 }

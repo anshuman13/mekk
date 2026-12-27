@@ -1,11 +1,13 @@
-// Settings > Models: who each Claude account of the connected Mac is signed in as, with the sign-in of `hub::setup`.
+// Settings > Models: who the Claude accounts and ChatGPT are signed in as on the connected Mac, with the sign-in of `hub::setup`.
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::Settings;
 use super::data::ClaudeAccount;
+use crate::chat::account::until_time;
 use crate::theme::Colors;
 use crate::theme::{Theme, kit, tokens};
+use crate::time::now_ms;
 
 // The email and organisation, or the state when they are not known, and the button's label.
 pub fn looks(a: &ClaudeAccount) -> (String, &'static str) {
@@ -15,8 +17,30 @@ pub fn looks(a: &ClaudeAccount) -> (String, &'static str) {
         "in" if who.is_empty() => ("Signed in".into(), "Switch account"),
         "in" => (who, "Switch account"),
         "lost" if !who.is_empty() => (format!("Signed out · {who}"), "Sign in"),
+        "lost" => ("Signed out".into(), "Sign in"),
+        _ if a.install => ("Not installed on this Mac".into(), "Install"),
         _ => ("Not signed in".into(), "Sign in"),
     }
+}
+
+// One word on how much is left, only for an account that can be used.
+pub fn room(a: &ClaudeAccount, now: i64) -> Option<String> {
+    (a.state == "in").then(|| match a.full_until {
+        Some(at) => format!("Full until {}", until_time(at, now)),
+        None => "Enough for today".into(),
+    })
+}
+
+// What a signed out account holds up. The titles are short enough to read, so only the first ones have theirs.
+pub fn waits(a: &ClaudeAccount) -> Option<String> {
+    const NAMED: usize = 3;
+    let titles: Vec<&str> = a.waiting.iter().map(|c| c.title.as_str()).collect();
+    let more = titles.len().saturating_sub(NAMED);
+    let mut named = titles.iter().take(NAMED).copied().collect::<Vec<_>>().join(", ");
+    if more > 0 {
+        named = format!("{named} and {more} more");
+    }
+    (!titles.is_empty()).then(|| format!("Waits for it: {named}"))
 }
 
 impl Settings {
@@ -37,13 +61,26 @@ impl Settings {
 
     fn account(&self, a: &ClaudeAccount, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
         let name = |part: &str| ElementId::Name(format!("st-{part}-{}", a.id).into());
-        let steps = self.setup.update(cx, |s, cx| s.steps(&a.id, c, cx));
+        let steps = self.setup.update(cx, |s, cx| {
+            s.steps(&a.id, c, cx).or_else(|| s.leaving(&a.id, &a.slot, c, cx))
+        });
         let (who, label) = looks(a);
-        let id = a.id.clone();
-        let button = steps.is_none().then(|| {
-            kit::button(name("signin"), label, c).on_click(cx.listener(move |s, _, window, cx| {
+        let buttons = steps.is_none().then(|| {
+            let id = a.id.clone();
+            let sign_in = if a.state == "lost" {
+                kit::primary(name("signin"), label, "", c)
+            } else {
+                kit::button(name("signin"), label, c)
+            }
+            .on_click(cx.listener(move |s, _, window, cx| {
                 s.setup.update(cx, |s, cx| s.sign_in(&id, window, cx));
-            }))
+            }));
+            let id = a.id.clone();
+            let sign_out = (a.state == "in").then(|| {
+                kit::button(name("signout"), "Sign out", c)
+                    .on_click(cx.listener(move |s, _, _, cx| s.setup.update(cx, |s, cx| s.ask_out(&id, cx))))
+            });
+            div().flex().gap(tokens::SPACE_8).child(sign_in).children(sign_out)
         });
         let same = a.same.clone().map(|text| {
             div()
@@ -55,14 +92,18 @@ impl Settings {
                 .child(kit::icon("warning", tokens::ICON, c.warn))
                 .child(text)
         });
+        let held = waits(a).map(|text| div().text_size(tokens::TEXT_SMALL).text_color(c.fg_muted).child(text));
+        let left =
+            room(a, now_ms()).map(|text| kit::meta(text, if a.full_until.is_some() { c.warn } else { c.fg_muted }));
         div()
             .id(name("account"))
             .flex()
             .flex_col()
             .child(
                 kit::still_row(name("line"))
-                    .child(kit::lines(a.slot.clone(), Some(who), c).children(same))
-                    .children(button),
+                    .child(kit::lines(a.slot.clone(), Some(who), c).children(same).children(held))
+                    .children(left)
+                    .children(buttons),
             )
             .children(steps.map(|s| div().px(kit::ROW_PAD).pb(tokens::SPACE_12).child(s)))
             .into_any_element()
@@ -73,16 +114,18 @@ impl Settings {
         let unread = self.accounts_unread.as_ref().map(|e| {
             let retry = kit::button("st-accounts-retry", "Retry", &c)
                 .on_click(cx.listener(|s, _, window, cx| s.load_accounts(window, cx)));
-            crate::theme::failed(cx, format!("Could not read the Claude accounts: {e}"), Some(retry), &c)
+            crate::theme::failed(cx, format!("Could not read the accounts: {e}"), Some(retry), &c)
         });
         let Some(v) = &self.accounts else {
             return unread.unwrap_or_else(|| {
                 let rows = kit::loading("st-accounts-loading", 2);
-                kit::group(kit::section("Claude accounts", &c), rows)
+                kit::group(kit::section("Accounts", &c), rows)
             });
         };
-        let title = format!("Claude accounts on {}", v.mac);
-        let rows = v.accounts.iter().map(|a| self.account(a, &c, cx)).collect();
+        let title = format!("Accounts on {}", v.mac);
+        // The signed out ones first, the rest as they are.
+        let (out, rest): (Vec<_>, Vec<_>) = v.accounts.iter().chain(&v.codex).partition(|a| a.state == "lost");
+        let rows = out.into_iter().chain(rest).map(|a| self.account(a, &c, cx)).collect();
         let group = kit::group(kit::section(title, &c), kit::list(rows, kit::ROW_PAD, &c));
         div()
             .flex()

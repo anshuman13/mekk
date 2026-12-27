@@ -5,6 +5,7 @@ import {
   reopenAccount,
   assertSubscriptionEnv,
   chatAccount,
+  limitedUntil,
   liveUsage,
   noteUsage,
   loggedInAccounts,
@@ -28,7 +29,7 @@ import { removeClaude } from './sessions/remove.js';
 import { claudeRules, sandboxOf } from './unattended.js';
 import { claudeResume } from '../resume.js';
 import { accountLabels } from '../../settings.js';
-import { elsewhere, mordinOn, onAccountIn } from './onAccount.js';
+import { elsewhere, mordinOn, onAccountIn, signInOf } from './onAccount.js';
 
 // One store for Claude and OpenRouter, so cross-provider callers see each chat once.
 // Hoisted, since the registry builds the strategies while this module is still loading.
@@ -72,11 +73,12 @@ export function claudeStrategy({ openrouter = false } = {}): ProviderStrategy {
     accounts: openrouter ? () => [] : () => loggedInAccounts(),
     logins: async () => (openrouter ? [] : await claudeLogins()),
     rememberAccount: (id, a) => rememberAccount(id, a),
-    ...(!openrouter && { onAccountIn, mordinOn, elsewhere }),
+    ...(!openrouter && { onAccountIn, mordinOn, elsewhere, signInOf }),
     usage: openrouter
       ? { keys: async () => [], sample: async () => null, chatKey: () => 'openrouter' }
       : {
           keys: async () => loggedInAccounts(),
+          limitedUntil,
           sample: async (key) => {
             const u = await liveUsage(key as Account);
             noteUsage(key as Account, u);

@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { openInChrome } from '../chrome/chrome.js';
 import { isProvider, provider, providerOf, providerOptions, strategyOf } from '../agent/registry.js';
-import { cancelSignIn, sendSignInCode, signInView, startSignIn } from '../agent/signIn.js';
+import { cancelSignIn, sendSignInCode, signInView, signOut } from '../agent/signIn.js';
 import { mcpGroups, setMcpGroup } from '../agent/mcpGroups.js';
 import {
   binnedIds,
@@ -45,7 +45,7 @@ import { readSummaries } from '../agent/summaryStore.js';
 import { assistantRoute } from '../integrations/assistant.js';
 import { linkTitleRoute } from '../integrations/linkTitle.js';
 import { hubMac, macLabel, otherMacs, peerMacs, peerPhone, validMacLabel, whoIsAt } from './macs.js';
-import { loginOf, readClaudeAccounts, readSetup } from './setup.js';
+import { loginOf, readClaudeAccounts, readSetup, signInTo } from './setup.js';
 import { phoneSeen } from '../presence.js';
 import { desktopApp, selfUpdate, tellPeers } from '../integrations/appUpdate/selfUpdate.js';
 import { hideableIds } from '../../../shared/workspace/featureUse.js';
@@ -546,12 +546,18 @@ export function systemRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
     // The menu bar watchdog's probe: answers without touching the host or the disk.
     'GET /api/health': entry(() => ({ ok: true })),
     'GET /api/setup': entry(() => readSetup(() => peerPhone(String(d.PORT)))),
-    'GET /api/setup/accounts': entry(() => readClaudeAccounts()),
+    'GET /api/setup/accounts': entry(() => readClaudeAccounts([...d.chats().values()])),
     'GET /api/signin': entry(({ url }) => signInView(url.searchParams.get('id') ?? '') ?? failed(404, 'No sign-in')),
     'POST /api/signin': entry(
+      async ({ body }) => (await signInTo(body.id, body.install)) ?? failed(404, 'No such sign-in'),
+      z.object({ id: z.string(), install: z.boolean().optional() }),
+    ),
+    'POST /api/signout': entry(
       async ({ body }) => {
         const login = await loginOf(body.id);
-        return login ? startSignIn(login) : failed(404, 'No such sign-in');
+        if (!login?.out) return failed(404, 'No such sign-in');
+        await signOut(login);
+        return { ok: true };
       },
       z.object({ id: z.string() }),
     ),

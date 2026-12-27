@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { cancelSignIn, readPrompt, sendSignInCode, signInView, startSignIn } from './signIn.js';
+import { cancelSignIn, failureOf, readPrompt, sendSignInCode, signInView, startSignIn } from './signIn.js';
 import type { ProviderLogin } from './types.js';
 
 let done = 0;
@@ -35,7 +35,9 @@ describe('sign-in through the CLI', () => {
     const { url } = await startSignIn(login(CLAUDE));
     expect(await sendSignInCode('test', 'bad')).toMatchObject({
       state: 'failed',
-      error: "Couldn't log in: That code wasn't accepted.",
+      error: 'That code is wrong or too old',
+      again: 'Get a new code',
+      detail: "Couldn't log in: That code wasn't accepted.",
     });
     expect(done).toBe(0);
     const again = await startSignIn(login(CLAUDE));
@@ -60,8 +62,30 @@ describe('sign-in through the CLI', () => {
   });
 
   it('fails when the CLI gives no link', async () => {
-    expect(await startSignIn(login('exec sleep 5'), 50)).toMatchObject({ state: 'failed' });
+    expect(await startSignIn(login('exec sleep 5'), { linkMs: 50 })).toMatchObject({ state: 'failed' });
     expect(signInView('test')).toBeNull();
+  });
+
+  it('ends a code that gets no answer, so the next page is a new one', async () => {
+    const silent = `echo "https://claude.test/$$"; read code; exec sleep 5`;
+    const { url } = await startSignIn(login(silent));
+    expect(await sendSignInCode('test', 'good#state', 50)).toMatchObject({ state: 'failed', again: 'Get a new code' });
+    expect((await startSignIn(login(silent))).url).not.toBe(url);
+  });
+
+  it('never repeats the code in why it failed', () => {
+    const said = failureOf({ output: 'Invalid code abc#def', linked: true, slow: false, code: 'abc#def' });
+    expect(said).toEqual({ error: 'That code is wrong or too old', again: 'Get a new code' });
+  });
+
+  it('installs a missing CLI only when asked, then signs in', async () => {
+    const { run } = login(`printf '${DEVICE}'; read wait`, false);
+    const missing = { ...login('exit 1', false), install: { cmd: ['/usr/bin/true'], after: () => run } };
+    expect(await startSignIn(missing)).toMatchObject({ state: 'missing', again: 'Install Test' });
+    expect(signInView('test')).toBeNull();
+    expect((await startSignIn(missing, { install: true })).state).toBe('installing');
+    await Bun.sleep(100);
+    expect(signInView('test')).toMatchObject({ state: 'waiting', userCode: 'AB1C-2DEFG' });
   });
 
   it('finds the code of gh at the end of its line', () => {
