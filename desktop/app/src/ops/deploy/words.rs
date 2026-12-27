@@ -20,7 +20,7 @@ fn branch<'a>(env: &DeployEnv, d: &'a DeployRecord, main: &str) -> Option<&'a st
 }
 
 // "version of 6 January", with the time where another version is of the same day.
-fn version(env: &DeployEnv, d: &DeployRecord, all: &[DeployEnv], now: i64) -> String {
+fn version(env: &DeployEnv, d: &DeployRecord, all: &[DeployEnv], main: &str, now: i64) -> String {
     let Some(at) = first_out(env, d) else {
         return "version of an unknown day".into();
     };
@@ -28,7 +28,7 @@ fn version(env: &DeployEnv, d: &DeployRecord, all: &[DeployEnv], now: i64) -> St
     let back = env.rollback_to.as_ref().map(|r| (env, r));
     let same_day = elsewhere
         .chain(back)
-        .filter(|(_, o)| o.sha != d.sha)
+        .filter(|(e, o)| o.sha != d.sha && branch(e, o, main).is_none())
         .filter_map(|(e, o)| first_out(e, o))
         .any(|o| day_start(o) == day_start(at));
     let day = day_word(at, now);
@@ -63,7 +63,7 @@ pub fn runs(env: &DeployEnv, all: &[DeployEnv], main: &str, now: i64) -> String 
     };
     match branch(env, d, main) {
         Some(b) => joined([b.to_owned(), since(d, now)], ", "),
-        None => capital(&version(env, d, all, now)),
+        None => capital(&version(env, d, all, main, now)),
     }
 }
 
@@ -82,7 +82,7 @@ pub fn head(env: &DeployEnv, all: &[DeployEnv], main: &str, now: i64) -> (String
         let under = joined([since(d, now), sent], ", ");
         return (format!("{b} is on {}", env.words), capital(&under));
     }
-    let title = format!("{} has the {}", env.place, version(env, d, all, now));
+    let title = format!("{} has the {}", env.place, version(env, d, all, main, now));
     let under = if only.is_empty() || sent.is_empty() {
         joined([capital(&sent), only], "")
     } else {
@@ -135,7 +135,8 @@ pub fn failed(env: &DeployEnv, f: &DeployFailed, all: &[DeployEnv], main: &str, 
         format!(": {}", f.why.trim_end_matches('.'))
     };
     let still = env.deployed.as_ref().map(|d| {
-        let what = branch(env, d, main).map_or_else(|| format!("the {}", version(env, d, all, now)), str::to_owned);
+        let what =
+            branch(env, d, main).map_or_else(|| format!("the {}", version(env, d, all, main, now)), str::to_owned);
         if env.production {
             format!(" Customers still have {what}.")
         } else {

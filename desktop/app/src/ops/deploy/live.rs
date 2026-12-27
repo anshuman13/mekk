@@ -92,7 +92,7 @@ impl Deploy {
         let out = words::is_out(env, &s.head.sha);
         let bad = !out && live.checks.state == ChecksState::Failed;
         let under = match &env.deployed {
-            Some(d) if out => words::out_since(&d.at, now_ms()).unwrap_or_default(),
+            Some(d) if out => words::out_since(&d.changed, now_ms()).unwrap_or_default(),
             _ if bad => String::new(),
             _ => live.checks.text.clone(),
         };

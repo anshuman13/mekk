@@ -23,6 +23,8 @@ import no.pradhan.agentview.nativeapp.ui.isoMillis
     val branch: String = "",
     val state: String = "",
     val at: String = "",
+    // When its last status came: when it was out, for one that worked.
+    val changed: String = "",
     val by: String = "",
     val mine: Boolean = false
 )
@@ -198,10 +200,11 @@ private fun branchOn(env: DeployEnv, d: DeployRecord, main: String) =
     d.branch.takeIf { !env.production && it.isNotEmpty() && it != main }
 
 // "version of 6 January", with the time where another version is of the same day.
-private fun versionOf(env: DeployEnv, d: DeployRecord, all: List<DeployEnv>, now: Long): String {
+private fun versionOf(env: DeployEnv, d: DeployRecord, all: List<DeployEnv>, main: String, now: Long): String {
     val at = firstOut(env, d) ?: return "version of an unknown day"
     val others = all.mapNotNull { e -> e.deployed?.let { e to it } } + listOfNotNull(env.rollbackTo?.let { env to it })
-    val sameDay = others.filter { (_, o) -> o.sha != d.sha }.mapNotNull { (e, o) -> firstOut(e, o) }
+    val versions = others.filter { (e, o) -> o.sha != d.sha && branchOn(e, o, main) == null }
+    val sameDay = versions.mapNotNull { (e, o) -> firstOut(e, o) }
         .any { dayStart(it) == dayStart(at) }
     return "version of ${dayWord(at, now)}" + if (sameDay) " ${clock(at)}" else ""
 }
@@ -213,7 +216,7 @@ private fun sender(by: String, mine: Boolean) = if (mine) "you" else by.ifEmpty 
 // What runs at a place, for its row.
 fun runsAt(env: DeployEnv, all: List<DeployEnv>, main: String, now: Long): String {
     val d = env.deployed ?: return "Nothing runs there yet"
-    return branchOn(env, d, main)?.let { joined(", ", it, since(d, now)) } ?: capital(versionOf(env, d, all, now))
+    return branchOn(env, d, main)?.let { joined(", ", it, since(d, now)) } ?: capital(versionOf(env, d, all, main, now))
 }
 
 fun takesOnlyMain(env: DeployEnv) = env.production || env.defaultBranchOnly
@@ -224,7 +227,7 @@ fun placeHead(env: DeployEnv, all: List<DeployEnv>, main: String, now: Long): Pa
     val d = env.deployed ?: return "Nothing runs on ${env.words} yet" to only
     val sent = sender(d.by, d.mine)?.let { "sent by $it" }.orEmpty()
     return branchOn(env, d, main)?.let { "$it is on ${env.words}" to capital(joined(", ", since(d, now), sent)) }
-        ?: ("${env.place} has the ${versionOf(env, d, all, now)}" to joined(". ", capital(sent), only))
+        ?: ("${env.place} has the ${versionOf(env, d, all, main, now)}" to joined(". ", capital(sent), only))
 }
 
 // "at 09:46", "yesterday at 23:50" or "on Monday at 09:47".
@@ -250,7 +253,7 @@ fun failedText(env: DeployEnv, f: DeployFailed, all: List<DeployEnv>, main: Stri
     val step = if (f.step.isEmpty()) "" else ", at ${f.step}"
     val why = if (f.why.isEmpty()) "" else ": ${f.why.trimEnd('.')}"
     val still = env.deployed?.let { d ->
-        val what = branchOn(env, d, main) ?: "the ${versionOf(env, d, all, now)}"
+        val what = branchOn(env, d, main) ?: "the ${versionOf(env, d, all, main, now)}"
         if (env.production) " Customers still have $what." else " ${env.place} still has $what."
     }
     return "The deploy failed$at$step$why.${still.orEmpty()}"

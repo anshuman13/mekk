@@ -23,6 +23,7 @@ import io.github.anshuman13.tilework.Dialog
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.HintLine
 import io.github.anshuman13.tilework.ListRow
+import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.MoreButton
 import io.github.anshuman13.tilework.MoreRow
@@ -41,9 +42,8 @@ import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.menu.DEPLOY_ROUTE
 import no.pradhan.agentview.nativeapp.app.pageText
 import no.pradhan.agentview.nativeapp.ui.ItemRow
-import no.pradhan.agentview.nativeapp.ui.LoadState
-import no.pradhan.agentview.nativeapp.ui.Loaded
 import no.pradhan.agentview.nativeapp.ui.LocalAway
+import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.PageBody
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.openLink
@@ -163,7 +163,12 @@ private fun PageBanner(text: String, status: Status, action: String? = null, onA
 private fun DeployProblem(hub: Hub, flow: DeployFlow) {
     val repo = withoutDeployFile(flow.error)
     if (repo == null) {
-        LoadState("what is not out", Loaded(flow.status, flow.error, flow.error.isEmpty()), flow::refresh)
+        when {
+            flow.error.isEmpty() -> Loading("Loading what is not out…", small = false)
+            // The line over the page says it when the Mac is away.
+            LocalAway.current -> NotLoaded("Could not load what is not out", small = false, onRetry = flow::refresh)
+            else -> NotLoaded("${flow.error.trimEnd('.')}.", small = false, onRetry = flow::refresh)
+        }
         return
     }
     EmptyState(
@@ -205,7 +210,7 @@ private fun LazyListScope.changeRows(env: DeployEnv, all: Boolean, onAll: () -> 
 private fun LiveWords(flow: DeployFlow, live: DeployLive, env: DeployEnv, out: Boolean) {
     val bad = !out && live.checks.state == ChecksState.FAILED
     val under = when {
-        out -> env.deployed?.let { outSince(it.at, System.currentTimeMillis()) }
+        out -> env.deployed?.let { outSince(it.changed, System.currentTimeMillis()) }
         bad -> null
         else -> live.checks.text.ifEmpty { null }
     }

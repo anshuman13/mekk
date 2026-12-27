@@ -202,6 +202,8 @@ pub struct DeployRecord {
     pub branch: String,
     pub state: String,
     pub at: String,
+    // When its last status came: when it was out, for one that worked.
+    pub changed: String,
     pub by: String,
     pub mine: bool,
 }
