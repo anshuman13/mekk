@@ -7,7 +7,7 @@ mod switcher;
 #[cfg(test)]
 mod tests;
 
-pub use explorer::{Explorer, Moved, ShowCommit};
+pub use explorer::{Explorer, Moved, ShowCommit, ShowFiles};
 pub use rules::*;
 pub use search::Search;
 pub use switcher::{Switcher, char_ranges};

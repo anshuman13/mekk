@@ -315,6 +315,15 @@ fun blockOf(lines: List<DiffLine>, line: DiffLine): Int {
 // The numbers of the changes in a diff.
 fun blocks(lines: List<DiffLine>) = oldSpans(lines).indices.toSet()
 
+private const val MOST_QUOTED = 14
+
+// The old and the new lines of a change, with - and + before them.
+fun changeText(lines: List<DiffLine>, k: Int): String {
+    val own = lines.filter { it.mark != ' ' && blockOf(lines, it) == k }
+    val shown = own.take(MOST_QUOTED).map { "${it.mark} ${it.text}" }
+    return (shown + listOfNotNull("…".takeIf { own.size > MOST_QUOTED })).joinToString("\n")
+}
+
 fun revertBlock(lines: List<DiffLine>, k: Int) = revertBlocks(lines, setOf(k))
 
 // The new text with these changes put back to the old one.

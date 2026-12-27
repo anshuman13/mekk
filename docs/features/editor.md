@@ -10,7 +10,10 @@ typed text up to its ending first ("store" finds `store.ts` before `stores.csv`)
 
 - Tabs sit in one or two groups. ⌘\ splits, both groups edit one buffer, and ⌘W closes. Closing a file with unsaved text
   asks Save (Enter), Don't Save (⌘D) or Cancel (Escape), and the question has the keys. A new tab scrolls into view, and
-  tabs with the same file name show the folders that differ
+  tabs with the same file name show the folders that differ. When the tabs do not fit, an arrow at their end lists the open
+  files with a search field, those that are not saved first, and Close all that are saved, with Undo (`editor/closing.rs`)
+- A file Mekk cannot show says what it is and how large, with Show in Finder on the Mac that has it (`editor/cannot.rs`,
+  on the phone `CannotShow.kt`, `shared/fixtures/cannot-show.json`). Text and tables open up to 5 MB
 - ⌘P says when the files are still loading, and why they could not be listed, with Retry; Enter tries again too. The list
   from before stays while it is read again
 - A single click in the Explorer opens a preview tab, and a double click keeps it. A preview click leaves the keys in
@@ -65,14 +68,16 @@ A file without unsaved text takes a new text on disk by itself. With unsaved tex
   Tasks header ([layout.md](layout.md#specs)). A new empty file, and one opened at a line, shows as text. Images show as
   pictures
 - **Change bars** in the gutter mark added lines green, changed ones amber and deleted ones red (`gutter.rs`). A click on
-  a bar opens a peek under the change with its lines at HEAD and Put in, Leave out, Undo, previous and next; Escape or an
-  edit closes it. ⌥F5 and ⇧⌥F5 go to the next and previous change from the caret, and move an open peek along (`peek.rs`)
+  a bar opens a peek under the change with the old and the new lines, Undo this change, and Add to the commit or Leave out of the
+  commit; Escape or an edit closes it. After an undo a line under the tabs has Bring it back. ⌥F5 and ⇧⌥F5 go to the next and previous change from the caret, and move an open peek along (`peek.rs`)
 - **Blame**: a strip under each group shows who last changed the caret's line ("you, 3d · subject", or "Not committed
   yet")
 
 ## Explorer
 
-The tree has the folder's files with coloured icons and git marks, Outline and Timeline. It opens on the chat's repo; one
+The tree has the folder's files with coloured icons and git marks, Outline and Timeline. A filter shows every file, only the
+changed ones with Changed or New behind each, or also those git ignores. The choice stands over the tree and is kept for each
+project; the phone's Files page has the same three. It opens on the chat's repo; one
 with at most 8 files and folders at its top has those folders unfolded.
 
 - ⇧⌘E or a click on the Explorer's icon brings the keys to the tree: ↑ and ↓ move, → and ← unfold and fold, Enter opens the
@@ -165,7 +170,8 @@ or keys. [keyboard.md](keyboard.md) lists the keys it has.
 
 ## On the phone
 
-- **Files** lists the folder and opens a file as text. A long press on a line picks it, taps on other lines stretch the
+- **Files** lists the folder and opens a file as text. Its field finds files by name, and the last row looks for the same words
+  in the text of files. A long press on a line picks it, taps on other lines stretch the
   pick, and Add to chat quotes `path:start-end` with the lines (`shared/fixtures/lines-quote.json`)
 - A file path in a chat's reply (inline code or a link, with an optional `:line`) opens the file in a sheet at that line
   (`ui/FilePath.kt`, `shared/fixtures/file-path.json`). It is read through the chat whose transcript holds it, so

@@ -12,8 +12,12 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::{OpenFile, PreviewFile, TREE, TreeRow, fetch, join, moved_path, outline, parent_of, tree_rows};
+use super::{
+    FilesShown, OpenFile, PreviewFile, TREE, TreeRow, change_word, changed_rows, fetch, join, moved_path, outline,
+    parent_of, tree_rows,
+};
 use crate::net::{Api, GraphCommit, NO_ANSWER, NO_SERVER, NetResult, TreeEntry, has_language};
+use crate::settings::prefs::Prefs;
 use crate::sidebar::parts;
 use crate::theme::{Theme, dialog, file_icon, kit, tokens};
 
@@ -46,6 +50,9 @@ pub struct Explorer {
     pub shown: Option<String>,
     root: String,
     cwd: String,
+    // The project's folder, by which the choice of files is kept.
+    project: String,
+    files_shown: FilesShown,
     pub focus: FocusHandle,
     branch: String,
     changed: HashMap<String, String>,
@@ -87,6 +94,14 @@ pub struct Moved {
 
 impl EventEmitter<Moved> for Explorer {}
 
+// Another choice of files for the project in this folder.
+pub struct ShowFiles {
+    pub project: String,
+    pub shown: FilesShown,
+}
+
+impl EventEmitter<ShowFiles> for Explorer {}
+
 // Asks to show what a commit changed in a file.
 pub struct ShowCommit {
     pub commit: GraphCommit,
@@ -120,6 +135,8 @@ impl Explorer {
             shown: None,
             root: String::new(),
             cwd: String::new(),
+            project: String::new(),
+            files_shown: FilesShown::default(),
             focus: cx.focus_handle(),
             branch: String::new(),
             changed: HashMap::new(),
@@ -137,6 +154,12 @@ impl Explorer {
     // The files are in `dir`, the chat's worktree or its folder; the title is the project's name.
     pub fn set_root(&mut self, cwd: &str, dir: &str, cx: &mut Context<Self>) {
         self.cwd = dir.trim_end_matches('/').to_owned();
+        if self.project != cwd {
+            self.project = cwd.to_owned();
+            let kept = cx.try_global::<Prefs>().and_then(|p| p.files_shown.get(cwd));
+            self.files_shown = kept.map(|id| FilesShown::of(id)).unwrap_or_default();
+            self.relist(cx);
+        }
         let name = cwd.trim_end_matches('/').rsplit('/').next().unwrap_or(cwd).to_owned();
         if name != self.root {
             self.root = name;
@@ -234,7 +257,7 @@ impl Explorer {
                 if let Ok(st) = r {
                     e.branch = st.branch;
                     e.changed = st.files.into_iter().map(|f| (f.path, f.status)).collect();
-                    cx.notify();
+                    e.relist(cx);
                 }
             },
         );
@@ -316,6 +339,15 @@ impl Explorer {
         } else {
             self.click(&row, false, cx);
         }
+    }
+
+    fn show_files(&mut self, shown: FilesShown, cx: &mut Context<Self>) {
+        self.files_shown = shown;
+        cx.emit(ShowFiles {
+            project: self.project.clone(),
+            shown,
+        });
+        self.relist(cx);
     }
 
     fn collapse_all(&mut self, cx: &mut Context<Self>) {
@@ -415,7 +447,10 @@ impl Explorer {
     }
 
     fn relist(&mut self, cx: &mut Context<Self>) {
-        let (rows, missing) = tree_rows(&self.dirs, &self.expanded, false);
+        let (rows, missing) = match self.files_shown {
+            FilesShown::Changed => (changed_rows(&self.changed), vec![]),
+            shown => tree_rows(&self.dirs, &self.expanded, shown == FilesShown::Ignored),
+        };
         self.rows = rows;
         if self.reveal
             && let Some(i) = self
@@ -436,7 +471,10 @@ impl Explorer {
     fn click(&mut self, row: &TreeRow, preview: bool, cx: &mut Context<Self>) {
         self.selected = Some(row.path.clone());
         self.confirm_delete = false;
-        if row.dir {
+        if row.dir && self.files_shown == FilesShown::Changed {
+            // Its folders are always open.
+            cx.notify();
+        } else if row.dir {
             if !self.expanded.remove(&row.path) {
                 self.expanded.insert(row.path.clone());
             }
@@ -656,6 +694,38 @@ impl Render for Explorer {
                     .text_color(c.fg_muted)
                     .child(self.branch.clone()),
             );
+        let entries = FilesShown::ALL.map(|shown| {
+            let this = this.clone();
+            Entry::new(shown.label(), "", move |_, cx| {
+                this.update(cx, |e, cx| e.show_files(shown, cx));
+            })
+            .on(shown == self.files_shown)
+        });
+        let narrowed = self.files_shown != FilesShown::Every;
+        let repo = repo.child(menu::filter_on("ex-filter", narrowed, entries.to_vec()));
+        let chosen = narrowed.then(|| {
+            div()
+                .flex_none()
+                .px(tokens::SPACE_12)
+                .pb(tokens::SPACE_4)
+                .text_size(tokens::TEXT_SMALL)
+                .text_color(c.fg_muted)
+                .child(self.files_shown.label())
+        });
+        let nothing = (self.files_shown == FilesShown::Changed && self.rows.is_empty()).then(|| {
+            let every = kit::button("ex-every", "Show every file", &c)
+                .on_click(cx.listener(|e, _, _, cx| e.show_files(FilesShown::Every, cx)));
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .items_start()
+                .gap(tokens::SPACE_8)
+                .px(tokens::SPACE_12)
+                .py(tokens::SPACE_8)
+                .child("Nothing has changed")
+                .child(every)
+        });
         let editing = self.edit.as_ref().map(|edit| {
             let label = match edit {
                 Edit::Create { dir: true, parent } => format!("New folder in {}", shown_dir(parent)),
@@ -677,6 +747,7 @@ impl Render for Explorer {
                 .child(div().text_size(tokens::TEXT_META).text_color(c.fg_muted).child(label))
                 .child(Input::new(&self.input).small())
         });
+        let only_changed = self.files_shown == FilesShown::Changed;
         let rows: Vec<(TreeRow, Option<String>, bool)> = self
             .rows
             .iter()
@@ -684,7 +755,7 @@ impl Render for Explorer {
                 (
                     r.clone(),
                     self.change(r).map(str::to_owned),
-                    self.expanded.contains(&r.path),
+                    only_changed || self.expanded.contains(&r.path),
                 )
             })
             .collect();
@@ -700,9 +771,11 @@ impl Render for Explorer {
                         "D" => c.err,
                         _ => c.modified,
                     });
-                    let letter = change
-                        .filter(|s| !s.is_empty())
-                        .map(|s| if s == "?" { "U".to_owned() } else { s });
+                    let letter = change.filter(|s| !s.is_empty()).map(|s| match s.as_str() {
+                        _ if only_changed => change_word(&s).to_owned(),
+                        "?" => "U".to_owned(),
+                        _ => s,
+                    });
                     let line = div()
                         .id(ElementId::Name(row.path.clone().into()))
                         .flex()
@@ -888,6 +961,7 @@ impl Render for Explorer {
             .child(parts::title("Explorer", &c))
             .child(files_header)
             .child(repo)
+            .children(chosen)
             .children(editing)
             .children(self.confirm_delete.then(|| {
                 let path = self.selected.as_deref().unwrap_or_default();
@@ -916,6 +990,7 @@ impl Render for Explorer {
                     .flex_none()
                     .mx(tokens::SPACE_8)
             }))
+            .children(nothing)
             .child(tree)
             .child(fold("outline", "Outline", 0))
             .when(self.folds[0], |d| match unfolded(0, "ex-outline-retry", "outline") {

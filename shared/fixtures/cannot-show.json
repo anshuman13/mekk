@@ -1,0 +1,9 @@
+[
+  {"name": "a film", "path": "media/opening.mp4", "size": 48000000, "title": "opening.mp4 is a film of 48 MB", "macOnly": true},
+  {"name": "a zip file", "path": "out/photos.zip", "size": 1200000, "title": "photos.zip is an archive of 1 MB", "macOnly": true},
+  {"name": "a table that is too large", "path": "data/tubes.csv", "size": 7000000, "title": "tubes.csv is a table of 7 MB", "macOnly": false},
+  {"name": "a sound", "path": "ring.wav", "size": 300000, "title": "ring.wav is a sound file of 300 kB", "macOnly": true},
+  {"name": "a long log", "path": "server.log", "size": 12000000, "title": "server.log is a text file of 12 MB", "macOnly": false},
+  {"name": "what nobody knows", "path": "bin/tool", "size": 900, "title": "tool is a file Mekk does not know, of 900 bytes", "macOnly": false},
+  {"name": "without its size", "path": "photos.zip", "size": null, "title": "photos.zip is an archive", "macOnly": true}
+]

@@ -3,6 +3,8 @@
 mod assist;
 mod blocks;
 mod brackets;
+mod cannot;
+mod closing;
 mod csv;
 mod drafts;
 pub(crate) mod gutter;
@@ -132,6 +134,8 @@ struct Doc {
     // A save or a later read that failed; the text stays.
     problem: Option<Problem>,
     binary: bool,
+    // In bytes, of a file that cannot be shown.
+    size: Option<u64>,
     // An image file, shown once `image` holds its bytes.
     picture: bool,
     image: Option<Arc<Image>>,
@@ -225,6 +229,13 @@ pub struct Editor {
     pub tick_of: TickOf,
     nav: nav::Nav,
     peek: Option<peek::Peek>,
+    // The change that was undone last, to bring back.
+    undone: Option<peek::UndoneChange>,
+    // The group whose list of open files shows, and what Close all that are saved closed.
+    listing: Option<usize>,
+    closed: Option<closing::Closed>,
+    // The chat's folder, when its files are on this Mac.
+    pub folder: Option<PathBuf>,
     assist: assist::Assist,
     // Each group's tab strip scrolls to the shown tab when another one shows.
     strip: [ScrollHandle; 2],
@@ -270,6 +281,10 @@ impl Editor {
             tick_of: Box::new(|_, _| None),
             nav: Default::default(),
             peek: None,
+            undone: None,
+            listing: None,
+            closed: None,
+            folder: None,
             assist: Default::default(),
             _subs: [sub, cx.observe_global::<Theme>(Self::recolour)],
         }
@@ -282,6 +297,9 @@ impl Editor {
         }
         self.chat = chat.to_owned();
         self.peek = None;
+        self.undone = None;
+        self.listing = None;
+        self.closed = None;
         self.assist = Default::default();
         self.nav = Default::default();
         self.docs.clear();
@@ -388,7 +406,7 @@ impl Editor {
                         doc.picture = true;
                         e.load_image(&key, cx);
                     }
-                    Ok(f) if f.binary => doc.binary = true,
+                    Ok(f) if f.binary => (doc.binary, doc.size) = (true, f.size),
                     Ok(f) => {
                         // Nothing to show rendered or as a table, so a new file can be typed in at once.
                         if f.content.is_empty() && doc.draft.is_none() {
@@ -405,7 +423,13 @@ impl Editor {
                             e.met(&key, f, cx);
                         }
                     }
-                    Err(err) => doc.error = Some(err.to_string()),
+                    Err(err) => {
+                        let text = err.to_string();
+                        match cannot::too_large(&text) {
+                            Some(size) => (doc.binary, doc.size) = (true, Some(size)),
+                            None => doc.error = Some(text),
+                        }
+                    }
                 }
                 cx.notify();
             },

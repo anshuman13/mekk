@@ -28,6 +28,8 @@ pub struct FileText {
     pub binary: bool,
     #[serde(default)]
     pub image: bool,
+    // In bytes, of a file that cannot be shown.
+    pub size: Option<u64>,
 }
 
 // A save's outcome: written with the file's new mtime, or refused because the file changed on disk.

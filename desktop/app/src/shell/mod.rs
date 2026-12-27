@@ -69,7 +69,7 @@ use crate::theme::{Colors, Theme, keys, kit, tokens};
 use crate::travel::{self, Travel};
 use crate::workspace::changes::Leads;
 use crate::workspace::editor::Placed;
-use crate::workspace::files::Moved;
+use crate::workspace::files::{Moved, ShowFiles};
 use crate::workspace::terminal::Folded;
 use crate::workspace::{Main, Opened, Pane, Workspace};
 use bridge::{Click, Label, Press, Request, Route, Swipe, WindowTo};
@@ -545,6 +545,15 @@ impl Shell {
                 s.show_list(ev.0, window, cx)
             }),
             cx.subscribe_in(&editor, window, |s, _, _: &Placed, window, cx| s.trace(window, cx)),
+            cx.subscribe(&explorer, |s, _, ev: &ShowFiles, cx| {
+                let mut prefs = Prefs::of(cx).clone();
+                match ev.shown.id() {
+                    "" => prefs.files_shown.remove(&ev.project),
+                    id => prefs.files_shown.insert(ev.project.clone(), id.to_owned()),
+                };
+                prefs.save(&s.dir);
+                prefs::apply(prefs, cx);
+            }),
             cx.subscribe(&explorer, |s, _, ev: &Moved, cx| {
                 let chat = s.workspace.read(cx).chat();
                 s.trail.moved(chat, &ev.from, ev.to.as_deref());

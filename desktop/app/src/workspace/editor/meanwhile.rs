@@ -466,7 +466,7 @@ impl Editor {
     }
 }
 
-fn row(c: &Colors) -> Div {
+pub(super) fn row(c: &Colors) -> Div {
     div()
         .flex()
         .flex_none()

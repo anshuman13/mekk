@@ -224,7 +224,8 @@ export async function readFileWithOriginal(cwd: string, rel: string, as?: string
     );
   const sniffed = detectEncoding(head.subarray(0, bytesRead));
   const utf16 = sniffed === 'utf16le' || sniffed === 'utf16be';
-  if (!utf16 && head.subarray(0, bytesRead).includes(0)) return { path: rel, content: '', original: '', binary: true };
+  if (!utf16 && head.subarray(0, bytesRead).includes(0))
+    return { path: rel, content: '', original: '', binary: true, size };
   const bytes = await readFile(abs).catch(() => Buffer.alloc(0));
   const encoding: Encoding = isEncoding(as) ? as : detectEncoding(bytes);
   const content = decodeText(bytes, encoding);

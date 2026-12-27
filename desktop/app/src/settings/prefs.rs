@@ -46,6 +46,8 @@ pub struct Prefs {
     pub mordin_closed: bool,
     // The projects in Sessions you folded or opened, by folder.
     pub folds: BTreeMap<String, bool>,
+    // What the Explorer shows of a project, by folder, when it is not every file.
+    pub files_shown: BTreeMap<String, String>,
 }
 
 impl Default for Prefs {
@@ -61,6 +63,7 @@ impl Default for Prefs {
             macs: Vec::new(),
             mordin_closed: false,
             folds: BTreeMap::new(),
+            files_shown: BTreeMap::new(),
         }
     }
 }

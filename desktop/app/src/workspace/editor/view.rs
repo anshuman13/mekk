@@ -11,8 +11,8 @@ use gpui_kit::component::text::{TextView, TextViewStyle};
 use super::blocks::BlockAction;
 use super::spec::{is_spec_path, spec_progress, spec_tasks};
 use super::{
-    CLOSING, CONTEXT, DIFFERS, Doc, DropAndClose, Editor, KeepOpen, Problem, SaveAndClose, code_lang, csv, grammar,
-    is_doc, tab_folders,
+    CLOSING, CONTEXT, DIFFERS, Doc, DropAndClose, Editor, KeepOpen, Problem, SaveAndClose, cannot, code_lang, csv,
+    grammar, is_doc, tab_folders,
 };
 use crate::diff::{DiffMode, diff_view};
 use crate::theme::{Theme, file_icon, kit, tokens};
@@ -106,9 +106,16 @@ impl Editor {
         let c = Theme::of(cx).c;
         let tabs = &self.groups[g];
         let folders = tab_folders(&tabs.files);
-        kit::sideways(div().id(("tabs", g)), &self.strip[g])
+        // Only tabs that do not fit need the list.
+        let list = (self.strip[g].max_offset().x > px(0.)).then(|| {
+            kit::icon_button(("tabs-list", g), "All open files", "chevron-down", &c)
+                .tip("All open files")
+                .on_click(cx.listener(move |e, _, _, cx| e.list_files(g, cx)))
+        });
+        let strip = kit::sideways(div().id(("tabs", g)), &self.strip[g])
             .flex()
-            .flex_none()
+            .flex_1()
+            .min_w_0()
             .h(tokens::H_HEADER)
             .overflow_x_scroll()
             .bg(c.surf_sidebar)
@@ -184,7 +191,14 @@ impl Editor {
                         e.schedule_keep(cx);
                         cx.notify();
                     }))
-            }))
+            }));
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .bg(c.surf_sidebar)
+            .child(strip)
+            .children(list.map(|l| div().flex_none().px(tokens::SPACE_4).child(l)))
     }
 
     // The row under the tabs: the path as breadcrumbs, then the view toggles.
@@ -488,7 +502,7 @@ impl Editor {
                 );
                 wide_diff(("diff-wide", g), diff, &d.head, &text, mode, &self.wide[g], cx)
             }
-            Some((_, Some(d))) if d.binary => notice("Binary file", &c),
+            Some((p, Some(d))) if d.binary => self.cannot_el(g, p, d.size, cx),
             Some((p, Some(d))) if d.picture => match &d.image {
                 Some(image) => div()
                     .size_full()
@@ -562,6 +576,8 @@ impl Editor {
             .child(self.tab_strip(g, cx))
             .children(self.groups[g].shown().map(str::to_owned).map(|p| self.bar(g, &p, cx)))
             .children(meanwhile)
+            .children((g == self.focused).then(|| self.closed_line(&c, cx)).flatten())
+            .children((g == self.focused).then(|| self.undone_line(&c, cx)).flatten())
             .children(problem)
             .child(div().flex_1().min_h_0().child(body))
             .children(self.blame_label(g, cx).filter(|_| shows_source).map(|label| {
@@ -578,6 +594,25 @@ impl Editor {
                     .text_ellipsis()
                     .child(label)
             }))
+            .into_any_element()
+    }
+
+    // What a file is that Mekk cannot show, with the way to it.
+    fn cannot_el(&self, g: usize, path: &str, size: Option<u64>, cx: &mut Context<Self>) -> AnyElement {
+        let c = Theme::of(cx).c;
+        let at = self.folder.as_ref().map(|f| f.join(path));
+        let show = at.map(|at| {
+            kit::button(("show-in-finder", g), "Show in Finder", &c).on_click(move |_, _, cx| cx.reveal_path(&at))
+        });
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(tokens::SPACE_16)
+            .child(kit::empty_state("file", cannot::title(path, size), cannot::SHOWS, &c))
+            .children(show)
             .into_any_element()
     }
 
@@ -695,5 +730,6 @@ impl Render for Editor {
             .children(self.close_prompt(cx))
             .child(div().flex().flex_1().min_h_0().children(groups))
             .children(go_to)
+            .children(self.listing_el(cx))
     }
 }

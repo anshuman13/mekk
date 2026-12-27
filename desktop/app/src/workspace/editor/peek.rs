@@ -1,21 +1,24 @@
-// The change peek: the lines at HEAD under a changed block, with Put in, Leave out and Revert. A click on a change bar
+// The change peek: the old and the new lines under a changed block, with Undo this change and Add to the commit. A click on a change bar
 // opens it, ⌥F5 and ⇧⌥F5 go to the next and previous change. The editor leaves blank rows for it, and it is drawn there.
-use crate::theme::kit::Tip as _;
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui_kit::component::input::{EditorState, GutterColumn, InputHitArea, Spacer, SpacerProvider};
+use gpui_kit::component::input::{EditorState, GutterColumn, InputHitArea, RopeExt, Spacer, SpacerProvider};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::blocks::BlockAction;
 use super::gutter::{ChangeKind, ChangeRange, old_lines, step_change};
-use super::{Editor, NextEdit, PreviousEdit, reveal};
-use crate::theme::{Theme, kit, tokens};
+use super::meanwhile::row;
+use super::{Editor, NextEdit, PreviousEdit, changed_span, fetch, reveal};
+use crate::diff::staged_block;
+use crate::theme::{Colors, Theme, kit, tokens};
+use crate::workspace::changes::Tick;
 
 const LINE: f32 = 18.;
-const BAR_ROWS: usize = 2;
-const MAX_OLD_ROWS: usize = 12;
+// The title and the buttons.
+const BAR_ROWS: usize = 4;
+const MAX_ROWS: usize = 14;
 
 pub struct Peek {
     path: String,
@@ -23,11 +26,21 @@ pub struct Peek {
     pub block: usize,
     range: ChangeRange,
     old: Vec<String>,
+    new: Vec<String>,
+    // Whether it goes into the commit, None until git has said it.
+    goes: Option<bool>,
+}
+
+// A change that was undone in the editor, with the text before and after that.
+pub struct UndoneChange {
+    path: String,
+    before: String,
+    after: String,
 }
 
 impl Peek {
     fn rows(&self) -> usize {
-        BAR_ROWS + self.old.len().min(MAX_OLD_ROWS)
+        BAR_ROWS + (self.old.len() + self.new.len()).min(MAX_ROWS)
     }
 
     // The 0-based line it stands under, or over for lines removed at the start.
@@ -73,8 +86,19 @@ impl Editor {
         let mut below = 3;
         if peek {
             let text = view.read(cx).text().to_string();
+            let new = match range.kind {
+                ChangeKind::Delete => vec![],
+                _ => text
+                    .lines()
+                    .skip(range.from - 1)
+                    .take(range.to + 1 - range.from)
+                    .map(str::to_owned)
+                    .collect(),
+            };
             let peek = Peek {
                 old: old_lines(&doc.head, &text, k),
+                new,
+                goes: None,
                 path,
                 group: self.focused,
                 block: k,
@@ -88,9 +112,76 @@ impl Editor {
             below = range.to - range.from + peek.rows() + 1;
             view.update(cx, |s, cx| s.set_spacer_provider(Some(Rc::new(Room(room))), cx));
             self.peek = Some(peek);
+            self.read_goes(cx);
         }
         view.update(cx, |s, cx| reveal(s, range.from, 1, below, window, cx));
         cx.notify();
+    }
+
+    // Whether the open peek's change goes into the commit: Source control's tick says it, and git for a part of a file.
+    pub(super) fn read_goes(&mut self, cx: &mut Context<Self>) {
+        let Some(peek) = &self.peek else { return };
+        let (path, k) = (peek.path.clone(), peek.block);
+        let tick = (self.tick_of)(&path, cx);
+        if let Some(whole @ (Tick::On | Tick::Off)) = tick {
+            if let Some(p) = &mut self.peek {
+                p.goes = Some(whole == Tick::On);
+            }
+            return cx.notify();
+        }
+        let Some(doc) = self.docs.get(&path) else { return };
+        let (head, work) = (doc.head.clone(), doc.text(cx));
+        let (api, chat, p) = (self.api.clone(), self.chat.clone(), path.clone());
+        fetch(
+            cx,
+            move || {
+                let index = api.rev_file(&chat, "INDEX", &p).ok()?;
+                (index.exists && !index.binary).then(|| staged_block(&head, &index.content, &work, k).is_some())
+            },
+            move |e, goes, cx| {
+                if let Some(p) = e.peek.as_mut().filter(|p| p.path == path && p.block == k) {
+                    p.goes = goes;
+                    cx.notify();
+                }
+            },
+        );
+    }
+
+    // Undoes the change in the editor, which a line under the tabs can take back.
+    pub(super) fn keep_undone(&mut self, path: &str, before: String, after: String) {
+        self.undone = Some(UndoneChange {
+            path: path.to_owned(),
+            before,
+            after,
+        });
+    }
+
+    fn bring_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(u) = self.undone.take() else { return };
+        if let Some(view) = self.focused_view() {
+            let (range, new) = changed_span(&u.after, &u.before);
+            view.update(cx, |s, cx| {
+                let at = |n| s.text().offset_to_offset_utf16(n);
+                let range = at(range.start)..at(range.end);
+                EntityInputHandler::replace_text_in_range(s, Some(range), new, window, cx);
+            });
+        }
+        cx.notify();
+    }
+
+    // Shown until the text is another one again.
+    pub(super) fn undone_line(&self, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
+        let u = self.undone.as_ref()?;
+        let doc = self
+            .docs
+            .get(&u.path)
+            .filter(|_| self.shown() == Some(u.path.as_str()))?;
+        if doc.text(cx) != u.after {
+            return None;
+        }
+        let back = kit::button("change-back", "Bring it back", c)
+            .on_click(cx.listener(|e, _, window, cx| e.bring_back(window, cx)));
+        Some(row(c).child(div().flex_1().child("The change is undone")).child(back))
     }
 
     // The next or previous change from the caret; in a diff it moves as F7 does.
@@ -171,28 +262,35 @@ impl Editor {
             ChangeKind::Delete => ("Deleted lines", c.err),
             ChangeKind::Modify => ("Changed lines", c.modified),
         };
-        let action = |id: &'static str, icon: &'static str, tip: &'static str, a: BlockAction| {
-            kit::icon_button(id, tip, icon, &c)
-                .size(tokens::H_TREE)
-                .tip(tip)
-                .on_click(cx.listener(move |e, _, window, cx| {
-                    e.focused = g;
-                    if let Some(k) = e.peek.as_ref().map(|p| p.block) {
-                        e.act_on_block(k, a, window, cx);
-                    }
-                }))
+        let act = |b: Stateful<Div>, a: BlockAction| {
+            b.on_click(cx.listener(move |e, _, window, cx| {
+                e.focused = g;
+                if let Some(k) = e.peek.as_ref().map(|p| p.block) {
+                    e.act_on_block(k, a, window, cx);
+                }
+            }))
         };
-        let step = |id: &'static str, icon: &'static str, tip: &'static str, forward: bool| {
-            kit::icon_button(id, tip, icon, &c)
-                .size(tokens::H_TREE)
-                .tip(tip)
-                .on_click(cx.listener(move |e, _, window, cx| {
-                    let (Some(k), n) = (e.peek.as_ref().map(|p| p.block), count) else {
-                        return;
-                    };
-                    e.focused = g;
-                    e.show_change(if forward { k + 1 } else { k + n - 1 } % n, true, window, cx);
-                }))
+        let undo = act(kit::button("peek-revert", "Undo this change", &c), BlockAction::Revert);
+        let commit = peek.goes.map(|goes| {
+            if goes {
+                act(
+                    kit::button("peek-unstage", "Leave out of the commit", &c),
+                    BlockAction::LeaveOut,
+                )
+            } else {
+                act(kit::button("peek-stage", "Add to the commit", &c), BlockAction::PutIn)
+            }
+        });
+        let lines = |list: &[String], tint: Hsla| {
+            let line = |l: &String| {
+                div()
+                    .h(px(LINE))
+                    .px(tokens::SPACE_8)
+                    .bg(tint.opacity(0.16))
+                    .whitespace_nowrap()
+                    .child(l.replace('\t', "    "))
+            };
+            list.iter().map(line).collect::<Vec<_>>()
         };
         let height = px(LINE * peek.rows() as f32);
         let panel = div()
@@ -208,48 +306,13 @@ impl Editor {
             .text_color(c.fg)
             .child(
                 div()
-                    .flex()
                     .flex_none()
-                    .items_center()
-                    .gap(tokens::SPACE_4)
-                    .h(px(LINE * BAR_ROWS as f32 - 6.))
+                    .h(px(LINE * 1.5))
                     .px(tokens::SPACE_8)
                     .text_size(tokens::TEXT_SMALL)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_color(c.fg_muted)
-                            .child(format!("{label}, {} of {count}", peek.block + 1)),
-                    )
-                    .child(action(
-                        "peek-stage",
-                        "add",
-                        "Put this change in the commit",
-                        BlockAction::PutIn,
-                    ))
-                    .child(action(
-                        "peek-unstage",
-                        "remove",
-                        "Leave this change out of the commit",
-                        BlockAction::LeaveOut,
-                    ))
-                    .child(action(
-                        "peek-revert",
-                        "discard",
-                        "Undo this change in the editor",
-                        BlockAction::Revert,
-                    ))
-                    .child(step("peek-previous", "arrow-up", "Previous change (⇧⌥F5)", false))
-                    .child(step("peek-next", "arrow-down", "Next change (⌥F5)", true))
-                    .child(
-                        kit::icon_button("peek-close", "Close", "close", &c)
-                            .size(tokens::H_TREE)
-                            .on_click(cx.listener(|e, _, _, cx| {
-                                e.close_peek(cx);
-                            })),
-                    ),
+                    .text_color(c.fg_muted)
+                    .truncate()
+                    .child(format!("{label}, {} of {count}", peek.block + 1)),
             )
             .child(
                 div()
@@ -261,14 +324,19 @@ impl Editor {
                     .font_family(tokens::FONT_CODE)
                     .text_size(crate::settings::prefs::code_size())
                     .line_height(px(LINE))
-                    .children(peek.old.iter().map(|l| {
-                        div()
-                            .h(px(LINE))
-                            .px(tokens::SPACE_8)
-                            .bg(c.err.opacity(0.16))
-                            .whitespace_nowrap()
-                            .child(l.replace('\t', "    "))
-                    })),
+                    .children(lines(&peek.old, c.err))
+                    .children(lines(&peek.new, c.ok)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(tokens::SPACE_8)
+                    .h(px(LINE * 2.5))
+                    .px(tokens::SPACE_8)
+                    .child(undo)
+                    .children(commit),
             )
             .into_any_element();
         let (view, line, top) = (view.clone(), peek.line(), peek.range.top);

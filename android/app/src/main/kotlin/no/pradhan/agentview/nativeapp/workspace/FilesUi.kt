@@ -19,7 +19,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +43,7 @@ import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.Menu
 import io.github.anshuman13.tilework.MenuItem
+import io.github.anshuman13.tilework.MenuSeparator
 import io.github.anshuman13.tilework.MoreButton
 import io.github.anshuman13.tilework.MoreRow
 import io.github.anshuman13.tilework.PageHeader
@@ -60,6 +63,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import no.pradhan.agentview.nativeapp.app.TellPage
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.chatFiles
+import no.pradhan.agentview.nativeapp.app.hub.gitStatus
 import no.pradhan.agentview.nativeapp.app.hub.readDir
 import no.pradhan.agentview.nativeapp.app.hub.readFile
 import no.pradhan.agentview.nativeapp.app.hub.searchFiles
@@ -86,53 +91,68 @@ import kotlin.coroutines.cancellation.CancellationException
 private const val SEARCH_DEBOUNCE_MS = 250L
 private const val MAX_INDENT_DEPTH = 6
 
+// The folders of the chat's project that were listed, those that are open, and what git says has changed.
+@Stable
+private class FileTree(private val hub: Hub) {
+    val dirs = mutableStateMapOf<String, List<DirEntry>>()
+    var changed by mutableStateOf<List<GitFile>?>(null)
+        private set
+    var error by mutableStateOf("")
+        private set
+    private val loading = mutableSetOf<String>()
+
+    suspend fun fetch(paths: List<String>) = coroutineScope {
+        for (p in paths.filter { loading.add(it) }) launch {
+            try {
+                runCatching { hub.readDir(p) }.onSuccess {
+                    dirs[p] = it
+                    error = ""
+                }.onFailure { failed(it, p.isEmpty()) }
+            } finally {
+                loading -= p
+            }
+        }
+    }
+
+    suspend fun fetchChanged() {
+        runCatching { hub.gitStatus() }.onSuccess {
+            changed = it.files
+            error = ""
+        }.onFailure { failed(it, changed == null) }
+    }
+
+    private fun failed(why: Throwable, say: Boolean) {
+        if (why !is CancellationException && say) error = why.message ?: "Could not list the files"
+    }
+}
+
+private const val SHOWN_KEY = "files.shown:"
+
+private fun Hub.filesShown(cwd: String) =
+    FilesShown.entries.find { it.name == prefs.getString(SHOWN_KEY + cwd, null) } ?: FilesShown.Every
+
 // Files: the repo tree of the chat's folder and a file view.
 @Composable
 fun FilesScreen(hub: Hub, onBack: () -> Unit) {
-    val shownId by hub.store.state.select { it.shownId }
-    val chat = shownId
+    val chat by hub.store.state.select { it.shownId }
     var open by rememberSaveable(chat) { mutableStateOf<String?>(null) }
     var openLine by rememberSaveable(chat) { mutableStateOf<Int?>(null) }
     var query by rememberSaveable(chat) { mutableStateOf("") }
-    var found by remember(chat) { mutableStateOf<Pair<String, Result<FileHits>>?>(null) }
-    val dirs = remember(chat) { mutableStateMapOf<String, List<DirEntry>>() }
+    // Look for the words in the text of files, not in their names.
+    var inText by rememberSaveable(chat) { mutableStateOf(false) }
     var expanded by rememberSaveable(chat) { mutableStateOf(listOf<String>()) }
-    var showHidden by rememberSaveable { mutableStateOf(false) }
-    var error by remember(chat) { mutableStateOf("") }
-    val (rows, missing) = treeRows(dirs, expanded.toSet(), showHidden)
-    val loading = remember(chat) { mutableStateMapOf<String, Boolean>() }
-    var refresh by remember { mutableStateOf(0) }
-    var again by remember { mutableStateOf(0) }
     val cwd by hub.store.state.select { st -> shownCwd(st).orEmpty() }
-
-    suspend fun fetch(paths: List<String>) = coroutineScope {
-        for (p in paths.filter { loading[it] != true }) launch {
-            loading[p] = true
-            try {
-                runCatching { hub.readDir(p) }
-                    .onSuccess {
-                        dirs[p] = it
-                        error = ""
-                    }
-                    .onFailure {
-                        if (it !is CancellationException && p.isEmpty()) {
-                            error = it.message ?: "Could not list the files"
-                        }
-                    }
-            } finally { loading[p] = false }
-        }
+    var shown by remember(cwd) { mutableStateOf(hub.filesShown(cwd)) }
+    val tree = remember(chat) { FileTree(hub) }
+    var refresh by remember { mutableIntStateOf(0) }
+    val (rows, missing) = if (shown == FilesShown.Changed) {
+        changedRows(tree.changed.orEmpty()) to emptyList()
+    } else {
+        treeRows(tree.dirs, expanded.toSet(), shown == FilesShown.Ignored)
     }
-    LaunchedEffect(missing.joinToString("\n"), chat) { fetch(missing) }
-    LaunchedEffect(refresh) { if (refresh > 0) fetch(dirs.keys.ifEmpty { setOf("") }.toList()) }
-
-    val q = fileQuery(query)
-    LaunchedEffect(q, chat, again) {
-        if (q == null) return@LaunchedEffect
-        found = null
-        delay(SEARCH_DEBOUNCE_MS)
-        val r = runCatching { hub.searchFiles(q) }
-        if (r.exceptionOrNull() !is CancellationException) found = q to r
-    }
+    LaunchedEffect(missing.joinToString("\n"), chat) { tree.fetch(missing) }
+    LaunchedEffect(shown, chat, refresh) { if (shown == FilesShown.Changed) tree.fetchChanged() }
+    LaunchedEffect(refresh) { if (refresh > 0) tree.fetch(tree.dirs.keys.ifEmpty { setOf("") }.toList()) }
 
     val o = open
     TellPage {
@@ -151,55 +171,167 @@ fun FilesScreen(hub: Hub, onBack: () -> Unit) {
         }, line = openLine)
         return
     }
+    val show = { s: FilesShown ->
+        shown = s
+        hub.prefs.edit().putString(SHOWN_KEY + cwd, s.name).apply()
+    }
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Files", onBack = onBack) {
-            MoreButton { close ->
-                MenuItem(if (showHidden) "Hide ignored files" else "Show ignored files", "eye", {
-                    close()
-                    showHidden = !showHidden
-                })
-                MenuItem("Collapse folders", "collapse-all", {
-                    close()
-                    expanded = emptyList()
-                })
-                MenuItem("Refresh", "refresh", {
-                    close()
-                    refresh++
-                })
-            }
-        }
+        PageHeader("Files", onBack = onBack) { FilesMenu(shown, show, { expanded = emptyList() }) { refresh++ } }
         PageBody {
-            LazyColumn(Modifier.fillMaxSize()) {
-                item { SearchField(query, { query = it }, searchHint(cwd), Modifier.padding(top = Tokens.sp4)) }
-                if (q != null) {
-                    foundRows(found?.takeIf { it.first == q }?.second, { again++ }) { h ->
+            Column {
+                SearchField(query, {
+                    query = it
+                    if (it.isBlank()) inText = false
+                }, "Find a file", Modifier.padding(top = Tokens.sp4))
+                when {
+                    query.isBlank() -> TreeList(TreeView(tree, rows, shown, expanded, cwd), show, { refresh++ }) { r ->
+                        when {
+                            !r.dir -> open = r.path
+                            r.path in expanded -> expanded -= r.path
+                            else -> expanded += r.path
+                        }
+                    }
+                    inText -> TextHits(hub, chat, query) { h ->
                         openLine = h.line
                         open = h.path
                     }
-                } else {
-                    if (dirs[""] == null) {
-                        item { LoadState("the files", Loaded<Unit>(error = error), { refresh++ }) }
-                    } else if (rows.isEmpty()) {
-                        item { EmptyState("No files", small = false) }
-                    }
-                    items(rows, key = { it.path }) { r ->
-                        TreeLine(r, r.path in expanded, cwd) {
-                            when {
-                                !r.dir -> open = r.path
-                                r.path in expanded -> expanded -= r.path
-                                else -> expanded += r.path
-                            }
-                        }
-                    }
+                    else -> NamedFiles(hub, chat, query, { query = "" }, { inText = true }) { open = it }
                 }
-                item { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
             }
         }
     }
 }
 
-private fun searchHint(cwd: String) =
-    cwd.substringAfterLast('/').let { if (it.isEmpty()) "Search in files" else "Search in $it" }
+@Composable
+private fun FilesMenu(
+    shown: FilesShown,
+    onShow: (FilesShown) -> Unit,
+    onCollapse: () -> Unit,
+    onRefresh: () -> Unit
+) = MoreButton { close ->
+    FilesShown.entries.forEach { s ->
+        MenuItem(s.label, "", {
+            close()
+            onShow(s)
+        }, checked = s == shown)
+    }
+    MenuSeparator()
+    MenuItem("Collapse folders", "collapse-all", {
+        close()
+        onCollapse()
+    })
+    MenuItem("Refresh", "refresh", {
+        close()
+        onRefresh()
+    })
+}
+
+private class TreeView(
+    val tree: FileTree,
+    val rows: List<TreeRow>,
+    val shown: FilesShown,
+    val expanded: List<String>,
+    val cwd: String
+)
+
+private fun fileNote(r: TreeRow) = "Opens only on the Mac".takeIf { !r.dir && onlyOnMac(r.name) }
+
+@Composable
+private fun TreeList(v: TreeView, onShow: (FilesShown) -> Unit, onRetry: () -> Unit, onPress: (TreeRow) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize()) {
+        if (v.shown != FilesShown.Every) item(key = "shown") { HintLine(v.shown.label) }
+        if (v.shown == FilesShown.Changed) {
+            changedItems(v, onShow, onRetry, onPress)
+        } else {
+            treeItems(v, onRetry, onPress)
+        }
+        item(key = "end") { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
+    }
+}
+
+private fun LazyListScope.waitItem(v: TreeView, onRetry: () -> Unit) =
+    item(key = "wait") { LoadState("the files", Loaded<Unit>(error = v.tree.error), onRetry) }
+
+private fun LazyListScope.treeItems(v: TreeView, onRetry: () -> Unit, onPress: (TreeRow) -> Unit) {
+    if (v.tree.dirs[""] == null) {
+        waitItem(v, onRetry)
+    } else if (v.rows.isEmpty()) {
+        item(key = "none") { EmptyState("No files", small = false) }
+    }
+    items(v.rows, key = { it.path }) { r -> TreeLine(r, r.path in v.expanded, v.cwd, fileNote(r)) { onPress(r) } }
+}
+
+private fun LazyListScope.changedItems(
+    v: TreeView,
+    onShow: (FilesShown) -> Unit,
+    onRetry: () -> Unit,
+    onPress: (TreeRow) -> Unit
+) {
+    val status = v.tree.changed?.associate { it.path to it.status } ?: return waitItem(v, onRetry)
+    if (v.rows.isEmpty()) {
+        item(key = "none") {
+            EmptyState("Nothing has changed", small = false, action = {
+                Button("Show every file", { onShow(FilesShown.Every) })
+            })
+        }
+    }
+    items(v.rows, key = { it.path }) { r ->
+        TreeLine(r, true, v.cwd, status[r.path]?.let(::changeWord)) { if (!r.dir) onPress(r) }
+    }
+}
+
+// The files with the typed letters in their name, and the way to look for them in the text.
+@Composable
+private fun NamedFiles(
+    hub: Hub,
+    chat: String,
+    query: String,
+    onClear: () -> Unit,
+    onText: () -> Unit,
+    onOpen: (String) -> Unit
+) {
+    val (load, retry) = rememberLoad(chat) { hub.chatFiles(chat) }
+    val files = load.data
+    val found = remember(files, query) { filesNamed(files.orEmpty(), query) }
+    val canLook = fileQuery(query) != null
+    LazyColumn(Modifier.fillMaxSize()) {
+        when {
+            files == null -> item(key = "wait") { LoadState("the files", load, retry) }
+            found.isEmpty() -> item(key = "none") {
+                EmptyState("No file with that name", small = false, action = { Button("Clear search", onClear) })
+            }
+        }
+        items(found, key = { it }) { path ->
+            val folder = parentOf(path).ifEmpty { null }
+            ItemRow(path.substringAfterLast('/'), { onOpen(path) }, RowLead.None, line = folder)
+        }
+        if (canLook) {
+            item(key = "text") {
+                val words = query.trim()
+                ItemRow("Look for \u201c$words\u201d in the text of files", onText, RowLead.Icon("search"))
+            }
+        }
+        item(key = "end") { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
+    }
+}
+
+@Composable
+private fun TextHits(hub: Hub, chat: String, query: String, onOpen: (SearchHit) -> Unit) {
+    val q = fileQuery(query)
+    var found by remember(chat) { mutableStateOf<Pair<String, Result<FileHits>>?>(null) }
+    var again by remember { mutableIntStateOf(0) }
+    LaunchedEffect(q, chat, again) {
+        if (q == null) return@LaunchedEffect
+        found = null
+        delay(SEARCH_DEBOUNCE_MS)
+        val r = runCatching { hub.searchFiles(q) }
+        if (r.exceptionOrNull() !is CancellationException) found = q to r
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        if (q != null) foundRows(found?.takeIf { it.first == q }?.second, { again++ }, onOpen)
+        item { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
+    }
+}
 
 private fun LazyListScope.foundRows(found: Result<FileHits>?, onRetry: () -> Unit, onOpen: (SearchHit) -> Unit) {
     val hits = found?.getOrNull()
@@ -223,11 +355,12 @@ private fun LazyListScope.foundRows(found: Result<FileHits>?, onRetry: () -> Uni
 
 // A file or folder of the tree. A long press copies its path or name.
 @Composable
-private fun TreeLine(r: TreeRow, open: Boolean, cwd: String, onClick: () -> Unit) {
+private fun TreeLine(r: TreeRow, open: Boolean, cwd: String, note: String?, onClick: () -> Unit) {
     var copying by remember { mutableStateOf(false) }
     Box {
         ListRow(
             r.name,
+            note,
             modifier = Modifier.padding(start = Tokens.sp6 * minOf(r.depth, MAX_INDENT_DEPTH)),
             muted = r.hidden,
             leading = {
@@ -329,6 +462,7 @@ fun FileScreen(
         Box(Modifier.fillMaxSize()) {
             when {
                 file == null -> LoadState("the file", load, reload)
+                file.binary || tooLarge(file.error) != null -> CannotShow(path, tooLarge(file.error) ?: file.size)
                 file.error != null -> NotLoaded(
                     fileError(file.error),
                     small = false,
@@ -336,7 +470,6 @@ fun FileScreen(
                     onRetry = reload
                 )
                 file.image -> Column(Modifier.padding(Tokens.sp8)) { ChatImage(hub, chat, path) }
-                file.binary -> EmptyState("Binary file", small = false)
                 showDoc -> {
                     val tasks = remember(
                         path,

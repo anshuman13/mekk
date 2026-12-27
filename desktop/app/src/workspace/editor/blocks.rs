@@ -77,6 +77,9 @@ impl Editor {
         if action == BlockAction::Revert {
             let reverted = revert_block(&head, &work, k);
             doc.reverted |= reverted != work;
+            if reverted != work {
+                self.keep_undone(&path, work.clone(), reverted.clone());
+            }
             if let Some(view) = self.focused_view()
                 && reverted != work
             {
@@ -112,6 +115,7 @@ impl Editor {
             let _ = this.update(cx, |e, cx| {
                 cx.emit(GitChanged(r.is_ok().then_some(name)));
                 e.git_note = Some(r.map_or_else(|err| err, str::to_owned));
+                e.read_goes(cx);
                 cx.notify();
             });
         })

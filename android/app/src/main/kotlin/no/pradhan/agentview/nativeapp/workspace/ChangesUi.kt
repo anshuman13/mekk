@@ -377,7 +377,14 @@ private fun ChangesMenu(c: Committing, place: ChangesPlace, onUndoAll: () -> Uni
 
 // A line of a file that was held, with what puts its block back and what leaves it out of the commit or puts it in, or
 // null where nothing can.
-private class LineComment(val path: String, val row: DiffRow, val revert: (() -> Unit)?, val part: NamedPress?)
+private class LineComment(
+    val path: String,
+    val row: DiffRow,
+    // The old and the new lines of its change, else the line.
+    val quote: String,
+    val revert: (() -> Unit)?,
+    val part: NamedPress?
+)
 
 // The changed files, one per page to swipe between, each a line diff with Keep and Undo below.
 @Composable
@@ -416,7 +423,7 @@ fun ChangesPager(
     comment?.let { c ->
         CommentSheet(
             "Comment on ${c.path.substringAfterLast('/')}:${c.row.no}",
-            c.row.line.text,
+            c.quote,
             onSend = { text -> hub.draftPrompt(commentPrompt(c.path, c.row, text)) },
             onRevert = c.revert?.takeIf { !hub.readOnly },
             part = c.part?.takeIf { !hub.readOnly },
@@ -459,16 +466,17 @@ private fun ReviewPage(hub: Hub, path: String, commit: Committing?, onComment: (
                         commit.stagePart(path, revertBlocks(lines, blocks(lines) - now), readStaged)
                     }
                 }
-                onComment(LineComment(path, row, revert.takeIf { own }, part))
+                val quote = if (k >= 0) changeText(lines, k) else row.line.text
+                onComment(LineComment(path, row, quote, revert.takeIf { own }, part))
             }
         }
     }
 }
 
 private fun partPress(k: Int, goes: Set<Int>, stage: (Set<Int>) -> Unit) = if (k in goes) {
-    NamedPress("Leave this change out") { stage(goes - k) }
+    NamedPress("Leave out of the commit") { stage(goes - k) }
 } else {
-    NamedPress("Put this change in") { stage(goes + k) }
+    NamedPress("Add to the commit") { stage(goes + k) }
 }
 
 // The changes of the file that go into the commit, or null while the staged text is not known.
@@ -521,7 +529,7 @@ fun CommentSheet(
                 }, Modifier.weight(1f), fill = true)
             }
             if (onRevert != null) {
-                Button("Undo", {
+                Button("Undo this change", {
                     onRevert()
                     onDismiss()
                 }, Modifier.weight(1f), fill = true)

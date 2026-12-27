@@ -54,6 +54,75 @@ pub fn tree_rows(
     out
 }
 
+// What the tree shows of a project.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum FilesShown {
+    #[default]
+    Every,
+    Changed,
+    Ignored,
+}
+
+impl FilesShown {
+    pub const ALL: [Self; 3] = [Self::Every, Self::Changed, Self::Ignored];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Every => "Every file",
+            Self::Changed => "Only changed",
+            Self::Ignored => "Also the ones git ignores",
+        }
+    }
+
+    // As it is kept, empty for every file.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Every => "",
+            Self::Changed => "changed",
+            Self::Ignored => "ignored",
+        }
+    }
+
+    pub fn of(id: &str) -> Self {
+        Self::ALL.into_iter().find(|s| s.id() == id).unwrap_or_default()
+    }
+}
+
+// "New" or "Changed" for git's letter of a file.
+pub fn change_word(status: &str) -> &'static str {
+    if matches!(status, "?" | "A" | "U") {
+        "New"
+    } else {
+        "Changed"
+    }
+}
+
+// The changed files that are there, with their folders open.
+pub fn changed_rows<'a>(changed: impl IntoIterator<Item = (&'a String, &'a String)>) -> Vec<TreeRow> {
+    let there = changed.into_iter().filter(|(_, status)| status.as_str() != "D");
+    let mut dirs: HashMap<String, Vec<TreeEntry>> = HashMap::from([(String::new(), vec![])]);
+    for (path, _) in there {
+        let mut at = String::new();
+        let parts: Vec<&str> = path.trim_end_matches('/').split('/').collect();
+        for (i, part) in parts.iter().enumerate() {
+            let list = dirs.entry(at.clone()).or_default();
+            if !list.iter().any(|e| e.name == *part) {
+                list.push(TreeEntry {
+                    name: (*part).to_owned(),
+                    dir: i + 1 < parts.len(),
+                    hidden: false,
+                });
+            }
+            at = join(&at, part);
+        }
+    }
+    for list in dirs.values_mut() {
+        list.sort_by(|a, b| b.dir.cmp(&a.dir).then_with(|| a.name.cmp(&b.name)));
+    }
+    let open = dirs.keys().cloned().collect();
+    tree_rows(&dirs, &open, true).0
+}
+
 pub fn parent_of(p: &str) -> &str {
     p.rfind('/').map_or("", |i| &p[..i])
 }

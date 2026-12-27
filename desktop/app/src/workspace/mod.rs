@@ -9,6 +9,7 @@ mod wide;
 use gpui_kit::*;
 
 use crate::page_text::PageText;
+use crate::settings::prefs::Prefs;
 use crate::shell::history::Spot;
 use crate::store::{Changed, ShowFile, ShowRange, Store};
 use changes::copies::{CloseCopies, Copies, CopyGone};
@@ -311,6 +312,10 @@ impl Workspace {
             .unwrap_or_default();
         let moved = dir != self.dir;
         self.dir = dir.clone();
+        // Another Mac's files are not in this one's Finder.
+        let here = Prefs::of(cx).mac.is_empty() && !dir.is_empty();
+        let folder = here.then(|| PathBuf::from(&dir));
+        self.editor.update(cx, |e, _| e.folder = folder);
         if id == self.chat {
             // The chat's worktree was made or removed, so the same page shows other files.
             if moved {

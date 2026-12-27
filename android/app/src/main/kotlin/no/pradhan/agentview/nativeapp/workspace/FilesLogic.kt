@@ -20,6 +20,8 @@ data class FileData(
     val binary: Boolean = false,
     // 0 for a file that is not there; an older server leaves it out.
     val mtime: Double? = null,
+    // In bytes, of a file that cannot be shown.
+    val size: Long? = null,
     val error: String? = null
 )
 
