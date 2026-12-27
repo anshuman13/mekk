@@ -15,7 +15,7 @@ import {
   writeFileText,
 } from '../workspace/files.js';
 import { pageOf } from '../sketch/pictures.js';
-import { github } from '../integrations/github.js';
+import { github } from '../integrations/pulls/route.js';
 import { pullFolder } from '../integrations/pullFolder.js';
 import { attention, refreshAttention } from '../integrations/attention.js';
 import { findingsOf, getFindings } from '../session/build/findings.js';
@@ -448,7 +448,14 @@ export const chatPrefixes = (d: RouteDeps): Prefix<ChatCtx>[] => [
   {
     prefix: '/api/gh/',
     run: ({ req, method, url, chat }) =>
-      github(chat.cwd, method, url, () => readBody(req), { folder: pullFolder, goesLive }),
+      github(chat.cwd, method, url, () => readBody(req), {
+        folder: pullFolder,
+        goesLive,
+        chat,
+        // A chat gets another id when the chat host restarts, and keeps its session.
+        running: (id, session) => !!(d.chats().get(id) ?? d.chats().get(d.bySession(session) ?? ''))?.running,
+        findings: (target) => getFindings(chat.cwd, target, chat),
+      }),
   },
   {
     prefix: '/api/deploy/',

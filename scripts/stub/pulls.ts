@@ -1,7 +1,11 @@
-// The stub's pull requests: #6 has a failed check and a long review, #8 passes and #9 has no checks. One you open is #12.
+// The stub's pull requests: #7 is the one Alan asks you to review (giftCards.ts), #6 has a failed check and a long
+// review, #8 passes and #9 has no checks. One you open is #12.
 // A merged one leaves the list, until POST /stub/git starts again.
-import { fixPrompt, openPrompt } from '../../server/src/integrations/github';
+import { withPatch } from '../../server/src/integrations/pulls/detail';
+import { fixPrompt, openPrompt, wishesOf } from '../../server/src/integrations/pulls/prompts';
 import type { CheckState, PullRequest, PullRequestDetail } from '../../shared/protocol';
+import { giftDetail, giftPull, resetGift, setGift } from './giftCards';
+import { askedBefore, forgetReviews, reviewed, reviewWrite, setOffline } from './pullReviews';
 
 const HOUR = 3_600_000;
 const oid = (hash: string) => hash.padEnd(40, '0');
@@ -33,6 +37,22 @@ export function resetPulls(done?: number) {
   merged.clear();
   if (done) merged.add(done);
 }
+const STATES = ['offline', 'long', 'many', 'commits', 'found', 'mine', 'checks'];
+// Starts the pull requests over, with any of STATES.
+export function setPulls(body: string) {
+  const words = body.split(/\s+/).filter(Boolean);
+  if (words.some((w) => !STATES.includes(w))) return `body: ${STATES.join(', ')} or nothing`;
+  // More commits come to what you read, so your review stays.
+  if (words[0] !== 'commits') {
+    resetPulls();
+    resetGift();
+    forgetReviews();
+  }
+  setOffline(words.includes('offline'));
+  setGift(words);
+  if (words.includes('found')) askedBefore(7);
+  return null;
+}
 export function openPull(title: string, body: string, branch: string) {
   opened = { pr: pull(12, title, branch, 'pending', 0), body };
   return 12;
@@ -42,6 +62,7 @@ export const pulls = () => all().filter((p) => !merged.has(p.number));
 
 const all = (): PullRequest[] => [
   ...(opened ? [opened.pr] : []),
+  { ...pull(7, 'Sell gift cards', 'gift-cards', 'success', 3), ...giftPull() },
   { ...pull(6, 'Test PR', 'fix-login', 'failure', 26), draft: true, review: 'CHANGES_REQUESTED' },
   pull(8, 'Speed up the e2e suite', 'fast-e2e', 'success', 1),
   { ...pull(9, 'Fix a typo in the readme', 'readme-typo', 'none', 50), author: 'grace', mine: false },
@@ -106,16 +127,15 @@ const DETAIL: PullRequestDetail = {
     { name: 'e2e', state: 'success', url: `${RUN}/3` },
   ],
   reviews: [{ author: 'grace', state: 'APPROVED', body: 'Much faster here too', at: '' }],
-  files: [
+  ...withPatch(DIFF, [
     { path: 'e2e/wait.ts', additions: 9, deletions: 0 },
     { path: 'e2e/login.spec.ts', additions: 3, deletions: 4 },
     { path: 'e2e/login.png', additions: 0, deletions: 0 },
-  ],
+  ]),
   commits: [
     { oid: oid('abc1234'), message: 'Wait for the page', author: 'me' },
     { oid: oid('def5678'), message: 'Remove the fixed sleeps', author: 'me' },
   ],
-  diff: DIFF,
 };
 
 const DETAILS: Record<number, PullRequestDetail> = {
@@ -135,25 +155,35 @@ const DETAILS: Record<number, PullRequestDetail> = {
   9: { ...DETAIL, body: '', checks: [], reviews: [] },
 };
 
-// #9 gets a commit when you approve or merge it the first time, so the page has something new to read.
+// #9 gets a commit when you send a review of it or merge it the first time, so the page has something new to read.
 let pushed = false;
 const later = (d: PullRequestDetail): PullRequestDetail => ({
   ...d,
   sha: oid('fed9876'),
   commits: [...d.commits, { oid: oid('fed9876'), message: 'Wait twice as long', author: 'grace' }],
-  diff: d.diff.replace('limit = 5000', 'limit = 10000'),
+  ...withPatch(d.diff.replace('limit = 5000', 'limit = 10000'), d.files),
 });
 
-export function pullDetail(n: number): PullRequestDetail | undefined {
+function plainDetail(n: number): PullRequestDetail | undefined {
+  if (n === 7) return giftDetail();
   if (n === 12) return opened && { ...DETAIL, body: opened.body, checks: [], reviews: [] };
   return n === 9 && pushed ? later(DETAILS[n]) : DETAILS[n];
 }
 
+const ofList = (n: number) => all().find((p) => p.number === n);
+const about = (n: number) => {
+  const [d, pr] = [plainDetail(n), ofList(n)];
+  if (!d || !pr) return null;
+  const { title, author, url } = pr;
+  return { pr, d: { state: 'OPEN' as const, base: 'main', ...d, title, author, url } };
+};
+export function pullDetail(n: number): PullRequestDetail | undefined {
+  const it = about(n);
+  return it ? reviewed(n, it.d, it.pr) : undefined;
+}
+
 // Approve and Merge answer as the server does: only for the newest commit.
-export function pullAct(method: string, path: string, body: string) {
-  const [, id, action] = /^\/api\/gh\/pr\/(\d+)\/(review|merge)$/.exec(path) ?? [];
-  const n = Number(id);
-  if (method !== 'POST' || !pullDetail(n)) return null;
+function toNewest(n: number, action: string, body: string) {
   const { event, sha } = JSON.parse(body || '{}') as { event?: string; sha?: string };
   if (action === 'review' && event !== 'approve') return { body: { ok: true }, status: 200 };
   if (n === 9) pushed = true;
@@ -164,6 +194,18 @@ export function pullAct(method: string, path: string, body: string) {
   }
   const done = action === 'merge' ? 'merged' : 'approved';
   return { body: { error: `Nothing was ${done}: there are commits you have not read` }, status: 500 };
+}
+
+export function pullAct(method: string, path: string, body: string) {
+  const [, id, action] = /^\/api\/gh\/pr\/(\d+)\/(\w+)$/.exec(path) ?? [];
+  const n = Number(id);
+  if (n === 9 && action === 'send') pushed = true;
+  const it = about(n);
+  if (!it) return null;
+  if (action === 'head') return { body: { sha: it.d.sha }, status: 200 };
+  if (method !== 'POST') return null;
+  if (action === 'review' || action === 'merge') return toNewest(n, action, body);
+  return reviewWrite(n, action, body, it.d, it.pr);
 }
 
 const LOG = `wait.test.ts > settled > waits for a slow page
@@ -181,5 +223,8 @@ export function pullFix(method: string, path: string, body: string) {
   if (method !== 'POST' || !pr) return null;
   if (action === 'open') return { cwd: `/repo-${pr.branch}`, text: openPrompt(pr) };
   const { name } = JSON.parse(body || '{}') as { name?: string };
-  return { cwd: `/repo-${pr.branch}`, text: fixPrompt(pr, name ?? '', LOG) };
+  const d = plainDetail(pr.number);
+  const failed = d?.checks.filter((c) => (name ? c.name === name : c.state === 'failure')) ?? [];
+  const checks = failed.map((c) => ({ name: c.name, log: LOG }));
+  return { cwd: `/repo-${pr.branch}`, text: fixPrompt(pr, checks, d ? wishesOf(d) : []) };
 }

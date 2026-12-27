@@ -51,6 +51,11 @@
     "payload": { "v": 1, "sent": 1000, "origin": "http://100.64.0.1:7777", "title": "Customers have your 3 changes", "text": "shop\nLoad photos faster", "url": "http://100.64.0.1:7777/?chat=c1&page=deploy", "actions": [], "kind": "finished", "target": { "type": "chat", "id": "c1" }, "page": "deploy" }
   },
   {
+    "name": "a review somebody asks for opens the pull request",
+    "push": { "title": "Review requested in shop", "text": "#7\nSell gift cards", "url": "http://100.64.0.1:7777/?chat=c1&page=pull&pr=7", "actions": "", "extra": { "kind": "needs", "target": { "type": "chat", "id": "c1" }, "page": "pull", "pr": 7 } },
+    "payload": { "v": 1, "sent": 1000, "origin": "http://100.64.0.1:7777", "title": "Review requested in shop", "text": "#7\nSell gift cards", "url": "http://100.64.0.1:7777/?chat=c1&page=pull&pr=7", "actions": [], "kind": "needs", "target": { "type": "chat", "id": "c1" }, "page": "pull", "pr": 7 }
+  },
+  {
     "name": "new quiet hours",
     "push": { "title": "", "text": "", "url": "", "actions": "", "extra": { "kind": "quiet", "hours": { "on": true, "from": 23, "to": 8, "ring": true, "at": 900 } } },
     "payload": { "v": 1, "sent": 1000, "origin": "http://100.64.0.1:7777", "title": "", "text": "", "url": "", "actions": [], "kind": "quiet", "hours": { "on": true, "from": 23, "to": 8, "ring": true, "at": 900 } }

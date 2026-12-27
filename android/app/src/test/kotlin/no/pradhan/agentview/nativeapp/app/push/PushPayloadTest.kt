@@ -41,7 +41,7 @@ class PushPayloadTest {
         PushPayload(1, 1000, "T", HUB, actions = actions.toList(), target = target)
 
     @Test fun theSharedPayloadsBecomeNotices() {
-        assertEquals(11, cases.size)
+        assertEquals(12, cases.size)
         val out = parseDeepLink(notice(shared("a deploy that is out opens its page")).link)!!
         assertEquals(DeepLink(chat = "c1", page = "deploy", mac = MAC), out)
         assertEquals(Place(DEPLOY_ROUTE), placeFor(out, HOME))

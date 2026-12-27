@@ -13,7 +13,8 @@ import { listIssues, listPrs, type Issue } from './github.js';
 import { gitStatus } from '../workspace/git.js';
 import { deployWatch } from './deploy/deploy.js';
 import { followed } from './deploy/follow.js';
-import { notice, post } from './notify.js';
+import { APP, notice, post } from './notify.js';
+import type { PushExtra } from '../../../shared/node/pushPayload.js';
 import { readJson, writeJson } from '../../../shared/node/json.js';
 
 const FILE = path.join(os.homedir(), '.mekk/attention.json');
@@ -90,7 +91,8 @@ function prKinds(p: PullRequest, now: number) {
 }
 
 export type Edited = { cwd: string; chatId: string; at: number };
-export type Sources = { cwds: string[]; edited: Edited[] };
+// chats: the chat of each folder that was used last, for a press that opens a page of the project.
+export type Sources = { cwds: string[]; edited: Edited[]; chats?: Record<string, string> };
 
 export function commitItem(e: Edited, status: GitStatus, now = Date.now()): AttentionItem | null {
   if (!status.files.length || now - e.at < EDIT_AGE) return null;
@@ -228,6 +230,26 @@ export async function fixCi(
   }
 }
 
+// Somebody asks for your review: a press opens the pull request, in a chat of its project.
+export const pullLink = (it: AttentionItem, chat?: string) =>
+  it.kind === 'review' && chat
+    ? {
+        extra: { kind: 'needs', target: { type: 'chat', id: chat }, page: 'pull', pr: it.number } satisfies PushExtra,
+        url: `${APP}/?chat=${chat}&page=pull&pr=${it.number}`,
+      }
+    : null;
+
+function tell(it: AttentionItem, chat?: string) {
+  const link = pullLink(it, chat);
+  post(
+    `${ATTENTION_LABEL[it.kind]} in ${it.repo}`,
+    it.number ? `#${it.number}` : it.repo,
+    it.title,
+    link?.extra ?? notice(pushKind(it.kind)),
+    link?.url,
+  );
+}
+
 let polling: Promise<AttentionItem[]> | null = null;
 
 export function refreshAttention(src: Sources) {
@@ -277,14 +299,7 @@ async function poll(src: Sources) {
         // The map stays in memory; the next poll that starts a fix writes it again.
       });
   }
-  if (seeded)
-    for (const it of fresh.filter((i) => !toldByFollow(i)))
-      post(
-        `${ATTENTION_LABEL[it.kind]} in ${it.repo}`,
-        it.number ? `#${it.number}` : it.repo,
-        it.title,
-        notice(pushKind(it.kind)),
-      );
+  if (seeded) for (const it of fresh.filter((i) => !toldByFollow(i))) tell(it, src.chats?.[it.cwd]);
   seeded = true;
   await save().catch(() => {
     // The state stays in memory and the next save writes it.

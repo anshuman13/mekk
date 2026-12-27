@@ -329,6 +329,7 @@ with two holdings, no trades and no sync that worked since yesterday 22:41; the 
 staging with main and test with a branch. A deploy moves one step every 6 seconds and ends. `POST /stub/deploy` starts it over as
 `start`, or with `out`, `going`, `failed`, `checks-failed`, `checks-running`, `no-checks`, `moved` (main gets one more change when
 you press Deploy), `offline`, `no-file` or `none` (nothing runs on test). ⌘N (`keys cmd+n`) opens the page of a new chat (`newChat` in the state); `slow` in its words makes the start take 5 seconds, and `/stub/fail` fails it.
+`POST /stub/pulls` starts the pull requests over (`scripts/stub/pulls.ts`; #7 is the one Alan asks you to review), with `offline` (the next review does not get through), `long`, `many` (38 files), `found` (the agent has answered), `mine` and `checks` (one failed). `commits` keeps your review and adds two commits.
 A prompt in the stub is answered (`scripts/stub/prompt.ts`): in Plan mode with a plan, and in Default mode the agent asks before each of
 `command`, `edit` (60 lines with `long`) and `new file` that the prompt names, until Always allow. For `three files` it asks
 once to edit one, make one and delete one, with 60 lines in the first for `long`.

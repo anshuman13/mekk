@@ -1707,15 +1707,99 @@ export type PullRequest = {
   repo?: string;
 };
 
+export type PullSide = 'LEFT' | 'RIGHT';
+
+export type PullFile = {
+  path: string;
+  additions: number;
+  deletions: number;
+  // Of what changes in it. Another hash means that a file you read is open again.
+  hash?: string;
+  // Only when the change is too long to show whole: how many of its lines are in `diff`, and how many there are.
+  lines?: number;
+  shown?: number;
+};
+
+// Comments on a line on GitHub. `line` is 0 when the line is no longer in the change.
+export type PullThread = {
+  id: string;
+  path: string;
+  line: number;
+  side: PullSide;
+  solved: boolean;
+  outdated: boolean;
+  // The number GitHub takes a reply under.
+  first: number;
+  comments: Array<{ author: string; text: string; at: string; mine?: true }>;
+};
+
+export type PullEvent = 'approve' | 'request_changes' | 'comment';
+
+// What you wrote and did not send yet.
+export type PullComment = {
+  id: string;
+  path: string;
+  line: number;
+  side: PullSide;
+  // The text of the line, to find it again after new commits.
+  quote: string;
+  text: string;
+  // The thread it answers.
+  reply?: string;
+  // The finding it came from.
+  finding?: string;
+  // Its line is not in the change, so it goes out in the text of the review.
+  gone?: true;
+  // "checkout.ts, line 13" and "Not sent yet".
+  where: string;
+  note: string;
+};
+
+// new: read what came with the commits you have not seen. on: go on where you stopped.
+export type PullAct = 'read' | 'on' | 'new' | 'finish' | 'merge';
+export type PullButton = { act: PullAct; label: string };
+
+// Your review of one pull request, in the words of both apps. It is the answer to each write.
+export type PullReview = {
+  // The commit these words are about.
+  sha: string;
+  mine: boolean;
+  line: string;
+  button: PullButton | null;
+  // Beside the main one, on your own pull request.
+  also: PullButton | null;
+  read: string[];
+  opened: string[];
+  newer: { text: string; files: string[] } | null;
+  text: string;
+  comments: PullComment[];
+  summary: string;
+  // The question before Approve, null when all is read.
+  approve: { title: string; text: string } | null;
+  // The try that did not go out. open: a review that you began on GitHub blocks it.
+  failed: { why: 'away' | 'signin' | 'open' | 'refused'; text: string; event: PullEvent } | null;
+  sent: { event: PullEvent; at: number; sha: string } | null;
+  // What the rows say at their end. checks is empty without a check, agent null until the agent was asked.
+  rows: { checks: string; comments: string; agent: { text: string; chat: string } | null };
+};
+
 export type PullRequestDetail = {
   // The newest commit in it. Approve and Merge send it back, and are refused once there is a newer one.
   sha: string;
+  title?: string;
+  author?: string;
+  url?: string;
+  // The branch it goes into.
+  base?: string;
+  state?: 'OPEN' | 'MERGED' | 'CLOSED';
   body: string;
   checks: Array<{ name: string; state: CheckState; url: string }>;
   reviews: Array<{ author: string; state: string; body: string; at: string }>;
-  files: Array<{ path: string; additions: number; deletions: number }>;
-  commits: Array<{ oid: string; message: string; author: string }>;
+  files: PullFile[];
+  commits: Array<{ oid: string; message: string; author: string; at?: string }>;
   diff: string;
+  threads?: PullThread[];
+  review?: PullReview;
 };
 
 export type DeployRecord = {

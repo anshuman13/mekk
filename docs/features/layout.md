@@ -322,6 +322,23 @@ On the phone a pull request is in one group only, and a row says the one state t
 the approval. Failed checks are first, and a long press or a swipe right on one asks the agent to fix it. Its menu has the
 agent's review, Fix in chat, Open the branch in a new chat, Open on GitHub and, on another's, Merge.
 
+The server (`server/src/integrations/pulls/`) keeps your review and writes the words of the page for both apps (`words.ts`).
+`GET /api/gh/pr/:n` has the pull request with its `threads` (the comments on lines) and `review`, and each write answers with
+the new `review`:
+
+- `POST /api/gh/pr/:n/mark` (`path`, `hash`, `as` `opened`, `read` or `unread`), `seen` (the commit you go on with), `text`,
+  `comment` (the same `id` changes it), `uncomment` and `asked` (this chat reads it) change one thing in the review kept in
+  `~/.mekk/pull-reviews.json` (`draft.ts`). `sha` is the commit the page shows
+- `send` (`event` `approve`, `request_changes` or `comment`, `sha`, `text`) posts one review with its comments and then the
+  replies (`send.ts`). When it does not get through, `failed` says why and all that did not go out stays. Before a second
+  try it looks on GitHub for the first
+- `GET /api/gh/pr/:n/head` has only the newest commit, for a page that is open
+- `fix` has the prompt for a failed check (`name`, `url`), or without one for all that failed, with what reviewers ask for
+- A change over 20,000 lines or 300 files is read with git, as GitHub's command gives nothing. The first 40,000 lines or
+  2 MB are in `diff`, and a file that is cut has `lines` and `shown` (`patch.ts`)
+
+A press on the notification that somebody asks for your review opens the pull request (`?chat=<id>&page=pull&pr=<n>`).
+
 After Merge the page says where the change is now, with the words of Source Control: See what can go live, when it can, and
 Back to the chat. Back leads to the list.
 

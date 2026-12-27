@@ -88,7 +88,8 @@ import { largeGet } from './large';
 import { LARGE_CHATS } from './longChat';
 import { changeOnDisk, fillProject, projectChanges, projectGet, projectWrite, textOf } from './project';
 import { setPace, Talk } from './prompt';
-import { pullAct, pullDetail, pullFix, pulls } from './pulls';
+import { pullAct, pullDetail, pullFix, pulls, setPulls } from './pulls';
+import { foundIn, leaveFinding } from './pullReviews';
 import { scriptTerm, termSocket, termsReply, type TermSocket } from './term';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -1420,7 +1421,7 @@ const GET: Record<string, (u: URL) => unknown> = {
     ],
   }),
   '/api/git/show': () => branchDiff,
-  '/api/findings': () => null,
+  '/api/findings': (u) => foundIn(u.searchParams.get('target') ?? ''),
   '/api/git/prs': () => [{ branch: 'fix-login', number: 7, url: 'https://github.com/o/r/pull/7', state: 'open' }],
   '/api/git/file': revFile,
   '/api/git/blob': () => new Response(PNG, { headers: { 'content-type': 'image/png' } }),
@@ -1484,6 +1485,7 @@ const GET: Record<string, (u: URL) => unknown> = {
   }),
   '/api/gh/prs': pulls,
   '/api/gh/pr/6': () => pullDetail(6),
+  '/api/gh/pr/7': () => pullDetail(7),
   '/api/gh/pr/8': () => pullDetail(8),
   '/api/gh/pr/9': () => pullDetail(9),
   '/api/gh/pr/12': () => pullDetail(12),
@@ -1760,6 +1762,10 @@ const SCRIPTS: Record<string, (body: string, u: URL) => Response | Promise<Respo
   },
   deploy: (body) =>
     setDeploy(body.trim()) ? json({ ok: true }) : json({ error: `body: ${DEPLOY_STATES.join(', ')} or start` }, 400),
+  pulls: (body) => {
+    const error = setPulls(body);
+    return error ? json({ error }, 400) : json({ ok: true });
+  },
   meeting: (body) =>
     setMeeting(body.trim())
       ? json({ ok: true })
@@ -1822,7 +1828,16 @@ function stubWord(req: Request, u: URL, body: string) {
 }
 
 // What is refused when something new landed since it was shown.
-const acts = (method: string, u: URL, body: string) => pullAct(method, u.pathname, body) ?? deployAct(method, u, body);
+function acts(method: string, u: URL, body: string) {
+  // The agent that was asked to review answers after a while.
+  if (/\/asked$/.test(u.pathname))
+    setTimeout(() => {
+      const review = foundIn(u.pathname.split('/')[4]);
+      if (review) send({ type: 'findings', review });
+    }, 6500);
+  if (method === 'POST' && u.pathname === '/api/findings/dismiss') return { body: leaveFinding(body), status: 200 };
+  return pullAct(method, u.pathname, body) ?? deployAct(method, u, body);
+}
 
 const refusal = (u: URL, body: string, fail: { error: string; status: number }) =>
   failingGit(u.pathname, body, fail.error) ?? json({ error: fail.error }, fail.status);

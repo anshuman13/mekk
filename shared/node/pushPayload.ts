@@ -14,7 +14,9 @@ export type PushExtra = {
   // The run a push reports on. A turn that ended inside an active run has inRun instead: the run reports.
   run?: string;
   // The page of the chat's project that a press opens, after the chat.
-  page?: 'deploy';
+  page?: 'deploy' | 'pull';
+  // The pull request that the page `pull` shows.
+  pr?: number;
   inRun?: true;
   sessionId?: string;
   at?: number;

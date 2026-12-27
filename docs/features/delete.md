@@ -39,6 +39,7 @@ A new store that is keyed by a chat goes in this list and in `removeChat`.
 ## What stays
 - The project's files, merged commits and pull requests, and specs and designs in its `.mekk/`
 - Memories, tasks on the board with their images and sketches, and review findings, which are kept by repo
+- Your review of a pull request (`~/.mekk/pull-reviews.json`), kept by repo until 30 days after you last changed it
 - Usage numbers (`usage.db`), logs, and Claude Code's own prompt history (`history.jsonl`)
 - A draft you typed but did not send, which each app keeps itself
 - The daily backup's copies, until they are 8 weeks old

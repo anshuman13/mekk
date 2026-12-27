@@ -1,6 +1,7 @@
 // A chat that repairs the failed checks of main, in a folder of its own, so the chat's branch stays as it is.
 import { git, mainCheckout } from '../../workspace/git.js';
-import { type Check, checkState, failedLog, logPart } from '../github.js';
+import { type Check, checkState, failedLog } from '../github.js';
+import { logPart } from '../pulls/prompts.js';
 import { ownFolder } from '../pullFolder.js';
 import { names } from './page.js';
 import { find } from './version.js';

@@ -18,10 +18,6 @@ const pr = (number: number, updatedAt = '2026-10-23T10:00:00Z') => ({
   deletions: 0,
 });
 let listed = [pr(1), pr(2)];
-const READ = 'a'.repeat(40);
-let head = READ;
-// Runs when gh is asked to approve or merge.
-let onAct: () => void = () => undefined;
 
 const realExec = await import('../../../shared/node/exec.js').then((m) => ({ ...m }));
 // Bun keeps a module mock for every later test file, so the real module goes back after this one.
@@ -32,7 +28,7 @@ vi.mock('../../../shared/node/exec.js', () => ({
   exec: async (cmd: string, args: string[]) => {
     if (cmd === 'git') return { stdout: 'origin/main\n', stderr: '' };
     calls.push(args);
-    if (args[0] === 'api' || args[1] === 'merge') onAct();
+    if (args[0] === 'api') return { stdout: '', stderr: '' };
     const out =
       args[1] === 'list'
         ? args.includes('user-review-requested:@me')
@@ -40,7 +36,7 @@ vi.mock('../../../shared/node/exec.js', () => ({
           : listed
         : args[1] === 'view'
           ? {
-              headRefOid: head,
+              headRefOid: 'a'.repeat(40),
               baseRefName: 'main',
               body: 'b',
               reviews: [],
@@ -54,9 +50,16 @@ vi.mock('../../../shared/node/exec.js', () => ({
   },
 }));
 
-const { fixPrompt, github: route, listPrs, repoKey } = await import('./github.js');
+const { listPrs, repoKey } = await import('./github.js');
+const { github: route } = await import('./pulls/route.js');
 const github = (cwd: string, method: string, url: URL, body: () => Promise<string>) =>
-  route(cwd, method, url, body, { folder: async (_, n) => `/own/${n}`, goesLive: async () => true });
+  route(cwd, method, url, body, {
+    folder: async () => '',
+    goesLive: async () => true,
+    chat: { id: 'c1', sessionId: null },
+    running: () => false,
+    findings: async () => null,
+  });
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const listCalls = () => calls.filter((a) => a[1] === 'list').length;
 const viewCalls = () => calls.filter((a) => a[1] === 'view').length;
@@ -103,86 +106,6 @@ describe('listPrs', () => {
     await github(cwd, 'GET', new URL('http://x/api/gh/prs?fresh'), async () => '');
     await tick();
     expect(viewCalls()).toBe(prefetched + 1);
-  });
-});
-
-describe('approve and merge', () => {
-  const post = (action: string, body: object) =>
-    github(`/repo-${Math.random()}`, 'POST', new URL(`http://x/api/gh/pr/1/${action}`), async () =>
-      JSON.stringify(body),
-    );
-  const acted = () => calls.filter((a) => a[0] === 'api' || a[1] === 'merge');
-  const both = [
-    ['review', { event: 'approve', body: 'ok' }, 'approved'],
-    ['merge', { method: 'squash' }, 'merged'],
-  ] as const;
-
-  beforeEach(() => {
-    calls.length = 0;
-    head = READ;
-    onAct = () => undefined;
-  });
-
-  it('sends the commit that was read', async () => {
-    for (const [action, body] of both) await post(action, { ...body, sha: READ });
-    expect(acted()[0]).toEqual(expect.arrayContaining(['event=APPROVE', `commit_id=${READ}`, 'body=ok']));
-    expect(acted()[1]).toEqual(['pr', 'merge', '1', '--squash', '--match-head-commit', READ]);
-  });
-
-  it('says where a merged one went', async () => {
-    expect<unknown>(await post('merge', { sha: READ })).toEqual({ ok: true, base: 'main', live: true });
-  });
-
-  it.each(both)('refuses %s when a commit came after reading', async (action, body, done) => {
-    head = 'b'.repeat(40);
-    await expect(post(action, { ...body, sha: READ })).rejects.toThrow(
-      `Nothing was ${done}: there are commits you have not read`,
-    );
-    expect(acted()).toEqual([]);
-  });
-
-  it('says the same when the commit comes while GitHub is asked to merge', async () => {
-    onAct = () => {
-      head = 'b'.repeat(40);
-      throw new Error('Head branch was modified');
-    };
-    await expect(post('merge', { sha: READ })).rejects.toThrow('there are commits you have not read');
-  });
-
-  it('refuses an app that does not say what was read', async () => {
-    for (const [action, body] of both) await expect(post(action, body)).rejects.toThrow('Update the app');
-    expect(acted()).toEqual([]);
-  });
-
-  it('reads the diff again when it may be older than the commit it names', async () => {
-    const cwd = `/repo-${Math.random()}`;
-    const r = await github(cwd, 'GET', new URL('http://x/api/gh/pr/1'), async () => '');
-    expect(r).toMatchObject({ sha: READ });
-    expect(calls.map((a) => a[1])).toEqual(['view', 'diff', 'diff']);
-  });
-
-  it('opens the branch in a folder of its own, and a fix too when the branch is in none', async () => {
-    expect(await post('open', {})).toMatchObject({ cwd: '/own/1' });
-    expect(await post('fix', { name: 'lint' })).toMatchObject({ cwd: '/own/1' });
-  });
-
-  it('has no action that checks a branch out in the folder of a chat', async () => {
-    await expect(post('checkout', {})).rejects.toThrow('Unknown GitHub route');
-    expect(calls).toEqual([]);
-  });
-});
-
-describe('fixPrompt', () => {
-  const pr = { number: 7, title: 'Add x', branch: 'feat/x' };
-  const lines = Array.from({ length: 200 }, (_, i) => `line ${i}`).join('\n');
-
-  it('holds the check, the last 80 log lines and the do-not-push instruction', () => {
-    const text = fixPrompt(pr, 'lint', `${lines}\n\n`);
-    expect(text).toContain('"lint"');
-    expect(text).toContain('line 199');
-    expect(text).toContain('line 120');
-    expect(text).not.toContain('line 119');
-    expect(text).toContain('run the checks. Do not push.');
   });
 });
 

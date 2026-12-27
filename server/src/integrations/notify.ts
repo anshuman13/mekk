@@ -93,7 +93,8 @@ export function post(
     if (
       extra.kind !== 'answered' &&
       extra.kind !== 'quiet' &&
-      mayShow(extra.kind, extra.target?.type === 'chat', extra.at)
+      // A page of the project is no chat that waits, so it does not ring at night.
+      mayShow(extra.kind, extra.target?.type === 'chat' && !extra.page, extra.at)
     )
       banner(title, subtitle, body, url);
   });

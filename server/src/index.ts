@@ -200,6 +200,7 @@ function attentionSources(extra: string[] = []) {
   const idle = all.filter((c) => !c.running && !c.pending && c.edits);
   return {
     cwds: [...new Set([...all.map((c) => c.cwd), ...extra])],
+    chats: Object.fromEntries(all.sort((a, b) => a.lastActive - b.lastActive).map((c) => [c.cwd, c.id])),
     edited: idle.map((c) => ({ cwd: c.cwd, chatId: c.id, at: c.lastActive })).sort((a, b) => b.at - a.at),
   };
 }
