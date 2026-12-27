@@ -73,6 +73,8 @@ const { buildChat, chatTool, closeChat, createChat, jobChat, newInFolder, openFr
 const { savedChat } = await import('../agent/allChats.js');
 const { freshChats } = await import('./restore/persist.js');
 const { newChatInfo } = await import('./start/how.js');
+const { keptCopy } = await import('./kept/keptCopy.js');
+const { bringCopyBack, keptCopies } = await import('../workspace/kept/copies.js');
 const { command } = await import('./commands.js');
 await import('../session/session.js');
 const { PROJECT, live } = await import('./state.js');
@@ -236,6 +238,22 @@ describe('reviewing each turn', () => {
       expect(read()).toEqual(['ONE\nsame\nTWO\n', 'made\n']);
       expect(card()).toMatchObject({ back: 3, undoneAt: undefined, files: [{ hunks: [{ state: 'kept' }, {}] }, {}] });
       expect(chat.review.bringBack(id, [])).rejects.toThrow('no undone changes');
+    });
+
+    it('shows on the card what came back from Kept copies, open or closed', async () => {
+      const { chat, id, prices, read, card } = await undoneChat();
+      const cwd = path.dirname(prices);
+      const copy = `chat:${chat.state.session.sessionId}/${id}`;
+      await bringCopyBack(cwd, { id: copy, paths: ['made.txt'] }, keptCopy);
+      expect(read()).toEqual(['one\nsame\ntwo\n', 'made\n']);
+      expect(card()).toMatchObject({ back: 1, undoneAt: expect.any(Number), result: 'Kept 1, undid 2' });
+      chat.close();
+      live.delete(chat.id);
+      await bringCopyBack(cwd, { id: copy }, keptCopy);
+      expect(read()).toEqual(['ONE\nsame\nTWO\n', 'made\n']);
+      const again = await createChat(cwd, chat.state.session.sessionId ?? undefined);
+      expect(review(again)).toMatchObject({ back: 3, undoneAt: undefined, result: 'Kept 3' });
+      expect(await keptCopies(cwd)).toEqual({ copies: [] });
     });
 
     it('names a file that changed since, and writes over it only when told to', async () => {

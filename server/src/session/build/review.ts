@@ -119,6 +119,19 @@ function takes(action: ReviewAction, state: ReviewState | undefined, one: boolea
   return one ? state !== 'kept' : !state;
 }
 
+// The undone changes of a file came back.
+function isBack(event: Reviewed['event'], marked: Record<string, number[]>, rel: string) {
+  const all = event.files.flatMap((f) => (f.path === rel ? marks(f) : []));
+  const back = marked[rel] ?? [];
+  for (const k of back) all[k].state = 'kept';
+  event.back = (event.back ?? 0) + back.length;
+  delete marked[rel];
+}
+
+function sum(ev: Reviewed['event']) {
+  ev.result = ev.files.every((f) => marks(f).every((m) => m.state)) ? summary(ev.files) : undefined;
+}
+
 function summary(files: ReviewFile[]) {
   const all = files.flatMap(marks);
   const kept = all.filter((m) => m.state === 'kept').length;
@@ -158,6 +171,7 @@ export class Review {
     this.session = session;
     const { kept, turn } = reviewStore.read(session);
     for (const r of kept.reviews) this.saved.set(r.event.id, r);
+    if ([...this.saved.values()].filter((r) => this.settle(r)).length) this.save();
     this.s.log.weave(this.cards);
     if (kept.on) this.s.setSession({ review: true });
     if (!turn) return;
@@ -180,12 +194,10 @@ export class Review {
     this.save();
   }
 
-  // The chat went back and on from there, so the cards since then are gone.
+  // The chat went back and on from there, so the cards since then are gone. The copies of what they undid stay.
   dropFrom(at: number) {
     for (const [id, r] of this.saved) {
-      if (r.event.at < at) continue;
-      if (r.copy) undone.drop(r.copy.owner, id);
-      this.saved.delete(id);
+      if (r.event.at >= at) this.saved.delete(id);
     }
     this.save();
   }
@@ -290,7 +302,7 @@ export class Review {
   }
 
   private decided(ev: Reviewed['event']) {
-    ev.result = ev.files.every((f) => marks(f).every((m) => m.state)) ? summary(ev.files) : undefined;
+    sum(ev);
     this.tell(ev);
   }
 
@@ -379,17 +391,36 @@ export class Review {
     const { copy, event, owner, marked } = this.copyOf(id);
     const changed = (await undone.changed(copy)).filter((f) => !over.includes(f));
     if (changed.length) throw new Error(`Changed since you undid it: ${changed.join(', ')}`);
-    try {
-      await undone.putBack(owner, id, copy, (rel) => {
-        const all = event.files.flatMap((f) => (f.path === rel ? marks(f) : []));
-        const back = marked[rel] ?? [];
-        for (const k of back) all[k].state = 'kept';
-        event.back = (event.back ?? 0) + back.length;
-        delete marked[rel];
-      });
-      event.undoneAt = undefined;
-    } finally {
-      this.decided(event);
-    }
+    for (const rel of await undone.putBack(owner, id, copy, `Undone in ${this.s.title || 'a chat'}`, over.length > 0))
+      isBack(event, marked, rel);
+    event.undoneAt = undefined;
+    this.decided(event);
+  }
+
+  has(id: string) {
+    return this.saved.has(id);
+  }
+
+  // Work on the copy of a review from outside the chat, after which its card matches the copy again.
+  inTurn<T>(id: string, run: () => Promise<T>) {
+    return this.next(async () => {
+      const done = await run();
+      const r = this.saved.get(id);
+      if (r && this.settle(r)) this.tell(r.event);
+      return done;
+    });
+  }
+
+  // Makes a card match its copy, whose files can come back one by one, or go, in Kept copies. True when it changed.
+  private settle({ event, copy }: Reviewed) {
+    if (!copy || !event.undoneAt || tooOld(event.undoneAt)) return false;
+    const kept = undone.read(copy.owner, event.id);
+    const back = kept?.files.flatMap((f) => (f.back ? path.relative(kept.dir, f.path) : [])) ?? [];
+    const news = back.filter((rel) => copy.marks[rel]);
+    for (const rel of news) isBack(event, copy.marks, rel);
+    sum(event);
+    if (kept && Object.keys(copy.marks).length) return news.length > 0;
+    event.undoneAt = undefined;
+    return true;
   }
 }

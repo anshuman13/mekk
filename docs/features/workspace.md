@@ -33,7 +33,7 @@ The phone's page is in [layout.md](layout.md#source-control-on-the-phone).
   (`server/src/workspace/undone.ts`), and without one nothing is undone and the page says why, with Retry. A line under the files then
   offers to bring them back until the next write, and that can be undone too. Undo All asks first, one file does not. A file that
   changed since is named before its text is replaced, and that text is kept as well (`shared/fixtures/undo-text.json`). Copies are in
-  `~/.mekk/undone/` for 7 days, also after a restart, but no page lists them yet. An undo of one block in the editor is an edit there, and ⌘Z takes it back
+  `~/.mekk/undone/` for 7 days, also after a restart. An undo of one block in the editor is an edit there, and ⌘Z takes it back
 - **A row** has a tick, the file's icon, name, folder, and the lines gained and lost or New, Deleted or Clash. The folder is short, as in `src/…/session`; files of one
   name show where their paths part, as in `…/web/…/session`. The tip has the whole path, and the row's buttons lie over
   the folder while the pointer is on it
@@ -107,13 +107,22 @@ it". The routes clients use:
 
 - `status` (`outside` has the files outside the chat's folder that are `staged` or in `conflicts`, named as `../a.ts`),
   `stage`, `unstage`, `stage-hunk` and `unstage-hunk` (one change block, given as the index text),
-  `discard` (back to the staged text) and `revert` (back to the last commit), which answer with the copy's `id` and `files` in `undone`,
+  `discard` (back to the staged text) and `revert` (back to the last commit), which answer with the copy's `id` and `files` in `undone`
+  and take `all: true` for the copy's title,
   `bring-back` (`id`; answers with `changed` and writes nothing when files changed since, until `force: true`),
   `ignore`, `commit` (`amend: true` is refused for a merge commit and for one any remote branch contains; a new
   mark of a conflict in the staged text is refused with its file and line until `force: true`, here and in `<operation>-continue`),
   `commit-message`, `fetch`, `pull`, `pull-merge` and `push`. The two pulls answer with the number of
   commits that came in, without the merge itself, in `pulled`, and take `autostash: true`; they, `merge-continue` and
   `merge-abort` answer with git's text in `clash` when the changes set aside did not fit and are still in the stash
+- `copies`: every kept copy of the project, from all its chats and worktrees, newest first (`server/src/workspace/kept/copies.ts`):
+  what Source control undid, what a chat undid or took back, and the entries of git's stash. `copy?id=` has its files, each
+  `ready`, `changed` or `there`, how many have text that is only in the copy (`lost`), and `where` when they go into the folder of
+  another chat. `copy-file?id=&path=` has the two texts. The ids are `undo:`, `chat:` and `stash:` with what the store calls it
+- `copy-back` (`id`, `paths` or none for all, `over` for the changed ones to replace) answers with `changed` and writes nothing, or
+  with `undone` as an undo does. What it replaces is kept first, and is listed when a file had changed. The files go
+  back where they came from, or into the chat's folder when that one is gone. A stash is never popped and nothing is staged. `copy-remove` (`id`)
+  removes one. The files of a chat's copy are written by the agent host (`host/kept/keptCopy.ts`), so that its card follows
 - `next`: what Source control's box shows. `git` is false in a folder without git, then `remote`, `operation`, how many
   commits are `unpushed` with the newest 20, and the last `push`. A push that failed is left out once another commit came
 - `push` with `start: true` answers at once with a `GitPush`, and the server carries it on for up to 30 minutes

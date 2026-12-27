@@ -1531,6 +1531,24 @@ export type GitReflog = { entries: GitReflogEntry[]; more: boolean };
 // A copy the server kept before an undo, for 7 days, and the files in it. `/api/git/bring-back` takes its id.
 export type Undone = { id: string; files: string[] };
 
+// What Mekk or git still has of text that left the files: an undo in Source control, one in a chat, what a pull set aside
+// that did not fit, and a stash made by hand. `files` counts them. Without `until` it stays until it is removed.
+export type KeptCopy = {
+  id: string;
+  kind: 'undo' | 'chat' | 'pull' | 'terminal';
+  title: string;
+  at: number;
+  until?: number;
+  files: number;
+};
+// ready: as the undo left it, so it can come back. changed: with other text since. there: the copy's text is in it already.
+export type KeptState = 'ready' | 'changed' | 'there';
+export type KeptCopyFile = { path: string; state: KeptState; add: number; del: number; binary?: boolean };
+// where: the chat or folder its files go back to, when that is not this one. lost: how many files have text that is only here.
+export type KeptCopyPage = Omit<KeptCopy, 'files'> & { where?: string; lost: number; files: KeptCopyFile[] };
+// The file now against the copy; the last commit against it once the text is there.
+export type KeptCopyText = { old: string; new: string; binary?: boolean };
+
 // A push the server runs by itself; one per folder, gone after a restart. `check` is a failed pre-push hook, `behind` a
 // remote with commits of others, `conflict` a pull before the push that stopped, and `refused` anything else git said.
 export type GitPushState =

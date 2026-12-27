@@ -14,6 +14,12 @@ import type {
   StartHow,
 } from '../../../shared/protocol.js';
 
+// Brings files of a chat's kept copy back into a folder, or removes the copy. The chat can be closed.
+export type KeptCopyAsk = { op: 'kept_copy'; owner: string; copy: string } & (
+  | { act: 'back'; into: string; paths: string[]; over: string[]; title: string }
+  | { act: 'remove' }
+);
+
 export type HostRequest =
   | { op: 'hello' }
   | { op: 'tool_call'; id: string; name: string; args: unknown }
@@ -87,6 +93,7 @@ export type HostRequest =
   | { op: 'mcp_login'; id: string; name: string }
   | { op: 'rewind_preview'; id: string; prompt: string }
   | { op: 'changed_since'; id: string; review: string }
+  | KeptCopyAsk
   | { op: 'finding'; id: string; action: FindingAnswer; target: string; key?: string }
   // The title of the open chat whose tool wrote this file at this time.
   | { op: 'wrote'; file: string; mtime: number }

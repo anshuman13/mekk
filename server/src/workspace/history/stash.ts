@@ -69,7 +69,7 @@ const BUSY = 'Another git command is using the stash. Try again';
 // Drops the entry with this hash, wherever it stands by now. `git stash drop` only takes a number, and worktrees share the
 // stash, so another git could move the entries between reading the number and dropping it. This holds git's own lock on
 // the stash from the check until the entry is out: every push and drop needs that lock.
-async function dropHash(cwd: string, hash: string) {
+export async function dropHash(cwd: string, hash: string) {
   if (!/^[0-9a-f]{40,64}$/.test(hash)) throw new Error('hash must be a full commit hash');
   await refuseDenied(cwd, ['stash', 'drop', hash]);
   const list = (await git(cwd, ['stash', 'list', '--format=%H'])).split('\n').filter(Boolean);

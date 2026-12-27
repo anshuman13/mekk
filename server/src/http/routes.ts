@@ -87,6 +87,7 @@ export function createRoutes(d: RouteDeps) {
     ...waitingRoutes(d),
     ...quietRoutes(d),
   };
+  const prefixes = chatPrefixes(d);
   const chatRoutes = { ...chatSessionRoutes(d), ...chatFileRoutes(), ...chatMcpRoutes(d) };
 
   async function dispatch(req: Request, url: URL, ip: string): Promise<Response> {
@@ -102,7 +103,7 @@ export function createRoutes(d: RouteDeps) {
       if (goneChat(d, url, method)) return await json({ error: 'That chat is gone, reopen it' }, 404);
       const chat = currentChat(d, url);
       if (!chat) return await json({ error: 'The agent host is starting' }, 503);
-      const mine = find(chatRoutes, chatPrefixes, method, url.pathname);
+      const mine = find(chatRoutes, prefixes, method, url.pathname);
       if (mine) return await run(mine, { ...ctx, chat });
       return await json({ error: 'Not found' }, 404);
     } catch (err) {

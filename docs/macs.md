@@ -353,6 +353,8 @@ push), `new` (a branch that was never pushed), `behind` (3 commits to pull; comm
 `picked` has one file staged before, `half` one with 1 of 2 changes staged, `offline` a push that gets no answer, `no-git` a folder
 without git and `no-remote` one with its first commit. `slow-stage` or `failing-stage` holds the next stage for a step of `/stub/pace`. With `--large` ten files are changed. A written message, a fetch, a pull and a push take one
 step of `/stub/pace`. For a failing hook send `hook` to `/stub/fail?path=/api/git/commit` or `.../push`: it stands for 30 lines of text.
+`POST /stub/copies` starts the kept copies again (`scripts/stub/copies.ts`): `filled` has one of each kind, `changed` a file with other text
+since, `there` a copy whose text is in the files already, `full` no disk space for the next Bring back, and `none` no copies.
 To try Source control on real git, start `scripts/desktop-test.sh --hidden` without `--stub`. The file `sandbox` in the folder it
 prints names the sandbox, and the open chat works in its `workspace/demo`, which is empty. Make that a repository, with a bare
 repository beside it as `origin` and a second clone that plays the colleague:

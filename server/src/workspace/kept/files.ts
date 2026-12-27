@@ -24,11 +24,16 @@ export async function keepFile(file: string): Promise<KeptFile> {
 
 const bytes = (f: KeptFile) => (f.data === null ? null : Buffer.from(f.data, 'base64'));
 
-// Whether the file is as the change left it, or already as it was before.
-export async function untouched(f: KeptFile) {
+export const hashOfKept = (f: KeptFile) => hash(bytes(f));
+
+// `there` when the file is as it was before already, `ready` when it is as the change left it.
+export async function stateOf(f: KeptFile) {
   const now = await hashOf(f.path);
-  return now === f.left || now === hash(bytes(f));
+  if (now === hashOfKept(f)) return 'there';
+  return now === f.left ? 'ready' : 'changed';
 }
+
+export const untouched = async (f: KeptFile) => (await stateOf(f)) !== 'changed';
 
 export async function putBack(f: KeptFile) {
   const data = bytes(f);

@@ -78,6 +78,7 @@ import { cardSketch, linkable, setSketch, sketchPage, sketchWrite, taskImage } f
 import { DESIGN_STATES, DesignBuild } from './design';
 import { EngineChats } from './engine/chats';
 import { financeGet, financeWrite, refreshed, setFinance } from './finance';
+import { setCopies } from './copies';
 import { DROPPED, failingGit, full, gitGet, gitHubSignedIn, gitWrite, HOOK, setGit } from './git';
 import { hubSync, searchTranscripts, setHub, transcript } from './hub';
 import { ASK_ALAN, boardInfo } from './hubRows';
@@ -1773,6 +1774,8 @@ const SCRIPTS: Record<string, (body: string, u: URL) => Response | Promise<Respo
           },
           400,
         ),
+  copies: (body) =>
+    setCopies(body.trim()) ? json({ ok: true }) : json({ error: 'body: filled, changed, there, full or none' }, 400),
   term: (body, u) => {
     const ended = scriptTerm(body, u);
     return ended ? json(ended) : json({ error: 'body: gone, with a terminal open' }, 400);

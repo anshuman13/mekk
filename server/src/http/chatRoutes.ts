@@ -274,13 +274,18 @@ export function chatFileRoutes(): Record<string, Entry<ChatCtx>> {
       // The save takes a change back, so what it takes away is kept.
       let r: Awaited<ReturnType<typeof save>> | undefined;
       const undone = q.has('undo')
-        ? await keepingCopy(dir, [path.relative(dir, safeResolve(dir, file))], async () => {
-            // A throw here would put the copy back over what was written since.
-            r = await save();
-          })
+        ? await keepingCopy(
+            dir,
+            [path.relative(dir, safeResolve(dir, file))],
+            async () => {
+              // A throw here would put the copy back over what was written since.
+              r = await save();
+            },
+            { title: `You undid a change in ${path.basename(file)}` },
+          )
         : undefined;
       r ??= await save();
-      return 'conflict' in r ? failed(409, 'Changed on disk') : (undone ?? r);
+      return 'conflict' in r ? failed(409, 'Changed on disk') : { ...r, ...undone };
     }),
     'POST /api/format': entry(
       ({ body, chat }) =>
@@ -427,14 +432,14 @@ export function chatMcpRoutes(d: RouteDeps): Record<string, Entry<ChatCtx>> {
   };
 }
 
-export const chatPrefixes: Prefix<ChatCtx>[] = [
+export const chatPrefixes = (d: RouteDeps): Prefix<ChatCtx>[] => [
   {
     prefix: '/api/git/',
     run: ({ url, chat, body }) => {
       const b = body as Record<string, unknown> | null;
       const route = url.pathname.slice(9);
       return (
-        historyRoute(codeDir(chat), route, url.searchParams, b, chat) ??
+        historyRoute(codeDir(chat), route, url.searchParams, b, chat, (req) => d.host.req(req)) ??
         gitRoute(codeDir(chat), route, url.searchParams, b)
       );
     },

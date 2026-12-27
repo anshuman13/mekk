@@ -3,13 +3,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { relPaths } from './paths.js';
 import type { GitCommit, GitFile, GitStatus } from '../../../shared/protocol.js';
-import { exec } from '../../../shared/node/exec.js';
 import { NotFound } from '../../../shared/node/http.js';
 import { guardedGit } from './history/guard.js';
 import { refuseMarks } from './history/marks.js';
 import { halfStaged, picks, renamedFrom, stagePicked } from './history/picked.js';
 import { bringBack, keepingCopy } from './undone.js';
 
+export { mainCheckout } from './checkout.js';
 export { EMPTY_TREE, git } from './history/gitExec.js';
 import { EMPTY_TREE, git, LITERAL } from './history/gitExec.js';
 
@@ -145,19 +145,26 @@ const NAMES = ['--name-only', '-z', '--relative', '--no-renames'];
 const names = async (cwd: string, args: string[], ok = [0]) =>
   (await git(cwd, args, ok, LITERAL)).split('\0').filter(Boolean);
 
+type Undid = { title?: string };
+
 // The files go back to their staged text, and new ones are removed.
-async function discard(cwd: string, paths: string[]) {
+async function discard(cwd: string, paths: string[], how: Undid) {
   const loose = await untracked(cwd, paths);
   const tracked = paths.filter((p) => !loose.has(p));
   const changed = tracked.length ? await names(cwd, ['diff', ...NAMES, '--', ...tracked]) : [];
-  return keepingCopy(cwd, [...loose, ...changed], async () => {
-    if (loose.size) await guardedFiles(cwd, ['clean', '-f', '-q', '--', ...loose]);
-    if (tracked.length) await guardedFiles(cwd, ['checkout', '-q', '--', ...tracked]);
-  });
+  return keepingCopy(
+    cwd,
+    [...loose, ...changed],
+    async () => {
+      if (loose.size) await guardedFiles(cwd, ['clean', '-f', '-q', '--', ...loose]);
+      if (tracked.length) await guardedFiles(cwd, ['checkout', '-q', '--', ...tracked]);
+    },
+    how,
+  );
 }
 
 // The files go back to the last commit, and those it does not have are removed.
-async function revert(cwd: string, paths: string[]) {
+async function revert(cwd: string, paths: string[], how: Undid) {
   const loose = await untracked(cwd, paths);
   const inHead = new Set(await names(cwd, ['ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', ...paths], [0, 128]));
   const tracked = paths.filter((p) => !loose.has(p) && inHead.has(p));
@@ -166,11 +173,16 @@ async function revert(cwd: string, paths: string[]) {
   const olds = added.length ? await renamedFrom(cwd, added) : [];
   const changed = tracked.length ? await names(cwd, ['diff', ...NAMES, 'HEAD', '--', ...tracked]) : [];
   const made = added.length ? await names(cwd, ['ls-files', '-z', '--', ...added]) : [];
-  return keepingCopy(cwd, [...loose, ...changed, ...made, ...olds], async () => {
-    if (loose.size) await guardedFiles(cwd, ['clean', '-f', '-q', '--', ...loose]);
-    if (added.length) await guardedFiles(cwd, ['rm', '-f', '-q', '--ignore-unmatch', '--', ...added]);
-    if (tracked.length || olds.length) await guardedFiles(cwd, ['checkout', '-q', 'HEAD', '--', ...tracked, ...olds]);
-  });
+  return keepingCopy(
+    cwd,
+    [...loose, ...changed, ...made, ...olds],
+    async () => {
+      if (loose.size) await guardedFiles(cwd, ['clean', '-f', '-q', '--', ...loose]);
+      if (added.length) await guardedFiles(cwd, ['rm', '-f', '-q', '--ignore-unmatch', '--', ...added]);
+      if (tracked.length || olds.length) await guardedFiles(cwd, ['checkout', '-q', 'HEAD', '--', ...tracked, ...olds]);
+    },
+    how,
+  );
 }
 
 // Reads `git diff --numstat -z`: a rename has an empty path and its old and new paths as the next two fields.
@@ -195,22 +207,6 @@ export const defaultBase = async (cwd: string, env?: Record<string, string>, fal
   (
     await safeGit(cwd, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], undefined, env).catch(() => fallback)
   ).trim();
-
-// The main checkout of the repo the chat is in, also when the chat runs inside one of its worktrees.
-// Cached for a minute: build records, cards and the board ask for it on every event and poll.
-const checkouts = new Map<string, { at: number; repo: Promise<string> }>();
-export function mainCheckout(cwd: string) {
-  const hit = checkouts.get(cwd);
-  if (hit && Date.now() - hit.at < 60_000) return hit.repo;
-  const repo = exec('git', ['-C', cwd, 'worktree', 'list', '--porcelain']).then(({ stdout }) =>
-    stdout.split('\n')[0].replace(/^worktree /, ''),
-  );
-  repo.catch(() => checkouts.delete(cwd));
-  checkouts.set(cwd, { at: Date.now(), repo });
-  const oldest = checkouts.keys().next().value;
-  if (checkouts.size > 200 && oldest !== undefined) checkouts.delete(oldest);
-  return repo;
-}
 
 const mergeBase = async (cwd: string, base: string, env?: Record<string, string>) =>
   (await safeGit(cwd, ['merge-base', base, 'HEAD'], undefined, env).catch(() => '')).trim();
@@ -439,10 +435,11 @@ async function gitWrite(cwd: string, route: string, body: Record<string, unknown
     return { ok: true };
   }
   if (route === 'bring-back')
-    return { ok: true, ...(await bringBack(cwd, String(body.id ?? ''), body.force === true)) };
+    return { ok: true, ...(await bringBack(cwd, String(body.id ?? ''), body.force === true || [])) };
   const paths = relPaths(cwd, body.paths);
-  if (route === 'discard') return { ok: true, ...(await discard(cwd, paths)) };
-  if (route === 'revert') return { ok: true, ...(await revert(cwd, paths)) };
+  const how = body.all === true ? { title: 'You undid all changes' } : {};
+  if (route === 'discard') return { ok: true, ...(await discard(cwd, paths, how)) };
+  if (route === 'revert') return { ok: true, ...(await revert(cwd, paths, how)) };
   if (route === 'stage') await guardedFiles(cwd, ['add', '-A', '--', ...paths]);
   else if (route === 'unstage') await guardedFiles(cwd, ['reset', '-q', '--', ...paths]);
   else throw new NotFound(`Unknown git action: ${route}`);

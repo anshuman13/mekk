@@ -2,7 +2,10 @@ import path from 'node:path';
 import type { ChatEvent, RewindPreview } from '../../../shared/protocol.js';
 import { errText } from '../../../shared/util.js';
 import type { History } from '../agent/types.js';
-import { type KeptFile, hashOf, keepFile, putBack, untouched } from '../workspace/kept/files.js';
+import { log } from '../log.js';
+import { undone } from '../workspace/kept/undone.js';
+import { homeOf } from '../workspace/undone.js';
+import { type KeptFile, hashOf, hashOfKept, keepFile, putBack, untouched } from '../workspace/kept/files.js';
 import { type WentBack, backStore } from './backStore.js';
 import type { AgentSession } from './session.js';
 
@@ -79,7 +82,7 @@ export class GoBack {
       this.idle();
       const before = this.kept;
       const files = [...(before?.files ?? []), ...now.filter((f) => !before?.files.some((b) => b.path === f.path))];
-      const kept: WentBack = { point, id, text: prompt.text, at: prompt.at, files };
+      const kept: WentBack = { point, id, text: prompt.text, at: prompt.at, files, ...(await homeOf(this.s.cwd)) };
       backStore.keep(sessionId, kept);
       await this.rewindFiles(id, now).catch((err) => {
         if (before) backStore.keep(sessionId, before);
@@ -144,7 +147,19 @@ export class GoBack {
   left() {
     if (!this.kept) return;
     this.s.review.dropFrom(this.kept.at);
+    this.keepFiles(this.kept);
     this.forget();
+  }
+
+  // The files as they were before going back can still come back, from Kept copies.
+  private keepFiles({ files, repo, sub }: WentBack) {
+    const changed = files.filter((f) => f.left !== undefined && f.left !== hashOfKept(f));
+    if (!changed.length) return;
+    try {
+      undone.add(this.session, { dir: this.s.cwd, files: changed, ...(repo && { repo }), ...(sub && { sub }) });
+    } catch (err) {
+      log('chat', 'could not keep the files from before going back', err);
+    }
   }
 
   // The history of a chat that went back, up to there. Without the message in it the chat has gone on since.

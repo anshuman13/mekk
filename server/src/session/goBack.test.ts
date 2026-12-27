@@ -3,6 +3,8 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, existsSync, rmSyn
 import os from 'node:os';
 import path from 'node:path';
 import { claudeSession } from '../agent/claude/testSession.js';
+import { keptCopy } from '../host/kept/keptCopy.js';
+import { bringCopyBack, keptCopies } from '../workspace/kept/copies.js';
 import type { AgentSession } from './session.js';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -123,13 +125,19 @@ describe('going back to before a message', () => {
   });
 
   it('goes on from there with the next message, and then has nothing to undo', async () => {
-    const { s, open, add } = await chat();
+    const { s, open, add, files, cwd } = await chat();
     await back(s, 'Make it forty');
     s.sendPrompt('Make it fifty');
     expect(s.state.session.wentBack).toBeNull();
     const answer = { type: 'assistant', parent_tool_use_id: null, message: { content: [], usage: {} } };
     (s.driver as unknown as { handle(m: unknown): void }).handle(answer);
     expect(pointOf(s)).toBeNull();
+    // The files from before going back are in Kept copies now.
+    const [copy] = (await keptCopies(cwd)).copies;
+    expect(copy).toMatchObject({ kind: 'chat', files: 2 });
+    expect(copy.title).toStartWith('Taken back in ');
+    await bringCopyBack(cwd, { id: copy.id }, keptCopy);
+    expect(files()).toEqual(['forty', true]);
     add(7, 'user', 'Make it fifty', 2);
     add(8, 'assistant', 'Fifty it is.', 7);
     s.close();

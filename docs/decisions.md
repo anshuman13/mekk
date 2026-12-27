@@ -240,3 +240,5 @@ and each session reports its driver's capabilities, so another provider can be a
 **The server writes and opens a pull request, without the chat.** Asking the chat took a turn, and you saw the text only once it was on GitHub. Now you read and change it first, and a refusal keeps it. Another target or a draft still goes through the chat (27 Dec 2026).
 
 **The server follows a deploy and writes the words of Going live.** The app that started it can be closed, so the server asks GitHub until the deploy ends, keeps what it follows in a file and tells you once. The titles and questions come from the server too, so the question on both apps is about the same commit and says the same (27 Dec 2026).
+
+**Git's stash is listed beside Mekk's own copies and never popped.** A pull that does not fit leaves your text in the stash, and only a terminal could bring it back. Kept copies lists its entries with what Mekk kept itself. A file comes back with `git restore` and without being staged, and the entry stays until you remove it, because git keeps it as one piece (27 Dec 2026).

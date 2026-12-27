@@ -421,7 +421,8 @@ the agents and memory lists, a running subagent's progress and the context panel
   then on under that turn's line. Before each undo the server keeps the files as they are, for 7 days, in
   `~/.mekk/undone/<session>/` (`server/src/workspace/kept/undone.ts`), so it works after a restart too. It first asks which
   files changed since (`/api/review/changed`), names them and writes over them only when you agree. After 7 days the line
-  says the copies are too old (`shared/fixtures/undone.json`)
+  says the copies are too old (`shared/fixtures/undone.json`). The copy is in Kept copies too ([workspace.md](workspace.md#source-control)),
+  and a file that comes back from there shows on the card, also when the chat was closed
 - `@chat:<session id>` in a prompt adds that chat's transcript path, so Claude can read it. The phone composer lists the
   chats after `@chat:`
 - An upload is marked `[Image: path]` or `[File: path]` by its type; the server refuses files over 100 MB
@@ -482,7 +483,7 @@ On the phone, unless a line says otherwise. All of it needs a provider that supp
   out of the box unless you changed it (`shared/fixtures/went-back.json`). It stays until your next message, also after
   the server restarts. Undo is refused, with the reason, when one of the files was changed since. The server keeps what
   it needs in `back/<session>.json` (`server/src/session/goBack.ts`); the agent's own conversation is cut only when the
-  next message goes on from there
+  next message goes on from there. The files from before are then in Kept copies for 7 days
 - `/subtask <task>` (Claude chats, either client) copies the chat into a new one titled from the task and sends the task
   there; you stay on the parent. The server handles it however it is sent, and records the parent in `spawned.json` with
   kind `side`, which lists of builds leave out (`sideOf` on live and saved chats)

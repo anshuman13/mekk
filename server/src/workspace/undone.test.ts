@@ -82,7 +82,7 @@ describe('undoing all changes', () => {
 
     // Another process, as the server is after a restart.
     const run = `import { bringBack } from ${JSON.stringify(path.join(import.meta.dir, 'undone.ts'))};
-      await bringBack(${JSON.stringify(repo)}, ${JSON.stringify(copy.id)}, false);`;
+      await bringBack(${JSON.stringify(repo)}, ${JSON.stringify(copy.id)}, []);`;
     execFileSync(process.execPath, ['-e', run], { env: { ...gitEnv(), AGENTVIEW_LIMITS_DIR: STATE_DIR } });
     expect(status()).toBe(before);
     expect([read('a.txt'), read('sub/b.txt')]).toEqual(['mine\n', 'mine too\n']);
@@ -150,10 +150,12 @@ describe('bringing back', () => {
     expect(read('a.txt')).toBe('later\n');
   });
 
-  it('is refused from another folder', async () => {
+  it('is refused from another project', async () => {
     write('a.txt', 'mine\n');
     const { id } = await undo('discard', ['a.txt']);
-    await expect(bringBack(at('sub'), id, true)).rejects.toThrow('That copy is gone');
+    const other = mkdtempSync(path.join(os.tmpdir(), 'agentview-other-'));
+    made.push(other);
+    await expect(bringBack(other, id, true)).rejects.toThrow('That copy is gone');
     await expect(bringBack(repo, '../undone', true)).rejects.toThrow('That copy is gone');
   });
 
@@ -174,7 +176,7 @@ describe('bringing back', () => {
     made.push(dir);
     writeFileSync(path.join(dir, 'x'), 'mine');
     const { undone } = await keepingCopy(dir, ['x'], async () => writeFileSync(path.join(dir, 'x'), 'before'));
-    await bringBack(dir, undone?.id ?? '', false);
+    await bringBack(dir, undone?.id ?? '', []);
     expect(readFileSync(path.join(dir, 'x'), 'utf8')).toBe('mine');
   });
 });
@@ -186,7 +188,7 @@ it('a copy is there for 7 days and gone after', async () => {
   await dropOldCopies();
   expect(readdirSync(STORE)).toEqual([id]);
   setSystemTime(Date.now() + 120_000);
-  await expect(bringBack(repo, id, false)).rejects.toThrow('That copy is gone');
+  await expect(bringBack(repo, id, [])).rejects.toThrow('That copy is gone');
   expect(readdirSync(STORE)).toEqual([]);
   expect(read('a.txt')).toBe('a.txt\n');
 });

@@ -26,6 +26,7 @@
 // body as the reason, and Sign in with "not signed in" in it.
 import type { GitNext, GitPush, OpenedPull, PullText } from '../../shared/protocol';
 import { plural } from '../../shared/util';
+import { COPY_ACTIONS, copyGet, keepCopy, keepPulled } from './copies';
 import { commitFiles, discardFiles, projectChanges, refillProject, setText, textOf } from './project';
 import { paceMs } from './prompt';
 import { mergedPull, openPull, pulls, resetPulls } from './pulls';
@@ -547,11 +548,13 @@ export const gitGet: Record<string, (u: URL) => unknown> = {
   '/api/git/refs': gitRefs,
   '/api/git/details': commitDetails,
   '/api/git/log': fileLog,
+  ...copyGet,
 };
 
 interface Sent {
   id?: string;
   paths?: string[];
+  all?: boolean;
   message?: string;
   amend?: boolean;
   path?: string;
@@ -597,41 +600,25 @@ function pick({ files = [], parts = [], amend }: Sent) {
 }
 const hasBoth = (path: string) => repo.changed.filter((f) => f.path === path).length > 1;
 
-function discard(paths: string[]) {
+function discard(sent: Sent) {
+  const { paths = [] } = sent;
   const torn = repo.changed.find((f) => f.conflict && paths.includes(f.path));
   if (torn) throw new Error(`error: path '${torn.path}' is unmerged`);
-  return keepCopy(paths, () => {
+  return undoing(sent, () => {
     repo.changed = allChanged().filter((f) => f.staged || !paths.includes(f.path));
     discardFiles(paths);
   });
 }
 
-// The copies kept before an undo: the texts of its files and their rows, and the texts right after it.
-interface Copy {
-  files: string[];
-  texts: (string | undefined)[];
-  rows: Change[];
-  after: (string | undefined)[];
-}
-const copies = new Map<string, Copy>();
-
-function keepCopy(files: string[], undo: () => void) {
-  const texts = files.map(textOf);
-  const rows = allChanged().filter((f) => files.includes(f.path));
-  undo();
-  const id = `copy-${copies.size + 1}`;
-  copies.set(id, { files, texts, rows, after: files.map(textOf) });
-  return { undone: { id, files } };
-}
-
-function bringBack({ id = '', force }: Sent) {
-  const copy = copies.get(id);
-  if (!copy) throw new Error('That copy is gone. Mekk keeps copies for 7 days');
-  const changed = copy.files.filter((p, i) => ![copy.after[i], copy.texts[i]].includes(textOf(p)));
-  if (changed.length && !force) return { changed };
-  return keepCopy(copy.files, () => {
-    for (const [i, p] of copy.files.entries()) setText(p, copy.texts[i]);
-    repo.changed = [...repo.changed.filter((f) => !copy.files.includes(f.path)), ...copy.rows];
+// An undo keeps a copy, which also has the git rows of its files.
+function undoing({ paths = [], all }: Sent, undo: () => void) {
+  const rows = allChanged().filter((f) => paths.includes(f.path));
+  return keepCopy(paths, undo, {
+    ...(all && { title: 'You undid all changes' }),
+    rows: (back) => {
+      const own = rows.filter((f) => back.includes(f.path));
+      repo.changed = [...repo.changed.filter((f) => !back.includes(f.path)), ...own];
+    },
   });
 }
 
@@ -821,9 +808,11 @@ function clear(ahead: number, autostash?: boolean) {
 function clashLogin() {
   const mine = 'const ttl = 3600;';
   const marked = `<<<<<<< Updated upstream\nconst ttl = 1800;\n=======\n${mine}\n>>>>>>> Stashed changes`;
-  setText(LOGIN, (textOf(LOGIN) ?? '').replace(mine, marked));
+  const text = textOf(LOGIN) ?? '';
+  setText(LOGIN, text.replace(mine, marked));
   repo.changed = allChanged().map((f) => (f.path === LOGIN ? { ...f, staged: false, conflict: true } : f));
   repo.kept = full('15b8061');
+  keepPulled(repo.kept, LOGIN, text);
   return { clash: CLASHED, kept: repo.kept };
 }
 
@@ -939,13 +928,14 @@ const ACTIONS: Record<string, (sent: Sent) => unknown> = {
     });
   },
   unstage: ({ paths = [] }) => stage(paths, false),
-  discard: ({ paths = [] }) => discard(paths),
-  revert: ({ paths = [] }) =>
-    keepCopy(paths, () => {
+  discard,
+  revert: (sent) =>
+    undoing(sent, () => {
+      const { paths = [] } = sent;
       repo.changed = allChanged().filter((f) => !paths.includes(f.path));
       discardFiles(paths);
     }),
-  'bring-back': bringBack,
+  ...COPY_ACTIONS,
   commit: makeCommit,
   'commit-message': (sent) => slow(() => describe(sent)),
   fetch: () => slow(fetchRemote),

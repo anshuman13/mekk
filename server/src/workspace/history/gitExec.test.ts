@@ -3,7 +3,7 @@ import type { GitRun } from '../../../../shared/protocol.js';
 import { chmodSync, existsSync } from 'node:fs';
 import { git, gitOutput, stopGit, writeGit } from './gitExec.js';
 import { historyRoute } from './route.js';
-import { CHAT, post, route, tempRepo, write } from './testRepo.js';
+import { CHAT, askHost, post, route, tempRepo, write } from './testRepo.js';
 
 describe('git output', () => {
   it('keeps a failed checkout after 300 reads', async () => {
@@ -30,7 +30,7 @@ describe('git output', () => {
     const running = () => gitOutput(dir).runs.find((r) => r.args[0] === 'commit') as GitRun;
     for (let i = 0; i < 50 && !`${running().stdout}`.includes('waiting'); i++) await Bun.sleep(20);
     const t = Date.now();
-    await historyRoute(dir, 'output/stop', new URLSearchParams({ id: String(running().id) }), {}, CHAT);
+    await historyRoute(dir, 'output/stop', new URLSearchParams({ id: String(running().id) }), {}, CHAT, askHost);
     await expect(commit).rejects.toThrow('git commit was stopped');
     expect(Date.now() - t).toBeLessThan(2000);
     expect(running().running).toBeUndefined();

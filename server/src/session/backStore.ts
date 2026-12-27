@@ -4,9 +4,10 @@ import type { BackPoint } from '../agent/types.js';
 import { readJsonSync, writeJsonSync } from '../../../shared/node/json.js';
 import { STATE_DIR } from '../config.js';
 import type { KeptFile } from '../workspace/kept/files.js';
+import type { Home } from '../workspace/undone.js';
 
 // A chat that went back and has not gone on from there: the message, when it was sent, and what Undo needs.
-export type WentBack = { point: BackPoint; text: string; at: number; id: string; files: KeptFile[] };
+export type WentBack = { point: BackPoint; text: string; at: number; id: string; files: KeptFile[] } & Home;
 
 const DIR = path.join(STATE_DIR, 'back');
 const fileOf = (session: string) => path.join(DIR, `${session}.json`);
