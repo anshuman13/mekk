@@ -78,9 +78,8 @@ impl Prefs {
         if !THEMES.iter().any(|(id, _)| *id == p.theme) {
             p.theme = d.theme;
         }
-        if themes::by_id(&p.look).is_none() {
-            p.look = d.look;
-        }
+        // A theme that took the place of an older one is found by the old id too.
+        p.look = themes::by_id(&p.look).map_or(d.look, |t| t.id().to_owned());
         if !CODE_FONT_SIZES.contains(&p.code_font_size) {
             p.code_font_size = d.code_font_size;
         }

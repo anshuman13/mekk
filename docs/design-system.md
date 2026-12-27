@@ -18,7 +18,7 @@ use it and its options:
 
 - **Mekk has no colour, size, icon or general part of its own.** What is missing is added to Tilework.
   Mekk keeps only what knows about chats, tasks and agents, built from Tilework's parts.
-- **Themes** are Violet, Rose, Blue, Teal, Orange, Graphite and Ink, each complete in light and dark. Settings picks one and
+- **Themes** are Violet, Rose, Blue, Teal, Orange, Linear and Ink, each complete in light and dark. Settings picks one and
   light, dark or the system. Ink, black and white, is the first one. An id that no theme has gives Ink.
 - **Mekk follows Tilework's `main`.** Work goes on Tilework's `dev` branch and is merged to `main` when its checks pass.
   Tilework makes a release only for a large set of fixes or features, and Mekk does not wait for one.

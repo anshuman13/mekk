@@ -19,7 +19,7 @@ android {
 dependencies {
     val bom = platform("androidx.compose:compose-bom:2026.03.01")
     implementation(bom)
-    implementation("io.github.anshuman13:tilework-compose:0.4.0-dev")
+    implementation("io.github.anshuman13:tilework-compose:0.4.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.12.4")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
