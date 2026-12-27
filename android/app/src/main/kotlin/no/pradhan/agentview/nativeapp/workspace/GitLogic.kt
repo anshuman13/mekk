@@ -1,5 +1,6 @@
 package no.pradhan.agentview.nativeapp.workspace
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonArray
@@ -24,6 +25,10 @@ data class GitFile(
 @Serializable
 data class GitOutside(val staged: List<String> = emptyList())
 
+// How many changes of a file go into a commit, and how many it has.
+@Serializable
+data class GitPart(@SerialName("in") val goes: Int, val of: Int)
+
 @Serializable
 data class GitStatus(
     val branch: String = "",
@@ -32,6 +37,8 @@ data class GitStatus(
     val files: List<GitFile> = emptyList(),
     val hashes: Map<String, String> = emptyMap(),
     val outside: GitOutside = GitOutside(),
+    // The files that are staged in part.
+    val parts: Map<String, GitPart> = emptyMap(),
     // What git has stopped in, such as a merge. The graph has it, not the status.
     val operation: String? = null
 )

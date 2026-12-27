@@ -12,6 +12,11 @@ mod commit;
 pub mod history;
 mod lanes;
 mod rules;
+// Read by its tests until the page shows it.
+#[cfg_attr(not(test), allow(dead_code))]
+mod step;
+#[cfg_attr(not(test), allow(dead_code))]
+mod ticks;
 mod view;
 
 #[cfg(test)]

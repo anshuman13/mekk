@@ -1,0 +1,370 @@
+package no.pradhan.agentview.nativeapp.workspace
+
+import kotlinx.serialization.Serializable
+import no.pradhan.agentview.nativeapp.codex.clock
+import no.pradhan.agentview.nativeapp.codex.dayIn
+import no.pradhan.agentview.nativeapp.codex.dayStart
+
+// What Source Control's box says comes next, and which files go into a commit.
+// shared: commit-step.json and commit-ticks.json, the desktop's `step.rs` and `ticks.rs`.
+
+// shared/protocol.ts GitPush.
+@Serializable
+data class GitPush(
+    val id: Long = 0,
+    val state: String = "",
+    val commits: Int = 0,
+    val branch: String = "",
+    // What was printed: the last line while it runs, the last ones once it failed.
+    val line: String? = null,
+    val tail: String? = null,
+    // Others' commits that are in the way, and the first name when all are from one person.
+    val theirs: Int? = null,
+    val by: String? = null,
+    // The stash entry with the changes that did not fit after the pull.
+    val kept: String? = null,
+    // What comes after it: `pr`, `open-pr` or `chat`.
+    val leads: String? = null,
+    val pr: Int? = null
+)
+
+@Serializable
+data class UnpushedCommit(
+    val hash: String = "",
+    val subject: String = "",
+    val at: Long = 0,
+    val author: String = "",
+    val mine: Boolean = false,
+    val files: Int = 0
+)
+
+@Serializable
+data class GitNext(
+    // False in a folder without git.
+    val git: Boolean = true,
+    val remote: Boolean = false,
+    val operation: String? = null,
+    val unpushed: Int = 0,
+    // The newest of them.
+    val commits: List<UnpushedCommit> = emptyList(),
+    val push: GitPush? = null
+)
+
+enum class StepDoes(val word: String) {
+    INIT("init"),
+    PUSH("push"),
+    PULL_THEN_PUSH("pull-push"),
+    STOP("stop"),
+
+    // These four ask the chat.
+    FIX("fix"),
+    SOLVE("solve"),
+    OPEN_PR("open-pr"),
+    PUBLISH("publish"),
+    FINISH("finish"),
+    ABORT("abort"),
+
+    // Shows the open pull request.
+    PR("pr"),
+    CHAT("chat")
+}
+
+// What stands under the box.
+enum class StepShows { LINE, TAIL, COMMITS, TORN }
+
+data class StepPress(val label: String, val does: StepDoes)
+
+data class CommitStep(
+    val title: String,
+    val under: String? = null,
+    val main: StepPress? = null,
+    val second: StepPress? = null,
+    val shows: StepShows? = null
+)
+
+private fun commits(n: Int) = "$n ${if (n == 1) "commit" else "commits"}"
+private fun files(n: Int) = "$n ${if (n == 1) "file" else "files"}"
+private fun notPushed(n: Int) = "${commits(n)} ${if (n == 1) "is" else "are"} not pushed"
+private fun yours(n: Int) = if (n == 1) "Your commit is still" else "Your $n commits are still"
+
+private val askFix = StepPress("Ask for a fix", StepDoes.FIX)
+private val pushAgain = StepPress("Push again", StepDoes.PUSH)
+private val retry = StepPress("Retry", StepDoes.PUSH)
+
+// The box, or none when there is only something to commit or nothing at all. `files` is how many are listed and `torn`
+// how many of them are in conflict.
+fun nextStep(next: GitNext, files: Int, torn: Int, mac: String): CommitStep? = when {
+    !next.git -> CommitStep(
+        "This folder is not in git",
+        "With git you can read what changed, undo it and send it to GitHub.",
+        StepPress("Start using git", StepDoes.INIT)
+    )
+    next.operation != null || torn > 0 -> clash(next, torn)
+    else -> next.push?.let { pushing(it, mac) } ?: when {
+        files > 0 -> null
+        next.unpushed > 0 -> unsent(next, mac)
+        else -> next.push?.takeIf { it.state == "done" }?.let(::arrived)
+    }
+}
+
+private fun arrived(push: GitPush) = CommitStep(
+    "${commits(push.commits)} ${if (push.commits == 1) "is" else "are"} on GitHub",
+    "On the branch ${push.branch}.",
+    when (push.leads) {
+        "pr" -> StepPress("Open the pull request", StepDoes.PR)
+        "open-pr" -> StepPress("Open a pull request", StepDoes.OPEN_PR)
+        else -> StepPress("Back to the chat", StepDoes.CHAT)
+    }
+)
+
+private fun unsent(next: GitNext, mac: String): CommitStep {
+    val n = next.unpushed
+    if (next.remote) {
+        return CommitStep(notPushed(n), main = StepPress("Push", StepDoes.PUSH), shows = StepShows.COMMITS)
+    }
+    return CommitStep(
+        if (n == 1) "The first commit is made" else "${commits(n)} are only on $mac",
+        "This folder is not on GitHub yet.",
+        StepPress("Ask the chat to put it there", StepDoes.PUBLISH)
+    )
+}
+
+// Git's name for what it stopped in, and the button that goes on.
+private fun operationWords(op: String): Pair<String, String> {
+    val name = op.replaceFirstChar { it.uppercase() }
+    return name to if (op == "merge") "Finish Merge" else "Continue $name"
+}
+
+// Git waits for conflicts to be solved, in the pull before a push, in an operation started elsewhere, or in none.
+private fun clash(next: GitNext, torn: Int): CommitStep {
+    val op = next.operation
+    val pull = next.push?.takeIf { it.state == "conflict" }
+    val back = when {
+        op == null -> null
+        pull != null -> StepPress("Take the pull back", StepDoes.ABORT)
+        else -> StepPress("Abort", StepDoes.ABORT)
+    }
+    if (op != null && torn == 0) {
+        val (name, finish) = operationWords(op)
+        return CommitStep("$name stopped, all solved", main = StepPress(finish, StepDoes.FINISH), second = back)
+    }
+    val ask = "Ask the chat to solve ${if (torn == 1) "it" else "them"}"
+    return CommitStep(
+        clashTitle(op, pull, torn),
+        pull?.let { "${whyTorn(it, torn)} Nothing was pushed." },
+        StepPress(ask, StepDoes.SOLVE),
+        back,
+        StepShows.TORN
+    )
+}
+
+private fun clashTitle(op: String?, pull: GitPush?, torn: Int): String {
+    val one = torn == 1
+    return when {
+        pull != null -> "${files(torn)} ${if (one) "clashes" else "clash"} with what ${pull.by ?: "others"} pushed"
+        op != null -> "${operationWords(op).first} stopped, ${files(torn)} left"
+        else -> "${files(torn)} ${if (one) "has" else "have"} a conflict"
+    }
+}
+
+private fun whyTorn(pull: GitPush, torn: Int): String {
+    val what = if (torn == 1) "it" else "them"
+    return when {
+        pull.kept != null -> "Your own text is also in the stash."
+        pull.by != null -> "Both of you changed $what."
+        else -> "Both sides changed $what."
+    }
+}
+
+// A push that runs or did not go through.
+private fun pushing(p: GitPush, mac: String): CommitStep? {
+    val yours = yours(p.commits)
+    return when (p.state) {
+        "running" -> CommitStep(
+            "Pushing ${commits(p.commits)}",
+            "You can leave this page.",
+            second = StepPress("Stop", StepDoes.STOP),
+            shows = StepShows.LINE
+        )
+        "check" ->
+            CommitStep("Nothing was pushed", "A check failed. $yours here.", askFix, pushAgain, StepShows.TAIL)
+        "refused" -> CommitStep("The push was refused", "$yours here.", askFix, pushAgain, StepShows.TAIL)
+        "behind" -> CommitStep(
+            "${p.by ?: "Others"} pushed first",
+            when (p.theirs) {
+                1 -> "Their commit comes"
+                null, 0 -> "Their commits come"
+                else -> "Their ${p.theirs} commits come"
+            } + " in before yours can go out.",
+            StepPress("Pull, then push", StepDoes.PULL_THEN_PUSH)
+        )
+        "offline" -> CommitStep("GitHub does not answer", "$yours on $mac.", retry)
+        "signin" -> CommitStep(
+            "Not signed in to GitHub",
+            "$yours on $mac. Sign in to GitHub there, then try again.",
+            retry,
+            shows = StepShows.TAIL
+        )
+        else -> null
+    }
+}
+
+// Whether the commit field shows, and whether its button is the filled one. PLAIN stands under another box.
+enum class CommitField { HIDDEN, MAIN, PLAIN }
+
+fun commitField(next: GitNext, files: Int, torn: Int, above: Boolean) = when {
+    !next.git || next.operation != null || torn > 0 || files == 0 -> CommitField.HIDDEN
+    above -> CommitField.PLAIN
+    else -> CommitField.MAIN
+}
+
+// The quiet line with Push, while the filled button is Commit.
+fun alsoPush(next: GitNext, field: CommitField) =
+    if (field == CommitField.MAIN && next.remote && next.unpushed > 0) notPushed(next.unpushed) else null
+
+// The line under a commit that is not pushed.
+fun commitLine(c: UnpushedCommit, now: Long): String {
+    val who = if (c.mine) "you" else c.author.substringBefore(' ')
+    val at = if (dayStart(c.at) == dayStart(now)) "at ${clock(c.at)}" else "on ${dayIn(c.at, now)}"
+    return listOfNotNull(files(c.files).takeIf { c.files > 0 }, "$who $at").joinToString(", ")
+}
+
+// What a button sends to the chat. `torn` are the files in conflict.
+fun chatText(does: StepDoes, next: GitNext, torn: List<String>): String? {
+    val push = next.push ?: GitPush()
+    return when (does) {
+        StepDoes.FIX -> {
+            val (said, then) = if (push.state == "check") {
+                "A check failed when I pushed, so nothing was pushed. It ended with:" to
+                    "Find out why, fix it and commit the fix. Do not push."
+            } else {
+                "My push was refused. Git said:" to "Find out why and fix what you can. Do not push."
+            }
+            "$said\n\n```\n${push.tail.orEmpty()}\n```\n\n$then"
+        }
+        StepDoes.SOLVE -> solveText(push, next.operation, torn)
+        StepDoes.OPEN_PR ->
+            "Open a pull request for the branch ${push.branch}. Its commits are pushed already."
+        StepDoes.PUBLISH ->
+            "Put this folder on GitHub: make a private repository for it, add it as origin and push this branch."
+        else -> null
+    }
+}
+
+private fun solveText(push: GitPush, op: String?, torn: List<String>): String {
+    val pull = push.state == "conflict"
+    val whose = push.by ?: "others"
+    val said = when {
+        op == "merge" && pull -> "Pulling what $whose pushed stopped on conflicts in:"
+        op != null -> "Git stopped in a $op, with conflicts in:"
+        pull -> "My uncommitted changes clash with what $whose pushed in:"
+        else -> "There are conflicts in:"
+    }
+    val then = when {
+        op == "merge" && pull -> "stage the files and finish the merge. Do not push."
+        op != null -> "stage the files and continue the $op. Do not push."
+        pull -> "and stage the files. Do not commit or push, and leave the stash as it is."
+        else -> "and stage the files. Do not commit or push."
+    }
+    return "$said\n\n${torn.joinToString("\n") { "- $it" }}\n\nSolve them so that both changes are kept, $then"
+}
+
+enum class Tick { ON, OFF, HALF }
+
+// A changed file, once, with the state it has against the last commit. `half`: something of it is staged and something
+// is not.
+data class ChangeRow(val file: GitFile, val half: Boolean = false)
+
+fun changeRows(files: List<GitFile>): List<ChangeRow> = files.groupBy { it.path }.values.map { both ->
+    val index = both.firstOrNull { it.staged }
+    val disk = both.firstOrNull { !it.staged }
+    if (index == null || disk == null) return@map ChangeRow(both.first())
+    val status = when {
+        disk.status == "D" -> "D"
+        index.status == "D" -> "M"
+        else -> index.status
+    }
+    ChangeRow(index.copy(status = status, conflict = both.any { it.conflict }), half = true)
+}
+
+// Which files go into the next commit. A tick is only the app's until the commit; git's staging is read, not written.
+// `chosen` is null until the first choice: then all go in, or only what was staged before.
+@Serializable
+data class Ticks(private val chosen: Chosen? = null) {
+    // `rest` is what a file without a choice of its own gets, also one that changes later, and `flipped` have the other
+    // value. `parts` go in as they are staged.
+    @Serializable
+    data class Chosen(
+        val rest: Boolean,
+        val flipped: Set<String> = emptySet(),
+        val parts: Set<String> = emptySet()
+    ) {
+        fun of(row: ChangeRow): Tick {
+            val path = row.file.path
+            val on = when {
+                path !in parts -> rest != (path in flipped)
+                row.half -> return Tick.HALF
+                else -> row.file.staged
+            }
+            return if (on) Tick.ON else Tick.OFF
+        }
+    }
+
+    val untouched get() = chosen == null
+
+    // `halted` is while git waits for conflicts: then a tick is git's own staging.
+    private fun now(rows: List<ChangeRow>, halted: Boolean = false): Chosen {
+        if (chosen != null && !halted) return chosen
+        val (parts, whole) = rows.filter { it.file.staged }.partition { it.half }
+        val paths = { some: List<ChangeRow> -> some.map { it.file.path }.toSet() }
+        return Chosen(!halted && parts.isEmpty() && whole.isEmpty(), paths(whole), paths(parts))
+    }
+
+    fun all(rows: List<ChangeRow>, halted: Boolean = false): List<Tick> = now(rows, halted).let { c -> rows.map(c::of) }
+
+    fun flip(path: String, rows: List<ChangeRow>): Ticks {
+        val c = now(rows)
+        val on = rows.any { it.file.path == path && c.of(it) == Tick.ON }
+        return Ticks(c.copy(flipped = if (on == c.rest) c.flipped + path else c.flipped - path, parts = c.parts - path))
+    }
+
+    fun flipAll(rows: List<ChangeRow>) = Ticks(Chosen(rest = headingTick(all(rows)) != Tick.ON))
+
+    // A part of the file was left out or put in, which git's staging then says.
+    fun part(path: String, rows: List<ChangeRow>) = now(rows).let { Ticks(it.copy(parts = it.parts + path)) }
+}
+
+// The tick for all files.
+fun headingTick(all: List<Tick>) = when {
+    all.isNotEmpty() && all.all { it == Tick.ON } -> Tick.ON
+    all.all { it == Tick.OFF } -> Tick.OFF
+    else -> Tick.HALF
+}
+
+fun tickedCount(all: List<Tick>) = all.count { it != Tick.OFF }
+
+// What a commit gets: the files that go in whole, and those that go in as they are staged.
+data class Picked(val files: List<String>, val parts: List<String>)
+
+fun picked(rows: List<ChangeRow>, all: List<Tick>): Picked {
+    val of = { tick: Tick -> rows.zip(all).filter { it.second == tick }.map { it.first.file.path } }
+    return Picked(of(Tick.ON), of(Tick.HALF))
+}
+
+// What a half tick means.
+fun halfText(path: String, status: GitStatus): String {
+    val p = status.parts[path]
+    if (p == null || p.goes >= p.of) return "An older version goes in"
+    return "${p.goes} of ${p.of} changes ${if (p.goes == 1) "goes" else "go"} in"
+}
+
+// Why not all files are ticked, before the user chose any.
+fun pickedBefore(ticks: Ticks, all: List<Tick>, halted: Boolean): String? {
+    if (halted || !ticks.untouched || headingTick(all) != Tick.HALF) return null
+    val n = tickedCount(all)
+    return if (n == 1) {
+        "Only the file picked in a terminal or by the chat is ticked."
+    } else {
+        "Only the $n files picked in a terminal or by the chat are ticked."
+    }
+}

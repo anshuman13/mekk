@@ -51,6 +51,66 @@ pub struct GitStatus {
     pub prepared: Option<String>,
     #[serde(default)]
     pub outside: GitOutside,
+    // The files that are staged in part.
+    #[serde(default)]
+    pub parts: HashMap<String, GitPart>,
+}
+
+// How many changes of a file go into a commit, and how many it has.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct GitPart {
+    #[serde(rename = "in")]
+    pub goes: usize,
+    pub of: usize,
+}
+
+// A push the server runs: `running`, `done`, `stopped`, or why nothing was sent.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+// The page reads all of it once it shows the box.
+#[allow(dead_code)]
+pub struct GitPush {
+    pub id: u64,
+    pub state: String,
+    pub commits: usize,
+    pub branch: String,
+    // What was printed: the last line while it runs, the last ones once it failed.
+    pub line: Option<String>,
+    pub tail: Option<String>,
+    // Others' commits that are in the way, and the first name when all are from one person.
+    pub theirs: Option<usize>,
+    pub by: Option<String>,
+    // The stash entry with the changes that did not fit after the pull.
+    pub kept: Option<String>,
+    // What comes after it: `pr`, `open-pr` or `chat`.
+    pub leads: Option<String>,
+    pub pr: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+// The page reads all of it once it shows the box.
+#[allow(dead_code)]
+pub struct UnpushedCommit {
+    pub hash: String,
+    pub subject: String,
+    pub at: f64,
+    pub author: String,
+    pub mine: bool,
+    pub files: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct GitNext {
+    // False in a folder without git.
+    pub git: bool,
+    pub remote: bool,
+    pub operation: Option<String>,
+    pub unpushed: usize,
+    // The newest of them.
+    pub commits: Vec<UnpushedCommit>,
+    pub push: Option<GitPush>,
 }
 
 // Files outside the chat's folder that are staged or in conflict, named from the folder (`../a.ts`).
