@@ -22,6 +22,15 @@ for (name, res, want) in cases where healthy(res) != want {
 print(failed == 0 ? "health: \(cases.count) cases pass" : "health: \(failed) of \(cases.count) cases fail")
 
 // The pipe: lines in one go or in pieces, the four texts of an older server, a place, and one that goes.
+let waits = (1...7).map { WaitingChat(title: "Chat \($0)", text: "Which?", url: "u\($0)") }
+let listed = [waitingLines([]), waitingLines(Array(waits.prefix(5))), waitingLines(waits)].map { $0.map(\.title) }
+let answered = waitingChats(Data(#"{"rows":[{"title":"Gift cards","text":"Expire?","url":"u"}]}"#.utf8))
+if listed != [[], ["Chat 1", "Chat 2", "Chat 3", "Chat 4", "Chat 5"], ["Chat 1", "Chat 2", "Chat 3", "Chat 4", "Chat 5", "2 more"]]
+  || answered != [WaitingChat(title: "Gift cards", text: "Expire?", url: "u")] || waitingChats(nil) != [] {
+  print("FAIL the chats in the menu: \(listed) \(answered)")
+  failed += 1
+}
+
 var pipe = Data("""
 {"title":"T","subtitle":"","body":"B","url":"u"}
 not a notification

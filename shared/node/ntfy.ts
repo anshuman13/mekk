@@ -2,8 +2,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { BadRequest } from './http.js';
 import { readJson } from './json.js';
+import { showsNow } from '../quiet.js';
 import { pushPayload, type PushExtra } from './pushPayload.js';
 import { dropTarget, readTarget, saveTarget, type PushTarget } from './pushTarget.js';
+import { readQuiet } from './quiet.js';
 import { encryptPush, validKeys } from './webPush.js';
 
 let observeFile = path.join(os.homedir(), '.mekk/observe.json');
@@ -133,6 +135,8 @@ export async function pushNtfy(
   if (phone) return sendEncrypted(phone, { server, socket }, { title, text, url, actions, extra }).catch(() => false);
   // A plain message can't be taken back.
   if (!topic || refusal(topic, server) || extra.kind === 'answered' || extra.quiet) return false;
+  // The phone app knows by itself when it is night. A plain message does not.
+  if (!showsNow(readQuiet(), extra.kind, extra.target?.type === 'chat', Date.now())) return false;
   const headers = {
     Title: header(title),
     ...(url ? { Click: url } : {}),

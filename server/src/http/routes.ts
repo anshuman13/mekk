@@ -10,6 +10,7 @@ import { openPrefixes, sessionRoutes, systemRoutes, workspaceRoutes } from './op
 import { buildRoutes } from './buildRoutes.js';
 import { designRoutes } from './designRoutes.js';
 import { runRoutes } from './runRoutes.js';
+import { quietRoutes } from './quietRoutes.js';
 import { waitingRoutes } from './waitingRoutes.js';
 import { travelRoutes } from './travelRoutes.js';
 import { financeRoutes } from './financeRoutes.js';
@@ -84,6 +85,7 @@ export function createRoutes(d: RouteDeps) {
     ...streamRoutes(d),
     ...memoryRoutes(d),
     ...waitingRoutes(d),
+    ...quietRoutes(d),
   };
   const chatRoutes = { ...chatSessionRoutes(d), ...chatFileRoutes(), ...chatMcpRoutes(d) };
 

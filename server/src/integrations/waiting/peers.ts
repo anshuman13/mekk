@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { type Quiet, quietShape } from '../../../../shared/quiet.js';
 import type { WaitingRow } from './rows.js';
 
 const FIND_MS = 60_000;
@@ -32,10 +33,18 @@ const row = z.object({
   build: z.object({ run: text, task: z.number().optional(), line: text.optional() }).optional(),
   ofTask: z.literal(true).optional(),
 });
-const list = z.object({ rows: z.array(row).max(500), seen: z.array(text).max(1000) });
+// An older Mac sends only its rows and what is seen there.
+const list = z.object({
+  rows: z.array(row).max(500),
+  seen: z.array(text).max(1000),
+  mac: text.optional(),
+  quiet: quietShape.optional(),
+  phone: z.number().optional(),
+});
 
 // What a Mac tells the others: its chats that wait, and the requests you look at there, which ring nowhere.
-export type OwnRows = { rows: WaitingRow[]; seen: string[] };
+// quiet: the hours of the quiet nights it has. phone: the `at` of those the phone has.
+export type OwnRows = { rows: WaitingRow[]; seen: string[]; mac?: string; quiet?: Quiet; phone?: number };
 
 type Peer = { rows: WaitingRow[]; seen: string[]; up: boolean };
 type Deps = {
@@ -43,6 +52,7 @@ type Deps = {
   changed: () => void;
   // The Mac is back, with its list.
   back: (url: string) => void;
+  heard: (url: string, own: Pick<OwnRows, 'mac' | 'quiet' | 'phone'>) => void;
 };
 
 // The chats that wait on the other Macs, each over a stream of its own.
@@ -91,6 +101,7 @@ export class Peers {
     if (!got.success) return;
     peer.rows = got.data.rows.map((r) => ({ ...r, from: url }));
     peer.seen = got.data.seen;
+    this.d.heard(url, got.data);
     const back = !peer.up;
     peer.up = true;
     this.d.changed();

@@ -6,6 +6,8 @@ import type { BuildView, ChatRun, LiveChat, PendingPermission } from '../../../.
 import type { BannerLine } from '../../../../shared/node/banner.js';
 import type { PushExtra } from '../../../../shared/node/pushPayload.js';
 import cases from '../../../../shared/fixtures/ask-words.json' with { type: 'json' };
+import type { Quiet } from '../../../../shared/quiet.js';
+import { writeJsonSync } from '../../../../shared/node/json.js';
 import { Waiting } from './waiting.js';
 
 const chat = (n: number, more: Partial<LiveChat> = {}): LiveChat => {
@@ -29,6 +31,10 @@ let atMac = false;
 const live = { chats: new Map<string, LiveChat>(), runs: [] as ChatRun[] };
 let screen = new Set<string>();
 let view: Partial<BuildView> = {};
+let now = 0;
+let kinds = { needs: true, finished: true, failed: true };
+const hours = (q: Partial<Quiet>) =>
+  writeJsonSync(path.join(dir, 'quiet.json'), { on: true, from: 22, to: 7, ring: false, at: 1, ...q });
 const set = (...chats: LiveChat[]) => {
   live.chats = new Map(chats.map((c) => [c.id, c]));
 };
@@ -50,6 +56,9 @@ const server = () =>
     },
     desktop: () => atMac,
     dir,
+    quiet: path.join(dir, 'quiet.json'),
+    now: () => now,
+    kinds: () => kinds,
   });
 
 // What was sent since the last look, as "place: words", with ! for a sound.
@@ -57,14 +66,18 @@ async function look(w: Waiting) {
   sent = [];
   await w.update();
   return sent.map((l) =>
-    'remove' in l
-      ? `${l.remove}: gone`
-      : `${l.id}${l.silent ? '' : '!'}: ${l.id === 'waiting-line' ? l.body : l.title}`,
+    'clear' in l
+      ? 'all gone'
+      : 'remove' in l
+        ? `${l.remove}: gone`
+        : `${l.id}${l.silent ? '' : '!'}: ${l.id === 'waiting-line' ? l.body : l.title}`,
   );
 }
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'waiting-'));
+  now = new Date(2027, 0, 13, 12).getTime();
+  kinds = { needs: true, finished: true, failed: true };
   open = true;
   pushed = [];
   atMac = false;
@@ -124,6 +137,51 @@ describe('the two places', () => {
     open = true;
     expect(await look(w)).toEqual(['waiting-first!: Chat 1, on Studio', 'waiting-line: gone']);
   });
+});
+
+describe('a quiet night', () => {
+  const at = (day: number, h: number) => new Date(2027, 0, day, h).getTime();
+
+  it('clears the places, shows nothing new and leaves it in the menu', async () => {
+    const w = server();
+    set(chat(1));
+    await look(w);
+    now = at(13, 22);
+    set(chat(1), chat(2));
+    expect(await look(w)).toEqual(['all gone', 'waiting-first: gone', 'waiting-line: gone']);
+    set(chat(1), chat(2), chat(3));
+    expect(await look(w)).toEqual([]);
+    expect(w.list().map((r) => r.title)).toEqual(['Chat 1', 'Chat 2', 'Chat 3']);
+  });
+
+  it('rings with the switch on', async () => {
+    hours({ ring: true });
+    const w = server();
+    set(chat(1));
+    await look(w);
+    now = at(13, 23);
+    expect(await look(w)).toEqual(['all gone', 'waiting-first: Chat 1, on Studio', 'waiting-line: gone']);
+    set(chat(1), chat(2));
+    expect(await look(w)).toEqual(['waiting-line!: Chat 2 waits too']);
+  });
+
+  it('is told to a menu bar app that starts later', async () => {
+    now = at(13, 23);
+    const w = server();
+    open = false;
+    await w.update();
+    open = true;
+    expect((await look(w))[0]).toBe('all gone');
+  });
+});
+
+it('shows nothing while Needs you is off, and no old sound when it is on again', async () => {
+  const w = server();
+  kinds.needs = false;
+  set(chat(1));
+  expect(await look(w)).toEqual(['waiting-first: gone', 'waiting-line: gone']);
+  kinds.needs = true;
+  expect(await look(w)).toEqual(['waiting-first: Chat 1, on Studio']);
 });
 
 describe('a build', () => {

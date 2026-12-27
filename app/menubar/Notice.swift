@@ -2,7 +2,7 @@ import Foundation
 import UserNotifications
 
 // One line of the pipe (shared/node/banner.ts). `id` is a place: a new notification there replaces the one before, and
-// `remove` takes it away. An older server sends only the four texts.
+// `remove` takes it away. `clear` takes all of them away. An older server sends only the four texts.
 struct NoticeButton: Decodable, Equatable {
   var id: String
   var label: String
@@ -20,6 +20,7 @@ struct NoticeButton: Decodable, Equatable {
 struct NoticeLine: Decodable, Equatable {
   var id: String?
   var remove: String?
+  var clear: Bool?
   var title: String?
   var subtitle: String?
   var body: String?
@@ -69,4 +70,31 @@ func noticeLines(_ buffer: inout Data) -> [NoticeLine] {
     buffer = Data(buffer[(i + 1)...])
   }
   return all
+}
+
+// A chat that waits, as GET /api/waiting/list has it.
+struct WaitingChat: Decodable, Equatable {
+  var title: String
+  var text: String
+  var url: String
+}
+
+let maxWaiting = 5
+
+func waitingChats(_ data: Data?) -> [WaitingChat] {
+  struct Answer: Decodable { var rows: [WaitingChat] }
+  return data.flatMap { try? JSONDecoder().decode(Answer.self, from: $0) }?.rows ?? []
+}
+
+// The lines of the menu: up to five chats, then how many there are besides.
+func waitingLines(_ all: [WaitingChat]) -> [WaitingChat] {
+  let more = all.count - maxWaiting
+  let rest = more > 0 ? [WaitingChat(title: "\(more) more", text: "", url: "http://localhost:7777/?view=chats")] : []
+  return all.prefix(maxWaiting) + rest
+}
+
+// A menu is as wide as its longest line.
+func menuText(_ s: String) -> String {
+  let line = s.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+  return line.count > 60 ? line.prefix(59).trimmingCharacters(in: .whitespaces) + "…" : line
 }

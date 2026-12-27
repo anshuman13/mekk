@@ -18,6 +18,8 @@ export const SETTINGS_FILE = process.env.AGENTVIEW_SETTINGS ?? path.join(os.home
 // phoneAddress: the phone's address on the private network, for installing new phone builds over adb; empty turns that off.
 // hubBackup: whether this Mac keeps the daily backup of the hub.
 // macLabel: the name this Mac shows in place of its hostname; empty uses the hostname.
+// notices: which notifications this Mac shows.
+export type NoticeKinds = { needs: boolean; finished: boolean; failed: boolean };
 export type UnattendedLimits = { allowWrite: string[]; allowedDomains: string[] };
 
 // unattended: what a scheduled coding chat may write and fetch, besides its worktree.
@@ -37,6 +39,7 @@ export type Settings = {
   phoneAddress: string;
   hubBackup: boolean;
   ask: Partial<AskSettings>;
+  notices: Partial<NoticeKinds>;
 };
 
 // ask: the loopback ask endpoint. port is read at start (0 turns it off), model and perHour per request.
@@ -62,6 +65,7 @@ export const EMPTY_SETTINGS: Settings = {
   phoneAddress: '',
   hubBackup: false,
   ask: {},
+  notices: {},
 };
 
 // Paths go to the hub Mac relative to the home folder, so they resolve under its own home.
@@ -146,6 +150,12 @@ export async function saveSettings(s: Settings) {
   }
   await writeJson(SETTINGS_FILE, s, { pretty: true });
 }
+
+export const noticeKinds = (s: Pick<Settings, 'notices'> = loadSettings()): NoticeKinds => ({
+  needs: s.notices?.needs !== false,
+  finished: s.notices?.finished !== false,
+  failed: s.notices?.failed !== false,
+});
 
 export const ownerName = () => loadSettings().owner || 'the owner';
 

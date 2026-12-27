@@ -71,7 +71,7 @@ const PLACES: PlaceId[] = ['waiting-first', 'waiting-line'];
 // Shows the places through the menu bar app and sends only what changed. What it did not take goes again with `flush`.
 export class Places {
   private shown = new Map<PlaceId, string>();
-  private due = new Map<PlaceId, BannerLine>();
+  private due = new Map<PlaceId, Place | { remove: string }>();
 
   constructor(
     private send: (line: BannerLine) => boolean,
@@ -103,6 +103,12 @@ export class Places {
 
   // macOS takes a notification away when you press it. What still waits then is shown again.
   pressed = (id: PlaceId) => this.shown.delete(id);
+
+  // Everything was taken away. What still shows goes again, without a sound.
+  cleared() {
+    this.shown.clear();
+    this.due.clear();
+  }
 
   // False while the menu bar app does not listen.
   flush() {

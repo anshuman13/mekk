@@ -167,7 +167,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     buffer.append(d)
     let center = UNUserNotificationCenter.current()
     for n in noticeLines(&buffer) {
-      if let id = n.remove {
+      if n.clear == true {
+        center.removeAllDeliveredNotifications()
+        categories = [:]
+      } else if let id = n.remove {
         center.removeDeliveredNotifications(withIdentifiers: [id])
         categories[id] = nil
       } else {
@@ -244,13 +247,15 @@ func confirmQuit(_ q: QuitQuestion) -> Bool {
   return alert.runModal() == .alertSecondButtonReturn
 }
 
-final class Bar: NSObject, NSApplicationDelegate {
+final class Bar: NSObject, NSApplicationDelegate, NSMenuDelegate {
   let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
   let awakeItem = NSMenuItem(title: "Keep Mac awake", action: #selector(toggleAwake), keyEquivalent: "")
   var assertion: IOPMAssertionID = 0
   let server = Child("server", "./scripts/serve.sh")
   let notifier = Notifier()
   var quitting = false
+  // What stands above Open Mekk: the chats that wait.
+  var waiting: [NSMenuItem] = []
 
   func applicationDidFinishLaunching(_ n: Notification) {
     // launchd starts Mekk at login and after a crash, but not after Quit; a second copy leaves.
@@ -273,6 +278,7 @@ final class Bar: NSObject, NSApplicationDelegate {
     menu.addItem(awakeItem)
     menu.addItem(.separator())
     menu.addItem(withTitle: "Quit Mekk", action: #selector(quit), keyEquivalent: "q").target = self
+    menu.delegate = self
     item.menu = menu
     setAwake(true)
     freePorts([7777])
@@ -280,6 +286,38 @@ final class Bar: NSObject, NSApplicationDelegate {
       self.server.start()
     }
     watch()
+  }
+
+  func menuWillOpen(_ menu: NSMenu) {
+    let url = URL(string: "http://127.0.0.1:7777/api/waiting/list")!
+    URLSession.shared.dataTask(with: URLRequest(url: url, timeoutInterval: 3)) { data, _, _ in
+      DispatchQueue.main.async { self.list(waitingLines(waitingChats(data)), in: menu) }
+    }.resume()
+  }
+
+  func list(_ chats: [WaitingChat], in menu: NSMenu) {
+    waiting.forEach(menu.removeItem)
+    waiting = chats.isEmpty ? [] : [waitingHeader()] + chats.map(waitingItem) + [.separator()]
+    for (i, line) in waiting.enumerated() { menu.insertItem(line, at: i) }
+  }
+
+  func waitingHeader() -> NSMenuItem {
+    if #available(macOS 14, *) { return .sectionHeader(title: "Waits for you") }
+    let header = NSMenuItem(title: "Waits for you", action: nil, keyEquivalent: "")
+    header.isEnabled = false
+    return header
+  }
+
+  func waitingItem(_ chat: WaitingChat) -> NSMenuItem {
+    let line = NSMenuItem(title: menuText(chat.title), action: #selector(openWaiting), keyEquivalent: "")
+    line.target = self
+    line.representedObject = URL(string: chat.url)
+    if #available(macOS 14.4, *), !chat.text.isEmpty { line.subtitle = menuText(chat.text) }
+    return line
+  }
+
+  @objc func openWaiting(_ line: NSMenuItem) {
+    if let url = line.representedObject as? URL { openAgentView(url) }
   }
 
   // Restarts a server that has stopped answering for two minutes. A run that has not answered yet may still be

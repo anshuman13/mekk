@@ -4,9 +4,16 @@ import { needsState } from '../../../shared/chat/needsYou.js';
 import { banner } from '../../../shared/node/banner.js';
 import { pushNtfy } from '../../../shared/node/ntfy.js';
 import { type PushExtra, view } from '../../../shared/node/pushPayload.js';
+import { readQuiet } from '../../../shared/node/quiet.js';
+import { showsNow } from '../../../shared/quiet.js';
 import type { ChatRun, LiveChat, ServerMessage } from '../../../shared/protocol.js';
 import { stripRound } from '../../../shared/workspace/edits.js';
 import { providerLabel } from '../../../shared/workspace/providers.js';
+import { type NoticeKinds, noticeKinds } from '../settings.js';
+
+// Whether a notification may show on this Mac now: not at night, and not of a kind you turned off.
+export const mayShow = (kind: keyof NoticeKinds, chat = false) =>
+  noticeKinds()[kind] && showsNow(readQuiet(), kind, chat, Date.now());
 
 const last = new Map<string, number>();
 // biome-ignore lint/style/noProcessEnv: only the link in a notification; tests clear both ports
@@ -82,7 +89,8 @@ export function post(
   void silenced(extra).then((quiet) => {
     if (quiet) return;
     if (toPhone) void pushNtfy(title, subtitle, body, url, '', extra);
-    banner(title, subtitle, body, url);
+    if (extra.kind !== 'answered' && mayShow(extra.kind, extra.target?.type === 'chat'))
+      banner(title, subtitle, body, url);
   });
 }
 

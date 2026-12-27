@@ -1,5 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
-import { promises as realFs } from 'node:fs';
+import { promises as realFs, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type { ChatRun, LiveChat, ServerMessage } from '../../../shared/protocol.js';
 import { advanceTimersByTimeAsync, stubGlobal, unstubAllGlobals } from '../../../testing.js';
 
@@ -21,7 +23,7 @@ vi.mock('node:fs/promises', () => ({
     files.observe = files.tmp;
   }),
 }));
-const { notifyAway, notifyRunEnded, notifyStall, stallBody, stallWatch } = await import('./notify.js');
+const { mayShow, notifyAway, notifyRunEnded, notifyStall, stallBody, stallWatch } = await import('./notify.js');
 const ntfy = await import('../../../shared/node/ntfy.js');
 
 describe('stallWatch', () => {
@@ -177,5 +179,33 @@ describe('what a chat push says', () => {
       notifyRunEnded(run as ChatRun, 'repo', true, failed);
       expect((await last())[1]).toEqual({ kind, target, run: 'r1', sessionId: 's9', at: 8 });
     }
+  });
+});
+
+describe('at night', () => {
+  const file = path.join(os.homedir(), '.mekk/quiet.json');
+  const was = readFileSync(file, 'utf8');
+  afterEach(() => {
+    writeFileSync(file, was);
+    rmSync(process.env.AGENTVIEW_SETTINGS as string, { force: true });
+  });
+  const all = () =>
+    [mayShow('needs', true), mayShow('failed', true), mayShow('finished', true), mayShow('failed')]
+      .map(Number)
+      .join('');
+
+  it('shows nothing, or with the switch only a chat that needs you or failed', () => {
+    const h = new Date().getHours();
+    const save = (ring: boolean) =>
+      writeFileSync(file, JSON.stringify({ on: true, from: h, to: (h + 2) % 24, ring, at: 2 }));
+    save(false);
+    expect(all()).toBe('0000');
+    save(true);
+    expect(all()).toBe('1100');
+  });
+
+  it('shows no kind you turned off', () => {
+    writeFileSync(process.env.AGENTVIEW_SETTINGS as string, JSON.stringify({ notices: { failed: false } }));
+    expect(all()).toBe('1010');
   });
 });

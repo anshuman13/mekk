@@ -6,8 +6,12 @@ import { errText } from '../../../../shared/util.js';
 import type { Host } from '../../host/client.js';
 import { STATE_DIR } from '../../config.js';
 import { log } from '../../log.js';
+import { phoneSeen } from '../../presence.js';
+import { type NoticeKinds, noticeKinds } from '../../settings.js';
 import { Answers } from './answers.js';
 import { wasCut } from './cutInput.js';
+import { atNight, type Quiet } from '../../../../shared/quiet.js';
+import { Hours } from './hours.js';
 import { Peers, type OwnRows } from './peers.js';
 import { Places, type PlaceId } from './places.js';
 import { Pushes, type ToldRow } from './pushes.js';
@@ -41,6 +45,12 @@ type Deps = {
   // The addresses of the other Macs, and what sends an answer to one.
   peers?: () => Promise<string[]>;
   other?: (base: string) => Target;
+  now?: () => number;
+  // The switches of this Mac.
+  kinds?: () => NoticeKinds;
+  // Where the hours of the quiet nights are kept.
+  quiet?: string;
+  phoneSeen?: () => boolean;
 };
 
 type Press = { place: PlaceId; row?: string; request?: string; button: string; text?: string };
@@ -62,6 +72,10 @@ export class Waiting {
   private followers = new Set<(own: OwnRows) => void>();
   private peers: Peers;
   private answers: Answers;
+  readonly hours: Hours;
+  // Whether it was night at the last look.
+  private night = false;
+  private all: WaitingRow[] = [];
   // What the places showed lately, for a press that comes when its request has just gone.
   private lately = new Map<string, WaitingRow>();
 
@@ -74,9 +88,11 @@ export class Waiting {
       changed: this.changed,
       file: path.join(dir, 'kept-answers.json'),
     });
+    this.hours = new Hours(dir, d.phoneSeen ?? phoneSeen, this.changed, d.quiet);
     this.peers = new Peers({
       find: d.peers ?? (async () => []),
       changed: this.changed,
+      heard: (url, { mac, quiet, phone }) => mac && quiet && this.hours.heard(url, mac, quiet, phone),
       back: (url) => void this.answers.sendAll(url, true),
     });
     this.places = new Places(d.banner, d.app);
@@ -131,21 +147,58 @@ export class Waiting {
     const asked = await Promise.all(away.map((w) => this.row(w)));
     const rows = asked.map((a) => a.row);
     this.pushes.tell({ rows: asked, silent, rings: this.rang.rings, desktop: this.d.desktop() });
-    this.tell({ rows, seen: silent.flatMap((w) => w.asks) });
+    const phone = this.hours.phoneAt();
+    this.tell({
+      rows,
+      seen: silent.flatMap((w) => w.asks),
+      mac: this.d.mac(),
+      quiet: this.hours.read(),
+      ...(phone !== undefined && { phone }),
+    });
     // One you looked at comes back without a sound.
     this.rang.note([...silent, { asks: this.peers.seen() }]);
     this.show([...rows, ...this.peers.rows()].sort((a, b) => a.since - b.since));
   }
 
+  // At night, and while Needs you is off, the places stand empty. A chat that came up at night rings when it ends.
   private show(all: WaitingRow[]) {
     const rows = all.filter((r) => !this.answers.has(r));
+    this.all = rows;
+    for (const r of rows) this.lately.set(nameOf(r), r);
+    for (const name of [...this.lately.keys()].slice(0, -LATELY)) this.lately.delete(name);
+    const quiet = this.hours.read();
+    const dark = this.nightFalls(quiet) && !quiet.ring;
+    const off = !(this.d.kinds ?? noticeKinds)().needs;
+    if (off) this.rang.note(rows);
+    if (dark || off) {
+      this.answers.takePop();
+      this.places.show({ rows: [], kept: [], up: () => true }, this.rang.rings);
+      return;
+    }
     const note = this.answers.noteNow();
     const up = (r: WaitingRow) => !r.from || this.peers.up(r.from);
     this.places.show({ rows, kept: this.answers.waiting(), note, up }, this.rang.rings, this.answers.takePop());
     this.rang.note(rows);
-    for (const r of rows) this.lately.set(nameOf(r), r);
-    for (const name of [...this.lately.keys()].slice(0, -LATELY)) this.lately.delete(name);
   }
+
+  // When the night begins Mekk's older notifications go. Tried again until the menu bar app took it.
+  private nightFalls(quiet: Quiet) {
+    const night = atNight(quiet, (this.d.now ?? Date.now)());
+    if (!night) this.night = false;
+    else if (!this.night && this.d.banner({ clear: true })) {
+      this.night = true;
+      this.places.cleared();
+    }
+    return night;
+  }
+
+  // What the menu of the menu bar app lists, the longest wait first.
+  list = () =>
+    this.all.map((r) => ({
+      title: r.from ? `${r.title}, on ${r.mac}` : r.title,
+      text: r.text,
+      url: `${r.from ?? this.d.app}/?chat=${r.chat}`,
+    }));
 
   private tell(own: OwnRows) {
     if (JSON.stringify(own) === JSON.stringify(this.own)) return;

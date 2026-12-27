@@ -5,6 +5,7 @@ import { afterEach, expect, it } from 'bun:test';
 import type { BannerLine } from '../../../../shared/node/banner.js';
 import type { LiveChat, PendingPermission } from '../../../../shared/protocol.js';
 import { ownStream } from './stream.js';
+import { DEFAULT_QUIET } from '../../../../shared/quiet.js';
 import { Waiting } from './waiting.js';
 
 const chat = (id: string, lastActive: number): LiveChat => {
@@ -28,6 +29,7 @@ afterEach(() => {
 function mac(name: string, chats: LiveChat[], peers: string[], seen: string[] = []) {
   const live = { chats: new Map(chats.map((c) => [c.id, c])), runs: [] };
   const sent: BannerLine[] = [];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peers-'));
   const w = new Waiting({
     live,
     onScreen: () => new Set(seen),
@@ -38,7 +40,10 @@ function mac(name: string, chats: LiveChat[], peers: string[], seen: string[] = 
     banner: (line) => sent.push(line) > 0,
     push: async () => false,
     desktop: () => false,
-    dir: fs.mkdtempSync(path.join(os.tmpdir(), 'peers-')),
+    dir,
+    quiet: path.join(dir, 'quiet.json'),
+    now: () => new Date(2027, 0, 13, 12).getTime(),
+    phoneSeen: () => true,
     peers: async () => peers,
   });
   const server = Bun.serve({
@@ -87,4 +92,27 @@ it('takes a chat away that was answered on its own Mac', async () => {
     const last = studio.sent.at(-1);
     return last !== undefined && 'remove' in last;
   });
+});
+
+it('takes newer hours from another Mac, never older ones, and names a Mac that is away', async () => {
+  const laptop = mac('Laptop', [], []);
+  const studio = mac('Studio', [], [laptop.url]);
+  studio.w.start();
+  await laptop.w.update();
+  await studio.w.hours.take({ ...DEFAULT_QUIET, from: 20, at: 5 });
+  laptop.w.hours.phoneHas(5);
+  await laptop.w.update();
+  await until(() => studio.w.hours.behind().join() === 'Laptop');
+  expect(studio.w.hours.read().from).toBe(20);
+
+  await laptop.w.hours.take({ ...DEFAULT_QUIET, from: 23, at: 9 });
+  await laptop.w.update();
+  await until(() => studio.w.hours.read().from === 23);
+  expect(studio.w.hours.behind()).toEqual(['Your phone']);
+  expect(await studio.w.hours.take({ ...DEFAULT_QUIET, from: 20, at: 8 })).toBe(false);
+
+  laptop.server.stop(true);
+  await studio.w.hours.change({ ...DEFAULT_QUIET, to: 6 });
+  expect(studio.w.hours.behind()).toEqual(['Your phone', 'Laptop']);
+  expect(studio.w.hours.read().at).toBeGreaterThan(9);
 });

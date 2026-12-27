@@ -19,6 +19,9 @@ mkdirSync(home, { recursive: true });
 // Bun reads HOME once at startup; tests that point HOME elsewhere still move it.
 os.homedir = () => process.env.HOME ?? home;
 writeFileSync(process.env.AGENTVIEW_SETTINGS, JSON.stringify({ personalRoot: '~/workspace_personal' }));
+// No test depends on the hour it runs at; one about the night writes its own.
+mkdirSync(path.join(home, '.mekk'), { recursive: true });
+writeFileSync(path.join(home, '.mekk/quiet.json'), JSON.stringify({ on: false, from: 22, to: 7, ring: false, at: 1 }));
 // A git hook sets these for the repo being pushed. Bun.spawn passes the starting environment to git whatever
 // process.env says, so the code under test would act on that repo: refuse to run instead.
 const gitVars = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE'].filter((key) => process.env[key]);
