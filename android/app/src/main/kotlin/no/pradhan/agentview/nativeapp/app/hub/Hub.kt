@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -396,6 +397,9 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
     val askSide = MutableStateFlow<String?>(null)
 
     internal val pullCache = PullCache()
+
+    // By session and number, the folder where another one was started to repair the pull request.
+    internal val pullHelpers = mutableStateMapOf<Pair<String, Int>, String>()
     internal val deployKept = DeployKept()
     internal val moneyDrafts = MoneyDrafts()
 

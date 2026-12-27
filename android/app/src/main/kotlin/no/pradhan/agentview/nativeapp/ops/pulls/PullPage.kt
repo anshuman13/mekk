@@ -8,95 +8,89 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Banner
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonRow
 import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ButtonVariant
-import io.github.anshuman13.tilework.HintLine
+import io.github.anshuman13.tilework.ConfirmDialog
+import io.github.anshuman13.tilework.FloatingHeader
+import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.MenuItem
-import io.github.anshuman13.tilework.MoreRow
-import io.github.anshuman13.tilework.SectionHeader
+import io.github.anshuman13.tilework.MenuSeparator
+import io.github.anshuman13.tilework.OneLine
 import io.github.anshuman13.tilework.Status
 import io.github.anshuman13.tilework.SwipeAction
+import io.github.anshuman13.tilework.SwipeRow
+import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.aboveSnacks
 import io.github.anshuman13.tilework.palette
-import io.github.anshuman13.tilework.plural
+import io.github.anshuman13.tilework.rememberCopyText
 import kotlinx.coroutines.delay
 import no.pradhan.agentview.nativeapp.app.PageText
 import no.pradhan.agentview.nativeapp.app.TellPage
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.pulls.openPull
 import no.pradhan.agentview.nativeapp.app.pageText
-import no.pradhan.agentview.nativeapp.chat.findings.openFindings
 import no.pradhan.agentview.nativeapp.folders.folderOf
 import no.pradhan.agentview.nativeapp.sessions.folderName
 import no.pradhan.agentview.nativeapp.ui.FolderHeader
-import no.pradhan.agentview.nativeapp.ui.ItemRow
+import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.LargeTitle
 import no.pradhan.agentview.nativeapp.ui.LocalAway
 import no.pradhan.agentview.nativeapp.ui.Markdown
 import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.PageBody
 import no.pradhan.agentview.nativeapp.ui.RoundMore
-import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
 import no.pradhan.agentview.nativeapp.ui.openLink
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
-import no.pradhan.agentview.nativeapp.workspace.Chevron
-import no.pradhan.agentview.nativeapp.workspace.DiffFileRow
+import no.pradhan.agentview.nativeapp.ui.swipeMenu
 import no.pradhan.agentview.nativeapp.workspace.PrFile
-import no.pradhan.agentview.nativeapp.workspace.parentOf
+import no.pradhan.agentview.nativeapp.workspace.lineCounts
+import no.pradhan.agentview.nativeapp.workspace.rememberFindings
 import no.pradhan.agentview.nativeapp.workspace.shownCwd
 
 private const val LOOK_MS = 30_000L
 private const val SAVE_MS = 800L
 
-// With more files than this they stand by folder, closed.
-private const val MOST_FILES = 10
+private const val ALSO_WIDTH = 1.3f
 
-// What a long text shows before "Show all".
-private const val TEXT_LINES = 6
+internal val Edge = Modifier.padding(horizontal = Tokens.headPad)
 
-private const val ALSO_WIDTH = 1.5f
+// Which pull request, in the project of this session, with the list it came from.
+class PullAt(val chat: String, val number: Int, val all: List<PullRequest>) {
+    val row get() = all.firstOrNull { it.number == number && it.dir == dir }
+    val dir get() = all.firstOrNull { it.number == number }?.dir.orEmpty()
+}
 
-internal val Edge = Modifier.padding(horizontal = Tokens.listPad)
-
-// One pull request: what is going on, its text, a row for each page behind it, its files, and at the foot the one
-// button that leads on. The server writes the line and the button. onSend: your review went out.
+// One pull request: its state, its text, its files, what everybody wrote and what happened, with the next step at the
+// foot. A file and your review are pages over it. onSend: your review went out, or it was merged.
 @Composable
-internal fun PullScreen(
-    hub: Hub,
-    chat: String,
-    number: Int,
-    onBack: () -> Unit,
-    onList: () -> Unit,
-    onSend: () -> Unit,
-    onMerge: (ActedPull) -> Unit
-) {
-    val places = rememberSaveable(chat, number) { mutableStateOf(listOf<String>()) }
-    val p = remember(hub, chat, number) { PullReading(hub, number, places) }
-    val (load, reload) = rememberLoad(chat, number) { p.load() }
+internal fun PullScreen(hub: Hub, at: PullAt, onBack: () -> Unit, onSend: () -> Unit) {
+    val places = rememberSaveable(at.chat, at.number) { mutableStateOf(listOf<String>()) }
+    val p = remember(hub, at.chat, at.number) { PullReading(hub, at.number, places) }
+    val (load, reload) = rememberLoad(at.chat, at.number) { p.load() }
     SideEffect {
         p.reload = reload
         p.onSent = onSend
@@ -105,21 +99,14 @@ internal fun PullScreen(
     TellPage { pullText(p) }
     val back = { if (!p.back()) onBack() }
     BackHandler(onBack = back)
-    var merging by remember(p) { mutableStateOf(false) }
-    val merge = { merging = true }
-    var picks by remember(p) { mutableStateOf(false) }
+    val over = remember(p) { PullOver() }
     Column(Modifier.fillMaxSize()) {
-        val folder by hub.store.state.select { st -> shownCwd(st).orEmpty() }
-        val ws by hub.workspace.collectAsStateWithLifecycle()
-        val menu: @Composable RowScope.() -> Unit = {
-            RoundMore { close -> PullMenu(p, merge, { picks = true }, close) }
-        }
-        FolderHeader(folderName(ws.folderOf(folder)), back, menu.takeIf { p.shown != null })
+        PullHeader(hub, p, over, back)
         Notes(p)
         Box(Modifier.weight(1f)) {
             PageBody {
                 when {
-                    p.shown != null -> PullBody(hub, p)
+                    p.shown != null -> PullBody(hub, p, over)
                     load.error.isEmpty() -> Loading("Loading the pull request\u2026", small = false)
                     else -> {
                         // The line over the page says it when the Mac is away.
@@ -130,12 +117,67 @@ internal fun PullScreen(
             }
         }
         if (p.shown != null) {
-            Box(Modifier.aboveSnacks(hub.shell.snackFloor)) { Foot(p, merge, onList) }
+            Box(Modifier.aboveSnacks(hub.shell.snackFloor)) { Foot(hub, p, at, over, onBack) }
         }
     }
     PullQuestions(p)
-    if (merging) MergeQuestion(hub, p, onMerge) { merging = false }
-    if (picks) WaySheet(hub, p) { picks = false }
+    PullSheets(hub, p, over, onSend)
+}
+
+// What is open over the page.
+@Stable
+internal class PullOver {
+    var details by mutableStateOf(false)
+    var merging by mutableStateOf(false)
+    var ways by mutableStateOf(false)
+    var closing by mutableStateOf(false)
+    var people by mutableStateOf(false)
+}
+
+@Composable
+private fun PullSheets(hub: Hub, p: PullReading, over: PullOver, onSend: () -> Unit) {
+    if (over.merging) {
+        MergeQuestion(hub, p, {
+            p.merged = it
+            p.reload()
+            onSend()
+        }) { over.merging = false }
+    }
+    if (over.ways) WaySheet(hub, p) { over.ways = false }
+    if (over.details) DetailSheet(p, { over.people = true }) { over.details = false }
+    if (over.people) PeopleSheet(hub, p) { over.people = false }
+    if (over.closing) {
+        ConfirmDialog(
+            "Close this pull request?",
+            "It is not merged. It can be opened again on GitHub.",
+            "Close it",
+            p::close,
+            onDismiss = { over.closing = false }
+        )
+    }
+}
+
+@Composable
+private fun PullHeader(hub: Hub, p: PullReading, over: PullOver, onBack: () -> Unit) {
+    val title = p.shown?.d?.title
+    val menu: @Composable RowScope.() -> Unit = {
+        when (val view = p.view) {
+            is PullView.File -> RoundMore { close -> FileMenu(p, view.path, close) }
+            else -> RoundMore { close -> PullMenu(hub, p, over, close) }
+        }
+    }
+    if (p.view != PullView.Top && title != null) {
+        // The page behind it names the folder.
+        return FloatingHeader(
+            onBack = onBack,
+            shown = { 1f },
+            title = { OneLine(title, Modifier.weight(1f, fill = false), Type.headline, palette.fgStrong) },
+            actions = menu.takeIf { p.view is PullView.File }
+        )
+    }
+    val folder by hub.store.state.select { st -> shownCwd(st).orEmpty() }
+    val ws by hub.workspace.collectAsStateWithLifecycle()
+    FolderHeader(folderName(ws.folderOf(folder)), onBack, menu.takeIf { p.shown != null })
 }
 
 // Looks for new commits, hears what the agent found, and saves the text of your review a moment after the last key.
@@ -159,14 +201,10 @@ private fun KeepFresh(hub: Hub, p: PullReading) {
 }
 
 @Composable
-private fun PullBody(hub: Hub, p: PullReading) = when (val view = p.view) {
-    PullView.Top -> TopPage(hub, p)
+private fun PullBody(hub: Hub, p: PullReading, over: PullOver) = when (val view = p.view) {
+    PullView.Top -> TopPage(hub, p, over)
     is PullView.File -> FilePage(hub, p, view.path)
     PullView.Review -> ReviewPage(p)
-    PullView.Checks -> ChecksPage(p)
-    PullView.Comments -> CommentsPage(p)
-    PullView.Commits -> CommitsPage(p)
-    PullView.Found -> FoundPage(hub, p)
 }
 
 // Why the last press did nothing, and the chat that is made.
@@ -189,32 +227,69 @@ private fun Notes(p: PullReading) {
     if (p.making.isNotEmpty()) Banner("${p.making}\u2026", pad)
 }
 
-private fun mergeLabel(r: PullReview) =
-    if (r.merge?.stops == true) "Merge anyway" else "Merge".takeIf { !r.mine }
+// Merge is at the foot when nothing stands in the way of yours, or of one you approved.
+internal fun PullReading.canMerge() = review.mine || review.sent?.let {
+    it.sha == review.sha && it.event == PullEvent.APPROVE
+} == true
+internal val PullReading.step get() = shown?.d?.stand?.step.orEmpty()
 
 @Composable
-private fun PullMenu(p: PullReading, onMerge: () -> Unit, onWay: () -> Unit, close: () -> Unit) {
+private fun PullMenu(hub: Hub, p: PullReading, over: PullOver, close: () -> Unit) {
     val link = openLink()
+    val copy = rememberCopyText()
     val url = p.shown?.d?.url.orEmpty()
     val r = p.review
-    val free = r.newer == null && !p.sending
+    val free = p.newer == null && !p.sending
     val item = @Composable { text: String, icon: String, on: Boolean, run: () -> Unit ->
         MenuItem(text, icon, {
             close()
             run()
         }, enabled = on)
     }
-    if (p.open) {
-        item("Ask the agent to review", "sparkle", true, p::askAgent)
-        item("Open the branch in a new chat", "git-branch", p.making.isEmpty(), p::openBranch)
-        if (!r.mine && r.approve != null && r.sent?.sha != r.sha) {
-            item("Approve without reading", "check", free, p::approve)
-        }
-        // The main button merges your own when nothing stands in the way.
-        mergeLabel(r)?.let { item(it, "git-merge", free, onMerge) }
-        item("How to merge", "git-branch", true, onWay)
-    }
+    item("Copy link", "chain", url.isNotEmpty()) { copy(url, "Link") }
     item("Open on GitHub", "link-external", url.isNotEmpty()) { link(url) }
+    if (!p.open || hub.readOnly) return
+    item("Open the branch in a new session", "git-branch", p.making.isEmpty(), p::openBranch)
+    item("Ask the agent to review", "sparkle", true, p::askAgent)
+    if (!r.mine && r.approve != null && r.sent?.sha != r.sha) {
+        item("Approve without reading", "check", free, p::approve)
+    }
+    MenuSeparator()
+    val ready = p.step == "ready"
+    if (p.canMerge() && !ready) {
+        val on = p.shown?.d?.auto == true
+        MenuItem("Merge when checks pass", "clock", {
+            close()
+            p.setAuto(!on)
+        }, enabled = on || free, checked = on)
+    }
+    item("How to merge", "git-merge", true) { over.ways = true }
+    if (!(ready && p.canMerge())) item("Merge anyway", "git-merge", free) { over.merging = true }
+    if (r.mine) item("Close pull request", "close", !p.sending) { over.closing = true }
+}
+
+// A file that is too long to show whole is never read.
+@Composable
+private fun FileMenu(p: PullReading, path: String, close: () -> Unit) {
+    val link = openLink()
+    val copy = rememberCopyText()
+    val d = p.shown?.d ?: return
+    val f = p.shown?.file(path) ?: return
+    if (f.shown == null) {
+        val read = p.isRead(f)
+        MenuItem(if (read) "Mark as not read" else "Mark as read", "check", {
+            close()
+            p.mark(f, if (read) "unread" else "read")
+        })
+    }
+    MenuItem("Open on GitHub", "link-external", {
+        close()
+        link("${d.url.substringBefore("/pull/")}/blob/${d.sha}/$path")
+    })
+    MenuItem("Copy path", "copy", {
+        close()
+        copy(path, "Path")
+    })
 }
 
 // What a chat reads of it.
@@ -234,6 +309,7 @@ private fun pullText(p: PullReading): PageText = pageText("Pull request", "#${p.
     )
     list("Files", d.files.map { "${it.path} +${it.additions} -${it.deletions}${if (p.isRead(it)) ", read" else ""}" })
     list("Your comments, not sent", r.comments.map { "${it.where}: ${it.text}" })
+    fact("In the way", d.stand.title)
     when (val view = p.view) {
         is PullView.File -> fact("Open file", view.path)
         PullView.Review -> fact("Your review", r.summary)
@@ -241,135 +317,73 @@ private fun pullText(p: PullReading): PageText = pageText("Pull request", "#${p.
     }
 }
 
-@Composable
-internal fun PageTitle(title: String, under: String) {
-    SectionHeader(title)
-    if (under.isNotEmpty()) HintLine(under)
-}
-
 // There are commits you have not seen.
 @Composable
-internal fun NewerNote(p: PullReading, button: Boolean) {
-    val newer = p.review.newer ?: return
-    val read = "Read the new changes".takeIf { button }
-    Banner(newer.text, Edge.padding(vertical = Tokens.sp4), action = read, onAction = p::readNew)
+internal fun NewerNote(p: PullReading) {
+    val newer = p.newer ?: return
+    Banner(newer, Edge.padding(vertical = Tokens.sp4), action = "Read the new changes", onAction = p::readNew)
 }
 
 @Composable
-private fun TopPage(hub: Hub, p: PullReading) {
+private fun TopPage(hub: Hub, p: PullReading, over: PullOver) {
     val d = p.shown?.d ?: return
-    val r = p.review
-    var folders by rememberSaveable(p.number) { mutableStateOf(listOf<String>()) }
-    // Once you are done with it the text says nothing new.
-    val text = d.body.trim().takeIf { it.isNotEmpty() && r.newer == null && (r.button ?: r.also) != null }
+    val found = rememberFindings(hub, p.number.toString()).review?.findings.orEmpty()
+    var solved by rememberSaveable(p.number) { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), p.list("")) {
         item {
             LargeTitle(d.title, lines = Int.MAX_VALUE)
-            if (r.line.isNotEmpty()) HintLine(r.line)
+            StateChips(d) { over.details = true }
         }
-        item { NewerNote(p, button = false) }
-        if (text != null) item { PullText(text) }
-        pullRows(hub, p, d)
-        fileRows(p, d.files, folders) { folders = if (it in folders) folders - it else folders + it }
-        item { Spacer(Modifier.padding(bottom = Tokens.sp8)) }
-    }
-}
-
-// Six lines of a longer text, and Show all.
-@Composable
-private fun PullText(text: String) {
-    var all by rememberSaveable(text) { mutableStateOf(false) }
-    var cut by remember(text) { mutableStateOf(false) }
-    Column {
-        val short = Modifier.clipToBounds().layout { m, c ->
-            val whole = m.measure(c.copy(maxHeight = Constraints.Infinity))
-            val most = (Type.body.lineHeight.toPx() * TEXT_LINES).toInt()
-            cut = whole.height > most
-            layout(whole.width, minOf(whole.height, most)) { whole.place(0, 0) }
+        item { NewerNote(p) }
+        item { StandNote(hub, p, d) }
+        d.body.trim().takeIf { it.isNotEmpty() }?.let { text ->
+            item { Column(Edge.padding(vertical = Tokens.sp6)) { Markdown(text) } }
         }
-        Column(Edge.padding(vertical = Tokens.sp2)) { Markdown(text, if (all) Modifier else short) }
-        if (cut && !all) MoreRow("Show all", { all = true }, start = Tokens.listPad)
+        if (d.files.isNotEmpty()) item { GroupName("Files changed", first = true) }
+        items(d.files, key = { it.path }) { FileRow(p, it) }
+        talk(hub, p, d, found, solved) { solved = true }
+        if (d.moments.isNotEmpty()) item { GroupName("Activity", first = true) }
+        items(d.moments) { MomentRow(it) }
+        item { Spacer(Modifier.padding(bottom = Tokens.sp12)) }
     }
 }
 
-// A row for each page behind this one.
-private fun LazyListScope.pullRows(hub: Hub, p: PullReading, d: PullRequestDetail) {
-    val rows = p.review.rows
-    rows.agent?.let { a ->
-        item {
-            LeadRow("What the agent found", a.text) {
-                when {
-                    a.opensChat() -> hub.showChat(a.chat)
-                    p.review.mine -> hub.openFindings(hub.pageChat, p.number.toString())
-                    else -> p.go(PullView.Found)
-                }
-            }
-        }
-    }
-    if (d.checks.isNotEmpty()) item { LeadRow("Checks", rows.checks) { p.go(PullView.Checks) } }
-    item { LeadRow("Comments", rows.comments) { p.go(PullView.Comments) } }
-    item { LeadRow("Commits", d.commits.size.toString()) { p.go(PullView.Commits) } }
-}
-
-@Composable
-private fun LeadRow(title: String, end: String, onClick: () -> Unit) =
-    ItemRow(title, onClick, RowLead.None, time = end, trailing = { Chevron() })
-
-private fun LazyListScope.fileRows(
-    p: PullReading,
-    files: List<PrFile>,
-    open: List<String>,
-    onFolder: (String) -> Unit
-) {
-    if (files.isEmpty()) return
-    if (files.size <= MOST_FILES) {
-        item { SectionHeader("Files") }
-        items(files, key = { it.path }) { FileRow(p, it) }
-        return
-    }
-    item { SectionHeader("${files.size} files") }
-    files.groupBy { parentOf(it.path) }.forEach { (folder, inside) ->
-        item(key = "folder $folder") { FolderRow(p, folder, inside, folder in open) { onFolder(folder) } }
-        if (folder in open) items(inside, key = { it.path }) { FileRow(p, it) }
-    }
-}
-
-@Composable
-private fun FolderRow(p: PullReading, folder: String, files: List<PrFile>, open: Boolean, onClick: () -> Unit) {
-    val count = plural(files.size, "file")
-    ItemRow(
-        folder.ifEmpty { "No folder" },
-        onClick,
-        RowLead.None,
-        time = if (files.all(p::isRead)) "$count, read" else count,
-        trailing = {
-            val icon = if (open) "chevron-down" else "chevron-right"
-            TileworkIcon(icon, null, Tokens.iconSm, tint = palette.fgMuted)
-        }
-    )
-}
-
-// One that is too long to show whole is never read.
+// A file you have read is muted.
 @Composable
 private fun FileRow(p: PullReading, f: PrFile) {
     val read = p.isRead(f)
     val mark = SwipeAction(if (read) "Mark as not read" else "Mark as read", "eye") {
         p.mark(f, if (read) "unread" else "read")
     }
-    DiffFileRow(f, read, leads = true, mark = mark.takeIf { f.shown == null }) { p.go(PullView.File(f.path)) }
+    SwipeRow(null, mark.takeIf { f.shown == null }) {
+        ListRow(
+            AnnotatedString(
+                f.path.substringAfterLast('/'),
+                SpanStyle(color = if (read) palette.fgMuted else palette.fg)
+            ),
+            leading = { TileworkIcon("diff-modified", null, Tokens.icon, tint = palette.fgMuted) },
+            trailing = { Text(lineCounts(f.additions, f.deletions), style = Type.subheadline) },
+            menu = swipeMenu(listOfNotNull(mark.takeIf { f.shown == null })),
+            menuButton = false,
+            clamp = 1,
+            onClick = { p.go(PullView.File(f.path)) }
+        )
+    }
 }
 
-// The buttons where the thumb is.
+// The next step, where the thumb is.
 @Composable
-private fun Foot(p: PullReading, onMerge: () -> Unit, onList: () -> Unit) = when (val view = p.view) {
-    PullView.Top -> TopFoot(p, onMerge, onList)
-    is PullView.File -> {
-        val label = if (p.unread(view.path) != null) "Next file" else "Finish the review"
-        FootRow { Button(label, p::next, Modifier.weight(1f), ButtonVariant.Filled, ButtonSize.Lg, fill = true) }
+private fun Foot(hub: Hub, p: PullReading, at: PullAt, over: PullOver, onList: () -> Unit) = when (val view = p.view) {
+    PullView.Top -> TopFoot(hub, p, at, over, onList)
+    is PullView.File -> FootRow {
+        val label = when {
+            p.unread(view.path) != null -> "Next file"
+            p.review.mine || !p.open -> "Back to the page"
+            else -> "Finish the review"
+        }
+        Big(label, p::next)
     }
     PullView.Review -> ReviewFoot(p)
-    PullView.Checks -> ChecksFoot(p)
-    else -> Unit
 }
 
 @Composable
@@ -377,21 +391,59 @@ internal fun FootRow(content: @Composable RowScope.() -> Unit) =
     ButtonRow(Modifier.padding(vertical = Tokens.sp4), content)
 
 @Composable
-private fun TopFoot(p: PullReading, onMerge: () -> Unit, onList: () -> Unit) = FootRow {
+internal fun RowScope.Big(
+    label: String,
+    onClick: () -> Unit,
+    main: Boolean = true,
+    on: Boolean = true,
+    wide: Float = 1f
+) =
+    Button(
+        label,
+        onClick,
+        Modifier.weight(wide),
+        if (main) ButtonVariant.Filled else ButtonVariant.Outlined,
+        ButtonSize.Lg,
+        enabled = on,
+        fill = true
+    )
+
+@Composable
+private fun TopFoot(hub: Hub, p: PullReading, at: PullAt, over: PullOver, onList: () -> Unit) = FootRow {
     val r = p.review
-    val each = Modifier.weight(1f)
-    // Its words are longer than Merge.
-    r.also?.let {
-        val press = { p.act(it.act, onMerge) }
-        Button(it.label, press, Modifier.weight(ALSO_WIDTH), size = ButtonSize.Lg, fill = true)
+    val free = p.newer == null && !p.sending && !hub.readOnly
+    val read = r.button?.takeIf { it.act == PullAct.ON }?.label ?: "Read the changes"
+    when {
+        p.step == "merged" || p.step == "closed" -> {
+            val next = nextPull(at.all, at.dir, p.number)
+            if (next == null) {
+                Big("Back to the list", onList, main = false)
+            } else {
+                Big("Next pull request", { hub.openPull(next) })
+            }
+        }
+        p.canMerge() && p.step == "ready" -> {
+            if (r.mine) Big(read, p::read, main = false, wide = ALSO_WIDTH)
+            Big("Merge", { over.merging = true }, on = free)
+        }
+        r.mine -> OwnFoot(hub, p, read)
+        p.canMerge() -> Big(read, p::read)
+        else -> {
+            val done = r.button?.act == PullAct.FINISH
+            Big("Review", { p.go(PullView.Review) }, main = done, on = free)
+            Big(read, p::read, main = !done, wide = ALSO_WIDTH)
+        }
     }
-    r.button?.let {
-        // The answer to a merge is not here yet, or there is something you have not seen.
-        val on = it.act != PullAct.MERGE || (r.newer == null && !p.sending)
-        val press = { p.act(it.act, onMerge) }
-        Button(it.label, press, each, ButtonVariant.Filled, ButtonSize.Lg, enabled = on, fill = true)
-    }
-    if (r.button == null && r.also == null) {
-        Button("Back to the list", onList, each, size = ButtonSize.Lg, fill = true)
+}
+
+// What helps your own on while something stands in the way.
+@Composable
+private fun RowScope.OwnFoot(hub: Hub, p: PullReading, read: String) {
+    val helper = rememberHelper(hub, p)
+    when {
+        helper != null -> Big("Open the session", { hub.showChat(helper) })
+        p.step == "checks" -> Big("Fix in a session", p::fix, on = p.making.isEmpty())
+        p.step == "conflicts" -> Big("Solve in a session", p::solve, on = p.making.isEmpty())
+        else -> Big(read, p::read)
     }
 }

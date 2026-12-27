@@ -261,6 +261,32 @@ fun patchRows(patch: String): List<DiffRow> {
     return out
 }
 
+private fun hidden(n: Int) = DiffRow(DiffLine('@', if (n == 1) "1 unchanged line" else "$n unchanged lines"), 0)
+
+// The same with how many lines a patch leaves out, also over its first part.
+fun withGaps(rows: List<DiffRow>): List<DiffRow> {
+    var last = 0
+    val out = ArrayList<DiffRow>(rows.size + 1)
+    rows.forEachIndexed { i, r ->
+        if (r.line.mark == '@') return@forEachIndexed
+        val starts = i == 0 || rows[i - 1].line.mark == '@'
+        // A part that begins with a removed line has the number of the new file further down.
+        val part = if (starts) {
+            rows.subList(
+                i,
+                rows.size
+            ).asSequence().takeWhile { it.line.mark != '@' }
+        } else {
+            emptySequence()
+        }
+        val first = part.firstOrNull { it.line.mark != '-' }?.no ?: 0
+        if (first - last > 1) out += hidden(first - last - 1)
+        out += r
+        if (r.line.mark != '-') last = r.no
+    }
+    return out
+}
+
 fun diffRows(lines: List<DiffLine>, onlyChanges: Boolean, context: Int = 3): List<DiffRow> {
     var old = 0
     var new = 0

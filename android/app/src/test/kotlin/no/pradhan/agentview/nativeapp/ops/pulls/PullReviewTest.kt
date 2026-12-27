@@ -6,6 +6,8 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -79,13 +81,16 @@ class PullReviewTest {
     @Before fun show() {
         fx.show(emptyList())
         rule.setContent { AgentViewTheme("light") { PullsScreen(fx.hub, {}, 7) } }
-        waitFor("Alan asks for your review")
+        waitFor("Sell gift cards")
     }
 
     @After fun close() = fx.close()
 
     private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text), WAIT_MS)
     private fun press(text: String) = rule.onNodeWithText(text).performClick()
+
+    // The button at the foot, under the choice with the same word.
+    private fun send() = rule.onAllNodesWithText("Approve").onLast().performClick()
     private fun back() = rule.onNodeWithContentDescription("Back").performClick()
 
     @Test fun aCommentStandsUnderItsLineAlsoAfterYouLeftThePage() {
@@ -95,12 +100,12 @@ class PullReviewTest {
         press("Write a comment")
         rule.onNode(hasSetTextAction()).performTextInput("In one step")
         press("Add comment")
-        waitFor("You. Not sent yet")
+        waitFor("Waits for your review")
         back()
         press("pay.ts")
-        waitFor("You. Not sent yet")
+        waitFor("Waits for your review")
         press("Finish the review")
-        waitFor("pay.ts, line 2. Not sent yet")
+        waitFor("Waits for your review, pay.ts, line 2")
     }
 
     @Test fun aReviewThatDidNotGetThroughHasRetry() {
@@ -111,21 +116,21 @@ class PullReviewTest {
         press("Finish the review")
         rule.onNode(hasSetTextAction()).performTextInput("Good to have")
         waitFor("The summary.")
-        press("Approve")
+        send()
         waitFor("GitHub does not answer. Your review is kept.")
         rule.onNodeWithText("Good to have").assertExists()
         press("Retry")
-        waitFor("Alan asks for your review")
+        waitFor("Files changed")
         assertEquals(2, asked.count { it == "/send" })
     }
 
     @Test fun approveAsksWhenAFileIsNotRead() {
-        press("Finish the review")
-        press("Approve")
+        press("Review")
+        send()
         rule.onNodeWithText("You have not read the file.").assertExists()
         rule.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
         assertEquals(0, asked.count { it == "/send" })
-        press("Approve")
+        send()
         rule.onNode(hasText("Approve") and hasAnyAncestor(isDialog())).performClick()
         waitFor("GitHub does not answer. Your review is kept.")
     }

@@ -40,11 +40,9 @@ import no.pradhan.agentview.nativeapp.ops.mcpUsage
 import no.pradhan.agentview.nativeapp.ops.mergeMcp
 import no.pradhan.agentview.nativeapp.ops.openConnectorsBody
 import no.pradhan.agentview.nativeapp.ops.parseMcp
-import no.pradhan.agentview.nativeapp.ops.pulls.PullRequest
 import no.pradhan.agentview.nativeapp.ops.pulls.checkDot
 import no.pradhan.agentview.nativeapp.ops.pulls.ghProblem
 import no.pradhan.agentview.nativeapp.ops.pulls.parsePulls
-import no.pradhan.agentview.nativeapp.ops.pulls.prGroups
 import no.pradhan.agentview.nativeapp.ops.pulls.reviewLabel
 import no.pradhan.agentview.nativeapp.ui.DiffLine
 import no.pradhan.agentview.nativeapp.ui.agoShort
@@ -84,16 +82,12 @@ class PagesLogicTest {
         assertTrue(fileDiff("same", "same").all { it.mark == ' ' })
     }
 
-    @Test fun pullRequestsGroupAndSplitTheirDiff() {
+    @Test fun pullRequestsAreReadAndSplitTheirDiff() {
         val prs =
             parsePulls(
                 """[{"number":1,"title":"A","mine":true,"review":"APPROVED","checks":"success",""" +
                     """"updatedAt":"2026-11-07T10:00:00Z"},{"number":2,"title":"B","reviewRequested":true}]"""
             )
-        // A pull request of mine that waits for my review too is in one group only.
-        val both = PullRequest(3, mine = true, reviewRequested = true)
-        val groups = prGroups(prs + both + PullRequest(4))
-        assertEquals(listOf(listOf(2, 3), listOf(1), listOf(4)), groups.map { g -> g.prs.map { it.number } })
         assertEquals("Approved" to Status.Ok, reviewLabel("APPROVED"))
         assertNull(reviewLabel("WHATEVER"))
         assertEquals(DotState.Ok, checkDot(prs[0].checks))

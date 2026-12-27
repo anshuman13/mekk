@@ -337,19 +337,19 @@ Every review and Merge send the commit you read (`sha`), and the server refuses 
 that changed with it come first then. They are also refused until you went on with the newer commits (`seen`), and an
 open question stays about the commit that showed when it opened.
 
-The phone lists those of every folder with an open chat (`AllPulls.kt`), with Ready to merge first: yours that passed and that nobody
-holds back. Merged ones are not listed. A tap opens the chat of that folder behind the page, which reads through it.
+On the phone (`ops/pulls/`: `PullsUi.kt` the list, `PullPage.kt`, `PullParts.kt`, `PullRead.kt`, `PullReview.kt`, and
+`PullReading.kt` for what is kept and written) the list is a tab of Code with the groups of the Mac and Done at its end.
+A tap opens a session of that project behind the page, which reads through it (`AllPulls.kt`). The page is the one of the Mac, with
+these differences:
 
-On the phone (`ops/pulls/`: `PullsUi.kt` the list, `PullPage.kt`, `PullRead.kt`, `PullReview.kt`, `PullParts.kt`, and
-`PullReading.kt` for what is kept and written) a pull request is in one group only, and a row says the one state that
-matters most (`prState` in `PullsLogic.kt`). Its page is the one of the Mac, with these differences:
-
-- The main button, Next file and the ways to send the review stand at the foot
-- A swipe left or a long press on a file marks it as read or not read
-- A press on a line opens a sheet with the two choices, and a comment is written in a sheet
-- Back goes from a file to the page, and from Your review to the file you came from
-- What the agent found on my own pull request opens the pages of Review findings
-- After a review the button is Back to the list
+- One page has the text, the files, the comments and what happened. A press on the line of chips under the title opens a
+  sheet with the state, the reviewers with Ask for a review, the checks and the branch
+- The next step stands at the foot: Read the changes, Next file, Finish the review, Merge, Fix in a session, Solve in a session,
+  and Next pull request after a merge
+- A file is a page of its own. A press on a line opens a sheet with Write a comment and Ask the agent. A swipe left or a long
+  press on a file in the list marks it as read or not read
+- Merge when checks pass stands in the menu, with How to merge, Merge anyway and Close pull request
+- Back goes from a file or Your review to the page
 
 The server (`server/src/integrations/pulls/`) keeps your review and writes the words of the page for both apps (`words.ts`).
 `GET /api/gh/pr/:n` has the pull request with its `threads` (the comments on lines) and `review`, and each write answers with

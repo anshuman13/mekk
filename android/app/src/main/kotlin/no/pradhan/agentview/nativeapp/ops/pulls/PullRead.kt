@@ -19,6 +19,7 @@ import io.github.anshuman13.tilework.Sheet
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
+import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -27,12 +28,13 @@ import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.ui.codeWrap
 import no.pradhan.agentview.nativeapp.ui.openLink
 import no.pradhan.agentview.nativeapp.workspace.DiffAround
+import no.pradhan.agentview.nativeapp.workspace.DiffHead
 import no.pradhan.agentview.nativeapp.workspace.DiffRow
 import no.pradhan.agentview.nativeapp.workspace.NumberedDiffView
 import no.pradhan.agentview.nativeapp.workspace.PrFile
 import no.pradhan.agentview.nativeapp.workspace.langOf
-import no.pradhan.agentview.nativeapp.workspace.parentOf
 import no.pradhan.agentview.nativeapp.workspace.patchRows
+import no.pradhan.agentview.nativeapp.workspace.withGaps
 
 // The lines that show over the one a comment leads to.
 private const val OVER = 4
@@ -49,7 +51,7 @@ internal fun FilePage(hub: Hub, p: PullReading, path: String) {
     val patch = version.patch(path)
     val rows by produceState<List<DiffRow>?>(null, patch, path) {
         value = null
-        value = withContext(Dispatchers.Default) { patchRows(patch) }
+        value = withContext(Dispatchers.Default) { withGaps(patchRows(patch)) }
     }
     rows?.let { FileLines(hub, p, file, it) } ?: Loading("Loading\u2026", small = false)
 }
@@ -76,8 +78,8 @@ private fun FileLines(hub: Hub, p: PullReading, file: PrFile, all: List<DiffRow>
         { FileHead(p, file, d.files) },
         { FileFoot(file, d.url, empty = all.isEmpty()) },
         { row ->
-            threads.filter { row.isAt(it.side, it.line) }.forEach { ThreadPanel(p, it) }
-            mine.filter { row.isAt(it.side, it.line) }.forEach { MinePanel(p, it, "You. ${it.note}") }
+            threads.filter { row.isAt(it.side, it.line) }.forEach { ThreadRow(p, it) }
+            mine.filter { row.isAt(it.side, it.line) }.forEach { MineRow(p, it) }
         }
     )
     NumberedDiffView(all, langOf(path), codeWrap, list, around, onPress = { pressed = it })
@@ -99,10 +101,10 @@ private fun LazyListState.isPast(last: Int, count: Int): Boolean {
 
 @Composable
 private fun FileHead(p: PullReading, f: PrFile, files: List<PrFile>) = Column {
-    NewerNote(p, button = true)
-    val count = "${files.indexOf(f) + 1} of ${files.size}"
-    val folder = parentOf(f.path)
-    PageTitle(f.path.substringAfterLast('/'), if (folder.isEmpty()) count else "$folder, $count")
+    NewerNote(p)
+    val at = "${files.indexOf(f) + 1} of ${files.size}"
+    Text(at, Edge.padding(vertical = Tokens.sp2), style = Type.callout, color = palette.fgQuiet)
+    DiffHead(f)
 }
 
 @Composable

@@ -9,12 +9,10 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import no.pradhan.agentview.nativeapp.app.hub.Hub
-import no.pradhan.agentview.nativeapp.app.hub.fixPull
-import no.pradhan.agentview.nativeapp.app.hub.keepPull
-import no.pradhan.agentview.nativeapp.app.hub.newChat
-import no.pradhan.agentview.nativeapp.app.hub.openPull
-import no.pradhan.agentview.nativeapp.app.hub.pullDetail
-import no.pradhan.agentview.nativeapp.app.hub.pullHead
+import no.pradhan.agentview.nativeapp.app.hub.pulls.doPull
+import no.pradhan.agentview.nativeapp.app.hub.pulls.keepPull
+import no.pradhan.agentview.nativeapp.app.hub.pulls.pullDetail
+import no.pradhan.agentview.nativeapp.app.hub.pulls.pullHead
 import no.pradhan.agentview.nativeapp.app.hub.submit
 import no.pradhan.agentview.nativeapp.net.Finding
 import no.pradhan.agentview.nativeapp.net.attempt
@@ -25,11 +23,8 @@ import no.pradhan.agentview.nativeapp.workspace.reviewPrPrompt
 import no.pradhan.agentview.nativeapp.workspace.splitDiff
 import java.util.UUID
 
-// What the server says while the chat reads it, and when that chat stopped without an answer.
-private const val READING = "Reading"
-private val OPENS_CHAT = setOf(READING, "No answer")
-
-fun AgentRow.opensChat() = text in OPENS_CHAT
+// What the server says while the chat reads it.
+internal const val READING = "Reading"
 
 // One version of a pull request, with the patch of each file that has one.
 class PullVersion(val d: PullRequestDetail, private val patches: Map<String, String>) {
@@ -41,20 +36,15 @@ class PullVersion(val d: PullRequestDetail, private val patches: Map<String, Str
 sealed class PullView(val name: String) {
     data object Top : PullView("")
     data object Review : PullView("review")
-    data object Checks : PullView("checks")
-    data object Comments : PullView("comments")
-    data object Commits : PullView("commits")
-    data object Found : PullView("found")
     data class File(val path: String) : PullView(FILE + path)
 
     companion object {
         private const val FILE = "file "
-        private val named get() = listOf(Review, Checks, Comments, Commits, Found)
-
         fun of(name: String?): PullView = when {
             name == null -> Top
             name.startsWith(FILE) -> File(name.removePrefix(FILE))
-            else -> named.firstOrNull { it.name == name } ?: Top
+            name == Review.name -> Review
+            else -> Top
         }
     }
 }
@@ -63,12 +53,15 @@ sealed class PullView(val name: String) {
 // your review. The server keeps the review and answers each write with all of it. A newer version waits while you read
 // a file, until you ask for it or leave the file.
 @Stable
-class PullReading(private val hub: Hub, val number: Int, private val places: MutableState<List<String>>) {
+class PullReading(internal val hub: Hub, val number: Int, private val places: MutableState<List<String>>) {
     var shown by mutableStateOf<PullVersion?>(null)
         private set
     var review by mutableStateOf(PullReview())
         private set
-    private var coming: PullVersion? = null
+    private var coming by mutableStateOf<PullVersion?>(null)
+
+    // There are commits that do not show yet, or that you have not gone on to.
+    val newer get() = review.newer?.text ?: "There are newer commits".takeIf { coming != null }
 
     val view get() = PullView.of(places.value.lastOrNull())
     val open get() = shown?.d?.state.let { it == "" || it == "OPEN" }
@@ -78,7 +71,10 @@ class PullReading(private val hub: Hub, val number: Int, private val places: Mut
     var sending by mutableStateOf(false)
         private set
     var making by mutableStateOf("")
-        private set
+        internal set
+
+    // Where it went, once you merged it here.
+    var merged by mutableStateOf<ActedPull?>(null)
 
     // Why the last press did nothing.
     var refused by mutableStateOf<String?>(null)
@@ -86,6 +82,9 @@ class PullReading(private val hub: Hub, val number: Int, private val places: Mut
     // The commit the question before Approve is about, while it is open. A newer one does not change it.
     var asks by mutableStateOf<String?>(null)
     var writing by mutableStateOf<WriteOn?>(null)
+
+    // What the button of your review sends.
+    var says by mutableStateOf(PullEvent.APPROVE)
 
     // The text of your review, and what the server has of it.
     var text by mutableStateOf("")
@@ -116,7 +115,8 @@ class PullReading(private val hub: Hub, val number: Int, private val places: Mut
         // The answer of a write that was sent since knows more than this.
         if (wrote == before) took(new.d.review)
         val other = shown.let { it != null && it.d.sha != new.d.sha }
-        if (other && view is PullView.File && !thenRead) {
+        // What you read stays as it is until you ask for the new commits.
+        if (other && !thenRead) {
             coming = new
             return
         }
@@ -161,7 +161,7 @@ class PullReading(private val hub: Hub, val number: Int, private val places: Mut
     fun go(to: PullView) {
         val from = view
         if (from == to) return
-        leave(to)
+        leave()
         places.value = when {
             to == PullView.Top -> emptyList()
             // One file comes in the place of the other, so Back leads to the page.
@@ -174,19 +174,15 @@ class PullReading(private val hub: Hub, val number: Int, private val places: Mut
     fun back(): Boolean {
         if (places.value.isEmpty()) return false
         val left = places.value.dropLast(1)
-        leave(PullView.of(left.lastOrNull()))
+        leave()
         places.value = left
         return true
     }
 
-    private fun leave(to: PullView) {
+    private fun leave() {
         saveText()
         refused = null
         asks = null
-        coming?.takeIf { to !is PullView.File }?.let {
-            shown = it
-            coming = null
-        }
     }
 
     fun list(path: String) = lists.getOrPut(path) { LazyListState() }
@@ -202,21 +198,17 @@ class PullReading(private val hub: Hub, val number: Int, private val places: Mut
         return files.drop(files.indexOfFirst { it.path == after } + 1).firstOrNull { !isDone(it) }
     }
 
-    // The next one you have not read, from its start, else your review.
+    // The next one you have not read, from its start, else your review, or the page of your own.
     fun next() {
         val to = unread((view as? PullView.File)?.path)
         to?.let { lists.remove(it.path) }
-        go(to?.let { PullView.File(it.path) } ?: PullView.Review)
+        val end = if (review.mine || !open) PullView.Top else PullView.Review
+        go(to?.let { PullView.File(it.path) } ?: end)
     }
 
-    fun act(act: PullAct, onMerge: () -> Unit) {
-        when (act) {
-            PullAct.READ, PullAct.ON ->
-                (unread() ?: shown?.d?.files?.firstOrNull())?.let { go(PullView.File(it.path)) }
-            PullAct.NEW -> readNew()
-            PullAct.FINISH -> go(PullView.Review)
-            PullAct.MERGE -> onMerge()
-        }
+    // The first file you have not read, else the first.
+    fun read() {
+        (unread() ?: shown?.d?.files?.firstOrNull())?.let { go(PullView.File(it.path)) }
     }
 
     // Goes on with the commits that came while you read.
@@ -304,20 +296,27 @@ class PullReading(private val hub: Hub, val number: Int, private val places: Mut
         }
     }
 
-    fun fix() {
-        making = "Reading the logs"
-        hub.fixPull(number, ::start)
+    // Something that goes to GitHub at once.
+    internal fun send(act: String, body: String, done: () -> Unit = {}) {
+        if (sending) return
+        sending = true
+        refused = null
+        hub.doPull(number, act, body) { why ->
+            sending = false
+            refused = why
+            if (why == null) done()
+            reload()
+        }
     }
 
-    // The branch in a new chat with a folder of its own, so no other chat's folder changes its branch.
-    fun openBranch() {
-        making = "Making a folder for the branch"
-        hub.openPull(number, ::start)
-    }
-
-    private fun start(chat: PullChat?) {
-        making = ""
-        chat?.let { hub.newChat(cwd = it.cwd, draft = it.text) }
+    // An answer goes out now. What does not get there stays in the field.
+    fun reply(on: WriteOn.Reply, text: String) = hub.doPull(
+        number,
+        "reply",
+        replyBody(on.thread.id, text.trim())
+    ) { why ->
+        if (why == null) kept.remove(on.key) else refused = "${why.trimEnd('.')}. Your text is kept."
+        reload()
     }
 }
 

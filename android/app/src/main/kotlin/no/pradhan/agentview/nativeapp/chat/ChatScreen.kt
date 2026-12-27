@@ -21,7 +21,7 @@ import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.closeChat
 import no.pradhan.agentview.nativeapp.app.hub.closeTranscript
 import no.pradhan.agentview.nativeapp.app.hub.gitStatus
-import no.pradhan.agentview.nativeapp.app.hub.pulls
+import no.pradhan.agentview.nativeapp.app.hub.pulls.pulls
 import no.pradhan.agentview.nativeapp.app.hub.showTranscript
 import no.pradhan.agentview.nativeapp.app.sketchLink
 import no.pradhan.agentview.nativeapp.chat.allwork.openAllWork

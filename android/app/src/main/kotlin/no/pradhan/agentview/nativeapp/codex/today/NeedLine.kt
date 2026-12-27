@@ -15,8 +15,7 @@ import no.pradhan.agentview.nativeapp.codex.thread.whereLine
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.net.Pending
 import no.pradhan.agentview.nativeapp.net.asked
-import no.pradhan.agentview.nativeapp.ops.pulls.PullIn
-import no.pradhan.agentview.nativeapp.sessions.folderName
+import no.pradhan.agentview.nativeapp.ops.pulls.PullRequest
 import no.pradhan.agentview.nativeapp.sessions.hasPlan
 import no.pradhan.agentview.nativeapp.sessions.row
 import no.pradhan.agentview.nativeapp.sessions.rowAge
@@ -34,9 +33,9 @@ sealed interface NeedLine {
         override val title get() = chatName(chat)
     }
 
-    class Pull(val pull: PullIn, override val line: String) : NeedLine {
-        override val key get() = "pull:${pull.at.folder}#${pull.pr.number}"
-        override val title get() = pull.pr.title
+    class Pull(val pull: PullRequest, override val line: String) : NeedLine {
+        override val key get() = "pull:${pull.dir}#${pull.number}"
+        override val title get() = pull.title
     }
 
     class Card(override val key: String, override val title: String, override val line: String) : NeedLine
@@ -53,8 +52,8 @@ private fun asks(c: LiveChat) = when {
 internal fun sessionLine(c: LiveChat, folder: String, now: Long) =
     NeedLine.Session(c, "$folder ${asks(c)} \u00b7 ${rowAge(c.lastActive, now)}")
 
-internal fun pullLine(p: PullIn, now: Long) =
-    NeedLine.Pull(p, "${folderName(p.at.folder)}, ready to merge \u00b7 ${rowAge(isoMillis(p.pr.updatedAt), now)}")
+internal fun pullLine(p: PullRequest, now: Long) =
+    NeedLine.Pull(p, "${p.project}, ready to merge \u00b7 ${rowAge(isoMillis(p.updatedAt), now)}")
 
 // What a person asks, and where.
 private fun askLine(key: String, n: Need.Ask): NeedLine.Card {

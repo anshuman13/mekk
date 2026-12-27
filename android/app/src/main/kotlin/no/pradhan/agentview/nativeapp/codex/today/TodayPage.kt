@@ -28,6 +28,7 @@ import io.github.anshuman13.tilework.palette
 import kotlinx.coroutines.flow.map
 import no.pradhan.agentview.nativeapp.app.DeepLink
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.pulls.pullList
 import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.LocalMeetingTitles
 import no.pradhan.agentview.nativeapp.codex.MINUTE_MS
@@ -46,9 +47,6 @@ import no.pradhan.agentview.nativeapp.codex.thread.cardsNow
 import no.pradhan.agentview.nativeapp.codex.thread.rowsNow
 import no.pradhan.agentview.nativeapp.folders.folderOf
 import no.pradhan.agentview.nativeapp.net.PrefsKeyValue
-import no.pradhan.agentview.nativeapp.ops.pulls.PullIn
-import no.pradhan.agentview.nativeapp.ops.pulls.allPulls
-import no.pradhan.agentview.nativeapp.ops.pulls.isReady
 import no.pradhan.agentview.nativeapp.ops.pulls.openPull
 import no.pradhan.agentview.nativeapp.sessions.folderName
 import no.pradhan.agentview.nativeapp.ui.ChatSign
@@ -120,7 +118,7 @@ private fun needsNow(hub: Hub, st: CodexState, profile: String?, now: Long): Lis
     val connected by hub.connected.collectAsStateWithLifecycle()
     WhileStarted(connected) { if (connected) hub.setup.look() }
     val live by hub.store.state.select { s -> s.live.map { it.id } }
-    val (pulls, _) = rememberLoad(live) { hub.allPulls(false) }
+    val (pulls, _) = rememberLoad(live) { hub.pullList(fresh = false) }
     val ws by hub.workspace.collectAsStateWithLifecycle()
     val rows = rowsNow(hub, st)
     val broken = brokenNow(hub, st)
@@ -131,7 +129,7 @@ private fun needsNow(hub: Hub, st: CodexState, profile: String?, now: Long): Lis
         val cards = cardsNow(rows, profile, now, said, away)
         // The sessions of both profiles: they are on Code, which has no filter either.
         val waiting = cards.mapNotNull { ((it as? Card.Waits)?.need as? Need.Chat)?.chat }
-        val ready = pulls.data.orEmpty().flatMap { at -> at.prs.filter(::isReady).map { PullIn(at, it) } }
+        val ready = pulls.data?.pulls.orEmpty().filter { it.group == "ready" }
         val rest = broken.filter { (away[it.key] ?: 0L) <= now } +
             cards.filter { (it as? Card.Waits)?.need !is Need.Chat }
         waiting.map { sessionLine(it, folderName(ws.folderOf(it.cwd)), now) } + ready.map { pullLine(it, now) } +

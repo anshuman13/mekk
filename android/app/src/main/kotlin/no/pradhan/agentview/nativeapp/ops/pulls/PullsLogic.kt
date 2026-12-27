@@ -28,7 +28,43 @@ data class PullRequest(
     val deletions: Int = 0,
     val mine: Boolean = false,
     val reviewRequested: Boolean = false,
+    // MERGED or CLOSED, null while it is open.
+    val state: String? = null,
+    // A folder of its project, and the project's name.
+    val dir: String = "",
+    val project: String = "",
+    val group: String = "",
+    // What stopped it.
+    val why: String? = null,
 )
+
+// The pull requests of all projects. error is about those that could not be read.
+@Serializable data class PullList(val pulls: List<PullRequest> = emptyList(), val error: String? = null)
+
+fun parsePullList(body: String): PullList = protocolJson.decodeFromString(PullList.serializer(), body)
+
+// The groups of the server in their order: what needs you, then what waits, then what is over.
+private val PULL_GROUPS = listOf(
+    "review" to "Needs your review",
+    "stopped" to "Stopped",
+    "ready" to "Ready to merge",
+    "waiting" to "Waiting for others",
+    "others" to "Between others",
+    "done" to "Done",
+)
+private const val FIRST = 3
+private val NEED_YOU = PULL_GROUPS.take(FIRST).map { it.first }
+
+fun pullGroups(all: List<PullRequest>): List<Pair<String, List<PullRequest>>> {
+    val by = all.groupBy { it.group }
+    return PULL_GROUPS.mapNotNull { (id, name) -> by[id]?.let { name to it } }
+}
+
+// The one that needs you most, but not this one.
+fun nextPull(all: List<PullRequest>, dir: String, number: Int): PullRequest? {
+    val rest = all.filter { it.dir != dir || it.number != number }
+    return NEED_YOU.firstNotNullOfOrNull { id -> rest.firstOrNull { it.group == id } }
+}
 
 @Serializable data class PrCheck(val name: String, val state: String = "none", val url: String = "")
 
@@ -117,7 +153,7 @@ data class PullComment(
 
 @Serializable data class PullFailed(val why: String = "", val text: String = "", val event: PullEvent)
 
-@Serializable data class PullSent(val sha: String = "")
+@Serializable data class PullSent(val sha: String = "", val event: PullEvent? = null)
 
 @Serializable data class AgentRow(val text: String, val chat: String = "")
 
@@ -171,7 +207,29 @@ data class PullRequestDetail(
     val diff: String = "",
     val threads: List<PullThread> = emptyList(),
     val review: PullReview = PullReview(),
+    val branch: String = "",
+    val draft: Boolean = false,
+    val conflicts: Boolean = false,
+    // GitHub merges it once nothing stands in the way.
+    val auto: Boolean = false,
+    val people: List<PullPerson> = emptyList(),
+    val moments: List<PullMoment> = emptyList(),
+    val stand: PullStand = PullStand(),
 )
+
+// state: waiting, approved, changes or commented, and text says it.
+@Serializable data class PullPerson(
+    val name: String,
+    val you: Boolean = false,
+    val state: String = "",
+    val text: String = ""
+)
+
+@Serializable data class PullMoment(val kind: String = "", val text: String = "", val at: String = "")
+
+// What keeps it from being merged, or that it is over: checks, conflicts, running, review, draft, ready, merged or
+// closed.
+@Serializable data class PullStand(val step: String = "", val title: String = "")
 
 fun parsePulls(body: String): List<PullRequest> = protocolJson.decodeFromString(
     ListSerializer(PullRequest.serializer()),
@@ -188,29 +246,6 @@ fun parsePullReview(body: String): PullReview = protocolJson.decodeFromString(Pu
 @Serializable data class PullHead(val sha: String = "", val changed: Long = 0)
 
 fun parsePullHead(body: String): PullHead = protocolJson.decodeFromString(PullHead.serializer(), body)
-
-data class PrGroup(val title: String, val prs: List<PullRequest>)
-
-// Each pull request is in one group only.
-fun prGroups(prs: List<PullRequest>): List<PrGroup> {
-    val (asked, rest) = prs.partition { it.reviewRequested }
-    val (mine, others) = rest.partition { it.mine }
-    return listOf(
-        PrGroup("Waiting for my review", asked),
-        PrGroup("My pull requests", mine),
-        PrGroup("Other open", others),
-    )
-}
-
-// The one state a pull request's row names: what stops it first, then how far it is.
-fun prState(pr: PullRequest): Pair<String, Status>? = when {
-    pr.checks == "failure" -> "Checks failed" to Status.Err
-    pr.review == "CHANGES_REQUESTED" -> reviewLabel(pr.review)
-    pr.draft -> "Draft" to Status.Neutral
-    pr.checks == "pending" -> "Checks running" to Status.Run
-    pr.review == "APPROVED" -> reviewLabel(pr.review)
-    else -> null
-}
 
 // The label and tone of a review state; unknown states show nothing.
 fun reviewLabel(state: String): Pair<String, Status>? = when (state) {
@@ -257,7 +292,7 @@ fun ghProblem(error: String): GhProblem? = when {
         RegexOption.IGNORE_CASE
     ).containsMatchIn(
         error
-    ) -> GhProblem("No GitHub remote", "Open a chat in a folder whose repository lives on GitHub.", null)
+    ) -> GhProblem("No GitHub remote", "Open a session in a folder whose repository lives on GitHub.", null)
     else -> null
 }
 
@@ -285,16 +320,29 @@ fun parseActedPull(body: String): ActedPull = protocolJson.decodeFromString(Acte
 
 fun parsePullChat(body: String): PullChat = protocolJson.decodeFromString(PullChat.serializer(), body)
 
-// A way to merge as the server knows it, as a choice, and in the question.
-class MergeWay(val id: String, val label: String, val asks: String)
+// A way to merge as the server knows it, and in words.
+class MergeWay(val id: String, val label: String)
 
 val MERGE_WAYS = listOf(
-    MergeWay("squash", "Squash", "Squash and merge"),
-    MergeWay("merge", "Merge commit", "Merge with a merge commit"),
-    MergeWay("rebase", "Rebase", "Rebase and merge"),
+    MergeWay("squash", "Squash and merge"),
+    MergeWay("merge", "Merge commit"),
+    MergeWay("rebase", "Rebase and merge"),
 )
 
 fun wayOf(id: String?) = MERGE_WAYS.firstOrNull { it.id == id } ?: MERGE_WAYS[0]
+
+fun autoBody(on: Boolean, sha: String, method: String) = buildJsonObject {
+    put("on", on)
+    put("sha", sha)
+    put("method", method)
+}.toString()
+
+fun askForBody(name: String) = buildJsonObject { put("name", name) }.toString()
+fun rerunBody(url: String) = buildJsonObject { put("url", url) }.toString()
+fun replyBody(thread: String, text: String) = buildJsonObject {
+    put("thread", thread)
+    put("text", text)
+}.toString()
 
 fun wayBody(method: String) = buildJsonObject { put("method", method) }.toString()
 

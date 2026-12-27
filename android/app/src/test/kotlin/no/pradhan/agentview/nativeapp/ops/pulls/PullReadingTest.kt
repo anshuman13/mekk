@@ -36,17 +36,16 @@ class PullReadingTest {
 
     private fun reading() = PullReading(fx.hub, 7, mutableStateOf(emptyList()))
 
-    @Test fun newCommitsWaitWhileYouReadAFile() {
+    @Test fun newCommitsWaitUntilYouAskForThem() {
         val p = reading()
         p.got(version("one"))
         p.go(PullView.File("a.ts"))
         p.got(version("two"))
         assertEquals("one", p.sha)
         assertEquals("two", p.review.sha)
+        assertEquals("There are newer commits", p.newer)
         p.back()
-        assertEquals("two", p.sha)
-        p.got(version("three"))
-        assertEquals("three", p.sha)
+        assertEquals("one", p.sha)
     }
 
     @Test fun anOpenQuestionStaysAboutItsCommit() {
@@ -55,7 +54,6 @@ class PullReadingTest {
         p.got(PullVersion(PullRequestDetail("one", files = files, review = unread), emptyMap()))
         p.approve()
         p.got(version("two"))
-        assertEquals("two", p.sha)
         assertEquals("one", p.asks)
     }
 

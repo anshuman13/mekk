@@ -709,20 +709,29 @@ fun NumberedDiffView(
                     it(r)
                 }
             }
-            Column {
-                DiffCodeLine(
-                    r.line,
-                    lang,
-                    wrap,
-                    scroll,
-                    onLongClick = long,
-                    number = if (line) "${r.no.toString().padStart(digits)} ${r.line.mark}" else "",
-                    onClick = onPress?.takeIf { line }?.let { { it(r) } }
-                )
+            Column(if (around != null) Modifier.diffCard() else Modifier) {
+                if (line) {
+                    DiffCodeLine(
+                        r.line,
+                        lang,
+                        wrap,
+                        scroll,
+                        onLongClick = long,
+                        number = r.no.toString().padStart(digits),
+                        onClick = onPress?.let { { it(r) } }
+                    )
+                } else {
+                    GapLine(r.line.text, last = r === rows.last())
+                }
                 around?.under?.invoke(r)
             }
         }
-        around?.let { item(key = "foot") { it.foot() } }
+        around?.let {
+            item(key = "foot") {
+                CardEnd()
+                it.foot()
+            }
+        }
     }
 }
 

@@ -4,20 +4,28 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -26,9 +34,12 @@ import androidx.compose.ui.unit.Dp
 import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.Mono
 import io.github.anshuman13.tilework.MoreRow
+import io.github.anshuman13.tilework.OneLine
 import io.github.anshuman13.tilework.SwipeAction
 import io.github.anshuman13.tilework.Text
+import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
+import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -118,11 +129,16 @@ fun CodeLine(
             }
         ).then(if (wrap) Modifier else Modifier.horizontalScroll(scroll))
     ) {
+        val tint = when (mark) {
+            '+' -> c.diffAdd
+            '-' -> c.diffDel
+            else -> c.fgQuiet
+        }
         Text(
             number,
-            Modifier.widthIn(min = gutter).padding(start = Tokens.sp4, end = Tokens.sp4),
+            Modifier.widthIn(min = gutter).padding(start = Tokens.sp6, end = Tokens.sp5),
             style = Mono,
-            color = c.fgMuted,
+            color = tint,
             maxLines = 1
         )
         Text(text, style = Mono, color = if (mark == '@') c.fgMuted else c.fg, softWrap = wrap)
@@ -202,6 +218,44 @@ fun DiffFileRow(
     trailing = if (leads) ({ Chevron() }) else null,
     menu = swipeMenu(listOfNotNull(mark))
 )
+
+// The card a file and its lines stand in, of which each line is a part.
+@Composable
+fun Modifier.diffCard(shape: Shape = RectangleShape) =
+    padding(horizontal = Tokens.sp6).clip(shape).background(palette.groupCard)
+
+// The name of a file over its lines, with those gained and lost.
+@Composable
+fun DiffHead(f: PrFile, modifier: Modifier = Modifier) = Row(
+    modifier.diffCard(RoundedCornerShape(topStart = Tokens.radiusLg, topEnd = Tokens.radiusLg)).fillMaxWidth()
+        .padding(horizontal = Tokens.sp6, vertical = Tokens.sp6),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(Tokens.sp4)
+) {
+    TileworkIcon("file", null, Tokens.icon, tint = palette.fgMuted)
+    Column(Modifier.weight(1f)) {
+        OneLine(f.path.substringAfterLast('/'), style = Type.callout, color = palette.fg)
+        parentOf(f.path).takeIf { it.isNotEmpty() }?.let { OneLine(it, style = Type.footnote, color = palette.fgQuiet) }
+    }
+    Text(lineCounts(f.additions, f.deletions), style = Type.callout)
+}
+
+@Composable
+internal fun CardEnd() = Spacer(
+    Modifier.diffCard(RoundedCornerShape(bottomStart = Tokens.radiusLg, bottomEnd = Tokens.radiusLg))
+        .fillMaxWidth().height(Tokens.sp4)
+)
+
+// Lines that did not change and are left out.
+@Composable
+internal fun GapLine(text: String, last: Boolean) = Row(
+    Modifier.fillMaxWidth().padding(vertical = Tokens.sp3),
+    horizontalArrangement = Arrangement.spacedBy(Tokens.sp3, Alignment.CenterHorizontally),
+    verticalAlignment = Alignment.CenterVertically
+) {
+    TileworkIcon(if (last) "fold-down" else "fold-up", null, Tokens.iconSm, tint = palette.fgMuted)
+    Text(text, style = Type.footnote, color = palette.fgMuted)
+}
 
 @Composable
 private fun HiddenFileRow(f: PrFile) = ListRow(

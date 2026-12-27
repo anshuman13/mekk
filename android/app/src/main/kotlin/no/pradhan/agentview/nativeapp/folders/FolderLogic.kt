@@ -4,6 +4,9 @@ import io.github.anshuman13.tilework.plural
 import no.pradhan.agentview.nativeapp.app.FOLDER_ROUTE
 import no.pradhan.agentview.nativeapp.app.Place
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.go
+import no.pradhan.agentview.nativeapp.app.hub.newChat
+import no.pradhan.agentview.nativeapp.app.menu.CHANGES_ROUTE
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.sessions.ChatState
 import no.pradhan.agentview.nativeapp.sessions.SessionEntry
@@ -50,4 +53,16 @@ internal fun folderList(chats: List<SessionEntry>): List<Pair<String, List<Sessi
         }
     }
     return listOf("Needs you", "Pinned", "Working", "Earlier").map { it to by[it].orEmpty() }
+}
+
+// The changes of the session in this folder, or a new session there, whose changes are then one press away.
+internal fun Hub.showFolderChanges(cwd: String) {
+    val there = store.state.value.live.filter { !it.archived && it.cwd == cwd }.maxByOrNull { it.lastActive }
+    if (there == null) {
+        newChat(cwd = cwd)
+        notify("The merge has begun. Open Changes to choose the lines.")
+        return
+    }
+    open(there.id)
+    go(Place(CHANGES_ROUTE))
 }
