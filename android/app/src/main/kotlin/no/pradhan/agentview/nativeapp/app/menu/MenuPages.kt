@@ -30,6 +30,7 @@ val MENU = listOf(
     MenuGroup(
         "Mordin",
         listOf(
+            MenuPage(listRoute("slack"), "Slack", "comment"),
             MenuPage(listRoute("wiki"), "Library", "book"),
             MenuPage(listRoute("jobs"), "Routines", "clock"),
             MenuPage(MEMORY_PAGE, "Memory", "lightbulb"),

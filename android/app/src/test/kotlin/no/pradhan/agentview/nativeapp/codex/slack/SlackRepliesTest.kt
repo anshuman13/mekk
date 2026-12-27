@@ -1,4 +1,4 @@
-package no.pradhan.agentview.nativeapp.codex.jobs
+package no.pradhan.agentview.nativeapp.codex.slack
 
 import io.github.anshuman13.tilework.BadgeTone
 import kotlinx.coroutines.CompletableDeferred
@@ -89,8 +89,19 @@ class SlackRepliesTest {
 
     @Test fun aTryNeverSaysYouAreAwayOrThatSomethingWasSent() {
         val s = parseSlack(REPLYING.replace("\"dry_run\":false", "\"dry_run\":true"))
-        assertEquals("Nobody gets a reply yet · Not checked yet", slackLine(s, at(22, 15)))
+        assertEquals("It is a try, nobody gets a reply", awayLine(s, emptySet(), at(22, 15)))
         assertEquals("Not sent" to BadgeTone.Quiet, askBadge(SlackAsk("a", status = "dry"), emptyList()))
+    }
+
+    @Test fun onlyStartSendsForReal() = runTest {
+        val hub = FakeHub(ON)
+        val slack = replies(hub)
+        val days = SlackConfig(away = SlackAway("2026-12-22", "2026-12-28"))
+        slack.start(days, real = false)
+        advanceUntilIdle()
+        slack.start(days, real = true)
+        advanceUntilIdle()
+        assertEquals(listOf("true", "false"), hub.patches.map { Regex("dry_run\":(\\w+)").find(it!!)!!.groupValues[1] })
     }
 
     @Test fun loadingKeepsTheHubsValueAndWritesNothing() = runTest {
@@ -148,25 +159,6 @@ class SlackRepliesTest {
         gate.complete(Unit)
         advanceUntilIdle()
         assertEquals(false, slack.state?.config?.enabled)
-    }
-
-    @Test fun theLineHasTheModeAndTheLastCheck() {
-        val now = at(22, 15)
-        val on = SlackState(SlackConfig(enabled = true), "assist", scan = SlackCheck(ok = at(22, 14, 20)))
-        assertEquals("Drafts only · Checked 14:20", slackLine(on, now))
-        assertEquals("Off", slackLine(on.copy(config = SlackConfig()), now))
-        assertEquals("Drafts only · Not checked yet", slackLine(on.copy(scan = null), now))
-        val failed = SlackCheck(ok = at(22, 14), failed = at(22, 14, 40))
-        assertEquals("Drafts only · Check failed 14:40", slackLine(on.copy(scan = failed), now))
-        val away = SlackConfig(enabled = true, autoSend = true, away = SlackAway("2026-12-24", "2026-12-28"))
-        assertEquals(
-            "Drafts only until ${slackWhen(at(24, 12), at(30, 0))} · Checked 14:20",
-            slackLine(on.copy(config = away), now)
-        )
-        assertEquals(
-            "Away until ${slackWhen(at(28, 12), at(30, 0))} · Checked 14:20",
-            slackLine(on.copy(config = away, mode = "away"), now)
-        )
     }
 
     @Test fun aHeldAskShowsHowItsTaskEnded() {

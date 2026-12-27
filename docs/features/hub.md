@@ -300,6 +300,8 @@ and nobody answered, each with who said it, where and when. A press opens the me
 - **While you are away** sets the days, who to ask meanwhile, who never gets a reply and where ([autopilot.md](../autopilot.md)). Try it first
   writes the replies without sending them, Start sends them, and Stop replying goes back to drafts only
 - **Sent for you** has the last replies: what was sent and what was left for you, with why
+- On the phone (`codex/slack/`) This week, Read again, Reply while I am away, Copy as text and Check Slack are in the menu of the page. The last replies
+  stand under the settings for the days away
 
 ### Search
 
@@ -753,7 +755,7 @@ instead, sandboxed to it, and nothing is pushed until you approve it ([autopilot
   first change (`is_change`), and one that is left before that is not kept
 - **Phone**: everything that runs by itself is on this page (`codex/jobs/RoutinesUi.kt`, groups and order in
   `RoutinesLogic.kt`). First the routines, the failed ones on top with their next run and the first line of why, seven and then "Show N
-  more". Then Watching with "Reply for me in Slack" ([autopilot.md](../autopilot.md#modes)), and In chats with the timers
+  more". Then In chats with the timers
   and repeating checks agents set in open chats, by their next run (`GET /api/crons`, read when the page opens and when a
   chat starts or ends a turn; a tap opens the chat). Last, "Show N off or finished" with the routines that are off and the
   one-off ones that will not run again; one that failed stays on top for a day

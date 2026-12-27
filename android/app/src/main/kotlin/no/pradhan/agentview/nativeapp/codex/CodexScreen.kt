@@ -127,6 +127,9 @@ import no.pradhan.agentview.nativeapp.codex.search.SearchWords
 import no.pradhan.agentview.nativeapp.codex.sheets.TASK_ROUTE
 import no.pradhan.agentview.nativeapp.codex.sheets.TaskScreen
 import no.pradhan.agentview.nativeapp.codex.sheets.TaskWays
+import no.pradhan.agentview.nativeapp.codex.slack.SLACK_AWAY
+import no.pradhan.agentview.nativeapp.codex.slack.SlackAwayPage
+import no.pradhan.agentview.nativeapp.codex.slack.SlackPage
 import no.pradhan.agentview.nativeapp.codex.tasks.TASKS_ROUTE
 import no.pradhan.agentview.nativeapp.codex.tasks.TaskLinks
 import no.pradhan.agentview.nativeapp.codex.tasks.TaskPicks
@@ -283,6 +286,7 @@ internal fun RefusedLine(st: CodexState, now: Long, onRetry: () -> Unit, modifie
 private fun onTasks(nav: CodexNav) = nav.route == null && nav.page == Tasks
 
 private val MEETINGS = Extra("meetings")
+private val SLACK = Extra("slack")
 
 private fun onMeetings(nav: CodexNav) = nav.route == null && nav.page == MEETINGS
 
@@ -319,10 +323,10 @@ private fun PageLoading(nav: CodexNav, st: CodexState) = when {
 private val OWN_HEADER =
     listOf(
         "meeting:", "series:", "person:", "wiki:", CARD_ROUTE, PROJECT_ROUTE, TASK_ROUTE, SAME_ROUTE, TOLD_ROUTE,
-        TASKS_ROUTE, SEARCH_ROUTE, NEED_ROUTE, PLAN_ROUTE
+        TASKS_ROUTE, SEARCH_ROUTE, NEED_ROUTE, PLAN_ROUTE, SLACK_AWAY
     )
 
-private fun ownHeader(nav: CodexNav, st: CodexState) = titledBelow(nav) ||
+private fun ownHeader(nav: CodexNav, st: CodexState) = titledBelow(nav) || nav.extra == SLACK.root ||
     (st.loaded && nav.route != null && OWN_HEADER.any { nav.route.startsWith(it) })
 
 @Composable
@@ -612,6 +616,8 @@ private fun ExtraPage(
             val ways = TaskWays(nav.pop, { nav.push("meeting:${it.key}") }, nav::openRow)
             TaskScreen(hub, st, extra.removePrefix(TASK_ROUTE), now, actions, ops.replies, ways)
         }
+        extra == SLACK.root -> SlackPage(hub, st, now, nav.pop, nav.push)
+        extra == SLACK_AWAY -> SlackAwayPage(hub, st, now, nav.pop, nav::openRow)
         extra.startsWith(TOLD_ROUTE) -> ToldPage(hub, st, profile, extra, nav.push, nav.pop)
         extra.startsWith(PLAN_ROUTE) -> {
             val open = { r: Row -> if (r.table == "meetings") nav.push("meeting:${r.key}") else nav.openRow(r) }

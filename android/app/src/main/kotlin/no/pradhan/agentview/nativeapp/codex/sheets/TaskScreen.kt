@@ -65,7 +65,7 @@ internal fun TaskScreen(
 }
 
 // The people of your tasks and meetings.
-private fun namesOf(st: CodexState): List<String> {
+internal fun namesOf(st: CodexState): List<String> {
     val ours = st.items.mapNotNull { r -> if (asked(r)) askPerson(r) else r.str("assignee")?.trim() }
     val met = st.meetings.filterNot { it.deleted }.sortedByDescending { it.startsAt ?: 0L }.take(
         NAMES

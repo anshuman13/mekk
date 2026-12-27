@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.MoreRow
-import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.stateLine
@@ -39,7 +38,7 @@ import no.pradhan.agentview.nativeapp.ui.shownRows
 
 private const val ROUTINES_SHOWN = 7
 
-// Everything that runs by itself: the hub's routines, the Slack check, the timers of open chats, and folded those that
+// Everything that runs by itself: the hub's routines, the timers of open chats, and folded those that
 // are off or have run. The first group has no heading, since the page's title already names it.
 @Composable
 fun RoutinesPage(
@@ -73,8 +72,6 @@ fun RoutinesPage(
             noRoutines(hub.readOnly) { making = presetForm(it) }
         }
         routineSection(groups.routines, rows, ON in opened) { open(ON) }
-        item(key = "watching") { SectionHeader("Watching") }
-        item(key = "slack") { SlackRow(hub, st.items, now, nav.onTask) }
         inChatsSection(groups.inChats, now, IN_CHATS in opened, { open(IN_CHATS) }, nav.onChat)
         itemGroup(
             FOLDED,

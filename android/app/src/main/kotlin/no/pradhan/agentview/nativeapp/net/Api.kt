@@ -230,6 +230,12 @@ class Api(
         url("/api/assistant/autopilot").let { if (patch == null) it else it.post(patch.toRequestBody(json)) }
     ).decodeToString()
 
+    // The hub reads Slack and writes a brief; gives how many tasks it found.
+    suspend fun readSlack(): Int {
+        val got = call(url("/api/assistant/slack/summary").post("".toRequestBody()), slow).decodeToString()
+        return protocolJson.parseToJsonElement(got).jsonObject["added"]?.jsonPrimitive?.intOrNull ?: 0
+    }
+
     override suspend fun leaveReply(id: String): String =
         call(url("/api/assistant/autopilot/leave?id=${enc(id)}").post("".toRequestBody())).decodeToString()
 

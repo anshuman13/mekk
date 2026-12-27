@@ -1,4 +1,4 @@
-package no.pradhan.agentview.nativeapp.codex.jobs
+package no.pradhan.agentview.nativeapp.codex.slack
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -6,6 +6,11 @@ import androidx.compose.runtime.setValue
 import io.github.anshuman13.tilework.BadgeTone
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import no.pradhan.agentview.nativeapp.app.ActionResult
 import no.pradhan.agentview.nativeapp.codex.AssistantRemote
 import no.pradhan.agentview.nativeapp.codex.NOON
@@ -22,9 +27,15 @@ import no.pradhan.agentview.nativeapp.net.protocolJson
 import no.pradhan.agentview.nativeapp.ui.loadErrorText
 import java.time.LocalDate
 
-// "Reply for me in Slack": the part of the hub's GET /autopilot the phone shows (docs/autopilot.md).
+// Replies in Slack while you are away: the part of the hub's GET /autopilot the phone shows (docs/autopilot.md).
+// backup is who to ask meanwhile.
 @Serializable
-data class SlackAway(val from: String = "", val to: String = "")
+data class SlackAway(
+    val from: String = "",
+    val to: String = "",
+    val backup: String = "",
+    val note: String = ""
+)
 
 @Serializable
 data class SlackConfig(
@@ -32,6 +43,9 @@ data class SlackConfig(
     @SerialName("auto_send") val autoSend: Boolean = false,
     @SerialName("dry_run") val dryRun: Boolean = false,
     val away: SlackAway = SlackAway(),
+    // Who never gets a reply.
+    val escalate: List<String> = emptyList(),
+    val channels: List<String> = emptyList(),
     val dms: Boolean = true
 )
 
@@ -60,7 +74,7 @@ data class SlackTexts(val hold: String = "", val marker: String = "")
 data class SlackState(
     val config: SlackConfig = SlackConfig(),
     val mode: String = "off",
-    val covered: List<String> = emptyList(),
+    val watched: List<String> = emptyList(),
     val scan: SlackCheck? = null,
     val replies: List<SlackAsk> = emptyList(),
     val texts: SlackTexts? = null
@@ -76,40 +90,7 @@ fun parseSlack(body: String): SlackState = protocolJson.decodeFromString(SlackSt
 
 fun slackWhen(t: Long, now: Long): String = if (t >= dayStart(now)) clock(t) else dayLabel(t)
 
-private fun awayDay(d: String) = runCatching { dayLabel(atHour(LocalDate.parse(d), NOON)) }.getOrDefault(d)
-
-private fun modeText(s: SlackState, now: Long): String {
-    val away = s.config.away
-    val ahead = s.config.autoSend && away.to.isNotEmpty() && away.from > ymd(now)
-    return when {
-        s.mode == "away" && s.trying -> "Nobody gets a reply yet"
-        s.mode == "away" -> "Away until ${awayDay(away.to)}"
-        ahead -> "Drafts only until ${awayDay(away.from)}"
-        else -> "Drafts only"
-    }
-}
-
-private fun checkText(c: SlackCheck?, now: Long): String {
-    val ok = c?.ok ?: 0L
-    val failed = c?.failed ?: 0L
-    return when {
-        failed > 0 && failed >= ok -> "Check failed ${slackWhen(failed, now)}"
-        ok > 0 -> "Checked ${slackWhen(ok, now)}"
-        else -> "Not checked yet"
-    }
-}
-
-fun slackLine(s: SlackState, now: Long): String =
-    if (s.config.enabled) "${modeText(s, now)} · ${checkText(s.scan, now)}" else "Off"
-
-fun slackCovers(s: SlackState): String =
-    (listOfNotNull("DMs".takeIf { s.config.dms }) + s.covered.map { "#$it" }).joinToString(", ").ifEmpty { "Nothing" }
-
-fun autoSendText(s: SlackState): String = when {
-    !s.config.autoSend -> "Off: every draft waits for you"
-    s.config.dryRun -> "A try: nobody gets a reply"
-    else -> "On: answers by itself while you are away"
-}
+internal fun awayDay(d: String) = runCatching { dayLabel(atHour(LocalDate.parse(d), NOON)) }.getOrDefault(d)
 
 private fun heldText(r: SlackAsk) = if (r.why == "urgent") "Left for you" else "Held"
 
@@ -173,8 +154,12 @@ class SlackReplies(
     fun setEnabled(on: Boolean) = set(ENABLED, on)
     fun setAutoSend(on: Boolean) = set(AUTO_SEND, on)
 
-    // Only from the page with the two texts.
-    fun startForReal() = save(slackPatch("dry_run", false))
+    // Replies for these days. Without real it is a try: Mordin writes what he would send, and nobody gets it.
+    fun start(c: SlackConfig, real: Boolean) = write(
+        if (real) "Mordin replies until ${awayDay(c.away.to)}" else "It is a try, nobody gets a reply"
+    ) {
+        remote.autopilot(startPatch(c, real))
+    }
 
     fun leaveOut(id: String) = write { remote.leaveReply(id) }
 
@@ -206,14 +191,17 @@ class SlackReplies(
 
     private fun save(patch: String) = write { remote.autopilot(patch) }
 
-    private fun write(call: suspend () -> String) {
+    private fun write(says: String? = null, call: suspend () -> String) {
         if (saving) return
         saving = true
         var saved: Pair<String, SlackState>? = null
         writes.run("Could not save", { saved = call().let { it to parseSlack(it) } }) {
             saves++
             saving = false
-            saved?.let { (body, s) -> show(body, s) }
+            saved?.let { (body, s) ->
+                show(body, s)
+                if (says != null) snack(says, null)
+            }
         }
     }
 
@@ -221,6 +209,34 @@ class SlackReplies(
         state = s
         error = null
         stops.remember(body)
+    }
+}
+
+// Every key is in it, as the hub keeps what is not sent.
+internal fun startPatch(c: SlackConfig, real: Boolean) = buildJsonObject {
+    put(ENABLED, true)
+    put(AUTO_SEND, true)
+    put("dry_run", !real)
+    putJsonObject("away") {
+        put("from", c.away.from)
+        put("to", c.away.to)
+        put("backup", c.away.backup)
+        put("note", c.away.note)
+    }
+    putJsonArray("escalate") { c.escalate.forEach { add(it) } }
+    put("dms", true)
+    putJsonArray("channels") { c.channels.forEach { add(it) } }
+}.toString()
+
+// What stands over the page while replies are set, null when they are not. Stop is beside it.
+fun awayLine(s: SlackState, waits: Set<String>, now: Long): String? {
+    val c = shown(s.config, waits)
+    return when {
+        waits.isNotEmpty() -> STOP_WAITS
+        !c.enabled || !c.autoSend || c.away.to.isEmpty() || c.away.to < ymd(now) -> null
+        c.dryRun -> "It is a try, nobody gets a reply"
+        c.away.from > ymd(now) -> "Mordin replies for you from ${awayDay(c.away.from)}"
+        else -> "Mordin replies for you until ${awayDay(c.away.to)}"
     }
 }
 

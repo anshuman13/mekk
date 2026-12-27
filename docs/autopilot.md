@@ -57,13 +57,13 @@ FAQ the drafts can lean on.
 | assist (daily) | me, one tap | nothing; every draft waits for Send or Skip |
 | away (vacation) | Mordin | tier A answers and tier B holding notes; tier C only pushes me |
 
-The phone's Routines page has "Reply for me in Slack" under Watching: one line with the mode and the last
-check ("Drafts only · Checked 14:20"). A tap opens a sheet with a switch for `enabled` (also on a long press), what it covers, the last asks and, only when Auto send is
-on, a switch to turn that off. A switch saves its one key on a tap (`codex/jobs/SlackRepliesLogic.kt`). While replies go out, turning
-either switch off is a stop: it has Undo, and when Mordin does not answer the phone keeps it, says "The stop waits. Replies may still go
-out until Mordin answers.", and sends it as soon as it can, also after the app is closed (`SlackStops.kt`). During a try the sheet
-lists what would have been sent, and Read what is sent shows both texts with Start for real. A reply that could not be sent says
-"Mordin tries again", with Leave it out on a long press. The Mac's Slack page sets the days away, the person to ask, who never gets a reply and where ([hub.md](features/hub.md#slack)). The other settings are read and changed through Mordin: `GET
+Both apps have it on the Slack page as Reply while I am away ([hub.md](features/hub.md#slack), on the phone `codex/slack/`). There Start sends
+every key at once (`startPatch`), Try it first the same as a dry run, and Stop replying turns `auto_send` off. On the phone the menu of the page
+also has Check Slack, which is `enabled`. While replies go out, turning
+either off is a stop: it has Undo, and when Mordin does not answer the phone keeps it, says "The stop waits. Replies may still go
+out until Mordin answers.", and sends it as soon as it can, also after the app is closed (`SlackStops.kt`). During a try the page
+lists what would have been sent and shows both texts. A reply that could not be sent says
+"Mordin tries again", with Leave it out on a long press. The other settings are read and changed through Mordin: `GET
 /autopilot`, and `POST /autopilot` with only the keys to change, which the server passes on as `/api/assistant/autopilot`.
 `{"enabled": false}` turns replying off. The keys are `enabled`, `auto_send` (off by default), `away` (`from`, `to`,
 `backup`, `note`; sent as a whole), `escalate` and `manager` (the people it never answers), `channels` and `dms` (what it covers), `model`

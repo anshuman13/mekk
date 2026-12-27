@@ -20,7 +20,7 @@ import no.pradhan.agentview.nativeapp.app.waiting.answeredBy
 import no.pradhan.agentview.nativeapp.app.waiting.arrivedAs
 import no.pradhan.agentview.nativeapp.app.waiting.howAnswered
 import no.pradhan.agentview.nativeapp.app.waiting.waitingOf
-import no.pradhan.agentview.nativeapp.codex.jobs.stopReplies
+import no.pradhan.agentview.nativeapp.codex.slack.stopReplies
 import no.pradhan.agentview.nativeapp.net.Api
 import no.pradhan.agentview.nativeapp.net.BuildApi
 import no.pradhan.agentview.nativeapp.net.PrefsKeyValue

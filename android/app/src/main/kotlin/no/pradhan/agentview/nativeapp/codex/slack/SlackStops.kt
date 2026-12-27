@@ -1,4 +1,4 @@
-package no.pradhan.agentview.nativeapp.codex.jobs
+package no.pradhan.agentview.nativeapp.codex.slack
 
 import android.content.Context
 import android.content.SharedPreferences

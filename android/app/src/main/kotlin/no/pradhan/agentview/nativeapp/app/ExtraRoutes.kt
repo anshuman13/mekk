@@ -84,6 +84,7 @@ private fun dayOrJob(route: String, st: CodexState) = when {
     route.startsWith(PLAN_ROUTE) -> On.Today.title
     route.startsWith(NEED_ROUTE) -> "Today"
     route.startsWith(TASK_ROUTE) -> "Task"
+    route.startsWith("slack") -> "Slack"
     else -> jobTitle(route, st)
 }
 

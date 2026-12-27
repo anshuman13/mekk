@@ -28,7 +28,7 @@ import no.pradhan.agentview.nativeapp.app.waiting.hear
 import no.pradhan.agentview.nativeapp.app.waiting.waitingOf
 import no.pradhan.agentview.nativeapp.chat.CHAT
 import no.pradhan.agentview.nativeapp.chat.ChatFixture
-import no.pradhan.agentview.nativeapp.codex.jobs.KeptSlackStops
+import no.pradhan.agentview.nativeapp.codex.slack.KeptSlackStops
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.net.ServerMessage
 import no.pradhan.agentview.nativeapp.net.parsePending

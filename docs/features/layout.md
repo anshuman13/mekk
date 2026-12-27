@@ -12,7 +12,7 @@ footer has the way to the chat. The parts, their places and their sizes follow L
   (`shell/tabs.rs`) has a page or a session, with its own Back and Forward. A right-click has Pin, Duplicate, Reopen, Close,
   Close others and Close after. A pinned one stands first as an icon and stays when others close
 - **Sidebar** (244px, `sidebar/`): Mekk with its menu (Settings, Usage, Switch Mac), search and New session. Then Needs you, Pull requests
-  and All sessions, the section **Mordin** (Home, Tasks, Meetings, Board, Projects, and under More the Library, Routines, Memory, Finance
+  and All sessions, the section **Mordin** (Home, Tasks, Meetings, Board, Projects, and under More Slack, the Library, Routines, Memory, Finance
   and Travel) and the section **Sessions**. At the foot are the app's update, when there is one, and Help, which opens the palette. Up and Down move
   over the rows, Enter opens. Both sections fold and stay so after a restart. ⌘B closes the sidebar
 - **Sessions** by project (`groups` in `sidebar/projects.rs`): pinned ones first, then stopped ones, then the newest. A sign at the right says
@@ -100,7 +100,7 @@ On the way back to Home, the meetings list and Search Mordin, the row you opened
   were before the first of them. A chat, meeting, Library page or routine that is gone is passed over. A half-typed
   message stays, and the way back is kept when Android stops the app
 - **Menu** (`app/menu/`): the button at the top left of a tab opens it over the whole app. On top is the Mac in use, and a tap on it lists the others
-  (`MacSheet`); one you pick shows its sessions. Under Mordin are Library, Routines, Memory, Finance and Travel, under Code Terminal, Sketches and
+  (`MacSheet`); one you pick shows its sessions. Under Mordin are Slack, Library, Routines, Memory, Finance and Travel, under Code Terminal, Sketches and
   Going live, and under This Mac [Status](hub.md#mordin), Usage and Settings. Back closes the menu first, and Back from a page opened from it
   returns to the page under it. A link that opens a page closes the menu. While a server restart waits, the button has a dot and Settings says "Server
   restart waiting". MCP servers open from Settings and from a session's Connectors
