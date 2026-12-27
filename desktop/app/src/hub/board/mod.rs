@@ -342,7 +342,7 @@ impl Board {
     }
 
     fn cards(&self, cx: &App) -> Vec<Card> {
-        rules::link_parents(self.live(CARD, cx).filter_map(to_card).collect())
+        rules::link_parents(self.live(CARD, cx).map(to_card).collect())
     }
 
     // The Board itself shows, not a project or the search.

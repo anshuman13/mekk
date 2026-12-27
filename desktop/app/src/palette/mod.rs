@@ -14,7 +14,7 @@ use hubstore::sync::{Row as HubRow, text};
 use serde_json::{Value, json};
 
 use crate::hub::Hub;
-use crate::hub::board::rules::CARD;
+use crate::hub::board::rules::{CARD, is_canceled};
 use crate::hub::jobs::rules::job_name;
 use crate::hub::meetings::rules::starts;
 use crate::hub::plan::split_estimate;
@@ -128,7 +128,7 @@ pub fn hub_commands(hub: &Hub) -> Vec<Command> {
         found(kind, id, label, more)
     };
     let tasks = hub.rows("items").iter();
-    let tasks = tasks.filter(|r| is_task(r) && !finished(r));
+    let tasks = tasks.filter(|r| is_task(r) && !finished(r) && !is_canceled(r));
     let mut out: Vec<Command> = tasks
         .map(|r| {
             let card = text(r, "status") == CARD;

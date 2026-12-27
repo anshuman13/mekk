@@ -15,7 +15,7 @@ import no.pradhan.agentview.nativeapp.codex.board.sortCards
 private const val DAY_MS = 86_400_000L
 
 // The list has what is worked on first.
-private val LIST = listOf(Column.InProgress, Column.Backlog, Column.Unrefined, Column.Done)
+private val LIST = listOf(Column.InProgress, Column.Backlog, Column.Unrefined, Column.Done, Column.Canceled)
 
 @Serializable
 enum class Tab(val label: String) {
@@ -63,7 +63,7 @@ enum class Ordering(val label: String, val first: String = "", val last: String 
 private const val WEEK = 7
 private const val MONTH = 30
 
-// Which done tasks show, by the days since they were done.
+// Which done and cancelled tasks show, by the days since they became so.
 @Serializable
 enum class Completed(val label: String, private val days: Int?) {
     @SerialName("all")
@@ -112,17 +112,19 @@ data class Look(
     val showStatus: Boolean = true,
     val showProject: Boolean = false,
     val status: Pass = Pass(),
-    val projects: Pass = Pass()
+    val projects: Pass = Pass(),
+    // The group of cancelled tasks is open. It starts closed.
+    val canceled: Boolean = false
 ) {
     // How many filters are on.
     val filters get() = listOf(status, projects).count { it.on }
 
     // The display options as a phone starts with them.
-    fun reset() = Look(tab, status = status, projects = projects)
+    fun reset() = Look(tab, status = status, projects = projects, canceled = canceled)
 
     private fun shows(c: BoardCard, column: Column, now: Long) = tab.has(column) && status.has(column.key) &&
         projects.has(c.project.orEmpty()) && (subtasks || c.parent == null) &&
-        (column != Column.Done || completed.has(c, now))
+        ((column != Column.Done && column != Column.Canceled) || completed.has(c, now))
 
     private fun sort(cards: List<BoardCard>): List<BoardCard> {
         val own = sortCards(cards)
@@ -137,14 +139,18 @@ data class Look(
     // cards are those of linkParents, names all projects. A group without a task is left out.
     fun groups(cards: List<BoardCard>, names: List<String>, now: Long): List<TaskGroup> {
         val by = LIST.associateWith { column ->
-            sort(cards.filter { Column.of(it.board) == column && shows(it, column, now) })
+            sort(cards.filter { it.column == column && shows(it, column, now) })
         }
         val all = by.values.flatten()
         val again = { list: List<BoardCard> -> if (ordering == Ordering.Manual) list else sort(list) }
         val groups = when (grouping) {
-            Grouping.Status -> by.map { (column, of) -> TaskGroup("status:${column.key}", column.label, of) }
+            Grouping.Status -> by.map { (column, of) ->
+                TaskGroup("status:${column.key}", column.label, of, canceled.takeIf { column == Column.Canceled })
+            }
             Grouping.Project -> (names + "").map { name ->
-                TaskGroup("project:$name", projectLabel(name), again(all.filter { it.project.orEmpty() == name }))
+                // A cancelled task can name a project that is gone.
+                val of = all.filter { c -> c.project?.takeIf { it in names }.orEmpty() == name }
+                TaskGroup("project:$name", projectLabel(name), again(of))
             }
             Grouping.None -> listOf(TaskGroup("all", null, again(all)))
         }
@@ -152,7 +158,8 @@ data class Look(
     }
 }
 
-class TaskGroup(val key: String, val label: String?, val cards: List<BoardCard>)
+// open is null for a group that does not fold.
+class TaskGroup(val key: String, val label: String?, val cards: List<BoardCard>, val open: Boolean? = null)
 
 // How the Projects page lists them.
 @Serializable

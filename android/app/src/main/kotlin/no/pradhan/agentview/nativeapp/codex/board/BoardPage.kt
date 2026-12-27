@@ -104,7 +104,7 @@ internal fun BoardPage(hub: Hub, st: CodexState, sheets: BoardSheets, links: Boa
                     val add = links.add.takeUnless { hub.readOnly || rows.all.isNotEmpty() }
                     item(key = "none") { NoTasks(clear.takeIf { look.filters > 0 }, add) }
                 }
-                taskGroups(groups, look, rows::projectOf, links.open)
+                taskGroups(groups, look, rows::projectOf, place::show, links.open)
             }
         }
     }

@@ -1,4 +1,5 @@
-// Finding a task on the Board: a field over the open tasks that have the words, with the done ones folded under them.
+// Finding a task on the Board: a field over the open tasks that have the words, with the done and the cancelled ones
+// folded under them.
 use std::rc::Rc;
 
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -8,7 +9,7 @@ use tilework_gpui::{Breadcrumbs, Button, GroupHeader};
 
 use super::bar::{page, page_head};
 use super::looks::Look;
-use super::rules::{Card, FIRST_COLUMN, Found, find};
+use super::rules::{CANCELED, Card, FIRST_COLUMN, Found, column_label, find};
 use super::task::one_line;
 use super::view::{mark_of, thin};
 use super::{Board, Down, Open, Up};
@@ -43,15 +44,18 @@ pub(super) struct Find {
     pub list: LongList,
     // The task the keys act on, by id.
     pub at: Option<String>,
-    // Whether the done ones are open, once you pressed their row. They are when only they match.
+    // Whether the done ones and the cancelled ones are open, once you pressed their row. They are when nothing over them
+    // matches.
     done: Option<bool>,
+    canceled: Option<bool>,
     found: Memo<(u64, String, i64), Found>,
     _sub: Subscription,
 }
 
 enum Line {
     Task(Box<Card>),
-    Done(bool, usize),
+    // The done or the cancelled ones: whether they are open, and how many there are.
+    Fold(&'static str, bool, usize),
     Month(String),
     End,
 }
@@ -63,6 +67,7 @@ impl Find {
             if matches!(ev, InputEvent::Change) {
                 b.find.at = None;
                 b.find.done = None;
+                b.find.canceled = None;
                 b.find.list.top();
                 cx.notify();
             }
@@ -73,6 +78,7 @@ impl Find {
             list: LongList::default(),
             at: None,
             done: None,
+            canceled: None,
             found: Memo::default(),
             _sub: sub,
         }
@@ -98,6 +104,7 @@ impl Board {
         self.find.on = false;
         self.find.at = None;
         self.find.done = None;
+        self.find.canceled = None;
         self.find.list.top();
         self.find.field.update(cx, |i, cx| i.set_value("", window, cx));
     }
@@ -118,11 +125,18 @@ impl Board {
         self.find.done.unwrap_or(found.open.is_empty())
     }
 
+    fn canceled_open(&self, found: &Found) -> bool {
+        let alone = found.open.is_empty() && found.done.is_empty();
+        self.find.canceled.unwrap_or(alone)
+    }
+
     pub(super) fn hits(&self, cx: &App) -> Vec<Card> {
         let found = self.found(cx);
         let done = self.done_open(&found).then_some(&found.done);
         let done = done.into_iter().flatten().flat_map(|(_, cards)| cards);
-        found.open.iter().chain(done).cloned().collect()
+        let canceled = self.canceled_open(&found).then_some(&found.canceled);
+        let canceled = canceled.into_iter().flatten();
+        found.open.iter().chain(done).chain(canceled).cloned().collect()
     }
 
     // Up from the first one goes back to the field.
@@ -194,7 +208,7 @@ impl Board {
             return page.child(div().px(tokens::SPACE_16).child(bars));
         }
         let found = self.found(cx);
-        if found.open.is_empty() && found.done.is_empty() {
+        if *found == Found::default() {
             return page.child(self.nothing_el(&c, cx).px(tokens::SPACE_16));
         }
         let lines = Rc::new(self.find_lines(&found));
@@ -204,7 +218,7 @@ impl Board {
         });
         let names = lines.iter().map(|l| match l {
             Line::Task(card) => format!("task:{}", card.id),
-            Line::Done(..) => "done".to_owned(),
+            Line::Fold(col, ..) => (*col).to_owned(),
             Line::Month(name) => format!("month:{name}"),
             Line::End => "end".to_owned(),
         });
@@ -229,11 +243,16 @@ impl Board {
         if !found.done.is_empty() {
             let open = self.done_open(found);
             let n = found.done.iter().map(|(_, cards)| cards.len()).sum();
-            lines.push(Line::Done(open, n));
+            lines.push(Line::Fold("done", open, n));
             for (month, cards) in found.done.iter().filter(|_| open) {
                 lines.push(Line::Month(month.clone()));
                 lines.extend(cards.iter().map(task));
             }
+        }
+        if !found.canceled.is_empty() {
+            let open = self.canceled_open(found);
+            lines.push(Line::Fold(CANCELED, open, found.canceled.len()));
+            lines.extend(found.canceled.iter().filter(|_| open).map(task));
         }
         lines.push(Line::End);
         lines
@@ -246,16 +265,21 @@ impl Board {
                 let here = self.find.at.as_ref() == Some(&card.id);
                 self.line_el(card, &Look::default(), None, here, cx)
             }
-            Line::Done(open, n) => {
-                let open = *open;
-                let (icon, color) = mark_of("done", &c);
-                let head = GroupHeader::new("found-done", "Done")
+            Line::Fold(col, open, n) => {
+                let (col, open) = (*col, *open);
+                let (icon, color) = mark_of(col, &c);
+                let head = GroupHeader::new(format!("found-{col}"), column_label(col))
                     .mark(icon, color)
                     .count(*n)
                     .on_fold(
                         open,
                         cx.listener(move |b, _, _, cx| {
-                            b.find.done = Some(!open);
+                            let fold = if col == CANCELED {
+                                &mut b.find.canceled
+                            } else {
+                                &mut b.find.done
+                            };
+                            *fold = Some(!open);
                             cx.notify();
                         }),
                     );

@@ -11,7 +11,7 @@ use super::moves::{date, first_due};
 use super::old::{self, Asks, asks, waiting};
 use super::repeat::{is_repeat, repeat_words};
 use super::rules::{check_items, task_origin};
-use super::search::search_tasks;
+use super::search::{card_word, search_tasks};
 use crate::format::capital;
 use crate::hub::board::rules::CARD;
 use crate::hub::home::{draft_of, due_at, has_time, late_for};
@@ -587,7 +587,7 @@ pub fn row_end(r: &Row, end: End, now: i64) -> Option<String> {
         return Some("Note".into());
     }
     if text(r, "status") == CARD {
-        return Some("Board".into());
+        return Some(card_word(r).into());
     }
     if end == End::First {
         let first = old::since(r);

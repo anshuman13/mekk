@@ -26,9 +26,9 @@
       "column": "building"
     },
     {
-      "name": "Dropped is not on the Board",
+      "name": "Canceled",
       "board": "dropped",
-      "column": null
+      "column": "dropped"
     },
     {
       "name": "nothing stored",
@@ -130,7 +130,7 @@
   ],
   "projects": [
     {
-      "name": "each once, by name, without blank ones and those of dropped cards",
+      "name": "each once, by name, without blank ones and those of cancelled cards only",
       "cards": [
         {
           "board": "ideas",
@@ -158,6 +158,10 @@
         },
         {
           "board": "check",
+          "group_name": "Prices"
+        },
+        {
+          "board": "dropped",
           "group_name": "Prices"
         }
       ],
@@ -188,7 +192,7 @@
   ],
   "cards": [
     {
-      "name": "all projects, with Check in In progress and without Dropped",
+      "name": "all projects, with Check in In progress",
       "project": null,
       "cards": [
         {
@@ -245,6 +249,9 @@
         "done": [
           "b",
           "a"
+        ],
+        "dropped": [
+          "f"
         ]
       }
     },
@@ -281,7 +288,8 @@
           "c"
         ],
         "building": [],
-        "done": []
+        "done": [],
+        "dropped": []
       }
     },
     {
@@ -305,11 +313,14 @@
         ],
         "planned": [],
         "building": [],
-        "done": []
+        "done": [],
+        "dropped": [
+          "b"
+        ]
       }
     },
     {
-      "name": "subtasks are not in the columns, but one whose task is gone is",
+      "name": "subtasks are not in the columns, but one whose task is gone or cancelled is",
       "project": null,
       "cards": [
         {
@@ -351,6 +362,12 @@
           "board": "ideas",
           "group_name": null,
           "parent": "g"
+        },
+        {
+          "id": "h",
+          "board": "dropped",
+          "group_name": "Till",
+          "parent": "a"
         }
       ],
       "columns": {
@@ -364,7 +381,10 @@
           "a"
         ],
         "building": [],
-        "done": []
+        "done": [],
+        "dropped": [
+          "f"
+        ]
       }
     },
     {
@@ -384,7 +404,8 @@
         "ideas": [],
         "planned": [],
         "building": [],
-        "done": []
+        "done": [],
+        "dropped": []
       }
     }
   ],
@@ -523,6 +544,56 @@
           "total": 1,
           "state": "todo",
           "percent": 0
+        }
+      ]
+    },
+    {
+      "name": "cancelled tasks do not count, and alone they make no project",
+      "rows": [
+        {
+          "id": "r1",
+          "title": "Prices",
+          "board_order": 0
+        }
+      ],
+      "cards": [
+        {
+          "id": "a",
+          "board": "done",
+          "group_name": "Till"
+        },
+        {
+          "id": "b",
+          "board": "dropped",
+          "group_name": "Till"
+        },
+        {
+          "id": "c",
+          "board": "dropped",
+          "group_name": "Labels"
+        },
+        {
+          "id": "d",
+          "board": "dropped",
+          "group_name": "Prices"
+        }
+      ],
+      "expected": [
+        {
+          "name": "Prices",
+          "row": "r1",
+          "done": 0,
+          "total": 0,
+          "state": "todo",
+          "percent": 0
+        },
+        {
+          "name": "Till",
+          "row": null,
+          "done": 1,
+          "total": 1,
+          "state": "done",
+          "percent": 100
         }
       ]
     },

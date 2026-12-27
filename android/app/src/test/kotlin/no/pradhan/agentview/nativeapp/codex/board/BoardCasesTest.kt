@@ -58,7 +58,7 @@ class BoardCasesTest {
 
     @Test fun columns() {
         for (c in fixture("board-view").list("columns")) {
-            assertEquals(c.str("name"), c.optStr("column"), Column.of(c.optStr("board"))?.key)
+            assertEquals(c.str("name"), c.optStr("column"), Column.of(c.optStr("board")).key)
         }
     }
 
@@ -89,6 +89,7 @@ class BoardCasesTest {
                 month.jsonPrimitive.content to ids.jsonArray.map { it.jsonPrimitive.content }
             }
             assertEquals(c.str("name"), done, got.done.map { (month, hits) -> month to hits.map { it.id } })
+            assertEquals(c.str("name"), c.strings("canceled"), got.canceled.map { it.id })
         }
     }
 

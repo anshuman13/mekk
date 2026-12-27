@@ -95,7 +95,7 @@ private class CodexLists(val st: CodexState, val profile: String?, val board: Bo
     fun board(): PageText {
         val look = board.look
         val project = look.projects.copy(values = look.projects.values.map(::projectLabel))
-        val status = look.status.copy(values = look.status.values.mapNotNull { Column.of(it)?.label })
+        val status = look.status.copy(values = look.status.values.map { Column.of(it).label })
         return pageText("Board") {
             fact("Open view", look.tab.label)
             for ((name, pass) in listOf("project" to project, "status" to status)) {
@@ -150,7 +150,7 @@ private class CodexLists(val st: CodexState, val profile: String?, val board: Bo
         val rows = board.rows(st.items)
         fact("Open card", shownTitle(r))
         ids(r)
-        fact("Column", r.column?.label)
+        fact("Column", r.column.label)
         fact("Project", rows.projectOf(r))
         fact("Subtask of", rows.parentOf(r)?.let(::taskLine))
         fact("Text", r.text)

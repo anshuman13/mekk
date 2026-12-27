@@ -75,15 +75,23 @@
       "updated_at": 1796212800000
     },
     {
-      "id": "dropped",
+      "id": "free",
       "title": "A gift for free",
       "board": "dropped",
-      "group_name": "Gift cards"
+      "group_name": "Gift cards",
+      "updated_at": 1794657600000
+    },
+    {
+      "id": "twice",
+      "title": "Pay twice",
+      "text": "With a gift card",
+      "board": "dropped",
+      "updated_at": 1797249600000
     }
   ],
   "find": [
     {
-      "name": "titles first, then by status, and done ones under their month",
+      "name": "titles first, then by status, done ones under their month, and cancelled ones apart",
       "query": "gift",
       "open": [
         [
@@ -127,6 +135,10 @@
             "old"
           ]
         ]
+      ],
+      "canceled": [
+        "twice",
+        "free"
       ]
     },
     {
@@ -138,7 +150,8 @@
           "Gift cards, in Pay with a gift card"
         ]
       ],
-      "done": []
+      "done": [],
+      "canceled": []
     },
     {
       "name": "a part of a word in the middle of a text",
@@ -149,7 +162,8 @@
           "Gift cards, in Pay with a gift card"
         ]
       ],
-      "done": []
+      "done": [],
+      "canceled": []
     },
     {
       "name": "only done ones",
@@ -162,19 +176,22 @@
             "design"
           ]
         ]
-      ]
+      ],
+      "canceled": []
     },
     {
       "name": "a word that no task has",
       "query": "gift voucher",
       "open": [],
-      "done": []
+      "done": [],
+      "canceled": []
     },
     {
       "name": "nothing typed",
       "query": "  ",
       "open": [],
-      "done": []
+      "done": [],
+      "canceled": []
     }
   ]
 }

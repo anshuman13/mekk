@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { COLUMNS, type Column, CARD, columnOf, FIRST_COLUMN } from '../../../../shared/board/board.js';
+import { CANCELED, COLUMNS, type Column, CARD, columnOf, FIRST_COLUMN } from '../../../../shared/board/board.js';
 import { sameAsk } from '../../../../shared/chat/sameAsk.js';
 import { nextRun, SCHEDULE_HELP } from '../../../../shared/tasks/schedule.js';
 import { shownTitle } from '../../../../shared/util.js';
@@ -93,7 +93,7 @@ type Card = HubRow & { board: string | null; group_name: string | null };
 export const boardTool = defineTool({
   name: 'board',
   description:
-    'The tasks of the Board. Add one only when the user wants it there. A new one lands in Unrefined. Move it to Backlog only when the user has said yes to it. Read a task before you change its text.',
+    'The tasks of the Board. Add one only when the user wants it there. A new one lands in Unrefined. Move it to Backlog only when the user has said yes to it. Move it to dropped (Canceled) when the user no longer wants it: it stays on the Board and can be moved back. Read a task before you change its text.',
   schema: {
     do: does,
     query,
@@ -102,13 +102,15 @@ export const boardTool = defineTool({
     column: z
       .enum(COLUMNS)
       .optional()
-      .describe('ideas (Unrefined), planned (Backlog), building (In progress) or done.'),
+      .describe(
+        'ideas (Unrefined), planned (Backlog), building (In progress), done or dropped (Canceled). A find without it leaves out the cancelled tasks.',
+      ),
     title: z.string().min(1).optional(),
     text,
     parent: z.string().nullable().optional().describe('The id of the task this is a part of.'),
   },
   async handler(a, ctx) {
-    const cards = ((await own(ctx.cwd, 'items')) as Card[]).filter((r) => r.status === CARD && columnOf(r.board));
+    const cards = ((await own(ctx.cwd, 'items')) as Card[]).filter((r) => r.status === CARD);
     if (a.do === 'find') {
       const show = (r: Card) => ({
         project: r.group_name,
@@ -116,11 +118,13 @@ export const boardTool = defineTool({
         title: r.title,
         text: r.text,
         parent: r.parent,
-        parts: a.id && cards.filter((c) => c.parent === r.id).map((c) => ({ id: c.id, title: c.title })),
+        parts:
+          a.id &&
+          cards.filter((c) => c.parent === r.id).map((c) => ({ id: c.id, title: c.title, column: columnOf(c.board) })),
       });
       const same = (r: Card, [name, column]: [string | undefined, Column | undefined]) =>
         (!name || r.group_name?.trim().toLowerCase() === name.trim().toLowerCase()) &&
-        (!column || columnOf(r.board) === column);
+        (column ? columnOf(r.board) === column : columnOf(r.board) !== CANCELED);
       return found(a.id ? cards : cards.filter((r) => same(r, [a.project, a.column])), show, a.query, a.id);
     }
     const parent = cards.find((r) => r.id === a.parent);

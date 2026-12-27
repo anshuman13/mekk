@@ -25,7 +25,7 @@ fun Row.toCard() = BoardCard(
 )
 
 fun boardCards(items: List<Row>): List<Row> =
-    items.filter { it.status == CARD && !it.deleted && it.column != null }
+    items.filter { it.status == CARD && !it.deleted }
 
 fun projectRows(items: List<Row>): List<Row> = items.filter { it.status == PROJECT && !it.deleted }
 

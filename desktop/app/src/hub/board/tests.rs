@@ -26,25 +26,24 @@ fn list(v: &Value) -> &Vec<Value> {
     v.as_array().unwrap()
 }
 
-// A fixture card, None when the Board does not show it.
-fn card(v: &Value) -> Option<Card> {
+fn card(v: &Value) -> Card {
     let board = v["board"].as_str().map(str::to_string);
-    Some(Card {
+    Card {
         id: v["id"].as_str().unwrap_or_default().to_string(),
         row: v.as_object().cloned().unwrap_or_default(),
         title: v["title"].as_str().unwrap_or_default().to_string(),
-        column: column_of(board.as_deref())?,
+        column: column_of(board.as_deref()),
         board,
         board_order: v["board_order"].as_f64(),
         project: project_of(v["group_name"].as_str()),
         parent: v["parent"].as_str().map(str::to_string),
         made: v["made"].as_i64().unwrap_or(0),
         idea: v["idea"] == 1,
-    })
+    }
 }
 
 fn cards(v: &Value) -> Vec<Card> {
-    link_parents(list(v).iter().filter_map(card).collect())
+    link_parents(list(v).iter().map(card).collect())
 }
 
 // The rows of projects: their names, or the fields that place them.
@@ -124,6 +123,7 @@ fn board_find() {
         assert_eq!(json!(open), c["open"], "{}", c["name"]);
         let done: Vec<Value> = got.done.iter().map(|(month, cs)| json!([month, ids(cs)])).collect();
         assert_eq!(json!(done), c["done"], "{}", c["name"]);
+        assert_eq!(ids(&got.canceled), c["canceled"], "{}", c["name"]);
     }
 }
 
@@ -208,7 +208,7 @@ fn a_projects_text_is_a_summary_and_a_description() {
 #[test]
 fn the_arrows_walk_the_columns() {
     let col = |name: &'static str, ids: &[&str]| {
-        let cs = ids.iter().filter_map(|id| card(&json!({ "id": id, "board": name })));
+        let cs = ids.iter().map(|id| card(&json!({ "id": id, "board": name })));
         (name, cs.collect::<Vec<_>>())
     };
     let cols = [

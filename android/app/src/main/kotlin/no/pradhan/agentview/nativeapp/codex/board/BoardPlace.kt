@@ -17,7 +17,8 @@ const val BOARD_LISTING_PREF = "board.listing"
 // The open tasks of a project, the ones that are worked on first.
 private val WORK_FIRST = listOf(Column.InProgress, Column.Backlog, Column.Unrefined)
 
-class RowGroup(val key: String, val label: String?, val rows: List<Row>)
+// open is null for a group that does not fold.
+class RowGroup(val key: String, val label: String?, val rows: List<Row>, val open: Boolean? = null)
 
 // The tasks of the Board with the task and the project each is in.
 class BoardRows(val all: List<Row>, val projectRows: List<Row>) {
@@ -33,11 +34,12 @@ class BoardRows(val all: List<Row>, val projectRows: List<Row>) {
     private fun rowsOf(cards: List<BoardCard>) = cards.mapNotNull { byId[it.id] }
 
     fun groups(look: Look, now: Long): List<RowGroup> =
-        look.groups(cards, projects, now).map { RowGroup(it.key, it.label, rowsOf(it.cards)) }
+        look.groups(cards, projects, now).map { RowGroup(it.key, it.label, rowsOf(it.cards), it.open) }
 
     fun find(words: String, now: Long): FoundRows {
         val found = findCards(cards, words, now)
-        return FoundRows(rowsOf(found.open), found.done.map { (month, hits) -> month to rowsOf(hits) })
+        val done = found.done.map { (month, hits) -> month to rowsOf(hits) }
+        return FoundRows(rowsOf(found.open), done, rowsOf(found.canceled))
     }
 
     fun parentOf(card: Row): Row? = linked[card.id]?.parent?.let(byId::get)
@@ -50,7 +52,7 @@ class BoardRows(val all: List<Row>, val projectRows: List<Row>) {
     // Those of the project "" have none.
     private fun inProject(project: String, column: Column) = rowsOf(
         sortCards(cards).filter {
-            it.parent == null && Column.of(it.board) == column && projectOf(it.project).orEmpty() == project
+            it.parent == null && it.column == column && projectOf(it.project).orEmpty() == project
         }
     )
 
@@ -62,11 +64,11 @@ class BoardRows(val all: List<Row>, val projectRows: List<Row>) {
 }
 
 // What the search found, as rows.
-class FoundRows(val open: List<Row>, val done: List<Pair<String, List<Row>>>) {
-    val none get() = open.isEmpty() && done.isEmpty()
+class FoundRows(val open: List<Row>, val done: List<Pair<String, List<Row>>>, val canceled: List<Row>) {
+    val none get() = open.isEmpty() && done.isEmpty() && canceled.isEmpty()
 }
 
-fun progressOf(cards: List<Row>) = Progress.of(cards.mapNotNull { it.column })
+fun progressOf(cards: List<Row>) = Progress.of(cards.map { it.column })
 
 // Where you are on the Board. This phone remembers how it shows the tasks and the projects, and each list keeps its
 // scroll place while the app runs.

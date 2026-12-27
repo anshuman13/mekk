@@ -7,7 +7,7 @@ fn main() {
         return;
     };
     thin_text();
-    let app = system::application().with_assets(tilework_gpui::Assets);
+    let app = system::application().with_assets(agentview_desktop::theme::icons::Icons);
     app.on_reopen(|cx: &mut App| {
         shell::menubar::start();
         shell::raise(false, cx)

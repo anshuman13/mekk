@@ -53,12 +53,12 @@ internal fun Subtasks(hub: Hub, card: ItemRow, rows: BoardRows, act: BoardAction
     var naming by remember { mutableStateOf(false) }
     val under = rows.subtasks(card)
     if (hub.readOnly && under.isEmpty()) return
+    val done = progressOf(under)
     val count: @Composable RowScope.() -> Unit = {
-        val done = progressOf(under)
         DoneRing(done.done.toFloat() / done.total, Modifier.padding(horizontal = Tokens.gapXs))
         Text("${done.done}/${done.total}", style = headStyle, color = palette.fgQuiet)
     }
-    PartName("Sub-tasks", { naming = true }.takeUnless { hub.readOnly }, count.takeIf { under.isNotEmpty() })
+    PartName("Sub-tasks", { naming = true }.takeUnless { hub.readOnly }, count.takeIf { done.total > 0 })
     under.forEach { row -> TaskRow(row, { onOpen(row) }) }
     if (naming) {
         TextDialog("New sub-task", "", "Add", { name ->

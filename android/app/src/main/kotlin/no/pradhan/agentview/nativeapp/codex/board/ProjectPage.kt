@@ -191,7 +191,7 @@ internal fun ProjectPage(hub: Hub, st: CodexState, name: String, to: ProjectLink
                 val add = { to.add(name) }.takeUnless { hub.readOnly }
                 item(key = "none") { NoTasks(clear.takeIf { look.filters > 0 }, add) }
             }
-            taskGroups(groups, look, { null }, to.open)
+            taskGroups(groups, look, { null }, { look = it }, to.open)
         }
     }
     if (filtering) LookFilter(look, null, { look = it }) { filtering = false }

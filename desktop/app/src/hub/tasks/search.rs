@@ -2,6 +2,7 @@
 // title hits and due time; `is:`, `due:`, `#tag` and `@person` tokens filter.
 use hubstore::sync::{Row, num, text};
 
+use crate::hub::board::rules::{CANCELED, column_label, is_canceled};
 use crate::hub::rows::{shown_title, status_time};
 use crate::time::{at_hour, at_time};
 
@@ -169,7 +170,11 @@ pub fn search_tasks<'a>(rows: &'a [Row], query: &str, now: i64) -> Vec<&'a Row> 
         } else {
             2
         };
-        let group = group(text(row, "status"));
+        let group = if is_canceled(row) {
+            4
+        } else {
+            group(text(row, "status"))
+        };
         let changed = if group == 3 {
             status_time(row)
         } else {
@@ -213,10 +218,19 @@ pub fn match_hits(text: &str, query: &str) -> Vec<usize> {
     hits
 }
 
+// A task of the Board, in the word that other pages have for it.
+pub fn card_word(r: &Row) -> &'static str {
+    if is_canceled(r) {
+        column_label(CANCELED)
+    } else {
+        "Board"
+    }
+}
+
 pub fn hit_state(row: &Row, now: i64, due: impl Fn(i64) -> String, day: impl Fn(i64) -> String) -> Option<String> {
     match text(row, "status") {
         "done" | "dismissed" => return Some(format!("Done {}", day(status_time(row)))),
-        "card" => return Some("Board".into()),
+        "card" => return Some(card_word(row).into()),
         "note" => return Some("Note".into()),
         "suggested" => return Some("To review".into()),
         "unassigned" => return Some("Unassigned".into()),

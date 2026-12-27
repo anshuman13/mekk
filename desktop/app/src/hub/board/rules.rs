@@ -5,12 +5,13 @@ use std::collections::HashMap;
 use hubstore::sync::{Row, num, parse_times, text};
 use serde_json::Value;
 
-use super::looks::done_at;
+use super::looks::moved_at;
 use crate::time::month;
 
 // The stored values, in order. A new card lands in the first.
-pub const COLUMNS: [&str; 4] = ["ideas", "planned", "building", "done"];
+pub const COLUMNS: [&str; 5] = ["ideas", "planned", "building", "done", CANCELED];
 pub const FIRST_COLUMN: &str = COLUMNS[0];
+pub const CANCELED: &str = "dropped";
 pub const CARD: &str = "card";
 // The row of a project: title is its name, text its summary, board_order its place in the list.
 pub const PROJECT: &str = "project";
@@ -22,26 +23,31 @@ pub fn column_label(col: &str) -> &'static str {
         "planned" => "Backlog",
         "building" => "In progress",
         "done" => "Done",
+        CANCELED => "Canceled",
         _ => "Unrefined",
     }
 }
 
-// None for a card dropped before Delete replaced that column: the Board does not show it.
-pub fn column_of(board: Option<&str>) -> Option<&'static str> {
+pub fn column_of(board: Option<&str>) -> &'static str {
     match board {
-        Some("dropped") => None,
-        Some("check") => Some("building"),
-        _ => Some(COLUMNS.into_iter().find(|c| Some(*c) == board).unwrap_or(FIRST_COLUMN)),
+        Some("check") => "building",
+        _ => COLUMNS.into_iter().find(|c| Some(*c) == board).unwrap_or(FIRST_COLUMN),
     }
+}
+
+// Whether a row of the hub is a cancelled task of the Board.
+pub fn is_canceled(r: &Row) -> bool {
+    text(r, "status") == CARD && text(r, "board") == CANCELED
 }
 
 pub fn project_of(group: Option<&str>) -> Option<String> {
     group.map(str::trim).filter(|g| !g.is_empty()).map(str::to_string)
 }
 
-// The names that cards on the Board have, and those of the projects' own rows.
+// The names that cards have, and those of the projects' own rows. A cancelled card alone makes no project.
 pub fn projects(cards: &[Card], rows: &[Row]) -> Vec<String> {
-    let used = cards.iter().filter_map(|c| c.project.clone());
+    let used = cards.iter().filter(|c| c.column != CANCELED);
+    let used = used.filter_map(|c| c.project.clone());
     let mut names: Vec<String> = used.chain(rows.iter().filter_map(name_of)).collect();
     names.sort_by_cached_key(|n| (n.to_lowercase(), n.clone()));
     names.dedup();
@@ -53,11 +59,12 @@ pub fn name_of(row: &Row) -> Option<String> {
     project_of(row.get("title").and_then(Value::as_str))
 }
 
-// Keeps the parents that count. There is one level: a card under a subtask, or whose parent is not on the Board, stands
+// Keeps the parents that count. There is one level: a card under a subtask, or whose parent is gone or cancelled, stands
 // by itself. A subtask is in the project of its task.
 pub fn link_parents(mut cards: Vec<Card>) -> Vec<Card> {
     let known: HashMap<String, (Option<String>, Option<String>)> = cards
         .iter()
+        .filter(|c| c.column != CANCELED)
         .map(|c| (c.id.clone(), (c.parent.clone(), c.project.clone())))
         .collect();
     let on = |id: &str, parent: &Option<String>| parent.clone().filter(|p| p != id && known.contains_key(p));
@@ -97,9 +104,10 @@ pub struct Progress {
 }
 
 impl Progress {
-    // How far a project is by its tasks, or a task by its subtasks.
+    // How far a project is by its tasks, or a task by its subtasks. Cancelled ones do not count.
     pub fn of<'a>(cards: impl IntoIterator<Item = &'a Card>) -> Self {
-        let columns: Vec<&str> = cards.into_iter().map(|c| c.column).collect();
+        let columns = cards.into_iter().map(|c| c.column);
+        let columns: Vec<&str> = columns.filter(|c| *c != CANCELED).collect();
         let (done, total) = (columns.iter().filter(|c| **c == "done").count(), columns.len());
         let state = if total > 0 && done == total {
             State::Done
@@ -179,11 +187,13 @@ pub fn project_list(rows: &[Row], cards: &[Card]) -> Vec<Project> {
     all
 }
 
-// What the search finds: the open tasks, and the done ones under the month they were done, the last first.
+// What the search finds: the open tasks, the done ones under the month they were done, the last first, and the cancelled
+// ones, the last first.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Found {
     pub open: Vec<Card>,
     pub done: Vec<(String, Vec<Card>)>,
+    pub canceled: Vec<Card>,
 }
 
 // Every word has to be in the title or the text. Those with all words in the title come first, then by status.
@@ -200,6 +210,7 @@ pub fn find(cards: &[Card], query: &str, now: i64) -> Found {
             hits.push((words.iter().all(|w| title.contains(w)), c.clone()));
         }
     }
+    let (mut canceled, hits): (Vec<_>, Vec<_>) = hits.into_iter().partition(|(_, c)| c.column == CANCELED);
     let (mut done, open): (Vec<_>, Vec<_>) = hits.into_iter().partition(|(_, c)| c.column == "done");
     let (named, rest): (Vec<_>, Vec<_>) = open.into_iter().partition(|(named, _)| *named);
     let by_status = |hits: Vec<(bool, Card)>| {
@@ -208,13 +219,16 @@ pub fn find(cards: &[Card], query: &str, now: i64) -> Found {
         cards.sort_by_key(|c| std::cmp::Reverse(COLUMNS.iter().position(|col| *col == c.column)));
         cards
     };
-    done.sort_by_cached_key(|(_, c)| std::cmp::Reverse(done_at(c)));
+    for hits in [&mut done, &mut canceled] {
+        hits.sort_by_cached_key(|(_, c)| std::cmp::Reverse(moved_at(c)));
+    }
     let mut found = Found {
         open: by_status(named).into_iter().chain(by_status(rest)).collect(),
         done: Vec::new(),
+        canceled: canceled.into_iter().map(|(_, c)| c).collect(),
     };
     for (_, c) in done {
-        let month = month(done_at(&c), now);
+        let month = month(moved_at(&c), now);
         match found.done.last_mut() {
             Some((last, cards)) if *last == month => cards.push(c),
             _ => found.done.push((month, vec![c])),
@@ -257,20 +271,20 @@ fn opt_text(r: &Row, k: &str) -> Option<String> {
     r.get(k).and_then(Value::as_str).map(str::to_string)
 }
 
-pub fn to_card(r: &Row) -> Option<Card> {
+pub fn to_card(r: &Row) -> Card {
     let board = opt_text(r, "board");
-    Some(Card {
+    Card {
         id: text(r, "id").to_string(),
         row: r.clone(),
         title: text(r, "title").to_string(),
-        column: column_of(board.as_deref())?,
+        column: column_of(board.as_deref()),
         board,
         board_order: float(r, "board_order"),
         project: project_of(r.get("group_name").and_then(Value::as_str)),
         parent: opt_text(r, "parent"),
         made: made(r),
         idea: num(r, "idea") == 1,
-    })
+    }
 }
 
 pub fn sort_cards(cards: &mut [Card]) {

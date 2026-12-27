@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -185,21 +186,48 @@ internal fun TitledList(
     }
 }
 
-// The name of a group of rows. A line parts it from the group above.
+// The line that parts a group of rows from the group above.
+@Composable
+private fun GroupLine(first: Boolean) {
+    if (!first) Box(Modifier.fillMaxWidth().height(Tokens.hairline).background(palette.border))
+}
+
+@Composable
+private fun GroupLabel(label: String, modifier: Modifier = Modifier) = Text(
+    label,
+    modifier.semantics { heading() },
+    style = Type.callout.copy(fontWeight = FontWeight.SemiBold),
+    color = palette.fgQuiet,
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis
+)
+
+private val GROUP_PAD =
+    PaddingValues(start = Tokens.headPad, top = Tokens.sp6, end = Tokens.headPad, bottom = Tokens.sp4)
+
+// The name of a group of rows.
 @Composable
 internal fun GroupName(label: String?, first: Boolean) = Column(Modifier.fillMaxWidth()) {
-    if (!first) Box(Modifier.fillMaxWidth().height(Tokens.hairline).background(palette.border))
-    if (label == null) return@Column
-    Text(
-        label,
-        Modifier.padding(start = Tokens.headPad, top = Tokens.sp6, end = Tokens.headPad, bottom = Tokens.sp4)
-            .semantics { heading() },
-        style = Type.callout.copy(fontWeight = FontWeight.SemiBold),
-        color = palette.fgQuiet,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-    )
+    GroupLine(first)
+    if (label != null) GroupLabel(label, Modifier.padding(GROUP_PAD))
 }
+
+// The name of a group that opens and closes.
+@Composable
+internal fun FoldName(label: String, first: Boolean, open: Boolean, onFold: () -> Unit) =
+    Column(Modifier.fillMaxWidth()) {
+        GroupLine(first)
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = if (open) "Close" else "Open", onClick = onFold)
+                .heightIn(min = Tokens.touch).padding(GROUP_PAD),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Tokens.sp2)
+        ) {
+            GroupLabel(label)
+            TileworkIcon(if (open) "fold-open" else "fold-shut", null, Tokens.stateIcon, tint = palette.fgQuiet)
+        }
+    }
 
 @Composable
 private fun Bone(part: Float, color: Color) =

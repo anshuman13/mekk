@@ -1,6 +1,7 @@
 // The design system as Mekk uses it: every colour, size, icon and part is Tilework's. Here is only which theme the settings
 // ask for, and what Mekk answers for Tilework. Views read `Theme::of(cx)`.
 mod failed;
+pub mod icons;
 pub mod press;
 mod reason;
 

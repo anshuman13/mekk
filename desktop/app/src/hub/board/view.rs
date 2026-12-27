@@ -8,10 +8,11 @@ use gpui_kit::*;
 use super::list::made_text;
 use super::looks::{Fact, Look};
 use super::picked::Ask;
-use super::rules::{COLUMNS, Card, FIRST_COLUMN, column_label};
+use super::rules::{CANCELED, COLUMNS, Card, FIRST_COLUMN, column_label};
 use super::{Board, COLUMN_GAP, COLUMN_W, CONTEXT, CardDrag, Shown, bar};
 use crate::hub::lead::foot;
 use crate::theme::Colors;
+use crate::theme::icons::CANCELED_MARK;
 use crate::theme::kit::Tip as _;
 use crate::theme::menu::{self, Entry};
 use crate::theme::press::press;
@@ -41,6 +42,7 @@ pub(super) fn mark_of(col: &str, c: &Colors) -> (&'static str, Hsla) {
         "planned" => ("mark-empty", c.fg_muted),
         "building" => ("mark-half", c.mark_going),
         "done" => ("pass-filled", c.mark_done),
+        CANCELED => (CANCELED_MARK, c.fg_muted),
         _ => ("mark-dashed", c.fg_muted),
     }
 }

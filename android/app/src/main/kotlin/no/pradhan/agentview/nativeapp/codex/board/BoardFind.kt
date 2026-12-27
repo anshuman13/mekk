@@ -31,8 +31,10 @@ import no.pradhan.agentview.nativeapp.codex.Row as ItemRow
 @Composable
 internal fun FindPage(rows: BoardRows, now: Long, links: FindLinks) {
     var words by rememberSaveable { mutableStateOf("") }
-    // Whether the done ones are open, once you pressed their row. They are when only they match.
+    // Whether the done ones and the cancelled ones are open, once you pressed their row. They are when nothing
+    // over them matches.
     var done by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var canceled by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var opened by rememberSaveable { mutableStateOf(false) }
     val focus = remember { !opened }
     LaunchedEffect(Unit) { opened = true }
@@ -43,6 +45,7 @@ internal fun FindPage(rows: BoardRows, now: Long, links: FindLinks) {
         SearchField(words, {
             words = it
             done = null
+            canceled = null
             list.requestScrollToItem(0)
         }, "Words from a task", focus = focus)
         when {
@@ -55,6 +58,8 @@ internal fun FindPage(rows: BoardRows, now: Long, links: FindLinks) {
                     TaskRow(card, { links.open(card) }, under = under)
                 }
                 hits(found, open, { done = !open }, row)
+                val shown = canceled ?: (found.open.isEmpty() && found.done.isEmpty())
+                canceledHits(found.canceled, shown, { canceled = !shown }, row)
             }
         }
     }
@@ -78,6 +83,17 @@ private fun LazyListScope.hits(
         item(key = "month:$month") { SectionHeader(month) }
         items(cards, key = { it.key }) { row(it) }
     }
+}
+
+private fun LazyListScope.canceledHits(
+    cards: List<ItemRow>,
+    open: Boolean,
+    onToggle: () -> Unit,
+    row: @Composable (ItemRow) -> Unit
+) {
+    if (cards.isEmpty()) return
+    item(key = "canceled") { SectionHeader(Column.Canceled.label, open = open, onToggle = onToggle) }
+    if (open) items(cards, key = { it.key }) { row(it) }
 }
 
 @Composable

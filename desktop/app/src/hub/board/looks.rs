@@ -3,11 +3,11 @@
 use hubstore::sync::{num, parse_times};
 use serde::{Deserialize, Serialize};
 
-use super::rules::{COLUMNS, Card, Project, State, sort_cards};
+use super::rules::{CANCELED, COLUMNS, Card, Project, State, sort_cards};
 
 const DAY: i64 = 86_400_000;
 // The list has what is worked on first.
-const LIST: [&str; 4] = ["building", "planned", "ideas", "done"];
+const LIST: [&str; 5] = ["building", "planned", "ideas", "done", CANCELED];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -80,7 +80,7 @@ impl Ordering {
     }
 }
 
-// Which done tasks show.
+// Which done and cancelled tasks show, by when they became so.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Completed {
@@ -113,11 +113,12 @@ impl Completed {
             Self::Week => 7,
             Self::Month => 30,
         };
-        done_at(card) >= now - days * DAY
+        moved_at(card) >= now - days * DAY
     }
 }
 
-pub fn done_at(c: &Card) -> i64 {
+// When it was moved to the column it is in.
+pub fn moved_at(c: &Card) -> i64 {
     let moved = parse_times(c.row.get("field_times")).get("board").copied();
     moved.unwrap_or_else(|| num(&c.row, "updated_at"))
 }
@@ -265,6 +266,8 @@ pub struct Look {
     pub projects: Pass,
     // The groups that are closed, by their key.
     pub folded: Vec<String>,
+    // The group of cancelled tasks is open. It starts closed.
+    pub canceled: bool,
     pub listing: Listing,
 }
 
@@ -282,6 +285,7 @@ impl Default for Look {
             status: Pass::default(),
             projects: Pass::default(),
             folded: Vec::new(),
+            canceled: false,
             listing: Listing::default(),
         }
     }
@@ -334,6 +338,7 @@ impl Look {
             status: self.status.clone(),
             projects: self.projects.clone(),
             folded: self.folded.clone(),
+            canceled: self.canceled,
             listing: self.listing.clone(),
             ..Self::default()
         };
@@ -346,16 +351,35 @@ impl Look {
             status: std::mem::take(&mut self.status),
             projects: std::mem::take(&mut self.projects),
             folded: std::mem::take(&mut self.folded),
+            canceled: self.canceled,
             listing: std::mem::take(&mut self.listing),
             ..Self::default()
         };
+    }
+
+    pub fn is_open(&self, group: &Group) -> bool {
+        match group.by {
+            By::Status(CANCELED) => self.canceled,
+            _ => !self.folded.contains(&group.key()),
+        }
+    }
+
+    pub fn fold(&mut self, group: &Group) {
+        let key = group.key();
+        if group.by == By::Status(CANCELED) {
+            self.canceled = !self.canceled;
+        } else if let Some(at) = self.folded.iter().position(|k| *k == key) {
+            self.folded.remove(at);
+        } else {
+            self.folded.push(key);
+        }
     }
 
     // In this view, before the filters.
     fn in_view(&self, c: &Card, now: i64) -> bool {
         self.tab.has(c.column)
             && (self.subtasks || c.parent.is_none())
-            && (c.column != "done" || self.completed.has(c, now))
+            && (!matches!(c.column, "done" | CANCELED) || self.completed.has(c, now))
     }
 
     pub fn passes(&self, c: &Card) -> bool {
@@ -411,15 +435,13 @@ impl Look {
             Grouping::Project => {
                 let all: Vec<Card> = LIST.iter().flat_map(|col| of(col)).collect();
                 let names = projects.iter().map(String::as_str).chain([""]);
+                // A cancelled task can name a project that is gone.
+                let place = |c: &Card| c.project.clone().filter(|p| projects.contains(p)).unwrap_or_default();
                 names
                     .filter(|name| self.projects.has(name))
                     .map(|name| Group {
                         by: By::Project(name.to_owned()),
-                        cards: all
-                            .iter()
-                            .filter(|c| c.project.as_deref().unwrap_or_default() == name)
-                            .cloned()
-                            .collect(),
+                        cards: all.iter().filter(|c| place(c) == name).cloned().collect(),
                     })
                     .collect()
             }

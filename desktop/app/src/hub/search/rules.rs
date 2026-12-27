@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use hubstore::sync::{Row, text};
 use serde_json::Value;
 
-use crate::hub::board::rules::{CARD, column_of};
+use crate::hub::board::rules::CARD;
 use crate::hub::heard::SaidHit;
 use crate::hub::jobs::rules::job_name;
 use crate::hub::meetings::decisions::{self, with_words};
@@ -212,11 +212,7 @@ pub struct Data<'a> {
 }
 
 pub fn is_task(r: &Row) -> bool {
-    // Dropped tasks of the Board show nowhere.
-    let dropped = text(r, "status") == CARD && column_of(r.get("board").and_then(Value::as_str)).is_none();
-    !deleted(r)
-        && !dropped
-        && (finished(r) || !["dismissed", "point", "raised", "goal", "project"].contains(&text(r, "status")))
+    !deleted(r) && (finished(r) || !["dismissed", "point", "raised", "goal", "project"].contains(&text(r, "status")))
 }
 
 fn task_hit(r: &Row, query: &str, now: i64) -> Hit {

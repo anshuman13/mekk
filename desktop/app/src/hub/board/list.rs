@@ -71,7 +71,7 @@ impl Board {
             if group.by != By::Nothing {
                 lines.push(Line::Head(g));
             }
-            if look.folded.contains(&group.key()) {
+            if !look.is_open(group) {
                 continue;
             }
             let on: Vec<bool> = group.cards.iter().map(|card| self.picked.has(&card.id)).collect();
@@ -138,14 +138,14 @@ impl Board {
             b.new_task_in(col, project, window, cx);
         });
         let fold = on(cx, {
-            let key = key.clone();
-            move |b, _, cx| b.fold(&key, cx)
+            let group = group.clone();
+            move |b, _, cx| b.fold(&group, cx)
         });
         let mut head = GroupHeader::new(format!("board-{key}"), label)
             .mark(icon, color)
             .count(group.cards.len())
             .on_add("New task", move |_, window, cx| add(window, cx))
-            .on_fold(!look.folded.contains(&key), move |_, window, cx| fold(window, cx));
+            .on_fold(look.is_open(group), move |_, window, cx| fold(window, cx));
         if matches!(group.by, By::Status("building" | "done")) {
             head = head.tinted();
         }
@@ -334,26 +334,20 @@ impl Board {
             .into_any_element()
     }
 
-    fn fold(&mut self, key: &str, cx: &mut Context<Self>) {
-        let turn = |look: &mut Look| match look.folded.iter().position(|k| k == key) {
-            Some(at) => {
-                look.folded.remove(at);
-            }
-            None => look.folded.push(key.to_owned()),
-        };
+    fn fold(&mut self, group: &Group, cx: &mut Context<Self>) {
         if self.projects.open.is_some() {
-            turn(Rc::make_mut(&mut self.projects.look));
+            Rc::make_mut(&mut self.projects.look).fold(group);
             cx.notify();
         } else {
-            self.relook(turn, cx);
+            self.relook(|look| look.fold(group), cx);
         }
     }
 
     // The tasks of the list that shows, from the top.
     pub(super) fn listed(&self, cx: &App) -> Vec<String> {
         let shown = self.shown(cx);
-        let folded = &self.look_now().folded;
-        let open = shown.groups.iter().filter(|g| !folded.contains(&g.key()));
+        let look = self.look_now();
+        let open = shown.groups.iter().filter(|g| look.is_open(g));
         open.flat_map(|g| &g.cards).map(|card| card.id.clone()).collect()
     }
 

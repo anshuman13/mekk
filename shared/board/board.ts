@@ -2,23 +2,24 @@
 // Cases in shared/fixtures/board-moves.json and board-view.json run on all sides,
 // those of `first`, `idea` and board-find.json only in the two apps.
 
-// The stored values, in order: Unrefined, Backlog, In progress, Done.
-export const COLUMNS = ['ideas', 'planned', 'building', 'done'] as const;
+// The stored values, in order: Unrefined, Backlog, In progress, Done, Canceled.
+export const COLUMNS = ['ideas', 'planned', 'building', 'done', 'dropped'] as const;
 export type Column = (typeof COLUMNS)[number];
 
 // Where every new card lands.
 export const FIRST_COLUMN: Column = 'ideas';
+export const CANCELED: Column = 'dropped';
 
 export const CARD = 'card';
 // The row of a project: title is its name, text its summary, board_order its place in the list.
 export const PROJECT = 'project';
 
-// Null for a card dropped before Delete replaced that column: the Board does not show it.
-export function columnOf(board: string | null | undefined): Column | null {
-  if (board === 'dropped') return null;
+export function columnOf(board: string | null | undefined): Column {
   if (board === 'check') return 'building';
   return COLUMNS.find((c) => c === board) ?? FIRST_COLUMN;
 }
+
+const isCanceled = (c: Pick<BoardCard, 'board'>) => columnOf(c.board) === CANCELED;
 
 // What a card needs for its place: made is its creation time, group_name its project.
 export type BoardCard = {
@@ -33,29 +34,29 @@ export type BoardCard = {
 
 export const projectOf = (group: string | null | undefined) => group?.trim() || null;
 
-// The names that cards on the Board have, and those of the projects' own rows.
+// The names that cards have, and those of the projects' own rows. A cancelled card alone makes no project.
 export function projects(cards: Pick<BoardCard, 'board' | 'group_name'>[], rows: string[] = []): string[] {
-  const used = cards.filter((c) => columnOf(c.board)).flatMap((c) => projectOf(c.group_name) ?? []);
+  const used = cards.filter((c) => !isCanceled(c)).flatMap((c) => projectOf(c.group_name) ?? []);
   const names = [...used, ...rows.flatMap((n) => projectOf(n) ?? [])];
   const key = (name: string) => name.toLowerCase();
   const less = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   return [...new Set(names)].sort((a, b) => less(key(a), key(b)) || less(a, b));
 }
 
-// The task a card is a subtask of. There is one level: a card under a subtask, or whose parent is not on the Board,
+// The task a card is a subtask of. There is one level: a card under a subtask, or whose parent is gone or cancelled,
 // stands by itself.
 export function parentOf<C extends BoardCard>(cards: C[], card: C): C | null {
-  const on = (id: string | null | undefined) => cards.find((c) => c.id === id && columnOf(c.board)) ?? null;
+  const on = (id: string | null | undefined) => cards.find((c) => c.id === id && !isCanceled(c)) ?? null;
   const parent = card.parent && card.parent !== card.id ? on(card.parent) : null;
   return parent && !(parent.parent && parent.parent !== parent.id && on(parent.parent)) ? parent : null;
 }
 
 export type Progress = { done: number; total: number; state: 'todo' | 'going' | 'done' };
 
-// How far a project is by its tasks, or a task by its subtasks.
+// How far a project is by its tasks, or a task by its subtasks. Cancelled ones do not count.
 export function progressOf(cards: BoardCard[]): Progress {
-  const columns = cards.map((c) => columnOf(c.board));
-  const [done, total] = [columns.filter((c) => c === 'done').length, cards.length];
+  const columns = cards.map((c) => columnOf(c.board)).filter((c) => c !== CANCELED);
+  const [done, total] = [columns.filter((c) => c === 'done').length, columns.length];
   const state = total && done === total ? 'done' : done || columns.includes('building') ? 'going' : 'todo';
   return { done, total, state };
 }
@@ -69,7 +70,7 @@ export type Project = { name: string; row: string | null; progress: Progress };
 // The list of projects: those with a row in their order, then the others by name, and the finished ones
 // last. Subtasks do not count.
 export function projectList(rows: ProjectRow[], cards: BoardCard[]): Project[] {
-  const tasks = cards.filter((c) => columnOf(c.board) && !parentOf(cards, c));
+  const tasks = cards.filter((c) => !parentOf(cards, c));
   const at = (r: ProjectRow) => r.board_order ?? 0;
   const own = new Map<string, string>();
   for (const r of [...rows].sort((a, b) => at(a) - at(b) || a.made - b.made)) {
@@ -123,10 +124,10 @@ export function viewCards<C extends BoardCard>(
   rows: string[] = [],
 ): Record<Column, C[]> {
   const project = shownProject(cards, view, rows);
-  const columns: Record<Column, C[]> = { ideas: [], planned: [], building: [], done: [] };
+  const columns: Record<Column, C[]> = { ideas: [], planned: [], building: [], done: [], dropped: [] };
   for (const c of sortCards(cards)) {
     const col = columnOf(c.board);
-    if (col && !parentOf(cards, c) && (!project || projectOf(c.group_name) === project)) columns[col].push(c);
+    if (!parentOf(cards, c) && (!project || projectOf(c.group_name) === project)) columns[col].push(c);
   }
   return columns;
 }

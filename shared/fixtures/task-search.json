@@ -35,6 +35,7 @@
       { "name": "unassigned dated", "row": { "status": "unassigned", "at": 1796198400000, "updated_at": 1 }, "state": "Unassigned" },
       { "name": "unassigned undated", "row": { "status": "unassigned", "at": null, "updated_at": 1 }, "state": "Unassigned" },
       { "name": "a task of the Board", "row": { "status": "card", "at": null, "updated_at": 1 }, "state": "Board" },
+      { "name": "a cancelled task of the Board", "row": { "status": "card", "board": "dropped", "at": null, "updated_at": 1 }, "state": "Canceled" },
       { "name": "note", "row": { "status": "note", "at": 1796371200000, "updated_at": 1 }, "state": "Note" },
       { "name": "done", "row": { "status": "done", "at": 1796198400000, "updated_at": 900 }, "state": "Done 900" },
       { "name": "closed by Mordin before it was confirmed", "row": { "status": "dismissed", "tags": "auto-done", "at": null, "updated_at": 900 }, "state": "Done 900" }

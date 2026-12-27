@@ -13,6 +13,7 @@ import no.pradhan.agentview.nativeapp.codex.overview.asked
 import no.pradhan.agentview.nativeapp.codex.overview.hasTime
 import no.pradhan.agentview.nativeapp.codex.overview.lateFor
 import no.pradhan.agentview.nativeapp.codex.replyDrafts
+import no.pradhan.agentview.nativeapp.codex.search.cardWord
 import no.pradhan.agentview.nativeapp.codex.shownTitle
 import no.pradhan.agentview.nativeapp.codex.taskMetaParts
 import no.pradhan.agentview.nativeapp.ui.RingState
@@ -96,7 +97,7 @@ private fun dayAndTime(at: Long, now: Long): String {
 fun taskEnd(row: Row, end: End, now: Long): String? = when {
     isClosed(row) -> pastDay(row.statusTime, now)
     row.status == "note" -> "Note"
-    row.status == CARD -> "Board"
+    row.status == CARD -> cardWord(row)
     end == End.First -> oldDate(slidSince(row), now)
     else -> taskLate(row, now) ?: whenOf(row, end, now)
 }

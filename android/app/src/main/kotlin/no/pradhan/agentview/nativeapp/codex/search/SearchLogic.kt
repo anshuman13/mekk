@@ -7,6 +7,7 @@ import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.DAYS_PER_WEEK
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.board.CARD
+import no.pradhan.agentview.nativeapp.codex.board.Column
 import no.pradhan.agentview.nativeapp.codex.board.PROJECT
 import no.pradhan.agentview.nativeapp.codex.board.column
 import no.pradhan.agentview.nativeapp.codex.codexZone
@@ -148,11 +149,12 @@ private fun passes(q: Query, r: Row, now: Long): Boolean {
 }
 
 // The filters, then every word in title, notes, people, source or tags (a
-// #word in tags only, an @word in people); open and suggested first, then unassigned, then notes, then done; every word
-// in the title (text when untitled) before some before none; open and unassigned rows by due time (undated last), notes
-// and done rows newest first.
+// #word in tags only, an @word in people); open and suggested first, then unassigned, then notes, then done, then
+// cancelled; every word in the title (text when untitled) before some before none; open and unassigned rows by due time
+// (undated last), notes, done and cancelled rows newest first.
 // Search rank groups and tiers past the plain ones: done tasks, and undated meetings.
 private const val DONE_GROUP = 3
+private const val CANCELED_GROUP = 4
 private const val UNDATED_TIER = 3
 
 private fun changed(r: Row) = if (isClosed(r)) r.statusTime else r.updatedAt
@@ -181,6 +183,7 @@ fun searchTasks(rows: List<Row>, query: String, now: Long = System.currentTimeMi
         val group = when (r.status) { "unassigned" -> 1
             "note" -> 2
             "done", "dismissed" -> DONE_GROUP
+            CARD -> if (r.column == Column.Canceled) CANCELED_GROUP else 0
             else -> 0 }
         // Finished tasks are listed by when they were finished, wherever the words are.
         Hit(r, group, if (q.onlyFinished || inTitle == plain.size) 0 else if (inTitle > 0) 1 else 2)
@@ -201,9 +204,7 @@ fun searchTasks(rows: List<Row>, query: String, now: Long = System.currentTimeMi
 // The rows Tasks search and Search rank: every live task and note of the shown profile (web isTask), not only those on
 // screen.
 private fun isTask(r: Row) =
-    // Dropped tasks of the Board show nowhere.
-    !r.deleted && !(r.status == CARD && r.column == null) &&
-        (isFinished(r) || r.status !in listOf("dismissed", "point", "raised", GOAL, PROJECT))
+    !r.deleted && (isFinished(r) || r.status !in listOf("dismissed", "point", "raised", GOAL, PROJECT))
 
 fun taskSearchRows(
     items: List<Row>,
@@ -213,6 +214,9 @@ fun taskSearchRows(
 ): List<Row> =
     searchTasks(items.filter { isTask(it) && matchesProfile(profile, it) }, query, now)
 
+// A task of the Board, in the word that other pages have for it.
+fun cardWord(row: Row) = if (row.column == Column.Canceled) row.column.label else "Board"
+
 // What a search hit is, in the task row's words.
 fun hitState(
     row: Row,
@@ -221,7 +225,7 @@ fun hitState(
     day: (Long) -> String = { dayIn(it, now) }
 ): String? = when (row.status) {
     "done", "dismissed" -> "Done ${day(row.statusTime)}"
-    CARD -> "Board"
+    CARD -> cardWord(row)
     "note" -> "Note"
     "suggested" -> "To review"
     "unassigned" -> "Unassigned"

@@ -188,7 +188,7 @@ private fun TaskPage(
                 val onMove = { column: Column -> act.close(card, column) { to.onDone(parent) } }
                 val onProject = { to: String? -> act.toProject(card, to) }
                 TaskProps(
-                    Choice(card.column ?: Column.Unrefined, onMove.takeUnless { hub.readOnly }),
+                    Choice(card.column, onMove.takeUnless { hub.readOnly }),
                     // A subtask goes with the project of its task.
                     Choice(project, onProject.takeUnless { hub.readOnly }).takeIf { parent == null },
                     rows.projects,

@@ -37,6 +37,7 @@ internal val Column.mark get() = when (this) {
     Column.Backlog -> "mark-empty"
     Column.InProgress -> "mark-half"
     Column.Done -> "mark-complete"
+    Column.Canceled -> "mark-failed"
 }
 
 @Composable
@@ -44,6 +45,7 @@ internal fun Column.tint() = when (this) {
     Column.Unrefined, Column.Backlog -> palette.markOpen
     Column.InProgress -> palette.markGoing
     Column.Done -> palette.markDone
+    Column.Canceled -> palette.fgMuted
 }
 
 internal val ItemRow.shownTitle get() = title?.ifBlank { null } ?: "Untitled"
@@ -87,7 +89,7 @@ internal fun TaskRow(
     project: String? = null,
     under: String? = null
 ) {
-    val column = card.column ?: Column.Unrefined
+    val column = card.column
     val mark: @Composable () -> Unit = {
         TileworkIcon(column.mark, column.label, Tokens.icon, tint = column.tint())
     }
@@ -107,9 +109,17 @@ internal fun LazyListScope.taskGroups(
     groups: List<RowGroup>,
     look: Look,
     projectOf: (ItemRow) -> String?,
+    onLook: (Look) -> Unit,
     onOpen: (ItemRow) -> Unit
 ) = groups.forEachIndexed { i, group ->
-    item(key = "head:${group.key}") { GroupName(group.label, first = i == 0) }
+    item(key = "head:${group.key}") {
+        if (group.open == null) {
+            GroupName(group.label, first = i == 0)
+        } else {
+            FoldName(group.label.orEmpty(), first = i == 0, group.open) { onLook(look.copy(canceled = !group.open)) }
+        }
+    }
+    if (group.open == false) return@forEachIndexed
     items(group.rows, key = { it.key }) { card ->
         TaskRow(card, { onOpen(card) }, look, projectOf(card).takeIf { look.showProject })
     }

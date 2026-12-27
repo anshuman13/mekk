@@ -528,7 +528,7 @@ To review also has the actions nobody took. There is no Not mine list, and a per
 
 ### Board
 
-A planning board of tasks in Unrefined, Backlog, In progress and Done. You move them by hand, and a
+A planning board of tasks in Unrefined, Backlog, In progress, Done and Canceled. You move them by hand, and a
 build moves its own: to In progress when it starts and to Done when it is built (`server/src/board/builds.ts`). The rules are in
 `shared/board/board.ts` and `shared/board/sketch.ts` with `shared/fixtures/board-*.json`. What the
 list shows and the search finds is in both apps (`rules.rs`, `BoardLogic.kt`).
@@ -537,10 +537,15 @@ On the Mac it follows Linear: a list of all tasks in groups, or cards in columns
 with one button, the tasks in progress (five, then Show all) and the projects, with a tab for each status behind its menu. Each
 device remembers how it shows them.
 
-- A card is an `items` row with status `card`, so it syncs and shows in Search, as Board, but not in Tasks or Today.
+- A card is an `items` row with status `card`, so it syncs and shows in Search, as Board or Canceled, but not in Tasks or Today.
   The search of Tasks finds it too, without a tick: it is done on its own page
-- The stored columns are `ideas`, `planned`, `building` and `done`. A missing or unknown value is Unrefined, `check` from
-  before is In progress, and a card stored as `dropped` is not on the board
+- The stored columns are `ideas`, `planned`, `building`, `done` and `dropped` (Canceled). A missing or unknown value is Unrefined,
+  and `check` from before is In progress
+- Canceled is for a task you no longer want. It is picked where every other status is, comes last, and has Undo. Its group in the
+  list starts closed. A cancelled task does not count in the progress of its project or its task, is never built, and does not make a
+  project by itself. One whose project is gone stands under No project when the list is grouped by project. A cancelled subtask
+  stays under its task, and a subtask of a cancelled task stands alone until that task is back. The `board` tool can cancel a task,
+  and finds cancelled ones only when it asks for `dropped` or an id
 - A new card lands in Unrefined, also when an agent makes it with the `board` tool; the plus of a column makes it there
 - The board has every card, work and personal; Show does not apply to it
 - A project is the card's `group_name`. It can have a row of its own, an `items` row with status `project`: `title` is its name,
@@ -555,13 +560,13 @@ device remembers how it shows them.
 - Open tasks without a project stand under No project, after the open projects
 - Done, picked on the page of a task, closes it to the Board with Undo, wherever it was opened. A subtask goes back to its task
 - Find a task has every typed word in the title or the text, subtasks too. Those with all words in the title come first, then by
-  status. Done ones are folded under the month they were done, and open when only they match. When nothing matches, the words
-  become a task in Unrefined at once, with Undo, or go to Search
-- A card with `parent` is a subtask of that card and has its project. There is one level: a card whose parent is gone or is a
-  subtask itself stands alone. Subtasks are on the page of their task, and on the Mac also in the list and the columns, behind the
+  status. Done ones are folded under the month they were done, and open when only they match. Cancelled ones
+  are folded last. When nothing matches, the words become a task in Unrefined at once, with Undo, or go to Search
+- A card with `parent` is a subtask of that card and has its project. There is one level: a card whose parent is gone,
+  cancelled or a subtask itself stands alone. Subtasks are on the page of their task, and on the Mac also in the list and the columns, behind the
   name of their task. They start in Unrefined
-- A project is as far as its tasks, and a task as its subtasks: the share that is done, rounded down. Its mark is grey before
-  anything started, then yellow, and green when all are done. Nothing moves a task to Done by itself
+- A project is as far as its tasks, and a task as its subtasks: the share that is done, rounded down, without the
+  cancelled ones. Its mark is grey before anything started, then yellow, and green when all are done. Nothing moves a task to Done by itself
 - On the phone the filter of the columns shows one project or all, and a new card gets the filtered project. The desktop keeps its
   view, filters and display options in `gpui-board.json`, the phone in its own settings; the `briefs` row `board-view` of older versions is ignored
 - A card shows its title, its project and how many of its subtasks are done
@@ -596,10 +601,10 @@ right (`bar.rs`, `display.rs`). What they do is in `looks.rs`.
 - A filter is by status or by project, with several values, as "is" or "is not". The ones that are on stand in a bar under the views,
   and the end of the list says how many tasks they hide
 - Display options choose the list or the columns, the grouping (status, project or none), the order (by hand, title or created), which
-  done tasks show, subtasks, empty groups, and what a row says. A dot on the button says that something was changed, and Reset puts
-  it back
-- The list (`list.rs`) has the groups In progress, Backlog, Unrefined and Done. A group folds, and its plus makes a task there. A row
-  has its status, title, subtasks, project and the day it was made
+  done and cancelled tasks show, subtasks, empty groups, and what a row says. A dot on the button says that something was changed, and
+  Reset puts it back
+- The list (`list.rs`) has the groups In progress, Backlog, Unrefined, Done and Canceled. A group folds, and its plus makes a task
+  there. A row has its status, title, subtasks, project and the day it was made
 - The columns (`view.rs`) are 340 px wide, each with its count, plus and a menu with Select all, and the board scrolls sideways when
   they do not fit. A column without tasks shows only while a card is dragged, or with Show empty columns. A card moves by drag or with
   ⌥ and an arrow. A drag near an edge scrolls the column or the board
@@ -658,8 +663,9 @@ the large title stand over the list; the title gets small in the header as the l
 - The tabs are All tasks, Active (In progress) and Backlog (Backlog and Unrefined). The icon in the chosen tab opens the filters
   (`look/LookFilter.kt`): project and status, each with one value or more. A tap on "is" turns a filter around
 - More has Find in view, Display options and Copy link. Display options (`look/DisplaySheet.kt`) are the grouping, the order, which
-  done tasks show, the sub-tasks, the lines of a title and what a row shows. `look/Look.kt` has the rules, the same as the desktop's
-  `looks.rs`. This phone remembers all of it, and each list keeps its scroll place while the app runs
+  done and cancelled tasks show, the sub-tasks, the lines of a title and what a row shows. `look/Look.kt` has the rules, the
+  same as the desktop's `looks.rs`. This phone remembers all of it, and each list keeps its scroll place while the app runs
+- Canceled is the last group and the only one that folds.
 - A tap on a row opens the task; the status changes there. Find in view (`BoardFind.kt`) is a page of its own, whose words and place
   stay while a task is open over it
 

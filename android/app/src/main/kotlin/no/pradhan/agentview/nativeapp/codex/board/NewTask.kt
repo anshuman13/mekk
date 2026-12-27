@@ -25,7 +25,7 @@ class NewTask(private val kv: KeyValue) {
 
     val title get() = now.title
     val text get() = now.text
-    val column get() = Column.of(now.board) ?: Column.Unrefined
+    val column get() = Column.of(now.board)
     val project get() = now.project
 
     // Images on their way into the text. Counted here because an upload goes on when the page closes, and the page may

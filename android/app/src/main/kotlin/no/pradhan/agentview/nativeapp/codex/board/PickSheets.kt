@@ -24,7 +24,7 @@ internal fun projectItem(project: String, heading: String? = null) =
 internal fun StatusPicker(current: Column, pick: (Column) -> Unit, onDismiss: () -> Unit) =
     Picker("Status", Column.entries.map { statusItem(it) }, setOf(current.key), { key ->
         onDismiss()
-        Column.of(key)?.let(pick)
+        pick(Column.of(key))
     }, onDismiss)
 
 // One of the projects or none.
