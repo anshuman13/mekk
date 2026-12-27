@@ -65,11 +65,11 @@ fun StageMark(stage: Stage, modifier: Modifier = Modifier, desc: String? = null)
 
 // How far a project is, as a hexagon that fills. What asks or was left out reads as it does on a task.
 @Composable
-fun ProjectMark(stage: Stage, modifier: Modifier = Modifier, percent: Int = 0) {
+fun ProjectMark(stage: Stage, modifier: Modifier = Modifier, percent: Int = 0, tint: Color = stage.color()) {
     val icon = when (stage) {
         Stage.Asks, Stage.Out -> stage.icon
         Stage.Done -> "hexagon-done"
         else -> hexagonOf(percent)
     }
-    TileworkIcon(icon, null, Tokens.icon, modifier, stage.color())
+    TileworkIcon(icon, null, Tokens.icon, modifier, tint)
 }

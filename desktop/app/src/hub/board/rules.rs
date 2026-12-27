@@ -114,6 +114,16 @@ impl Progress {
     pub fn percent(&self) -> usize {
         (100 * self.done).checked_div(self.total).unwrap_or(0)
     }
+
+    // What stands at the end of a project under the heading of its status.
+    pub fn count(&self) -> String {
+        match (self.state, self.total) {
+            (_, 0) => "No tasks".to_owned(),
+            (State::Going, total) => format!("{} of {total}", self.done),
+            (_, 1) => "1 task".to_owned(),
+            (_, total) => format!("{total} tasks"),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -176,6 +186,34 @@ pub fn project_list(rows: &[Row], cards: &[Card]) -> Vec<Project> {
         .collect();
     all.sort_by_key(Project::is_done);
     all
+}
+
+// The Projects page, by the places in `project_list`: what is worked on first, the finished ones last.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ProjectLine {
+    Head(State, usize),
+    Project(usize),
+}
+
+// More projects than this with one status give each status a heading. With fewer the status stands on the row.
+const FEW: usize = 2;
+
+pub fn project_lines(list: &[Project], done: bool) -> Vec<ProjectLine> {
+    let groups = [State::Going, State::Todo, State::Done].map(|state| {
+        let of = list.iter().enumerate().filter(|(_, p)| p.progress.state == state);
+        (state, of.map(|(at, _)| at).collect::<Vec<_>>())
+    });
+    let heads = groups.iter().any(|(_, of)| of.len() > FEW);
+    let mut lines = Vec::new();
+    for (state, of) in groups.into_iter().filter(|(_, of)| !of.is_empty()) {
+        if heads {
+            lines.push(ProjectLine::Head(state, of.len()));
+        }
+        if !heads || state != State::Done || done {
+            lines.extend(of.into_iter().map(ProjectLine::Project));
+        }
+    }
+    lines
 }
 
 // The projects on the first page of the Board: its open tasks without one come after the open projects.

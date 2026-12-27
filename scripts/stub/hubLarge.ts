@@ -230,14 +230,45 @@ const largeJob = (i: number) =>
 const CARDS = ['Rebuild %', 'Make % faster', 'Show % in dark mode', 'Let the shops change %'];
 const COLUMNS = ['ideas', 'ideas', 'planned', 'check', 'done', 'building'];
 const PROJECTS = ['Till', 'Shop app', 'Opening hours', 'Stock import', 'Handbook', 'Gift cards', 'Labels'];
-const largeCard = (i: number) =>
-  card(`lcard-${i}`, titled(i, fill(CARDS, i)), pick(COLUMNS, i), 10 + i, {
-    project: i % 8 === 7 ? undefined : pick(PROJECTS, i),
-    repo: i % 5 === 4 ? undefined : i % 4,
-    priority: i % 4,
-    est: i % 3 ? 100_000 * (1 + (i % 9)) : undefined,
-    moved: i % 9,
-  });
+const MORE_PROJECTS = [
+  'Click and collect',
+  'New receipts',
+  'Self checkout',
+  'Supplier invoices',
+  'Loyalty card for the customers of all the shops in the north',
+  'Returns',
+  'Shelf cameras',
+  'Staff rota',
+  'Winter prices',
+  'Repairs',
+  'Bread on order',
+  'Shop signs',
+  'Parking',
+  'Stock count',
+  'Deposit machines',
+  'Newsletter',
+  'Recipes',
+];
+// Three tasks each: a third of these projects is done, a third has one done task and the rest is not started.
+const inMore = (i: number) => (i < 3 * MORE_PROJECTS.length ? Math.floor(i / 3) : undefined);
+const moreColumn = (i: number, at: number) => (at % 3 === 0 || (at % 3 === 1 && i % 3 === 0) ? 'done' : 'planned');
+const largeCard = (i: number) => {
+  const at = inMore(i);
+  return card(
+    `lcard-${i}`,
+    titled(i, fill(CARDS, i)),
+    at === undefined ? pick(COLUMNS, i) : moreColumn(i, at),
+    10 + i,
+    cardOf(i, at),
+  );
+};
+const cardOf = (i: number, at?: number) => ({
+  project: at !== undefined ? MORE_PROJECTS[at] : i % 8 === 7 ? undefined : pick(PROJECTS, i),
+  repo: i % 5 === 4 ? undefined : i % 4,
+  priority: i % 4,
+  est: i % 3 ? 100_000 * (1 + (i % 9)) : undefined,
+  moved: i % 9,
+});
 
 const KINDS = ['channel', 'dm', 'mention'] as const;
 const largeChat = (i: number) => {

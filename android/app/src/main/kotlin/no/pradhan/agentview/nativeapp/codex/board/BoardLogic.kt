@@ -82,6 +82,14 @@ data class Progress(val done: Int, val total: Int, val state: ProgressState) {
     // Rounded down, so that 100 means all of them.
     val percent get() = if (total == 0) 0 else ALL * done / total
 
+    // What stands at the end of a project under the heading of its status.
+    val count get() = when {
+        total == 0 -> "No tasks"
+        state == ProgressState.Going -> "$done of $total"
+        total == 1 -> "1 task"
+        else -> "$total tasks"
+    }
+
     companion object {
         private const val ALL = 100
 
@@ -118,6 +126,17 @@ fun projectList(rows: List<ProjectRow>, cards: List<BoardCard>): List<Project> {
     val columns = tasks.groupBy({ projectOf(it.project) }, { Column.of(it.board) ?: Column.Unrefined })
     return (own.keys + projects(tasks)).map { Project(it, own[it], Progress.of(columns[it].orEmpty())) }
         .sortedBy { it.isDone }
+}
+
+// More projects than this with one status give each status a heading. With fewer the status stands on the row.
+private const val FEW = 2
+
+// The Projects page: what is worked on first, the finished ones last. headed is whether the statuses are headings.
+class ProjectGroups(list: List<Project>) {
+    val groups = listOf(ProgressState.Going, ProgressState.Todo, ProgressState.Done)
+        .map { state -> state to list.filter { it.progress.state == state } }
+        .filter { it.second.isNotEmpty() }
+    val headed = groups.any { it.second.size > FEW }
 }
 
 // The projects on the first page of the Board: its open tasks without one come after the open projects.

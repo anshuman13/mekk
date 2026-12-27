@@ -1,4 +1,4 @@
-// The Projects page with the table of all projects, and the page of one with its title, what it is for and its tasks, which
+// The Projects page with the list of all projects, and the page of one with its title, what it is for and its tasks, which
 // the Board opens too. The tasks without a project have such a page as well, with the name "". A project is its cards' `group_name`; its row, made when
 // something about it has to be kept, holds its summary and its place.
 use std::rc::Rc;
@@ -10,7 +10,7 @@ use hubstore::sync::{Row, new_capture, text};
 use serde_json::{Value, json};
 
 use super::first::At;
-use super::rules::{Card, PROJECT, Project, name_of, project_of};
+use super::rules::{Card, PROJECT, Project, ProjectLine, State, name_of, project_lines, project_of};
 use super::task::one_line;
 use super::view::mark_of;
 use super::{Board, Shown};
@@ -78,8 +78,11 @@ pub(super) struct Projects {
     pub summary: Field<TextareaState>,
     pub list: LongList,
     pub tasks: LongList,
-    // Where a dragged project would land.
-    pub over: Option<usize>,
+    // Whether the finished projects show, once you pressed their heading. They do when all are finished.
+    pub finished: Option<bool>,
+    // A dragged project is over the list, and the one it would land before, or after when true.
+    pub dragging: bool,
+    pub over: Option<(String, bool)>,
     _subs: [Subscription; 2],
 }
 
@@ -109,27 +112,29 @@ impl Projects {
             naming: None,
             title,
             summary,
-            list: LongList::with_bar(ROW_H),
+            list: LongList::with_bar(tokens::H_LIST),
             tasks: LongList::with_bar(ROW_H),
+            finished: None,
+            dragging: false,
             over: None,
             _subs: [a, b],
         }
     }
 
-    fn table(&self) -> &LongList {
+    fn rows(&self) -> &LongList {
         if self.open.is_some() { &self.tasks } else { &self.list }
     }
 
     pub fn ask(&self) {
-        self.table().ask();
+        self.rows().ask();
     }
 
     pub fn at(&self) -> Top {
-        self.table().at()
+        self.rows().at()
     }
 
     pub fn put(&self, top: Top) {
-        self.table().put(top);
+        self.rows().put(top);
     }
 }
 
@@ -467,23 +472,45 @@ impl Board {
     }
 
     pub(super) fn drop_project(&mut self, drag: &ProjectDrag, cx: &mut Context<Self>) {
-        let Some(at) = self.projects.over.take() else { return };
+        self.projects.dragging = false;
+        let Some((target, after)) = self.projects.over.take() else {
+            return;
+        };
         cx.notify();
-        let from = self.shown(cx).list.iter().position(|p| p.name == drag.0);
-        // The places are counted with the project itself still in its old one.
-        let before = usize::from(from.is_some_and(|i| i < at));
-        self.place_project(&drag.0, at - before, cx);
+        let shown = self.shown(cx);
+        let mut others = shown.list.iter().filter(|p| p.name != drag.0);
+        if let Some(at) = others.position(|p| p.name == target) {
+            self.place_project(&drag.0, at + usize::from(after), cx);
+        }
     }
 
-    // Alt with up or down.
+    // Alt with up or down: past the next one with the same status.
     pub(super) fn shift_project(&mut self, dy: i32, cx: &mut Context<Self>) {
         let (None, Some(name)) = (&self.projects.open, self.projects.cursor.clone()) else {
             return;
         };
-        let from = self.shown(cx).list.iter().position(|p| p.name == name);
-        if let Some(to) = from.and_then(|i| i.checked_add_signed(dy as isize)) {
-            self.place_project(&name, to, cx);
+        let shown = self.shown(cx);
+        let Some(state) = self.state_of(&name, cx) else { return };
+        let same = shown.list.iter().enumerate().filter(|(_, p)| p.progress.state == state);
+        let same: Vec<(usize, &Project)> = same.collect();
+        let from = same.iter().position(|(_, p)| p.name == name);
+        let to = from.and_then(|i| i.checked_add_signed(dy as isize));
+        if let Some((at, _)) = to.and_then(|to| same.get(to)) {
+            self.place_project(&name, *at, cx);
         }
+    }
+
+    pub(super) fn state_of(&self, name: &str, cx: &App) -> Option<State> {
+        self.project(name, cx).map(|p| p.progress.state)
+    }
+
+    pub(super) fn finished_show(&self, shown: &Shown) -> bool {
+        let all = shown.list.iter().all(Project::is_done);
+        self.projects.finished.unwrap_or(all)
+    }
+
+    pub(super) fn lines(&self, shown: &Shown) -> Vec<ProjectLine> {
+        project_lines(&shown.list, self.finished_show(shown))
     }
 
     pub(super) fn done_shows(&self, shown: &Shown) -> bool {
@@ -511,7 +538,11 @@ impl Board {
                 self.cursor = Some(id);
             }
         } else {
-            let names = shown.list.iter().map(|p| p.name.as_str()).collect();
+            let name = |line: &ProjectLine| match line {
+                ProjectLine::Project(at) => Some(shown.list[*at].name.as_str()),
+                ProjectLine::Head(..) => None,
+            };
+            let names = self.lines(&shown).iter().filter_map(name).collect();
             if let Some(name) = next(names, self.projects.cursor.as_deref()) {
                 self.projects.cursor = Some(name);
             }

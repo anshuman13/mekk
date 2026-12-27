@@ -614,8 +614,10 @@ first it shows. The Mordin icon brings Mordin's pages back. In a page under 820p
 Under the description are the subtasks, which fold away: a click opens one, a right click has the statuses and Delete, and the
 plus opens a field that makes one with each Enter. A subtask has the way back to its task in the header and no Project.
 
-Projects (`projects.rs`, `projects_view.rs`) is a page under Board in the sidebar: a table with the name and
-the status of each. A drag or ⌥ with an arrow moves one, a finished one only among the finished, and a right click has Rename and
+Projects (`projects.rs`, `projects_view.rs`) is a page under Board in the sidebar: the projects under In progress, Not started and
+Done, each with what it is for and its tasks ("2 of 8"). Done is folded with its count until you press it, unless all are done. When
+no status has more than two projects there are no headings, and the status stands on the row (`project_lines`). Only a done project
+has a coloured mark. A drag or ⌥ with an arrow moves one among those with its status, and a right click has Rename and
 Delete, all with Undo. A click there or on the Board opens the project: its name and what it is for, both to type in, and its open
 tasks, those in progress first, with the done ones folded under Done. Build starts a new chat with the open tasks in its box, not
 sent.
@@ -656,7 +658,7 @@ typed there waits on this phone until the task is made, which then shows on top 
 Under the description are the subtasks (`Subtasks.kt`): a tap opens one, a tap on its mark has the statuses, and the plus asks for
 a name.
 
-Projects (`ProjectsPage.kt`) is in the menu under Board: a list with the mark and status of each. A long press has Move up, Move
+Projects (`ProjectsPage.kt`) is in the menu under Board: the same groups as on the desktop. A long press has Move up, Move
 down, Rename and Delete. A tap opens the project (`ProjectPage.kt`): its name, what it is for, New task, its open tasks with the done ones folded under Done, and Build,
 which opens a new chat with the open tasks in its box, not sent. Rename and Delete are in its menu.
 

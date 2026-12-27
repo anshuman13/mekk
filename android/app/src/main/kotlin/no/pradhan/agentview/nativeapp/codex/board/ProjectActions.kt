@@ -65,12 +65,12 @@ class ProjectActions(
         }
     }
 
-    // Puts the project one place up or down, and writes the places that change.
-    fun shift(name: String, list: List<Project>, by: Int) {
+    // Puts the project at a place in the list, and writes the places that change.
+    fun place(name: String, list: List<Project>, to: Int) {
         val names = list.map { it.name }.toMutableList()
         val from = names.indexOf(name)
-        if (from < 0 || from + by !in names.indices) return
-        names.add(from + by, names.removeAt(from))
+        if (from < 0 || to !in names.indices) return
+        names.add(to, names.removeAt(from))
         names.forEachIndexed { i, n -> if (rowOf(n)?.boardOrder != i.toDouble()) keep(n, mapOf("board_order" to i)) }
     }
 }
