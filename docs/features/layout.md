@@ -364,12 +364,18 @@ the row Files with "6 of 6". The review findings stand under it.
   or Sign in. Sign in opens GitHub's page and shows the code to type there, then brings you back
 - **Stopped on conflicts**: the box lists the files, with Ask the chat to solve them and Abort, or Take the pull back after a pull. A
   long press on one has Mark as solved. A tick is git's own staging then
-- **The page's menu** has Get the newest, Change the last commit, Commits, Review the changes, Refresh and Undo all, which asks
+- **The page's menu** has Get the newest, Change the last commit, Commits, Kept copies, Review the changes, Refresh and Undo all, which asks
   first. Change the last commit puts its message in the field, with Cancel over it. It is off for a pushed commit and for a merge.
-  When your own changes are in the way of Get the newest, a dialog offers to set them aside and put them back
+  When your own changes are in the way of Get the newest, a dialog offers to set them aside and put them back.
+  When they do not fit after it, a line says that they are in Kept copies, with Open
 - **Commits** (`CommitsPage.kt`) has the folder, the branch, how far it is ahead or behind, and what the branch committed
   (`/api/git/branch`). A tap on a commit shows only its files. The menu of the list picks the base, opens all files, and
   shows uncommitted changes or hides whitespace changes
+- **Kept copies** (`KeptCopies.kt`, `CopyLogic.kt`) is in the page's menu, also in a folder without git. It lists what was undone in
+  the project, what a pull set aside and what was stashed in a terminal. A tap opens a copy with its files, and a tap on a file
+  opens its change with Bring back this file. For a file that has changed since, that page has Keep mine and Use the copy. The
+  menu of a copy has Remove, which asks first. A line over the page says what came back, with Undo, or why nothing did, with
+  Retry. Back goes one step: file, copy, list, Source control. In read-only mode nothing can be brought back or removed
 - **After an undo** a line offers to bring the changes back for 10 seconds, from the copy the server kept ([workspace.md](workspace.md#source-control)).
   Without a copy nothing is undone, and a dialog says why with Retry (`app/hub/HubUndo.kt`).
   Undo of one change is refused when the file changed since the page read it; a line says so and the page shows the new text

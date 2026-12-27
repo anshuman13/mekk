@@ -111,7 +111,7 @@ export async function openStash(root: string, hash: string) {
   const now = await onDisk(root, [...new Set([...changes, ...staged].map((c) => c.path))], hash);
   const files = changes.map((c): StashFile => {
     const at = now.get(c.path);
-    const state = torn.has(c.path) ? 'changed' : at === c.kept ? 'there' : at === c.was ? 'ready' : 'changed';
+    const state = at === c.kept ? 'there' : at === c.was && !torn.has(c.path) ? 'ready' : 'changed';
     const side = async (entry: string | null) => (entry ? gitSide(root, blobOf(entry) ?? '') : null);
     return {
       ...c,

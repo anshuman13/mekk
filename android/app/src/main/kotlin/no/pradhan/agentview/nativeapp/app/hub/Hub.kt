@@ -286,6 +286,9 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
     internal var lookingUp: Job? = null
     val sketchSlug = MutableStateFlow<String?>(null)
 
+    // The kept copy Source control is to open, or an empty text for the list.
+    val wantsCopy = MutableStateFlow<String?>(null)
+
     // finance?symbol= and finance?view=markets: the Finance page opens that stock page or that tab.
     val financeLink = MutableStateFlow<DeepLink?>(null)
 

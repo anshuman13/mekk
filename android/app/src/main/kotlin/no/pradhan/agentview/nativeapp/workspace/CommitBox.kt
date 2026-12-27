@@ -2,6 +2,7 @@ package no.pradhan.agentview.nativeapp.workspace
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -59,7 +60,6 @@ private fun LastLines(text: String, modifier: Modifier = Modifier) =
         CodeBlock(text, runnable = false)
     }
 
-// The title of a step, its line with `more` under it, and its buttons.
 @Composable
 fun StepWords(
     s: CommitStep,
@@ -67,13 +67,32 @@ fun StepWords(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     more: @Composable () -> Unit = {}
+) {
+    val press = { p: StepPress -> NamedPress(p.label) { onAct(p.does) } }
+    StepWords(s.title, s.under, s.main?.let(press), listOfNotNull(s.second?.let(press)), modifier, enabled, more = more)
+}
+
+class NamedPress(val label: String, val run: () -> Unit)
+
+// The title of a step with `end` beside it, its line with `more` under it, and its buttons. `main` is filled.
+@Composable
+fun StepWords(
+    title: String,
+    under: String?,
+    main: NamedPress?,
+    others: List<NamedPress>,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    end: (@Composable RowScope.() -> Unit)? = null,
+    more: @Composable () -> Unit = {}
 ) = Column(modifier) {
-    SectionHeader(s.title)
-    s.under?.let { HintLine(it) }
+    SectionHeader(title, action = end)
+    under?.let { HintLine(it) }
     more()
+    if (main == null && others.isEmpty()) return@Column
     ButtonRow(Modifier.padding(vertical = Tokens.sp4)) {
-        s.main?.let { p -> Button(p.label, { onAct(p.does) }, variant = ButtonVariant.Filled, enabled = enabled) }
-        s.second?.let { p -> Button(p.label, { onAct(p.does) }, enabled = enabled) }
+        main?.let { Button(it.label, it.run, variant = ButtonVariant.Filled, enabled = enabled) }
+        others.forEach { Button(it.label, it.run, enabled = enabled) }
     }
 }
 

@@ -52,9 +52,9 @@ data class GitRevFile(val exists: Boolean = false, val binary: Boolean = false, 
 @Serializable
 data class LastCommit(val hash: String, val parents: List<String> = emptyList(), val message: String = "")
 
-// `clash` is there when your own changes did not fit after the pull and are in the stash.
+// `clash` is there when your own changes did not fit after the pull and are in the stash, and `kept` is their entry.
 @Serializable
-data class PullReply(val pulled: Int? = null, val clash: String? = null)
+data class PullReply(val pulled: Int? = null, val clash: String? = null, val kept: String? = null)
 
 fun parseGitStatus(body: String): GitStatus = protocolJson.decodeFromString(GitStatus.serializer(), body)
 
@@ -82,8 +82,10 @@ fun stateWord(f: GitFile) = when (f.status) {
     else -> null
 }
 
-fun pathsBody(files: List<GitFile>) = buildJsonObject {
+// `all`: these are all the files that can be undone, which the copy then says.
+fun pathsBody(files: List<GitFile>, all: Boolean = false) = buildJsonObject {
     put("paths", JsonArray(files.map { JsonPrimitive(it.path) }))
+    if (all) put("all", true)
 }.toString()
 
 // What is ticked, for a commit or for the message of one.

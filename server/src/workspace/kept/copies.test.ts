@@ -245,6 +245,7 @@ describe("git's stash", () => {
     await p.back(copy.id, { over: ['a.txt'] });
     expect(p.read('a.txt')).toBe('mine\n');
     expect(p.sh(['ls-files', '-u'])).not.toBe('');
+    expect(await p.open(copy.id)).toMatchObject({ lost: 0, files: [{ state: 'there' }] });
   });
 
   it('removes one entry and leaves the others', async () => {

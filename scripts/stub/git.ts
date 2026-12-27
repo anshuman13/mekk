@@ -80,8 +80,6 @@ interface Repo {
   made: Commit[];
   changed: Change[];
   lastFetch: number;
-  // The stash entry a clash left.
-  kept?: string;
   // Files staged outside the chat's folder, which the next commit takes.
   stagedOutside?: string[];
   // A merge that stopped, with the texts from before it.
@@ -811,14 +809,9 @@ function clashLogin() {
   const text = textOf(LOGIN) ?? '';
   setText(LOGIN, text.replace(mine, marked));
   repo.changed = allChanged().map((f) => (f.path === LOGIN ? { ...f, staged: false, conflict: true } : f));
-  repo.kept = full('15b8061');
-  keepPulled(repo.kept, LOGIN, text);
-  return { clash: CLASHED, kept: repo.kept };
-}
-
-function dropStash({ hash }: Sent) {
-  if (!hash || hash !== repo.kept) throw new Error('That copy is no longer in the stash');
-  repo.kept = undefined;
+  const kept = full('15b8061');
+  keepPulled(kept, LOGIN, text);
+  return { clash: CLASHED, kept };
 }
 
 function pull(merge: boolean, autostash?: boolean) {
@@ -952,7 +945,6 @@ const ACTIONS: Record<string, (sent: Sent) => unknown> = {
   'stage-hunk': stageHunk,
   'unstage-hunk': stageHunk,
   'resolve-file': resolveFile,
-  'stash-drop': dropStash,
   'merge-abort': abortMerge,
   'merge-continue': finishMerge,
 };

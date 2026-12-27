@@ -15,6 +15,7 @@ import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.hub.slowGit
 import no.pradhan.agentview.nativeapp.app.hub.startPush
 import no.pradhan.agentview.nativeapp.app.hub.stopPush
+import no.pradhan.agentview.nativeapp.app.hub.tellKept
 import no.pradhan.agentview.nativeapp.app.hub.undoFiles
 import no.pradhan.agentview.nativeapp.app.menu.DEPLOY_ROUTE
 import no.pradhan.agentview.nativeapp.app.menu.PULLS_ROUTE
@@ -231,16 +232,16 @@ class Committing(
     fun pull(keeping: Boolean = false) {
         if (!canPull) return
         val route = if (next.unpushed > 0) "pull-merge" else "pull"
-        var said: String? = null
+        var said: PullReply? = null
         run(CommitBusy.PULL, "Not pulled", done = {
-            said?.let { hub.notify(it) }
+            said?.let {
+                val text = pulledText(it, keeping)
+                if (it.clash != null) hub.tellKept(chat, text, it.kept) else hub.notify(text)
+            }
             reload()
         }) {
             said = attempt {
-                pulledText(
-                    protocolJson.decodeFromString(hub.slowGit(chat, route, """{"autostash":$keeping}""")),
-                    keeping
-                )
+                protocolJson.decodeFromString<PullReply>(hub.slowGit(chat, route, """{"autostash":$keeping}"""))
             }.getOrElse {
                 // The box says so once the files are read.
                 if (it is ApiError && it.isConflict) null else throw it
@@ -260,7 +261,9 @@ class Committing(
                 val reply = protocolJson.decodeFromString<PullReply>(
                     hub.slowGit(chat, "$op-$how", """{"force":$force}""")
                 )
-                if (reply.clash != null) hub.notify("Your changes clash with it. They are safe in Kept copies.")
+                if (reply.clash != null) {
+                    hub.tellKept(chat, "Your changes clash with it. They are safe in Kept copies.", reply.kept)
+                }
             } catch (e: ApiError) {
                 if (!e.isConflict) throw e
             }
@@ -321,10 +324,10 @@ class Committing(
     }
 
     // A file that is staged whole has nothing to go back to until git lets go of it.
-    fun undo(list: List<ChangeRow>) {
+    fun undo(list: List<ChangeRow>, all: Boolean = false) {
         val files = list.map { it.file }
         val whole = list.filter(::isWhole).map { it.file }
-        val discard = { hub.undoFiles("discard", files) { reload() } }
+        val discard = { hub.undoFiles("discard", files, all) { reload() } }
         if (whole.isEmpty()) return discard()
         hub.git("unstage", pathsBody(whole), "Not undone") { if (it) discard() else reload() }
     }

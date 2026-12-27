@@ -531,7 +531,7 @@ fun DiffLinesView(lines: List<DiffLine>, lang: Lang, wrap: Boolean) {
 }
 
 @Composable
-fun NumberedDiffView(rows: List<DiffRow>, lang: Lang, wrap: Boolean, onComment: (DiffRow) -> Unit) {
+fun NumberedDiffView(rows: List<DiffRow>, lang: Lang, wrap: Boolean, onComment: ((DiffRow) -> Unit)? = null) {
     val scroll = rememberScrollState()
     val haptic = LocalHapticFeedback.current
     if (rows.isEmpty()) {
@@ -541,7 +541,7 @@ fun NumberedDiffView(rows: List<DiffRow>, lang: Lang, wrap: Boolean, onComment: 
     val digits = (rows.maxOfOrNull { it.no } ?: 0).toString().length
     LazyColumn(Modifier.fillMaxSize().padding(vertical = Tokens.sp4)) {
         itemsIndexed(rows, key = { i, _ -> i }, contentType = { _, _ -> "row" }) { _, r ->
-            val long = if (r.line.mark == '@') {
+            val long = if (r.line.mark == '@' || onComment == null) {
                 null
             } else {
                 {

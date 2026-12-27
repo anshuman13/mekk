@@ -31,7 +31,7 @@ const val EDITED = "src/Greeting.kt"
 
 // A file whose name holds this reads as the server answers for one that is not there.
 const val GONE = "gone"
-private val POSTS = setOf("/api/cmd", "/api/build/design")
+private val POSTS = setOf("/api/cmd", "/api/build/design", "/api/git/copy-back", "/api/git/copy-remove")
 private val FRONTS = setOf(frontCmd(true), frontCmd(false))
 const val FILE_TEXT = "fun greet(name: String) = \"Hello, \$name!\""
 
@@ -42,8 +42,8 @@ class ChatFixture(
     readOnly: Boolean = true,
     private val files: (URI) -> ByteArray? = { null }
 ) {
-    // The commands and the answers to a design the app posted, without what it says by itself of the chat in front. The
-    // server adds to it while a test reads it.
+    // The commands, the answers to a design and the writes to a kept copy the app posted, without what it says by
+    // itself of the chat in front. The server adds to it while a test reads it.
     val sent = CopyOnWriteArrayList<String>()
 
     // While this is on every call fails, as without a connection.
