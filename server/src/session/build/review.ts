@@ -153,6 +153,8 @@ export class Review {
   private saved = new Map<string, Reviewed>();
   // The session all this is saved under. A fork has none until it gets its own, so it never writes its parent's.
   private session: string | null = null;
+  // Where the cards end that load() still has to read: the history, read first, showed that the chat went on from there.
+  private goneFrom: number | null = null;
   private chain = Promise.resolve();
 
   constructor(private s: AgentSession) {}
@@ -170,10 +172,11 @@ export class Review {
   load(session: string) {
     this.session = session;
     const { kept, turn } = reviewStore.read(session);
+    if (kept.on) this.s.setSession({ review: true });
     for (const r of kept.reviews) this.saved.set(r.event.id, r);
+    if (this.goneFrom !== null) this.dropFrom(this.goneFrom);
     if ([...this.saved.values()].filter((r) => this.settle(r)).length) this.save();
     this.s.log.weave(this.cards);
-    if (kept.on) this.s.setSession({ review: true });
     if (!turn) return;
     this.before = new Map(Object.entries(turn.before));
     this.finish(turn.dir);
@@ -196,6 +199,7 @@ export class Review {
 
   // The chat went back and on from there, so the cards since then are gone. The copies of what they undid stay.
   dropFrom(at: number) {
+    if (!this.session) this.goneFrom = at;
     for (const [id, r] of this.saved) {
       if (r.event.at >= at) this.saved.delete(id);
     }

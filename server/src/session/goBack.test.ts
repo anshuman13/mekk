@@ -5,6 +5,7 @@ import path from 'node:path';
 import { claudeSession } from '../agent/claude/testSession.js';
 import { keptCopy } from '../host/kept/keptCopy.js';
 import { bringCopyBack, keptCopies } from '../workspace/kept/copies.js';
+import { reviewStore } from './build/reviewStore.js';
 import type { AgentSession } from './session.js';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -144,6 +145,33 @@ describe('going back to before a message', () => {
     const again = await open();
     expect(texts(again)).toEqual([...ALL.slice(0, 2), 'Make it fifty', 'Fifty it is.']);
     expect(again.state.session.wentBack).toBeUndefined();
+  });
+
+  it('keeps the files when the host stops before the first answer', async () => {
+    const { s, open, add, files, cwd } = await chat();
+    const sessionId = s.state.session.sessionId ?? '';
+    const card = (id: string, n: number) => ({
+      event: { id, kind: 'review' as const, files: [], at: 1_800_000_000_000 + n * 1000 },
+      dir: cwd,
+      texts: {},
+    });
+    reviewStore.keep(sessionId, { on: true, reviews: [card('before', 2), card('after', 4)] });
+    await back(s, 'Make it forty');
+    s.sendPrompt('Make it fifty');
+    add(7, 'user', 'Make it fifty', 2);
+    s.close();
+    const again = await open();
+    again.review.load(sessionId);
+    expect(texts(again)).toEqual([...ALL.slice(0, 2), 'Make it fifty']);
+    expect(again.review.cards.map((c) => c.id)).toEqual(['before']);
+    const { kept } = reviewStore.read(sessionId);
+    expect([kept.on, kept.reviews.map((r) => r.event.id)]).toEqual([true, ['before']]);
+    const { copies } = await keptCopies(cwd);
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).toMatchObject({ kind: 'chat', files: 2 });
+    expect(copies[0].title).toStartWith('Taken back in ');
+    await bringCopyBack(cwd, { id: copies[0].id }, keptCopy);
+    expect(files()).toEqual(['forty', true]);
   });
 
   it('waits for the agent to stop', async () => {

@@ -169,8 +169,9 @@ export class GoBack {
     const own = (e: ChatEvent) => e.id === kept.point.prompt || e.id.startsWith(`${kept.point.prompt}:`);
     const at = h.events.findIndex((e) => e.kind === 'user' && own(e));
     if (at < 0) {
-      backStore.forget([sessionId]);
-      this.kept = null;
+      if (!this.kept) this.session = sessionId;
+      this.kept = kept;
+      this.left();
       return h;
     }
     this.kept = kept;
