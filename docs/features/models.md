@@ -86,10 +86,27 @@ shown in the apps only, never logged.
 A new chat under the `personalRoot` folder starts on
 Personal and any other folder on Work; a reopened chat goes back to the account it was last on. Every Ask the agent question opens a new
 chat in its profile's own folder: work ones in `~/.mekk/codex-work`, so they get the Work account and the work wiki and data, and
-personal ones in `~/.mekk/codex-personal`, which counts as personal (`ASK_DIRS` in `shared/workspace/workspace.ts`). When a turn ends on a usage limit, the chat moves to the next
-logged-in account with usage left (the main account, then the second; the third is picked by hand only) and continues where it stopped, and new chats start
-there until the limit resets. The phone's Chat settings show the account (Account 1 to 3 unless `accountLabels` in `~/.mekk/settings.json` names them) and switch it by hand, as does Account in the desktop's model menu; a chat that is working has to stop first. A switch restarts the Claude process, so Claude recreates the chat's scheduled jobs in the new one.
-Only the CLI's own usage-limit notice (session, weekly or model, with a time or a date) or the SDK's refused rate limit event counts as a limit, so a reply that mentions a rate limit does not switch. Mordin runs mark the account from the same event.
+personal ones in `~/.mekk/codex-personal`, which counts as personal (`ASK_DIRS` in `shared/workspace/workspace.ts`).
+
+A chat never changes account by itself. Its own account is the one of its folder (`homeAccount`), also when Work was
+signed out later. When that account is full or signed out, the chat waits (`session/account/`):
+
+- One line above the box says until when, with Go on with Personal while that account has room, or Sign in. The message
+  under it says "Goes at 12:10" and has Take it back. The chat list says "Waits until 12:10" or "Waits for sign in". The words are in
+  `shared/fixtures/account-line.json`
+- At that time, or within a minute when there is room earlier or you signed in, the chat reads the live usage, goes on with
+  your message and says "Went on at 12:10". Still full, the line takes the new time. The wait survives a restart, and Stop ends it
+- Go on, and another account in the Account menu, ask first, because everything in the chat goes there. It counts for that chat
+  only. The line then has Go back to Work, and says when Work is back. When going back fails it says why, with Retry
+- A new chat says the same before you send
+- Summaries, names and commit messages wait for the account too, and never use the other one
+- Without a Work account ever set up, everything runs on Personal. The third account is picked by hand only. Codex has no
+  other account, so its chats only wait
+- A question to Mordin is the exception: it starts on the other account when its own has no room, without the
+  connectors of that account, and a line under the answer says so. With both full it waits
+
+The phone's Chat settings show the account (Account 1 to 3 unless `accountLabels` in `~/.mekk/settings.json` names them) and switch it by hand, as does Account in the desktop's model menu; a chat that is working has to stop first. A switch restarts the Claude process, so Claude recreates the chat's scheduled jobs in the new one.
+Only the CLI's own usage-limit notice (session, weekly or model, with a time or a date) or the SDK's refused rate limit event counts as a limit, so a reply that mentions a rate limit does not make a chat wait. Mordin runs mark the account from the same event.
 Before a new chat starts, a limit mark is checked against the account's live usage, at most every 5 minutes and
 without sending a prompt. The mark is cleared when the 5-hour and weekly windows are under 100% and no per-model
 weekly window is full; a failed check keeps it.

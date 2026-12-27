@@ -278,6 +278,8 @@ pub struct Sidebar {
     // The chat last opened here, shown before its init arrives.
     opened: Option<String>,
     saved: Vec<SavedSession>,
+    // The new chats that wait for their account.
+    new: Vec<SavedSession>,
     // The saved chats were read once.
     pub read: bool,
     // The last read of them failed.
@@ -376,6 +378,23 @@ fn live_of<'a>(live: &[(&str, &'a LiveChat)], session: &str) -> Option<&'a LiveC
     live.iter().find(|(row, _)| *row == session).map(|(_, l)| *l)
 }
 
+// A new chat that waits for its account has no session yet, so it is listed by its own id until it goes.
+fn not_begun(l: &LiveChat) -> bool {
+    l.session_id.is_none() && l.first_session.is_none() && l.waits.is_some()
+}
+
+fn new_waiting(live: &[LiveChat]) -> Vec<SavedSession> {
+    let new = live.iter().filter(|l| !l.archived && not_begun(l));
+    new.map(|l| SavedSession {
+        session_id: l.id.clone(),
+        title: l.title.clone(),
+        cwd: l.cwd.clone(),
+        last_modified: l.last_active as f64,
+        ..Default::default()
+    })
+    .collect()
+}
+
 // Each live chat with the listed session it belongs to. An archived one that is open to read stands in no list.
 fn live_rows<'a>(saved: &'a [SavedSession], live: &'a [LiveChat]) -> Vec<(&'a str, &'a LiveChat)> {
     live.iter()
@@ -384,7 +403,8 @@ fn live_rows<'a>(saved: &'a [SavedSession], live: &'a [LiveChat]) -> Vec<(&'a st
             let listed = |id: &&str| saved.iter().any(|s| s.session_id == **id);
             let now = l.session_id.as_deref();
             // A session just cleared is not saved yet; the chat's first one is.
-            let id = now.filter(listed).or(l.first_session.as_deref()).or(now)?;
+            let id = now.filter(listed).or(l.first_session.as_deref()).or(now);
+            let id = id.or_else(|| not_begun(l).then_some(l.id.as_str()))?;
             Some((projects::root(saved, id), l))
         })
         .collect()
@@ -422,6 +442,9 @@ impl Sidebar {
                     if s.live != live {
                         s.live = live;
                         s.poll.update(cx, |p, cx| p.due(cx));
+                    }
+                    if changed.live {
+                        s.new = new_waiting(&store.read(cx).chats.live);
                     }
                     let now = Now::of(store.read(cx));
                     // Marks that changed while the stream was down did not arrive.
@@ -482,6 +505,7 @@ impl Sidebar {
             ws_panel: false,
             opened: None,
             saved: Vec::new(),
+            new: Vec::new(),
             read: false,
             failed: false,
             filter,
@@ -1231,5 +1255,30 @@ impl Render for Sidebar {
             .child(self.activity_bar(cx))
             .children(panel)
             .children(self.rename_el(cx))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LiveChat, live_rows, new_waiting};
+    use serde_json::{Value, json};
+
+    #[test]
+    fn a_new_chat_that_waits_for_its_account_is_listed() {
+        let chat = |id: &str, more: Value| {
+            let mut c = json!({ "id": id, "title": "Loan bikes", "cwd": "/repo", "lastActive": 5 });
+            c.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            serde_json::from_value::<LiveChat>(c).unwrap()
+        };
+        let waits = json!({ "why": "full", "until": 9 });
+        let live = [
+            chat("new", json!({ "waits": waits })),
+            chat("empty", json!({})),
+            chat("begun", json!({ "waits": waits, "sessionId": "s1" })),
+        ];
+        let listed: Vec<String> = new_waiting(&live).into_iter().map(|s| s.session_id).collect();
+        assert_eq!(listed, ["new"]);
+        let rows: Vec<&str> = live_rows(&[], &live).into_iter().map(|(row, _)| row).collect();
+        assert_eq!(rows, ["new", "s1"]);
     }
 }

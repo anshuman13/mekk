@@ -188,6 +188,8 @@ fn is_card(row: &Row, events: &[ChatEvent]) -> bool {
             | ChatEvent::System { starts: true, .. }
             | ChatEvent::Result { .. }
     ) || matches!(row.kind, Kind::File | Kind::Plan | Kind::Denied | Kind::Answers)
+        // "From here on Personal", "Went on at 12:10" and which account answered Mordin's question.
+        || matches!(&events[row.event], ChatEvent::System { id, .. } if id.starts_with("account:"))
         // What a chat saw of your page stays in sight.
         || matches!(&events[row.event], ChatEvent::ToolUse { name, .. } if name == LOOK_TOOL)
 }

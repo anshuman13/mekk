@@ -6,6 +6,7 @@ import { STATE_DIR } from '../../config.js';
 import { log } from '../../log.js';
 
 // "Went on at 12:10" and "From here on Personal". No transcript holds them, so Mekk keeps them, by session.
+// The apps know them by `account:` before their id and never fold them away.
 // free: only on a move, whether the own account had room when you chose another one, so it can't be back.
 // told: under an answer of Mordin, which account gave it.
 type Line = { id: string; text: string; at: number; free?: boolean; told?: true };

@@ -389,8 +389,8 @@ the agents and memory lists, a running subagent's progress and the context panel
 - A changed message keeps its place: Claude reads what it was handed in that order, so the ones after it are taken back
   and handed again (`handAgain` in `messageQueue.ts`). Undo of a removal (`requeue`) puts each back where it was; in a chat
   that rests they wait for Send now. The server forgets what was removed when it restarts
-- At a usage limit the chat moves to the other Claude account and the queue goes on there. Without another account it
-  waits and goes by itself a minute after the reset, also after a restart; Send now and Remove work meanwhile
+- When the chat's account is full or signed out, messages wait for it and go by themselves, also after a restart
+  ([models.md](models.md#personal-and-work-claude-accounts)). One alone says "Goes at 12:10" and has Take it back
 - A message is one request to the Mac and lands or fails visibly; on the phone it returns to the box after three failed
   tries
 - **Cards on the phone**, in the chat, in a build's tasks and in the Chats sheet, have a text field only for a typed answer to a

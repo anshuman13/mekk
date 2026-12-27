@@ -47,7 +47,8 @@ Collection stays per account. claude.ai connectors belong to the Claude account,
 | personal | personal account | Gmail, Calendar, Drive |
 
 Each profile has its own Claude config folder on the mini (nothing linked to `~/.claude`) and its own MCP list.
-Jobs are pinned to their account with no fallback: at a usage limit they wait and retry. A job runs on its profile's account
+Scans, routines, meeting summaries and sending mail are pinned to their account: at a usage limit they wait and retry. Answers,
+longer jobs, changed drafts and `focus/` go on with the other account (`thread/seat.ts`), which reads only what Mekk has stored. A job runs on its profile's account
 unless its page picked one (the jobs `account` column: `main`, `alt` or `alt2`); a repo job sends the picked account to
 `/api/jobs/start`, whose chat switches to it before the first prompt. Questions that need both
 sides run on the personal account.
@@ -83,14 +84,16 @@ picks up what a restart cut off. Each profile answers one question at a time, th
 | `state` | `asked` and `stopped` from the phone, `answering`, `done` and `failed` from Mordin |
 | `step` | What Mordin is doing while it answers, such as "Looking in your meetings…" |
 | `answer`, `sources` | The answer, and a JSON list of up to 3 `{type, id, title, url}`; `type` is `task`, `meeting`, `page`, `link` or `finance` |
-| `error`, `until` | One line on why it failed, and when the usage limit ends if that was why |
+| `error`, `until` | One line on why it failed. `until` with `asked`: both accounts are full, and Mordin reads it then |
+| `note` | Which account answered in place of the profile's own, why, and what was missing |
 | `tries` | Runs started since it was asked: one that a restart cut off runs once more, a second cut fails it |
 
 - Stop writes `stopped`: the run ends and an answer that still comes is dropped. Try again writes `asked`.
 - Both sides write `state` in turn, so each write is timed just after the one it answers, and sync keeps the phone's own time
   for this table up to a day ahead of Mordin's clock. A phone whose clock is off can still stop a question and never asks it twice.
-- An answer runs on Sonnet on its profile's account, for 3 minutes at most. It does not start with API credentials set,
-  signed out or at the usage limit, stops before extra usage and never moves to the other account.
+- An answer runs on Sonnet on its profile's account, for 3 minutes at most. It does not start with API credentials
+  set and stops before extra usage. When that account is full or signed out, also in the middle of an answer, it runs on the other
+  one with only the local tools (and web search for personal), and none of that account's connectors.
 - `thread/tools.ts` lists the tools per profile, all read only: Slack, Gmail, Calendar and Linear for work; Gmail,
   Calendar and web search for personal; and `search`, `list` and `read` over the profile's tasks, meetings, transcripts and
   Library. Any other tool is refused, and the account's other connectors are not loaded. The local tools take the
@@ -196,7 +199,7 @@ with other attendees they are held and sent as one push when it ends.
 Scan slots follow Mordin's local clock, so half hours start at :00 and :30 in any time zone.
 While a Claude account is at its usage limit, the Slack and Gmail scans and the calendar import of its profiles skip
 their runs, and the scans catch up from their last read afterwards. Mordin logs the pause once per limit, and each sync reply lists the paused scans so the apps can show them
-until the limit ends. While every account is at its limit the reply also has `full`: until when, how many accounts, and what waits in the order it will run, each with since when or when it is due (`jobs/full.ts`). It is null while one has room. A job whose account is at its limit is skipped the same way and stays queued, with the pause `jobs:<profile>` in the same list (`jobs:<profile>:<account>` for a job with a picked account); the Jobs list and job page show "Usage limit until 14:20" for it in place of "Queued", and it runs at the next tick after the limit ends.
+until the limit ends. While Work and Personal are both at their limit the reply also has `full`: until when, how many accounts, and what waits in the order it will run, each with since when or when it is due (`jobs/full.ts`). It is null while one has room. A job whose account is at its limit is skipped the same way and stays queued, with the pause `jobs:<profile>` in the same list (`jobs:<profile>:<account>` for a job with a picked account); the Jobs list and job page show "Usage limit until 14:20" for it in place of "Queued", and it runs at the next tick after the limit ends.
 Each Slack and Gmail run, and each profile's calendar import (`calendar:work`, `calendar:personal`), records its last success with counts and its last error in meta `scan:<name>`, and
 the sync reply returns them as `scans`. A pushed change that fails validation is skipped while the rest of the batch applies; the reply lists the skipped ones as `rejected` (table, id, reason), and the app keeps those rows dirty and shows the first reason as its sync error. `POST /scan?name=slack|gmail` runs one scan now outside its slot; it still
 honors the usage-limit pause and joins a scan that is already running.

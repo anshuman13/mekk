@@ -45,7 +45,7 @@ Files that lay changed in the build's own folder before are never committed. The
 | --- | --- |
 | The turn ends while a command or helper runs | Nothing. The task stays open. |
 | The turn ends with nothing running and no call | One line asks the same agent to finish or say what blocks it. The second time the task needs you. |
-| Lost connection, usage limit, crash or restart | The same session goes on where it was. |
+| Lost connection, usage limit, crash or restart | The same session goes on where it was. A build keeps the account its chat had at the start, and the plan's card says "Runs on Personal" when that is not the chat's own. |
 | No activity for 8 minutes | The agent is stopped and resumed once. The second time the task needs you. A helper's work and new output of a background command count as activity. |
 | A merge conflict | It goes back to the same agent. |
 | A failed check | It becomes one task of the feature, with the end of the output. |

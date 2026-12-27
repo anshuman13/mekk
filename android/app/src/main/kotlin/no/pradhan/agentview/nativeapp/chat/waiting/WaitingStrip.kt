@@ -116,7 +116,7 @@ private fun goesNow(hub: Hub): String? {
 @Composable
 private fun OneRow(hub: Hub, chat: String, message: WaitingMessage, goes: String) = StripRow(hub, chat) {
     Column(Modifier.weight(1f)) {
-        OneLine(message.line, style = Type.body, color = palette.fg, popup = false)
+        OneLine(message.line, style = Type.body, color = palette.fg, popup = false, lines = 2)
         Text(goes, style = Type.subheadline, color = palette.fgMuted)
     }
     val back = {

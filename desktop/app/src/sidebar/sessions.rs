@@ -55,7 +55,7 @@ impl Sidebar {
         let hit = |title: &str| q.is_empty() || title.to_lowercase().contains(q);
         let waiting = self.waiting(cx);
         // A project by its name has all its chats.
-        let rest = self.saved.iter();
+        let rest = self.saved.iter().chain(&self.new);
         let rest = rest.filter(|s| hit(&s.title) || hit(self.project_of(&s.cwd)));
         let rest: Vec<&SavedSession> = rest
             .filter(|s| !waiting.iter().any(|w| w.row == s.session_id))
@@ -283,14 +283,15 @@ impl Sidebar {
                 ),
                 (doing, _) => parts::chat_lines(title, doing, &c),
             })
-            .children(fold)
-            .child(Self::row_end(
-                &menu,
-                entries.clone(),
-                projects::ago(now() - last),
-                false,
-                cx,
-            ))
+            .children(fold);
+        let when = projects::ago(now() - last);
+        // Without a session there is nothing to rename, pin or archive.
+        if self.new.iter().any(|n| n.session_id == id) {
+            let row = line.child(parts::chat_time(when, &c));
+            return row.on_click(Self::clicked(id, cx)).into_any_element();
+        }
+        let line = line
+            .child(Self::row_end(&menu, entries.clone(), when, false, cx))
             .on_click(Self::clicked(id, cx));
         menu::on_right_click(&menu.id, line, entries)
     }

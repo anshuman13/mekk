@@ -186,7 +186,8 @@ internal fun brokenNow(hub: Hub, st: CodexState): List<Card.Broken> {
 }
 
 private fun isAnswering(last: Message?, st: CodexState, now: Long) =
-    last != null && !isSettled(last.row) && replyOf(last.row, st.reached, now) != Reply.NotSent
+    last != null && !isSettled(last.row) &&
+        replyOf(last.row, st.reached, now).let { it != Reply.NotSent && it !is Reply.Waits }
 
 @Composable
 private fun Sentence(card: Card, now: Long, does: CardDoes, failed: String?) {

@@ -76,7 +76,8 @@ taken out elsewhere is not saved back: the phone says so and offers Add again.
   A reply that waits on a question to somebody has Ask Alan first in place of Edit (`home/ask_first.rs`,
   `shared/fixtures/ask-first.json`). Later asks until when: in an hour, this afternoon or evening, or tomorrow, and only times before the answer is needed. An ask or task is put off on every device, a chat or
   connection only on that one. The note after each has Undo, on the phone a line over the next card
-- **Full accounts**: when every Claude account is at its limit Home says until when. Show what waits lists what the hub holds in
+- **Full accounts**: when Work and Personal are both at their limit Home says until when, and that Slack, meetings and
+  routines wait. The third account does not count, as Mordin never uses it. Show what waits lists what the hub holds in
   the order it will run (`full` of the sync reply, `assistant/src/jobs/full.ts`). While one account has room nothing shows
 - **Three rows of today** stand under it: late tasks first, then meetings and timed tasks, then those without a time. All of today
   has every row under Late, Before lunch and After lunch, then the first four without a time. The rest of those are one row, such
@@ -193,7 +194,9 @@ messages come 50 at a time as you scroll up. Each day starts with its date and t
 - **An answer** has up to three rows for what it rests on: a task, meeting or Library page opens in the app, a link in the
   browser, and one about money opens Finance, without an amount. A long press has Copy and Open as chat, which starts a
   chat with the question
-- **A question that failed** says why, and when a usage limit ends. It has Try again, as a stopped one has, while no other
+- **An answer from the other account** has a line under it: which account answered, why, and what is missing, such as Slack
+  and the work calendar. With both accounts full the question says "Mordin reads this at 12:10." and is answered then
+- **A question that failed** says why. It has Try again, as a stopped one has, while no other
   question runs
 - **A longer job** is one card (`JobCard.kt`, `RowCardView.kt`) with its steps, which are done and Stop. It asks with
   "Waiting for you", up to two choices and Stop beside its title. Meanwhile the box answers it, also with a photo in it,

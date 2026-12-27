@@ -155,6 +155,7 @@ fun Transcript(
     val listState = rememberSaveable(chatId, saver = LazyListState.Saver) { LazyListState() }
     val loading by hub.loadingEarlier.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val queued by hub.store.state.select { s -> s.events.any { it.queued } }
     val stick = rememberSaveable(chatId) { mutableStateOf(true) }
     // An older part of the chat ends before the newest message.
     val part by rememberUpdatedState(view.part)
@@ -276,7 +277,7 @@ fun Transcript(
                 item(key = "empty") {
                     if (loads) {
                         ChatLoading(hub, chatId, settled)
-                    } else {
+                    } else if (!queued) {
                         EmptyState(
                             "No messages yet",
                             hint = "Your prompts, the agent's steps and replies show up here",

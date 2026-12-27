@@ -3,6 +3,7 @@
 import { nextVersion, openDb } from '../../assistant/src/core/db';
 import { type Change, applyChanges, exchange } from '../../assistant/src/core/sync';
 import { spotOf } from '../../assistant/src/meetings/said';
+import type { FullAccounts } from '../../shared/hub/types';
 import { TABLES } from '../../shared/tables';
 import { TRANSCRIPTS, baseRows } from './hubRows';
 import { largeRows } from './hubLarge';
@@ -12,12 +13,18 @@ const db = openDb(':memory:');
 const base = baseRows();
 applyChanges(db, process.env.STUB_LARGE === '1' ? [...base, ...largeRows(base)] : base);
 
+// Until when both accounts are full, for Home.
+let full: FullAccounts | null = null;
+export const setFull = (now: FullAccounts | null) => {
+  full = now;
+};
+
 // The hub's answer to POST /api/assistant/sync.
 export function hubSync(body: string) {
   const { since = 0, changes = [] } = JSON.parse(body || '{}') as { since?: number; changes?: Change[] };
   const reply = exchange(db, since, changes);
   tickRoutines(db);
-  return reply;
+  return { ...reply, full };
 }
 
 // Rows a state of the stub adds, for the next sync.

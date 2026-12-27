@@ -83,7 +83,7 @@ export class AccountMove {
   }
 
   private line(text: string, more: Pick<Lines[number], 'free' | 'told'> = {}) {
-    const line = { id: randomUUID(), text, at: Date.now(), ...more };
+    const line = { id: `account:${randomUUID()}`, text, at: Date.now(), ...more };
     this.s.pushEvent(asEvent(line));
     const { sessionId } = this.s.state.session;
     if (sessionId) saveLines(sessionId, [line]);

@@ -45,7 +45,7 @@
 // sets the other Macs it lists, so a second stub can be one of them.
 // POST /stub/waits with `command`, `question`, `plan`, `files` or several makes such chats wait (waits.ts), without a
 // word none. An answer from an app ends the wait, and other Macs are told over /api/waiting.
-// POST /stub/account with `full`, `back`, `still`, `week`, `both`, `out`, `personal`, `room`, `failed`, `mordin`, `mordinboth` or `codex` lists the chat
+// POST /stub/account with `full`, `back`, `still`, `week`, `both`, `out`, `personal`, `room`, `failed`, `mordin`, `mordinout`, `mordinboth` or `codex` lists the chat
 // a-prices with its account in that state (account.ts), and a new chat waits for the same one. `none` takes them away.
 // POST /stub/morning makes the brief of the morning after a night (morning.ts) with some of `person`, `question`, `command` (on another
 // Mac), `plan`, `failed` and `built`, all without a word, or `none`. `http://0.0.0.0:7799 Laptop` before them names the other Mac.
@@ -1381,6 +1381,7 @@ const GET: Record<string, (u: URL) => unknown> = {
     })),
   '/api/sessions': () => [
     ...newSaved(),
+    ...accounts.saved().map((c) => ({ ...c, lastModified: Date.now() })),
     ...sessions.chats.map((c) => ({ ...c, lastModified: Date.now() - 3_600_000 })),
   ],
   '/api/paste': (u) => ({ path: `/tmp/pastes/${(u.searchParams.get('name') ?? 'file').replace(/[^\w.-]+/g, '-')}` }),

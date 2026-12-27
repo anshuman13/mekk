@@ -230,3 +230,5 @@ and each session reports its driver's capabilities, so another provider can be a
 **Each server watches the waiting chats of the other Macs.** You answer where you sit, so a Mac shows them all, and an answer goes straight to the Mac that asked. A list on one Mac for all would be gone when that Mac sleeps (27 Dec 2026).
 
 **The phone asks for a network that is not a VPN.** NetBird is a VPN and can look connected in flight mode, so Android's default network would put the blame on the Mac. The app counts the networks with internet besides the VPN, and with none it says "No network" (26 Dec 2026).
+
+**A chat never changes account by itself, and Mordin does so without the other account's connectors.** A chat that waits is better than work text on the personal account without your choice. Mordin's questions are short and mostly about what Mekk has stored, so he goes on with the other account, reads only that, and names what is missing (27 Dec 2026).
