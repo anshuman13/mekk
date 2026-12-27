@@ -1,13 +1,8 @@
-// The rows of today on Home and on All of today, from the synced tasks and meetings. The phone has the same in
+// The rows of today on Home, from the synced tasks and meetings. The phone has the same in
 // HomeDay.kt; both run `shared/fixtures/home-day.json`.
 use super::rules::has_time;
 use crate::time::{at_hour, day_end, day_start};
 
-const SHOWN: usize = 3;
-// Late tasks leave room for the day itself.
-const LATE_FIRST: usize = 2;
-// How many tasks without a time All of today has before the line to the rest.
-pub const ANY_FIRST: usize = 4;
 const NOON: i8 = 12;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -66,25 +61,6 @@ pub fn day(tasks: Vec<(String, i64)>, meetings: Vec<(String, i64, i64)>, now: i6
 }
 
 impl Day {
-    // What Home has room for. `first` is the key of what stands above it.
-    pub fn rows(&self, first: Option<&str>) -> Vec<&Entry> {
-        let ahead = |e: &&Entry| !e.over && Some(e.key.as_str()) != first;
-        let timed: Vec<&Entry> = self.before.iter().chain(&self.after).filter(ahead).collect();
-        let late = self.late.len();
-        let room = SHOWN - late.min(LATE_FIRST);
-        let timed = &timed[..timed.len().min(room)];
-        let late = late.min(SHOWN - timed.len());
-        let any = SHOWN - timed.len() - late;
-        let parts = self.late.iter().take(late).chain(timed.iter().copied());
-        parts.chain(self.any.iter().take(any)).collect()
-    }
-
-    // The line under those All of today shows: "14 more without a time".
-    pub fn untimed(&self) -> Option<String> {
-        let more = self.any.len().saturating_sub(ANY_FIRST);
-        (more > 0).then(|| format!("{more} more without a time"))
-    }
-
     pub fn is_empty(&self) -> bool {
         self.late.is_empty() && self.before.is_empty() && self.after.is_empty() && self.any.is_empty()
     }

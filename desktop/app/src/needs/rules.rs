@@ -40,6 +40,8 @@ pub struct Call {
     // The live chat an answer goes to.
     pub chat: String,
     pub title: String,
+    // The name of its folder.
+    pub project: String,
     // Whether it asks a question, or waits for something else.
     pub question: bool,
     // It has written a plan to read.
@@ -50,12 +52,13 @@ pub struct Call {
 }
 
 impl Call {
-    pub fn of(r: &NeedsRow) -> Self {
+    pub fn of(r: &NeedsRow, project: &str) -> Self {
         let request = r.live.and_then(|c| c.request.as_ref());
         Self {
             row: r.row.to_owned(),
             chat: r.id.to_owned(),
             title: if r.title.is_empty() { "New chat" } else { r.title }.to_owned(),
+            project: project.to_owned(),
             question: matches!(request, Some(PendingRequest::Question { .. })),
             plan: r.live.is_some_and(has_plan),
             text: r.live.map(text_of).unwrap_or_default(),

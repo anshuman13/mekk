@@ -230,6 +230,23 @@ impl Api {
             .map(|_| ())
     }
 
+    // The draft as `words` asks for it, and what changed. The task keeps its own until the answer is saved.
+    pub fn hub_change_draft(&self, ask: &Row, draft: &str, words: &str) -> Result<(String, String), String> {
+        let body = json!({ "profile": text(ask, "profile"), "id": text(ask, "id"), "draft": draft, "text": words });
+        let v = self.json_call(
+            "POST",
+            "/api/assistant/draft/change",
+            &[],
+            &body,
+            Duration::from_secs(120),
+        )?;
+        if v["kind"] != "changed" {
+            return Err("Mordin could not change this draft".into());
+        }
+        let word = |k: &str| v[k].as_str().unwrap_or_default().to_owned();
+        Ok((word("draft"), word("note")))
+    }
+
     // GET /api/connect: the name of Mordin's Mac, which can be another one than the Mac in use.
     pub fn mordin_mac(&self) -> Result<String, String> {
         let v = self.json_call("GET", "/api/connect", &[], &Value::Null, Duration::from_secs(15))?;

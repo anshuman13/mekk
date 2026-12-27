@@ -49,70 +49,51 @@ taken out elsewhere is not saved back: the phone says so and offers Add again.
 
 ### Home
 
-- **One thing first** (desktop, `desktop/app/src/hub/home/`): what needs you first stands at the top as a sentence with its
-  buttons, and the next one takes its place once it is answered or put off. Without a connection only that shows. Else the order is
-  a meeting that starts within 30 minutes, full accounts, a connection that needs a sign-in or fails, chats that wait, a meeting
-  that is over, asks with a drafted reply, other asks, tasks to confirm, tasks that may be done, a task that kept sliding, parts
-  that were never set up, and last the
-  meeting you joined while it is on (`first.rs`, on the phone `codex/overview/HomeFirst.kt`, `shared/fixtures/home-first.json`).
-  Of one kind, the one whose answer is needed first comes first. With nothing left it says "Nothing needs you now", and for
-  10 minutes what works again. Nowhere stands how many more wait; ask Mordin in the thread
-- **When a thing comes up**: Mordin gives each ask and task to confirm a time ([assistant.md](../assistant.md#what-comes-up-when)). One it did not
-  look at within an hour comes up by itself. Chats, meetings and the tasks of a meeting are never held. An ask Mordin looked at
-  has the question as its title and why it matters now under it
+Home is the list of today (`desktop/app/src/hub/home/list.rs`, on the phone the Today page): late tasks first, then the
+meetings and tasks of the day by time, then those without a time.
+
+- A press on a ring ticks a task, and a row opens its task or meeting. The next meeting with a link has Join. A row says how far
+  the steps are, that it repeats and who asked. The + of Today and New task on an empty day open the new task window
+- **Plan my day** (`home/plan.rs` and `plan_page.rs`) opens a window over the page: each task of today gets a time between the
+  meetings, from 08:00 to 17:00. A task without a length takes 30 minutes. Its length is changed there and goes in its title; a
+  cross leaves it out, with Put it back. A task that has a time keeps it, unless it has passed
+  - Put these in my day saves the times. Tasks that were left out and those without room go to tomorrow without a time. One Undo
+    takes the plan back. What could not be saved stands over the list with Retry. Then the button is Change the plan
+  - When the meetings fill the day, or it is over, the window offers Plan tomorrow instead, which leaves the rest where it is
+  - No task starts at 09:00 sharp, which is how a day without a time is saved. A 09:00 that you type is
+    saved a second later (`TYPED`), so it shows as a time
+- A day without anything says so, with the first meeting after it. When Mordin does not take the sync a line says from when the day is
+- An event on both calendars shows once. One that lasts all day does not show
+- **Titles**: a task shows its title, else the first non-blank line of its text (120 characters), else "Untitled"
+  (`shared/fixtures/shown-title.json`)
 - **What you told Mordin** (`home/told.rs`, on the phone `codex/told/`): say in the thread what you want to hear about and when, such as
   "only tell me about access requests after lunch". Mordin says how it understood you, with Undo and See what I told you. That
   opens What to tell you about, on the desktop in the command palette, where each has Remove
-- **Several people at once** (`home/same.rs`, on the phone `codex/same/`, `shared/fixtures/same-ask.json`): people who ask the same are one
-  card, and Read the reply opens the reply with everybody who gets it and where. A tick leaves somebody out, who then is an
-  ask of their own; who also asks for more is not ticked and comes next. After Send there are 5 seconds for Undo, then
-  the list says who got it. One that failed stays with Retry. The reply is read there, not edited. When the page is left
-  meanwhile, Undo goes along: on the desktop in the note at the foot, on the phone over the next card. When all are
-  done, one line there names everybody who did not get the reply. A request whose reply failed is a card of its own again,
-  with the reason
-- **Its buttons**: an ask shows its drafted reply with Later, Edit and Send, and the reply goes out 5 seconds after Send, with Undo
-  meanwhile. On the desktop one that failed says why under its title and has Copy it and Retry, and a press on its text
-  edits it. A question with one or two short answers and a plain permission are answered there, others open the chat.
-  A reply that waits on a question to somebody has Ask Alan first in place of Edit (`home/ask_first.rs`,
-  `shared/fixtures/ask-first.json`). Later asks until when: in an hour, this afternoon or evening, or tomorrow, and only times before the answer is needed. An ask or task is put off on every device, a chat or
-  connection only on that one. The note after each has Undo, on the phone a line over the next card
-- **Full accounts**: when Work and Personal are both at their limit Home says until when, and that Slack, meetings and
-  routines wait. The third account does not count, as Mordin never uses it. Show what waits lists what the hub holds in
-  the order it will run (`full` of the sync reply, `assistant/src/jobs/full.ts`). While one account has room nothing shows
-- **Three rows of today** stand under it: late tasks first, then meetings and timed tasks, then those without a time. All of today
-  has every row under Late, Before lunch and After lunch, then the first four without a time. The rest of those are one row, such
-  as "14 more without a time", which opens them eight at a time
-  (`day.rs`, on the phone `HomeDay.kt`, `shared/fixtures/home-day.json`). A task due at 00:00 or 09:00 has only its day. Home
-  itself never scrolls. A row opens its task or meeting, the ring ticks a task, and Escape goes back a page
-- While the chats and the setup are read, the rows of today that are stored on the Mac show under two loading bars, and
-  without any there are six bars. Before you started the day it is "Good morning" over six bars
-- An event on both calendars shows once. One that lasts all day does not show
-- **Morning brief** (`home/brief.rs`, `home/rules.rs`, for the phone see [Thread](#thread), `shared/fixtures/morning-brief.json`):
-  Home shows it in place of the rest until you press Start or one of its things. Each thing has why it matters
-  today, and what was handled since is left out. What could not be read stands over them with the button that mends it.
-  A meeting that starts and
-  the line about full accounts stand over it. After Start its things come first, in its order. On a quiet day it says so with the first meeting, until noon
-- **Cards of the brief**: a task due today has Later, Open and Keep 14:00 for it, when the hub found time for it. Each
-  chat that waits has its own card. One on another Mac says so and has its answers too (`home/others.rs`, `GET /api/waiting/others` and
-  `POST /api/waiting/press`); the Mac in use keeps the answer while the other one is away. A chat that failed has Later and Open chat, a build
-  that ended Later and Look at the first, which opens the page of that build. Opening either ends its card
-- **Go through it** on the message of the morning ([workspace.md](workspace.md#notifications)) skips that page and shows the first card at once, until
-  "Nothing needs you now". While the brief is still being read there are loading bars
-- **Plan your day** (`home/plan.rs` and `plan_page.rs`, on the phone `codex/plan/`, `shared/fixtures/plan-day.json`), from All
-  of today while it has a task: the tasks of today get a time between the meetings, from 08:00 to 17:00. One that has a time keeps
-  it, unless it has passed
-  - A task without a length is asked about, one at a time, with 15 min, 30 min, 1 hour, 2 hours or Not today. The length goes
-    in its title at once, as on its page
-  - One that finds no room stands under Too long for today. Its page moves it to the first day with room in the next two weeks, for
-    work a weekday, or does an hour of it today, which it keeps while it has the time it got
-  - A cross takes a task out, and nobody else moves. Put 4 tasks in my day saves the times and moves those taken out to
-    tomorrow without a time. With all of them taken out the button is Put 4 tasks in tomorrow. One Undo takes all of it back, and brings back the plan there was before. What could not be saved stands on All of today with Retry
-  - Then the button is Change the plan. When the meetings fill the day, or it is over, the page offers Plan tomorrow instead,
-    which leaves tasks you take out where they are. Without a task it says "No tasks for today."
-  - No task starts at 09:00 sharp, which is how a day without a time is saved. A 09:00 that you type is
-    saved a second later (`TYPED`), so it shows as a time
-- **Titles**: a task shows its title, else the first non-blank line of its text (120 characters), else "Untitled"
-  (`shared/fixtures/shown-title.json`)
+
+### Needs you
+
+One list of everything that waits (`desktop/app/src/hub/home/inbox/`): the morning brief, full accounts, sign-ins and connections
+that fail, sessions that wait on this Mac or another one, finished meetings with tasks for you, asks, tasks to confirm, tasks that may be
+done and tasks that kept moving. The number of them stands beside Needs you in the list of the window. A dot marks what you did not look at yet.
+
+- The chosen one shows beside the list with its buttons. Down and Up go through the list
+- **After an answer** the page says what happened, with Next and Undo. When another page shows, the window says it
+- **A reply** is a field under the message, with Mordin's draft in it. The spark asks Mordin to write it another way. After Send it waits 5
+  seconds, in which Undo puts the words back in the field; several replies can wait at the same time. One that failed is in the list
+  again with the reason, Copy it and Send again. A reply that waits on a question to somebody has Ask Alan first (`home/ask_first.rs`,
+  `shared/fixtures/ask-first.json`). Done without a reply and Open in Slack are at the head of the page
+- **Later** puts it off for an hour, until this afternoon or evening, tomorrow or next week, and only until before the answer is needed. The
+  second tab has what was put off and when it comes back. An ask or task is put off on every device, a session or connection only on
+  this one
+- **When a thing comes up**: Mordin gives each ask and task to confirm a time ([assistant.md](../assistant.md#what-comes-up-when)). One it did not
+  look at within an hour comes up by itself. Sessions, meetings and the tasks of a meeting are never held
+- **Several people at once** (`home/same.rs`, on the phone `codex/same/`): people who ask the same are one row, with the reply they get and
+  a tick for each. Who also asks for more is not ticked and comes on their own. One that failed stays with Retry
+- **Morning brief** (`home/brief.rs`, `home/rules.rs`): the first row until Start the day. Each thing has why it matters today, and what was handled
+  since is left out. What ended in the night stands under Since yesterday. A task that Mordin found time for has Keep 14:00 for it. What could
+  not be read stands over them with the button that mends it. On a quiet day it says so with the first meeting, until noon
+- **Go through it** on the message of the morning ([workspace.md](workspace.md#notifications)) opens the page with the first thing that waits
+- Display options show work, personal or both
 - **Setup** (`desktop/app/src/hub/setup/`, on the phone `codex/setup/`): what Mekk still needs, on Home as the one
   thing, on the phone in the thread and the Status sheet, where alone a part that was never set up shows: each row of `GET /api/setup` that is not ok, as one sentence with one button. A calendar whose account is signed out has Sign in. It is read when Home
   opens and when the window becomes the active one, at most once a minute, and again after Retry,

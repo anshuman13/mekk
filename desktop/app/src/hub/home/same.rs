@@ -10,17 +10,17 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::first::{focus_of, made_at};
+use super::inbox::{MORDIN, Parts, foot, is_ask, small};
 use super::send::{Stage, can_reply};
-use super::top::{foot, is_ask, press, reply_card, shown, small};
-use super::{Home, Said, View, list};
+use super::{Home, Said};
 use crate::format::plural;
+use crate::hub::look;
 use crate::hub::rows::{deleted, key, who};
 use crate::store::UNDO;
 use crate::theme::Colors;
-use crate::theme::press::edged;
-use crate::theme::{keys, kit, tokens};
-use crate::time::at_time;
-use tilework_gpui::Button;
+use crate::theme::press::{filled, pill, press};
+use crate::theme::{kit, tokens};
+use crate::time::{at_time, now_ms};
 
 // Kept on a request you left out, so the hub puts it together with no others.
 const ALONE: &str = "{\"alone\":1}";
@@ -185,7 +185,7 @@ pub fn same_rows(items: &[Row], gone: &HashSet<String>, now: i64) -> Vec<SameRow
 // One reply on its way to several people. The page shows it while their requests close one by one.
 pub struct Batch {
     pub key: String,
-    same: SameAsk,
+    pub same: SameAsk,
     steps: Vec<(Row, Stage)>,
     // Those you left out, as they were.
     out: Vec<Row>,
@@ -255,14 +255,6 @@ impl Home {
         out.chain(self.sent.iter().cloned()).collect()
     }
 
-    pub(super) fn open_same(&mut self, k: String, window: &mut Window, cx: &mut Context<Self>) {
-        // The same people may ask again after all of them got a reply.
-        self.batches.retain(|b| b.key != k || !b.is_done());
-        self.left.clear();
-        self.open = k;
-        self.show(super::View::Same, window, cx);
-    }
-
     fn batch(&mut self, k: &str) -> Option<&mut Batch> {
         self.batches.iter_mut().find(|b| b.key == k)
     }
@@ -302,8 +294,8 @@ impl Home {
     }
 
     fn sees_batch(&self, k: &str, cx: &App) -> bool {
-        // The chats are not known away from Home.
-        self.view == View::Same && self.open == k && self.needs.read(cx).calls().is_some()
+        let _ = cx;
+        self.on_needs && self.inbox.sel.as_deref() == Some(k)
     }
 
     // A reply that still waits for its Undo takes it along when its page is left.
@@ -426,23 +418,30 @@ impl Home {
         if failed {
             self.say_failed(k, cx);
         }
+        if let Some(b) = self.batch_of(k).filter(|b| b.is_done()) {
+            let said = format!(
+                "Sent to {}",
+                plural(b.steps.len(), "person").replace("persons", "people")
+            );
+            self.say_done(k, said, None, cx);
+            self.batches.retain(|b| b.key != k);
+        }
         self.hub.update(cx, |h, cx| h.sync(cx));
     }
 
-    pub(super) fn same_page(&self, now: i64, c: &Colors, cx: &mut Context<Self>) -> (String, Option<AnyElement>, Div) {
-        if let Some(b) = self.batches.iter().find(|b| b.key == self.open) {
-            return self.sent_page(b, c, cx);
-        }
-        let items = self.hub.read(cx).rows("items");
-        let all = same_rows(items, &self.leaving(), now);
-        let Some(g) = all.into_iter().find(|g| g.group.key() == self.open) else {
-            let page = list::column().child(kit::item_title("Nobody waits for this reply", c));
-            return ("One reply".into(), None, page);
-        };
+    pub(super) fn same_parts(
+        &self,
+        k: &str,
+        now: i64,
+        rests: bool,
+        c: &Colors,
+        cx: &mut Context<Self>,
+    ) -> Option<Parts> {
+        let g = self.group_of(k, now, cx)?;
         let send = g.send.iter().map(|r| self.person(r, c, cx));
         let more = g.more.iter().map(|r| {
-            let cells = line(kit::check(false, c).opacity(tokens::OFF), r, "Asks for more".into(), c);
-            list::lined(kit::still_row(id("person", r)).child(cells), c)
+            let row = look::tall(id("person", r), c).child(kit::check(false, c).opacity(tokens::OFF));
+            cells(row, r, "Asks for more".into(), c).into_any_element()
         });
         let rows: Vec<AnyElement> = send.chain(more).collect();
         let to = g.send.iter().filter(|r| !self.left.contains(&key(r))).count();
@@ -450,39 +449,49 @@ impl Home {
             1 => "Send to 1 person".to_owned(),
             n => format!("Send to {n} people"),
         };
-        let page = sheet(&g.group.same, heads(false, c), rows, c);
-        let name = g.group.same.name.clone();
-        let k = self.open.clone();
-        let button = if to == 0 {
-            kit::primary_off("home-send-all", label, "", c).into_any_element()
-        } else {
-            press("home-send-all", label, Button::primary, false, cx, move |h, _, cx| {
-                let gone = h.leaving();
-                let all = same_rows(h.hub.read(cx).rows("items"), &gone, now);
-                if let Some(g) = all.into_iter().find(|g| g.group.key() == k) {
-                    h.send_all(g, cx);
-                }
-            })
-        };
-        (name, Some(button), page)
+        let k = k.to_owned();
+        let button = press("home-send-all", label, filled, rests || to == 0, cx, move |h, _, cx| {
+            if let Some(g) = h.group_of(&k, now_ms(), cx) {
+                h.send_all(g, cx);
+            }
+        });
+        let body = div()
+            .children(self.why_failed(g.send.iter(), c))
+            .child(sheet(&g.group.same, rows, c))
+            .child(foot([button]));
+        Some(Parts {
+            later: Some((g.all(), g.by())),
+            body: Some(body),
+            ends: vec![],
+        })
+    }
+
+    fn group_of(&self, k: &str, now: i64, cx: &App) -> Option<SameRows> {
+        let all = same_rows(self.hub.read(cx).rows("items"), &self.leaving(), now);
+        all.into_iter().find(|g| g.group.key() == k)
+    }
+
+    // One reply that is on its way to several people, or did not reach all of them.
+    pub(super) fn batch_of(&self, k: &str) -> Option<&Batch> {
+        self.batches.iter().find(|b| b.key == k)
     }
 
     // Space or a click leaves the person out, or takes them in again.
     fn person(&self, r: &Row, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
         let k = key(r);
         let on = !self.left.contains(&k);
-        let row = keys::stop(kit::row(id("person", r), c), c, cx)
-            .child(line(kit::check(on, c), r, place_of(r), c))
+        let row = look::tall(id("person", r), c).cursor_pointer().child(kit::check(on, c));
+        cells(row, r, place_of(r), c)
             .on_click(cx.listener(move |h, _, _, cx| {
                 if !h.left.remove(&k) {
                     h.left.insert(k.clone());
                 }
                 cx.notify();
-            }));
-        list::lined(row, c)
+            }))
+            .into_any_element()
     }
 
-    fn sent_page(&self, b: &Batch, c: &Colors, cx: &mut Context<Self>) -> (String, Option<AnyElement>, Div) {
+    pub(super) fn sent_el(&self, b: &Batch, c: &Colors, cx: &mut Context<Self>) -> Div {
         let rows = b.steps.iter().map(|(r, stage)| {
             let (said, tone) = match stage {
                 Stage::Waits if !b.due => (format!("In {} seconds", UNDO.as_secs()), c.fg_muted),
@@ -490,56 +499,28 @@ impl Home {
                 Stage::Sent => ("Sent".into(), c.fg_muted),
                 Stage::Failed(_) => ("Not sent".into(), c.err),
             };
-            let cells = line(div(), r, place_of(r), c).child(small(said, tone).flex_none().w(STATE_W));
-            list::lined(kit::still_row(id("person", r)).child(cells), c)
+            let row = cells(look::tall(id("person", r), c), r, place_of(r), c);
+            row.child(look::fact(said, tone).w(STATE_W)).into_any_element()
         });
         let rows = rows.collect();
         let failed = b.failed();
         let going = b.steps.iter().any(|s| matches!(s.1, Stage::Waits | Stage::Goes));
         let k = b.key.clone();
         let button = if !b.due {
-            Some(press("home-undo", "Undo", edged, false, cx, move |h, _, cx| {
+            Some(press("home-undo", "Undo", pill, false, cx, move |h, _, cx| {
                 h.undo_all(&k, cx)
             }))
         } else if !going && !failed.is_empty() {
-            Some(press(
-                "home-send-all",
-                "Retry",
-                Button::primary,
-                false,
-                cx,
-                move |h, _, cx| h.retry_all(&k, cx),
-            ))
+            Some(press("home-send-all", "Retry", filled, false, cx, move |h, _, cx| {
+                h.retry_all(&k, cx)
+            }))
         } else {
             None
         };
         let left = stays(&failed).map(|t| small(t, c.fg_muted).pt(tokens::SPACE_12));
-        let page = sheet(&b.same, heads(true, c), rows, c).children(left);
-        (b.same.name.clone(), button, page)
-    }
-
-    // Several people as the one thing on Home.
-    pub(super) fn same_top(&self, g: &SameRows, rests: bool, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let count = format!("{} people ask the same.", g.group.count());
-        let line = match g.why() {
-            Some(why) => format!("{count} {}", super::first::sentence(&why)),
-            None => count,
-        };
-        let name = g.group.same.name.clone();
-        let later = self.later("home-later", Vec::new(), name, g.all(), g.by(), cx);
-        let k = g.group.key();
-        let read = press(
-            "home-read",
-            "Read the reply",
-            Button::primary,
-            rests,
-            cx,
-            move |h, window, cx| h.open_same(k.clone(), window, cx),
-        );
-        super::top::words(g.group.same.ask.clone(), line, c)
-            .child(small(g.group.people(), c.fg_muted).pt(tokens::SPACE_4))
-            .children(self.why_failed(g.send.iter(), c))
-            .child(foot(later.into_iter().chain([read])))
+        sheet(&b.same, rows, c)
+            .children(left)
+            .children(button.map(|b| foot([b])))
     }
 
     pub(super) fn why_failed<'a>(&self, mut rows: impl Iterator<Item = &'a Row>, c: &Colors) -> Option<Div> {
@@ -557,40 +538,19 @@ fn id(part: &str, r: &Row) -> ElementId {
     ElementId::Name(format!("home-{part}-{}", key(r)).into())
 }
 
-fn line(tick: impl IntoElement, r: &Row, place: String, c: &Colors) -> Div {
+fn cells(row: Stateful<Div>, r: &Row, place: String, c: &Colors) -> Stateful<Div> {
+    row.child(look::name(who(r).to_owned(), c))
+        .child(look::fact(place, c.fg_muted).w(WHERE_W).truncate())
+}
+
+fn sheet(same: &SameAsk, rows: Vec<AnyElement>, c: &Colors) -> Div {
     div()
-        .flex()
-        .flex_1()
-        .min_w_0()
-        .items_center()
-        .gap(tokens::SPACE_12)
-        .child(div().flex_none().w(tokens::MARK).child(tick))
-        .child(kit::cut(who(r).to_owned()).flex_1().min_w_0())
-        .child(div().flex_none().w(WHERE_W).child(small(place, c.fg_muted).truncate()))
-}
-
-fn heads(sent: bool, c: &Colors) -> Div {
-    let head = div()
-        .flex()
-        .items_center()
-        .gap(tokens::SPACE_12)
-        .pt(tokens::SPACE_24)
-        .pb(tokens::SPACE_4)
-        .child(div().flex_none().w(tokens::MARK))
-        .child(small("Person", c.fg_muted).flex_1())
-        .child(small("Where", c.fg_muted).flex_none().w(WHERE_W));
-    if sent {
-        head.child(small("Goes out", c.fg_muted).flex_none().w(STATE_W))
-    } else {
-        head
-    }
-}
-
-fn sheet(same: &SameAsk, heads: Div, rows: Vec<AnyElement>, c: &Colors) -> Div {
-    list::column()
-        .child(kit::item_title(same.ask.clone(), c))
-        .child(reply_card("Each of them gets this", c).child(shown(&same.reply)))
-        .child(heads)
+        .child(
+            look::boxed(c)
+                .child(look::from(MORDIN, "Reply", "each of them gets this", c))
+                .child(look::prose(same.reply.clone(), c)),
+        )
+        .child(look::sect("Who gets it", "", c))
         .children(rows)
 }
 

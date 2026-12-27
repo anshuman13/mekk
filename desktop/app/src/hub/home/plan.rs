@@ -1,8 +1,7 @@
 // The rules of Plan your day: which task of today gets which time between the meetings, what is asked about and what is
 // too long. The phone has the same in PlanDay.kt; both run `shared/fixtures/plan-day.json`.
 use crate::format::plural;
-use crate::hub::tasks::pages::day_name;
-use crate::time::{MORNING, at_hour, clock, day_end, day_start, hour_minute, local};
+use crate::time::{MORNING, at_hour, clock, day_end, day_start, hour_minute};
 
 pub type Span = (i64, i64);
 
@@ -15,7 +14,6 @@ pub const HOUR_MIN: i64 = 60;
 const START_HOUR: i8 = 8;
 const END_HOUR: i8 = 17;
 // How many days ahead a long task looks for room.
-const LOOK_AHEAD: i64 = 14;
 pub const ASKED: [i64; 4] = [15, 30, 60, 120];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,12 +47,8 @@ pub struct Slot {
 #[derive(Debug, Default)]
 pub struct Plan {
     pub slots: Vec<Slot>,
-    // The task whose length is asked for.
-    pub asks: Option<String>,
     // Those that find no room, with their length.
     pub long: Vec<(String, i64)>,
-    // The longest time left, in minutes.
-    pub free: i64,
     // Why nothing fits at all.
     pub full: Option<String>,
 }
@@ -158,14 +152,8 @@ pub fn plan(jobs: &[Job], said: &Said, busy: &[Span], day: i64, now: i64) -> Pla
         }
     }
     slots.sort_by_key(|s| s.at);
-    let longest = gaps(&slots).into_iter().map(|g| (g.1 - start_of(g)) / MINUTE).max();
     Plan {
-        asks: open
-            .iter()
-            .find(|j| !out(j) && length(j).is_none())
-            .map(|j| j.key.clone()),
         long,
-        free: longest.unwrap_or(0),
         slots,
         full: None,
     }
@@ -174,17 +162,6 @@ pub fn plan(jobs: &[Job], said: &Said, busy: &[Span], day: i64, now: i64) -> Pla
 fn slot(j: &Job, at: i64, min: Option<i64>) -> Slot {
     let key = j.key.clone();
     Slot { key, at, min }
-}
-
-// The first day after `day` with room for it: when it starts and the free time it is in.
-pub fn fits(min: i64, work: bool, day: i64, busy: impl Fn(i64) -> Vec<Span>) -> Option<(i64, Span)> {
-    let days = (1..=LOOK_AHEAD).map(|n| at_hour(day, n, START_HOUR));
-    let days = days.filter(|d| !work || local(*d).weekday().to_monday_zero_offset() < 5);
-    days.into_iter().find_map(|d| {
-        let gaps = free_gaps(&busy(d), working(d));
-        let gap = gaps.into_iter().find(|g| start_of(*g) + min * MINUTE <= g.1)?;
-        Some((start_of(gap), gap))
-    })
 }
 
 // "1 hour 30 min".
@@ -205,26 +182,6 @@ fn full_words(over: bool, day: i64, now: i64) -> String {
     }
 }
 
-pub fn long_row(min: i64, free: i64) -> String {
-    let takes = short_length(min);
-    if free == 0 {
-        return format!("Takes {takes}, and no time is free");
-    }
-    format!("Takes {takes}, and the longest free time is {}", short_length(free))
-}
-
-fn day_name_of(day: i64, now: i64) -> String {
-    let name = day_name(day, now);
-    if name == "Tomorrow" { name.to_lowercase() } else { name }
-}
-
-// Where there is room for a long one, and the button that moves it there.
-pub fn fit_words(at: i64, gap: Span, now: i64) -> (String, String) {
-    let name = day_name_of(at, now);
-    let free = format!("{name} {} to {}", clock(gap.0), clock(gap.1));
-    (free, format!("Move it to {name}"))
-}
-
 impl On {
     pub fn day(self, now: i64) -> i64 {
         match self {
@@ -233,45 +190,10 @@ impl On {
         }
     }
 
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Today => "today",
-            Self::Tomorrow => "tomorrow",
-        }
-    }
-
     pub fn title(self) -> &'static str {
         match self {
-            Self::Today => "Plan your day",
+            Self::Today => "Plan my day",
             Self::Tomorrow => "Plan tomorrow",
-        }
-    }
-
-    pub fn intro(self) -> &'static str {
-        match self {
-            Self::Today => "Mekk put your tasks between today’s meetings. Take out what is not for today.",
-            Self::Tomorrow => "Mekk put your tasks between tomorrow’s meetings.",
-        }
-    }
-
-    pub fn long_words(self, min: i64, free: i64) -> String {
-        let (takes, day) = (short_length(min), self.word());
-        if free == 0 {
-            return format!("It takes {takes}, and no time is free {day}.");
-        }
-        let free = short_length(free);
-        format!("It takes {takes}, and the longest free time {day} is {free}.")
-    }
-
-    // The button that saves: `gone` are those that are not for today, which it names when nothing else is left.
-    pub fn put(self, n: usize, gone: usize) -> String {
-        if n == 0 && gone > 0 {
-            return Self::Tomorrow.put(gone, 0);
-        }
-        let n = plural(n, "task");
-        match self {
-            Self::Today => format!("Put {n} in my day"),
-            Self::Tomorrow => format!("Put {n} in tomorrow"),
         }
     }
 
@@ -299,22 +221,4 @@ pub fn not_saved(names: &[String]) -> String {
         [one] => format!("{one} could not be saved."),
         _ => format!("{} tasks could not be saved.", names.len()),
     }
-}
-
-// All of today without a task. `meetings` are by start.
-pub fn no_tasks(meetings: &[i64], now: i64) -> String {
-    let today: Vec<i64> = meetings
-        .iter()
-        .copied()
-        .filter(|t| *t >= day_start(now) && *t < day_end(now))
-        .collect();
-    let which = if today.first().is_some_and(|t| *t <= now) {
-        "next"
-    } else {
-        "first"
-    };
-    today.iter().find(|t| **t > now).map_or_else(
-        || "No tasks for today.".into(),
-        |t| format!("No tasks for today. The {which} meeting is at {}.", clock(*t)),
-    )
 }

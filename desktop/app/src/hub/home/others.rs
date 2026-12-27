@@ -7,17 +7,17 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use serde::Deserialize;
 
+use super::Home;
 use super::first::{Kind, sentence};
+use super::inbox::{Card, Parts, chat_like, foot, small};
 use super::rules::Line;
-use super::top::{REPLY_H, foot, press, waits, words};
-use super::{Home, Said};
 use crate::shell::away;
 use crate::store::Go;
-use crate::theme::press::Look;
+use crate::theme::press::{Look, filled, pill, press};
 use crate::theme::{Colors, kit, tokens};
 use crate::time::{clock, now_ms};
-use tilework_gpui::Button;
 
+const DETAIL_H: Pixels = px(200.);
 const DAY: i64 = 24 * 3_600_000;
 // An answered card stays away until the answer has reached its Mac. The server says for a minute that one did not.
 const ANSWERED: i64 = 70_000;
@@ -181,33 +181,54 @@ impl Home {
         failed.or_else(|| got.built(key).map(|_| Kind::Built))
     }
 
-    pub(super) fn brief_top(&self, k: &str, rests: bool, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
-        if let Some(r) = self.other_chat(k, cx).cloned() {
-            return Some(self.other_top(k, &r, rests, c, cx));
+    pub(super) fn other_card(&self, k: &str, cx: &App) -> Option<Card> {
+        if let Some(r) = self.other_chat(k, cx) {
+            let line = format!("{} waits on another Mac", r.title);
+            return Some(chat_like(r.head.clone(), &r.title, line, r.text.clone(), 0));
         }
         let got = self.others.got.as_ref()?;
-        let (e, head, label) = match (got.failed(k), got.built(k)) {
-            (Some(e), _) => (e.clone(), "failed", "Open chat"),
-            (None, Some(e)) => (e.clone(), "is built", "Look at the first"),
+        let (e, does) = match (got.failed(k), got.built(k)) {
+            (Some(e), _) => (e, "failed"),
+            (None, Some(e)) => (e, "is built"),
             _ => return None,
         };
-        let line = match head {
+        let said = match does {
             "failed" if e.line.is_empty() => format!("It stopped at {}.", clock(e.at)),
             "failed" => format!("It stopped at {}. {}", clock(e.at), sentence(&e.line)),
             _ if e.line.is_empty() => format!("It ended at {}.", clock(e.at)),
             _ => e.line.clone(),
         };
-        let later = self.later("home-later", vec![k.to_owned()], e.title.clone(), Vec::new(), None, cx);
+        let card = chat_like(format!("{} {does}", e.title), &e.title, said.clone(), said, e.at);
+        Some(Card {
+            mark: None,
+            bad: does == "failed",
+            ..card
+        })
+    }
+
+    pub(super) fn other_parts(&self, k: &str, rests: bool, c: &Colors, cx: &mut Context<Self>) -> Option<Parts> {
+        if let Some(r) = self.other_chat(k, cx).cloned() {
+            return Some(self.chat_there(k, &r, rests, c, cx));
+        }
+        let got = self.others.got.as_ref()?;
+        let (e, label) = match (got.failed(k), got.built(k)) {
+            (Some(e), _) => (e.clone(), "Open the session"),
+            (None, Some(e)) => (e.clone(), "Look at the first"),
+            _ => return None,
+        };
         let key = k.to_owned();
-        let head = format!("{} {head}", e.title);
-        let open = press("home-chat", label, Button::primary, rests, cx, move |h, _, cx| {
-            // You have seen it, so its card does not come back.
+        let open = press("home-chat", label, filled, rests, cx, move |h, _, cx| {
+            // You have seen it, so it does not come back.
             let now = now_ms();
-            h.kept.away.insert(key.clone(), now + DAY);
+            h.kept.over.insert(key.clone(), now + DAY);
             h.kept.save(now);
             h.open_on(e.from.as_deref(), &e.chat, &e.run, cx);
         });
-        Some(words(head, line, c).child(foot(later.into_iter().chain([open]))))
+        Some(Parts {
+            later: Some((Vec::new(), None)),
+            body: Some(foot([open])),
+            ends: vec![],
+        })
     }
 
     fn open_on(&self, mac: Option<&str>, chat: &str, run: &str, cx: &mut Context<Self>) {
@@ -219,14 +240,13 @@ impl Home {
         });
     }
 
-    fn other_top(&self, k: &str, r: &OtherChat, rests: bool, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let later = self.later("home-later", vec![k.to_owned()], r.title.clone(), Vec::new(), None, cx);
+    fn chat_there(&self, k: &str, r: &OtherChat, rests: bool, c: &Colors, cx: &mut Context<Self>) -> Parts {
         let wait = away::answer_wait(cx);
         let last = r.buttons.len().saturating_sub(1);
-        let mut buttons: Vec<AnyElement> = later.into_iter().collect();
+        let mut buttons: Vec<AnyElement> = Vec::new();
         for (i, b) in r.buttons.iter().enumerate() {
-            let look: Look = if i == last { Button::primary } else { Button::quiet };
-            let (row, button) = (r.clone(), b.clone());
+            let look: Look = if i == last { filled } else { pill };
+            let (row, button, k) = (r.clone(), b.clone(), k.to_owned());
             let id = match (b.open, b.id.as_str()) {
                 (true, _) => "home-chat",
                 (_, "deny") => "home-deny",
@@ -240,20 +260,28 @@ impl Home {
                 if button.open {
                     h.open_on(Some(&row.from), &row.chat, "", cx);
                 } else {
-                    h.answer_on(&row, &button, cx);
+                    h.answer_on(&k, &row, &button, cx);
                 }
             }));
         }
         let answers = r.buttons.iter().any(|b| !b.open);
-        words(r.head.clone(), r.text.clone(), c)
+        let body = div()
             .children(r.detail.clone().map(|text| detail(text, r.code, c)))
             .children(self.why_not(&r.request, c, cx))
             .child(foot(buttons))
-            .children(waits(wait.filter(|_| answers), c))
+            .children(
+                wait.filter(|_| answers)
+                    .map(|w| small(w, c.fg_muted).pt(tokens::SPACE_12)),
+            );
+        Parts {
+            later: Some((Vec::new(), None)),
+            body: Some(body),
+            ends: vec![],
+        }
     }
 
     // It goes out once its Undo is over, and the next thing comes up at once.
-    fn answer_on(&mut self, r: &OtherChat, b: &CardButton, cx: &mut Context<Self>) {
+    fn answer_on(&mut self, k: &str, r: &OtherChat, b: &CardButton, cx: &mut Context<Self>) {
         let line = match b.id.as_str() {
             "allow" => format!("Allowed for {}", r.title),
             "deny" => format!("Denied for {}", r.title),
@@ -265,28 +293,24 @@ impl Home {
             button: b.id.clone(),
         };
         let id = r.request.clone();
-        self.others.answered.insert(id.clone(), now_ms());
-        self.store
-            .update(cx, |s, cx| s.hold(&id, r.chat.clone(), line.clone(), go, cx));
-        let (home, store) = (cx.weak_entity(), self.store.downgrade());
+        let (home, store, undone) = (cx.weak_entity(), self.store.downgrade(), id.clone());
         let back = move |cx: &mut App| {
-            let _ = store.update(cx, |s, cx| s.take_back(&id, cx));
+            let _ = store.update(cx, |s, cx| s.take_back(&undone, cx));
             let _ = home.update(cx, |h, cx| {
-                h.others.answered.remove(&id);
+                h.others.answered.remove(&undone);
                 cx.notify();
             });
         };
-        cx.emit(Said {
-            text: line,
-            back: Some(Rc::new(back)),
-        });
+        self.say_done(k, line.clone(), Some(Rc::new(back)), cx);
+        self.others.answered.insert(id.clone(), now_ms());
+        self.store.update(cx, |s, cx| s.hold(&id, r.chat.clone(), line, go, cx));
         cx.notify();
     }
 }
 
 // What the request is about: the command Allow would run with a button that copies it, or more words.
 fn detail(text: String, code: bool, c: &Colors) -> AnyElement {
-    let shown = div().id("home-detail").max_h(REPLY_H).overflow_y_scroll();
+    let shown = div().id("home-detail").max_h(DETAIL_H).overflow_y_scroll();
     if !code {
         let shown = shown.text_size(tokens::TEXT_SMALL).text_color(c.fg_muted);
         return shown.pt(tokens::SPACE_8).child(text).into_any_element();

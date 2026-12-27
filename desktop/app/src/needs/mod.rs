@@ -1,4 +1,4 @@
-// The chats that wait for you, over every project, as Home asks about them. It listens to the store and the sidebar and
+// The chats that wait for you, over every project, as Needs you asks about them. It listens to the store and the sidebar and
 // reads nothing.
 mod rules;
 #[cfg(test)]
@@ -8,7 +8,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use serde_json::json;
 
-use crate::sidebar::{NeedsRow, Page, RowState, Sidebar};
+use crate::sidebar::{NeedsRow, RowState, Sidebar};
 use crate::store::{Changed, Store};
 pub use rules::{Ask, Call};
 
@@ -20,7 +20,7 @@ pub fn asks(row: &NeedsRow) -> String {
 pub struct Needs {
     store: Entity<Store>,
     sidebar: Entity<Sidebar>,
-    // None away from Home, and until the open and the saved chats are known.
+    // None until the open and the saved chats are known.
     calls: Option<Vec<Call>>,
     _subs: [Subscription; 2],
 }
@@ -46,11 +46,11 @@ impl Needs {
 
     fn follow(&mut self, cx: &mut Context<Self>) {
         let (sidebar, store) = (self.sidebar.read(cx), self.store.read(cx));
-        let here = sidebar.page == Page::Home && sidebar.read && store.chats.listed;
+        let here = sidebar.read && store.chats.listed;
         let calls = here.then(|| {
             let rows = sidebar.needs_you(cx).into_iter();
             let waits = rows.filter(|(_, state)| *state == RowState::Needs);
-            let calls = waits.map(|(r, _)| Call::of(&r));
+            let calls = waits.map(|(r, _)| Call::of(&r, sidebar.project_of(r.cwd)));
             // One you answered goes on once its Undo is over.
             calls
                 .filter(|c| c.ask.id().is_none_or(|id| store.held(id).is_none()))

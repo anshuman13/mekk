@@ -168,11 +168,8 @@ impl Sidebar {
     ) -> Stateful<Div> {
         let key = format!("page-{}", page.name());
         let cursor = focused && self.cursor.as_deref() == Some(key.as_str());
-        let count = match page {
-            Page::Needs => self.waiting(cx).len(),
-            _ => self.counts.get(page.name()).copied().unwrap_or_default(),
-        };
-        let row = parts::place_row(key.clone(), Some(icon), title(page), self.marked() == page, c)
+        let count = self.counts.get(page.name()).copied().unwrap_or_default();
+        let row = parts::place_row(key.clone(), Some(icon), title(page), self.page == page, c)
             .children((count > 0).then(|| parts::count(count, c)))
             .debug_selector(move || key.clone())
             .on_click(cx.listener(move |s, _, window, cx| {

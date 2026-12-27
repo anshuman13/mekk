@@ -3,8 +3,7 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::{NeedsRow, Page, RowState, Sidebar, now, parts, projects};
-use crate::needs;
+use super::{Page, RowState, Sidebar, now, parts, projects};
 use crate::page_text::PageText;
 use crate::shell::history::{Spot, Top};
 use crate::theme::Colors;
@@ -13,9 +12,6 @@ use tilework_gpui::Breadcrumbs;
 
 const COLUMN_W: Pixels = tokens::W_READING;
 // The table's columns after the chat's name.
-const ASKS_CHAT_W: Pixels = px(170.);
-const PROJECT_W: Pixels = px(82.);
-const WAITS_W: Pixels = px(44.);
 const STATE_W: Pixels = px(130.);
 const USED_W: Pixels = px(72.);
 
@@ -118,7 +114,7 @@ impl ListPage {
                         p.show(project, window, cx);
                         Top::default().put(&p.scroll);
                     }
-                    if matches!(page, Page::Needs | Page::Project) {
+                    if page == Page::Project {
                         cx.notify();
                     }
                 }),
@@ -172,13 +168,9 @@ impl ListPage {
         cx.listener(move |p, _, _, cx| p.sidebar.update(cx, |s, cx| s.open_saved(&id, cx)))
     }
 
-    // What a chat reads of it: the chats that need you, or those of the project.
+    // What a chat reads of it: the chats of the project.
     pub fn page_text(&self, cx: &App) -> PageText {
         let sidebar = self.sidebar.read(cx);
-        if sidebar.page != Page::Project {
-            let line = |r: &NeedsRow| [r.title, r.row, &needs::asks(r), sidebar.project_of(r.cwd)].join(" | ");
-            return PageText::new("Needs you").list("Chats", sidebar.waiting(cx).iter().map(line));
-        }
         let cwd = &sidebar.project;
         let chats = sidebar.in_project(cwd, cx).into_iter();
         let line = chats.map(|(c, state, _)| {
@@ -194,44 +186,6 @@ impl ListPage {
             .fact("Folder", cwd)
             .fact("Search", self.search.read(cx).value())
             .list("Chats", line)
-    }
-
-    fn needs_line(row: &NeedsRow, project: String, c: &Colors, cx: &Context<Self>) -> kit::Stop {
-        let quiet = |text: String| kit::cut(text).text_color(c.fg_muted);
-        let line = line(format!("needs-{}", row.row), c)
-            .child(kit::cut(named(row.title)).flex_none().w(ASKS_CHAT_W))
-            .child(quiet(needs::asks(row)).flex_1().min_w_0())
-            .child(quiet(project).flex_none().w(PROJECT_W))
-            .child(quiet(projects::ago(now() - row.last_active)).flex_none().w(WAITS_W))
-            .on_click(Self::opens(row.row, cx));
-        kit::stop(line, c, cx)
-    }
-
-    // Every chat that waits, longest first.
-    fn needs_table(&self, c: &Colors, cx: &Context<Self>) -> AnyElement {
-        let sidebar = self.sidebar.read(cx);
-        let rows = sidebar.waiting(cx);
-        if rows.is_empty() {
-            return if sidebar.read {
-                kit::empty("Nothing needs you", c).into_any_element()
-            } else {
-                kit::loading("needs-loading", 4).into_any_element()
-            };
-        }
-        let head = names(c)
-            .child(div().flex_none().w(ASKS_CHAT_W).child("Chat"))
-            .child(div().flex_1().child("Asks"))
-            .child(div().flex_none().w(PROJECT_W).child("Project"))
-            .child(div().flex_none().w(WAITS_W).child("Waits"));
-        div()
-            .flex()
-            .flex_col()
-            .child(head)
-            .children(
-                rows.iter()
-                    .map(|r| Self::needs_line(r, sidebar.project_of(r.cwd).to_owned(), c, cx)),
-            )
-            .into_any_element()
     }
 
     // Every chat of the project that matches the search, the last used first.
@@ -285,26 +239,18 @@ impl ListPage {
 impl Render for ListPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = Theme::of(cx).c;
-        let project = {
-            let s = self.sidebar.read(cx);
-            (s.page == Page::Project).then(|| s.project.clone())
-        };
-        let name = project.as_deref().map_or("Needs you", projects::name).to_owned();
-        let table = match &project {
-            Some(cwd) => self.project_table(cwd, &c, cx),
-            None => self.needs_table(&c, cx),
-        };
-        let new = project.map(|cwd| {
-            kit::primary("project-new", "New chat", "", &c)
-                .on_click(cx.listener(move |p, _, _, cx| p.sidebar.update(cx, |s, cx| s.new_in(&cwd, cx))))
-        });
+        let cwd = self.sidebar.read(cx).project.clone();
+        let name = projects::name(&cwd).to_owned();
+        let table = self.project_table(&cwd, &c, cx);
+        let new = kit::primary("project-new", "New chat", "", &c)
+            .on_click(cx.listener(move |p, _, _, cx| p.sidebar.update(cx, |s, cx| s.new_in(&cwd, cx))));
         let page = kit::page("chats-scroll", column(&name, table, &c)).track_scroll(&self.scroll);
         keys::over(div().id("chats-page"), "ChatLists", Some(&self.scroll))
             .track_focus(&self.focus)
             .flex()
             .flex_col()
             .size_full()
-            .child(head(&self.sidebar, &name, new, &c))
+            .child(head(&self.sidebar, &name, Some(new), &c))
             .child(div().flex_1().min_h_0().child(page))
     }
 }

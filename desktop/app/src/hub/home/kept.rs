@@ -8,12 +8,17 @@ use crate::time::day_start;
 
 const FILE: &str = "gpui-home.json";
 const DAY: i64 = 24 * 3_600_000;
+const SEEN: i64 = 30 * DAY;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Kept {
     // Until when, by the key of what waits.
     pub away: HashMap<String, i64>,
+    // Those you are done with, until when they could still come up.
+    pub over: HashMap<String, i64>,
+    // When you looked at what waits, by its key.
+    pub seen: HashMap<String, i64>,
     // When, by the meeting's key.
     pub joined: HashMap<String, i64>,
     // The times Plan your day gave today's tasks, by their keys.
@@ -63,6 +68,8 @@ impl Kept {
 
     pub fn save(&mut self, now: i64) {
         self.away.retain(|_, until| *until > now);
+        self.over.retain(|_, until| *until > now);
+        self.seen.retain(|_, at| now - *at < SEEN);
         self.joined.retain(|_, at| now - *at < DAY);
         for times in [
             &mut self.planned,

@@ -37,7 +37,7 @@ use crate::held::Unsaved;
 use crate::hub::Hub;
 use crate::hub::ask::AskBar;
 use crate::hub::board::{self, Board, BuildProject, SearchAll};
-use crate::hub::home::{self, Go, GoThrough, Home, OpenMeeting, OpenTask, Said, Ticked};
+use crate::hub::home::{self, Go, Home, NewTask, OpenMeeting, OpenTask, Said, Ticked};
 use crate::hub::jobs::{self, Jobs};
 use crate::hub::meetings::{self, Meetings};
 use crate::hub::memory::{self, Memory, OpenSession};
@@ -447,7 +447,7 @@ pub fn raise(focus: bool, cx: &mut App) {
 impl Shell {
     // What a press on the message of the morning opens.
     pub fn go_through(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.sidebar.update(cx, |b, cx| b.open_page(Page::Home, cx));
+        self.sidebar.update(cx, |b, cx| b.open_page(Page::Needs, cx));
         self.home.update(cx, |h, cx| h.go(window, cx));
     }
 
@@ -659,7 +659,7 @@ impl Shell {
                 if s.page.has_board() {
                     s.board.update(cx, |b, cx| b.to_top(window, cx));
                 }
-                if s.page == Page::Home {
+                if matches!(s.page, Page::Home | Page::Needs) {
                     s.home.update(cx, |h, cx| h.to_top(window, cx));
                 }
                 if s.page == Page::Tasks {
@@ -672,18 +672,8 @@ impl Shell {
                     s.pulls.update(cx, |p, cx| p.to_list(window, cx));
                 }
             }),
-            cx.observe(&home, |s, home, cx| {
-                let on = home.read(cx).from_tasks;
-                s.sidebar.update(cx, |b, cx| b.mark_tasks(on, cx));
-            }),
-            cx.subscribe_in(&home, window, |s, _, _: &GoThrough, window, cx| {
-                s.sidebar.update(cx, |b, cx| b.open_page(Page::Tasks, cx));
-                s.tasks.update(cx, |t, cx| t.show_old(window, cx));
-            }),
-            cx.subscribe_in(&tasks, window, |s, _, _: &tasks::AllOfToday, window, cx| {
-                s.sidebar.update(cx, |b, cx| b.open_page(Page::Home, cx));
-                s.home.update(cx, |h, cx| h.show_today(window, cx));
-            }),
+            cx.observe(&home, |s, _, cx| s.count_places(cx)),
+            cx.subscribe_in(&home, window, |s, _, _: &NewTask, window, cx| s.new_task(window, cx)),
             cx.subscribe(&home, |s, _, ticked: &Ticked, cx| {
                 s.note.say(ticked.0.said.clone(), ticked.0.changes.clone());
                 cx.notify();
@@ -983,9 +973,7 @@ impl Shell {
         if left == page {
             return;
         }
-        if left == Page::Home {
-            self.home.update(cx, |h, cx| h.left(cx));
-        }
+        self.home.update(cx, |h, cx| h.on_page(page, cx));
         if left == Page::Board {
             self.board.update(cx, |b, cx| b.left(window, cx));
         }
@@ -1021,7 +1009,7 @@ impl Shell {
         if page == Page::Chat {
             self.type_in_chat(window, cx);
         }
-        if page == Page::Home {
+        if matches!(page, Page::Home | Page::Needs) {
             self.home.read(cx).focus.clone().focus(window, cx);
         }
         if page == Page::Search {
@@ -1068,7 +1056,7 @@ impl Shell {
         if page == Page::Mcp {
             self.mcp.read(cx).focus.clone().focus(window, cx);
         }
-        if matches!(page, Page::Needs | Page::Project) {
+        if page == Page::Project {
             self.chat_list.read(cx).focus.clone().focus(window, cx);
         }
         if page == Page::AllChats {
@@ -1397,6 +1385,10 @@ impl Shell {
         });
     }
 
+    fn new_task(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_add(window, cx);
+    }
+
     // Adds a task and stays on the page, which gets the line with its Undo.
     fn add_task(&mut self, typed: &str, cx: &mut Context<Self>) {
         let deed = self.tasks.read(cx).new_task(typed, cx);
@@ -1546,7 +1538,7 @@ impl Shell {
     // What hears the keys on a page of rows; none on the chat.
     fn page_focus(&self, cx: &App) -> Option<FocusHandle> {
         let focus = match self.page {
-            Page::Home => &self.home.read(cx).focus,
+            Page::Home | Page::Needs => &self.home.read(cx).focus,
             Page::Tasks => return Some(self.tasks.read(cx).takes_keys(cx)),
             Page::Meetings => return Some(self.meetings.read(cx).takes_keys(cx)),
             Page::Wiki => &self.wiki.read(cx).focus,
@@ -1565,7 +1557,7 @@ impl Shell {
             Page::Away => &self.away_focus,
             Page::Design => &self.design.read(cx).focus,
             Page::Sketches => &self.sketches.read(cx).focus,
-            Page::Needs | Page::Project => &self.chat_list.read(cx).focus,
+            Page::Project => &self.chat_list.read(cx).focus,
             Page::AllChats => &self.all_chats.read(cx).focus,
             Page::Changes => &self.workspace.read(cx).changes.read(cx).focus,
             Page::Files => &self.workspace.read(cx).explorer.read(cx).focus,
@@ -1578,7 +1570,7 @@ impl Shell {
     // What a chat reads of the page in the middle pane.
     fn page_text(&self, cx: &App) -> PageText {
         match self.page {
-            Page::Home => self.home.read(cx).page_text(cx),
+            Page::Home | Page::Needs => self.home.read(cx).page_text(cx),
             Page::Tasks => self.tasks.read(cx).page_text(cx),
             Page::Meetings => self.meetings.read(cx).page_text(cx),
             Page::Wiki => self.wiki.read(cx).page_text(cx),
@@ -1597,7 +1589,7 @@ impl Shell {
             Page::Away => self.away_text(cx),
             Page::Design => self.design.read(cx).page_text(),
             Page::Sketches => self.sketches.read(cx).page_text(cx),
-            Page::Needs | Page::Project => self.chat_list.read(cx).page_text(cx),
+            Page::Project => self.chat_list.read(cx).page_text(cx),
             Page::AllChats => self.all_chats.read(cx).page_text(cx),
             Page::Files | Page::Search | Page::Changes => self.workspace.read(cx).page_text(cx),
             Page::Chat => {
@@ -1695,11 +1687,18 @@ impl Shell {
         true
     }
 
-    // The numbers beside Tasks and Pull requests: due by the end of today, and those that need you.
+    // The numbers beside Needs you, Tasks and Pull requests: what waits for you, due by the end of today,
+    // and those that need you.
     fn count_places(&mut self, cx: &mut Context<Self>) {
         let tasks = tasks::pages::of_today(self.hub.read(cx).rows("items"), now_ms());
         let asked = self.pulls.read(cx).need();
-        let counts = [(Page::Tasks.name(), tasks), (Page::GitHub.name(), asked)].into();
+        let needs = self.home.read(cx).count(cx);
+        let counts = [
+            (Page::Needs.name(), needs),
+            (Page::Tasks.name(), tasks),
+            (Page::GitHub.name(), asked),
+        ]
+        .into();
         if self.sidebar.read(cx).counts != counts {
             self.sidebar.update(cx, |s, cx| {
                 s.counts = counts;
@@ -2246,7 +2245,7 @@ impl Shell {
         self.hub.read(cx).refused()?;
         let what = match self.page {
             // These say it themselves.
-            Page::Home | Page::Memory => return None,
+            Page::Home | Page::Needs | Page::Memory => return None,
             // The line under a task that was added meanwhile says it.
             Page::Tasks if self.hub.read(cx).holds_new() => return None,
             Page::Tasks => "the tasks",
@@ -2294,10 +2293,13 @@ impl Render for Shell {
         let main = match self.page {
             _ if alone => self.transcript.clone().into_any_element(),
             Page::Sketches => self.sketches.clone().into_any_element(),
-            Page::Needs | Page::Project => self.chat_list.clone().into_any_element(),
+            Page::Project => self.chat_list.clone().into_any_element(),
             Page::AllChats => self.all_chats.clone().into_any_element(),
             Page::Chat => self.transcript.clone().into_any_element(),
-            Page::Home => self.home.clone().into_any_element(),
+            Page::Home | Page::Needs => {
+                self.home.update(cx, |p, _| p.room = left);
+                self.home.clone().into_any_element()
+            }
             Page::Tasks => {
                 self.tasks.update(cx, |p, _| p.room = left);
                 self.tasks.clone().into_any_element()

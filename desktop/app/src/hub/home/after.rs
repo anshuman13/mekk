@@ -1,27 +1,24 @@
-// The two cards about work that may be over: a finished meeting with what came out of it, and a task that may be done. The
-// phone has the same in MeetingCards.kt.
-use std::collections::HashSet;
+// A finished meeting with what came out of it. The phone has the same in MeetingCards.kt.
 use std::rc::Rc;
 
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use hubstore::sync::{Row, parse_times, text};
 
-use super::first::sentence;
+use super::Home;
+use super::inbox::{Parts, foot};
 use super::today::span_of;
-use super::top::{foot, press, reply_card, small, words};
-use super::{Home, Said};
 use crate::format::plural;
+use crate::hub::look;
 use crate::hub::meetings::rules::{State, actions_of, list_of, meeting_state};
-use crate::hub::rows::{key, live, meeting_title, same_event};
+use crate::hub::rows::{key, live, same_event};
 use crate::hub::tasks::actions;
 use crate::hub::tasks::parts::task_title;
 use crate::hub::tasks::when::due_when;
-use crate::theme::Colors;
-use crate::theme::press::edged;
-use crate::theme::{keys, kit, tokens};
+use crate::theme::press::{filled, pill, press};
+use crate::theme::{Colors, tokens};
 use crate::time::{at_time, now_ms};
-use tilework_gpui::Button;
+use tilework_gpui::Checkbox;
 
 const DAY: i64 = 24 * 3_600_000;
 
@@ -77,141 +74,123 @@ pub fn after(meetings: &[Row], items: &[Row], now: i64) -> Vec<After> {
 }
 
 impl Home {
-    pub(super) fn after_top(&self, a: &After, now: i64, rests: bool, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let decided: Vec<String> = list_of(text(&a.meeting, "decisions"))
-            .iter()
-            .map(|d| sentence(d))
-            .collect();
-        let line = if decided.is_empty() {
-            String::new()
-        } else {
-            format!("You decided: {}", decided.join(" "))
-        };
-        let top = words(format!("{} is done", meeting_title(&a.meeting)), line, c);
+    pub(super) fn after_parts(
+        &self,
+        k: &str,
+        now: i64,
+        rests: bool,
+        c: &Colors,
+        cx: &mut Context<Self>,
+    ) -> Option<Parts> {
+        let hub = self.hub.read(cx);
+        let all = after(hub.rows("meetings"), hub.rows("items"), now);
+        let a = all.into_iter().find(|a| a.key() == k)?;
         let to_add = a.to_add();
-        let rows = a.actions.iter().map(|r| self.action(r, now, c, cx)).collect::<Vec<_>>();
-        let card = (!rows.is_empty())
-            .then(|| reply_card(format!("{} for you", plural(rows.len(), "action")), c).children(rows));
-        let k = a.key();
-        let adds = |id, label: &str, look, cx: &mut Context<Self>| {
-            let (k, rows) = (k.clone(), to_add.clone());
-            press(id, label.to_owned(), look, rests, cx, move |h, _, cx| {
-                let picked = h.picked.take();
-                let on = |r: &&Row| picked.as_ref().is_none_or(|p| p.contains(&key(r)));
-                let rows: Vec<Row> = rows.iter().filter(on).cloned().collect();
-                h.over(&k, &rows, true, cx);
+        let some = !a.actions.is_empty();
+        let rows = a
+            .actions
+            .iter()
+            .map(|r| self.action(r, &to_add, now, c, cx))
+            .collect::<Vec<_>>();
+        let label = if to_add.is_empty() {
+            "Already in your tasks"
+        } else {
+            "Are these yours?"
+        };
+        let over = |id, label: &'static str, look, add: bool, cx: &mut Context<Self>| {
+            let (k, rows) = (k.to_owned(), to_add.clone());
+            press(id, label, look, rests, cx, move |h, _, cx| {
+                let on = |r: &&Row| !add || !h.left.contains(&key(r));
+                let (yes, no): (Vec<&Row>, Vec<&Row>) = rows.iter().partition(on);
+                let (yes, no) = (yes.into_iter().cloned().collect(), no.into_iter().cloned().collect());
+                h.over(&k, yes, no, add, cx);
             })
         };
-        let picked = self.picked.as_ref();
-        let buttons = match (picked, to_add.len()) {
-            (Some(picked), _) => {
-                let cancel = press("home-cancel", "Cancel", Button::quiet, rests, cx, |h, _, cx| {
-                    h.picked = None;
-                    cx.notify();
-                });
-                let label = if picked.is_empty() { "Add none" } else { "Add" };
-                vec![cancel, adds("home-add", label, Button::primary, cx)]
+        let picked = to_add.iter().any(|r| !self.left.contains(&key(r)));
+        let mut buttons = Vec::new();
+        if to_add.is_empty() {
+            buttons.push(over("home-ok", "OK", filled, true, cx));
+        } else {
+            if picked {
+                buttons.push(over("home-add", "Add these to my tasks", filled, true, cx));
             }
-            (None, 0) => vec![adds("home-ok", "OK", Button::primary, cx)],
-            (None, 1) => {
-                let (k, rows) = (k.clone(), to_add.clone());
-                let no = press(
-                    "home-not-mine",
-                    "Not mine",
-                    Button::quiet,
-                    rests,
-                    cx,
-                    move |h, _, cx| {
-                        h.over(&k, &rows, false, cx);
-                    },
-                );
-                vec![no, adds("home-add", "Add", Button::primary, cx)]
-            }
-            (None, n) => {
-                let choose = press("home-choose", "Choose", Button::quiet, rests, cx, |h, _, cx| {
-                    h.picked = Some(HashSet::new());
-                    cx.notify();
-                });
-                let label = if n == 2 { "Add both" } else { "Add all" };
-                vec![choose, adds("home-add", label, Button::primary, cx)]
-            }
-        };
-        top.children(card).child(foot(buttons))
+            buttons.push(over("home-not-mine", "None are mine", pill, false, cx));
+        }
+        buttons.push(div().flex_1().into_any_element());
+        buttons.push(Self::open_meeting(key(&a.meeting), cx));
+        let body = div()
+            .children(some.then(|| look::sect(label, "", c)))
+            .children(rows)
+            .child(foot(buttons));
+        Some(Parts {
+            later: Some((Vec::new(), None)),
+            body: Some(body),
+            ends: vec![],
+        })
     }
 
-    fn action(&self, r: &Row, now: i64, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
-        let new = text(r, "status") == "suggested";
-        let end = if new {
+    fn action(&self, r: &Row, to_add: &[Row], now: i64, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
+        let k = key(r);
+        let new = to_add.iter().any(|x| key(x) == k);
+        let end = if new || to_add.is_empty() {
             at_time(r.get("at")).map_or_else(|| "No date".to_owned(), |at| due_when(at, now))
         } else {
             "Already in your tasks".to_owned()
         };
-        let k = key(r);
-        let id = ElementId::Name(format!("home-action-{k}").into());
-        let tick = self.picked.as_ref().filter(|_| new).map(|p| p.contains(&k));
-        let cells = [
-            kit::cut(task_title(r)).flex_1().min_w_0().into_any_element(),
-            small(end, c.fg_muted).flex_none().into_any_element(),
-        ];
-        let Some(on) = tick else {
-            return kit::still_row(id).px_0().children(cells).into_any_element();
-        };
-        keys::stop(kit::row(id, c).px_0(), c, cx)
-            .child(kit::check(on, c))
-            .children(cells)
-            .on_click(cx.listener(move |h, _, _, cx| {
-                let picked = h.picked.get_or_insert_default();
-                if !picked.remove(&k) {
-                    picked.insert(k.clone());
-                }
-                cx.notify();
-            }))
+        let row = look::tall(ElementId::Name(format!("home-action-{k}").into()), c)
+            .child(look::name(task_title(r), c))
+            .child(look::fact(end, c.fg_muted));
+        if !new {
+            return row.into_any_element();
+        }
+        let on = !self.left.contains(&k);
+        let label = task_title(r);
+        let tick = cx.listener(move |h, _: &bool, _, cx| {
+            if !h.left.remove(&k) {
+                h.left.insert(k.clone());
+            }
+            cx.notify();
+        });
+        let tick = Checkbox::new(ElementId::Name(format!("home-tick-{}", key(r)).into()), "", on).on_change(tick);
+        div()
+            .id(ElementId::Name(format!("home-mine-{label}").into()))
+            .flex()
+            .items_center()
+            .gap(tokens::SPACE_8)
+            .aria_label(label)
+            .child(tick)
+            .child(div().flex_1().min_w_0().child(row))
             .into_any_element()
     }
 
-    // You are done with a meeting: its actions become tasks or go, and its card stays away. Undo brings both back.
-    fn over(&mut self, k: &str, rows: &[Row], add: bool, cx: &mut Context<Self>) {
+    // You are done with a meeting: its actions become tasks or go, and it stays away. Undo brings both back.
+    fn over(&mut self, k: &str, yes: Vec<Row>, no: Vec<Row>, add: bool, cx: &mut Context<Self>) {
         let now = now_ms();
-        self.kept.away.insert(k.to_owned(), now + DAY);
-        self.kept.save(now);
-        let of = |r: &Row| if add { actions::accept(r) } else { actions::dismiss(r) };
-        let said = match (add, rows.len()) {
-            (false, _) => "Dismissed".to_owned(),
-            (true, 0) => return cx.notify(),
+        let said = match (add, yes.len()) {
+            (true, 0) => "Read".to_owned(),
             (true, 1) => "Added to your tasks".to_owned(),
-            (true, n) => format!("Added {} to your tasks", plural(n, "action")),
+            (true, n) => format!("Added {} to your tasks", plural(n, "task")),
+            (false, _) => "Your tasks are up to date".to_owned(),
         };
-        let changes: Vec<_> = rows.iter().flat_map(|r| of(r).changes).collect();
-        self.hub.update(cx, |hub, cx| hub.apply(&changes, cx));
-        let (home, hub, k) = (cx.weak_entity(), self.hub.downgrade(), k.to_owned());
+        let (yes, no) = if add { (yes, no) } else { (Vec::new(), yes) };
+        let deeds = yes.iter().map(actions::accept).chain(no.iter().map(actions::dismiss));
+        let changes: Vec<_> = deeds.flat_map(|d| d.changes).collect();
+        let (home, hub, gone) = (cx.weak_entity(), self.hub.downgrade(), k.to_owned());
+        let undone = changes.clone();
         let back = move |cx: &mut App| {
-            let _ = hub.update(cx, |hub, cx| hub.take_back(changes.clone(), cx));
+            let _ = hub.update(cx, |hub, cx| hub.take_back(undone.clone(), cx));
             let _ = home.update(cx, |h, cx| {
-                h.kept.away.remove(&k);
+                h.kept.over.remove(&gone);
                 h.kept.save(now_ms());
                 cx.notify();
             });
         };
-        cx.emit(Said {
-            text: said,
-            back: Some(Rc::new(back)),
-        });
+        // While it is still in the list, so its words stay.
+        self.say_done(k, said, Some(Rc::new(back)), cx);
+        self.kept.over.insert(k.to_owned(), now + DAY);
+        self.kept.save(now);
+        self.left.clear();
+        self.hub.update(cx, |hub, cx| hub.apply(&changes, cx));
         cx.notify();
-    }
-
-    pub(super) fn unsure_top(&self, r: &Row, why: &str, rests: bool, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let (no, yes) = (r.clone(), r.clone());
-        let buttons = [
-            press("home-not-done", "Not done", edged, rests, cx, move |h, _, cx| {
-                h.act(actions::not_done(&no), cx);
-            }),
-            press("home-done", "Done", Button::primary, rests, cx, move |h, _, cx| {
-                h.tick(&yes, cx);
-            }),
-        ];
-        let line = if why.is_empty() { String::new() } else { sentence(why) };
-        words("Is this done?", line, c)
-            .child(small(format!("Your task {}", task_title(r)), c.fg_muted).pt(tokens::SPACE_4))
-            .child(foot(buttons))
     }
 }

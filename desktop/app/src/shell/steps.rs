@@ -30,7 +30,7 @@ impl Shell {
                 }
                 workspace.editor.read(cx).place()?
             }
-            Page::Home => self.home.read(cx).place(),
+            Page::Home | Page::Needs => self.home.read(cx).place(),
             Page::Tasks => self.tasks.read(cx).place(cx),
             Page::Meetings => self.meetings.read(cx).place(),
             Page::Wiki => self.wiki.read(cx).place(),
@@ -47,7 +47,7 @@ impl Shell {
             Page::Settings => self.settings.read(cx).place(),
             Page::Design => self.design.read(cx).place(),
             Page::Sketches => self.sketches.read(cx).place(),
-            Page::Needs | Page::Project => self.chat_list.read(cx).place(cx),
+            Page::Project => self.chat_list.read(cx).place(cx),
             Page::AllChats => self.all_chats.read(cx).place(),
             Page::GitHub => self.pulls.read(cx).place()?,
             Page::Away => Spot::default(),
@@ -75,7 +75,7 @@ impl Shell {
         match place.page {
             Page::Chat => true,
             Page::Files | Page::Search | Page::Changes => self.workspace.update(cx, |w, cx| w.go_to(spot, window, cx)),
-            Page::Home => self.home.update(cx, |p, cx| p.go_to(spot, window, cx)),
+            Page::Home | Page::Needs => self.home.update(cx, |p, cx| p.go_to(spot, window, cx)),
             Page::Tasks => self.tasks.update(cx, |p, cx| p.go_to(spot, window, cx)),
             Page::Meetings => self.meetings.update(cx, |p, cx| p.go_to(spot, window, cx)),
             Page::Wiki => self.wiki.update(cx, |p, cx| p.go_to(spot, window, cx)),
@@ -95,7 +95,7 @@ impl Shell {
             Page::Settings => self.settings.update(cx, |p, cx| p.go_to(spot, window, cx)),
             Page::Design => self.design.update(cx, |p, cx| p.go_to(spot, window, cx)),
             Page::Sketches => self.sketches.update(cx, |p, cx| p.go_to(spot, window, cx)),
-            Page::Needs | Page::Project => self.chat_list.update(cx, |p, cx| p.go_to(spot, window, cx)),
+            Page::Project => self.chat_list.update(cx, |p, cx| p.go_to(spot, window, cx)),
             Page::AllChats => self.all_chats.update(cx, |p, cx| p.go_to(spot, cx)),
             Page::GitHub => self.pulls.update(cx, |p, cx| p.go_to(spot, window, cx)),
             Page::Away => away::now(cx) != Away::No,

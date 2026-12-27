@@ -1,24 +1,14 @@
-// What stands first on Home, until when it can be put off, and the words of an ask. The phone has the same in
-// HomeFirst.kt; both run `shared/fixtures/home-first.json`.
+// The order of what needs you, and until when it can be put off. The phone has the same in HomeFirst.kt.
 use std::collections::{HashMap, HashSet};
-use std::sync::LazyLock;
 
 use hubstore::sync::{Row, num, parse_times, text};
-use regex::Regex;
 use serde::Deserialize;
 
-use crate::format::capital;
 use crate::time::{at_hour, at_time, clock, day_start};
 
 const MIN: i64 = 60_000;
 const HOUR: i64 = 60 * MIN;
 const HALF_HOUR: i64 = 30 * MIN;
-// A meeting that starts within this time comes first.
-const SOON: i64 = 30 * MIN;
-// How long after its start one you have not joined keeps its place.
-const LATE_JOIN: i64 = 10 * MIN;
-// Mordin refused the sync.
-pub const REFUSED: &str = "offline";
 pub const FULL: &str = "full";
 
 // The order of what waits.
@@ -37,8 +27,6 @@ pub enum Kind {
     Unsure,
     // The question about a task that kept sliding, or the line about many of them.
     Old,
-    // A task of today, which only the brief makes a card.
-    Due,
     Setup,
 }
 
@@ -55,39 +43,18 @@ pub struct Need {
     pub follows: Option<String>,
 }
 
-#[derive(Debug, Clone)]
-pub struct Meet {
-    pub key: String,
-    pub starts: i64,
-    pub ends: i64,
-    pub link: bool,
-    pub joined: bool,
-}
-
 #[derive(Default)]
 pub struct Waiting {
-    pub refused: bool,
     pub full: bool,
     // What needs a new sign-in or fails.
     pub connections: Vec<String>,
-    pub meetings: Vec<Meet>,
     pub needs: Vec<Need>,
     // What was put off, and until when.
     pub away: HashMap<String, i64>,
 }
 
-// The keys of what needs you now, the first one on top. A meeting you joined comes last while it is on.
+// The keys of what needs you now, the first one on top.
 pub fn order(w: &Waiting, now: i64) -> Vec<String> {
-    if w.refused {
-        return vec![REFUSED.into()];
-    }
-    let mut meetings: Vec<&Meet> = w.meetings.iter().collect();
-    meetings.sort_by(|a, b| a.starts.cmp(&b.starts).then_with(|| a.key.cmp(&b.key)));
-    let soon = |m: &&&Meet| {
-        let left = m.starts - now;
-        !m.joined && ((left > 0 && left <= SOON) || (m.link && m.ends > now && (-LATE_JOIN..=0).contains(&left)))
-    };
-    let on = |m: &&&Meet| m.joined && m.starts <= now + SOON && m.ends > now;
     let here = |key: &String| w.away.get(key).is_none_or(|until| *until <= now);
     let mut needs: Vec<&Need> = w.needs.iter().filter(|n| here(&n.key)).collect();
     needs.sort_by(|a, b| {
@@ -103,15 +70,13 @@ pub fn order(w: &Waiting, now: i64) -> Vec<String> {
     let (after, own): (Vec<&Need>, Vec<&Need>) = needs
         .iter()
         .partition(|n| n.follows.as_deref().is_some_and(|k| keys.contains(k)));
-    let mut out: Vec<String> = meetings.iter().filter(soon).map(|m| m.key.clone()).collect();
-    out.extend(w.full.then(|| FULL.into()));
+    let mut out: Vec<String> = w.full.then(|| FULL.into()).into_iter().collect();
     out.extend(w.connections.iter().filter(|k| here(k)).cloned());
     for n in own {
         out.push(n.key.clone());
         let next = after.iter().filter(|a| a.follows.as_ref() == Some(&n.key));
         out.extend(next.map(|a| a.key.clone()));
     }
-    out.extend(meetings.iter().filter(on).map(|m| m.key.clone()));
     out
 }
 
@@ -203,38 +168,4 @@ pub fn sentence(text: &str) -> String {
     } else {
         format!("{text}.")
     }
-}
-
-static REPLY_TO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?i:reply|respond|answer) to (.+)$").unwrap());
-// More capitalised words are the rest of the name.
-static ABOUT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?: \p{Lu}\S*?)*(, |: | about )(.+)$").unwrap());
-
-// What an ask says: who asks, about what when its title has it, and the line under that. `who` is the first name,
-// `people` everyone who waits.
-pub fn asks(who: &str, people: &str, title: &str, text: &str) -> (String, String) {
-    let (title, text) = (title.trim(), text.trim());
-    let to = REPLY_TO
-        .captures(title)
-        .map_or("", |c| c.get(1).map_or("", |m| m.as_str()));
-    let about = to.strip_prefix(who).and_then(|rest| ABOUT.captures(rest));
-    let (head, said) = if !people.is_empty() && to.trim_end_matches('.') == people {
-        (format!("{who} waits for a reply"), String::new())
-    } else if let Some(c) = about {
-        if &c[1] == " about " {
-            (
-                format!("{who} asks about {}", c[2].trim_end_matches(ENDS)),
-                String::new(),
-            )
-        } else {
-            (format!("{who} asks"), capital(&sentence(&c[2])))
-        }
-    } else {
-        (format!("{who} asks"), sentence(title))
-    };
-    let line = if text.is_empty() || text == title {
-        said
-    } else {
-        text.to_owned()
-    };
-    (head, line)
 }

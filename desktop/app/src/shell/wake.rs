@@ -27,6 +27,8 @@ pub enum Scope {
     Page(Page),
     // The Board or Projects, which both open tasks.
     Tasks,
+    // Home and Needs you, which are one view.
+    Mordin,
     Sidebar,
 }
 
@@ -55,6 +57,7 @@ impl Place {
                 Scope::Clock | Scope::Window => true,
                 Scope::Page(p) => self.page == p,
                 Scope::Tasks => self.page.has_board(),
+                Scope::Mordin => matches!(self.page, Page::Home | Page::Needs),
                 Scope::Sidebar => self.sidebar,
             }
     }

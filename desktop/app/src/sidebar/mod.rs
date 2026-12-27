@@ -13,6 +13,7 @@ pub use all::AllChats;
 pub(crate) use all::rules::{marks, words};
 pub use folders::{Places, chat_place};
 use projects::Stand;
+pub use projects::ago;
 use rules::Mark;
 pub use rules::{NeedsRow, RowState, next_waiting, row_state, step};
 
@@ -168,6 +169,7 @@ impl Page {
         matches!(
             self,
             Page::Home
+                | Page::Needs
                 | Page::Tasks
                 | Page::Meetings
                 | Page::Wiki
@@ -192,8 +194,6 @@ pub struct Sidebar {
     // The two sections, folded or not.
     pub mordin_folded: bool,
     pub sessions_folded: bool,
-    // Home shows a page that Tasks opened, so the row of Tasks is the marked one.
-    under_tasks: bool,
     // The workspace pane (Explorer, Search or Source Control) the page shows for workspace pages.
     pub pane: Option<AnyView>,
     // The Pull requests page's own list.
@@ -435,7 +435,6 @@ impl Sidebar {
             shown: true,
             mordin_folded: Prefs::of(cx).mordin_folded,
             sessions_folded: Prefs::of(cx).sessions_folded,
-            under_tasks: false,
             pane: None,
             counts: BTreeMap::new(),
             settings: None,
@@ -732,22 +731,6 @@ impl Sidebar {
         cx.notify();
     }
 
-    pub fn mark_tasks(&mut self, on: bool, cx: &mut Context<Self>) {
-        if self.under_tasks != on {
-            self.under_tasks = on;
-            cx.notify();
-        }
-    }
-
-    // The page whose row is marked.
-    pub fn marked(&self) -> Page {
-        if self.page == Page::Home && self.under_tasks {
-            Page::Tasks
-        } else {
-            self.page
-        }
-    }
-
     // In a window of that width.
     pub fn width(&self, window: Pixels) -> Pixels {
         if self.shown { list_w(window) } else { px(0.) }
@@ -799,7 +782,7 @@ impl Sidebar {
         }
         let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
         let held = self.cursor.clone().filter(|c| keys.contains(&c.as_str()));
-        let page = format!("page-{}", self.marked().name());
+        let page = format!("page-{}", self.page.name());
         let current = held.or_else(|| {
             if self.page == Page::Chat {
                 self.viewing(cx)

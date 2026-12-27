@@ -10,6 +10,15 @@ pub fn edged(button: Button) -> Button {
     button
 }
 
+// The same with round ends, as at the head of a page and under a message.
+pub fn pill(button: Button) -> Button {
+    button.round()
+}
+
+pub fn filled(button: Button) -> Button {
+    button.primary().round()
+}
+
 pub fn on<T: 'static>(
     cx: &Context<T>,
     act: impl Fn(&mut T, &mut Window, &mut Context<T>) + 'static,

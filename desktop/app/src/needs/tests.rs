@@ -6,7 +6,7 @@ use crate::sidebar::NeedsRow;
 
 fn call(chat: Value) -> Call {
     let chat: LiveChat = serde_json::from_value(chat).unwrap();
-    Call::of(&NeedsRow::new("s1", &chat))
+    Call::of(&NeedsRow::new("s1", &chat), "shop")
 }
 
 fn asks(request: Value) -> Call {

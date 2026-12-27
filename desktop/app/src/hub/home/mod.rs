@@ -1,14 +1,13 @@
-// The Home page over the hub copy: the one thing that needs you now with its buttons, and the next few rows of today under
-// it. All of today, its tasks without a time and what waits for a full account are pages of their own, and the
-// morning brief stands in place of it all until you start the day.
+// Home and Needs you over the hub copy. Home is the list of today with the plan for it; Needs you (`inbox/`) is everything
+// that waits for an answer, the morning brief first.
 mod after;
 mod ask_first;
 mod brief;
 mod day;
 mod first;
+mod inbox;
 mod kept;
 mod list;
-mod old_top;
 mod others;
 mod plan;
 mod plan_page;
@@ -17,12 +16,11 @@ mod same;
 mod send;
 mod today;
 mod told;
-mod top;
 mod trouble;
 
 pub use day::late_for;
 pub(crate) use first::sentence;
-pub(crate) use list::{lined, part, row};
+pub(crate) use list::{lined, row};
 pub use others::{Elsewhere, OpenElsewhere};
 pub use rules::has_time;
 pub use send::{can_reply, draft_of};
@@ -32,17 +30,18 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::time::Duration;
 
-use gpui_kit::component::input::{InputEvent, TextareaState};
+use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use hubstore::sync::{Row, text};
 use serde_json::{Map, json};
 
-use super::Hub;
 use super::rows::key;
 use super::setup::Setup;
 use super::tasks::actions::{self, Deed};
+use super::tasks::pages::day_name;
 use super::undo::{Back, Change};
+use super::{Hub, look};
 use crate::held::Field;
 use crate::needs::Needs;
 use crate::page_text::{self, PageText};
@@ -52,7 +51,7 @@ use crate::sidebar::Page;
 use crate::store::{Changed, Stale, Store};
 use crate::theme::Rest;
 use crate::theme::press::on;
-use crate::theme::{Theme, keys, kit, tokens};
+use crate::theme::{Theme, keys, kit};
 use crate::time::{clock, local, now_ms};
 use kept::Kept;
 use others::Others;
@@ -66,14 +65,12 @@ use trouble::Trouble;
 actions!(home, [TickTask, StepOut]);
 
 pub const CONTEXT: &str = "Home";
-// How the trail knows that Tasks opened the page.
-const FROM_TASKS: &str = "tasks";
-
 pub fn init(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("d", TickTask, Some("Home && !Input")),
         KeyBinding::new("escape", StepOut, Some(CONTEXT)),
     ]);
+    cx.bind_keys(inbox::bindings());
 }
 
 // Asks the shell to show another page.
@@ -91,8 +88,8 @@ pub struct Said {
 // Opens one meeting on the Meetings page, by its row key.
 pub struct OpenMeeting(pub String);
 
-// Opens the tasks that wait for your answer.
-pub struct GoThrough;
+// Opens the window that adds a task.
+pub struct NewTask;
 
 // Opens one task's sheet on the Tasks page.
 pub struct OpenTask(pub Row);
@@ -100,50 +97,19 @@ pub struct OpenTask(pub Row);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum View {
     Now,
-    Today,
-    // The tasks of today without a time.
-    Any,
-    Waits,
-    // One reply for several people.
-    Same,
     // What you told Mordin, and one of them.
     Told,
     Rule,
-    // The plan for today or tomorrow, and a task that is too long for it.
-    Plan,
-    PlanNext,
-    Long,
-    LongNext,
 }
 
 impl View {
-    const ALL: [Self; 11] = [
-        Self::Now,
-        Self::Today,
-        Self::Any,
-        Self::Waits,
-        Self::Same,
-        Self::Told,
-        Self::Rule,
-        Self::Plan,
-        Self::PlanNext,
-        Self::Long,
-        Self::LongNext,
-    ];
+    const ALL: [Self; 3] = [Self::Now, Self::Told, Self::Rule];
 
     fn name(self) -> &'static str {
         match self {
             Self::Now => "now",
-            Self::Today => "today",
-            Self::Any => "any",
-            Self::Waits => "waits",
-            Self::Same => "same",
             Self::Told => "told",
             Self::Rule => "rule",
-            Self::Plan => "plan",
-            Self::PlanNext => "plan-tomorrow",
-            Self::Long => "long",
-            Self::LongNext => "long-tomorrow",
         }
     }
 
@@ -151,16 +117,8 @@ impl View {
     fn out(self) -> Self {
         match self {
             Self::Rule => Self::Told,
-            Self::Any | Self::Plan | Self::PlanNext => Self::Today,
-            Self::Long => Self::Plan,
-            Self::LongNext => Self::PlanNext,
             _ => Self::Now,
         }
-    }
-
-    // All of today and the pages behind it.
-    fn of_today(self) -> bool {
-        self == Self::Today || self.out() == Self::Today || self.plans().is_some()
     }
 }
 
@@ -172,36 +130,38 @@ pub struct Home {
     store: Entity<Store>,
     kept: Kept,
     view: View,
-    // All of today was opened from Tasks, and leads back there.
-    pub from_tasks: bool,
+    // Needs you shows in place of Home, and the room it has.
+    on_needs: bool,
+    pub room: Pixels,
+    inbox: inbox::Inbox,
+    // Your own words for a session that asks.
+    words: Entity<TextareaState>,
+    // The late tasks are folded.
+    late_shut: bool,
+    // The plan that shows over the page.
+    plan_on: Option<plan::On>,
     trouble: Trouble,
     // The name of Mordin's Mac was read since the app started.
     named: bool,
     // The reply that is written here, under the key of its ask.
     reply: Field<TextareaState>,
     writing: Option<Row>,
-    sending: Option<Sending>,
+    sending: Vec<Sending>,
     // Asks whose reply is out and that the hub did not close yet.
     sent: Vec<String>,
     // Replies that go to several people at once.
     batches: Vec<Batch>,
-    // The key of what the page shows, for a page about one thing, and who was left out there.
+    // The one of what you told Mordin that shows, and who or what was left out of what waits.
     open: String,
     left: HashSet<String>,
-    // The actions of a finished meeting that were chosen, once Choose was clicked.
-    picked: Option<HashSet<String>>,
-    // How many of the tasks without a time show.
-    any: usize,
     rest: Rest,
-    // The card that was clicked in the brief, on top until it is handled.
-    chosen: Option<String>,
     planning: Planning,
     // What the brief names on the other Macs and what ended, None until it was read.
     others: Others,
     // When you went through the morning, until its brief is here.
     going: Option<i64>,
     scroll: ScrollHandle,
-    _subs: [Subscription; 6],
+    _subs: [Subscription; 8],
     _tick: Entity<Every>,
     look: Entity<Reads>,
 }
@@ -211,7 +171,7 @@ impl EventEmitter<Ticked> for Home {}
 impl EventEmitter<Said> for Home {}
 impl EventEmitter<OpenMeeting> for Home {}
 impl EventEmitter<OpenTask> for Home {}
-impl EventEmitter<GoThrough> for Home {}
+impl EventEmitter<NewTask> for Home {}
 impl EventEmitter<OpenElsewhere> for Home {}
 
 impl Home {
@@ -222,13 +182,21 @@ impl Home {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let tick = wake::every(Duration::from_secs(60), Scope::Page(Page::Home), cx, |h, cx| {
+        let tick = wake::every(Duration::from_secs(60), Scope::Mordin, cx, |h, cx| {
             h.look(cx);
             h.others.forget();
             cx.notify();
         });
-        let look = wake::reads(Scope::Page(Page::Home), cx, |h, cx| h.read_others(cx));
+        let look = wake::reads(Scope::Mordin, cx, |h, cx| h.read_others(cx));
         let reply = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 8).placeholder("Your reply"));
+        let words = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(1, 8)
+                .placeholder("Answer in your own words...")
+        });
+        let change = cx.new(|cx| InputState::new(window, cx).placeholder("Change it to..."));
+        let mut inbox = inbox::Inbox::default();
+        inbox.change.input = Some(change.clone());
         Self {
             focus: cx.focus_handle(),
             _subs: [
@@ -261,9 +229,19 @@ impl Home {
                     h.look(cx);
                     cx.notify();
                 }),
-                cx.subscribe(&reply, |h, _, ev: &InputEvent, cx| {
-                    if matches!(ev, InputEvent::Blur) {
-                        h.reply.stash(cx);
+                cx.subscribe(&reply, |h, _, ev: &InputEvent, cx| match ev {
+                    InputEvent::Blur if h.writing.is_some() => h.reply.stash(cx),
+                    InputEvent::Change => cx.notify(),
+                    _ => {}
+                }),
+                cx.subscribe(&words, |_, _, ev: &InputEvent, cx| {
+                    if matches!(ev, InputEvent::Change) {
+                        cx.notify();
+                    }
+                }),
+                cx.subscribe_in(&change, window, |h, _, ev: &InputEvent, window, cx| {
+                    if matches!(ev, InputEvent::PressEnter { .. }) {
+                        h.change_draft(window, cx);
                     }
                 }),
             ],
@@ -273,20 +251,22 @@ impl Home {
             store,
             kept: Kept::open(dir),
             view: View::Now,
-            from_tasks: false,
+            on_needs: false,
+            room: px(1200.),
+            inbox,
+            words,
+            late_shut: false,
+            plan_on: None,
             trouble: Trouble::default(),
             named: false,
             reply: Field::new(reply),
             writing: None,
-            sending: None,
+            sending: Vec::new(),
             sent: Vec::new(),
             batches: Vec::new(),
             open: String::new(),
             left: HashSet::new(),
-            picked: None,
-            any: list::ANY,
             rest: Rest::default(),
-            chosen: None,
             planning: Planning::default(),
             others: Others::default(),
             going: None,
@@ -321,119 +301,108 @@ impl Home {
         self.act(deed, cx);
     }
 
-    // Takes what has the keys `ours` away until `at`. `rows`, the asks or the task it is about, are put off on every
-    // device, the rest only here. `by` is when the answer is needed.
-    fn put_off(
-        &mut self,
-        ours: &[String],
-        name: &str,
-        rows: &[Row],
-        (at, by): (i64, Option<i64>),
-        cx: &mut Context<Self>,
-    ) {
+    // Puts `k` off until `at`. `rows`, the asks or the task it is about, are put off on every device, the rest only here.
+    // `by` is when the answer is needed.
+    fn put_off(&mut self, k: &str, name: &str, rows: &[Row], (at, by): (i64, Option<i64>), cx: &mut Context<Self>) {
         let now = now_ms();
-        let day = if local(at).date() == local(now).date() {
-            ""
-        } else {
-            "tomorrow "
+        let day = match day_name(at, now).as_str() {
+            "Today" => String::new(),
+            "Tomorrow" => "tomorrow ".into(),
+            day => format!("on {day} "),
         };
         let by = by.filter(|by| *by > at && local(*by).date() == local(now).date());
         let before = by.map_or_else(String::new, |by| format!(", before {}", first::hour_word(by)));
-        let comes = if ours.len() > 1 { "come" } else { "comes" };
-        let said = format!("{name} {comes} back {day}at {}{before}", clock(at));
+        let said = format!("{name} comes back {day}at {}{before}", clock(at));
         if !rows.is_empty() {
             let off = |r| Change::new("items", r, json!({ "snoozed_until": at }));
             let changes = rows.iter().map(off).collect();
-            return self.act(Deed { said, changes }, cx);
+            return self.act_on(k, Deed { said, changes }, cx);
         }
-        self.kept.away.extend(ours.iter().map(|k| (k.clone(), at)));
-        self.kept.save(now);
-        let (home, ours) = (cx.weak_entity(), ours.to_vec());
+        let (home, key) = (cx.weak_entity(), k.to_owned());
         let back = move |cx: &mut App| {
             let _ = home.update(cx, |h, cx| {
-                h.kept.away.retain(|k, _| !ours.contains(k));
+                h.kept.away.remove(&key);
                 h.kept.save(now_ms());
                 cx.notify();
             });
         };
-        cx.emit(Said {
-            text: said,
-            back: Some(std::rc::Rc::new(back)),
-        });
+        self.say_done(k, said, Some(std::rc::Rc::new(back)), cx);
+        self.kept.away.insert(k.to_owned(), at);
+        self.kept.save(now);
         cx.notify();
     }
 
     fn show(&mut self, view: View, window: &mut Window, cx: &mut Context<Self>) {
-        if view == View::Any {
-            self.any = list::ANY;
-        }
         self.view = view;
-        self.from_tasks &= view.of_today();
         self.say_leaving(cx);
         Top::default().put(&self.scroll);
         self.focus.focus(window, cx);
         cx.notify();
     }
 
-    // All of today, asked for on Tasks.
-    pub fn show_today(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.from_tasks = true;
-        self.show(View::Today, window, cx);
-    }
-
-    // Another page took the window: a page that Tasks opened does not wait here.
-    pub fn left(&mut self, cx: &mut Context<Self>) {
-        if std::mem::take(&mut self.from_tasks) {
-            self.view = View::Now;
-            cx.notify();
+    // Which of the two pages the window shows, if any.
+    pub fn on_page(&mut self, page: Page, cx: &mut Context<Self>) {
+        let needs = page == Page::Needs;
+        if self.on_needs && !needs {
+            self.stash_reply(cx);
+            self.inbox.done = None;
         }
-    }
-
-    // One of the pages this one was opened from.
-    fn step_to(&mut self, view: View, window: &mut Window, cx: &mut Context<Self>) {
-        if view == View::Now && self.from_tasks {
-            cx.emit(Go(Page::Tasks));
-        } else {
-            self.show(view, window, cx);
+        if page != Page::Home {
+            self.plan_on = None;
         }
+        self.on_needs = needs;
+        self.say_leaving(cx);
+        cx.notify();
     }
 
-    // Home was asked for while one of its pages is open.
+    // The page was asked for again while it shows.
     pub fn to_top(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.on_needs {
+            self.inbox.later = false;
+            return self.choose(None, window, cx);
+        }
         self.show(View::Now, window, cx);
     }
 
     fn step_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.writing.is_some() {
-            self.stop_writing(window, cx);
-        } else if self.view == View::Now {
+        if self.plan_on.is_some() {
+            self.close_plan(cx);
+        } else if self.on_needs && !self.focus.is_focused(window) {
+            self.focus.focus(window, cx);
+        } else if self.on_needs || self.view == View::Now {
             cx.propagate();
         } else {
-            self.step_to(self.view.out(), window, cx);
+            self.show(self.view.out(), window, cx);
         }
     }
 
     // The page and where it is scrolled to, for Back and Forward.
     pub fn place(&self) -> Spot {
+        if self.on_needs {
+            let k = self.inbox.sel.as_deref().unwrap_or_default();
+            return Spot::new(&[k], Top::default());
+        }
         let item: &[&str] = match self.view {
             View::Now => &[],
-            View::Long | View::LongNext if self.from_tasks => &[self.view.name(), &self.open, FROM_TASKS],
-            View::Same | View::Rule | View::Long | View::LongNext => &[self.view.name(), &self.open],
-            view if self.from_tasks => &[view.name(), FROM_TASKS],
-            view => &[view.name()],
+            View::Told => &[self.view.name()],
+            View::Rule => &[self.view.name(), &self.open],
         };
         Spot::new(item, Top::of(&self.scroll))
     }
 
-    pub fn go_to(&mut self, spot: &Spot, _: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub fn go_to(&mut self, spot: &Spot, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.on_needs {
+            let k = spot.parts().first().filter(|k| !k.is_empty()).map(|k| (*k).to_owned());
+            if k != self.inbox.sel {
+                self.choose(k, window, cx);
+            }
+            return true;
+        }
         let named = |v: &View| spot.parts().first().is_some_and(|name| v.name() == *name);
         self.view = View::ALL.into_iter().find(named).unwrap_or(View::Now);
-        let parts = spot.parts();
-        self.from_tasks = parts.last() == Some(&FROM_TASKS) && self.view.of_today();
-        if let Some(open) = parts.get(1).filter(|open| **open != FROM_TASKS) {
+        if let Some(open) = spot.parts().get(1) {
             self.open = (*open).to_owned();
         }
-        self.say_leaving(cx);
         spot.top.put(&self.scroll);
         cx.notify();
         true
@@ -442,6 +411,19 @@ impl Home {
     // What a chat reads of it.
     pub fn page_text(&self, cx: &App) -> PageText {
         let t = self.now(cx);
+        if self.on_needs {
+            let (keys, later) = self.listed(&t, cx).unwrap_or_default();
+            let line = |k: &String| {
+                let card = self.card(k, &t, cx)?;
+                Some([card.title, card.line, card.said].join(" | "))
+            };
+            let later: Vec<String> = later.into_iter().map(|l| l.0).collect();
+            let shows = self.inbox.sel.clone().unwrap_or_default();
+            return PageText::new("Needs you")
+                .on(&line(&shows).unwrap_or_default())
+                .list("To answer", keys.iter().filter_map(line))
+                .list("Later", later.iter().filter_map(line));
+        }
         let calls = self.needs.read(cx).calls().unwrap_or_default().iter();
         let late = |r: &&Row| crate::hub::tasks::pages::late(r, now_ms()).is_some();
         let (late, tasks): (Vec<&Row>, Vec<&Row>) = t.tasks.values().partition(late);
@@ -458,15 +440,17 @@ impl Home {
 
     pub fn bridge_state(&self, cx: &App) -> serde_json::Value {
         let t = self.now(cx);
-        let order = self.order(&t, cx);
-        let rows = t.day.rows(order.iter().flatten().next().map(String::as_str));
+        let (keys, later) = self.listed(&t, cx).unzip();
         json!({
             "view": self.view.name(),
-            "needs": order,
-            "rows": rows.iter().map(|e| &e.key).collect::<Vec<_>>(),
+            "needs": keys,
+            "later": later,
+            "shows": self.inbox.sel,
+            "done": self.inbox.done.as_ref().map(|d| &d.said),
+            "rows": Self::rows_state(&t),
             "open": self.open,
             "batches": self.batches_state(),
-            "sending": self.sending.is_some(),
+            "sending": self.sending.len(),
             "writing": self.writing.as_ref().map(|r| text(r, "id")),
             "brief": Self::brief_lines(&t).iter().map(|l| &l.key).collect::<Vec<_>>(),
             "started": self.kept.started,
@@ -475,28 +459,18 @@ impl Home {
         })
     }
 
-    // Where you are, and the pages it was opened from.
-    fn path(&self, name: String, cx: &Context<Self>) -> Breadcrumbs {
-        let mut over = Vec::new();
-        let mut at = self.view;
-        while at != View::Now {
-            at = at.out();
-            over.push(at);
+    // What you told Mordin, on a page of its own behind Home.
+    fn told_view(&mut self, name: String, body: Div, cx: &mut Context<Self>) -> Div {
+        let c = Theme::of(cx).c;
+        let mut path =
+            Breadcrumbs::new("home-path").step("Home", on(cx, |h, window, cx| h.show(View::Now, window, cx)));
+        if self.view == View::Rule {
+            path = path.step(told::TITLE, on(cx, |h, window, cx| h.show(View::Told, window, cx)));
         }
-        let path = Breadcrumbs::new("home-path");
-        let path = over.into_iter().rev().fold(path, |path, v| {
-            let label = match v {
-                View::Now if self.from_tasks => "Tasks",
-                View::Now => "Home",
-                View::Today => "All of today",
-                View::Told => told::TITLE,
-                View::Plan => plan::On::Today.title(),
-                View::PlanNext => plan::On::Tomorrow.title(),
-                _ => "",
-            };
-            path.step(label, on(cx, move |h, window, cx| h.step_to(v, window, cx)))
-        });
-        path.here(name)
+        let page = kit::page(("home", self.view as usize), body).track_scroll(&self.scroll);
+        look::page()
+            .child(look::page_head(&c).child(path.here(name)))
+            .child(div().flex_1().min_h_0().child(page))
     }
 }
 
@@ -504,53 +478,31 @@ impl Render for Home {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = Theme::of(cx).c;
         let now = now_ms();
-        let t = self.now(cx);
-        // The limit ended while its page was open.
-        if self.view == View::Waits && self.hub.read(cx).full(now).is_none() {
-            self.view = View::Now;
-        }
-        let mut end = None;
-        let (name, body) = match self.view {
-            View::Now => (
-                local(now).strftime("%A %-d %B").to_string(),
-                self.now_page(&t, now, window, cx),
-            ),
-            View::Today => {
-                let t = self.with_unsaved(now, cx).unwrap_or(t);
-                end = self.plan_button(&t, cx);
-                ("All of today".into(), self.today_page(&t, now, cx))
+        let page = match self.view {
+            _ if self.on_needs => self.needs_page(window, cx),
+            View::Now => self.day_page(now, cx),
+            View::Told => {
+                let body = self.told_page(&c, cx);
+                self.told_view(told::TITLE.into(), body, cx)
             }
-            View::Any => ("Any time today".into(), self.any_page(&t, now, cx)),
-            View::Waits => self.waits_page(now, &c, cx),
-            View::Same => {
-                let (name, button, body) = self.same_page(now, &c, cx);
-                end = button;
-                (name, body)
-            }
-            View::Told => (told::TITLE.into(), self.told_page(&c, cx)),
-            View::Rule => self.rule_page(&c, cx),
-            view => {
-                let on = view.plans().unwrap_or(plan::On::Today);
-                let (name, button, body) = self.plan_page(&t, on, now, cx);
-                end = button;
-                (name, body)
+            View::Rule => {
+                let (name, body) = self.rule_page(&c, cx);
+                self.told_view(name, body, cx)
             }
         };
-        let head = kit::page_bar(&c)
-            .gap(tokens::SPACE_8)
-            .child(self.path(name, cx))
-            .children(end);
-        let page = kit::page(("home", self.view as usize), body).track_scroll(&self.scroll);
-        let page = div()
-            .flex()
-            .flex_col()
-            .size_full()
-            .child(head)
-            .child(div().flex_1().min_h_0().child(page));
-        keys::over(div().id("home-page"), CONTEXT, Some(&self.scroll))
+        let plan = self.plan_window(now, cx);
+        let (context, scroll) = if self.on_needs {
+            (inbox::CONTEXT, &self.inbox.body)
+        } else {
+            (CONTEXT, &self.scroll)
+        };
+        keys::over(div().id("home-page"), context, Some(scroll))
             .track_focus(&self.focus)
             .on_action(cx.listener(|h, _: &StepOut, window, cx| h.step_out(window, cx)))
+            .on_action(cx.listener(|h, _: &inbox::NextNeed, window, cx| h.step_need(1, window, cx)))
+            .on_action(cx.listener(|h, _: &inbox::PrevNeed, window, cx| h.step_need(-1, window, cx)))
             .size_full()
             .child(page)
+            .children(plan)
     }
 }

@@ -53,7 +53,7 @@ impl Sidebar {
     }
 
     // The name of the project a folder belongs to.
-    pub(super) fn project_of<'a>(&'a self, cwd: &'a str) -> &'a str {
+    pub fn project_of<'a>(&'a self, cwd: &'a str) -> &'a str {
         projects::name(self.places.home(cwd))
     }
 

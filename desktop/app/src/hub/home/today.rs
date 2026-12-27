@@ -5,8 +5,8 @@ use hubstore::sync::{Row, text};
 
 use super::day::{Day, day};
 use super::plan::Span;
-use crate::hub::rows::{deleted, is_block, key, live, same_event, title_of};
-use crate::hub::tasks::pages::{End, row_line, untimed_order};
+use crate::hub::rows::{deleted, is_block, key, live, same_event};
+use crate::hub::tasks::pages::untimed_order;
 use crate::time::{MORNING, at_hour, at_time, day_end, day_start, hour_minute};
 
 const ALL_DAY: i64 = 20 * 3_600_000;
@@ -14,8 +14,6 @@ const ALL_DAY: i64 = 20 * 3_600_000;
 pub struct Today {
     pub day: Day,
     pub tasks: HashMap<String, Row>,
-    // What the rows of these tasks say under the title, where there is something.
-    pub lines: HashMap<String, String>,
     // Every meeting once, by start, without focus blocks and those that last all day.
     pub all: Vec<Row>,
     // The tasks whose new time could not be saved.
@@ -89,9 +87,7 @@ pub fn today(items: &[Row], meetings: &[Row], briefs: &[Row], now: i64) -> Today
         let (a, b) = span_of(m);
         (key(m), a, b)
     });
-    let line = |r: &Row| row_line(r, End::Time, now, |k| title_of(meetings, k));
     Today {
-        lines: due.iter().filter_map(|(r, _)| Some((key(r), line(r)?))).collect(),
         day: day(due.iter().map(|(r, at)| (key(r), *at)).collect(), spans.collect(), now),
         tasks: due.iter().map(|(r, _)| (key(r), (*r).clone())).collect(),
         unsaved: HashSet::new(),

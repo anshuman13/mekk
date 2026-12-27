@@ -2,13 +2,13 @@
 // the same in SendWait.kt.
 use std::time::Duration;
 
-use gpui_kit::{Context, Focusable, Task, Window};
+use gpui_kit::{Context, Task, Window};
 use hubstore::sync::{Row, text};
 use serde_json::Value;
 
 use super::ask_first::{AskFirst, to_ask};
 use super::{Home, Said};
-use crate::hub::rows::{key, who};
+use crate::hub::rows::{key, person, who};
 use crate::store::UNDO;
 
 const NEEDS_YOU: &str = "needs-you";
@@ -30,6 +30,8 @@ pub struct Sending {
     // The question that goes out in place of the reply, which stays.
     pub asks: Option<AskFirst>,
     pub stage: Stage,
+    // The one that comes after it in Needs you.
+    pub next: Option<String>,
     _wait: Task<()>,
 }
 
@@ -59,39 +61,44 @@ pub fn you_decide(r: &Row) -> bool {
 }
 
 impl Home {
-    // The ask whose reply is written or on its way, which keeps its place on top until then.
-    pub(super) fn busy_with(&self) -> Option<&Row> {
-        self.sending.as_ref().map(|s| &s.row).or(self.writing.as_ref())
+    pub(super) fn sending(&self, row: &str) -> Option<&Sending> {
+        self.sending.iter().find(|s| key(&s.row) == row)
     }
 
-    pub(super) fn write(&mut self, r: &Row, window: &mut Window, cx: &mut Context<Self>) {
-        // One that was not sent is written on.
-        let failed = self.sending.take().filter(|s| key(&s.row) == key(r)).map(|s| s.text);
-        let draft = failed.or_else(|| draft_of(r)).unwrap_or_default();
+    // It is on its way out, so it does not wait for you any more.
+    pub(super) fn is_going(&self, k: &str) -> bool {
+        let row = k.strip_prefix("task:").and_then(|row| self.sending(row));
+        row.is_some_and(|s| !matches!(s.stage, Stage::Failed(_)))
+            || self.batch_of(k).is_some_and(|b| b.leaving().next().is_some())
+    }
+
+    // Opens the reply in its field: what was not sent, else what was typed before, else the draft.
+    pub(super) fn open_reply(&mut self, r: &Row, window: &mut Window, cx: &mut Context<Self>) {
+        let draft = draft_of(r).unwrap_or_default();
         self.reply.fill(format!("home-reply:{}", key(r)), &draft, window, cx);
-        self.reply.input.focus_handle(cx).focus(window, cx);
+        if let Some(failed) = self.sending(&key(r)).map(|s| s.text.clone()) {
+            self.reply.put(&failed, &draft, window, cx);
+        }
         self.writing = Some(r.clone());
         cx.notify();
     }
 
-    pub(super) fn stop_writing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.reply.clear(window, cx);
-        self.writing = None;
-        self.focus.focus(window, cx);
-        cx.notify();
+    // Another one shows: what was typed is kept for when it is opened again.
+    pub(super) fn stash_reply(&mut self, cx: &mut Context<Self>) {
+        if self.writing.take().is_some() {
+            self.reply.stash(cx);
+        }
     }
 
+    // What is in the field goes out.
     pub(super) fn send_written(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let typed = self.reply.text(cx).trim().to_owned();
         let Some(row) = self.writing.clone().filter(|_| !typed.is_empty()) else {
             return;
         };
-        self.stop_writing(window, cx);
-        self.send(row, typed, cx);
-    }
-
-    pub(super) fn send(&mut self, row: Row, body: String, cx: &mut Context<Self>) {
-        self.go_out(row, body, None, cx);
+        self.reply.clear(window, cx);
+        self.writing = None;
+        self.go_out(row, typed, None, cx);
     }
 
     // Like Send it waits for Undo first.
@@ -102,29 +109,48 @@ impl Home {
     }
 
     fn go_out(&mut self, row: Row, body: String, asks: Option<AskFirst>, cx: &mut Context<Self>) {
-        self.forget_failed(&key(&row));
+        let k = key(&row);
+        // One reply of an ask is on its way at a time.
+        if self.is_going(&format!("task:{k}")) {
+            return;
+        }
+        self.forget_failed(&k);
+        self.sending.retain(|s| key(&s.row) != k);
+        let next = self.after_key(&format!("task:{k}"), cx);
         let wait = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(UNDO).await;
-            let _ = this.update(cx, |h, cx| h.deliver(cx));
+            let _ = this.update(cx, |h, cx| h.deliver(&k, cx));
         });
-        self.sending = Some(Sending {
+        self.sending.push(Sending {
             edited: draft_of(&row).as_deref() != Some(body.as_str()),
             row,
             text: body,
             asks,
             stage: Stage::Waits,
+            next,
             _wait: wait,
         });
         cx.notify();
     }
 
-    pub(super) fn take_back(&mut self, cx: &mut Context<Self>) {
-        self.sending.take_if(|s| s.stage == Stage::Waits);
+    // Undo while it waits: its words are in the field again.
+    pub(super) fn take_back(&mut self, k: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let waits = |s: &Sending| key(&s.row) == k && s.stage == Stage::Waits;
+        let Some(at) = self.sending.iter().position(waits) else {
+            return;
+        };
+        let s = self.sending.remove(at);
+        self.open_reply(&s.row, window, cx);
+        if s.asks.is_none() {
+            let draft = draft_of(&s.row).unwrap_or_default();
+            self.reply.put(&s.text, &draft, window, cx);
+        }
         cx.notify();
     }
 
-    fn deliver(&mut self, cx: &mut Context<Self>) {
-        let Some(s) = self.sending.as_mut().filter(|s| s.stage == Stage::Waits) else {
+    fn deliver(&mut self, k: &str, cx: &mut Context<Self>) {
+        let mut waits = self.sending.iter_mut().filter(|s| key(&s.row) == k);
+        let Some(s) = waits.find(|s| s.stage == Stage::Waits) else {
             return;
         };
         s.stage = Stage::Goes;
@@ -159,33 +185,40 @@ impl Home {
     }
 
     fn delivered(&mut self, row: &Row, got: Result<(), String>, cx: &mut Context<Self>) {
-        let question = self.sending.as_mut().filter(|s| s.asks.is_some());
+        let k = key(row);
+        let Some(at) = self.sending.iter().position(|s| key(&s.row) == k) else {
+            return;
+        };
         match got {
-            Ok(()) if question.is_some() => {
-                if let Some(s) = question {
-                    s.stage = Stage::Sent;
-                }
-            }
+            Ok(()) if self.sending[at].asks.is_some() => self.sending[at].stage = Stage::Sent,
             Ok(()) => {
-                self.sending = None;
-                self.sent.push(key(row));
-                self.forget_sent(key(row), cx);
-                cx.emit(Said {
-                    text: format!("Reply sent to {}", who(row)),
-                    back: None,
-                });
+                let to = if text(row, "source") == "slack" {
+                    "in Slack"
+                } else {
+                    "by mail"
+                };
+                self.say_done(&format!("task:{k}"), format!("Sent to {} {to}", person(row)), None, cx);
+                self.sending.remove(at);
+                self.sent.push(k.clone());
+                self.forget_sent(k, cx);
             }
             Err(why) => {
-                if let Some(s) = &mut self.sending {
-                    s.stage = Stage::Failed(why);
+                // The page that shows it says so itself.
+                let shows = self.on_needs && self.inbox.sel.as_deref() == Some(&format!("task:{k}"));
+                if !shows {
+                    cx.emit(Said {
+                        text: format!("{} did not get the reply", who(row)),
+                        back: None,
+                    });
                 }
+                self.sending[at].stage = Stage::Failed(why);
             }
         }
         self.hub.update(cx, |h, cx| h.sync(cx));
         cx.notify();
     }
 
-    // The question is out. Its card has its buttons again once the reply here says so, or when the hub does not answer.
+    // The question is out. Its reply can go once the draft here says so, or when the hub does not answer.
     pub(super) fn see_asked(&mut self, cx: &mut Context<Self>) {
         let hub = self.hub.read(cx);
         let says_so = |s: &Sending| {
@@ -193,8 +226,6 @@ impl Home {
             row.and_then(AskFirst::of).is_none_or(|a| a.is_asked())
         };
         let over = |s: &Sending| s.asks.is_some() && s.stage == Stage::Sent && (hub.unsynced.is_some() || says_so(s));
-        if self.sending.as_ref().is_some_and(over) {
-            self.sending = None;
-        }
+        self.sending.retain(|s| !over(s));
     }
 }

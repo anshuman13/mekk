@@ -5,12 +5,13 @@ use gpui_kit::*;
 use hubstore::sync::{Row, num, text};
 use serde_json::{Value, json};
 
-use super::top::{foot, press};
+use super::inbox::foot;
 use super::{Home, View, list};
 use crate::hub::rows::{deleted, key};
 use crate::hub::tasks::actions::Deed;
 use crate::hub::undo::Change;
 use crate::theme::Colors;
+use crate::theme::press::press;
 use crate::theme::{keys, kit, tokens};
 use crate::time::{at_time, local};
 use tilework_gpui::Button;

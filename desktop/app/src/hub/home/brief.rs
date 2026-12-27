@@ -1,27 +1,25 @@
-// The morning brief, which Home shows until you start the day, and the cards that only the brief has.
+// The morning brief, the first of what needs you until you start the day.
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use hubstore::sync::{Row, text};
+use hubstore::sync::text;
 use serde_json::Value;
 
-use super::first::{Kind, Need, REFUSED};
-use super::list::lined;
+use super::first::Need;
+use super::inbox::{BRIEF, Parts, fault_words, foot, is_fault, need_of, plain, small};
 use super::rules::{Line, last_read, left, lines, nothing_waits};
 use super::today::{Today, span_of};
-use super::top::{fault_words, foot, is_fault, plain, press, small, words};
 use super::trouble::CALENDAR;
-use super::{Home, OpenTask, View};
+use super::{Home, OpenTask};
+use crate::hub::look;
 use crate::hub::rows::meeting_title;
 use crate::hub::tasks::actions::{Deed, due_patch};
 use crate::hub::tasks::parts::task_title;
 use crate::hub::undo::Change;
-use crate::theme::Colors;
-use crate::theme::press::edged;
-use crate::theme::{Theme, keys, kit, tokens};
+use crate::theme::press::{filled, press};
+use crate::theme::{Colors, kit, tokens};
 use crate::time::{at_hour, at_time, clock, day_start, now_ms};
 use tilework_gpui::Button;
 
-const HELLO: &str = "Good morning";
 const NOON: i8 = 12;
 // How long the brief is waited for.
 const BRIEF_WAIT: i64 = 15_000;
@@ -33,80 +31,139 @@ impl Home {
         lines(t.briefs.iter().map(|b| text(b, "rows")))
     }
 
-    // The brief as Home shows it until you start the day. None when the day has begun or there is no brief.
-    pub(super) fn brief_page(&self, t: &Today, order: &[String], now: i64, cx: &mut Context<Self>) -> Option<Div> {
-        let refused = order.first().is_some_and(|k| k == REFUSED);
-        if t.briefs.is_empty() || refused || self.kept.started == day_start(now) {
-            return None;
-        }
-        let all = Self::brief_lines(t);
-        if all.is_empty() {
-            // An older hub gives no lines, though it has things to say.
-            let quiet = t.briefs.iter().all(|b| matches!(text(b, "rows"), "" | "[]"));
-            let shows = quiet && order.is_empty() && !t.day.is_empty() && now < at_hour(now, 0, NOON);
-            return shows.then(|| Self::quiet_page(t, now, cx));
-        }
-        let left = left(
-            &all,
-            |l| order.contains(&self.card_key(l, cx)),
-            &self.waiting_titles(cx),
-        );
-        if left.is_empty() {
-            return None;
-        }
-        let c = Theme::of(cx).c;
-        let rows = left.iter().enumerate().map(|(i, l)| {
-            let card = self.card_key(l, cx);
-            let row = keys::stop(kit::row(("home-brief", i), &c), &c, cx)
-                .debug_selector(|| format!("home-brief-{i}"))
-                .mx(-kit::ROW_PAD)
-                .rounded(tokens::R_ROW)
-                .child(two_lines(l, &c))
-                .child(kit::icon("chevron-right", tokens::ICON, c.fg_muted))
-                .on_click(cx.listener(move |h, _, window, cx| h.start(Some(card.clone()), window, cx)));
-            lined(row, &c)
-        });
-        let rows: Vec<AnyElement> = rows.collect();
-        let start = press("home-start", "Start", Button::primary, false, cx, |h, window, cx| {
-            h.start(None, window, cx);
-        });
-        let page = div()
-            .flex()
-            .flex_col()
-            .child(hello(&c))
-            .children(self.not_read(now, &c, cx))
-            .children(rows)
-            .child(foot([start]));
-        Some(page)
+    // A brief of today with something in it, or a quiet one in the morning.
+    pub(super) fn has_brief(&self, t: &Today) -> bool {
+        // An older hub gives no lines, though it has things to say.
+        let quiet = t.briefs.iter().all(|b| matches!(text(b, "rows"), "" | "[]"));
+        let now = now_ms();
+        !t.briefs.is_empty()
+            && (!Self::brief_lines(t).is_empty() || (quiet && !t.day.is_empty() && now < at_hour(now, 0, NOON)))
     }
 
-    // While Home is read: the day is not started and has a brief, or it is morning and nothing was ever read here.
-    pub(super) fn greets(&self, t: &Today, now: i64, cx: &App) -> bool {
-        let hub = self.hub.read(cx);
-        let blank = hub.synced_at.is_none() && hub.rows("items").is_empty() && hub.rows("briefs").is_empty();
-        let brief = !Self::brief_lines(t).is_empty();
-        self.kept.started != day_start(now) && (brief || (blank && now < at_hour(now, 0, NOON)))
+    // What of it still waits.
+    pub(super) fn brief_left(&self, t: &Today, cx: &App) -> Vec<Line> {
+        let titles = self.waiting_titles(cx);
+        let open = |l: &Line| {
+            if let Some(task) = l.key.strip_prefix("task:") {
+                return t.tasks.contains_key(task) || self.item(&l.key, cx).is_some_and(|r| need_of(&r).is_some());
+            }
+            if l.key.starts_with("chat:") {
+                return titles.iter().any(|(chat, _)| l.key == format!("chat:{chat}"));
+            }
+            true
+        };
+        left(&Self::brief_lines(t), open, &titles)
     }
 
-    fn quiet_page(t: &Today, now: i64, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
+    pub(super) fn brief_says(&self, t: &Today, cx: &App) -> String {
+        if !self.brief_left(t, cx).is_empty() {
+            return String::new();
+        }
         let meetings = t.all.iter().map(|m| (meeting_title(m), span_of(m).0));
-        let all = press("home-all", "All of today", edged, false, cx, |h, window, cx| {
-            h.start(None, window, cx);
-            h.show(View::Today, window, cx);
-        });
-        words(HELLO, nothing_waits(meetings, now), &c)
-            .pt(tokens::SPACE_4)
-            .child(foot([all]))
+        nothing_waits(meetings, now_ms())
     }
 
-    // The day begins, with the card `first` on top when one was clicked.
-    fn start(&mut self, first: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn brief_parts(&self, t: &Today, now: i64, c: &Colors, cx: &mut Context<Self>) -> Parts {
+        // What ended in the night stands under what needs you today.
+        let (ended, first): (Vec<Line>, Vec<Line>) = self
+            .brief_left(t, cx)
+            .into_iter()
+            .partition(|l| l.key.starts_with("failed:") || l.key.starts_with("built:"));
+        let mut body = div().children(self.not_read(now, c, cx));
+        for (label, lines) in [("First", first), ("Since yesterday", ended)] {
+            if lines.is_empty() {
+                continue;
+            }
+            body = body.child(look::sect(label, "", c));
+            for l in lines {
+                body = body.child(self.brief_row(l, t, now, c, cx));
+            }
+        }
+        let start = press("home-start", "Start the day", filled, false, cx, |h, _, cx| {
+            let before = h.kept.started;
+            let home = cx.weak_entity();
+            let back = move |cx: &mut App| {
+                let _ = home.update(cx, |h, cx| {
+                    h.kept.started = before;
+                    h.kept.save(now_ms());
+                    cx.notify();
+                });
+            };
+            h.say_done(BRIEF, "Have a good day".into(), Some(std::rc::Rc::new(back)), cx);
+            h.start(cx);
+        });
+        Parts {
+            body: Some(body.child(foot([start]))),
+            ..Parts::default()
+        }
+    }
+
+    // A thing and why it matters today. One that waits here opens beside the list, a task on its own page.
+    fn brief_row(&self, l: Line, t: &Today, now: i64, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
+        let task = l.key.strip_prefix("task:").and_then(|k| t.tasks.get(k)).cloned();
+        let card = self.card_key(&l, cx);
+        let icon = match &task {
+            Some(_) => "mark-empty",
+            None if l.key.starts_with("built:") => "rocket",
+            None if l.key.starts_with("failed:") => "error",
+            None => "comment",
+        };
+        // The free time Mordin found for it, until it has it.
+        let slot = l.slot.filter(|s| s.0 > now);
+        let slot = slot
+            .zip(task.clone())
+            .filter(|(s, r)| at_time(r.get("at")) != Some(s.0));
+        let keep = slot.map(|((from, to), row)| {
+            let name = task_title(&row);
+            let label = format!("Keep {} for it", clock(from));
+            press(
+                format!("home-keep-{}", l.key),
+                label,
+                Button::quiet,
+                false,
+                cx,
+                move |h, _, cx| {
+                    let patch = Value::Object(due_patch(Some(from), now_ms()));
+                    let deed = Deed {
+                        said: format!("{} to {} is kept for {name}", clock(from), clock(to)),
+                        changes: vec![Change::new("items", &row, patch)],
+                    };
+                    h.act(deed, cx);
+                },
+            )
+        });
+        let line = div()
+            .debug_selector(|| format!("home-brief-{}", l.key))
+            .flex_1()
+            .min_w_0()
+            .child(
+                look::tall(ElementId::Name(format!("home-brief-{}", l.key).into()), c)
+                    .cursor_pointer()
+                    .child(kit::icon(icon, tokens::ICON, c.fg_muted))
+                    .child(look::two(l.title.clone(), l.why.clone(), c))
+                    .on_click(cx.listener(move |h, _, window, cx| {
+                        let listed = h.listed(&h.now(cx), cx).is_some_and(|(keys, _)| keys.contains(&card));
+                        match &task {
+                            _ if listed => h.choose(Some(card.clone()), window, cx),
+                            Some(row) => cx.emit(OpenTask(row.clone())),
+                            None => {}
+                        }
+                    })),
+            );
+        div()
+            .flex()
+            .items_center()
+            .gap(tokens::SPACE_8)
+            .child(line)
+            .children(keep)
+            .into_any_element()
+    }
+
+    // The day begins, and its brief leaves the list.
+    fn start(&mut self, cx: &mut Context<Self>) {
         let now = now_ms();
         self.kept.started = day_start(now);
         self.kept.save(now);
-        self.chosen = first;
-        self.show(View::Now, window, cx);
         // The message of the morning goes from the other devices.
         let api = self.hub.read(cx).api();
         cx.background_spawn(async move {
@@ -119,7 +176,9 @@ impl Home {
 
     // Opened from the message of the morning, which can come before the brief itself.
     pub fn go(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.start(None, window, cx);
+        self.start(cx);
+        self.inbox.later = false;
+        self.choose(None, window, cx);
         self.going = Some(now_ms());
         self.hub.update(cx, |hub, cx| hub.sync(cx));
         self.read_others(cx);
@@ -152,19 +211,17 @@ impl Home {
             .child(div().flex_1().min_w(NOTICE_W).text_color(c.fg_strong).child(head))
             .child(act);
         let line = (!line.is_empty()).then(|| small(line, c.fg_muted).pt(tokens::SPACE_6));
-        Some(div().pb(tokens::SPACE_12).child(notice).children(line))
+        Some(div().pt(tokens::SPACE_16).child(notice).children(line))
     }
 
-    // Gives what the brief names its place there. A task that is only due today, a chat on another Mac and what ended
-    // are cards because the brief has them.
+    // Gives what the brief names its place there. A chat on another Mac and what ended wait because the brief has them.
     pub(super) fn by_brief(&self, needs: &mut Vec<Need>, t: &Today, cx: &App) {
         for l in Self::brief_lines(t) {
             let key = self.card_key(&l, cx);
-            let due = l.key.strip_prefix("task:").and_then(|k| t.tasks.get(k));
-            // One that has its time is planned.
-            let open = due.filter(|r| l.slot.is_none_or(|s| at_time(r.get("at")) != Some(s.0)));
-            let kind = open.map(|_| Kind::Due).or_else(|| self.other_kind(&l.key, cx));
-            if let Some(kind) = kind.filter(|_| !needs.iter().any(|n| n.key == key)) {
+            if let Some(kind) = self
+                .other_kind(&l.key, cx)
+                .filter(|_| !needs.iter().any(|n| n.key == key))
+            {
                 needs.push(plain(key.clone(), kind, 0));
             }
             if let Some(need) = needs.iter_mut().find(|x| x.key == key) {
@@ -172,46 +229,4 @@ impl Home {
             }
         }
     }
-
-    // A task of the brief that is due today.
-    pub(super) fn due_top(&self, r: &Row, l: &Line, now: i64, rests: bool, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let title = task_title(r);
-        let later = self.later("home-later", Vec::new(), title.clone(), vec![r.clone()], None, cx);
-        let slot = l.slot.filter(|s| s.0 > now);
-        let look = if slot.is_some() { Button::quiet } else { Button::primary };
-        let row = r.clone();
-        let open = press("home-task", "Open", look, rests, cx, move |_, _, cx| {
-            cx.emit(OpenTask(row.clone()));
-        });
-        let keep = slot.map(|(from, to)| {
-            let (row, name) = (r.clone(), title.clone());
-            let label = format!("Keep {} for it", clock(from));
-            press("home-keep", label, Button::primary, rests, cx, move |h, _, cx| {
-                let patch = Value::Object(due_patch(Some(from), now_ms()));
-                let deed = Deed {
-                    said: format!("{} to {} is kept for {name}", clock(from), clock(to)),
-                    changes: vec![Change::new("items", &row, patch)],
-                };
-                h.act(deed, cx);
-            })
-        });
-        words(title, l.why.clone(), c).child(foot(later.into_iter().chain([open]).chain(keep)))
-    }
-}
-
-pub(super) fn hello(c: &Colors) -> Div {
-    kit::item_title(HELLO, c).pt(tokens::SPACE_4).pb(tokens::SPACE_8)
-}
-
-// A thing and why it matters today, in full.
-fn two_lines(l: &Line, c: &Colors) -> Div {
-    let why = (!l.why.is_empty()).then(|| small(l.why.clone(), c.fg_muted));
-    div()
-        .flex()
-        .flex_col()
-        .flex_1()
-        .min_w_0()
-        .py(tokens::SPACE_4)
-        .child(div().text_color(c.fg_strong).child(l.title.clone()))
-        .children(why)
 }

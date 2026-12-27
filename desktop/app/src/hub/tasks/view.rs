@@ -16,7 +16,8 @@ use super::pages::{End, NO_TASKS, Page, Part, Show, View, closed, day_name, late
 use super::parts::task_title;
 use super::search::{match_hits, parse_query};
 use super::{TaskDrag, Tasks, pickable};
-use crate::hub::home::{lined, part, row};
+use crate::hub::home::{lined, row};
+use crate::hub::lead::part;
 use crate::hub::rows::{key, live, title_of};
 use crate::ops::mcp::CONNECTORS_URL;
 use crate::theme::Colors;

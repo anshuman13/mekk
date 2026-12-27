@@ -112,7 +112,7 @@ impl Setup {
 
     // Reads the rows when they are in view and the last read is a minute old.
     fn look(&mut self, cx: &mut Context<Self>) {
-        let in_view = self.front == Some(Page::Home);
+        let in_view = matches!(self.front, Some(Page::Home | Page::Needs));
         if in_view && due(self.last, cx.background_executor().now()) {
             self.read(cx);
         }

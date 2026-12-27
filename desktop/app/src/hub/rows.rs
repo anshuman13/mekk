@@ -30,6 +30,12 @@ pub fn meeting_title(m: &Row) -> String {
         .to_string()
 }
 
+// Where a meeting is joined.
+pub fn call_link(m: &Row) -> Option<String> {
+    let url = text(m, "calendar_url");
+    (url.starts_with("https://") || url.starts_with("http://")).then(|| url.to_owned())
+}
+
 // The title of the meeting with this key.
 pub fn title_of(meetings: &[Row], key: &str) -> Option<String> {
     let (profile, id) = key.split_once(':')?;

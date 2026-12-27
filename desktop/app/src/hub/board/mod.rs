@@ -47,6 +47,7 @@ use crate::sidebar::Page;
 use crate::store::{Changed, SketchDrawn, Store};
 use crate::theme::tokens;
 use crate::time::now_ms;
+pub(in crate::hub) use bar::{bar_row, page, page_head};
 use find::Find;
 pub use find::SearchAll;
 use list::LINE_H;
