@@ -135,6 +135,8 @@ export function agentOptions(o: {
   fork?: boolean;
   configDir?: string;
   openrouter?: OpenRouterSettings | null;
+  // Without what is connected to the account on claude.ai.
+  noConnectors?: boolean;
   unattended?: Unattended;
   preferences?: string;
   lean?: boolean;
@@ -250,6 +252,7 @@ function agentEnv(o: Parameters<typeof agentOptions>[0]): Options['env'] {
     CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1',
     ...(!o.unattended && { CLAUDE_CODE_ARTIFACT: '1' }),
     ...(o.configDir && { CLAUDE_CONFIG_DIR: o.configDir }),
+    ...(o.noConnectors && { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }),
     ...(o.openrouter && openRouterEnv(o.openrouter)),
   };
 }

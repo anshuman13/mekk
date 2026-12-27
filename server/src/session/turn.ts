@@ -175,7 +175,10 @@ export class Turn {
       waiting.hold();
       return tookBack;
     }
-    if (!this.interrupted) waiting.turnWentWell();
+    if (!this.interrupted) {
+      waiting.turnWentWell();
+      this.s.move.answered();
+    }
     return false;
   }
 

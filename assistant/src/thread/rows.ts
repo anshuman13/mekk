@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import { stmt, type Profile } from '../core/db.js';
 import { applyChanges } from '../core/sync.js';
-import { DAY } from '../../../shared/time.js';
+import { DAY, MIN } from '../../../shared/time.js';
 
 const KEEP_DAYS = 90;
 const HISTORY_ROWS = 6;
@@ -25,12 +25,15 @@ export const stateOf = (db: Database, profile: Profile, id: string) =>
     } | null
   )?.state ?? null;
 
+// A row that waits for an account has the time in until. It goes a minute after it, since the provider's clock can lag.
+export const DUE = `(state != 'asked' OR COALESCE(until, 0) + ${MIN} <= ?)`;
+
 // The oldest question that waits. One still marked answering was cut off, since a profile answers one at a time.
 export const nextQuestion = (db: Database, profile: Profile) =>
   stmt(
     db,
-    "SELECT id, profile, text, COALESCE(at, updated_at) AS at, state, tries FROM thread WHERE profile = ? AND deleted = 0 AND kind = 'question' AND state IN ('asked', 'answering') AND TRIM(COALESCE(text, '')) != '' ORDER BY at, id LIMIT 1",
-  ).get(profile) as Question | null;
+    `SELECT id, profile, text, COALESCE(at, updated_at) AS at, state, tries FROM thread WHERE profile = ? AND deleted = 0 AND kind = 'question' AND state IN ('asked', 'answering') AND TRIM(COALESCE(text, '')) != '' AND ${DUE} ORDER BY at, id LIMIT 1`,
+  ).get(profile, Date.now()) as Question | null;
 
 const OPEN = ['asked', 'answering', 'waiting'];
 
@@ -87,7 +90,8 @@ export function history(db: Database, row: Question, now: number): Exchange[] {
 export function pruneThread(db: Database, now: number) {
   const old = stmt(
     db,
-    "SELECT id, profile FROM thread WHERE COALESCE(at, updated_at) < ? AND (kind != 'tell' OR state = 'stopped') AND (deleted = 0 OR text IS NOT NULL OR answer IS NOT NULL)",
+    "SELECT id, profile FROM thread WHERE COALESCE(at, updated_at) < ? AND (kind != 'tell' OR state = 'stopped') AND (deleted = 0 OR text IS NOT NULL OR answer IS NOT NULL OR note IS NOT NULL)",
   ).all(now - KEEP_DAYS * DAY) as { id: string; profile: Profile }[];
-  for (const r of old) saveRow(db, r, { text: null, answer: null, sources: null, step: null, error: null }, now, true);
+  for (const r of old)
+    saveRow(db, r, { text: null, answer: null, sources: null, step: null, error: null, note: null }, now, true);
 }

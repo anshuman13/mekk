@@ -92,6 +92,7 @@ private fun CardHead(card: RowCard, onPress: (RowButton) -> Unit) =
             }
             val live = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             if (card.line.isNotEmpty()) Text(card.line, live, style = Type.meta, color = color)
+            card.note?.let { Text(it, style = Type.meta, color = palette.fgMuted) }
         }
         if (card.aside != null) TextAction(card.aside.label) { onPress(card.aside) }
     }

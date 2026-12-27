@@ -7,7 +7,8 @@ import { log } from '../../log.js';
 
 // "Went on at 12:10" and "From here on Personal". No transcript holds them, so Mekk keeps them, by session.
 // free: only on a move, whether the own account had room when you chose another one, so it can't be back.
-type Line = { id: string; text: string; at: number; free?: boolean };
+// told: under an answer of Mordin, which account gave it.
+type Line = { id: string; text: string; at: number; free?: boolean; told?: true };
 
 const KEEP = 200;
 const FILE = path.join(STATE_DIR, 'chat-account-lines.json');

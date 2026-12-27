@@ -2,6 +2,7 @@ package no.pradhan.agentview.nativeapp.codex.thread
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
+import no.pradhan.agentview.nativeapp.chat.account.atTime
 import no.pradhan.agentview.nativeapp.codex.DAY_MS
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.SYNCED_FIELDS
@@ -33,7 +34,7 @@ internal const val WAITING = "waiting"
 internal const val PROPOSED = "proposed"
 
 val STOP = mapOf<String, Any?>("state" to STOPPED)
-val ASK_AGAIN = mapOf<String, Any?>("state" to ASKED)
+val ASK_AGAIN = mapOf<String, Any?>("state" to ASKED, "until" to null)
 
 private fun threadRow(id: String, profile: String, now: Long, values: Map<String, Any?>): Row {
     val fields = SYNCED_FIELDS.getValue(THREAD).associateWith { JsonNull }
@@ -95,25 +96,34 @@ sealed interface Reply {
 
     data object NotSent : Reply
 
-    data class Answer(val text: String) : Reply
+    // No account has room before a time, so Mordin reads it then.
+    data class Waits(val text: String) : Reply
+
+    // note: which account answered in place of its own, and what was missing.
+    data class Answer(val text: String, val note: String? = null) : Reply
 
     data class Failed(val why: String) : Reply
 
     data object Stopped : Reply
 }
 
+// Until when a question or a job waits for an account.
+internal fun waitsUntil(row: Row, now: Long) = row.long("until")?.takeIf { row.str("state") == ASKED && it > now }
+
+internal fun readsLine(until: Long, now: Long) = "Mordin reads this ${atTime(until, now)}."
+
 private const val THINKING = "Thinking…"
 
 // reached: the last sync got through to the hub.
 fun replyOf(row: Row, reached: Boolean, now: Long): Reply = when (row.str("state")) {
     ASKED -> when {
-        !row.dirty -> Reply.Working(THINKING)
+        !row.dirty -> waitsUntil(row, now)?.let { Reply.Waits(readsLine(it, now)) } ?: Reply.Working(THINKING)
         reached -> Reply.Working("Sending…")
         else -> Reply.NotSent
     }
     ANSWERING -> Reply.Working(row.str("step") ?: THINKING)
     STOPPED -> Reply.Stopped
-    "done" -> Reply.Answer(row.str("answer").orEmpty())
+    "done" -> Reply.Answer(row.str("answer").orEmpty(), row.str("note"))
     else -> Reply.Failed(failure(row, now))
 }
 
@@ -126,7 +136,8 @@ private fun isOpen(row: Row) = isRunning(row, QUESTION)
 // It has its answer, or will get none.
 fun isSettled(row: Row) = !isOpen(row)
 
-fun syncEvery(rows: List<Row>) = if (rows.any { isRunning(it, QUESTION, JOB) }) SYNC_ASKING_MS else SYNC_EVERY_MS
+fun syncEvery(rows: List<Row>, now: Long = System.currentTimeMillis()) =
+    if (rows.any { isRunning(it, QUESTION, JOB) && waitsUntil(it, now) == null }) SYNC_ASKING_MS else SYNC_EVERY_MS
 
 // The question Stop ends: the one being answered, else the first that waits. One that is not sent does not run.
 fun runningQuestion(rows: List<Row>, profile: String?, reached: Boolean): Row? = rows

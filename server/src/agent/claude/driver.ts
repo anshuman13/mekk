@@ -33,7 +33,7 @@ import {
   markLimited,
   reopenAccount,
 } from './accounts.js';
-import { accountUse, blockedOn } from './onAccount.js';
+import { accountUse, blockedOn, storedOnly } from './onAccount.js';
 import { noteSignIn } from './signIn.js';
 import { claudeRules } from './unattended.js';
 import { loadSettings, unattendedLimits } from '../../settings.js';
@@ -362,6 +362,7 @@ export class ClaudeDriver implements AgentDriver {
       fork: this.fork,
       configDir: configDir(this.account),
       openrouter,
+      noConnectors: !openrouter && storedOnly(this.cwd, this.account),
       unattended,
       preferences: this.lean && !openrouter ? this.memories.none() : this.memories.start(),
       lean: this.lean,

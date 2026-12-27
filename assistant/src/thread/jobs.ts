@@ -2,10 +2,11 @@ import type { Database } from 'bun:sqlite';
 import { type Profile, stmt } from '../core/db.js';
 import { logError } from '../core/once.js';
 import { MIN } from '../../../shared/time.js';
-import { type AnswerDeps, Failure } from './answer.js';
+import type { AnswerDeps } from './answer.js';
 import { type JobCard, newCard, readJson } from './card.js';
 import { workOn } from './jobRun.js';
-import { type Question, saveRow, stateOf } from './rows.js';
+import { DUE, type Question, saveRow, stateOf } from './rows.js';
+import { Failure, NoRoom } from './seat.js';
 import { GRACE_MS, type Running, stopped, threadRunner } from './runner.js';
 
 export const JOB_MS = 20 * MIN;
@@ -16,8 +17,8 @@ type JobRow = Question & { step: string | null; answer: string | null };
 const nextJob = (db: Database, profile: Profile) =>
   stmt(
     db,
-    "SELECT id, profile, COALESCE(text, '') AS text, COALESCE(at, updated_at) AS at, state, tries, step, answer FROM thread WHERE profile = ? AND deleted = 0 AND kind = 'job' AND state IN ('asked', 'answering') ORDER BY at, id LIMIT 1",
-  ).get(profile) as JobRow | null;
+    `SELECT id, profile, COALESCE(text, '') AS text, COALESCE(at, updated_at) AS at, state, tries, step, answer FROM thread WHERE profile = ? AND deleted = 0 AND kind = 'job' AND state IN ('asked', 'answering') AND ${DUE} ORDER BY at, id LIMIT 1`,
+  ).get(profile, Date.now()) as JobRow | null;
 
 const cardOf = (row: JobRow): JobCard => ({ ...newCard(row.text.slice(0, 60)), ...readJson<JobCard>(row.step) });
 
@@ -49,7 +50,7 @@ function begin(db: Database, row: JobRow): JobCard | null {
     return null;
   }
   const card = startCard(old, cut, reply);
-  const fresh = { answer: null, sources: null, error: null, until: null };
+  const fresh = { answer: null, sources: null, error: null, until: null, note: null };
   saveRow(db, row, { state: 'answering', tries, step: JSON.stringify(card), ...fresh }, Date.now());
   return card;
 }
@@ -92,12 +93,12 @@ export function jobRunner(db: () => Database, deps: AnswerDeps, { limit = JOB_MS
         save({ state: 'waiting' });
       } else {
         card.ended_at = Date.now();
-        save({ state: 'done', answer: out.answer, sources: JSON.stringify(out.sources) });
+        save({ state: 'done', answer: out.answer, sources: JSON.stringify(out.sources), note: out.note });
       }
     } catch (err) {
       if (stop.signal.aborted) return;
       card.now = null;
-      save({ state: 'failed', ...failure(err) });
+      save(err instanceof NoRoom ? { state: 'asked', until: err.until } : { state: 'failed', ...failure(err) });
     } finally {
       clearTimeout(timer);
       running.delete(row.profile);

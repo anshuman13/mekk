@@ -4,11 +4,12 @@ import { logError, loop } from '../core/once.js';
 import type { Change } from '../core/sync.js';
 import { verifyLimit } from '../../../server/src/agent/claude/accounts.js';
 import { MIN } from '../../../shared/time.js';
-import { answer, ANSWER_MS, type AnswerDeps, Failure } from './answer.js';
+import { answer, ANSWER_MS, type AnswerDeps } from './answer.js';
 import { jobRunner } from './jobs.js';
 import { routineTaps } from './routines.js';
 import { nextQuestion, pruneThread, type Question, saveRow, stateOf } from './rows.js';
 import { lookOver } from '../focus/judge.js';
+import { Failure, NoRoom } from './seat.js';
 import { GRACE_MS, type Running, stopped, threadRunner } from './runner.js';
 
 const MAX_TRIES = 2;
@@ -39,7 +40,7 @@ export function answerer(
       return;
     }
     let step = 'Thinking…';
-    const fresh = { answer: null, sources: null, error: null, until: null };
+    const fresh = { answer: null, sources: null, error: null, until: null, note: null };
     saveRow(db(), row, { state: 'answering', tries, step, ...fresh }, Date.now());
     const stop = new AbortController();
     running.set(row.profile, { id: row.id, stop });
@@ -61,9 +62,20 @@ export function answerer(
       if ('handed' in out) {
         save(row, out.handed);
         handed?.();
-      } else save(row, { state: 'done', step: null, answer: out.answer, sources: JSON.stringify(out.sources) });
+      } else
+        save(row, {
+          state: 'done',
+          step: null,
+          answer: out.answer,
+          sources: JSON.stringify(out.sources),
+          note: out.note,
+        });
     } catch (err) {
       if (stop.signal.aborted) return;
+      if (err instanceof NoRoom) {
+        save(row, { state: 'asked', step: null, until: err.until });
+        return;
+      }
       const { error, until } = failure(err);
       fail(row, error, until);
     } finally {

@@ -158,6 +158,17 @@ class ThreadTest {
         assertFalse(showsStop("", SendTo.Task, running = false))
     }
 
+    @Test fun aQuestionWaitsUntilAnAccountHasRoomAndSaysWhichOneAnswered() {
+        val waits = hub(question("q", now), "until" to at("18:00"))
+        assertEquals(Reply.Waits("Mordin reads this at 18:00."), replyOf(waits, true, now))
+        assertEquals(waits, runningQuestion(listOf(waits), null, reached = true))
+        assertEquals(SYNC_EVERY_MS, syncEvery(listOf(waits), now))
+        assertEquals(Reply.Working("Thinking…"), replyOf(waits, true, at("18:00")))
+        val note = "Answered with Personal, because Work is full until 18:00."
+        val done = hub(waits, "state" to "done", "answer" to "Six.", "note" to note)
+        assertEquals(Reply.Answer("Six.", note), replyOf(done, true, now))
+    }
+
     @Test fun aFailureSaysWhyAndWhenTheLimitEnds() {
         val why = "The work Claude account is at its usage limit."
         fun said(until: Long?) =

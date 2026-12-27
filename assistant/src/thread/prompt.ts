@@ -2,10 +2,21 @@ import type { Profile } from '../core/db.js';
 import { hm, localDate } from '../core/time.js';
 import type { Exchange } from './rows.js';
 
-export const PLACES: Record<Profile, string> = {
+const PLACES: Record<Profile, string> = {
   work: 'Slack, Gmail, Google Calendar and Linear',
   personal: 'Gmail, Google Calendar and web search',
 };
+
+const UNREAD: Record<Profile, string> = {
+  work: 'Slack, mail, the work calendar and Linear',
+  personal: 'mail and the calendar',
+};
+
+// away: the run is on the account of the other profile, which reads only what Mekk has stored.
+export const placesLine = (profile: Profile, away: boolean) =>
+  away
+    ? `${profile === 'personal' ? 'You may also use web search. ' : ''}You can't read ${UNREAD[profile]} now. Say so when what I ask may be there.`
+    : `You may also read ${PLACES[profile]}.`;
 
 export const SAFETY = [
   'You can only read. You cannot send, post, create or change anything, so never say that you did or will.',
@@ -13,10 +24,10 @@ export const SAFETY = [
   'Never give amounts from my own finances, such as a balance, salary, holding or what I spent. For such a question say that Finance has it and name the source of type finance.',
 ];
 
-export const rules = (profile: Profile, now: number, slackMe?: string) =>
+export const rules = (profile: Profile, now: number, away: boolean, slackMe?: string) =>
   [
     `You are Mordin, my assistant. You answer one ${profile} question of mine in an app on my phone. It is ${localDate(now)}, ${hm(now)}.`,
-    `Look things up before you answer. search, list and read give my ${profile} tasks, meetings, transcripts and Library. You may also read ${PLACES[profile]}.`,
+    `Look things up before you answer. search, list and read give my ${profile} tasks, meetings, transcripts and Library. ${placesLine(profile, away)}`,
     'When I ask what else waits, list what_waits. Name what matters most in words, say when it comes up, and give no counts of the rest.',
     ...(slackMe ? [`My Slack user is <@${slackMe}>.`] : []),
     ...SAFETY,

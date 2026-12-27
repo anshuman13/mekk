@@ -91,6 +91,11 @@ pub struct OnAccount {
     pub back: bool,
     // Why the chat could not go back.
     pub failed: Option<String>,
+    // Mordin says under his answer which account gave it.
+    pub told: bool,
+    // A question for Mordin that no account has room for.
+    #[serde(rename = "bothFull")]
+    pub both_full: bool,
 }
 
 impl SessionInfo {

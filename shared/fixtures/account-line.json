@@ -175,6 +175,37 @@
       "does": "back",
       "account": "alt",
       "button": "Go back to Work"
+    },
+    {
+      "name": "a question for Mordin that no account has room for",
+      "begins": true,
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "alt", "name": "Work" }, "bothFull": true, "waits": { "why": "full", "until": "2026-12-27T12:10:00" } },
+      "line": "Both accounts are full until 12:10. Mordin reads this then.",
+      "warns": true,
+      "goes": "Goes at 12:10",
+      "listed": "Waits until 12:10"
+    },
+    {
+      "name": "both are full in a chat with Mordin that has an answer",
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "alt", "name": "Work" }, "bothFull": true, "waits": { "why": "full", "until": "2026-12-27T12:10:00" } },
+      "line": "Work is full until 12:10. This chat goes on by itself then.",
+      "warns": true,
+      "goes": "Goes at 12:10",
+      "listed": "Waits until 12:10"
+    },
+    {
+      "name": "Mordin answered with the other account, which stands under the answer",
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "main", "name": "Personal" }, "told": true },
+      "line": null
+    },
+    {
+      "name": "Mordin answered with the other account, and the own one is back",
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "main", "name": "Personal" }, "told": true, "back": true },
+      "line": "Work is back. This chat still uses Personal.",
+      "warns": false,
+      "does": "back",
+      "account": "alt",
+      "button": "Go back to Work"
     }
   ],
   "questions": [

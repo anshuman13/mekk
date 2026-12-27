@@ -67,6 +67,10 @@ pub fn line(on: &OnAccount, begins: bool, now: i64) -> Option<Line> {
     if let Some(w) = &on.waits {
         let out = w.why == "signed_out";
         let text = match (out, begins, w.until) {
+            (false, true, Some(at)) if on.both_full => {
+                let until = until_time(at, now);
+                format!("Both accounts are full until {until}. Mordin reads this then.")
+            }
             (true, true, _) => format!("{used} is signed out. This chat starts when you are signed in."),
             (true, false, _) => format!("{used} is signed out. This chat waits."),
             (false, true, Some(at)) => format!("{used} is full. This chat starts {}.", at_time(at, now)),
@@ -92,7 +96,7 @@ pub fn line(on: &OnAccount, begins: bool, now: i64) -> Option<Line> {
             does,
         });
     }
-    if !moved {
+    if !moved || on.told && !on.back && on.failed.is_none() {
         return None;
     }
     let (text, does) = if on.failed.is_some() {

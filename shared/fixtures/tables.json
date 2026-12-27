@@ -153,6 +153,7 @@
     "error",
     "until",
     "tries",
-    "item_id"
+    "item_id",
+    "note"
   ]
 }

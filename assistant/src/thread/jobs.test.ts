@@ -290,13 +290,19 @@ describe('a job', () => {
     await Promise.all(hubs.map((h) => h.idle()));
   });
 
-  it('is refused at the usage limit, with the time it ends', async () => {
+  it('goes to the other account at the usage limit, and waits when both are full', async () => {
     const end = Date.now() + HOUR;
     markLimited('alt', end);
     job('j');
+    await settled(answers('Six.'));
+    expect(calls[0].account).toBe('main');
+    expect(calls[0].options.allowedTools?.filter((t) => !t.startsWith('mcp__codex__'))).toEqual([]);
+    expect(String(fields('j').note)).toStartWith('Answered with Personal, because Work is full');
+    markLimited('main', end);
+    job('k');
     await settled(answers('Never.'));
-    expect(calls).toHaveLength(0);
-    expect(fields('j')).toMatchObject({ state: 'failed', until: end });
+    expect(calls).toHaveLength(1);
+    expect(fields('k')).toMatchObject({ state: 'asked', until: end });
   });
 });
 

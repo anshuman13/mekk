@@ -1,5 +1,7 @@
 import type { Account, AccountName, OnAccount } from '../../../../shared/protocol.js';
-import { accountLabels } from '../../settings.js';
+import { answeredWith } from '../../../../shared/account.js';
+import { accountLabels, profileOf } from '../../settings.js';
+import { isAskFolder } from '../../workspace/files.js';
 import type { AccountUse, Blocked } from '../types.js';
 import { accountUsed, homeAccount, limitedUntil, loggedIn, otherAccount, savedAccounts } from './accounts.js';
 import { signInState } from './signIn.js';
@@ -22,15 +24,38 @@ export function goesOnWith(a: Account): Account | null {
   return other && !blockedOn(other) ? other : null;
 }
 
+// Mordin goes on with the other account by himself, and only from the start of a question. A chat never moves by itself.
+export function mordinOn(cwd: string) {
+  if (!isAskFolder(cwd)) return null;
+  const own = homeAccount(cwd);
+  const why = blockedOn(own);
+  const account = why && goesOnWith(own);
+  return account ? { account, note: answeredWith(profileOf(cwd), why) } : null;
+}
+
+// A question to Mordin on the other account reads only what Mekk has stored, or its answer could have mail of that one.
+export const storedOnly = (cwd: string, a: Account) => isAskFolder(cwd) && a !== homeAccount(cwd);
+
+const full = (a: Account) => blockedOn(a)?.why === 'full';
+
 export function accountUse(used: Account, cwd: string): AccountUse {
   const own = homeAccount(cwd);
   const other = goesOnWith(used);
-  return { own: named(own), used: named(used), ...(other && { other: named(other) }), room: !blockedOn(own) };
+  const bothFull = isAskFolder(cwd) && full('main') && full('alt');
+  return {
+    own: named(own),
+    used: named(used),
+    ...(other && { other: named(other) }),
+    ...(bothFull && { bothFull }),
+    room: !blockedOn(own),
+  };
 }
 
 // For a chat that has not started in the folder yet.
 export function onAccountIn(cwd: string): OnAccount {
-  const { room: _, ...use } = accountUse(homeAccount(cwd), cwd);
+  const mordin = mordinOn(cwd);
+  const { room: _, ...use } = accountUse(mordin?.account ?? homeAccount(cwd), cwd);
+  if (mordin) return { ...use, told: true };
   const blocked = blockedOn(use.own.id);
   const waits = blocked && { why: blocked.why, ...(blocked.until && { until: blocked.until }) };
   return { ...use, ...(waits && { waits }) };

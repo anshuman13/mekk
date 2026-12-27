@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { markLimited } from '../../../server/src/agent/claude/accounts.js';
+import { untilTime } from '../../../shared/account.js';
 import { DAY, HOUR, MIN } from '../../../shared/time.js';
 import { stubEnv, unstubAllEnvs } from '../../../testing.js';
 import { openDb, type Profile } from '../core/db.js';
@@ -11,7 +12,7 @@ import type { AnswerDeps } from './answer.js';
 import { list, lookupTools, read, search, titleOf } from './lookup.js';
 import { answerer } from './thread.js';
 import { history, nextQuestion, pruneThread, type Question } from './rows.js';
-import { ALLOWED, guard, otherServers } from './tools.js';
+import { ALLOWED, guard, otherServers, STORED } from './tools.js';
 
 type Options = Parameters<AnswerDeps['ask']>[2];
 type Handlers = Record<string, { handler: (a: unknown, extra: unknown) => Promise<{ content: { text: string }[] }> }>;
@@ -217,31 +218,14 @@ describe('a question that cannot be answered', () => {
     return fields('q');
   };
 
-  it('is refused at the usage limit, with the time it ends', async () => {
-    const end = Date.now() + HOUR;
-    markLimited('alt', end);
-    expect(await refused()).toMatchObject({ error: 'The work Claude account is at its usage limit.', until: end });
-  });
-
-  it('says when the limit ends if the run hits it, and never moves to the other account', async () => {
-    const end = Date.now() + HOUR;
-    asked('q', 'How many?');
-    // biome-ignore lint/correctness/useYield: the run ends before its first message
-    await settled(async function* () {
-      markLimited('alt', end);
-      throw new Error('Stopped before using extra usage');
-    });
-    expect(calls.map((c) => c.account)).toEqual(['alt']);
-    expect(fields('q')).toMatchObject({ state: 'failed', until: end });
-  });
-
   it('is refused while API credentials are set', async () => {
     stubEnv('ANTHROPIC_API_KEY', 'x');
     expect((await refused()).error).toContain('API credentials');
   });
 
-  it('is refused while the account of its profile is signed out', async () => {
-    rmSync(path.join(process.env.AGENTVIEW_ALT_CLAUDE ?? '', '.claude.json'));
+  it('is refused while both accounts are signed out', async () => {
+    for (const dir of [process.env.AGENTVIEW_ALT_CLAUDE, process.env.CLAUDE_CONFIG_DIR])
+      rmSync(path.join(dir ?? '', '.claude.json'));
     expect((await refused()).error).toBe("The work Claude account is not signed in on Mordin's Mac.");
   });
 
@@ -272,6 +256,68 @@ describe('a question that cannot be answered', () => {
     expect(fields('q')).toMatchObject({ state: 'failed', error: 'Mordin was restarted twice while answering this.' });
     a.wake();
     await a.idle();
+  });
+});
+
+describe('a question whose account has no room', () => {
+  const end = Date.now() + HOUR;
+  const missing = 'Slack, mail, the work calendar and Linear are missing.';
+
+  it('is answered on the other account, which reads only what is stored, and says so', async () => {
+    markLimited('alt', end);
+    asked('q', 'How many?');
+    await settled(answers('Six.'));
+    expect(calls.map((c) => c.account)).toEqual(['main']);
+    const { options } = calls[0];
+    expect(options.allowedTools).toEqual(STORED.work);
+    expect(STORED.work.filter((t) => !t.startsWith('mcp__codex__'))).toEqual([]);
+    expect(STORED.personal.filter((t) => !t.startsWith('mcp__codex__'))).toEqual(['WebSearch']);
+    expect(options.disallowedTools).toEqual([
+      'mcp__claude_ai_Slack',
+      'mcp__claude_ai_Gmail',
+      'mcp__claude_ai_Interactive_Brokers_IBKR',
+    ]);
+    const mail = await options.canUseTool?.('mcp__claude_ai_Gmail__get_thread', {}, {} as never);
+    expect(mail?.behavior).toBe('deny');
+    expect(String(options.systemPrompt)).toContain("You can't read Slack, mail, the work calendar and Linear now.");
+    const why = `Answered with Personal, because Work is full until ${untilTime(end)}. ${missing}`;
+    expect(fields('q')).toMatchObject({ state: 'done', answer: 'Six.', note: why });
+  });
+
+  it('is answered on the other account while its own is signed out', async () => {
+    rmSync(path.join(process.env.AGENTVIEW_ALT_CLAUDE ?? '', '.claude.json'));
+    asked('q', 'How many?');
+    await settled(answers('Six.'));
+    expect(fields('q').note).toBe(`Answered with Personal, because Work is signed out. ${missing}`);
+  });
+
+  it('begins again on the other account when the limit comes on the way', async () => {
+    asked('q', 'How many?');
+    await settled(async function* ({ account }) {
+      if (account === 'alt') {
+        markLimited('alt', end);
+        throw new Error('Stopped before using extra usage');
+      }
+      yield says('Six.');
+    });
+    expect(calls.map((c) => c.account)).toEqual(['alt', 'main']);
+    expect(fields('q')).toMatchObject({ state: 'done', tries: 1 });
+  });
+
+  it('waits when both are full, and is answered once after the reset', async () => {
+    markLimited('alt', end);
+    markLimited('main', end - MIN);
+    asked('q', 'How many?');
+    await settled(answers('Never.'));
+    expect(calls).toHaveLength(0);
+    expect(fields('q')).toMatchObject({ state: 'asked', until: end - MIN, step: null });
+    rmSync(limits);
+    await settled(answers('Too early.'));
+    expect(calls).toHaveLength(0);
+    put('thread', 'q', 'work', { until: Date.now() - 2 * MIN }, Date.now() + 10);
+    await settled(answers('Six.'));
+    expect(calls).toHaveLength(1);
+    expect(fields('q')).toMatchObject({ state: 'done', until: null, note: null });
   });
 });
 

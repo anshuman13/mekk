@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { afterEach, expect, test } from 'bun:test';
 import type { Account } from '../../../shared/protocol.js';
 import { MIN } from '../../../shared/time.js';
@@ -55,4 +57,10 @@ test('says until when every account is full, and what waits for it in order', ()
     ],
   });
   expect(fullAccounts(db, until, both)).toBeNull();
+  // The third account has room, but Mordin never uses it.
+  for (const dir of [process.env.AGENTVIEW_ALT_CLAUDE, process.env.AGENTVIEW_ALT2_CLAUDE]) {
+    mkdirSync(dir ?? '', { recursive: true });
+    writeFileSync(path.join(dir ?? '', '.claude.json'), JSON.stringify({ oauthAccount: {} }));
+  }
+  expect(fullAccounts(db, now)?.accounts).toBe(2);
 });

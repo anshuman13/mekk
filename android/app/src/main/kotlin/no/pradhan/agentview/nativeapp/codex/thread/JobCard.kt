@@ -45,7 +45,7 @@ internal fun jobCard(row: Row, reached: Boolean, now: Long): RowCard {
     val card = RowCard(jobTitle(row, data), "")
     return when (row.str("state")) {
         "asked" -> card.copy(
-            line = unsent(row, reached) ?: "Starts soon",
+            line = unsent(row, reached) ?: waitsUntil(row, now)?.let { readsLine(it, now) } ?: "Starts soon",
             steps = stepLines(data, running = false),
             buttons = buttons(RowPress.Stop)
         )
@@ -109,6 +109,7 @@ private fun doneCard(card: RowCard, row: Row, data: JobData, now: Long): RowCard
     return card.copy(
         line = line,
         say = say,
+        note = row.str("note"),
         buttons = if (made) buttons(RowPress.Open) else buttons(RowPress.MakeTask, RowPress.Open)
     )
 }

@@ -194,18 +194,26 @@ describe('changing a draft by writing', () => {
       ]);
     });
 
-  it('starts no run at the usage limit, with API credentials or signed out', async () => {
+  it('goes on with the other account when its own is full', async () => {
+    markLimited('alt', Date.now() + HOUR);
+    await change('x', never);
+    expect(calls.map((c) => c.account)).toEqual(['main']);
+  });
+
+  it('starts no run when both accounts are full, with API credentials or signed out', async () => {
     const until = Date.now() + HOUR;
     markLimited('alt', until);
+    markLimited('main', until);
     expect(await change('x', never)).toEqual({
       status: 502,
-      body: { error: 'The work Claude account is at its usage limit.', until },
+      body: { error: 'Both Claude accounts are at their usage limit.', until },
     });
     stubEnv('ANTHROPIC_API_KEY', 'x');
     expect((await change('x', never, 'personal')).body.error).toContain('API credentials');
     unstubAllEnvs();
     stubEnv('ANTHROPIC_API_KEY', undefined);
-    rmSync(path.join(process.env.CLAUDE_CONFIG_DIR ?? '', '.claude.json'));
+    for (const dir of [process.env.CLAUDE_CONFIG_DIR, process.env.AGENTVIEW_ALT_CLAUDE])
+      rmSync(path.join(dir ?? '', '.claude.json'));
     expect((await change('x', never, 'personal')).body.error).toContain('not signed in');
     expect(calls).toHaveLength(0);
   });

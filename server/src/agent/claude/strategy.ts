@@ -28,7 +28,7 @@ import { removeClaude } from './sessions/remove.js';
 import { claudeRules, sandboxOf } from './unattended.js';
 import { claudeResume } from '../resume.js';
 import { accountLabels } from '../../settings.js';
-import { elsewhere, onAccountIn } from './onAccount.js';
+import { elsewhere, mordinOn, onAccountIn } from './onAccount.js';
 
 // One store for Claude and OpenRouter, so cross-provider callers see each chat once.
 // Hoisted, since the registry builds the strategies while this module is still loading.
@@ -72,7 +72,7 @@ export function claudeStrategy({ openrouter = false } = {}): ProviderStrategy {
     accounts: openrouter ? () => [] : () => loggedInAccounts(),
     logins: async () => (openrouter ? [] : await claudeLogins()),
     rememberAccount: (id, a) => rememberAccount(id, a),
-    ...(!openrouter && { onAccountIn, elsewhere }),
+    ...(!openrouter && { onAccountIn, mordinOn, elsewhere }),
     usage: openrouter
       ? { keys: async () => [], sample: async () => null, chatKey: () => 'openrouter' }
       : {

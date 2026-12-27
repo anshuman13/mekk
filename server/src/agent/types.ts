@@ -71,7 +71,7 @@ export type TurnResult = {
 export type Blocked = { why: 'full' | 'signed_out'; until: number | null };
 
 // OnAccount as the driver knows it. room: the own account can take a message now.
-export type AccountUse = Pick<OnAccount, 'own' | 'used' | 'other'> & { room: boolean };
+export type AccountUse = Pick<OnAccount, 'own' | 'used' | 'other' | 'bothFull'> & { room: boolean };
 
 // What a session asks of the agent behind it.
 export interface AgentDriver {
@@ -352,6 +352,8 @@ export type ProviderStrategy = {
   rememberAccount?(sessionId: string, account: Account): void;
   // What a chat that starts in the folder says about its account.
   onAccountIn?(cwd: string): OnAccount;
+  // The other account, for a question to Mordin whose own one has no room, and the line under its answer.
+  mordinOn?(cwd: string): { account: Account; note: string } | null;
   // The name of the account a build or a saved chat runs on, undefined when it is the folder's own.
   elsewhere?(on: { account?: Account; session?: string | null }, cwd: string): string | undefined;
   usage: ProviderUsage;

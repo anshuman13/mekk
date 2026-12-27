@@ -372,16 +372,29 @@ function accountOf({ account, provider: choice }: NewRequest) {
   return account;
 }
 
+// A question for Mordin goes to the other account by itself when its own has no room.
+async function accountFor(req: NewRequest): Promise<{ account?: Account; note?: string }> {
+  const { cwd, provider: choice, fork, upTo, account } = req;
+  const chosen = { account: accountOf(req) };
+  const claude = provider('claude');
+  if (account || fork || upTo || !onClaude(choice) || !claude.mordinOn?.(cwd)) return chosen;
+  // A wrong mark goes first.
+  await claude.verifyLimits(cwd);
+  return claude.mordinOn(cwd) ?? chosen;
+}
+
 async function startIn(asked: NewRequest) {
   const from = live.get(asked.from)?.chat;
   const how = asked.how && (await howIn(asked.cwd, asked.how));
   const req = { ...asked, model: asked.model ?? how?.model, text: asked.text && howText(asked.text, how) };
   const build = req.text && !req.fork && !req.upTo ? parseBuild(req.text) : null;
   if (req.text && build && build !== 'usage' && !onClaude(req.provider)) return startBuildIn(req, req.text, build, how);
+  const { account, note } = await accountFor(req);
   const chat =
     req.upTo && from
       ? await goOnFrom(from, req.upTo)
-      : await newChat(req.cwd, from, req.fork, req.provider, accountOf(req), undefined, undefined, how);
+      : await newChat(req.cwd, from, req.fork, req.provider, account, undefined, undefined, how);
+  if (note) chat.move.startedWith(note);
   if (how) await keepHow(req.cwd, how);
   await startModel(chat, req.model);
   if (req.text && build && onEngine(chat)) void typedBuild(chat, req.text, build, req.id ?? randomUUID());

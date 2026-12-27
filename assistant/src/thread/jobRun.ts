@@ -1,21 +1,21 @@
 import type { Database } from 'bun:sqlite';
 import { createSdkMcpServer, type Options, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { ACCOUNT_OF } from '../calendar/calendar.js';
 import type { Profile } from '../core/db.js';
 import { hm, localDate } from '../core/time.js';
 import { linkCheck } from '../jobs/doneCheck.js';
 import { slackConfig } from '../slack/run.js';
 import { MIN } from '../../../shared/time.js';
-import { type AnswerDeps, atLimit, checkAccount, Failure, options, readAssistant, resultText } from './answer.js';
+import { type AnswerDeps, noteOf, options, readAssistant, resultText } from './answer.js';
 import type { JobCard } from './card.js';
 import { sessionTool } from './handoff.js';
 import { lookupTools } from './lookup.js';
 import { withPhotos } from './photos.js';
-import { PLACES, questionPrompt, SAFETY } from './prompt.js';
+import { placesLine, questionPrompt, SAFETY } from './prompt.js';
 import { history, type Question } from './rows.js';
+import { type Seat, withRoom } from './seat.js';
 import { checkedSources, type Named, type Source, sourcesTool } from './sources.js';
-import { ALLOWED, guard, otherServers } from './tools.js';
+import { ALLOWED, guard, otherServers, STORED } from './tools.js';
 
 const MAX_TURNS = 80;
 const MAX_ASKS = 3;
@@ -24,19 +24,23 @@ const ASK_MS = 5 * MIN;
 
 // The reading tools of an answer, plus the ones that only change the job's own card.
 export const JOB_ALLOWED: Record<Profile, string[]> = {
-  work: jobTools('work'),
-  personal: jobTools('personal'),
+  work: jobTools(ALLOWED.work),
+  personal: jobTools(ALLOWED.personal),
+};
+const JOB_STORED: Record<Profile, string[]> = {
+  work: jobTools(STORED.work),
+  personal: jobTools(STORED.personal),
 };
 
-function jobTools(profile: Profile) {
+function jobTools(reading: string[]) {
   const handing = ['mcp__codex__start_job', 'mcp__codex__propose_routine'];
-  return [...ALLOWED[profile].filter((t) => !handing.includes(t)), 'mcp__codex__show_steps', 'mcp__codex__ask_me'];
+  return [...reading.filter((t) => !handing.includes(t)), 'mcp__codex__show_steps', 'mcp__codex__ask_me'];
 }
 
-const jobRules = (profile: Profile, now: number, minutes: number, slackMe?: string) =>
+const jobRules = (profile: Profile, now: number, minutes: number, away: boolean, slackMe?: string) =>
   [
     `You are Mordin, my assistant. You do one longer ${profile} job for me while I do something else. It is ${localDate(now)}, ${hm(now)}. You have ${minutes} minutes.`,
-    `search, list and read give my ${profile} tasks, meetings, transcripts and Library. You may also read ${PLACES[profile]}.`,
+    `search, list and read give my ${profile} tasks, meetings, transcripts and Library. ${placesLine(profile, away)}`,
     ...(slackMe ? [`My Slack user is <@${slackMe}>.`] : []),
     'Call show_steps first with your plan, and again each time a step is done, so I can follow along.',
     'Call ask_me only when you cannot go on without a choice that is mine, and write nothing after it.',
@@ -57,7 +61,7 @@ function jobPrompt(db: Database, row: Question, card: JobCard) {
 }
 
 export type Work = { db: Database; row: Question; card: JobCard; left: number; signal: AbortSignal };
-export type Outcome = { answer: string; sources: Source[] } | 'asked';
+export type Outcome = { answer: string; sources: Source[]; note: string | null } | 'asked';
 
 const said = (text: string) => ({ content: [{ type: 'text' as const, text }] });
 
@@ -102,30 +106,34 @@ function cardTools({ card, left }: Work, onCard: () => void) {
   ];
 }
 
-function jobOptions(work: Work, named: Named[], servers: string[], onCard: () => void): Options {
+function jobOptions(work: Work, seat: Seat, named: Named[], servers: string[], onCard: () => void): Options {
   const { db, row, left } = work;
   const { profile } = row;
+  const away = seat.away !== null;
+  const allowed = away ? JOB_STORED : JOB_ALLOWED;
   const tools = [...lookupTools(db, profile), sourcesTool(named), ...cardTools(work, onCard)];
-  const me = profile === 'work' ? slackConfig()?.me : undefined;
+  const me = profile === 'work' && !away ? slackConfig()?.me : undefined;
   return {
     ...options(profile),
     maxTurns: MAX_TURNS,
-    systemPrompt: jobRules(profile, Date.now(), Math.floor(left / MIN), me),
+    systemPrompt: jobRules(profile, Date.now(), Math.floor(left / MIN), away, me),
     mcpServers: { codex: createSdkMcpServer({ name: 'codex', tools }) },
-    allowedTools: JOB_ALLOWED[profile],
-    disallowedTools: otherServers(profile, servers),
-    canUseTool: guard(profile, JOB_ALLOWED),
+    allowedTools: allowed[profile],
+    disallowedTools: otherServers(profile, servers, allowed),
+    canUseTool: guard(profile, allowed),
   };
 }
 
 const linksIn = (text: string) => text.match(/https?:\/\/[^\s<>"')\]]+/g) ?? [];
 
 // One run of a job. It changes the card as it goes and calls onCard, and ends with a result or with a question on the card.
-export async function workOn(work: Work, deps: AnswerDeps, onCard: () => void): Promise<Outcome> {
+export const workOn = (work: Work, deps: AnswerDeps, onCard: () => void): Promise<Outcome> =>
+  withRoom(work.row.profile, deps.verify, (seat) => runOn(seat, work, deps, onCard));
+
+async function runOn(seat: Seat, work: Work, deps: AnswerDeps, onCard: () => void): Promise<Outcome> {
   const { db, row, card, left, signal } = work;
   const { profile } = row;
-  await checkAccount(profile, deps.verify);
-  const account = ACCOUNT_OF[profile];
+  const { account } = seat;
   const named: Named[] = [];
   let results = card.links.join(' ');
   let text = '';
@@ -134,21 +142,17 @@ export async function workOn(work: Work, deps: AnswerDeps, onCard: () => void): 
     card.now = now;
     onCard();
   };
-  try {
-    const prompt = await withPhotos(jobPrompt(db, row, card));
-    const opts = jobOptions(work, named, await deps.servers(account), onCard);
-    for await (const m of deps.ask(account, prompt, opts, left, undefined, signal)) {
-      if (m.type === 'user') results += JSON.stringify(m.message.content);
-      if (card.ask) {
-        card.links = linksIn(card.notes).filter(linkCheck(results));
-        return 'asked';
-      }
-      if (m.type === 'assistant') readAssistant(m, profile, onStep);
-      if (m.type === 'result') text = resultText(m);
+  const prompt = await withPhotos(jobPrompt(db, row, card));
+  const opts = jobOptions(work, seat, named, await deps.servers(account), onCard);
+  for await (const m of deps.ask(account, prompt, opts, left, undefined, signal)) {
+    if (m.type === 'user') results += JSON.stringify(m.message.content);
+    if (card.ask) {
+      card.links = linksIn(card.notes).filter(linkCheck(results));
+      return 'asked';
     }
-  } catch (err) {
-    throw (err instanceof Failure ? err : atLimit(profile)) ?? err;
+    if (m.type === 'assistant') readAssistant(m, profile, onStep);
+    if (m.type === 'result') text = resultText(m);
   }
   if (!text) throw new Error('Ended without a result');
-  return { answer: text, sources: checkedSources(db, profile, named, results) };
+  return { answer: text, sources: checkedSources(db, profile, named, results), note: noteOf(profile, seat) };
 }

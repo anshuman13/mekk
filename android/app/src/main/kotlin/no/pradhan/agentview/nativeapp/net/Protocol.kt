@@ -493,7 +493,11 @@ data class OnAccount(
     // The own account has room again.
     val back: Boolean = false,
     // Why the chat could not go back.
-    val failed: String? = null
+    val failed: String? = null,
+    // Mordin says under his answer which account gave it.
+    val told: Boolean = false,
+    // A question for Mordin that no account has room for.
+    val bothFull: Boolean = false
 ) {
     val moved get() = own.id != used.id
 }

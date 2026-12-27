@@ -2,13 +2,13 @@ import type { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { ACCOUNT_OF } from '../calendar/calendar.js';
-import { scanPaused } from '../core/claude.js';
 import type { Profile } from '../core/db.js';
 import { logError, loop, serial } from '../core/once.js';
 import { applyChanges, type Change } from '../core/sync.js';
 import { hm, localDate, parseWhen } from '../core/time.js';
+import { verifyLimit } from '../../../server/src/agent/claude/accounts.js';
 import { run } from '../slack/run.js';
+import { accountFor, NoRoom, withRoom } from '../thread/seat.js';
 import { onlyTrue } from '../slack/truth.js';
 import { DAY, HOUR, MIN } from '../../../shared/time.js';
 import { isBlock, shownTitle } from '../../../shared/util.js';
@@ -213,7 +213,9 @@ export function judge(
     );
     try {
       const prompt = judgePrompt(db, profile, items, now);
-      await runner(prompt, 'haiku', [save], 4, () => saved != null, [], undefined, ACCOUNT_OF[profile]);
+      await withRoom(profile, verifyLimit, ({ account }) =>
+        runner(prompt, 'haiku', [save], 4, () => saved != null, [], undefined, account),
+      );
       if (!saved) throw new Error('The run did not save');
     } catch (err) {
       const late = items.filter((r) => urgent.includes(r.id) && !focusOf(r));
@@ -233,6 +235,12 @@ export async function judgeNew(db: Database, profile: Profile, urgent: string[])
   await judge(db, profile, urgent).catch((err) => logError('focus', err));
 }
 
+const noRoom = (profile: Profile) =>
+  accountFor(profile, verifyLimit).then(
+    () => false,
+    (err) => err instanceof NoRoom,
+  );
+
 const tried = new Map<Profile, number>();
 
 export async function lookOver(db: Database, now = Date.now(), runner: typeof run = run) {
@@ -242,7 +250,7 @@ export async function lookOver(db: Database, now = Date.now(), runner: typeof ru
     const told = toldSince(db, profile);
     const last = tried.get(profile) ?? 0;
     if ((now - last < AGAIN && told <= last) || new Date(now).getHours() < MORNING) continue;
-    if (!toJudge(db, profile, now).length || (await scanPaused(db, ACCOUNT_OF[profile], 'focus', now))) continue;
+    if (!toJudge(db, profile, now).length || (await noRoom(profile))) continue;
     tried.set(profile, now);
     await judge(db, profile, [], now, runner).catch((err) => logError('focus', err));
   }

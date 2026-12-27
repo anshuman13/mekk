@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import type { Account } from '../../../shared/protocol.js';
 import type { FullAccounts, FullWait } from '../../../shared/hub/types.js';
-import { limitedUntil, loggedInAccounts } from '../../../server/src/agent/claude/accounts.js';
+import { limitedUntil, loggedIn } from '../../../server/src/agent/claude/accounts.js';
 import { ACCOUNT_OF } from '../calendar/calendar.js';
 import type { Profile } from '../core/db.js';
 import { pausedScans } from '../core/claude.js';
@@ -40,11 +40,11 @@ function waitsOf(db: Database, now: number, until: number): FullWait[] {
   return [...scans.values(), ...meetings, ...runs].sort((a, b) => at(a) - at(b));
 }
 
-// Null while an account has room.
+// Null while an account that Mordin uses has room.
 export function fullAccounts(
   db: Database,
   now = Date.now(),
-  accounts: Account[] = loggedInAccounts(),
+  accounts: Account[] = Object.values(ACCOUNT_OF).filter(loggedIn),
 ): FullAccounts | null {
   const until = Math.min(...accounts.map(limitedUntil));
   if (!accounts.length || until <= now) return null;

@@ -1,6 +1,7 @@
 // A chat whose account is full, signed out or not its own, for POST /stub/account. The words are those of the sketches
 // "When an account is full" and "A new chat when the account is full". It does what the server does on Go on, Go back
 // and Take it back (server/src/session/account).
+import { answeredWith } from '../../shared/account';
 import type {
   ChatEvent,
   ClientMessage,
@@ -18,6 +19,7 @@ const CODEX = { id: 'main', name: 'Codex' } as const;
 export const ACCOUNT_CHAT = 'a-prices';
 const TITLE = 'Winter prices';
 const BIKES = 'Leave the children’s bikes as they are.';
+const QUESTION = 'What did we decide on the loan bikes?';
 const LAST = 'Make a list of the bikes that need new chains.';
 
 // The next time the clock shows it, or that weekday (0 is Sunday).
@@ -29,7 +31,7 @@ function next(hour: number, minute: number, weekday?: number) {
 }
 const until = (n: number) => ({ why: 'full' as const, until: n });
 
-type State = { on: OnAccount; waits?: true; said?: 'moved' | 'back' };
+type State = { on: OnAccount; waits?: true; said?: 'moved' | 'back'; asks?: 'answered' | 'waits' };
 const home = { own: WORK, used: WORK, other: PERSONAL };
 const away = { own: WORK, used: PERSONAL };
 const STATES: Record<string, () => State> = {
@@ -42,6 +44,9 @@ const STATES: Record<string, () => State> = {
   personal: () => ({ on: away, said: 'moved' }),
   room: () => ({ on: { ...away, back: true }, said: 'moved' }),
   failed: () => ({ on: { ...away, back: true, failed: 'The Claude CLI ended' }, said: 'moved' }),
+  // A question to Mordin: Personal answered it, or both are full.
+  mordin: () => ({ on: { ...away, told: true }, asks: 'answered' }),
+  mordinboth: () => ({ on: { own: WORK, used: WORK, bothFull: true, waits: until(next(12, 10)) }, asks: 'waits' }),
   codex: () => ({ on: { own: CODEX, used: CODEX, waits: until(next(12, 10)) }, waits: true }),
 };
 export const ACCOUNT_STATES = Object.keys(STATES);
@@ -79,7 +84,14 @@ export class AccountChats {
   private queued = (text: string, id?: string) =>
     this.event('user', text, { queued: true, removable: true, ...(id && { id }) });
 
-  private story({ waits, said }: State) {
+  private story({ waits, said, asks }: State) {
+    if (asks === 'waits') return [this.queued(QUESTION)];
+    if (asks)
+      return [
+        this.event('user', QUESTION),
+        this.event('assistant', 'You keep six loan bikes, and Lin orders the chains on Friday.', { streaming: false }),
+        this.event('system', answeredWith('work', until(next(12, 10)))),
+      ];
     const start = [
       this.event('user', 'Raise the winter prices by 4 percent and round them to the nearest 5.'),
       this.event('assistant', 'I changed the price list. Now I check the 212 prices one by one.', { streaming: false }),
@@ -123,7 +135,7 @@ export class AccountChats {
     [ACCOUNT_CHAT, this.fresh?.id ?? ''].flatMap((id) => {
       const chat = this.at(id);
       if (!chat) return [];
-      const title = id === ACCOUNT_CHAT ? TITLE : LAST;
+      const title = id !== ACCOUNT_CHAT ? LAST : this.state?.asks ? QUESTION : TITLE;
       return [
         {
           id,

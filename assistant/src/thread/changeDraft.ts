@@ -2,17 +2,16 @@ import type { Database } from 'bun:sqlite';
 import os from 'node:os';
 import { createSdkMcpServer, type Options, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { ACCOUNT_OF } from '../calendar/calendar.js';
 import { stmt, type Profile } from '../core/db.js';
 import { hm, localDate } from '../core/time.js';
 import { onlyTrue, saidIn } from '../slack/truth.js';
 import { voiceLines } from '../slack/voice.js';
 import { MIN } from '../../../shared/time.js';
 import { shownTitle } from '../../../shared/util.js';
-import { type AnswerDeps, Failure, readAssistant, resultText } from './answer.js';
-import { guarded } from './guarded.js';
+import { type AnswerDeps, readAssistant, resultText } from './answer.js';
 import { lookupTools } from './lookup.js';
 import { aboutMoney } from './prompt.js';
+import { Failure, withRoom } from './seat.js';
 
 const CHANGE_MS = MIN;
 const MAX_TURNS = 8;
@@ -114,8 +113,7 @@ export async function changeDraft(db: Database, w: Written, deps: AnswerDeps): P
     `The draft:\n${w.draft}`,
     `My line:\n${w.text}`,
   ].join('\n\n');
-  const account = ACCOUNT_OF[w.profile];
-  const change = await guarded(w.profile, deps.verify, async () => {
+  const change = await withRoom(w.profile, deps.verify, async ({ account }) => {
     const out: Out = { change: null };
     const opts = options(db, w.profile, ask.source, await deps.servers(account), out);
     return run(w.profile, deps.ask(account, prompt, opts, CHANGE_MS), out);

@@ -26,7 +26,7 @@ private fun dayOf(until: Long, now: Long): String? {
 
 private fun untilTime(until: Long, now: Long) = listOfNotNull(dayOf(until, now), clock(until)).joinToString(" ")
 
-private fun atTime(until: Long, now: Long) = dayOf(until, now)?.let { "on $it " }.orEmpty() + "at ${clock(until)}"
+internal fun atTime(until: Long, now: Long) = dayOf(until, now)?.let { "on $it " }.orEmpty() + "at ${clock(until)}"
 
 // What the button of the line does.
 sealed interface Does {
@@ -55,11 +55,12 @@ data class AccountLine(val text: String, val warns: Boolean, val does: Does?)
 
 // begins: the chat has no answer yet, or it is the page of a new one.
 fun accountLine(on: OnAccount, begins: Boolean, now: Long): AccountLine? = when {
-    on.waits != null -> AccountLine(waitsText(on.used.name, on.waits, begins, now), true, wayOut(on, on.waits))
+    on.waits != null -> AccountLine(waitsText(on, on.waits, begins, now), true, wayOut(on, on.waits))
     !on.moved -> null
     on.failed != null ->
         AccountLine("Still on ${on.used.name}. ${on.own.name} did not start.", true, Does.Retry(on.own))
     on.back -> AccountLine("${on.own.name} is back. This chat still uses ${on.used.name}.", false, Does.Back(on.own))
+    on.told -> null
     else -> AccountLine("This chat uses ${on.used.name}.", false, Does.Back(on.own))
 }
 
@@ -69,11 +70,14 @@ private fun wayOut(on: OnAccount, waits: AccountWaits) = when {
     else -> on.other?.let(Does::Ask)
 }
 
-private fun waitsText(name: String, waits: AccountWaits, begins: Boolean, now: Long): String {
+private fun waitsText(on: OnAccount, waits: AccountWaits, begins: Boolean, now: Long): String {
+    val name = on.used.name
     val until = waits.until
     return when {
         waits.signedOut && begins -> "$name is signed out. This chat starts when you are signed in."
         waits.signedOut -> "$name is signed out. This chat waits."
+        begins && until != null && on.bothFull ->
+            "Both accounts are full until ${untilTime(until, now)}. Mordin reads this then."
         begins && until != null -> "$name is full. This chat starts ${atTime(until, now)}."
         begins -> "$name is full. This chat starts when it has room."
         until != null -> "$name is full until ${untilTime(until, now)}. This chat goes on by itself then."

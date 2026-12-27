@@ -142,6 +142,7 @@ private fun ColumnScope.ReplyView(row: HubRow, st: CodexState, now: Long, all: B
     val again = { does.ops.askAgain(row) }.takeUnless { does.busy }
     when (val reply = replyOf(row, st.reached, now)) {
         is Reply.Working -> Working(reply.step)
+        is Reply.Waits -> SayText(reply.text)
         Reply.NotSent -> Text(
             NOT_SENT,
             Modifier.align(Alignment.End).offset(y = -Tokens.sp2),
@@ -150,6 +151,7 @@ private fun ColumnScope.ReplyView(row: HubRow, st: CodexState, now: Long, all: B
         )
         is Reply.Answer -> {
             Answer(reply.text) { does.onChat(row) }
+            reply.note?.let { SayText(it) }
             Sources(sourceRows(row, st, now), does.open)
         }
         is Reply.Failed -> NoAnswer(reply.why, failed = true, again)

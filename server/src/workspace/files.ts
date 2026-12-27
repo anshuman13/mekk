@@ -27,9 +27,10 @@ export const workspaceDirs = () =>
     : workspaceRoots();
 export const askFolder = (profile: keyof typeof ASK_DIRS) => path.join(os.homedir(), ASK_DIRS[profile]);
 
+export const isAskFolder = (dir: string) => dir === askFolder('work') || dir === askFolder('personal');
+
 export const allowedFolder = (dir: string) =>
-  dir === askFolder('work') ||
-  dir === askFolder('personal') ||
+  isAskFolder(dir) ||
   [...workspaceDirs(), path.join(os.homedir(), '.paseo/worktrees')].some((r) => inside(dir, r) && dir !== r);
 
 export async function listFiles(cwd: string): Promise<string[]> {

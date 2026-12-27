@@ -64,7 +64,8 @@ vi.mock('../agent/registry.js', () => {
 
 const { ClaudeDriver } = await import('../agent/claude/driver.js');
 const { CodexDriver } = await import('../agent/codex/driver.js');
-const { markLimited } = await import('../agent/claude/accounts.js');
+const { configDir, markLimited } = await import('../agent/claude/accounts.js');
+const { storedOnly } = await import('../agent/claude/onAccount.js');
 const { jobRepo, withoutPaseo } = await import('../workspace/testRepo.js');
 withoutPaseo();
 const { buildChat, chatTool, closeChat, createChat, jobChat, newInFolder, openFresh, openSaved, reviewJob, subtask } =
@@ -415,6 +416,59 @@ describe('a new chat whose account is full', () => {
     } finally {
       markLimited('main', 0);
     }
+  });
+});
+
+describe('a question for Mordin whose account is full', () => {
+  const login = path.join(configDir('alt') ?? '', '.claude.json');
+  const cwd = files.askFolder('work');
+  const ask = () => newInFolder({ op: 'new', cwd, from: '', text: 'Which bikes?', id: randomUUID() }).then(chatOf);
+  beforeEach(() => {
+    mkdirSync(path.dirname(login), { recursive: true });
+    writeFileSync(login, JSON.stringify({ oauthAccount: {} }));
+    mkdirSync(cwd, { recursive: true });
+  });
+  afterEach(() => {
+    for (const a of ['main', 'alt'] as const) markLimited(a, 0);
+    rmSync(login, { force: true });
+  });
+
+  it('starts on the other one without its connectors, and says so under the first answer', async () => {
+    markLimited('alt', Date.now() + 3_600_000);
+    const chat = await ask();
+    const driver = chat.driver as InstanceType<typeof ClaudeDriver>;
+    expect(driver.account).toBe('main');
+    expect(storedOnly(cwd, 'main')).toBe(true);
+    expect(storedOnly(cwd, 'alt')).toBe(false);
+    expect(chat.state.session.onAccount).toMatchObject({ own: { id: 'alt' }, used: { id: 'main' }, told: true });
+    const said = () => chat.state.events.flatMap((e) => (e.kind === 'system' ? [e.text] : []));
+    const answer = (uuid: string) =>
+      (driver as unknown as { handle: (m: unknown) => void }).handle({
+        type: 'result',
+        subtype: 'success',
+        uuid,
+        result: 'Six.',
+      });
+    answer('r1');
+    expect(said().at(-1)).toMatch(/^Answered with Personal, because Work is full until .* and Linear are missing\.$/);
+    const count = said().length;
+    await chat.prompt('And now?');
+    answer('r2');
+    expect(said()).toHaveLength(count);
+    expect(chat.state.session.onAccount?.told).toBe(true);
+    markLimited('alt', 0);
+    chat.move.tell();
+    expect(chat.state.session.onAccount?.back).toBe(true);
+    closeChat(chat);
+  });
+
+  it('waits when both are full', async () => {
+    for (const a of ['main', 'alt'] as const) markLimited(a, Date.now() + 3_600_000);
+    const chat = await ask();
+    expect(chat.driver.account).toBe('alt');
+    expect(chat.state.session.onAccount).toMatchObject({ bothFull: true, waits: { why: 'full' } });
+    expect(chat.queuedMessages.map((m) => m.text)).toEqual(['Which bikes?']);
+    closeChat(chat);
   });
 });
 

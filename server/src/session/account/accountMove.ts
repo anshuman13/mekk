@@ -18,6 +18,8 @@ export class AccountMove {
   private unsaved: Lines = [];
   // The last move was made while the own account had room.
   private free: boolean | undefined;
+  // What stands under the first answer of a question to Mordin that started on the other account.
+  private note: string | undefined;
 
   constructor(private s: AgentSession) {}
 
@@ -36,7 +38,27 @@ export class AccountMove {
       ...(wait && { waits: { why: wait.why, ...(wait.until && { until: wait.until }) } }),
       ...(away && room && !this.wasFree && { back: true as const }),
       ...(away && this.failed && { failed: this.failed }),
+      ...(away && this.told && { told: true as const }),
     };
+  }
+
+  private get told() {
+    if (this.note) return true;
+    const lines = [...linesOf(this.s.state.session.sessionId), ...this.unsaved];
+    return Boolean(lines.filter((l) => l.told || l.free !== undefined).at(-1)?.told);
+  }
+
+  startedWith(note: string) {
+    this.note = note;
+    this.tell();
+  }
+
+  // The chat has its first answer.
+  answered() {
+    const { note } = this;
+    if (!note) return;
+    this.note = undefined;
+    this.line(note, { told: true });
   }
 
   private get wasFree() {
@@ -60,8 +82,8 @@ export class AccountMove {
     if (JSON.stringify(onAccount) !== JSON.stringify(this.s.state.session.onAccount)) this.s.setSession({ onAccount });
   }
 
-  private line(text: string, free?: boolean) {
-    const line = { id: randomUUID(), text, at: Date.now(), ...(free !== undefined && { free }) };
+  private line(text: string, more: Pick<Lines[number], 'free' | 'told'> = {}) {
+    const line = { id: randomUUID(), text, at: Date.now(), ...more };
     this.s.pushEvent(asEvent(line));
     const { sessionId } = this.s.state.session;
     if (sessionId) saveLines(sessionId, [line]);
@@ -97,10 +119,11 @@ export class AccountMove {
       return this.stays(own.id === a, errText(err));
     }
     this.failed = undefined;
+    this.note = undefined;
     this.waited = waited;
     this.free = a !== own.id && room;
     this.s.setSession({ account: a, accounts: driver.accounts() });
-    this.line(`From here on ${this.use().used.name}`, this.free);
+    this.line(`From here on ${this.use().used.name}`, { free: this.free });
     wait.moved();
     this.tell();
   }

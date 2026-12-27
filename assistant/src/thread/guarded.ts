@@ -1,5 +1,6 @@
 import type { Profile } from '../core/db.js';
-import { atLimit, checkAccount, Failure, type AnswerDeps } from './answer.js';
+import type { AnswerDeps } from './answer.js';
+import { atLimit, checkAccount, Failure } from './seat.js';
 
 // Runs work on the profile's own account under the rules of an answer, and turns the usage limit into a line to show.
 export async function guarded<T>(profile: Profile, verify: AnswerDeps['verify'], work: () => Promise<T>): Promise<T> {

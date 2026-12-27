@@ -82,7 +82,7 @@ export const TABLES: Record<string, string[]> = {
   runs: ['job_id', 'started_at', 'finished_at', 'status', 'output', 'cost'],
   chats: ['name', 'kind', 'url', 'summary', 'last_at'],
   briefs: ['kind', 'text', 'rows', 'from_at', 'to_at'],
-  thread: ['kind', 'text', 'at', 'state', 'step', 'answer', 'sources', 'error', 'until', 'tries', 'item_id'],
+  thread: ['kind', 'text', 'at', 'state', 'step', 'answer', 'sources', 'error', 'until', 'tries', 'item_id', 'note'],
 };
 
 export const HUB_ONLY = ['rolls', 'rolled_from', 'moves', 'rank'];

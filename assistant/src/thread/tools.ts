@@ -19,6 +19,9 @@ const LOCAL = [
   'tell_me',
 ].map((t) => `mcp__codex__${t}`);
 
+// What an answer may use on the account of the other profile: only what Mekk has stored, and the web for a personal one.
+export const STORED: Record<Profile, string[]> = { work: LOCAL, personal: [...LOCAL, 'WebSearch'] };
+
 // Every tool an answer may use, all of them read only. A tool that is not named here is refused.
 export const ALLOWED: Record<Profile, string[]> = {
   work: [...LOCAL, ...SLACK, ...MAIL, ...CALENDAR, ...LINEAR],
@@ -33,8 +36,8 @@ export const guard =
       : { behavior: 'deny', message: 'You can only read, with the tools you were given.' };
 
 // The connectors of the account that no allowed tool comes from, such as the broker's, so the model never sees them.
-export function otherServers(profile: Profile, servers: string[]) {
-  const used = new Set(ALLOWED[profile].map((t) => t.split('__')[1]));
+export function otherServers(profile: Profile, servers: string[], allowed = ALLOWED) {
+  const used = new Set(allowed[profile].map((t) => t.split('__')[1]));
   return servers.filter((s) => !used.has(s)).map((s) => `mcp__${s}`);
 }
 

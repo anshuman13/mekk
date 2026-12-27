@@ -271,6 +271,10 @@ export type OnAccount = {
   back?: true;
   // Why the chat could not go back to its own account.
   failed?: string;
+  // A question for Mordin that went to the other account by itself. The line under its answer says so, not the box.
+  told?: true;
+  // A question for Mordin that no account has room for.
+  bothFull?: true;
 };
 
 export type SessionInfo = {

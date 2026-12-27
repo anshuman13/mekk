@@ -29,3 +29,18 @@ export function dayOf(at: number, now = Date.now()) {
 
 // "12:10", "Monday 09:00" or "4 January 09:00".
 export const untilTime = (at: number, now = Date.now()) => [dayOf(at, now), clock(at)].filter(Boolean).join(' ');
+
+const NAMES = { work: 'Work', personal: 'Personal' };
+const MISSING = {
+  work: 'Slack, mail, the work calendar and Linear are missing.',
+  personal: 'Mail and the personal calendar are missing.',
+};
+
+export type Why = { why: 'full' | 'signed_out'; until: number | null };
+
+// Under an answer Mordin gave with the account of the other profile, without what is connected to either.
+export function answeredWith(own: keyof typeof NAMES, { why, until }: Why, now = Date.now()) {
+  const state = why === 'signed_out' ? 'signed out' : until ? `full until ${untilTime(until, now)}` : 'full';
+  const used = NAMES[own === 'work' ? 'personal' : 'work'];
+  return `Answered with ${used}, because ${NAMES[own]} is ${state}. ${MISSING[own]}`;
+}

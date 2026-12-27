@@ -29,6 +29,7 @@ enum class LineTone { Plain, Wait, Bad }
 data class StepLine(val text: String, val ring: RingState, val line: String? = null)
 
 // say is Mordin's sentence over the card. aside is a lesser button beside the title. The last button is the likely one.
+// note: which account a job ran on in place of its own, and what was missing.
 data class RowCard(
     val title: String,
     val line: String,
@@ -36,7 +37,8 @@ data class RowCard(
     val say: String? = null,
     val steps: List<StepLine> = emptyList(),
     val buttons: List<RowButton> = emptyList(),
-    val aside: RowButton? = null
+    val aside: RowButton? = null,
+    val note: String? = null
 )
 
 // Null for a row that is not one of these cards. reached: the last sync got through.
