@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -23,7 +24,7 @@ data class GitFile(
 
 // Files outside the chat's folder, named from it (`../a.ts`).
 @Serializable
-data class GitOutside(val staged: List<String> = emptyList())
+data class GitOutside(val staged: List<String> = emptyList(), val conflicts: List<String> = emptyList())
 
 // How many changes of a file go into a commit, and how many it has.
 @Serializable
@@ -38,13 +39,22 @@ data class GitStatus(
     val hashes: Map<String, String> = emptyMap(),
     val outside: GitOutside = GitOutside(),
     // The files that are staged in part.
-    val parts: Map<String, GitPart> = emptyMap(),
-    // What git has stopped in, such as a merge. The graph has it, not the status.
-    val operation: String? = null
+    val parts: Map<String, GitPart> = emptyMap()
 )
 
+// The files and what comes next, read together.
+data class ChangesRead(val next: GitNext, val status: GitStatus)
+
+// A file as a commit has it, or as it is staged.
 @Serializable
-data class GitOperation(val operation: String? = null)
+data class GitRevFile(val exists: Boolean = false, val binary: Boolean = false, val content: String = "")
+
+@Serializable
+data class LastCommit(val hash: String, val parents: List<String> = emptyList(), val message: String = "")
+
+// `clash` is there when your own changes did not fit after the pull and are in the stash.
+@Serializable
+data class PullReply(val pulled: Int? = null, val clash: String? = null)
 
 fun parseGitStatus(body: String): GitStatus = protocolJson.decodeFromString(GitStatus.serializer(), body)
 
@@ -56,7 +66,13 @@ fun alsoCommits(staged: List<String>, stopped: Boolean): String? = when {
     else -> "Also commits ${staged.size} files staged outside this folder"
 }
 
-fun parseGitOperation(body: String) = protocolJson.decodeFromString(GitOperation.serializer(), body).operation
+// Names the files in conflict that this chat cannot solve, as the desktop's `outside_text`.
+fun outsideText(conflicts: List<String>): String? {
+    val first = conflicts.firstOrNull() ?: return null
+    val more = conflicts.size - 1
+    val (whose, what) = if (more == 0) "$first is" to "it" else "$first and $more more are" to "them"
+    return "$whose outside this chat's folder. Solve $what in a chat in the repository's root."
+}
 
 // What happened to a file, unless it only changed.
 fun stateWord(f: GitFile) = when (f.status) {
@@ -69,9 +85,18 @@ fun stateWord(f: GitFile) = when (f.status) {
 fun pathsBody(files: List<GitFile>) = buildJsonObject {
     put("paths", JsonArray(files.map { JsonPrimitive(it.path) }))
 }.toString()
-fun commitBody(message: String, force: Boolean = false) = buildJsonObject {
-    put("message", message)
-    if (force) put("force", true)
+
+// What is ticked, for a commit or for the message of one.
+fun pickedBody(picked: Picked, amend: Boolean, more: JsonObjectBuilder.() -> Unit = {}) = buildJsonObject {
+    put("files", JsonArray(picked.files.map(::JsonPrimitive)))
+    put("parts", JsonArray(picked.parts.map(::JsonPrimitive)))
+    put("amend", amend)
+    more()
+}.toString()
+
+fun stagedBody(path: String, content: String) = buildJsonObject {
+    put("path", path)
+    put("content", content)
 }.toString()
 
 // Where the server found a mark of a conflict in what is staged, with its sentence.
@@ -249,23 +274,56 @@ fun blockOf(lines: List<DiffLine>, line: DiffLine): Int {
     return -1
 }
 
-fun revertBlock(lines: List<DiffLine>, k: Int): String {
-    val out = ArrayList<String>()
+// The numbers of the changes in a diff.
+fun blocks(lines: List<DiffLine>) = oldSpans(lines).indices.toSet()
+
+fun revertBlock(lines: List<DiffLine>, k: Int) = revertBlocks(lines, setOf(k))
+
+// The new text with these changes put back to the old one.
+fun revertBlocks(lines: List<DiffLine>, out: Set<Int>): String {
+    val text = ArrayList<String>()
     var block = -1
     var inBlock = false
     for (l in lines) {
         if (l.mark == ' ') {
             inBlock = false
-            out += l.text
+            text += l.text
             continue
         }
         if (!inBlock) {
             block++
             inBlock = true
         }
-        if (l.mark == (if (block == k) '-' else '+')) out += l.text
+        if (l.mark == (if (block in out) '-' else '+')) text += l.text
     }
-    return out.joinToString("\n")
+    return text.joinToString("\n")
+}
+
+// The lines of the old text that each change takes the place of, from the first up to the last.
+private fun oldSpans(lines: List<DiffLine>): List<Pair<Int, Int>> {
+    val spans = ArrayList<Pair<Int, Int>>()
+    var at = 0
+    var inBlock = false
+    for (l in lines) {
+        if (l.mark == ' ') {
+            inBlock = false
+            at++
+            continue
+        }
+        if (!inBlock) spans += at to at
+        inBlock = true
+        if (l.mark == '-') spans[spans.lastIndex] = spans.last().first to ++at
+    }
+    return spans
+}
+
+// Which changes of a file go into the commit when it is staged in part. Both are diffs against the last commit.
+fun stagedBlocks(lines: List<DiffLine>, staged: List<DiffLine>): Set<Int> {
+    val there = oldSpans(staged)
+    return oldSpans(lines).withIndex().filter { (_, span) ->
+        val (from, to) = span
+        there.any { (f, t) -> f == from || (f < to && from < t) }
+    }.map { it.index }.toSet()
 }
 
 fun commentPrompt(path: String, row: DiffRow, comment: String): String {

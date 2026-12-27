@@ -125,6 +125,7 @@ import no.pradhan.agentview.nativeapp.ui.TextSize
 import no.pradhan.agentview.nativeapp.ui.codeFontSize
 import no.pradhan.agentview.nativeapp.ui.codeWrap
 import no.pradhan.agentview.nativeapp.ui.transcriptText
+import no.pradhan.agentview.nativeapp.workspace.CommitDrafts
 import no.pradhan.agentview.nativeapp.workspace.Findings
 import no.pradhan.agentview.nativeapp.workspace.appendPrompt
 import java.io.File
@@ -221,6 +222,9 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
     val sketchDrawn = MutableSharedFlow<ServerMessage.Sketch>(extraBufferCapacity = 8)
 
     val draftChanged = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
+    // The commit each chat prepares in Source control.
+    internal val commits = CommitDrafts(saved)
 
     // The chats where you denied a request and have not said why yet, with the requests that were open then.
     val denied = MutableStateFlow<Map<String, Set<String>>>(emptyMap())

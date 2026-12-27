@@ -493,7 +493,7 @@ private fun ShellUpdateBanner(hub: Hub) {
 private fun MorePage(page: String, id: String, hub: Hub, onBack: () -> Unit) = when (page) {
     "files" -> FilesScreen(hub, onBack)
     "changes" -> ChangesScreen(hub, onBack)
-    "github" -> PullsScreen(hub, onBack)
+    "github" -> PullsScreen(hub, onBack, id.toIntOrNull())
     "terminal" -> TerminalScreen(hub, onBack)
     "deploy" -> DeployScreen(hub, onBack)
     "mcp" -> McpScreen(hub, onBack)

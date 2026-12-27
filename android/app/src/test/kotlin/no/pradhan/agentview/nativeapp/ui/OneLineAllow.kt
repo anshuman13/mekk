@@ -29,7 +29,7 @@ internal val ONE_LINE_ALLOW = listOf<Pair<String, String>>(
     "codex/wiki/WikiSections.kt: maxLines = if (summaryOpen) Int.MAX_VALUE else SUMMARY_LINES," to "a tap on the summary shows all of it",
     "codex/wiki/WikiSections.kt: overflow = TextOverflow.Ellipsis" to "a tap on the summary shows all of it",
     "ops/PullsUi.kt: maxLines = 8" to FIELD,
-    "workspace/ChangesUi.kt: maxLines = 6" to FIELD,
+    "workspace/CommitBox.kt: maxLines = FIELD_LINES," to FIELD,
     "workspace/ChangesUi.kt: TextField(text, { text = it }, placeholder = \"Comment\", minLines = 2, maxLines = 6)" to FIELD,
     "workspace/PagesUi.kt: maxLines = 1" to "line number: digits only, the gutter grows to fit",
     "codex/thread/CardView.kt: maxLines = if (onClick == null) Int.MAX_VALUE else SAY_LINES," to SAY,

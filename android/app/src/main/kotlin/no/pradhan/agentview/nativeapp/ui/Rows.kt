@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -52,8 +55,8 @@ sealed interface RowLead {
     // What kind of thing the row opens, such as a source under an answer. A fault is red.
     data class Icon(val name: String, val fault: Boolean = false) : RowLead
 
-    // The square of a row you pick; the row takes the tap.
-    data class Tick(val on: Boolean) : RowLead
+    // The square of a row you pick; the row takes the tap. Null is half, when only a part of it is picked.
+    data class Tick(val on: Boolean?) : RowLead
 
     data object Blank : RowLead
 
@@ -133,13 +136,20 @@ private fun Lead(lead: RowLead, onRing: (() -> Unit)?, ringLabel: String) {
             is RowLead.Time -> RowTime(lead.text)
             is RowLead.Icon ->
                 TileworkIcon(lead.name, null, Tokens.icon, tint = if (lead.fault) palette.err else palette.fgMuted)
-            is RowLead.Tick -> TickMark(lead.on)
+            is RowLead.Tick -> if (lead.on == null) HalfMark() else TickMark(lead.on)
             is RowLead.Ring -> StateRing(lead.state)
             is RowLead.Sign -> SignIcon(lead.sign, label = lead.label)
         }
     }
     if (onRing == null) mark() else MarkButton(ringLabel, onRing) { mark() }
 }
+
+// TickMark with a bar in place of its tick.
+@Composable
+private fun HalfMark() = Box(
+    Modifier.size(Tokens.icon).clip(RoundedCornerShape(Tokens.sp2)).background(palette.primary),
+    contentAlignment = Alignment.Center
+) { Box(Modifier.size(Tokens.icon / 2, Tokens.sp2).background(palette.onPrimary)) }
 
 // A step of a list to tick. A done one stays, muted.
 @Composable

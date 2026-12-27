@@ -327,28 +327,38 @@ them all, are in its menu.
 
 ## Source Control on the phone
 
-One line says the folder, the branch and how far it is ahead or behind. Under it are the message with Commit, then Staged,
-Changes, "Committed since <base>" and the review findings. A group shows three files and "Show N more", or eight when it is
-the only one.
+The page (`workspace/ChangesUi.kt`, `CommitBox.kt`) says what comes next in one box, with the words and rules of the Mac
+(`CommitLogic.kt`, `shared/fixtures/commit-step.json`). With files to commit it has the message, Commit and push, Commit, and
+the row Files with "6 of 6". The review findings stand under it.
 
-- **A file** shows its folder and the lines it gained and lost; a file with staged and unstaged changes shows the same total
-  in both groups. A swipe right stages or unstages it and a swipe left marks it as viewed. A long press has both, Attach as
-  context, the copy items and Undo changes. Viewed files are kept per folder by path and blob, so a
-  later edit clears the mark (`GitLogic.kt`, `shared/fixtures/viewed.json`)
-- **The page's menu** has Stage all, Write the message, Review the changes, Refresh, Unstage all and Undo all, which asks
-  first
-- **The diff** opens with a tap and swipes between the changed files, with Keep and Undo below. Undo puts
-  the whole file back to the last commit. A long press on a line opens a comment for the composer, and Undo there puts back
-  only that change
+- **The message**: with an empty field a press writes it and the next press commits. The sparkle writes one too. It
+  describes only what is ticked, and text typed meanwhile stays. The draft and the ticks are kept per chat until the commit
+  (`CommitDraft.kt`), also when you leave the page
+- **Files** opens a page with a tick for each file that goes in and one for all (`ChangedFiles.kt`). A swipe right or a press on
+  the tick changes it, a press on the row opens the change, and a swipe left marks it as viewed. A long press has both, Attach
+  as context, the copy items and Undo changes. Without a tick the button of the commit is Choose files and opens this page.
+  Viewed files are kept per folder by path and blob, so a later edit clears the mark (`shared/fixtures/viewed.json`)
+- **The diff** swipes between the changed files, with Keep and Undo below. Undo puts the whole file back to the last commit. A
+  long press on a line opens a comment for the composer. Undo there puts back only that change, and Leave this change out
+  keeps it out of the commit: the tick of the file is then half
+- **A push** runs on the server and is asked for each second while the page is on screen, so you can leave it. It shows the
+  last line the checks printed and Stop. What can stop it is in [workspace.md](workspace.md#source-control). A branch that was never
+  pushed has Push too
+- **Stopped on conflicts**: the box lists the files, with Ask the chat to solve them and Abort, or Take the pull back after a pull. A
+  long press on one has Mark as solved. A tick is git's own staging then
+- **The page's menu** has Get the newest, Change the last commit, Commits, Review the changes, Refresh and Undo all, which asks
+  first. Change the last commit puts its message in the field, with Cancel over it. It is off for a pushed commit and for a merge.
+  When your own changes are in the way of Get the newest, a dialog offers to set them aside and put them back
+- **Commits** (`CommitsPage.kt`) has the folder, the branch, how far it is ahead or behind, and what the branch committed
+  (`/api/git/branch`). A tap on a commit shows only its files. The menu of the list picks the base, opens all files, and
+  shows uncommitted changes or hides whitespace changes
 - **After an undo** a line offers to bring the changes back for 10 seconds, from the copy the server kept ([workspace.md](workspace.md#source-control)).
   Without a copy nothing is undone, and a dialog says why with Retry (`app/hub/HubUndo.kt`).
   Undo of one change is refused when the file changed since the page read it; a line says so and the page shows the new text
-- **Committed since** ("Not pushed" on the default branch) lists what the branch committed (`/api/git/branch`), per commit
-  when there are several. A tap on a commit shows only its files. Its menu picks the base, opens all files, and shows
-  uncommitted changes or hides whitespace changes
 
-A line under Commit says when it also takes files staged outside the chat's folder (`also-commits.json`). A commit with a mark of a
-conflict is refused in a dialog with the file and line, Go to line and Commit anyway (`conflict-marks.json`).
+A line under the buttons says when the commit also takes files staged outside the chat's folder (`also-commits.json`). A commit with a
+mark of a conflict is refused in a dialog with the file and line, Go to line and Commit anyway (`conflict-marks.json`). The
+text of a hook that refused it opens in a dialog.
 
 The desktop page is in [workspace.md](workspace.md).
 

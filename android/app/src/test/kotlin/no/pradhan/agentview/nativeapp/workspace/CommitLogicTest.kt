@@ -2,6 +2,7 @@ package no.pradhan.agentview.nativeapp.workspace
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -99,6 +100,17 @@ class CommitLogicTest {
             val sends = c.getValue("sends").jsonObject
             assertEquals(name, Picked(sends.names("files"), sends.names("parts")), picked(rows, all))
             assertEquals(name, c.words("line"), pickedBefore(ticks, all, halted))
+        }
+    }
+
+    @Test fun aRowSaysWhatHappenedToItsFileAsOnTheDesktop() {
+        for (c in fixture("commit-ticks").list("ends")) {
+            val lines = (c["lines"] as? JsonArray)?.map { it.jsonPrimitive.int }?.let { (a, d) -> PrFile("", a, d) }
+            assertEquals(c.str("end"), rowEnd(c.getValue("file").decode(), lines))
+        }
+        for (c in fixture("commit-ticks").list("amends")) {
+            val ticks = List(c.getValue("ticks").jsonPrimitive.int) { Tick.ON }
+            assertEquals(c.str("button"), amendLabel(ticks, c.getValue("outside").jsonPrimitive.int))
         }
     }
 }

@@ -319,6 +319,17 @@ class PagesLogicTest {
 }
 
 class ReviewDiffTest {
+    @Test fun aChangeThatIsLeftOutIsKnownFromTheStagedText() {
+        val head = "a\nb\nc\nd\ne\nf\ng\n"
+        val lines = fileDiff(head, "A\nb\nc\nd\nf\nnew\ng\nh\n")
+        assertEquals(setOf(0, 1, 2, 3), blocks(lines))
+        for (out in listOf(setOf(), setOf(0), setOf(1, 3), setOf(0, 1, 2, 3))) {
+            val staged = revertBlocks(lines, out)
+            assertEquals(blocks(lines) - out, stagedBlocks(lines, fileDiff(head, staged)))
+        }
+        assertEquals(head, revertBlocks(lines, blocks(lines)))
+    }
+
     @Test fun revertBlockPutsBackOneChange() {
         val original = "a\nb\nc\nd\ne\n"
         val content = "a\nB\nc\nd\nE\n"

@@ -358,6 +358,34 @@ fun halfText(path: String, status: GitStatus): String {
     return "${p.goes} of ${p.of} changes ${if (p.goes == 1) "goes" else "go"} in"
 }
 
+// The line on the page of the commit for files that do not go in whole.
+fun halfLine(rows: List<ChangeRow>, all: List<Tick>, status: GitStatus): String? {
+    val half = picked(rows, all).parts
+    val path = half.singleOrNull() ?: return if (half.isEmpty()) null else "Only a part of ${half.size} files goes in"
+    val name = path.substringAfterLast('/')
+    val p = status.parts[path]?.takeIf { it.goes < it.of }
+    return when (p?.goes) {
+        null -> "An older version of $name goes in"
+        1 -> "1 of ${p.of} changes in $name goes in"
+        else -> "${p.goes} of ${p.of} changes in $name go in"
+    }
+}
+
+// While the last commit is changed, which may be its message only. `outside` files go in too.
+fun amendLabel(all: List<Tick>, outside: Int) = when (val n = tickedCount(all) + outside) {
+    0 -> "Change the message"
+    else -> "Change it and add ${files(n)}"
+}
+
+// What a row says of its file, with the lines it gained and lost where they are known.
+fun rowEnd(f: GitFile, lines: PrFile?): String {
+    if (f.conflict) return "Clash"
+    val add = lines?.additions?.takeIf { it > 0 }?.let { "+$it" }
+    val del = lines?.deletions?.takeIf { it > 0 }?.let { "\u2212$it" }
+    val counts = listOfNotNull(add, del).joinToString(" ").ifEmpty { null }
+    return listOfNotNull(stateWord(f), counts).joinToString(", ")
+}
+
 // Why not all files are ticked, before the user chose any.
 fun pickedBefore(ticks: Ticks, all: List<Tick>, halted: Boolean): String? {
     if (halted || !ticks.untouched || headingTick(all) != Tick.HALF) return null

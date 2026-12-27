@@ -1,0 +1,53 @@
+package no.pradhan.agentview.nativeapp.app.hub
+
+import no.pradhan.agentview.nativeapp.net.enc
+import no.pradhan.agentview.nativeapp.net.protocolJson
+import no.pradhan.agentview.nativeapp.workspace.ChangesRead
+import no.pradhan.agentview.nativeapp.workspace.GitNext
+import no.pradhan.agentview.nativeapp.workspace.GitRevFile
+import no.pradhan.agentview.nativeapp.workspace.LastCommit
+import no.pradhan.agentview.nativeapp.workspace.diffPath
+import no.pradhan.agentview.nativeapp.workspace.parseBranchDiff
+import no.pradhan.agentview.nativeapp.workspace.parseBranchList
+import no.pradhan.agentview.nativeapp.workspace.parseCommitDiff
+import no.pradhan.agentview.nativeapp.workspace.parseGitStatus
+
+// What Source control reads and writes in the folder of a chat.
+suspend fun Hub.gitStatus() = parseGitStatus(read("/api/git/status"))
+
+suspend fun Hub.gitNext(chat: String = pageChat): GitNext =
+    protocolJson.decodeFromString(api.get("/api/git/next", chat))
+suspend fun Hub.changes() = ChangesRead(gitNext(), gitStatus())
+suspend fun Hub.branchDiff(
+    base: String? = null,
+    hideWs: Boolean = false,
+    scope: String? = null
+) = parseBranchDiff(read(diffPath("branch", mapOf("base" to base, "scope" to scope), hideWs)))
+suspend fun Hub.branches() = parseBranchList(read("/api/git/branches"))
+suspend fun Hub.commitDiff(
+    hash: String,
+    hideWs: Boolean = false
+) = parseCommitDiff(read(diffPath("show", mapOf("hash" to hash), hideWs)))
+fun Hub.git(
+    action: String,
+    body: String,
+    failure: String,
+    done: (Boolean) -> Unit
+) = write("/api/git/$action", body, failure, done)
+
+// The file as it is staged.
+suspend fun Hub.stagedFile(path: String): GitRevFile =
+    protocolJson.decodeFromString(read("/api/git/file?rev=INDEX&path=${enc(path)}"))
+
+suspend fun Hub.commitDetails(hash: String): LastCommit =
+    protocolJson.decodeFromString(read("/api/git/details?hash=${enc(hash)}"))
+
+// A git write that can take minutes, as a hook, the network or the writing of a message does.
+suspend fun Hub.slowGit(chat: String, action: String, body: String = "{}") =
+    api.post("/api/git/$action", body, chat, slow = true)
+
+// Starts a push, which the server runs by itself. With `pull` what others pushed comes in first.
+suspend fun Hub.startPush(chat: String, pull: Boolean) =
+    api.post("/api/git/push", """{"start":true,"pull":$pull}""", chat)
+
+suspend fun Hub.stopPush(chat: String, id: Long) = api.post("/api/git/output/stop?id=$id", "{}", chat)

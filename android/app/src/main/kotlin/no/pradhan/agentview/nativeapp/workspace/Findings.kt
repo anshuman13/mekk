@@ -8,9 +8,6 @@ import no.pradhan.agentview.nativeapp.net.protocolJson
 
 // The prompts of the Findings page.
 const val REVIEW_LOCAL = "/code-review"
-const val DRAFT_PROMPT = "Propose a commit subject for the staged changes in this repo. Read them with " +
-    "`git diff --cached`. Reply with one imperative subject line under 50 characters, no trailing period, no body " +
-    "and nothing else."
 
 fun reviewPrPrompt(number: Int) = "/code-review $number"
 
