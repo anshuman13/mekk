@@ -5,7 +5,11 @@ import { DESIGN_STATES, type DesignState } from './design.js';
 
 export type SketchPicture = { state: string; theme: string; png: Uint8Array };
 
+// The background of the pictures, for a frame that is taller than they are.
+const GROUND = { desktop: { light: '#fefdfd', dark: '#191919' }, phone: { light: '#f7f7f5', dark: '#191919' } };
+
 export function sketchPage(app: string, kinds: Map<string, DesignState>, pictures: SketchPicture[]) {
+  const ground = app === 'phone' ? GROUND.phone : GROUND.desktop;
   const without = DESIGN_STATES.filter((s) => ![...kinds.values()].includes(s));
   const shown = pictures.flatMap((p) =>
     [...new Set([p.state, kinds.get(p.state) ?? p.state])].map(
@@ -21,7 +25,7 @@ export function sketchPage(app: string, kinds: Map<string, DesignState>, picture
     '<meta name="viewport" content="width=device-width">',
     `<meta name="sketch-app" content="${app}">`,
     without.length ? `<meta name="design-without" content="${without.join(',')}">` : '',
-    `<style>body{margin:0}img{display:none;width:100%}${shown.join(',')}{display:block}</style></head><body>`,
+    `<style>html{background:${ground.light}}html[data-theme="dark"]{background:${ground.dark}}body{margin:0}img{display:none;width:100%}${shown.join(',')}{display:block}</style></head><body>`,
     ...images,
     '</body></html>',
   ].join('');
