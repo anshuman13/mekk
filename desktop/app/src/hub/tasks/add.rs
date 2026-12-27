@@ -60,16 +60,6 @@ pub fn when_chip(
         .into_any_element()
 }
 
-pub fn side_chip(
-    profile: &str,
-    on_side: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    c: &Colors,
-) -> Stateful<Div> {
-    kit::chip("new-side", profile_label(profile), false, c)
-        .tip("Work or personal")
-        .on_click(on_side)
-}
-
 // What was chosen in the window over what the words say.
 #[derive(Default)]
 pub struct NewTask {

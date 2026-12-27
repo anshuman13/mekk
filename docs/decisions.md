@@ -271,3 +271,5 @@ build, so Screen Recording and Accessibility were lost. It stays a process of it
 **The choices in a stopped merge are kept beside it and written at its end.** Written at once, a choice could not be changed without the marks git put in, and the phone would not know it. They belong to the text they were made for, so a file the agent changes meanwhile asks again (27 Dec 2026).
 
 **Commits is a list by day without the lines between branches.** Linear has none, and the lines said little that the days, the branch button and Compare do not (27 Dec 2026).
+
+**The Mac has the one conversation with Mordin, as the phone does.** It is a page of its own, and what needs you is a list beside it instead of a card in it (27 Dec 2026).

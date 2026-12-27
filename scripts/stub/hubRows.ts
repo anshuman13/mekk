@@ -794,6 +794,42 @@ const chats = () => [
   slack('random', 'channel', 'random', 200, 'Somebody left a cake in the kitchen.'),
 ];
 
+// The conversation with Mordin.
+const asked = (id: string, days: number, clock: string, fields: Fields) =>
+  row('thread', `said-${id}`, at(days, clock), { kind: 'question', state: 'done', at: at(days, clock), ...fields });
+const rests = (type: string, id: string) => ({ type, id, title: '' });
+const talk = () => [
+  asked('labels', -1, '15:22', {
+    text: 'Did the print shop confirm the labels?',
+    answer: 'Yes, yesterday at 15:20. The 400 labels are ready on Monday.',
+    sources: JSON.stringify([{ type: 'link', title: 'Mail from the print shop', url: 'https://mail.example.com/1' }]),
+  }),
+  asked('rollout', 0, '09:05', {
+    text: 'What is left to do before the rollout?',
+    answer: 'Two things. The plan has no dates per region yet, and nobody trains the shops in the north.',
+    sources: JSON.stringify([rests('task', 't-plan'), rests('meeting', 'cal:rollout-2')]),
+  }),
+  asked('van', 0, '09:12', {
+    kind: 'job',
+    state: 'waiting',
+    text: 'Find a van for the fair on January 9 and compare the prices',
+    step: JSON.stringify({
+      title: 'A van for January 9',
+      steps: [
+        { text: 'Found 3 firms in town', done: true },
+        { text: 'Read their prices', done: false },
+        { text: 'Compare them', done: false },
+      ],
+      ask: { text: 'Do the bikes go in the van too?', choices: ['Yes, the bikes too', 'No, only the signs'] },
+    }),
+  }),
+  asked('costs', 0, '09:14', {
+    state: 'failed',
+    text: 'What does the fair cost us?',
+    error: 'The page with the prices did not open',
+  }),
+];
+
 export const baseRows = (): HubRow[] => [
   ...meetings(),
   ...tasks(),
@@ -804,6 +840,7 @@ export const baseRows = (): HubRow[] => [
   ...jobs(),
   brief(),
   ...chats(),
+  ...talk(),
 ];
 
 // What was said in the meetings that have a transcript to open.

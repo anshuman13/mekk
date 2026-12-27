@@ -51,7 +51,7 @@ fn list_w(window: Pixels) -> Pixels {
 }
 
 // The page rows in sidebar order with their titles.
-pub const PAGES: [(Page, &str); 24] = [
+pub const PAGES: [(Page, &str); 25] = [
     (Page::Home, "Home"),
     (Page::Tasks, "Tasks"),
     (Page::Meetings, "Meetings"),
@@ -75,6 +75,7 @@ pub const PAGES: [(Page, &str); 24] = [
     (Page::Design, "Design system"),
     (Page::Sketches, "Sketches"),
     (Page::Needs, "Needs you"),
+    (Page::Mordin, "Mordin"),
     (Page::AllChats, "All sessions"),
 ];
 
@@ -105,6 +106,8 @@ pub enum Page {
     Sketches,
     // Every chat that waits for you.
     Needs,
+    // The one conversation with Mordin.
+    Mordin,
     // Any chat, also an archived one.
     AllChats,
     // Every chat of one project, `Sidebar::project`. Not a page to go to by name.
@@ -140,6 +143,7 @@ impl Page {
             Page::Changes => "changes",
             Page::Sketches => "sketches",
             Page::Needs => "needs",
+            Page::Mordin => "mordin",
             Page::AllChats => "all-chats",
             Page::Project => "project",
             Page::Away => "away",
@@ -170,6 +174,7 @@ impl Page {
             self,
             Page::Home
                 | Page::Needs
+                | Page::Mordin
                 | Page::Tasks
                 | Page::Meetings
                 | Page::Wiki

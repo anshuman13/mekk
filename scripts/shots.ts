@@ -16,7 +16,7 @@ import { parseArgs } from 'node:util';
 import { bodyOf, call, words } from './desktopBridge';
 
 const PAGES =
-  'home tasks meetings wiki memory board projects jobs hub-search summary finance travel files search changes deploy github mcp usage settings design sketches needs all-chats chat'.split(
+  'home tasks meetings wiki memory board projects jobs hub-search summary finance travel files search changes deploy github mcp usage settings design sketches needs mordin all-chats chat'.split(
     ' ',
   );
 const THEMES = ['light', 'dark'] as const;

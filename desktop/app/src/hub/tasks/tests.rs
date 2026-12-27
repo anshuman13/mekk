@@ -260,11 +260,13 @@ fn quick_add() {
         let p = parse_capture(typed, c["off"].as_str(), &local(now));
         let mut want = c["expected"].clone();
         want["at"] = json!(ms(&want["at"]));
+        // Only the phone says it as a sentence.
+        want.as_object_mut().unwrap().remove("listed");
         assert_eq!(
             json!({
                 "title": p.title, "at": p.at, "tags": p.tags, "repeat": p.repeat,
                 "profile": guess_profile(typed, &[], "work", now),
-                "when": p.when(now), "added": p.added(now), "listed": p.listed(now),
+                "when": p.when(now), "added": p.added(now),
             }),
             want,
             "{}",

@@ -6,8 +6,7 @@ exist on both sides are checked by one `shared/fixtures/*.json` list. Rows belon
 
 ## Mordin
 
-On the desktop the pages are rows of the Mordin view in the sidebar (`desktop/app/src/hub/`), with the chat at the
-right. Where it has no room, each page but the Board has the Ask bar under it. On the phone Today, Tasks, Meetings, Board and Projects are the tabs of Mordin, and the rest opens from the [menu](layout.md#phone). Show (All, Work, Personal) is behind the Search page's filter icon and in Status under Settings,
+On the desktop the pages are rows of the Mordin view in the sidebar (`desktop/app/src/hub/`). On the phone Library, Routines and Board open from the [menu](layout.md#phone). Show (All, Work, Personal) is behind the Search page's filter icon and in Status under Settings,
 and holds for every page.
 
 The phone's Status sheet (`codex/overview/StatusSheet.kt`) opens from the menu and from the thread's line about what is broken, over the page it was
@@ -197,27 +196,35 @@ messages come 50 at a time as you scroll up. Each day starts with its date and t
 - **Work and personal**: a message has the profile of the filter, else of the chip, else the guessed one. With the filter
   on only that profile shows. With both, a line under an answer says which it was asked as
 
+### Mordin's conversation on the desktop
+
+The same thread, as the page Mordin (`desktop/app/src/hub/ask/`). Ask Mordin at the foot of the window opens it from every page of Mordin, and
+⇧⌘Space puts the keys in its field. Chats that other pages start, such as Ask on a Library page, still float over the page.
+
+- A question, a typed task, a job, a proposed routine, a routine's result and what you told Mordin show as in the [thread](#thread) on the phone.
+  A task has Open and Undo, and after Undo Put it back until the page is left. A right click on an answer copies it or opens it as a session
+- While something runs the Mac syncs every 2 seconds. A question without a connection stays and goes later, and Take it back puts it in the field
+- **The field** says what the text is read as, and a press changes it: a question, a task with its day, or the answer to a job that waits. Send is
+  Stop while a question runs. The folder button shows and asks only work or personal. The + points to a meeting or a task by name, and has the one
+  thing worth asking now, such as Prep next meeting. The microphone writes what you say in the field, and nothing goes without Send
+- The search in the head finds what was said. An empty conversation shows what can be written in it
+- What needs you is not in it, it stands in [Needs you](#needs-you)
+
 ### Ask bar
 
 Text that ends in ? or starts with what, how, can and the like is a question; anything else becomes a task
-(`shared/fixtures/question.json`, on the phone `codex/AskModeLogic.kt`). On the desktop a question opens a new chat, on the
-phone it goes to the thread, and only one with a photo opens a chat, unless a job waits for an answer. A chat gets
+(`shared/fixtures/question.json`, on the phone `codex/AskModeLogic.kt`). A question goes to the thread. On the phone one with a photo
+opens a chat, unless a job waits for an answer. A chat gets
 the open items and the recent meetings' commitments (work), or the next days of personal meetings (personal), in the
-guessed profile. Typed text shows the Task or Ask the agent and Work or Personal chips, and a tap switches each; on the
-desktop an empty bar shows one recipe on Home and Tasks, none elsewhere: Prep
-next meeting within an hour of one, Draft my weekly update on Thursday and Friday afternoons, else Suggest an order for today, What's
-next or Wrap up my day.
+guessed profile. Typed text shows the Task or Ask the agent and Work or Personal chips, and a tap switches each.
 
 A task is read as Add task reads it ([Tasks](#tasks)): the time and Work or Personal stand over the box while you type, and a
 press on the time takes it off. After it Mordin says where the task went, with Open and Undo, and Undo puts your words
 back.
 
-On the desktop a question that does not reach the server goes back in the bar with one line saying why, and the page
-stays; the chat opens once the server has it.
-
-On the phone the bar is under the thread only (`codex/overview/AskBar.kt`) and grows to 4 lines. A file or a canned question from / is
-always for Claude unless you tap the chip or a job waits for a photo. A file stays on the phone until Send
-(`codex/overview/AskFiles.kt`) and goes before the words. When it does not arrive, both stay in the box under "Not sent" with
+On the phone the bar is under the thread only (`codex/overview/AskBar.kt`) and grows to 4 lines. A photo or a canned question from / is
+always for Claude unless you tap the chip or a job waits for the photo. A photo stays on the phone until Send
+(`codex/overview/AskPhoto.kt`) and goes before the words. When it does not arrive, both stay in the box under "Not sent" with
 the reason and Retry. Messages show above the bar and above a chat's composer, also with the
 keyboard open.
 

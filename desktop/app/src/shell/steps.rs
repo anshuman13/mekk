@@ -31,6 +31,7 @@ impl Shell {
                 workspace.editor.read(cx).place()?
             }
             Page::Home | Page::Needs => self.home.read(cx).place(),
+            Page::Mordin => self.talk.read(cx).place(),
             Page::Tasks => self.tasks.read(cx).place(cx),
             Page::Meetings => self.meetings.read(cx).place(),
             Page::Wiki => self.wiki.read(cx).place(),
@@ -76,6 +77,7 @@ impl Shell {
             Page::Chat => true,
             Page::Files | Page::Search | Page::Changes => self.workspace.update(cx, |w, cx| w.go_to(spot, window, cx)),
             Page::Home | Page::Needs => self.home.update(cx, |p, cx| p.go_to(spot, window, cx)),
+            Page::Mordin => true,
             Page::Tasks => self.tasks.update(cx, |p, cx| p.go_to(spot, window, cx)),
             Page::Meetings => self.meetings.update(cx, |p, cx| p.go_to(spot, window, cx)),
             Page::Wiki => self.wiki.update(cx, |p, cx| p.go_to(spot, window, cx)),

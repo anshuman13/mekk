@@ -1,134 +1,174 @@
-// The Ask bar under the hub pages: "Add a task or ask anything". A question (or the Ask Claude mode) opens a new
-// chat with the open items and meeting context; anything else becomes a task, read as Add task reads it, and Mordin says
-// where it went. Empty, it offers one recipe chip (prep, plan, next, wrap up or weekly update) on Home and Tasks.
+// The one conversation with Mordin: a question gets its answer here, a typed task says where it went, and a longer job shows
+// its steps, asks back and can be stopped. The phone has the same thread. `thread.rs` reads its rows, view.rs draws it and
+// voice.rs writes what you say in the field.
 pub mod rules;
+mod thread;
+mod view;
+mod voice;
 
-use crate::theme::kit::Tip as _;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use std::time::Duration;
+
+use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use hubstore::sync::Row;
+use hubstore::sync::{Row, text};
 use serde_json::{Value, json};
 
 use super::Hub;
-use super::home::OpenTask;
+use super::home::{Go, OpenTask, Said, sentence};
+use super::rows::key;
+use super::search::Open;
 use super::tasks::actions;
-use super::tasks::add::{side_chip, side_of, when_chip};
+use super::tasks::add::side_of;
 use super::tasks::capture::{Capture, parse_capture};
-use super::undo::Note;
+use super::undo::{Back, Change};
 use super::wiki::AskChat;
+use crate::page_text::PageText;
+use crate::shell::history::{Spot, Top};
+use crate::shell::wake::{self, Every, Scope};
 use crate::sidebar::Page;
 use crate::store::{ASK, Drafts};
-use crate::theme::Colors;
-use crate::theme::{Theme, kit, tokens};
 use crate::time::{local, now_ms};
-use rules::{ask_text, is_question, recipe};
+use rules::is_question;
+use voice::Voice;
 
-#[derive(Clone, Copy, PartialEq)]
+// How often the hub is asked for news while something runs.
+const ASKS: Duration = Duration::from_secs(2);
+// How many messages show, and how many more with each press.
+const SHOWN: usize = 50;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Task,
     Ask,
 }
 
-// The task that was added last, and what was typed for it.
-struct Added {
-    says: Note,
-    row: Row,
-    typed: String,
+// Tasks that were taken off the list here, each with its words, until the page is left.
+struct Taken {
+    at: i64,
+    words: String,
+    changes: Vec<Change>,
 }
 
-pub struct AskBar {
+// Opens a new session with this in its box.
+pub struct StartSession(pub String);
+
+pub struct Talk {
     hub: Entity<Hub>,
     drafts: Entity<Drafts>,
-    input: Entity<InputState>,
+    pub focus: FocusHandle,
+    input: Entity<TextareaState>,
+    search: Entity<InputState>,
+    finding: bool,
+    // Whether the text is a task or a question, once it was picked.
     mode: Option<Mode>,
-    profile: Option<String>,
+    // Only work or personal shows and is asked, None for both.
+    side: Option<&'static str>,
     // The words that were read as a time and are none.
     off: Option<String>,
-    added: Option<Added>,
+    taken: Vec<Taken>,
+    shown: usize,
+    // How many messages there were, to follow the newest.
+    seen: usize,
+    voice: Option<Voice>,
     note: Option<String>,
-    // The page under it is about the day, which the recipes are too.
-    day: bool,
-    // The question on its way: its draft id, unless a recipe wrote it, and its profile.
-    asking: Option<(Option<String>, String)>,
+    scroll: ScrollHandle,
     _subs: Vec<Subscription>,
+    _tick: Entity<Every>,
 }
 
-impl EventEmitter<AskChat> for AskBar {}
-impl EventEmitter<OpenTask> for AskBar {}
+impl EventEmitter<AskChat> for Talk {}
+impl EventEmitter<OpenTask> for Talk {}
+impl EventEmitter<Open> for Talk {}
+impl EventEmitter<Go> for Talk {}
+impl EventEmitter<Said> for Talk {}
+impl EventEmitter<StartSession> for Talk {}
 
-impl AskBar {
+impl Talk {
     pub fn new(hub: Entity<Hub>, drafts: Entity<Drafts>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Add a task or ask anything"));
+        let input = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .submit_on_enter(true)
+                .auto_grow(1, 8)
+                .placeholder("Ask Mordin, or write a task...")
+        });
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search in what was said"));
         let text = drafts.read(cx).get(ASK).to_owned();
         input.update(cx, |i, cx| i.set_value(text, window, cx));
+        let tick = wake::every(ASKS, Scope::Page(Page::Mordin), cx, |t, cx| {
+            if thread::is_busy(t.hub.read(cx).rows("thread"), now_ms()) {
+                t.hub.update(cx, |h, cx| h.sync(cx));
+            }
+        });
         let subs = vec![
             cx.observe(&hub, |_, _, cx| cx.notify()),
-            cx.subscribe_in(&input, window, |a, _, ev: &InputEvent, window, cx| match ev {
-                InputEvent::PressEnter { .. } => a.submit(None, window, cx),
+            cx.subscribe_in(&input, window, |t, _, ev: &InputEvent, window, cx| match ev {
+                InputEvent::PressEnter { secondary: false, .. } => t.submit(window, cx),
                 InputEvent::Change => {
-                    // A question put back in the box is no edit: its note and mode stay.
-                    if !a.keep(cx) {
-                        return;
-                    }
-                    if a.typed(cx).is_empty() {
-                        a.mode = None;
-                        a.profile = None;
-                        a.off = None;
-                    } else {
-                        // Clearing the box after a send also counts as a change, and the note must outlive it.
-                        a.note = None;
-                        a.added = None;
+                    t.keep(cx);
+                    if t.typed(cx).is_empty() {
+                        t.mode = None;
+                        t.off = None;
                     }
                     cx.notify();
                 }
                 _ => {}
             }),
+            cx.subscribe(&search, |_, _, ev: &InputEvent, cx| {
+                if matches!(ev, InputEvent::Change) {
+                    cx.notify();
+                }
+            }),
         ];
         Self {
             hub,
             drafts,
+            focus: cx.focus_handle(),
             input,
+            search,
+            finding: false,
             mode: None,
-            profile: None,
+            side: None,
             off: None,
-            added: None,
+            taken: Vec::new(),
+            shown: SHOWN,
+            seen: 0,
+            voice: None,
             note: None,
-            day: false,
-            asking: None,
+            scroll: ScrollHandle::new(),
             _subs: subs,
+            _tick: tick,
         }
     }
 
-    pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn focus_field(&self, window: &mut Window, cx: &mut Context<Self>) {
         self.input.update(cx, |i, cx| i.focus(window, cx));
     }
 
-    pub fn on_page(&mut self, page: Page, cx: &mut Context<Self>) {
-        let day = matches!(page, Page::Home | Page::Tasks);
-        if self.day != day || self.note.is_some() || self.added.is_some() {
-            self.day = day;
-            // It told what was done on the page before.
-            self.note = None;
-            self.added = None;
-            cx.notify();
-        }
+    // The microphone closes with the page, and what was taken off the list is gone.
+    pub fn left(&mut self, cx: &mut Context<Self>) {
+        self.voice = None;
+        self.taken.clear();
+        self.note = None;
+        cx.notify();
     }
 
-    // Keeps the box's text as the draft; false when it already is.
-    fn keep(&self, cx: &mut Context<Self>) -> bool {
+    fn keep(&self, cx: &mut Context<Self>) {
         let text = self.input.read(cx).value().to_string();
         self.drafts.update(cx, |d, cx| {
-            let changed = d.set(ASK, &text);
-            if changed {
+            if d.set(ASK, &text) {
                 d.save_soon(cx);
             }
-            changed
-        })
+        });
     }
 
     fn typed(&self, cx: &App) -> String {
         self.input.read(cx).value().trim().to_string()
+    }
+
+    // A job that waits takes the text as its answer, unless something else was picked.
+    fn job(&self, cx: &App) -> Option<Row> {
+        thread::waiting_job(self.hub.read(cx).rows("thread")).filter(|_| self.mode.is_none())
     }
 
     fn mode(&self, cx: &App) -> Mode {
@@ -142,273 +182,154 @@ impl AskBar {
     }
 
     fn profile(&self, cx: &App) -> String {
-        if let Some(p) = &self.profile {
-            return p.clone();
-        }
-        side_of(&self.typed(cx), self.hub.read(cx))
+        self.side
+            .map_or_else(|| side_of(&self.typed(cx), self.hub.read(cx)), str::to_owned)
     }
 
     fn read(&self, typed: &str) -> Capture {
         parse_capture(typed, self.off.as_deref(), &local(now_ms()))
     }
 
-    fn add(&mut self, typed: String, profile: &str, cx: &mut Context<Self>) {
-        let now = now_ms();
-        let new = self.read(&typed);
-        let listed = new.listed(now);
-        let deed = actions::add(new, profile, now);
-        self.hub.update(cx, |h, cx| h.apply(&deed.changes, cx));
-        let Some(row) = deed.changes.first().map(|c| c.row.clone()) else {
-            return;
-        };
-        let mut says = Note::default();
-        says.say(listed, deed.changes);
-        self.added = Some(Added { says, row, typed });
+    fn apply(&self, changes: &[Change], cx: &mut Context<Self>) {
+        self.hub.update(cx, |h, cx| h.apply(changes, cx));
     }
 
-    // Takes the task back, and its words are in the box again unless others are.
-    fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(mut added) = self.added.take() else { return };
-        added.says.close(true, &self.hub, cx);
-        if self.typed(cx).is_empty() {
-            self.input.update(cx, |i, cx| i.set_value(added.typed, window, cx));
-        }
-        cx.notify();
-    }
-
-    // What Mordin says once the task is on the list.
-    fn added_el(&self, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
-        let says = self.added.as_ref()?.says.text.clone()?;
-        let open = kit::button("ask-open", "Open", c).on_click(cx.listener(|a, _, _, cx| {
-            if let Some(added) = a.added.take() {
-                cx.emit(OpenTask(added.row));
-                cx.notify();
-            }
-        }));
-        let undo = kit::action("ask-undo", "Undo", "", c).on_click(cx.listener(|a, _, window, cx| a.undo(window, cx)));
-        Some(
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(tokens::SPACE_8)
-                .px(tokens::SPACE_12)
-                .pb(tokens::SPACE_4)
-                .child(div().min_w_0().child(says))
-                .child(open)
-                .child(undo),
-        )
-    }
-
-    // Sends the typed text, or a recipe's question in its own profile.
-    fn submit(&mut self, recipe: Option<(String, String)>, window: &mut Window, cx: &mut Context<Self>) {
-        let typed = recipe.is_none();
-        let (q, profile, mode) = match recipe {
-            Some((q, p)) => (q, p, Mode::Ask),
-            None => (self.typed(cx), self.profile(cx), self.mode(cx)),
-        };
-        if q.is_empty() || (mode == Mode::Ask && self.asking.is_some()) {
+    fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self.typed(cx);
+        if typed.is_empty() {
             return;
         }
-        let hub = self.hub.read(cx);
-        if mode == Mode::Ask {
-            let text = ask_text(&q, &profile, hub.rows("items"), hub.rows("meetings"), now_ms());
-            let id = typed.then(|| {
-                self.drafts.update(cx, |d, cx| {
-                    let id = d.id_for(ASK, &q);
-                    d.send(ASK, &id, &q);
-                    d.save_soon(cx);
-                    id
-                })
-            });
-            self.asking = Some((id.clone(), profile.clone()));
-            cx.emit(AskChat { text, profile, id });
-            self.note = None;
-            self.added = None;
+        self.voice = None;
+        self.note = None;
+        if let Some(job) = self.job(cx) {
+            self.apply(&[thread::answer(&job, &typed)], cx);
+        } else if self.mode(cx) == Mode::Ask {
+            self.ask(&typed, &self.profile(cx), cx);
         } else {
-            self.add(q, &profile, cx);
+            self.add(&typed, cx);
         }
         self.mode = None;
-        self.profile = None;
         self.off = None;
         self.input.update(cx, |i, cx| i.set_value("", window, cx));
+        self.keep(cx);
+        self.scroll.scroll_to_bottom();
         cx.notify();
     }
 
-    // A question that did not reach the server goes back in the box, with the profile it had.
-    pub fn asked(&mut self, sent: Result<(), String>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((id, profile)) = self.asking.take() else {
+    fn ask(&mut self, words: &str, profile: &str, cx: &mut Context<Self>) {
+        self.apply(&[thread::question(words, profile, now_ms())], cx);
+    }
+
+    // The task and the message over it.
+    fn add(&mut self, typed: &str, cx: &mut Context<Self>) {
+        let deed = actions::add(self.read(typed), &self.profile(cx), now_ms());
+        let said = deed.changes.first().map(|c| thread::task_said(&c.row, typed));
+        let changes: Vec<Change> = deed.changes.into_iter().chain(said).collect();
+        self.apply(&changes, cx);
+    }
+
+    // A typed task leaves the list, with its words here and Put it back.
+    fn take_off(&mut self, said: &Row, task: &Row, cx: &mut Context<Self>) {
+        let gone = |table, r: &Row| Change::new(table, r, json!({ "deleted": 1 }));
+        let changes = vec![gone("items", task), gone("thread", said)];
+        self.apply(&changes, cx);
+        self.taken.push(Taken {
+            at: thread::at_of(said),
+            words: text(said, "text").to_owned(),
+            changes,
+        });
+        cx.notify();
+    }
+
+    fn put_back(&mut self, at: i64, cx: &mut Context<Self>) {
+        let Some(i) = self.taken.iter().position(|t| t.at == at) else {
             return;
         };
-        self.keep(cx);
-        let back = self.drafts.update(cx, |d, cx| {
-            d.save_soon(cx);
-            let id = id?;
-            if sent.is_ok() {
-                d.landed(&id);
-                return None;
-            }
-            d.failed(&id)
+        let back: Vec<Change> = self.taken.remove(i).changes;
+        let back = back.into_iter().map(|c| Change {
+            patch: super::undo::obj(json!({ "deleted": 0 })),
+            ..c
         });
-        if let Some((_, text)) = back {
-            self.input.update(cx, |i, cx| i.set_value(text, window, cx));
-            self.mode = Some(Mode::Ask);
-            self.profile = Some(profile);
-        }
-        self.note = sent.err();
+        self.apply(&back.collect::<Vec<_>>(), cx);
         cx.notify();
+    }
+
+    // A question that is not sent yet goes back in the field.
+    fn unsend(&mut self, r: &Row, window: &mut Window, cx: &mut Context<Self>) {
+        self.apply(&[Change::new("thread", r, json!({ "deleted": 1 }))], cx);
+        let words = text(r, "text").to_owned();
+        let now = self.typed(cx);
+        let words = if now.is_empty() {
+            words
+        } else {
+            format!("{words}\n{now}")
+        };
+        self.input.update(cx, |i, cx| {
+            i.set_value(words, window, cx);
+            i.focus(window, cx);
+        });
+        self.keep(cx);
+        cx.notify();
+    }
+
+    // The result of a job as a task. The job keeps its id, so it is offered once.
+    fn make_task(&mut self, r: &Row, cx: &mut Context<Self>) {
+        let job = thread::job_of(r);
+        let new = Capture {
+            title: thread::job_title(r, &job),
+            ..Capture::default()
+        };
+        let mut deed = actions::add(new, text(r, "profile"), now_ms());
+        let Some(task) = deed.changes.first_mut() else { return };
+        task.patch.insert("text".into(), json!(text(r, "answer")));
+        let id = text(&task.row, "id").to_owned();
+        deed.changes.push(thread::set(r, json!({ "item_id": id })));
+        self.apply(&deed.changes, cx);
+        let (hub, changes) = (self.hub.downgrade(), deed.changes);
+        let back: Back = std::rc::Rc::new(move |cx: &mut App| {
+            let _ = hub.update(cx, |hub, cx| hub.take_back(changes.clone(), cx));
+        });
+        cx.emit(Said {
+            text: deed.said,
+            back: Some(back),
+        });
+    }
+
+    // Puts a name in the text, such as of a meeting to point to.
+    fn insert(&mut self, words: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let now = self.input.read(cx).value().trim_end().to_string();
+        let gap = if now.is_empty() { "" } else { " " };
+        self.input.update(cx, |i, cx| {
+            i.set_value(format!("{now}{gap}“{words}” "), window, cx);
+            i.focus(window, cx);
+        });
+        self.keep(cx);
+    }
+
+    pub fn place(&self) -> Spot {
+        Spot::new(&[], Top::default())
+    }
+
+    // What a chat reads of it.
+    pub fn page_text(&self, cx: &App) -> PageText {
+        let hub = self.hub.read(cx);
+        let rows = thread::messages(hub.rows("thread"), hub.rows("items"), self.side);
+        let last = rows.iter().rev().take(SHOWN).rev();
+        let line = last.map(|r| [text(r, "text"), text(r, "state"), text(r, "answer")].join(" | "));
+        PageText::new("Mordin").list("The conversation", line)
     }
 
     pub fn bridge_state(&self, cx: &App) -> Value {
         let typed = self.typed(cx);
+        let hub = self.hub.read(cx);
+        let rows = thread::messages(hub.rows("thread"), hub.rows("items"), self.side);
         json!({
             "text": typed,
             "mode": (!typed.is_empty()).then(|| if self.mode(cx) == Mode::Ask { "ask" } else { "task" }),
             "profile": (!typed.is_empty()).then(|| self.profile(cx)),
-            "recipe": self.day.then(|| recipe(self.hub.read(cx).rows("meetings"), now_ms()).label),
-            "when": (!typed.is_empty() && self.mode(cx) == Mode::Task).then(|| self.read(&typed).when(now_ms())),
-            "note": self.note,
-            "added": self.added.as_ref().and_then(|a| a.says.text.clone()),
+            "messages": rows.iter().map(|r| json!([key(r), text(r, "kind"), text(r, "state")])).collect::<Vec<_>>(),
+            "listening": self.voice.is_some(),
+            "note": self.note.as_deref().map(sentence),
         })
-    }
-}
-
-impl Render for AskBar {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let c = Theme::of(cx).c;
-        let typed = !self.typed(cx).is_empty();
-        let mode = self.mode(cx);
-        let profile = self.profile(cx);
-        let mut chips: Vec<AnyElement> = Vec::new();
-        if typed {
-            let label = if mode == Mode::Ask { "Ask the agent" } else { "Task" };
-            let flip = if mode == Mode::Ask { Mode::Task } else { Mode::Ask };
-            chips.push(
-                kit::chip("ask-mode", label, false, &c)
-                    .tip("A task or a question for the agent")
-                    .on_click(cx.listener(move |a, _, _, cx| {
-                        a.mode = Some(flip);
-                        cx.notify();
-                    }))
-                    .into_any_element(),
-            );
-        } else if self.day {
-            let r = recipe(self.hub.read(cx).rows("meetings"), now_ms());
-            let p = r.profile.unwrap_or_else(|| profile.clone());
-            chips.push(
-                kit::chip("ask-recipe", r.label, false, &c)
-                    .on_click(cx.listener(move |a, _, window, cx| {
-                        a.submit(Some((r.text.clone(), p.clone())), window, cx);
-                    }))
-                    .into_any_element(),
-            );
-        }
-        // What was read from the typed text, over the box.
-        let read = typed.then(|| {
-            let other = actions::other_profile(&profile).to_owned();
-            let side = cx.listener(move |a, _: &ClickEvent, window, cx| {
-                a.profile = Some(other.clone());
-                a.input.update(cx, |i, cx| i.focus(window, cx));
-                cx.notify();
-            });
-            let when = (mode == Mode::Task).then(|| {
-                let new = self.read(&self.typed(cx));
-                let words = new.words.clone();
-                let off = cx.listener(move |a, _: &ClickEvent, window, cx| {
-                    a.off.clone_from(&words);
-                    a.input.update(cx, |i, cx| i.focus(window, cx));
-                    cx.notify();
-                });
-                when_chip(&new, off, &c)
-            });
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(tokens::SPACE_6)
-                .px(tokens::SPACE_12)
-                .pb(tokens::SPACE_4)
-                .children(when)
-                .child(side_chip(&profile, side, &c))
-        });
-        let added = self.added_el(&c, cx);
-        let send = div()
-            .id("ask-send")
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .size(tokens::H_CONTROL)
-            .rounded_full()
-            .when(typed, |d| d.bg(c.primary).cursor_pointer())
-            .when(!typed, |d| d.bg(c.border))
-            .child(kit::icon(
-                "arrow-up",
-                tokens::ICON_ROW,
-                if typed { c.on_primary } else { c.fg_muted },
-            ))
-            .on_click(cx.listener(|a, _, window, cx| a.submit(None, window, cx)));
-        // In the bar's own bottom margin, so nothing on the page moves when it comes or goes.
-        let status = self.hub.read(cx).status().map(|s| {
-            div()
-                .absolute()
-                .bottom(tokens::SPACE_2)
-                .left_0()
-                .right_0()
-                .flex()
-                .justify_center()
-                .px(tokens::SPACE_40)
-                .text_size(tokens::TEXT_META)
-                .line_height(tokens::LINE_SMALL)
-                .text_color(c.fg_muted)
-                .child(div().min_w_0().truncate().child(s))
-        });
-        let note = self.note.clone().map(|n| {
-            div()
-                .px(tokens::SPACE_12)
-                .text_size(tokens::TEXT_SMALL)
-                .text_color(c.fg_muted)
-                .child(n)
-        });
-        div()
-            .relative()
-            .flex()
-            .justify_center()
-            .px(tokens::SPACE_32)
-            .pt(tokens::SPACE_8)
-            .pb(tokens::SPACE_16)
-            .children(status)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .w_full()
-                    .max_w(kit::COLUMN_W - px(64.))
-                    .gap(tokens::SPACE_4)
-                    .children(note)
-                    .children(added)
-                    .children(read)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(tokens::SPACE_8)
-                            .pl(tokens::SPACE_12)
-                            .pr(tokens::SPACE_8)
-                            .py(tokens::SPACE_8)
-                            .rounded(tokens::RADIUS_XLARGE)
-                            .border_1()
-                            .border_color(c.border_card)
-                            .bg(c.surf_bg)
-                            .shadow_sm()
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .text_size(tokens::TEXT_READING)
-                                    .child(Input::new(&self.input).appearance(false)),
-                            )
-                            .children(chips)
-                            .child(send),
-                    ),
-            )
     }
 }

@@ -16,7 +16,7 @@ mod next;
 mod running;
 mod start;
 pub(crate) mod transcript;
-mod voice;
+pub(crate) mod voice;
 mod waiting;
 mod work;
 

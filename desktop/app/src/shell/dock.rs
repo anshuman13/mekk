@@ -1,4 +1,4 @@
-// The foot of the window and the chat that floats over a page: the open session, or Mordin's own box on his pages.
+// The foot of the window and the open session that floats over a page. On Mordin's pages the button opens his conversation.
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -13,57 +13,35 @@ use crate::theme::{Colors, kit, tokens};
 pub const FOOT_H: Pixels = px(36.);
 const W: Pixels = px(457.);
 const MOST_H: Pixels = px(686.);
-const HEAD_H: Pixels = px(46.);
 // How many of the last sessions the history has.
 const HISTORY: usize = 10;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Dock {
-    Chat,
-    // The box that starts a question to Mordin.
-    Ask,
-}
-
 impl Shell {
-    // What floats over the page, None when the chat has the page or is closed.
-    pub(super) fn docked(&self) -> Option<Dock> {
-        self.dock.filter(|_| self.page != Page::Chat && self.page != Page::Away)
+    // The chat floats over the page, unless it has the page itself.
+    pub(super) fn docked(&self) -> bool {
+        self.dock && self.page != Page::Chat && self.page != Page::Away
     }
 
-    // What the chat's button opens here: on a page of Mordin his last answer or a new question, else the session.
-    fn fitting(&self, cx: &App) -> Dock {
-        let store = self.store.read(cx);
-        let asked = store.box_session().cwd.as_deref().is_some_and(crate::sidebar::is_ask);
-        if !self.page.is_hub() || asked && store.fresh().is_none() {
-            Dock::Chat
+    // The chat's button: on a page of Mordin his conversation, else the session over the page.
+    pub(super) fn open_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page.is_hub() {
+            self.sidebar.update(cx, |s, cx| s.open_page(Page::Mordin, cx));
+            self.talk.update(cx, |t, cx| t.focus_field(window, cx));
         } else {
-            Dock::Ask
+            self.open_dock(window, cx);
         }
     }
 
-    // Another page may belong to the other of the two.
-    pub(super) fn fit_dock(&mut self, cx: &App) {
-        if self.dock.is_some() {
-            self.dock = Some(self.fitting(cx));
-        }
-    }
-
-    pub(super) fn open_dock(&mut self, dock: Option<Dock>, window: &mut Window, cx: &mut Context<Self>) {
-        let dock = dock.unwrap_or_else(|| self.fitting(cx));
-        self.dock = Some(dock);
-        match dock {
-            Dock::Ask => self.ask.update(cx, |a, cx| a.focus(window, cx)),
-            Dock::Chat => {
-                self.transcript.update(cx, |t, cx| t.uncover(cx));
-                let composer = self.transcript.read(cx).composer.clone();
-                composer.update(cx, |c, cx| c.focus(window, cx));
-            }
-        }
+    pub(super) fn open_dock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.dock = true;
+        self.transcript.update(cx, |t, cx| t.uncover(cx));
+        let composer = self.transcript.read(cx).composer.clone();
+        composer.update(cx, |c, cx| c.focus(window, cx));
         cx.notify();
     }
 
     pub(super) fn hide_chat(&mut self, _: &HideChat, window: &mut Window, cx: &mut Context<Self>) {
-        self.dock = None;
+        self.dock = false;
         self.focus.focus(window, cx);
         cx.notify();
     }
@@ -72,45 +50,16 @@ impl Shell {
         self.sidebar.update(cx, |s, cx| s.open_page(Page::Chat, cx));
     }
 
-    fn ask_el(&self, c: &Colors) -> Div {
-        div()
-            .flex()
-            .flex_col()
-            .size_full()
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .h(HEAD_H)
-                    .pl(tokens::SPACE_16)
-                    .pr(tokens::SPACE_8)
-                    .border_b_1()
-                    .border_color(c.border)
-                    .child(
-                        div()
-                            .flex_1()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(c.fg_strong)
-                            .child("Ask Mordin"),
-                    )
-                    .child(close(c)),
-            )
-            .child(div().flex_1())
-            .child(self.ask.clone())
-    }
-
     pub(super) fn dock_el(&mut self, window: &Window, c: &Colors, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        let dock = self.docked()?;
+        if !self.docked() {
+            return None;
+        }
         let view = window.viewport_size();
         let width = W.min(view.width - tokens::SPACE_24);
-        if dock == Dock::Chat {
-            self.transcript.update(cx, |t, _| (t.room, t.floats) = (width, true));
-        }
-        let body = match dock {
-            Dock::Ask => self.ask_el(c),
+        self.transcript.update(cx, |t, _| (t.room, t.floats) = (width, true));
+        let body =
             // With the keys in the chat, its shortcuts come before those of the page.
-            Dock::Chat => div()
+            div()
                 .size_full()
                 .on_action(cx.listener(|s, _: &FindInChat, window, cx| {
                     s.close_overlay(window, cx);
@@ -128,8 +77,7 @@ impl Shell {
                     cx.listener(|s, _: &chat::AlwaysAllow, _, cx| s.transcript.update(cx, |t, cx| t.allow(true, cx))),
                 )
                 .on_action(cx.listener(|s, _: &chat::Deny, _, cx| s.transcript.update(cx, |t, cx| t.refuse(cx))))
-                .child(self.transcript.clone()),
-        };
+                .child(self.transcript.clone());
         Some(
             div()
                 .id("dock")
@@ -165,7 +113,7 @@ impl Shell {
                     shell.update(cx, |s, cx| {
                         if hub {
                             s.store.update(cx, |s, cx| s.open_saved(&id, cx));
-                            s.open_dock(Some(Dock::Chat), window, cx);
+                            s.open_dock(window, cx);
                         } else {
                             s.sidebar.update(cx, |b, cx| b.open_saved(&id, cx));
                         }
@@ -191,9 +139,9 @@ impl Shell {
 
     pub(super) fn foot_el(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
         let hub = self.page.is_hub();
-        let on = self.docked().is_some();
+        let on = self.docked();
         let hover = c.list_hover;
-        let chat = (self.page != Page::Chat).then(|| {
+        let chat = (!matches!(self.page, Page::Chat | Page::Mordin)).then(|| {
             div()
                 .id("foot-chat")
                 .debug_selector(|| "foot-chat".into())
@@ -211,10 +159,10 @@ impl Shell {
                 .child(kit::icon("comment", tokens::ICON, c.fg_muted))
                 .child(if hub { "Ask Mordin" } else { "Chat" })
                 .on_click(cx.listener(|s, _, window, cx| {
-                    if s.docked().is_some() {
+                    if s.docked() {
                         s.hide_chat(&HideChat, window, cx);
                     } else {
-                        s.open_dock(None, window, cx);
+                        s.open_chat(window, cx);
                     }
                 }))
         });

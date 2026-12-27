@@ -9,7 +9,7 @@ use super::moves::day_words;
 use super::repeat::{parse_repeat, rule_words};
 use super::when::{When, on, parse_when, strip_when};
 use crate::format::capital;
-use crate::hub::plan::{estimate_min, minutes_text, split_estimate, with_estimate};
+use crate::hub::plan::{estimate_min, minutes_text, with_estimate};
 use crate::time::MORNING;
 
 static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:^|\s)#([\p{L}\d_-]+)").unwrap());
@@ -61,16 +61,6 @@ impl Capture {
     pub fn added(&self, now: i64) -> String {
         let when = when_in(self.at, self.repeat.as_deref(), now, " ");
         when.map_or("Added without a date".into(), |w| format!("Added for {w}"))
-    }
-
-    // What Mordin says after it.
-    pub fn listed(&self, now: i64) -> String {
-        let when = when_in(self.at, self.repeat.as_deref(), now, " at ");
-        let when = when.map_or("without a date".into(), |w| format!("for {w}"));
-        format!(
-            "\u{201c}{}\u{201d} is on your list {when}.",
-            split_estimate(&self.title).0
-        )
     }
 }
 

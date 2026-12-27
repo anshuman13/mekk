@@ -35,7 +35,7 @@ use crate::design::step::ShowChat;
 use crate::finance::{self, Finance};
 use crate::held::Unsaved;
 use crate::hub::Hub;
-use crate::hub::ask::AskBar;
+use crate::hub::ask::{StartSession, Talk};
 use crate::hub::board::{self, Board, BuildProject, SearchAll};
 use crate::hub::home::{self, Go, Home, NewTask, OpenMeeting, OpenTask, Said, Ticked};
 use crate::hub::jobs::{self, Jobs};
@@ -114,6 +114,7 @@ actions!(
         PrevTab,
         HideChat,
         ShowFullChat,
+        ShowTold,
         Quit
     ]
 );
@@ -130,8 +131,8 @@ pub struct Shell {
     titlebar: Entity<TitleBar>,
     sidebar: Entity<Sidebar>,
     update: Entity<AppUpdate>,
-    // The chat over a page, None while it is closed.
-    dock: Option<dock::Dock>,
+    // The chat stands over the page.
+    dock: bool,
     linked: bool,
     transcript: Entity<Transcript>,
     workspace: Entity<Workspace>,
@@ -161,7 +162,7 @@ pub struct Shell {
     usage: Entity<UsagePage>,
     settings: Entity<Settings>,
     design: Entity<Design>,
-    ask: Entity<AskBar>,
+    talk: Entity<Talk>,
     sketches: Entity<Sketches>,
     chat_list: Entity<ListPage>,
     all_chats: Entity<AllChats>,
@@ -493,7 +494,7 @@ impl Shell {
         let sketches = cx.new(|cx| Sketches::new(store.read(cx).api(), store.clone(), window, cx));
         let chat_list = cx.new(|cx| ListPage::new(sidebar.clone(), window, cx));
         let all_chats = cx.new(|cx| AllChats::new(sidebar.clone(), window, cx));
-        let ask = cx.new(|cx| AskBar::new(hub.clone(), drafts.clone(), window, cx));
+        let talk = cx.new(|cx| Talk::new(hub.clone(), drafts.clone(), window, cx));
         let palette = cx.new(|cx| Palette::new(&dir, window, cx));
         let beside_chat = transcript.read(cx).design.clone();
         let focus = sidebar.read(cx).focus.clone();
@@ -740,14 +741,29 @@ impl Shell {
                 while s.travel(true, window, cx) && s.page.has_board() {}
                 s.board.update(cx, |b, cx| b.visited(cx));
             }),
-            cx.subscribe_in(&ask, window, |s, _, ask: &AskChat, window, cx| {
-                s.ask_chat(ask, window, cx, |s, sent, window, cx| {
-                    s.ask.update(cx, |p, cx| p.asked(sent, window, cx));
-                });
+            cx.subscribe_in(&talk, window, |s, _, ask: &AskChat, window, cx| {
+                s.ask_chat(ask, window, cx, |s, sent, _, cx| s.say_unsent(sent, cx));
             }),
-            cx.subscribe_in(&ask, window, |s, _, open: &OpenTask, window, cx| {
+            cx.subscribe_in(&talk, window, |s, _, open: &OpenTask, window, cx| {
                 s.sidebar.update(cx, |b, cx| b.open_page(Page::Tasks, cx));
                 s.tasks.update(cx, |t, cx| t.open(&open.0, window, cx));
+            }),
+            cx.subscribe_in(&talk, window, |s, _, open: &search::Open, window, cx| {
+                s.open_hit(open, window, cx);
+            }),
+            cx.subscribe(&talk, |s, _, go: &Go, cx| {
+                let page = go.0;
+                s.sidebar.update(cx, |b, cx| b.open_page(page, cx));
+            }),
+            cx.subscribe(&talk, |s, _, said: &Said, cx| {
+                s.note.say_back(said.text.clone(), said.back.clone());
+                cx.notify();
+            }),
+            cx.subscribe_in(&talk, window, |s, _, start: &StartSession, window, cx| {
+                let composer = s.transcript.read(cx).composer.clone();
+                composer.update(cx, |c, cx| c.start_with(start.0.clone(), cx));
+                s.sidebar.update(cx, |b, cx| b.new_beside(cx));
+                s.focus_composer(&FocusComposer, window, cx);
             }),
             cx.subscribe_in(&finance, window, |s, _, ask: &AskChat, window, cx| {
                 s.ask_chat(ask, window, cx, |s, sent, window, cx| {
@@ -842,8 +858,8 @@ impl Shell {
             }));)* };
         }
         pages!(
-            transcript, workspace, home, tasks, meetings, wiki, memory, board, jobs, hub_search, summary, finance,
-            travel, deploy, pulls, mcp, usage, settings, design, sketches, chat_list, all_chats
+            transcript, workspace, home, talk, tasks, meetings, wiki, memory, board, jobs, hub_search, summary,
+            finance, travel, deploy, pulls, mcp, usage, settings, design, sketches, chat_list, all_chats
         );
         subs.push(cx.observe_in(&hub, window, |s, hub, window, cx| {
             let now = &hub.read(cx).unsynced;
@@ -861,7 +877,7 @@ impl Shell {
             store,
             sidebar,
             update,
-            dock: None,
+            dock: false,
             linked: false,
             transcript,
             workspace,
@@ -889,7 +905,7 @@ impl Shell {
             usage,
             settings,
             design,
-            ask,
+            talk,
             sketches,
             chat_list,
             all_chats,
@@ -989,7 +1005,6 @@ impl Shell {
         if left == Page::Board {
             self.board.update(cx, |b, cx| b.left(window, cx));
         }
-        self.fit_dock(cx);
         self.now_on = None;
         self.note.clear();
         if left == Page::Tasks && self.tasks.update(cx, |t, cx| t.leave_add(cx)) {
@@ -1016,7 +1031,12 @@ impl Shell {
                 cx.notify();
             });
         }
-        self.ask.update(cx, |a, cx| a.on_page(page, cx));
+        if left == Page::Mordin {
+            self.talk.update(cx, |t, cx| t.left(cx));
+        }
+        if page == Page::Mordin {
+            self.talk.update(cx, |t, cx| t.focus_field(window, cx));
+        }
         self.load_page(window, cx);
         if page == Page::Chat {
             self.type_in_chat(window, cx);
@@ -1144,7 +1164,7 @@ impl Shell {
             let sent = sent.await;
             let _ = this.update_in(cx, |s, window, cx| {
                 if sent.is_ok() {
-                    s.open_dock(Some(dock::Dock::Chat), window, cx);
+                    s.open_dock(window, cx);
                 }
                 done(s, sent, window, cx);
             });
@@ -1378,14 +1398,24 @@ impl Shell {
                 "newChat" => self.new_chat(&NewChat, window, cx),
                 "nextChat" => self.next_chat(&NextChat, window, cx),
                 "addTask" => self.open_add(window, cx),
-                "told" => {
-                    self.sidebar.update(cx, |s, cx| s.open_page(Page::Home, cx));
-                    self.home.update(cx, |h, cx| h.show_told(window, cx));
-                }
+                "told" => self.show_told(&ShowTold, window, cx),
                 "back" => _ = self.travel(true, window, cx),
                 "forward" => _ = self.travel(false, window, cx),
                 _ => {}
             }
+        }
+    }
+
+    // What you told Mordin to bring up, behind Home.
+    fn show_told(&mut self, _: &ShowTold, window: &mut Window, cx: &mut Context<Self>) {
+        self.sidebar.update(cx, |s, cx| s.open_page(Page::Home, cx));
+        self.home.update(cx, |h, cx| h.show_told(window, cx));
+    }
+
+    fn say_unsent(&mut self, sent: Result<(), String>, cx: &mut Context<Self>) {
+        if let Err(why) = sent {
+            self.note.say(why, Vec::new());
+            cx.notify();
         }
     }
 
@@ -1448,7 +1478,7 @@ impl Shell {
         self.close_overlay(window, cx);
         // The sidebar may have gone to the chat's page before the window has.
         if !self.chat_alone() && self.sidebar.read(cx).page != Page::Chat {
-            return self.open_dock(None, window, cx);
+            return self.open_chat(window, cx);
         }
         self.transcript.update(cx, |t, cx| t.uncover(cx));
         let composer = self.transcript.read(cx).composer.clone();
@@ -1544,6 +1574,7 @@ impl Shell {
     fn page_focus(&self, cx: &App) -> Option<FocusHandle> {
         let focus = match self.page {
             Page::Home | Page::Needs => &self.home.read(cx).focus,
+            Page::Mordin => &self.talk.read(cx).focus,
             Page::Tasks => return Some(self.tasks.read(cx).takes_keys(cx)),
             Page::Meetings => return Some(self.meetings.read(cx).takes_keys(cx)),
             Page::Wiki => &self.wiki.read(cx).focus,
@@ -1576,6 +1607,7 @@ impl Shell {
     fn page_text(&self, cx: &App) -> PageText {
         match self.page {
             Page::Home | Page::Needs => self.home.read(cx).page_text(cx),
+            Page::Mordin => self.talk.read(cx).page_text(cx),
             Page::Tasks => self.tasks.read(cx).page_text(cx),
             Page::Meetings => self.meetings.read(cx).page_text(cx),
             Page::Wiki => self.wiki.read(cx).page_text(cx),
@@ -1663,7 +1695,7 @@ impl Shell {
     }
 
     fn chat_in_view(&self) -> bool {
-        self.chat_alone() || self.docked() == Some(dock::Dock::Chat)
+        self.chat_alone() || self.docked()
     }
 
     // New sketch: the chat's composer starts the command.
@@ -1878,7 +1910,7 @@ impl Shell {
             "mcp": self.mcp.read(cx).bridge_state(cx),
             "usage": self.usage.read(cx).bridge_state(),
             "settings": self.settings.read(cx).bridge_state(cx),
-            "ask": self.ask.read(cx).bridge_state(cx),
+            "ask": self.talk.read(cx).bridge_state(cx),
         });
         let start = self.transcript.read(cx).start.read(cx);
         state["newChat"] = start.bridge_state(cx);
@@ -2250,7 +2282,7 @@ impl Shell {
         self.hub.read(cx).refused()?;
         let what = match self.page {
             // These say it themselves.
-            Page::Home | Page::Needs | Page::Memory => return None,
+            Page::Home | Page::Needs | Page::Mordin | Page::Memory => return None,
             // The line under a task that was added meanwhile says it.
             Page::Tasks if self.hub.read(cx).holds_new() => return None,
             Page::Tasks => "the tasks",
@@ -2305,6 +2337,7 @@ impl Render for Shell {
                 self.home.update(cx, |p, _| p.room = left);
                 self.home.clone().into_any_element()
             }
+            Page::Mordin => self.talk.clone().into_any_element(),
             Page::Tasks => {
                 self.tasks.update(cx, |p, _| p.room = left);
                 self.tasks.clone().into_any_element()
@@ -2446,6 +2479,7 @@ impl Render for Shell {
             .on_action(cx.listener(Self::on_forward))
             .on_action(cx.listener(Self::hide_chat))
             .on_action(cx.listener(Self::show_full_chat))
+            .on_action(cx.listener(Self::show_told))
             .on_action(cx.listener(Self::new_tab))
             .on_action(cx.listener(Self::close_this_tab))
             .on_action(cx.listener(Self::close_other_tabs))

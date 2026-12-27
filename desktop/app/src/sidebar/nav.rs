@@ -47,6 +47,7 @@ pub fn page_icon(page: Page) -> &'static str {
             Page::Mcp => "plug",
             Page::Design => "symbol-color",
             Page::Away => "warning",
+            Page::Mordin => "sparkle",
             _ => "folder",
         },
         |(icon, _)| *icon,
