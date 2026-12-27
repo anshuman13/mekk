@@ -4,8 +4,10 @@ use gpui_kit::*;
 
 use super::Changes;
 use super::rules::{Change, changed, changes, undo_all};
+use crate::chat::composer::ask::MAIN_W;
 use crate::chat::head::{self};
 use crate::chat::work::column;
+use crate::chat::{PageDown, PageUp, ToLatest};
 use crate::shell::frames;
 use crate::theme::press::on;
 use crate::theme::{Colors, Theme, dialog, kit, tokens};
@@ -14,6 +16,8 @@ use tilework_gpui::Breadcrumbs;
 const ROW_H: Pixels = tokens::ROW_H;
 const FILE_W: Pixels = px(160.);
 const STATE_W: Pixels = px(130.);
+// Where the note stands, clear of the buttons at the foot.
+const OVER_FOOT: Pixels = px(64.);
 
 // The line over the box, while there are changes to look through.
 pub fn look_line(files: usize, c: &Colors) -> (Div, Stateful<Div>) {
@@ -109,6 +113,7 @@ impl Changes {
         let change = &all[at];
         let code = match &self.code {
             Some((i, code)) if *i == at => div()
+                .debug_selector(|| "change-lines".into())
                 .py(tokens::SPACE_8)
                 .rounded(tokens::R_CARD)
                 .bg(c.background_quiet)
@@ -174,7 +179,7 @@ impl Changes {
                     .child(format!("{} of {}", at + 1, all.len())),
             )
             .children(undo)
-            .child(go);
+            .child(go.w(MAIN_W).justify_center());
         div().flex_none().border_t_1().border_color(c.border).child(
             column()
                 .py(tokens::SPACE_12)
@@ -255,7 +260,7 @@ impl Render for Changes {
             let undo = kit::button("change-back", "Undo", &c)
                 .debug_selector(|| "change-back".into())
                 .on_click(cx.listener(|w, _, _, cx| w.take_back(cx)));
-            kit::note(n.text.clone(), c.fg_strong, vec![undo], &c)
+            kit::note(n.text.clone(), c.fg_strong, vec![undo], &c).when(self.at.is_some(), |d| d.bottom(OVER_FOOT))
         });
         let ask = self.asks.then(|| {
             let yes = cx.listener(|w, _, _, cx| w.decide_all("undo", cx));
@@ -274,6 +279,9 @@ impl Render for Changes {
                     cx.stop_propagation();
                 }
             }))
+            .on_action(cx.listener(|w, _: &PageUp, _, cx| w.page(-w.turn(), cx)))
+            .on_action(cx.listener(|w, _: &PageDown, _, cx| w.page(w.turn(), cx)))
+            .on_action(cx.listener(|w, _: &ToLatest, _, cx| w.page(w.scroll.max_offset().y, cx)))
             // A click on a button leaves the keys with the page.
             .on_mouse_up(
                 MouseButton::Left,

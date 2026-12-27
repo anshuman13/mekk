@@ -197,7 +197,6 @@ impl Changes {
         if self.at.is_none() || (matches!(key, "enter" | "space") && !self.keys.is_focused(window)) {
             return false;
         }
-        let page = (self.scroll.bounds().size.height - KEPT).max(STEP);
         let end = self.scroll.max_offset().y;
         let by = match key {
             "enter" if e.is_held => return false,
@@ -206,18 +205,28 @@ impl Changes {
                 self.decide("keep", cx);
                 return true;
             }
-            "pageup" => -page,
-            "pagedown" => page,
-            "space" if back => -page,
-            "space" => page,
+            "space" if back => -self.turn(),
+            "space" => self.turn(),
             "up" => -STEP,
             "down" => STEP,
             "home" => -end,
-            "end" => end,
             _ => return false,
         };
         self.scroll_by(by, cx);
         true
+    }
+
+    // How far a page of the change goes.
+    fn turn(&self) -> Pixels {
+        (self.scroll.bounds().size.height - KEPT).max(STEP)
+    }
+
+    // Page Up, Page Down and End are actions of the chat, which has them where no change is open.
+    fn page(&self, by: Pixels, cx: &mut Context<Self>) {
+        if self.at.is_none() || self.asks {
+            return cx.propagate();
+        }
+        self.scroll_by(by, cx);
     }
 
     // From all of them to the one you are at, or the first once each is decided.
@@ -346,6 +355,7 @@ mod tests {
     use super::*;
     use crate::chat::composer::ask_tests::Page;
     use crate::chat::work::tests::{Answers, serve};
+    use crate::chat::{PageUp, ToLatest};
 
     fn state(page: &mut Page) -> Value {
         page.chat
@@ -433,13 +443,21 @@ mod tests {
         until(&mut page, |s| s["at"] == 1);
         assert_eq!(state(&mut page)["waits"], true);
         assert!(page.cx.debug_bounds("change-end").is_some());
+        let undo = page.cx.debug_bounds("change-undo");
 
         // The second Enter comes too early to be meant for Keep.
         page.cx.simulate_keystrokes("enter");
         page.cx.simulate_keystrokes("enter");
         assert_eq!(state(&mut page)["waits"], false);
         assert_eq!(page.sent().len(), 1);
+        assert!(page.cx.debug_bounds("change-keep").is_some());
+        assert_eq!(page.cx.debug_bounds("change-undo"), undo);
+        let end = page.cx.debug_bounds("change-lines");
         page.cx.executor().advance_clock(Duration::from_secs(1));
+        page.cx.dispatch_action(PageUp);
+        assert_ne!(page.cx.debug_bounds("change-lines"), end);
+        page.cx.dispatch_action(ToLatest);
+        assert_eq!(page.cx.debug_bounds("change-lines"), end);
         page.cx.simulate_keystrokes("enter");
         assert_eq!(serde_json::to_value(&page.sent()[1]).unwrap()["action"], "keep");
     }

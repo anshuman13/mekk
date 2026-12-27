@@ -6,7 +6,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::super::pending::{change_name, plan_feedback};
-use super::{AskCard, KEPT, STEP, field, note};
+use super::{AskCard, KEPT, MAIN_W, STEP, field, note};
 use crate::chat::head::title;
 use crate::chat::transcript::timeline::markdown;
 use crate::diff::Snippet;
@@ -498,13 +498,16 @@ fn quiet(id: &'static str, label: &'static str, c: &Colors) -> Stateful<Div> {
 }
 
 fn filled(id: &'static str, label: &'static str, c: &Colors) -> Stateful<Div> {
-    kit::primary(id, label, "", c).debug_selector(move || id.into())
+    kit::primary(id, label, "", c)
+        .min_w(MAIN_W)
+        .justify_center()
+        .debug_selector(move || id.into())
 }
 
 // A button that sends an answer, off while the Mac is away.
 fn answers(id: &'static str, label: &'static str, off: bool, c: &Colors) -> Stateful<Div> {
     if off {
-        kit::primary_off(id, label, "", c)
+        kit::primary_off(id, label, "", c).min_w(MAIN_W).justify_center()
     } else {
         filled(id, label, c)
     }

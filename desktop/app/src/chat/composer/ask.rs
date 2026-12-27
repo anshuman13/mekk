@@ -58,6 +58,9 @@ const LEAST: Pixels = px(64.);
 // How far an arrow scrolls a text, and what stays on screen of the page before.
 pub(in crate::chat) const STEP: Pixels = px(40.);
 pub(in crate::chat) const KEPT: Pixels = px(32.);
+// The width of Go to the end and of the button that takes its place. The one beside them stays where it is, so a
+// double press does not hit it.
+pub(in crate::chat) const MAIN_W: Pixels = px(112.);
 
 // What has the keys in a question: its field, or one of its choices.
 type Spot = (usize, Option<usize>);
