@@ -14,7 +14,7 @@ import { morePrompt } from '../../../shared/build/plan/plan.js';
 import { finalCheck, specSlug } from '../../../shared/build/specTasks.js';
 import type { BuildAct, BuildTranscript, BuildView, ChatEvent, RunOp } from '../../../shared/protocol.js';
 import { errText, plural } from '../../../shared/util.js';
-import { strategyOf } from '../agent/registry.js';
+import { provider, strategyOf } from '../agent/registry.js';
 import { rootOf } from '../agent/subChats.js';
 import type { ChatBuilds } from '../agent/types.js';
 import { readyTasks, tasksStarted } from '../board/builds.js';
@@ -244,6 +244,8 @@ export async function view(chat: AgentSession, id?: string): Promise<BuildView |
   const full = weekFull(b.account ?? chat.driver.account);
   const seen = viewOf(b, all, requestsOf(b.id), { now: Date.now(), full });
   const v = await withFiles(b, seen);
+  const account = provider(b.provider, b.runtime).elsewhere?.({ account: b.account }, chat.cwd);
+  if (account) v.account = account;
   return v.until && !isOver(b) && (await onBattery()) ? { ...v, battery: true } : v;
 }
 

@@ -4,6 +4,7 @@ import { errText } from '../../../shared/util.js';
 import { DESIGN_STATES } from '../../../shared/build/design.js';
 import type { DesignAct, PlanAct } from '../../../shared/protocol.js';
 import { failed } from '../../../shared/node/json.js';
+import { provider } from '../agent/registry.js';
 import { onBattery } from '../integrations/battery.js';
 import { designFile, designView, type DesignFile } from '../session/build/design/designFiles.js';
 import { newestPlan, planView, readPlan } from '../session/build/plan/planFiles.js';
@@ -115,7 +116,8 @@ export function designRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
       if (!chat) return failed(404, 'That chat is gone, reopen it');
       if (!plan) return null;
       const battery = !plan.started && (await onBattery());
-      return { ...planView(cwd, plan), ...(battery && { battery }) };
+      const account = provider(chat.provider ?? 'claude').elsewhere?.({ session: chat.sessionId }, cwd);
+      return { ...planView(cwd, plan), ...(battery && { battery }), ...(account && { account }) };
     }),
     'GET /api/build/plan/file': entry(({ url }) => {
       const { plan, cwd } = planOf(url);

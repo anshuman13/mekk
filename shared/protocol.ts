@@ -256,6 +256,23 @@ export type AgentRuntime = 'claude-sdk' | 'codex-app-server' | 'openrouter-nativ
 // The memories a chat was told from `at` on, by id. An answer had those of the last one before it.
 export type ToldAt = { at: number; ids: string[] };
 
+export type AccountName = { id: Account; name: string };
+// Why a chat waits for its account. until: when a full one has room again.
+export type AccountWaits = { why: 'full' | 'signed_out'; until?: number };
+// The account of a chat's folder and the one it uses now. Both are the provider itself for a chat that has only one.
+export type OnAccount = {
+  own: AccountName;
+  used: AccountName;
+  // It waits for the one it uses.
+  waits?: AccountWaits;
+  // Go on can use this one: it is signed in and has room.
+  other?: AccountName;
+  // The own account was full or signed out, and has room again while the chat uses another.
+  back?: true;
+  // Why the chat could not go back to its own account.
+  failed?: string;
+};
+
 export type SessionInfo = {
   runtime?: AgentRuntime;
   id: string;
@@ -290,12 +307,14 @@ export type SessionInfo = {
   contextWindow?: number | null;
   compacting: boolean;
   stopping: boolean;
-  // The queued messages wait for Send now, or go by themselves after the usage limit resets at `until`.
+  // The queued messages wait for Send now, or go by themselves after the usage limit resets at `until`. What a chat waits
+  // for with its account is in `onAccount`.
   queueHeld?: { until: number | null } | null;
   mcp: McpServer[];
   pr: number | null;
   account: Account;
   accounts: Account[];
+  onAccount?: OnAccount;
   usage?: PlanUsage | null;
   provider?: Provider;
   capabilities?: Capabilities;
@@ -701,6 +720,8 @@ export type BuildView = BuildSummary & {
   spec: string;
   // The slug of its plan, for GET /api/build/plan.
   plan?: string;
+  // The name of the account it runs on, when that is not the chat's own.
+  account?: string;
   // The commit it started from, once a task has.
   base?: string;
   // One line: what runs and what comes next.
@@ -878,6 +899,8 @@ export type BuildPlan = Omit<Plan, 'parts' | 'decisions' | 'choices' | 'details'
   battery?: true;
   // Why Build all has to wait.
   waits?: string;
+  // The name of the account its build runs on, when that is not the chat's own.
+  account?: string;
   approved?: boolean;
   // Its build has started, so it no longer changes.
   started?: boolean;
@@ -1132,6 +1155,8 @@ export type LiveChat = {
   mcpFailed?: number;
   stalled?: boolean;
   failed?: boolean;
+  // It waits for its account with a message or a turn that was cut, which is no failure.
+  waits?: AccountWaits;
   // Its last turn ended after you last had the chat on screen, or you marked it as unread.
   unseen?: boolean;
   model?: string;
@@ -1332,6 +1357,8 @@ export type NewChatInfo = {
   copies: boolean;
   branch?: string;
   how: StartHow;
+  // The account of the folder. Not there for a provider that has only one.
+  onAccount?: OnAccount;
   models?: SessionInfo['models'];
   capabilities?: SessionInfo['capabilities'];
 };
@@ -1405,6 +1432,8 @@ export type ClientMessage =
       id?: string;
       // What was chosen for it. What is left out is as in the last chat in that folder.
       how?: StartHow;
+      // The Claude account you chose for this one chat, without it the own one of the folder.
+      account?: Account;
     }
   | { type: 'mcp_status' }
   | { type: 'phone_alarm_result'; id: string; ok: boolean; notified?: boolean; weekday?: string; error?: string }

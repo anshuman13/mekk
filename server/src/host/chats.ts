@@ -40,7 +40,7 @@ import { applyInitialModel } from './start/initialModel.js';
 import { moveOpened } from './restore/moveProjects.js';
 import { howIn, howText, keepHow, setHow } from './start/how.js';
 import { watchFiles } from './watchFiles.js';
-import { lastActive } from './summary.js';
+import { lastActive, waitsField } from './summary.js';
 import { chatBuilds, nameChat, onEngine, startPlan, takeBuilds, typedBuild } from './builds.js';
 import { engineFolders } from './engine.js';
 import { wholeChat } from './find.js';
@@ -104,6 +104,7 @@ function listedChanged(chat: AgentSession) {
     mcp.map((m) => m.status),
     chat.plans.ready,
     waitedFor(shells).length,
+    waitsField(chat),
   ]);
   if (listedKeys.get(chat) === key) return false;
   listedKeys.set(chat, key);
@@ -364,6 +365,13 @@ async function startModel(chat: AgentSession, model?: string) {
   else applyInitialModel(chat, model);
 }
 
+// The account you chose for a new chat, which counts for this one only.
+function accountOf({ account, provider: choice }: NewRequest) {
+  if (!account || !onClaude(choice)) return undefined;
+  if (!provider('claude').accounts().includes(account)) throw new Error('That Claude account is not signed in');
+  return account;
+}
+
 async function startIn(asked: NewRequest) {
   const from = live.get(asked.from)?.chat;
   const how = asked.how && (await howIn(asked.cwd, asked.how));
@@ -373,7 +381,7 @@ async function startIn(asked: NewRequest) {
   const chat =
     req.upTo && from
       ? await goOnFrom(from, req.upTo)
-      : await newChat(req.cwd, from, req.fork, req.provider, undefined, undefined, undefined, how);
+      : await newChat(req.cwd, from, req.fork, req.provider, accountOf(req), undefined, undefined, how);
   if (how) await keepHow(req.cwd, how);
   await startModel(chat, req.model);
   if (req.text && build && onEngine(chat)) void typedBuild(chat, req.text, build, req.id ?? randomUUID());

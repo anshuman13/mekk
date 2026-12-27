@@ -34,7 +34,7 @@ A new store that is keyed by a chat goes in this list and in `removeChat`.
 | `~/.mekk/codex-files/` | The files of a Codex chat as they were before each turn |
 | `~/.mekk/reviews/` | Its setting to review each turn, and the texts Undo needs |
 | `~/.mekk/undone/` | The files from before you undid changes |
-| Lists in `~/.mekk/` | `bin`, `restored`, `pins`, `mutes`, `seen`, `turn-ends`, `summaries`, `subchats`, `spawned`, `added-dirs`, `codex-chats`, `chat-providers`, `chat-accounts`, `chat-modes`, `chat-trees`, `later`, `restore` (all `.json`), and `~/.mekk-last.json` |
+| Lists in `~/.mekk/` | `bin`, `restored`, `pins`, `mutes`, `seen`, `turn-ends`, `summaries`, `subchats`, `spawned`, `added-dirs`, `codex-chats`, `chat-providers`, `chat-accounts`, `chat-account-lines`, `chat-stops`, `chat-modes`, `chat-trees`, `later`, `restore` (all `.json`), and `~/.mekk-last.json` |
 
 ## What stays
 - The project's files, merged commits and pull requests, and specs and designs in its `.mekk/`

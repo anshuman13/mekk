@@ -49,6 +49,7 @@ import { SESSION_COMMANDS, sessionCommands, withSessionCommands } from './comman
 import { Runs } from './build/runs.js';
 import { SessionSettings } from './settings.js';
 import { Stopper } from './stopper.js';
+import { AccountMove } from './account/accountMove.js';
 import { AccountWait } from './account/accountWait.js';
 import { Turn } from './turn.js';
 import { UsageLimit } from './account/usageLimit.js';
@@ -96,6 +97,7 @@ export class AgentSession implements AgentHost {
   readonly log: EventLog;
   readonly waiting = new MessageQueue(this);
   readonly wait = new AccountWait(this);
+  readonly move = new AccountMove(this);
   readonly turn = new Turn(this);
   readonly settings = new SessionSettings(this);
   readonly mode = new Mode(this);
@@ -168,6 +170,7 @@ export class AgentSession implements AgentHost {
     this.state.session.instructionFiles = this.driver.instructionFiles;
     this.state.session.account = this.driver.account;
     this.state.session.accounts = this.driver.accounts();
+    this.state.session.onAccount = this.move.now();
     if (this.driver.told?.length) this.state.session.told = this.driver.told;
     if (this.driver.dirs) this.state.session.dirs = this.driver.dirs;
     this.setResumeCommand();
@@ -176,6 +179,7 @@ export class AgentSession implements AgentHost {
   // The state for a client that opens the chat, with accounts logged in since the chat started.
   view(limit?: number) {
     this.state.session.accounts = this.driver.accounts();
+    this.state.session.onAccount = this.move.now();
     return this.log.window(limit);
   }
 
@@ -297,6 +301,7 @@ export class AgentSession implements AgentHost {
       this.tree?.save();
       this.review.bind(patch.sessionId);
       this.mode.bind(patch.sessionId);
+      this.move.bind(patch.sessionId);
     }
     this.sendSession(patch);
   }
@@ -376,6 +381,7 @@ export class AgentSession implements AgentHost {
 
   replaceHistory(h: History) {
     this.log.replace(this.back.load(h, this.state.session.sessionId), this.waiting.queued, this.review.cards);
+    this.move.load();
   }
 
   async loadHistory() {
@@ -384,6 +390,7 @@ export class AgentSession implements AgentHost {
     if (h) {
       this.log.append(this.back.load(h, this.state.session.sessionId));
       this.log.orphanRunning();
+      this.move.load();
     }
   }
 
@@ -676,6 +683,10 @@ export class AgentSession implements AgentHost {
 
   limit(until: number) {
     this.usage.note(until);
+  }
+
+  notMoved(why: string) {
+    this.move.notMoved(why);
   }
 
   signedOut(text: string) {

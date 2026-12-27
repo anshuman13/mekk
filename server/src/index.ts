@@ -425,6 +425,7 @@ function newSession(client: Client, msg: Extract<ClientMessage, { type: 'new_ses
       ...(typeof msg.text === 'string' && msg.text && { text: msg.text }),
       ...(typeof msg.id === 'string' && msg.id && { id: msg.id.slice(0, 64) }),
       ...(msg.how && typeof msg.how === 'object' && { how: msg.how }),
+      ...(typeof msg.account === 'string' && { account: msg.account }),
     })
     .then((c) => view(client, c));
 }

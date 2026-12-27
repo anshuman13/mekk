@@ -4,7 +4,7 @@ import { jsonFile } from '../../../../shared/node/json.js';
 import { OUTPUT_STYLES, outputStyleValue } from '../../../../shared/chat/chatMenu.js';
 import { EFFORT_LEVELS } from '../../../../shared/protocol.js';
 import { providerModes, startModeFor } from '../../../../shared/workspace/providers.js';
-import { resolveRoute } from '../../agent/registry.js';
+import { provider as strategy, resolveRoute } from '../../agent/registry.js';
 import { STATE_DIR } from '../../config.js';
 import type { AgentSession } from '../../session/session.js';
 import { loadSettings } from '../../settings.js';
@@ -46,12 +46,14 @@ export async function newChatInfo(cwd: string): Promise<NewChatInfo> {
   const { model, ...how } = await lastHow(cwd);
   // One the provider no longer lists is not offered again.
   const listed = model && (!like || like.models.some((m) => m.value === model));
+  const onAccount = strategy(provider, runtime).onAccountIn?.(cwd);
   const branch = (await treeInfo(cwd, true))?.branch;
   return {
     provider,
     ...(branch && { branch }),
     copies: Boolean(await treeRepo(cwd)),
     how: { ...how, ...(listed && { model }) },
+    ...(onAccount && { onAccount }),
     ...(like && { models: like.models, capabilities: like.capabilities }),
   };
 }

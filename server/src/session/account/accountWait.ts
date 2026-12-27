@@ -11,11 +11,16 @@ const LOOK_MS = 60_000;
 
 // What the agent reads when a turn the limit cut goes on. The chat shows only your words.
 export const GO_ON = 'The usage limit has reset. Continue where you stopped.';
+export const GO_ON_MOVED = 'This chat goes on with another account. Continue where you stopped.';
 
 // cut: a turn was cut, so the chat goes on also without a message of yours.
 export type Wait = Blocked & { cut: boolean };
 
-// A chat whose account is full or signed out waits for it here, and goes on by itself. It never moves to another account.
+// The reset itself, when the chat went on just after it.
+const wentOnAt = (until: number | null, now = Date.now()) => (until && now - until < 2 * RESET_MARGIN ? until : now);
+
+// A chat whose account is full or signed out waits for it here, and goes on by itself. Only you move it to another
+// account (accountMove.ts).
 export class AccountWait {
   now: Wait | null = null;
   private timer: NodeJS.Timeout | null = null;
@@ -82,6 +87,7 @@ export class AccountWait {
     this.close();
     this.now = wait;
     if (wait) this.arm(wait);
+    this.s.move.tell();
   }
 
   private arm({ until }: Wait) {
@@ -108,6 +114,13 @@ export class AccountWait {
     this.start({ ...still, cut: wait.cut });
   }
 
+  // You moved the chat to another account: it goes on there at once, or waits for that one.
+  moved() {
+    const blocked = this.s.driver.blocked?.() ?? null;
+    if (blocked) this.start({ ...blocked, cut: false });
+    else this.goOn(GO_ON_MOVED);
+  }
+
   private async still(wait: Wait): Promise<Blocked | null> {
     const { driver } = this.s;
     const left = (wait.until ?? 0) + RESET_MARGIN - Date.now();
@@ -117,7 +130,8 @@ export class AccountWait {
     return left > 0 ? wait : null;
   }
 
-  private goOn() {
+  // moved: what the agent reads when it goes on elsewhere, which has its own line in the chat.
+  private goOn(moved?: string) {
     const { now, s } = this;
     if (!now) return;
     this.set(null);
@@ -128,9 +142,8 @@ export class AccountWait {
     // You paused the build meanwhile.
     if (build && now.cut) return s.waiting.hold();
     if (!now.cut && !s.waiting.queued.length) return;
-    const late = Date.now() - (now.until ?? 0);
-    s.system(`Went on at ${clock(now.until && late < 2 * RESET_MARGIN ? now.until : Date.now())}`);
-    if (now.cut) s.waiting.takeUp(GO_ON);
+    if (!moved) s.move.wentOn(`Went on at ${clock(wentOnAt(now.until))}`);
+    if (now.cut) s.waiting.takeUp(moved ?? GO_ON);
     else s.waiting.dequeue();
   }
 }

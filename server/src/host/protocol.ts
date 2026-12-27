@@ -51,6 +51,7 @@ export type HostRequest =
       text?: string;
       id?: string;
       how?: StartHow;
+      account?: Account;
     }
   | { op: 'new_info'; cwd: string }
   | {

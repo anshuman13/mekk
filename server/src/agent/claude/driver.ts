@@ -29,18 +29,19 @@ import {
   assertSubscriptionEnv,
   assertSubscriptionAccount,
   hasRoom,
-  limitedUntil,
   loggedInAccounts,
   markLimited,
   reopenAccount,
 } from './accounts.js';
-import { noteSignIn, signInState } from './signIn.js';
+import { accountUse, blockedOn } from './onAccount.js';
+import { noteSignIn } from './signIn.js';
 import { claudeRules } from './unattended.js';
 import { loadSettings, unattendedLimits } from '../../settings.js';
 import { ToolHooks } from './mcp/toolHooks.js';
 import { continuedTurn } from './stream/subagents.js';
 import { StreamText } from './stream/stream.js';
 import { historyFrom } from './sessions/transcript.js';
+import { errText } from '../../../../shared/util.js';
 import { OPENROUTER_PREFIX } from '../../../../shared/workspace/openrouter.js';
 import { DEFAULT_OUTPUT_STYLE } from '../../../../shared/chat/chatMenu.js';
 import { claudeTokens, recordCall } from '../../usage/calls.js';
@@ -101,6 +102,8 @@ export class ClaudeDriver implements AgentDriver {
   // Where the next message goes on when the chat went back.
   private point: BackPoint | null = null;
   account: Account;
+  // The account before a move, until the CLI answers on the new one.
+  private movedFrom: Account | null = null;
   private readonly openrouter: boolean;
   readonly unattended: boolean;
   dirs: string[];
@@ -190,14 +193,43 @@ export class ClaudeDriver implements AgentDriver {
   }
 
   setAccount(a: Account) {
-    if (a === this.account) return;
+    const before = this.account;
+    if (a === before) return;
     this.account = a;
     this.host.setSession({ usage: null });
     if (!this.q) return;
-    // Started again at once so the new account's usage shows before the next prompt.
+    // Started again at once so the new account's usage shows before the next prompt, and one that can't start is known.
     this.restart();
-    this.start();
+    if (this.out) return;
+    try {
+      this.start();
+    } catch (err) {
+      this.account = before;
+      throw err;
+    }
+    this.movedFrom = before;
+    const q = this.q;
+    void q?.supportedModels().then(
+      () => this.answered(q),
+      () => undefined,
+    );
     this.host.restarted('Claude restarted on another account');
+  }
+
+  private answered(q: Query) {
+    if (q === this.q) this.movedFrom = null;
+  }
+
+  // The CLI ended before it said anything on the account the chat was moved to.
+  private moveBack(why: string) {
+    if (!this.movedFrom) return;
+    this.account = this.movedFrom;
+    this.movedFrom = null;
+    this.host.notMoved(why);
+  }
+
+  onAccount() {
+    return this.openrouter ? null : accountUse(this.account, this.cwd);
   }
 
   limitHit(until: number) {
@@ -205,10 +237,7 @@ export class ClaudeDriver implements AgentDriver {
   }
 
   blocked(): Blocked | null {
-    if (this.openrouter) return null;
-    if (signInState(this.account) !== 'in') return { why: 'signed_out', until: null };
-    const until = limitedUntil(this.account);
-    return until > Date.now() ? { why: 'full', until } : null;
+    return this.openrouter ? null : blockedOn(this.account);
   }
 
   hasRoom = hasRoom;
@@ -559,18 +588,16 @@ export class ClaudeDriver implements AgentDriver {
     if (!q) return;
     // The account this process runs on; the chat may move to another while its last messages arrive.
     const account = this.claudeAccount;
+    let failure = 'the Claude CLI ended';
     try {
       for await (const msg of q) {
+        this.answered(q);
         noteSignIn(account, msg);
-        // A bug in handling one message must not end the CLI and the turn with it.
-        try {
-          this.handle(msg);
-        } catch (err) {
-          process.stderr.write(`handle ${msg.type} failed: ${err instanceof Error ? err.stack : String(err)}\n`);
-        }
+        this.handleSafely(msg);
       }
     } catch (err) {
-      if (this.q === q) this.host.system(`Session error: ${String(err)}`);
+      failure = errText(err);
+      if (this.q === q && !this.movedFrom) this.host.system(`Session error: ${String(err)}`);
     } finally {
       if (this.q === q) {
         // The CLI is gone; drop it so the next prompt resumes the session in a fresh process.
@@ -578,7 +605,17 @@ export class ClaudeDriver implements AgentDriver {
         this.input.clear();
         if (!this.closed) this.live.end();
         this.host.exited();
+        this.moveBack(failure);
       }
+    }
+  }
+
+  // A bug in handling one message must not end the CLI and the turn with it.
+  private handleSafely(msg: SDKMessage) {
+    try {
+      this.handle(msg);
+    } catch (err) {
+      process.stderr.write(`handle ${msg.type} failed: ${err instanceof Error ? err.stack : String(err)}\n`);
     }
   }
 

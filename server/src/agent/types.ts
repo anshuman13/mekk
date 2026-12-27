@@ -16,6 +16,7 @@ import type {
   McpConfigEntry,
   McpServer,
   MemoryFile,
+  OnAccount,
   Provider,
   ServerMessage,
   ServerState,
@@ -69,6 +70,9 @@ export type TurnResult = {
 // until: null when it is not known, as for an account that is signed out.
 export type Blocked = { why: 'full' | 'signed_out'; until: number | null };
 
+// OnAccount as the driver knows it. room: the own account can take a message now.
+export type AccountUse = Pick<OnAccount, 'own' | 'used' | 'other'> & { room: boolean };
+
 // What a session asks of the agent behind it.
 export interface AgentDriver {
   readonly provider: Provider;
@@ -80,7 +84,10 @@ export interface AgentDriver {
   // A scheduled job's chat: its agentview tool calls refuse run_code and job writes.
   readonly unattended: boolean;
   accounts(): Account[];
+  // Throws when the agent can't start there, and is on the account before it then.
   setAccount(a: Account): void;
+  // The chat's own account and the one it uses, for a provider with several.
+  onAccount?(): AccountUse | null;
   // Marks the account as full until then.
   limitHit(until: number): void;
   // Why the account can't take a message now, as far as is known. Without it a full one only shows by a refusal.
@@ -249,6 +256,8 @@ export interface AgentHost {
   turnResult(r: TurnResult): void;
   taken(id: string): void;
   limit(until: number): void;
+  // The agent could not start on the account the chat was moved to, so the chat is on the one before it again.
+  notMoved(why: string): void;
   // The account refused its sign-in.
   signedOut(text: string): void;
   startCompacting(): void;
@@ -341,6 +350,10 @@ export type ProviderStrategy = {
   logins(): Promise<ProviderLogin[]>;
   // Notes the account a chat runs on, so it reopens there.
   rememberAccount?(sessionId: string, account: Account): void;
+  // What a chat that starts in the folder says about its account.
+  onAccountIn?(cwd: string): OnAccount;
+  // The name of the account a build or a saved chat runs on, undefined when it is the folder's own.
+  elsewhere?(on: { account?: Account; session?: string | null }, cwd: string): string | undefined;
   usage: ProviderUsage;
   // The provider's own settings page, when it has one.
   settings?: { view(refresh?: boolean): unknown; save(body: Record<string, unknown>): Promise<unknown> };

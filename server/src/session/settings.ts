@@ -1,4 +1,4 @@
-import { ACCOUNT_LABEL, ACCOUNT_NOTE, EFFORT_LEVELS, type Account, type Effort } from '../../../shared/protocol.js';
+import { EFFORT_LEVELS, type Account, type Effort } from '../../../shared/protocol.js';
 import { OUTPUT_STYLES, outputStyleLabel, outputStyleValue } from '../../../shared/chat/chatMenu.js';
 import { providerLabel, startModeFor } from '../../../shared/workspace/providers.js';
 import os from 'node:os';
@@ -46,15 +46,13 @@ export class SessionSettings {
 
   setAccount(a: string) {
     const { driver, state } = this.s;
-    const accounts = driver.accounts();
-    if (!accounts.includes(a as Account))
+    const own = this.s.move.now().own.id;
+    // The own one can be signed out, and the chat waits for it then.
+    if (a !== own && !driver.accounts().includes(a as Account))
       return this.s.system('That Claude account is not logged in. Run scripts/claude-alt.sh first');
     if (state.session.running) return this.s.system(`Stop ${providerLabel(driver.provider)} before switching account`);
     if (a === driver.account) return;
-    driver.setAccount(a as Account);
-    this.s.setSession({ account: a as Account, accounts });
-    const note = ACCOUNT_NOTE[a as Account];
-    this.s.system(`Switched to the ${ACCOUNT_LABEL[a as Account]} Claude account${note ? `. ${note}` : ''}`);
+    this.s.move.to(a as Account);
   }
 
   async setPermissionMode(asked: string) {

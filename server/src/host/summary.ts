@@ -108,6 +108,13 @@ function asksField(
   return { pending: 1, ask: 'Build plan', asks: [`plan:${slug}:${at}`] };
 }
 
+// Only with something to go on with: without it the wait ends by itself, and there is nothing to tell in a list.
+export function waitsField({ wait, waiting }: AgentSession): Pick<LiveChat, 'waits'> {
+  const now = wait?.now;
+  if (!now || !(now.cut || waiting.queued.length)) return {};
+  return { waits: { why: now.why, ...(now.until && { until: now.until }) } };
+}
+
 const linksOf = ({
   spawnedBy,
   sideOf,
@@ -148,6 +155,7 @@ export function summary(chat: AgentSession, { stalled, unseen, quietTurns, run, 
     ...(Object.keys(spend.week).length > 0 && { spend }),
     stalled,
     ...(chat.failed && { failed: true }),
+    ...waitsField(chat),
     ...(unseen && { unseen: true }),
     ...(quietTurns && { quietTurns }),
     ...modelField(s.session.model),

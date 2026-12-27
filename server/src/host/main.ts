@@ -290,4 +290,8 @@ night.start(() => runs.list(), tellHeld);
 setInterval(() => {
   for (const chat of [...[...live.values()].map((l) => l.chat), ...tasks.values()]) chat.approvals.wake();
 }, 5000);
+// Another account can get room, or lose it, without any news of the chat.
+setInterval(() => {
+  for (const { chat } of live.values()) if (chat.move.changes) chat.move.tell();
+}, 60_000);
 void moveProjects().catch((err) => log('mekk', 'could not move the project folders', err));

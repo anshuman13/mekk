@@ -31,6 +31,7 @@ import { backStore } from '../../session/backStore.js';
 import { undone } from '../../workspace/kept/undone.js';
 import { laterStore } from '../../session/later.js';
 import { forgetModes } from '../../session/mode.js';
+import { forgetAccountLines } from '../../session/account/accountLines.js';
 import { forgetStops } from '../../session/stops.js';
 import { forgetTrees } from '../../workspace/chatTree.js';
 import { isUnmerged, removeWork } from '../../workspace/chatWork.js';
@@ -149,6 +150,7 @@ async function removeChat(left: Left) {
   undone.forget(all);
   forgetModes(all);
   forgetStops(all);
+  forgetAccountLines(all);
   forgetProviders(all);
   await forgetSaved(ids);
   await Promise.all([

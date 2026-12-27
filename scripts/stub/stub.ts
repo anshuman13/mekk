@@ -45,6 +45,8 @@
 // sets the other Macs it lists, so a second stub can be one of them.
 // POST /stub/waits with `command`, `question`, `plan`, `files` or several makes such chats wait (waits.ts), without a
 // word none. An answer from an app ends the wait, and other Macs are told over /api/waiting.
+// POST /stub/account with `full`, `back`, `still`, `week`, `both`, `out`, `personal`, `room`, `failed` or `codex` lists the chat
+// a-prices with its account in that state (account.ts), and a new chat waits for the same one. `none` takes them away.
 // POST /stub/morning makes the brief of the morning after a night (morning.ts) with some of `person`, `question`, `command` (on another
 // Mac), `plan`, `failed` and `built`, all without a word, or `none`. `http://0.0.0.0:7799 Laptop` before them names the other Mac.
 // POST /stub/quiet sets the quiet nights: `on`, `off`, `ring`, `22 7`, or `behind` for a device that has the old hours.
@@ -59,11 +61,18 @@ import live from './fixtures/live.json';
 import personal from './fixtures/personal.json';
 import sessions from './fixtures/sessions.json';
 import spawned from './fixtures/spawned.json';
-import { ROW_WINDOW, type ChatEvent, type ClientMessage, type ServerState } from '../../shared/protocol';
+import {
+  ROW_WINDOW,
+  type ChatEvent,
+  type ClientMessage,
+  type NewChatInfo,
+  type ServerState,
+} from '../../shared/protocol';
 import { pageBefore } from '../../server/src/session/eventLog';
 import { BUILD_STATES, QUESTION, QUESTIONS, buildAfter, buildState, dropComments, takeComments } from './build';
 import { deployAct, deployJob, deployStatus } from './deploy';
 import { StubMorning } from './morning';
+import { ACCOUNT_STATES, AccountChats } from './account';
 import { WAITS, WaitingChats } from './waits';
 import { cardSketch, linkable, setSketch, sketchPage, sketchWrite, taskImage } from './boardSketches';
 import { DESIGN_STATES, DesignBuild } from './design';
@@ -175,6 +184,12 @@ const engine = new EngineChats({
 });
 // The chats that wait for you, for the notifications.
 const waitingChats = new WaitingChats(process.env.STUB_NAME ?? 'Studio', sendLive);
+const accounts = new AccountChats(empty as unknown as ServerState, {
+  changed: (id) => {
+    if (viewed === id) send(initMessages(id)[0]);
+    sendLive();
+  },
+});
 const morning = new StubMorning((names) => waitingChats.set(names));
 // When the build of the open chat began, as its last init said.
 let begun = Date.now() - 60_000;
@@ -236,6 +251,7 @@ function liveChats() {
     ...[...openedChats].map(([id, c]) => ({ ...c, ...(talks.has(id) && talkRow(id)) })),
     ...engineRows(),
     ...waitingChats.rows(),
+    ...accounts.rows(),
     ...newChats.map(({ id, cwd }) => ({
       id,
       cwd,
@@ -300,6 +316,8 @@ function leaveThree() {
 
 // Of a chat that waits, or one with a build on the engine.
 function madeState(id: string | null) {
+  const full = accounts.stateOf(id);
+  if (full) return full as unknown as typeof empty;
   const asked = waitingChats.stateOf(id);
   if (asked) return { ...empty, session: { ...empty.session, ...asked.session }, pending: asked.pending };
   return id && engine.has(id) ? { ...empty, session: { ...empty.session, ...engine.session(id) } } : undefined;
@@ -504,7 +522,8 @@ async function putMark() {
   return json(mark);
 }
 
-const hasNews = (id: string | null) => !id || id === 'c1' || !!largeOf(id) || talks.has(id) || engine.has(id);
+const hasNews = (id: string | null) =>
+  !id || id === 'c1' || !!largeOf(id) || talks.has(id) || engine.has(id) || accounts.has(id);
 
 // The stream stays open after the init, as the server's does.
 function events(id: string | null, long = false) {
@@ -1374,14 +1393,15 @@ const GET: Record<string, (u: URL) => unknown> = {
     };
     return { path: at, ...(at !== '/home' && { parent: at.replace(/\/[^/]+$/, '') }), folders: folders[at] ?? [] };
   },
-  '/api/new-chat': () => ({
-    provider: 'claude',
-    copies: true,
-    branch: 'main',
-    how: { place: 'copy', start: 'now', mode: 'auto' },
-    models: empty.session.models,
-    capabilities: empty.session.capabilities,
-  }),
+  '/api/new-chat': () =>
+    accounts.newChat({
+      provider: 'claude',
+      copies: true,
+      branch: 'main',
+      how: { place: 'copy', start: 'now', mode: 'auto' },
+      models: empty.session.models,
+      capabilities: empty.session.capabilities,
+    } as NewChatInfo),
   ...projectGet((path) =>
     path.endsWith('.sketch.json')
       ? { content: JSON.stringify(path.includes('phone') ? pocket : described), original: '', mtime: 1 }
@@ -1590,10 +1610,11 @@ function talked(body: string, chatId: string | null) {
 // The server answers `new_session` with the init of a chat in that folder, which starts on its text.
 type NewSession = Extract<ClientMessage, { type: 'new_session' }>;
 function openNew(body: string) {
-  const { type, cwd, text, how } = JSON.parse(body || '{}') as Partial<NewSession>;
+  const { type, cwd, text, how, account } = JSON.parse(body || '{}') as Partial<NewSession>;
   if (type !== 'new_session') return;
   const id = newChats.length ? `c4-${newChats.length}` : 'c4';
   viewed = id;
+  if (accounts.start(id, text, account)) return;
   const folder = cwd || chat.session.cwd;
   const [init] = initMessages('c4') as { type: string; state: typeof chat }[];
   const session = { ...empty.session, id, cwd: folder, cache: null, permissionMode: how?.mode ?? 'auto' };
@@ -1663,6 +1684,7 @@ function answered(body: string) {
 function acted(u: URL, body: string) {
   if (u.pathname === '/api/cmd') {
     if (waitingChats.take(u, body)) return;
+    if (accounts.take(u.searchParams.get('chat') || viewed, JSON.parse(body || '{}'))) return;
     command(body, u.searchParams.get('chat'));
   }
   if (u.pathname === '/api/sessions/seen') sawFinished(u);
@@ -1718,6 +1740,8 @@ const SCRIPTS: Record<string, (body: string, u: URL) => Response | Promise<Respo
   build: (body) => scriptBuild(body.trim()),
   builds: listBuilds,
   macs: setMacs,
+  account: (body) =>
+    accounts.set(body.trim()) ? json({ ok: true }) : json({ error: `body: ${ACCOUNT_STATES.join(', ')} or none` }, 400),
   waits: (body) =>
     waitingChats.set(body.split(/\s+/).filter(Boolean))
       ? json({ ok: true })
