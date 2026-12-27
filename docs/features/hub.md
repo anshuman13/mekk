@@ -113,12 +113,14 @@ done and tasks that kept moving. The number of them stands beside Needs you in t
   page opens at once and asks for the code the row shows. The code is on the clipboard already, and a press on it copies it again. The row goes on by itself.
   When it worked the steps close, and the account's row has the address.
   Another account than before, or one Mekk already has, is said with Sign in again first. A failure is one sentence with one button (a wrong
-  code has Get a new code) and the command's own line behind Show why. Settings > Accounts has the same sign-in for each Claude account
+  code has Get a new code) and the command's own line behind Show why. Settings > Accounts has the sign-in as a page (`page.rs`) for each Claude account
   ([models.md](models.md#personal-and-work-claude-accounts)) and for Codex
 - **Sign in** on the phone (`codex/setup/SignInPage.kt`) is a page with one step at a time, from Settings > Accounts or a setup
-  row. The sign-in page opens in the browser at once, and Copy link is for another browser or a private window. For Claude,
-  Paste code takes the code from the clipboard and sends it; a link or a sentence is not sent. For ChatGPT the page shows the
-  code to type and asks the server every 3 seconds while it is on screen. The code is in no saved state, log or error
+  row. Open the page opens the sign-in page in the browser, and Copy the link is for another browser or a private window. For Claude
+  the code goes in the field, or Paste code takes it from the clipboard and sends it; a link or a sentence is not sent. A code that is
+  wrong or old says so under the field, with Get a new code. For ChatGPT the page shows the code to type, copies it as it opens the page,
+  and goes on by itself. It ends with who is signed in, Done, and Wrong account, which starts again. The code is in no saved state, log or error
+
 ### Thread
 
 The phone's conversation with Mordin is one thread (`codex/thread/`), which his box opens, the oldest message at the top. It opens at the bottom, and older

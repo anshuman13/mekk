@@ -79,7 +79,7 @@ export class Messages {
     const account = this.account();
     if (!account) return this.host.system(`OpenRouter refused the key (${why}); check it in Settings`);
     this.host.signedOut(
-      `The ${ACCOUNT_LABEL[account]} account is signed out (${why}). Sign in under Settings > Models`,
+      `The ${ACCOUNT_LABEL[account]} account is signed out (${why}). Sign in under Settings > Accounts`,
     );
   }
 

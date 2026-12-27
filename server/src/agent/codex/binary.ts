@@ -19,7 +19,7 @@ export function codexBin(env: NodeJS.ProcessEnv = process.env, home = os.homedir
   return dirs.map((d) => path.join(d, 'codex')).find((f) => existsSync(f)) ?? 'codex';
 }
 
-export const NOT_SIGNED_IN = 'Codex is not signed in: open Settings > Models on the desktop';
+export const NOT_SIGNED_IN = 'Codex is not signed in: open Settings > Accounts on the desktop';
 
 // biome-ignore lint/style/noProcessEnv: under the temp HOME in tests, which clear CODEX_HOME
 export const codexHome = () => process.env.CODEX_HOME || path.join(os.homedir(), '.codex');

@@ -1,28 +1,27 @@
-// Settings > Models: who the Claude accounts and ChatGPT are signed in as on the connected Mac, with the sign-in of `hub::setup`.
+// Settings > Accounts: who the Claude accounts and ChatGPT are signed in as on the connected Mac and what each has left,
+// a page for each, and the OpenRouter key. The sign-in is a page of `hub::setup`.
+use gpui_kit::component::Sizable;
+use gpui_kit::component::input::Input;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use tilework_gpui::Button;
 
-use super::Settings;
 use super::data::ClaudeAccount;
+use super::{Settings, parts};
 use crate::chat::account::until_time;
-use crate::theme::Colors;
-use crate::theme::kit::Tip as _;
-use crate::theme::{Theme, kit, tokens};
+use crate::format::plural;
+use crate::hub::setup::{Leaving, sign_out_dialog};
+use crate::page_picture;
+use crate::theme::dialog::{self, Dialog};
+use crate::theme::press::on;
+use crate::theme::{Colors, kit, tokens};
 use crate::time::now_ms;
 
-// The email and organisation, or the state when they are not known, and the button's label.
-pub fn looks(a: &ClaudeAccount) -> (String, &'static str) {
-    let who: Vec<&str> = [&a.email, &a.org].into_iter().flatten().map(String::as_str).collect();
-    let who = who.join(" · ");
-    match a.state.as_str() {
-        "in" if who.is_empty() => ("Signed in".into(), "Switch account"),
-        "in" => (who, "Switch account"),
-        "lost" if !who.is_empty() => (format!("Signed out · {who}"), "Sign in"),
-        "lost" => ("Signed out".into(), "Sign in"),
-        _ if a.install => ("Not installed on this Mac".into(), "Install"),
-        _ => ("Not signed in".into(), "Sign in"),
-    }
-}
+const KEY_W: Pixels = px(220.);
+
+// Shows what this account has used, by the name Usage has for it.
+pub struct ShowUsage(pub String);
+impl EventEmitter<ShowUsage> for Settings {}
 
 // What is left of the window that ends first, only for an account that can be used.
 pub fn room(a: &ClaudeAccount, now: i64) -> Option<String> {
@@ -37,27 +36,35 @@ pub fn room(a: &ClaudeAccount, now: i64) -> Option<String> {
     Some(format!("{least}% left"))
 }
 
-// Both numbers, which show when you point at it.
-pub fn numbers(a: &ClaudeAccount) -> Option<String> {
-    let left = a.left.as_ref()?;
-    let part = |name: &str, n: Option<u32>| n.map(|n| format!("{name}: {n}% left"));
-    let parts: Vec<String> = [part("Next 5 hours", left.hours), part("This week", left.week)]
+// "2 sessions and 1 routine", what a signed out account holds up.
+fn held(a: &ClaudeAccount) -> Option<String> {
+    let routines = a.waiting.iter().filter(|w| w.routine).count();
+    let sessions = a.waiting.len() - routines;
+    let part = |n: usize, what: &str| (n > 0).then(|| plural(n, what));
+    let parts: Vec<String> = [part(sessions, "session"), part(routines, "routine")]
         .into_iter()
         .flatten()
         .collect();
-    (!parts.is_empty()).then(|| parts.join(" · "))
+    (!parts.is_empty()).then(|| parts.join(" and "))
 }
 
-// What a signed out account holds up. The titles are short enough to read, so only the first ones have theirs.
-pub fn waits(a: &ClaudeAccount) -> Option<String> {
-    const NAMED: usize = 3;
-    let titles: Vec<&str> = a.waiting.iter().map(|c| c.title.as_str()).collect();
-    let more = titles.len().saturating_sub(NAMED);
-    let mut named = titles.iter().take(NAMED).copied().collect::<Vec<_>>().join(", ");
-    if more > 0 {
-        named = format!("{named} and {more} more");
+// The same with a verb that fits the number.
+fn held_do(a: &ClaudeAccount, one: &str, more: &str) -> Option<String> {
+    let verb = if a.waiting.len() == 1 { one } else { more };
+    held(a).map(|h| format!("{h} {verb}"))
+}
+
+// Who it is signed in as, or why it is not.
+pub fn who(a: &ClaudeAccount) -> String {
+    match a.state.as_str() {
+        "in" => {
+            let who = a.email.clone().or_else(|| a.org.clone());
+            who.unwrap_or_else(|| "Signed in".into())
+        }
+        "lost" => held_do(a, "waits", "wait").map_or("Signed out".into(), |h| format!("Signed out. {h}.")),
+        _ if a.install => "Not installed on this Mac".into(),
+        _ => "Not signed in".into(),
     }
-    (!titles.is_empty()).then(|| format!("Waits for it: {named}"))
 }
 
 impl Settings {
@@ -76,84 +83,222 @@ impl Settings {
         );
     }
 
-    fn account(&self, a: &ClaudeAccount, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
-        let name = |part: &str| ElementId::Name(format!("st-{part}-{}", a.id).into());
-        let steps = self.setup.update(cx, |s, cx| {
-            s.steps(&a.id, c, cx).or_else(|| s.leaving(&a.id, &a.slot, c, cx))
-        });
-        let (who, label) = looks(a);
-        let buttons = steps.is_none().then(|| {
-            let id = a.id.clone();
-            let sign_in = if a.state == "lost" {
-                kit::primary(name("signin"), label, "", c)
-            } else {
-                kit::button(name("signin"), label, c)
-            }
-            .on_click(cx.listener(move |s, _, window, cx| {
-                s.setup.update(cx, |s, cx| s.sign_in(&id, window, cx));
-            }));
-            let id = a.id.clone();
-            let sign_out = (a.state == "in").then(|| {
-                kit::button(name("signout"), "Sign out", c)
-                    .on_click(cx.listener(move |s, _, _, cx| s.setup.update(cx, |s, cx| s.ask_out(&id, cx))))
-            });
-            div().flex().gap(tokens::SPACE_8).child(sign_in).children(sign_out)
-        });
-        let same = a.same.clone().map(|text| {
-            div()
-                .flex()
-                .items_center()
-                .gap(tokens::SPACE_4)
-                .text_size(tokens::TEXT_SMALL)
-                .text_color(c.warn)
-                .child(kit::icon("warning", tokens::ICON, c.warn))
-                .child(text)
-        });
-        let held = waits(a).map(|text| div().text_size(tokens::TEXT_SMALL).text_color(c.fg_muted).child(text));
-        let left = room(a, now_ms()).map(|text| {
-            let word = kit::meta(text, if a.full_until.is_some() { c.warn } else { c.fg_muted }).id(name("room"));
-            match numbers(a) {
-                Some(n) => word.tip(n),
-                None => word,
-            }
-        });
-        div()
-            .id(name("account"))
-            .flex()
-            .flex_col()
-            .child(
-                kit::still_row(name("line"))
-                    .child(kit::lines(a.slot.clone(), Some(who), c).children(same).children(held))
-                    .children(left)
-                    .children(buttons),
-            )
-            .children(steps.map(|s| div().px(kit::ROW_PAD).pb(tokens::SPACE_12).child(s)))
+    // What the account whose page is open holds up, kept as the list has none of it once it is signed in.
+    fn sign_in(&mut self, a: &ClaudeAccount, window: &mut Window, cx: &mut Context<Self>) {
+        self.held = held_do(a, "goes", "go");
+        self.account = None;
+        let id = a.id.clone();
+        self.setup.update(cx, |s, cx| s.sign_in_page(&id, window, cx));
+        cx.notify();
+    }
+
+    pub(super) fn show_account(&mut self, id: Option<String>, cx: &mut Context<Self>) {
+        self.account = id;
+        cx.notify();
+    }
+
+    fn all_accounts(&self) -> impl Iterator<Item = &ClaudeAccount> {
+        self.accounts.iter().flat_map(|v| v.accounts.iter().chain(&v.codex))
+    }
+
+    fn account_row(&self, a: &ClaudeAccount, first: bool, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
+        let id = SharedString::from(format!("st-account-{}", a.id));
+        if a.state == "in" {
+            let to = a.id.clone();
+            let who = match &a.same {
+                Some(same) => format!("{} · {same}", who(a)),
+                None => who(a),
+            };
+            let row = parts::row(id, a.slot.clone(), who, c)
+                .children(room(a, now_ms()).map(|text| parts::quiet_value(text, c)));
+            return kit::stop(parts::opens(row, c), c, cx)
+                .on_click(cx.listener(move |s, _, _, cx| s.show_account(Some(to.clone()), cx)))
+                .into_any_element();
+        }
+        let (button, account) = (SharedString::from(format!("st-signin-{}", a.id)), a.clone());
+        let press = on(cx, move |s: &mut Self, window, cx| s.sign_in(&account, window, cx));
+        let button = Button::new(button, if a.install { "Install" } else { "Sign in" }).round();
+        // Only the first one that needs you is the main button.
+        let button = if first { button.primary() } else { button };
+        parts::row(id, a.slot.clone(), who(a), c)
+            .child(button.on_click(move |_, window, cx| press(window, cx)))
             .into_any_element()
     }
 
-    pub(super) fn accounts_card(&self, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
+    pub(super) fn accounts_el(&mut self, c: &Colors, cx: &mut Context<Self>) -> Div {
+        let signs = self.setup.read(cx).signs().map(str::to_owned);
+        if let Some(id) = signs {
+            let slot = self.all_accounts().find(|a| a.id == id).map(|a| a.slot.clone());
+            let name = slot.unwrap_or_else(|| "this account".into());
+            let held = self.held.clone();
+            let page = self.setup.update(cx, |s, cx| s.page(&name, held.as_deref(), c, cx));
+            return page.unwrap_or_else(parts::column);
+        }
+        let open = self.account.as_ref();
+        if let Some(a) = open
+            .and_then(|id| self.all_accounts().find(|a| a.id == *id && a.state == "in"))
+            .cloned()
+        {
+            return self.account_el(&a, c, cx);
+        }
+        let mac = self.mac_name(cx);
+        let mut page = parts::column().child(parts::title(
+            "Accounts",
+            format!("The logins your sessions run on, on {mac}"),
+            c,
+        ));
         let unread = self.accounts_unread.as_ref().map(|e| {
-            let retry = kit::button("st-accounts-retry", "Retry", &c)
+            let retry = kit::button("st-accounts-retry", "Retry", c)
                 .on_click(cx.listener(|s, _, window, cx| s.load_accounts(window, cx)));
-            crate::theme::failed(cx, format!("Could not read the accounts: {e}"), Some(retry), &c)
+            crate::theme::failed(cx, format!("Could not read the accounts: {e}"), Some(retry), c)
         });
-        let Some(v) = &self.accounts else {
-            return unread.unwrap_or_else(|| {
-                let rows = kit::loading("st-accounts-loading", 2);
-                kit::group(kit::section("Accounts", &c), rows)
-            });
+        let waits = self.accounts.is_none() && unread.is_none();
+        page = page.children(unread);
+        if waits {
+            page = page.child(kit::loading("st-accounts-loading", 2));
+        }
+        if let Some(v) = self.accounts.clone() {
+            let needs = v.accounts.iter().chain(&v.codex).find(|a| a.state == "lost");
+            let none = needs.is_none() && !v.accounts.iter().chain(&v.codex).any(|a| a.state == "in");
+            let main = needs.or(v.accounts.first().filter(|_| none)).map(|a| a.id.clone());
+            // The signed out ones first, the rest as they are.
+            let (out, rest): (Vec<_>, Vec<_>) = v.accounts.iter().partition(|a| a.state == "lost");
+            let groups = [("Claude", [out, rest].concat()), ("ChatGPT", v.codex.iter().collect())];
+            for (name, accounts) in groups {
+                if accounts.is_empty() {
+                    continue;
+                }
+                let rows = accounts
+                    .into_iter()
+                    .map(|a| self.account_row(a, main.as_ref() == Some(&a.id), c, cx));
+                let card = parts::card(rows.collect(), c);
+                page = page.child(parts::head(name, c)).child(card);
+            }
+        }
+        page.child(parts::head("OpenRouter", c))
+            .child(parts::card(vec![self.key_row(&mac, c, cx)], c))
+    }
+
+    // One login: who it is, what it has left, and the ways to another one and out.
+    fn account_el(&self, a: &ClaudeAccount, c: &Colors, cx: &mut Context<Self>) -> Div {
+        let fact = |id: &'static str, name: &'static str, text: &Option<String>| {
+            let value = |t: &String| {
+                parts::row(id, name, "", c)
+                    .child(parts::value(t.clone(), c))
+                    .into_any_element()
+            };
+            text.as_ref().map(value)
         };
-        let title = format!("Accounts on {}", v.mac);
-        // The signed out ones first, the rest as they are.
-        let (out, rest): (Vec<_>, Vec<_>) = v.accounts.iter().chain(&v.codex).partition(|a| a.state == "lost");
-        let rows = out.into_iter().chain(rest).map(|a| self.account(a, &c, cx)).collect();
-        let group = kit::group(kit::section(title, &c), kit::list(rows, kit::ROW_PAD, &c));
-        div()
+        let usage = parts::row("st-account-usage", "Usage", "", c)
+            .children(room(a, now_ms()).map(|t| parts::quiet_value(t, c)));
+        let of = a.id.rsplit(':').next().unwrap_or(&a.id).to_owned();
+        let usage = kit::stop(parts::opens(usage, c), c, cx)
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(ShowUsage(of.clone()))))
+            .into_any_element();
+        let rows = [
+            fact("st-account-email", "Email", &a.email),
+            fact("st-account-org", "Organisation", &a.org),
+            Some(usage),
+        ];
+        let leaving = self.setup.read(cx).leaves(&a.id).cloned();
+        let failed = match &leaving {
+            Some(Leaving::Failed(why)) => Some(kit::error_line(format!("Not signed out: {why}"), c)),
+            _ => None,
+        };
+        let runs = leaving == Some(Leaving::Runs);
+        let account = a.clone();
+        let switch = on(cx, move |s: &mut Self, window, cx| s.sign_in(&account, window, cx));
+        let id = a.id.clone();
+        let out = on(cx, move |s: &mut Self, _, cx| {
+            s.setup.update(cx, |s, cx| s.ask_out(&id, cx))
+        });
+        let foot = div()
             .flex()
-            .flex_col()
-            .gap(tokens::SPACE_12)
-            .children(unread)
-            .child(group)
+            .justify_end()
+            .gap(tokens::SPACE_8)
+            .child(
+                Button::new("st-switch", "Switch account")
+                    .round()
+                    .disabled(runs)
+                    .on_click(move |_, window, cx| switch(window, cx)),
+            )
+            .child(
+                Button::new("st-signout", if runs { "Signing out" } else { "Sign out" })
+                    .round()
+                    .disabled(runs)
+                    .on_click(move |_, window, cx| out(window, cx)),
+            );
+        parts::column()
+            .child(
+                parts::back("st-account-back", "Accounts", c)
+                    .on_click(cx.listener(|s, _, _, cx| s.show_account(None, cx))),
+            )
+            .child(parts::title(a.slot.clone(), a.same.clone().unwrap_or_default(), c))
+            .child(parts::card(rows.into_iter().flatten().collect(), c))
+            .children(failed)
+            .child(foot)
+    }
+
+    // The key itself is never shown again once it is saved.
+    fn key_row(&self, mac: &str, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
+        let Some(router) = &self.router else {
+            return parts::row("st-key", "Key", "Loading", c).into_any_element();
+        };
+        if router.has_key && !self.key_edits {
+            let edit = cx.listener(|s, _, window, cx| {
+                s.key_edits = true;
+                s.key.update(cx, |k, cx| k.focus(window, cx));
+                cx.notify();
+            });
+            let remove = cx.listener(|s, _, _, cx| s.ask_key(true, cx));
+            return parts::row("st-key", "Key", "You pay OpenRouter per use", c)
+                .child(Button::new("st-key-edit", "Replace").quiet().round().on_click(edit))
+                .child(Button::new("st-key-remove", "Remove").quiet().round().on_click(remove))
+                .into_any_element();
+        }
+        let typed = !self.key.read(cx).value().trim().is_empty();
+        let save = Button::new("st-key-save", "Save")
+            .primary()
+            .round()
+            .disabled(!typed || self.busy)
+            .on_click(cx.listener(|s, _, window, cx| s.save_key(false, window, cx)));
+        let cancel = router.has_key.then(|| {
+            let cancel = cx.listener(|s, _, window, cx| {
+                s.key_edits = false;
+                s.key.update(cx, |k, cx| k.set_value("", window, cx));
+                cx.notify();
+            });
+            Button::new("st-key-cancel", "Cancel").quiet().round().on_click(cancel)
+        });
+        let field = div()
+            .relative()
+            .flex_none()
+            .w(KEY_W)
+            .child(Input::new(&self.key).small())
+            .children(page_picture::cover(c));
+        parts::row("st-key", "Key", format!("Kept on {mac}"), c)
+            .child(field)
+            .children(cancel)
+            .child(save)
+            .into_any_element()
+    }
+
+    // The questions of this group, over the whole window.
+    pub(super) fn accounts_asks(&self, cx: &mut Context<Self>) -> Option<Dialog> {
+        if self.key_asks {
+            let stops = match self.router.as_ref().map_or(0, |v| v.chats) {
+                0 => String::new(),
+                1 => "1 open session uses OpenRouter and stops. ".into(),
+                n => format!("{n} open sessions use OpenRouter and stop. "),
+            };
+            let text = format!("{stops}You need the key to use OpenRouter again.");
+            let yes = cx.listener(|s, _, window, cx| s.save_key(true, window, cx));
+            let no = cx.listener(|s, _, _, cx| s.ask_key(false, cx));
+            return Some(dialog::dialog("key-remove", "Remove the OpenRouter key?", text, "Remove", yes, no).deletes());
+        }
+        let a = self
+            .all_accounts()
+            .find(|a| self.setup.read(cx).leaves(&a.id) == Some(&Leaving::Asks))?;
+        Some(sign_out_dialog(&self.setup, a.id.clone(), &a.slot))
     }
 }

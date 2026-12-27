@@ -74,10 +74,9 @@ impl Drawn {
             .update_window(self.window, |_, window, cx| {
                 let settings = shell.read(cx).settings.clone();
                 settings.update(cx, |s, cx| {
-                    s.open("Models", window, cx);
-                    // Configure is open, where the field is.
-                    s.router_open = true;
+                    // Its answer is here, so opening the group asks for nothing that changes the picture.
                     s.router = Some(Default::default());
+                    s.open("Accounts", window, cx);
                     s.public = Some(Default::default());
                     s.key.update(cx, |k, cx| k.set_value(key.to_owned(), window, cx));
                 });

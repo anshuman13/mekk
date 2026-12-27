@@ -1,7 +1,10 @@
 // What Mekk still needs, each with one button: GET /api/setup without the rows that are ok. Home shows one at a time and
 // Settings its sign-in. It is read when Home opens and when the window becomes the active one, at most once a minute, and after an action.
+mod page;
 pub mod rules;
 mod view;
+
+pub use page::sign_out_dialog;
 
 use std::time::{Duration, Instant};
 
@@ -57,6 +60,8 @@ pub struct Setup {
     busy: Option<String>,
     failed: Option<(String, String)>,
     signing: Option<Signing>,
+    // Its page in Settings shows what came of it until it is closed there.
+    stays: bool,
     leaving: Option<(String, Leaving)>,
     // Counts the sign-in's requests: an answer to an earlier one is dropped.
     asks: u64,
@@ -77,10 +82,10 @@ impl Setup {
     pub fn new(api: Api, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let code = cx.new(|cx| InputState::new(window, cx).placeholder("Code"));
         let subs = vec![
-            cx.subscribe(&code, |s, _, ev: &InputEvent, cx| {
-                if matches!(ev, InputEvent::PressEnter { .. }) {
-                    s.send_code(cx);
-                }
+            cx.subscribe(&code, |s, _, ev: &InputEvent, cx| match ev {
+                InputEvent::PressEnter { .. } => s.send_code(cx),
+                InputEvent::Change => cx.notify(),
+                _ => {}
             }),
             wake::on_front(cx, Self::fronted),
         ];
@@ -94,6 +99,7 @@ impl Setup {
             busy: None,
             failed: None,
             signing: None,
+            stays: false,
             leaving: None,
             asks: 0,
             code,
@@ -142,7 +148,7 @@ impl Setup {
         let busy = self.busy.take();
         let done = self
             .signing
-            .take_if(|s| matches!(s.step, Step::Done { warns: None, .. }))
+            .take_if(|s| !self.stays && matches!(s.step, Step::Done { warns: None, .. }))
             .is_some();
         let mut changed = busy.is_some() || done || !std::mem::replace(&mut self.known, true);
         match got {
@@ -295,6 +301,11 @@ impl Setup {
         cx.notify();
     }
 
+    // Where signing `id` out is.
+    pub fn leaves(&self, id: &str) -> Option<&Leaving> {
+        self.leaving.as_ref().filter(|l| l.0 == id).map(|l| &l.1)
+    }
+
     fn stay(&mut self, cx: &mut Context<Self>) {
         self.leaving = None;
         cx.notify();
@@ -384,6 +395,7 @@ impl Setup {
     }
 
     fn cancel(&mut self, cx: &mut Context<Self>) {
+        self.stays = false;
         let Some(s) = self.signing.take() else { return };
         self.asks += 1;
         let api = self.api.clone();

@@ -27,6 +27,7 @@ use crate::shell::away;
 use crate::shell::history::{PageScroll, Spot};
 use crate::theme::Theme;
 use crate::time::now_ms;
+pub use accounts::ShowUsage;
 use data::{ClaudeAccounts, Connect, PublicSettings, RouterView};
 use prefs::{KnownMac, Prefs};
 
@@ -59,7 +60,13 @@ pub struct Settings {
     pub accounts: Option<ClaudeAccounts>,
     pub router: Option<RouterView>,
     pub router_open: bool,
-    // Remove key was pressed, and asks first.
+    // The login whose page is open, by its id.
+    account: Option<String>,
+    // What the login that signs in now held up.
+    held: Option<String>,
+    // Replace was pressed on the key.
+    key_edits: bool,
+    // Remove was pressed on it, and asks first.
     key_asks: bool,
     pub busy: bool,
     pub note: Option<String>,
@@ -146,6 +153,9 @@ impl Settings {
             accounts: None,
             router: None,
             router_open: false,
+            account: None,
+            held: None,
+            key_edits: false,
             key_asks: false,
             busy: false,
             note: None,
@@ -207,10 +217,17 @@ impl Settings {
         );
         self.load_macs(window, cx);
         if self.group == "Accounts" {
-            self.load_accounts(window, cx);
+            self.load_logins(window, cx);
         }
         if self.group == "Notifications" {
             self.load_notices(window, cx);
+        }
+    }
+
+    fn load_logins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.load_accounts(window, cx);
+        if self.router.is_none() {
+            self.router_load(None, false, window, cx);
         }
     }
 
@@ -282,12 +299,15 @@ impl Settings {
 
     pub fn open(&mut self, group: &'static str, window: &mut Window, cx: &mut Context<Self>) {
         self.group = group;
+        self.account = None;
+        self.key_edits = false;
+        self.setup.update(cx, |s, cx| s.close_done(cx));
         self.note = None;
         if group == "Macs" {
             self.load_macs(window, cx);
         }
         if group == "Accounts" {
-            self.load_accounts(window, cx);
+            self.load_logins(window, cx);
         }
         if group == "Notifications" {
             self.load_notices(window, cx);
@@ -408,6 +428,7 @@ impl Settings {
                 }
                 s.router = Some(v);
                 if rekeyed {
+                    s.key_edits = false;
                     s.load(window, cx);
                 }
             },
@@ -549,20 +570,27 @@ impl Settings {
         cx.emit(UseMac);
     }
 
+    // The name of what shows, for its scroll place.
+    fn shows(&self) -> String {
+        format!("{} {}", self.group, self.account.as_deref().unwrap_or(""))
+    }
+
     // What shows, for Back and Forward.
     pub fn place(&self) -> Spot {
-        Spot::new(&[self.group], self.scroll.at(self.group))
+        let parts: Vec<&str> = std::iter::once(self.group).chain(self.account.as_deref()).collect();
+        Spot::new(&parts, self.scroll.at(&self.shows()))
     }
 
     pub fn go_to(&mut self, spot: &Spot, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let parts = spot.parts();
-        let Some(group) = GROUPS.into_iter().find(|g| parts == [*g]) else {
+        let Some(group) = GROUPS.into_iter().find(|g| parts.first() == Some(g)) else {
             return false;
         };
         if self.group != group {
             self.open(group, window, cx);
         }
-        self.scroll.put(group, spot.top);
+        self.account = parts.get(1).map(|id| (*id).to_owned());
+        self.scroll.put(&self.shows(), spot.top);
         cx.notify();
         true
     }
@@ -574,14 +602,25 @@ impl Settings {
         match self.group {
             "General" => page.fact("Your choices", page_text::fields(Prefs::of(cx))),
             "Notifications" => page.fact("Your choices", page_text::fields(&self.notices.facts())),
+            "Accounts" => {
+                let router = self.router.as_ref().is_some_and(|r| r.has_key);
+                let line = |a: &data::ClaudeAccount| {
+                    format!(
+                        "{}: {}",
+                        a.slot,
+                        if a.state == "in" { "signed in" } else { "not signed in" }
+                    )
+                };
+                let all = self.accounts.iter().flat_map(|v| v.accounts.iter().chain(&v.codex));
+                page.list("Logins", all.map(line))
+                    .fact("OpenRouter key", here(if router { "saved" } else { "" }))
+            }
             "Models" => {
                 let s = self.public.clone().unwrap_or_default();
                 let on = |p: &data::ProviderOption| format!("{}: {}", p.label, if p.enabled { "on" } else { "off" });
                 let router = self.router.as_ref();
-                let key = if router.is_some_and(|r| r.has_key) { "saved" } else { "" };
                 page.list("Providers", s.providers.iter().map(on))
                     .fact("Starts with", s.default_provider.unwrap_or_default())
-                    .fact("OpenRouter key", here(key))
                     .fact(
                         "OpenRouter model",
                         router

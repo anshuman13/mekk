@@ -42,12 +42,10 @@ data class Left(val hours: Int? = null, val week: Int? = null)
 @Serializable
 data class WaitingChat(val id: String, val title: String = "", val routine: Boolean = false)
 
-// How many chats and routines a signed out account holds up.
-fun waitsLine(waiting: List<WaitingChat>): String {
-    val (routines, chats) = waiting.partition { it.routine }
-    val count = { n: Int, one: String -> if (n == 0) null else "$n $one${if (n == 1) "" else "s"}" }
-    val what = listOfNotNull(count(chats.size, "chat"), count(routines.size, "routine")).joinToString(" and ")
-    return if (waiting.size == 1) "$what waits for it" else "$what wait for it"
+// How many sessions and routines a signed out account holds up.
+fun waitsLine(waiting: List<WaitingChat>): String = when (waiting.size) {
+    1 -> "1 thing waits."
+    else -> "${waiting.size} things wait."
 }
 
 // codex: the ChatGPT account.
@@ -72,7 +70,7 @@ fun accountLine(account: ClaudeAccount, all: List<ClaudeAccount>): String {
     val who = listOfNotNull(account.email, account.org.takeIf { twice }).joinToString(" · ")
     return when (account.state) {
         "in" -> who.ifEmpty { "Signed in" }
-        "lost" -> listOf("Signed out", who).filter { it.isNotEmpty() }.joinToString(" · ")
+        "lost" -> if (account.waiting.isEmpty()) "Signed out" else "Signed out. ${waitsLine(account.waiting)}"
         else -> if (account.install) "Not installed on this Mac" else "Not signed in"
     }
 }

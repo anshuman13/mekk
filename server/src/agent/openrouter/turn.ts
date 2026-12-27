@@ -84,7 +84,7 @@ export async function runTurn(
       status === 429
         ? 'OpenRouter is rate limiting. Try again in a minute.'
         : status === 401 || status === 403
-          ? 'OpenRouter did not accept the key. Check it in Settings > Models.'
+          ? 'OpenRouter did not accept the key. Check it in Settings > Accounts.'
           : status >= 500
             ? 'OpenRouter is not working right now. Try again in a minute.'
             : `OpenRouter refused the request (${status}). Try again or pick another model.`,

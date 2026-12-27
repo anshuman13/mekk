@@ -125,7 +125,7 @@ fn settings_leave_out_the_key_that_is_typed(cx: &mut TestAppContext) {
         let page = look(&shell, "c1", cx);
         assert_eq!(page["page"], format!("Settings, {group}"));
         assert!(!page.to_string().contains("typed-secret"), "{page}");
-        if group == "Models" {
+        if group == "Accounts" {
             has(&page, &["OpenRouter key: not set\n"]);
         }
     }

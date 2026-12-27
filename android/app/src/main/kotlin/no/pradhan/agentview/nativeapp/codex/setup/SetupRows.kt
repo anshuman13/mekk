@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ListRow
@@ -102,13 +101,12 @@ internal fun rememberFix(
     onLeave: () -> Unit = {},
     say: (String) -> Unit = { hub.notify(it) }
 ): () -> Unit {
-    val uri = LocalUriHandler.current
     val copy = rememberCopyText(quiet = true)
     return {
         when (action.kind) {
             // Settings shows a sign-in that is under way.
             "signin" -> {
-                hub.setup.signIn(action.value) { runCatching { uri.openUri(it) } }
+                hub.setup.signIn(action.value)
                 onLeave()
                 hub.link.value = DeepLink(page = "settings", slug = "models")
             }

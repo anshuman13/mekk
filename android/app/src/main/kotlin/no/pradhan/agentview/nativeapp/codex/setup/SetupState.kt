@@ -64,7 +64,6 @@ class SetupState(private val scope: CoroutineScope, private val api: SetupApi) {
             if (n != reads) return@launch
             val acted = busy
             busy = null
-            if ((signing?.step as? Step.Done)?.let { it.warns == null } == true) signing = null
             got.onSuccess { rows = shownSetup(it) }.onFailure {
                 last = 0
                 if (acted != null) failed = acted to failure(it)
@@ -115,14 +114,12 @@ class SetupState(private val scope: CoroutineScope, private val api: SetupApi) {
         }
     }
 
-    // Starts the sign-in on the Mac and opens its page here. The page approves the account the browser is signed in
-    // to, so SignInPage also offers the link for another browser. Only one runs, so another one ends.
-    fun signIn(id: String, install: Boolean = false, open: (String) -> Unit) {
+    // Starts the sign-in on the Mac. Its page approves the account the browser is signed in to, so SignInPage opens it
+    // only on a press and also offers the link for another browser. Only one runs, so another one ends.
+    fun signIn(id: String, install: Boolean = false) {
         if (signing?.let { it.id != id } == true) cancel()
         failed = null
-        ask(id, Step.Starting, { api.signIn(id, install) }) { reply ->
-            started(reply).also { it.page?.let(open) }
-        }
+        ask(id, Step.Starting, { api.signIn(id, install) }) { started(it) }
     }
 
     fun sendCode(code: String) {
@@ -132,21 +129,18 @@ class SetupState(private val scope: CoroutineScope, private val api: SetupApi) {
     }
 
     // Whether a sign-in that waits for its page went through, asked on coming back from it and on Check.
-    fun check(pressed: Boolean, open: ((String) -> Unit)? = null) {
+    fun check(pressed: Boolean) {
         val s = signing?.takeIf { it.step.page != null || it.step.follows } ?: return
         ask(s.id, s.step, { api.signInState(s.id) }) { reply ->
-            val next = looked(s.step, reply)
-            // Installing went over into signing in.
-            if (s.step == Step.Installing) next?.page?.let { open?.invoke(it) }
-            next ?: s.step.also { if (pressed) signing = s.copy(notYet = true) }
+            looked(s.step, reply) ?: s.step.also { if (pressed) signing = s.copy(notYet = true) }
         }
     }
 
     // Looks again and again while the page is on screen, until the step ends.
-    suspend fun follow(open: (String) -> Unit) {
+    suspend fun follow() {
         while (signing?.step?.follows == true) {
             delay(LOOK_AGAIN_MS)
-            check(pressed = false, open)
+            check(pressed = false)
         }
     }
 
@@ -164,10 +158,12 @@ class SetupState(private val scope: CoroutineScope, private val api: SetupApi) {
         }
     }
 
+    // Leaves the page; one that is not over ends on the Mac too.
     fun cancel() {
         val s = signing ?: return
         asks++
         signing = null
+        if (s.step is Step.Done) return
         scope.launch { api.cancel(s.id) }
     }
 

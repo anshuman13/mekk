@@ -34,7 +34,7 @@ import no.pradhan.agentview.nativeapp.app.push.PushSettings
 import no.pradhan.agentview.nativeapp.app.push.rememberPushRow
 import no.pradhan.agentview.nativeapp.app.quiet.quietOf
 import no.pradhan.agentview.nativeapp.chat.router.RouterPage
-import no.pradhan.agentview.nativeapp.codex.setup.AccountsPage
+import no.pradhan.agentview.nativeapp.codex.setup.Accounts
 import no.pradhan.agentview.nativeapp.codex.setup.SignInPage
 import no.pradhan.agentview.nativeapp.codex.setup.signedInText
 import no.pradhan.agentview.nativeapp.net.Reach
@@ -74,7 +74,7 @@ internal fun SettingsScreen(hub: Hub, onBack: () -> Unit, onOrigin: () -> Unit, 
         SignInPage(hub.setup, signing)
     } else {
         when (path.substringAfterLast('/')) {
-            ACCOUNTS -> SettingsPage("Accounts", up) { AccountsPage(hub, { open(OPENROUTER) }) }
+            ACCOUNTS -> SettingsPage("Accounts", up) { Accounts(hub) { open(OPENROUTER) } }
             OPENROUTER -> RouterPage(hub, up)
             TEXT -> SettingsPage("Text and code", up) { TextSettings(hub) }
             NOTICES -> SettingsPage("Notifications", up) { NoticeSettings(hub) }

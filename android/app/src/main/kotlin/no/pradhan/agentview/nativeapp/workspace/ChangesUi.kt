@@ -97,7 +97,6 @@ import no.pradhan.agentview.nativeapp.ui.RoundMore
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
 import no.pradhan.agentview.nativeapp.ui.agoShort
 import no.pradhan.agentview.nativeapp.ui.codeWrap
-import no.pradhan.agentview.nativeapp.ui.openLink
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
 import no.pradhan.agentview.nativeapp.workspace.changes.ChangesFoot
@@ -165,9 +164,8 @@ fun ChangesScreen(hub: Hub, onBack: () -> Unit, frame: PageFrame? = null) {
     val place = rememberPlace(chat)
     val (load, reload) = rememberLoad(chat) { hub.changes() }
     val next = rememberPush(hub, chat, load.data, reload)
-    val link = openLink()
     val commit = load.data?.let {
-        Committing(hub, chat, hub.commits.of(chat), next ?: it.next, it.status, reload, link)
+        Committing(hub, chat, hub.commits.of(chat), next ?: it.next, it.status, reload)
     }
     val file = place.file.value
     val signing = hub.setup.signing?.takeIf { it.id == GITHUB }
@@ -178,7 +176,7 @@ fun ChangesScreen(hub: Hub, onBack: () -> Unit, frame: PageFrame? = null) {
             // What comes next is another thing once you are signed in.
             DisposableEffect(Unit) { onDispose(reload) }
             BackHandler(onBack = hub.setup::cancel)
-            SignInPage(hub.setup, signing)
+            SignInPage(hub.setup, signing, where = "Changes")
         }
         place.copies.open.value != null -> KeptCopiesPage(hub, chat, place.copies)
         file != null -> FileScreen(hub, file, onBack = {

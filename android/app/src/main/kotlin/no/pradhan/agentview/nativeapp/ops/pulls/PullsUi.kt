@@ -26,11 +26,14 @@ import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
+import no.pradhan.agentview.nativeapp.app.Place
 import no.pradhan.agentview.nativeapp.app.Tab
 import no.pradhan.agentview.nativeapp.app.TellPage
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.hub.pulls.openPull
 import no.pradhan.agentview.nativeapp.app.hub.pulls.pullList
+import no.pradhan.agentview.nativeapp.app.menu.SETTINGS_ROUTE
 import no.pradhan.agentview.nativeapp.app.nav.RootPage
 import no.pradhan.agentview.nativeapp.app.pageText
 import no.pradhan.agentview.nativeapp.codex.setup.GITHUB
@@ -38,7 +41,6 @@ import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.LoadState
 import no.pradhan.agentview.nativeapp.ui.agoShort
 import no.pradhan.agentview.nativeapp.ui.isoMillis
-import no.pradhan.agentview.nativeapp.ui.openLink
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
 
@@ -116,7 +118,6 @@ internal fun PullsScreen(hub: Hub, onBack: () -> Unit, number: Int) {
 
 @Composable
 private fun GhProblemState(hub: Hub, problem: GhProblem, onRetry: () -> Unit) {
-    val link = openLink()
     val signs = hub.setup.signing
     // The sign-in ended, well or not.
     val retry by rememberUpdatedState(onRetry)
@@ -127,7 +128,11 @@ private fun GhProblemState(hub: Hub, problem: GhProblem, onRetry: () -> Unit) {
         small = false,
         action = {
             if (problem.signIn && !hub.readOnly) {
-                Button("Connect", { hub.setup.signIn(GITHUB, open = link) }, variant = ButtonVariant.Filled)
+                // Settings shows a sign-in that is under way.
+                Button("Connect", {
+                    hub.setup.signIn(GITHUB)
+                    hub.go(Place(SETTINGS_ROUTE, "accounts"))
+                }, variant = ButtonVariant.Filled)
             } else {
                 Button("Retry", onRetry)
             }

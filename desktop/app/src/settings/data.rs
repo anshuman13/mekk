@@ -114,6 +114,7 @@ pub struct Left {
 #[serde(default)]
 pub struct WaitingChat {
     pub title: String,
+    pub routine: bool,
 }
 
 // `GET /api/quiet` (server/src/http/quietRoutes.ts). waits: which devices still have older hours, as a sentence.

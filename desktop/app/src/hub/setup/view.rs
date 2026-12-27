@@ -3,8 +3,8 @@ use gpui_kit::component::input::Input;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use super::Setup;
 use super::rules::{Failure, Kind, SetupRow, Step, where_to_open};
-use super::{Leaving, Setup};
 use crate::shell::frames;
 use crate::theme::Colors;
 use crate::theme::kit::Tip as _;
@@ -190,36 +190,5 @@ impl Setup {
                     )
             }
         })
-    }
-
-    // The question before login `id`, called `name`, is signed out, and what came of it.
-    pub fn leaving(&self, id: &str, name: &str, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
-        let (_, leaving) = self.leaving.as_ref().filter(|l| l.0 == id)?;
-        let id = id.to_owned();
-        let stay = kit::button("signout-cancel", "Cancel", c).on_click(cx.listener(|s, _, _, cx| s.stay(cx)));
-        let out = |label: &'static str| {
-            kit::button("signout-go", label, c).on_click(cx.listener(move |s, _, _, cx| s.sign_out(id.clone(), cx)))
-        };
-        let (text, color, buttons) = match leaving {
-            Leaving::Asks => (
-                format!("Sign out of {name}? Its chats wait until you sign in again"),
-                c.fg_muted,
-                Some(line().child(out("Sign out")).child(stay)),
-            ),
-            Leaving::Runs => ("Signing out".into(), c.fg_muted, None),
-            Leaving::Failed(why) => (
-                format!("Not signed out: {why}"),
-                c.err,
-                Some(line().child(out("Retry")).child(stay)),
-            ),
-        };
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap(tokens::SPACE_8)
-                .child(said(text, color))
-                .children(buttons),
-        )
     }
 }

@@ -74,12 +74,12 @@ allowed domains).
 account, next to the personal one in `~/.claude`. Each shares settings, skills, plugins and chat history with `~/.claude` and keeps its own
 login. Run the script before the first sign-in, then sign in under Settings > Accounts.
 
-Settings > Accounts on the desktop lists the Claude accounts and ChatGPT of the Mac the app is connected to, which it names. Each
-shows the email and organisation it is signed in with, "62% left" or "Full until 12:10", and Sign in, or Switch account and Sign out when it is
-signed in. Sign out asks first. The number is the lower one of the next 5 hours and the week; pointing at it shows both. A signed out account stands first, with the chats and routines that wait for it. A routine whose
-account is signed out does not run, and runs once you are signed in again. The link is
-opened by hand, with Open page or Copy link, in the browser or private window that has that account, and the page's code is pasted
-in the row, which then shows the account it got. Two that hold the same email and organisation both say "Same account as Work", and Home
+Settings > Accounts on the desktop lists the Claude accounts and ChatGPT of the Mac the app is connected to, which it names, and has the OpenRouter key. Each
+shows its email and "62% left" or "Full until 12:10", the lower one of the next 5 hours and the week, and opens its page with the
+organisation, Usage, Switch account and Sign out, which asks first. A signed out account stands first with how many sessions and routines wait for it. A routine whose
+account is signed out does not run, and runs once you are signed in again. A sign-in is one page: the link is
+opened by hand, with Open page or Copy link, in the browser or private window that has that account, the page's code is pasted, and it
+ends with the account it got. Two that hold the same email and organisation both say "Same account as Work", and Home
 has a Setup row for it.
 
 On the phone, Settings > Accounts has a row per account with its email and the same number, then ChatGPT and

@@ -43,7 +43,7 @@ class SetupLogicTest {
         fun line(a: ClaudeAccount) = accountLine(a, listOf(a))
         assertEquals(sam, line(account("in", sam)))
         assertEquals("Signed in", line(account("in", null)))
-        assertEquals("Signed out · $sam", line(account("lost", sam)))
+        assertEquals("Signed out", line(account("lost", sam)))
         assertEquals("Not signed in", line(account("none", null)))
         assertFalse(sam in ClaudeAccounts("Mac", listOf(account("in", sam))).toString())
     }

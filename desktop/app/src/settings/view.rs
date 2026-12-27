@@ -9,7 +9,6 @@ use tilework_gpui::Button;
 
 use super::rules::{self, MacButton, MacRow};
 use super::{CONTEXT, Settings, parts};
-use crate::page_picture;
 use crate::theme::Colors;
 use crate::theme::kit::Tip;
 use crate::theme::menu::{self, Entry};
@@ -108,60 +107,6 @@ impl Settings {
         let view = self.router.as_ref();
         let id = self.model_id(cx);
         let ch = rules::choice(view, &id, self.busy);
-        let has_key = view.is_some_and(|v| v.has_key);
-        let mut key_row = vec![
-            div()
-                .relative()
-                .flex_1()
-                .child(Input::new(&self.key).xsmall())
-                .children(page_picture::cover(&c))
-                .into_any_element(),
-        ];
-        if !self.key.read(cx).value().trim().is_empty() {
-            key_row.push(
-                kit::button("st-key-save", "Save key", &c)
-                    .on_click(cx.listener(|s, _, window, cx| s.save_key(false, window, cx)))
-                    .into_any_element(),
-            );
-        }
-        if has_key && !self.key_asks {
-            key_row.push(
-                kit::button("st-key-remove", "Remove key", &c)
-                    .on_click(cx.listener(|s, _, _, cx| s.ask_key(true, cx)))
-                    .into_any_element(),
-            );
-        }
-        let asks = (has_key && self.key_asks).then(|| {
-            let chats = view.map_or(0, |v| v.chats);
-            let stop = match chats {
-                0 => String::new(),
-                1 => "1 open chat uses OpenRouter and stops. ".into(),
-                n => format!("{n} open chats use OpenRouter and stop. "),
-            };
-            div()
-                .flex()
-                .flex_col()
-                .gap(tokens::SPACE_8)
-                .child(div().text_color(c.fg_strong).child("Remove the OpenRouter key?"))
-                .child(
-                    div()
-                        .text_color(c.fg_muted)
-                        .child(format!("{stop}You need the key to use OpenRouter again.")),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .gap(tokens::SPACE_8)
-                        .child(
-                            kit::primary("st-key-keep", "Cancel", "", &c)
-                                .on_click(cx.listener(|s, _, _, cx| s.ask_key(false, cx))),
-                        )
-                        .child(
-                            kit::button("st-key-go", "Remove key", &c)
-                                .on_click(cx.listener(|s, _, window, cx| s.save_key(true, window, cx))),
-                        ),
-                )
-        });
         let fav_label = if ch.favorite { "Remove favorite" } else { "Add favorite" };
         let fav = (ch.valid && view.is_some() && !self.busy).then(|| {
             kit::button("st-fav", fav_label, &c).on_click(cx.listener(move |s, _, window, cx| {
@@ -238,8 +183,6 @@ impl Settings {
             .px(kit::ROW_PAD)
             .pt(tokens::SPACE_4)
             .pb(tokens::SPACE_12)
-            .child(div().flex().items_center().gap(tokens::SPACE_4).children(key_row))
-            .children(asks)
             .child(Input::new(&self.model).xsmall())
             .child(div().flex().gap(tokens::SPACE_4).child(refresh).children(fav))
             .children(stale)
@@ -301,9 +244,7 @@ impl Settings {
         });
         let page = match self.group {
             "Notifications" => self.notices_el(window, cx),
-            "Accounts" => parts::column()
-                .child(parts::title("Accounts", "The logins your sessions run on", &c))
-                .child(self.accounts_card(cx)),
+            "Accounts" => self.accounts_el(&c, cx),
             "Models" => {
                 let about = "What a new session starts with. You can change it in the session.";
                 let rows = self.models(cx);
@@ -331,7 +272,8 @@ impl Render for Settings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = Theme::of(cx).c;
         let page = self.group_el(window, cx);
-        let scroll = self.scroll.show(self.group, true);
+        let asks = (self.group == "Accounts").then(|| self.accounts_asks(cx)).flatten();
+        let scroll = self.scroll.show(&self.shows(), true);
         let tone = if self.note_ok { c.fg_strong } else { c.err };
         let note = self.note.clone().map(|n| {
             let close = kit::icon_button("st-note-close", "Close", "close", &c).on_click(cx.listener(|s, _, _, cx| {
@@ -345,5 +287,6 @@ impl Render for Settings {
             .on_action(cx.listener(Self::back))
             .size_full()
             .child(kit::noted(kit::page(self.group, page).track_scroll(scroll), note))
+            .children(asks)
     }
 }

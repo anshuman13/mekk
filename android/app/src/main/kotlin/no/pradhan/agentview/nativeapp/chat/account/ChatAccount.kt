@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Banner
 import io.github.anshuman13.tilework.Button
@@ -95,9 +94,8 @@ internal fun MoveSheet(to: AccountName, own: String, onAnswer: (Boolean) -> Unit
 // Settings shows a sign-in that is under way.
 @Composable
 private fun rememberSignIn(hub: Hub): (String) -> Unit {
-    val uri = LocalUriHandler.current
     return { account ->
-        hub.setup.signIn("claude:$account") { runCatching { uri.openUri(it) } }
+        hub.setup.signIn("claude:$account")
         hub.link.value = DeepLink(page = "settings", slug = "models")
     }
 }

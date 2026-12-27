@@ -115,9 +115,7 @@ class Committing(
     val draft: CommitDraft,
     val next: GitNext,
     val status: GitStatus,
-    val reload: () -> Unit,
-    // Opens a page in the browser.
-    private val link: (String) -> Unit
+    val reload: () -> Unit
 ) {
     // Each changed file once, those in conflict first.
     val rows = changeRows(status.files).sortedBy { !it.file.conflict }
@@ -288,7 +286,7 @@ class Committing(
             StepDoes.SIGN_IN -> {
                 // The form then has Open it again, also when you give up on it.
                 draft.pull.refused = null
-                hub.setup.signIn(GITHUB, open = link)
+                hub.setup.signIn(GITHUB)
             }
             StepDoes.CHAT -> hub.showChat(chat)
         }

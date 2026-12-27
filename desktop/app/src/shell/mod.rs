@@ -61,7 +61,7 @@ use crate::page_text::PageText;
 use crate::palette::{self, Closed, Palette, Run};
 use crate::protocol::ClientMessage;
 use crate::settings::prefs::{self, Prefs};
-use crate::settings::{Leave, LookAgain, Settings};
+use crate::settings::{Leave, LookAgain, Settings, ShowUsage};
 use crate::sidebar::{
     self, AllChats, ClickedAgain, ListClicked, ListPage, OpenSelected, PAGES, Page, RowState, Sidebar, Started,
 };
@@ -606,6 +606,10 @@ impl Shell {
             }),
             cx.subscribe_in(&settings, window, |s, _, _: &Leave, window, cx| {
                 s.leave_settings(window, cx)
+            }),
+            cx.subscribe(&settings, |s, _, show: &ShowUsage, cx| {
+                s.usage.update(cx, |u, _| u.pick.clone_from(&show.0));
+                s.sidebar.update(cx, |b, cx| b.open_page(Page::Usage, cx));
             }),
             cx.subscribe(&settings, |s, _, _: &LookAgain, cx| s.look_again(cx)),
             cx.subscribe_in(&usage, window, |s, _, show: &ShowSettings, window, cx| {
