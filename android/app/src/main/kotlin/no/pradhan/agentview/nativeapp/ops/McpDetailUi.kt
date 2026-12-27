@@ -3,7 +3,6 @@ package no.pradhan.agentview.nativeapp.ops
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,8 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -26,19 +25,15 @@ import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonRow
 import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.ConfirmDialog
-import io.github.anshuman13.tilework.ErrorState
 import io.github.anshuman13.tilework.HintLine
 import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.Mono
-import io.github.anshuman13.tilework.MoreButton
 import io.github.anshuman13.tilework.MoreRow
-import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.SearchField
 import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.SettingsRow
 import io.github.anshuman13.tilework.Sheet
-import io.github.anshuman13.tilework.SwipeAction
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
@@ -59,15 +54,17 @@ import no.pradhan.agentview.nativeapp.app.hub.setMcpConnector
 import no.pradhan.agentview.nativeapp.chat.can
 import no.pradhan.agentview.nativeapp.chat.composer.ACCOUNT_LABEL
 import no.pradhan.agentview.nativeapp.chat.composer.useText
-import no.pradhan.agentview.nativeapp.chat.transcript.firstLine
 import no.pradhan.agentview.nativeapp.net.Capabilities
 import no.pradhan.agentview.nativeapp.net.McpTool
 import no.pradhan.agentview.nativeapp.sessions.metaLine
-import no.pradhan.agentview.nativeapp.ui.ItemRow
-import no.pradhan.agentview.nativeapp.ui.PageBody
-import no.pradhan.agentview.nativeapp.ui.RowLead
+import no.pradhan.agentview.nativeapp.settings.RowGroup
+import no.pradhan.agentview.nativeapp.ui.FootButton
+import no.pradhan.agentview.nativeapp.ui.FootButtons
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
+import no.pradhan.agentview.nativeapp.ui.PageLine
+import no.pradhan.agentview.nativeapp.ui.RoundMore
+import no.pradhan.agentview.nativeapp.ui.WhereHeader
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
-import no.pradhan.agentview.nativeapp.ui.itemGroup
 import no.pradhan.agentview.nativeapp.ui.openLink
 
 private const val LOGIN_POLLS = 120
@@ -90,45 +87,80 @@ internal fun McpDetail(
     val st = mcpDetailState(r, caps.can("mcpEdit"), caps.can("connectors"))
     val use = { tool: String? -> hub.draftPrompt(useText(r.name, tool)) }
     var q by rememberSaveable(r.name) { mutableStateOf("") }
-    val open = rememberSaveable(r.name) { mutableStateOf(listOf<String>()) }
     var shown by remember(r.name) { mutableStateOf<McpTool?>(null) }
-    val all = r.server.tools.orEmpty()
-    val tools = all.filter { toolMatches(it, q) }
+    val fails = r.status == "failed"
     Column(Modifier.fillMaxSize()) {
-        PageHeader(mcpShortName(r.name), onBack = onBack) {
-            MoreButton { close -> McpDetailMenu(hub, r, st, recheck, close) }
+        WhereHeader(null, "MCP servers", onBack) {
+            RoundMore { close -> McpDetailMenu(hub, r, st, recheck, close) }
         }
-        PageBody {
-            LazyColumn(Modifier.fillMaxSize()) {
-                item { McpStatus(hub, r, st, onCheck) }
-                item { McpActions(hub, r, rows, st, { use(null) }, recheck) }
-                item { McpDetails(hub, r, st, calls, caps.can("mcpEdit")) }
-                if (all.size > TOOL_FILTER_MIN) item { SearchField(q, { q = it }, "Search the tools") }
-                if (tools.isEmpty()) item { NoTools(r, st) }
-                mcpTools(tools, open, q.isNotEmpty(), use.takeIf { st.use }) { shown = it }
-                item { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
+        LazyColumn(Modifier.weight(1f)) {
+            item {
+                LargeTitle(mcpShortName(r.name))
+                PageLine(if (fails) "Does not start" else mcpState(r).first)
             }
+            item { McpFacts(hub, r, st) }
+            if (!fails) item { McpActions(hub, r, rows, st, { use(null) }, recheck) }
+            item { McpDetails(r, st, calls, caps.can("mcpEdit")) }
+            serverTools(r, st, q, { q = it }) { shown = it }
+            item { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
         }
+        if (fails && !hub.readOnly) FixButtons(hub, r, st, onCheck)
     }
     shown?.let { t -> McpToolSheet(t, { use(t.name) }.takeIf { st.use }) { shown = null } }
+}
+
+private fun LazyListScope.serverTools(
+    r: McpRow,
+    st: McpDetailState,
+    query: String,
+    onQuery: (String) -> Unit,
+    onOpen: (McpTool) -> Unit
+) {
+    val all = r.server.tools.orEmpty()
+    val tools = all.filter { toolMatches(it, query) }
+    if (all.size > TOOL_FILTER_MIN) item { SearchField(query, onQuery, "Search the tools") }
+    if (tools.isNotEmpty()) {
+        items(mcpToolGroups(tools), key = { it.first }) { (name, list) -> ToolGroup(name, list, onOpen) }
+    } else if (r.status != "failed") {
+        item { NoTools(r, st) }
+    }
 }
 
 private fun toolMatches(t: McpTool, q: String) =
     listOf(t.name, t.title.orEmpty(), t.description).any { it.contains(q, true) }
 
+// What it says when it does not start, then who is signed in and where it comes from.
 @Composable
-private fun McpStatus(hub: Hub, r: McpRow, st: McpDetailState, onCheck: () -> Unit) {
-    if (!st.showError) {
-        SettingsRow("Status", value = mcpState(r).first)
-        r.server.error?.takeIf { r.server.blocked != null }?.let { HintLine(it) }
-        return
-    }
-    ErrorState(
-        "Could not connect to ${mcpShortName(r.name)}",
-        small = true,
-        action = if (st.reconnect) "Reconnect" else "Check again",
-        onRetry = { if (st.reconnect) hub.command(mcpReconnectCmd(r.name)) else onCheck() }
+private fun McpFacts(hub: Hub, r: McpRow, st: McpDetailState) {
+    val groups by hub.mcpGroups.collectAsStateWithLifecycle()
+    WhileStarted(r.name) { hub.setup.readAccounts() }
+    val says = r.server.error?.takeIf { st.showError || r.server.blocked != null }
+    val email = r.account?.takeIf { r.status == "connected" }?.let { whoIs(hub, it) }
+    val from = r.source ?: metaLine(mcpScope(r.server.scope).first, mcpScope(r.server.scope).second)
+    val group = mcpGroup(r, groups).replaceFirstChar { it.uppercase() }
+    val saysRow = @Composable { ListRow("What it says", says.orEmpty()) }
+    val emailRow = @Composable { ListRow("Signed in as", email.orEmpty()) }
+    RowGroup(
+        null,
+        saysRow.takeIf { says != null },
+        emailRow.takeIf { email != null },
+        { SettingsRow("From", value = from) },
+        { SettingsRow("Used by", value = group) }
     )
+}
+
+@Composable
+private fun FixButtons(hub: Hub, r: McpRow, st: McpDetailState, onCheck: () -> Unit) =
+    FootButtons(hub.shell.snackFloor) {
+        FootButton("Retry", { if (st.reconnect) hub.command(mcpReconnectCmd(r.name)) else onCheck() })
+        FootButton("Fix with an agent", { hub.askChat(mcpFixPrompt(r)) }, filled = true)
+    }
+
+// The tools of one kind; a tap shows what one takes.
+@Composable
+private fun ToolGroup(name: String, tools: List<McpTool>, onOpen: (McpTool) -> Unit) {
+    val rows = tools.map { t -> @Composable { SettingsRow(t.title ?: t.name, value = "", onClick = { onOpen(t) }) } }
+    RowGroup(name, rows)
 }
 
 @Composable
@@ -140,42 +172,6 @@ private fun NoTools(r: McpRow, st: McpDetailState) = Column {
     } else {
         HintLine("No results")
     }
-}
-
-private fun LazyListScope.mcpTools(
-    tools: List<McpTool>,
-    open: MutableState<List<String>>,
-    searching: Boolean,
-    use: ((String) -> Unit)?,
-    onOpen: (McpTool) -> Unit
-) = mcpToolGroups(tools).forEach { (name, list) ->
-    itemGroup(
-        name,
-        list.withIndex().toList(),
-        key = { "$name-${it.index}" },
-        open = searching || name in open.value,
-        onOpen = { open.value += name },
-        start = Tokens.listPad
-    ) { (_, t) -> ToolRow(t, use) { onOpen(t) } }
-}
-
-@Composable
-private fun ToolRow(t: McpTool, use: ((String) -> Unit)?, onOpen: () -> Unit) {
-    val add = use?.let { SwipeAction("Add to chat", "comment") { it(t.name) } }
-    val menu: @Composable ColumnScope.(() -> Unit) -> Unit = { close ->
-        MenuItem("Add to chat", "comment", {
-            close()
-            add?.onSwipe?.invoke()
-        })
-    }
-    ItemRow(
-        t.title ?: t.name,
-        onOpen,
-        RowLead.None,
-        line = firstLine(t.description),
-        start = add,
-        menu = menu.takeIf { add != null }
-    )
 }
 
 // One entry of the server's More menu.
@@ -213,7 +209,7 @@ private fun accountEntries(hub: Hub, r: McpRow, st: McpDetailState, recheck: () 
 }
 
 private fun chatEntry(hub: Hub, r: McpRow, on: Boolean) =
-    McpEntry(if (on) "Enable" else "Disable for this chat", if (on) "play" else "circle-slash") {
+    McpEntry(if (on) "On in this session" else "Off in this session", if (on) "play" else "circle-slash") {
         hub.command(mcpToggleCmd(r.name, on))
     }
 
@@ -225,14 +221,14 @@ private fun moveEntry(hub: Hub, r: McpRow, groups: Map<String, String>): McpEntr
 }
 
 private fun hideEntry(hub: Hub, r: McpRow, hidden: Boolean) =
-    McpEntry(if (hidden) "Show it again" else "Hide from the list", if (hidden) "eye" else "eye-closed") {
+    McpEntry(if (hidden) "Show it again" else "Hide", if (hidden) "eye" else "eye-closed") {
         hub.hideMcp(r, !hidden)
     }
 
 private fun Hub.hideMcp(r: McpRow, hide: Boolean) {
     setMcpGroup(mcpHideKey(r.name), if (hide) "hidden" else "shown")
     if (!hide) return
-    undoable.tryEmit(Undoable("${mcpShortName(r.name)} is hidden. Chats still have it.") { hideMcp(r, false) })
+    undoable.tryEmit(Undoable("${mcpShortName(r.name)} is hidden. Sessions still have it.") { hideMcp(r, false) })
 }
 
 private fun Hub.setMcpGroup(service: String, group: String) {
@@ -369,25 +365,16 @@ private fun macHint(opened: Boolean, mac: String) = if (opened) {
 }
 
 @Composable
-private fun McpDetails(hub: Hub, r: McpRow, st: McpDetailState, calls: Pair<Int, Int>?, canEdit: Boolean) {
-    val groups by hub.mcpGroups.collectAsStateWithLifecycle()
+private fun McpDetails(r: McpRow, st: McpDetailState, calls: Pair<Int, Int>?, canEdit: Boolean) {
     var open by rememberSaveable(r.name) { mutableStateOf(false) }
     val s = r.server
-    val (scope, where) = mcpScope(s.scope)
     val facts = listOf(
-        "Error" to s.error.takeIf { st.showError },
         "Version" to s.version,
         (if (s.command?.startsWith("http") == true) "URL" else "Command") to s.command,
         "Env" to s.env?.joinToString("  "),
-        "From" to (r.source ?: metaLine(scope, where)),
-        "In chat" to st.inChat,
-        if (r.account != null) {
-            "Account" to (ACCOUNT_LABEL[r.account] ?: r.account)
-        } else {
-            "Group" to mcpGroup(r, groups).replaceFirstChar { it.uppercase() }
-        },
+        "In this session" to st.inChat,
         "Edit" to "~/.codex/config.toml, then Reconnect".takeIf { !canEdit && r.connector == null },
-        "Used in this chat" to mcpUsage(r, calls)
+        "Used in this session" to mcpUsage(r, calls)
     )
     MoreRow(if (open) "Hide details" else "Show details", { open = !open }, start = Tokens.listPad)
     if (open) facts.forEach { (name, value) -> if (!value.isNullOrEmpty()) ListRow(name, value) }

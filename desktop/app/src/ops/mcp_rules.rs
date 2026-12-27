@@ -614,3 +614,38 @@ pub fn setup_prompt(command: &str) -> String {
          If I did not sign in, say so and offer to try again or to take it out."
     )
 }
+
+// What Fix with an agent asks for.
+pub fn fix_prompt(name: &str, why: &str) -> String {
+    format!(
+        "The MCP server {name} does not start. It says: {why}\n\
+         Find out why and tell me what is wrong. Ask me before you change its settings or stop another program."
+    )
+}
+
+// What a tool takes, a line for each input: its name, what kind it is and whether it is needed.
+pub fn inputs(tool: &McpTool) -> Vec<(String, String)> {
+    let Some(schema) = &tool.input_schema else {
+        return vec![];
+    };
+    let needed = schema["required"].as_array().into_iter().flatten();
+    let needed: Vec<&str> = needed.filter_map(|v| v.as_str()).collect();
+    let line = |(name, about): (&String, &serde_json::Value)| {
+        let kind = match about["type"].as_str().unwrap_or("") {
+            "string" => "text",
+            "integer" | "number" => "number",
+            "boolean" => "yes or no",
+            "array" => "list",
+            other => other,
+        };
+        let need = needed.contains(&name.as_str()).then_some("needed");
+        let says = [Some(kind).filter(|k| !k.is_empty()), need];
+        (name.clone(), says.into_iter().flatten().collect::<Vec<_>>().join(", "))
+    };
+    schema["properties"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(line)
+        .collect()
+}

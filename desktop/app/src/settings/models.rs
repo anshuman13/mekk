@@ -20,10 +20,7 @@ impl Settings {
     pub(super) fn models_el(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
         let about = "What a new session starts with. You can change it in the session.";
         let page = parts::column().child(parts::title("Models", about, c));
-        let start = match &self.public {
-            Some(_) => Some(self.start_row(c, cx)),
-            None => None,
-        };
+        let start = self.public.is_some().then(|| self.start_row(c, cx));
         let page = match start {
             Some(Some(row)) => page
                 .child(parts::head("New sessions", c))
@@ -112,7 +109,7 @@ impl Settings {
         let mut rows: Vec<_> = shown.map(|m| self.model_row(m, v, used, c, cx)).collect();
         let left = n - rows.len();
         if left > 0 {
-            let more = kit::more_row("st-models-more", format!("Show {} more", left.min(ROWS * 2)), c).on_click(
+            let more = parts::more("st-models-more", format!("Show {} more", left.min(ROWS * 2)), c).on_click(
                 cx.listener(|s, _, _, cx| {
                     s.models_shown = s.models_shown.max(ROWS) + ROWS * 2;
                     cx.notify();

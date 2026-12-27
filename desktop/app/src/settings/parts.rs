@@ -177,3 +177,20 @@ pub fn filter(input: &Entity<InputState>, c: &Colors) -> Div {
                 .child(Input::new(input).appearance(false).small()),
         )
 }
+
+// The last line of a card that is not whole.
+pub fn more(id: impl Into<ElementId>, label: impl Into<SharedString>, c: &Colors) -> Stateful<Div> {
+    let strong = c.fg_strong;
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .h(tokens::ROW_H)
+        .px(INSET)
+        .text_size(tokens::TEXT_META)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(c.fg_muted)
+        .cursor_pointer()
+        .hover(move |d| d.text_color(strong))
+        .child(label.into())
+}

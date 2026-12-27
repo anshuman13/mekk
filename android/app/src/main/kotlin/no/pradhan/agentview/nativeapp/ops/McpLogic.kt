@@ -1,5 +1,7 @@
 package no.pradhan.agentview.nativeapp.ops
 
+import no.pradhan.agentview.nativeapp.net.McpServer
+
 // web McpDetail: how a Needs login row logs in. claude.ai connectors on claude.ai for their account, a local server
 // through its own OAuth page.
 enum class McpLogin { ClaudeAi, OAuth }
@@ -60,3 +62,16 @@ fun mcpDetailState(r: McpRow, canEdit: Boolean, connectors: Boolean) = McpDetail
     inChat = if (r.live) "Loaded" else "Not loaded",
     noTools = mcpNoTools(r),
 )
+
+// What Fix with an agent asks for, as fix_prompt on the desktop.
+fun mcpFixPrompt(r: McpRow): String {
+    val why = r.server.error ?: "It did not connect"
+    return "The MCP server ${mcpShortName(r.name)} does not start. It says: $why\n" +
+        "Find out why and tell me what is wrong. Ask me before you change its settings or stop another program."
+}
+
+// "2 need you" beside MCP servers in Settings, by what the open session knows of them.
+fun mcpNeedsText(live: List<McpServer>): String {
+    val n = mcpStatusCounts(mergeMcp(emptyList(), live)).needsYou
+    return if (n == 0) "" else if (n == 1) "1 needs you" else "$n need you"
+}

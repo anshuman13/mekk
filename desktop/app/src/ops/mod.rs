@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use crate::store::Store;
 use crate::theme::Colors;
-use crate::theme::{kit, tokens};
+use crate::theme::tokens;
 
 // Opens a chat from an ops page (the chat that made a pull request).
 pub struct OpenChat(pub String);
@@ -29,9 +29,6 @@ pub fn chat_id(store: &Entity<Store>, cx: &App) -> String {
 pub fn session_field(store: &Entity<Store>, key: &str, cx: &App) -> Value {
     store.read(cx).chats.session.rest.get(key).cloned().unwrap_or_default()
 }
-
-// The height of a `card_row` with meta.
-const CARD_ROW_H: Pixels = tokens::H_ROW_TWO;
 
 // A row: the label over muted meta, then trailing elements.
 pub fn row(
@@ -67,21 +64,6 @@ pub fn row(
                 }),
         )
         .children(trailing)
-}
-
-// A `row` in a `kit::list`, as roomy as a `kit::row`.
-pub fn card_row(
-    id: impl Into<ElementId>,
-    label: String,
-    meta: String,
-    trailing: Vec<AnyElement>,
-    c: &Colors,
-) -> Stateful<Div> {
-    row(id, label, meta, trailing, c)
-        .min_h(kit::ROW_MIN)
-        .px(kit::ROW_PAD)
-        .py(tokens::SPACE_6)
-        .rounded_none()
 }
 
 pub fn tag(text: impl Into<SharedString>, color: Hsla) -> AnyElement {

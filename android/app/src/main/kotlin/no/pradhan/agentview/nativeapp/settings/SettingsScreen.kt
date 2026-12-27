@@ -38,7 +38,9 @@ import no.pradhan.agentview.nativeapp.codex.setup.Accounts
 import no.pradhan.agentview.nativeapp.codex.setup.SignInPage
 import no.pradhan.agentview.nativeapp.codex.setup.signedInText
 import no.pradhan.agentview.nativeapp.net.Reach
+import no.pradhan.agentview.nativeapp.ops.mcpNeedsText
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
+import no.pradhan.agentview.nativeapp.ui.select
 import no.pradhan.agentview.nativeapp.ui.themeOf
 
 private const val ACCOUNTS = "accounts"
@@ -102,13 +104,15 @@ private fun AgentRows(hub: Hub, onPage: (String) -> Unit) {
     WhileStarted(connected) { if (connected) setup.readAccounts() }
     val signedIn = signedInText(setup.accounts?.accounts, providers)
     val router = if (providers.any { it.id == OPENROUTER && it.enabled }) "On" else "Off"
+    val live by hub.store.state.select { it.session?.mcp }
+    val servers = mcpNeedsText(live.orEmpty())
     val offered = providers.filter { it.enabled || it.id == default }.map { it.id to it.label }
     RowGroup(
         "Agents",
         { SettingsRow("Accounts", value = signedIn, onClick = { onPage(ACCOUNTS) }) },
         { ChoiceSetting("New sessions use", offered, default, onPick = hub::setDefaultProvider) },
         { SettingsRow("OpenRouter", value = router, onClick = { onPage(OPENROUTER) }) },
-        { SettingsRow("MCP servers", value = "", onClick = { hub.go(Place(MCP_ROUTE)) }) }
+        { SettingsRow("MCP servers", value = servers, onClick = { hub.go(Place(MCP_ROUTE)) }) }
     )
 }
 

@@ -2,6 +2,7 @@ package no.pradhan.agentview.nativeapp.ops
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -21,24 +22,25 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.anshuman13.tilework.BadgeTone
 import io.github.anshuman13.tilework.Button
+import io.github.anshuman13.tilework.ButtonSize
+import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.ChoiceRow
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.HintLine
+import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.MenuItem
-import io.github.anshuman13.tilework.MoreButton
-import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.SearchField
 import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Sheet
-import io.github.anshuman13.tilework.Status
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.color
 import io.github.anshuman13.tilework.motionOff
+import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.pushTransition
-import io.github.anshuman13.tilework.stateLine
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.TellPage
@@ -53,11 +55,12 @@ import no.pradhan.agentview.nativeapp.chat.can
 import no.pradhan.agentview.nativeapp.net.Capabilities
 import no.pradhan.agentview.nativeapp.net.ConnectorGroup
 import no.pradhan.agentview.nativeapp.net.providerLabel
-import no.pradhan.agentview.nativeapp.ui.ItemRow
+import no.pradhan.agentview.nativeapp.ui.GroupName
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
 import no.pradhan.agentview.nativeapp.ui.LoadState
 import no.pradhan.agentview.nativeapp.ui.Loaded
-import no.pradhan.agentview.nativeapp.ui.PageBody
-import no.pradhan.agentview.nativeapp.ui.RowLead
+import no.pradhan.agentview.nativeapp.ui.RoundMore
+import no.pradhan.agentview.nativeapp.ui.WhereHeader
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
 import no.pradhan.agentview.nativeapp.workspace.pageRepo
@@ -153,6 +156,7 @@ private fun McpListPage(
     var query by rememberSaveable { mutableStateOf("") }
     var saved by remember { mutableStateOf(savedFilter(hub)) }
     var filtering by remember { mutableStateOf(false) }
+    var finding by rememberSaveable { mutableStateOf(false) }
     val hidden = remember(rows, groups) { mcpSections(rows, groups).hidden.map(::mcpKey).toSet() }
     val list = remember(rows, hidden, query, saved) { McpShown(rows, hidden, query, saved) }
     val setFilter = { f: McpFilter ->
@@ -160,45 +164,55 @@ private fun McpListPage(
         hub.prefs.edit().putString("mcpFilter", "${f.show}|${f.where}").apply()
     }
     Column(Modifier.fillMaxSize()) {
-        PageHeader("MCP servers", onBack = onBack) {
-            MoreButton { close ->
+        WhereHeader(null, "Settings", onBack) {
+            RoundMore { close ->
                 if (!hub.readOnly) McpAddItems(hub, session?.provider == "claude", session?.account, close)
-                MenuItem("Check the servers", "refresh", {
+                MenuItem("Check all", "refresh", {
                     close()
                     check()
                 }, enabled = !probe.busy)
+                ListItems(list.filter.show == "hidden", close, setFilter, { finding = true }) { filtering = true }
             }
         }
-        PageBody {
-            LazyColumn(Modifier.fillMaxSize(), listState) {
-                item { ServersState(hub, probe, rows.isEmpty(), session?.provider, check) }
-                if (rows.isNotEmpty()) {
-                    item {
-                        SearchField(
-                            query,
-                            { query = it },
-                            "Search the servers",
-                            focus = true,
-                            filtered = list.filter != McpFilter(),
-                            onFilter = {
-                                filtering = true
-                            }
-                        )
-                    }
-                    item {
-                        NoMatch(list, query) {
-                            query = ""
-                            setFilter(McpFilter())
-                        }
+        LazyColumn(Modifier.weight(1f), listState) {
+            item { LargeTitle("MCP servers") }
+            item { ServersState(hub, probe, rows.isEmpty(), session?.provider, check) }
+            if (finding) item { SearchField(query, { query = it }, "Find a server", focus = true) }
+            if (rows.isNotEmpty()) {
+                item {
+                    NoMatch(list, query) {
+                        query = ""
+                        setFilter(McpFilter())
                     }
                 }
-                serverRows(list, onOpen)
-                item { NoConnectors(session?.capabilities, session?.provider) }
-                item { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
             }
+            serverRows(list, onOpen)
+            item { NoConnectors(session?.capabilities, session?.provider) }
+            item { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
         }
     }
     if (filtering) McpFilterSheet(list.menu, list.filter, setFilter) { filtering = false }
+}
+
+@Composable
+private fun ListItems(
+    hiding: Boolean,
+    close: () -> Unit,
+    setFilter: (McpFilter) -> Unit,
+    onFind: () -> Unit,
+    onFilter: () -> Unit
+) {
+    val item = @Composable { label: String, icon: String, run: () -> Unit ->
+        MenuItem(label, icon, {
+            close()
+            run()
+        })
+    }
+    item(if (hiding) "Show the other servers" else "Show hidden servers", "eye") {
+        setFilter(McpFilter(if (hiding) "all" else "hidden"))
+    }
+    item("Find a server", "search", onFind)
+    item("Filter", "list-filter", onFilter)
 }
 
 @Composable
@@ -213,12 +227,12 @@ private fun ServersState(hub: Hub, probe: Loaded<*>, none: Boolean, provider: St
     if (probe.data == null || probe.error.isNotEmpty()) {
         LoadState("the servers", probe, check)
     } else if (none) {
-        EmptyState("No MCP servers yet", small = false, action = {
+        EmptyState("No servers yet", hint = "An agent adds one after your yes.", small = false, action = {
             SetupButton(
                 hub,
                 "mcp",
                 mcpCommand = if (provider == "codex") "codex mcp add" else "claude mcp add",
-                label = "Add a connection"
+                label = "Add a server"
             )
         })
     }
@@ -236,30 +250,34 @@ private fun NoMatch(list: McpShown, query: String, onClear: () -> Unit) {
 }
 
 private fun LazyListScope.serverRows(list: McpShown, onOpen: (McpRow) -> Unit) {
-    if (list.needsYou.isNotEmpty()) item(key = "needs") { SectionHeader("Needs you") }
-    items(list.needsYou, key = ::mcpKey) { ServerRow(it) { onOpen(it) } }
-    if (list.needsYou.isNotEmpty() && list.others.isNotEmpty()) item(key = "others") { SectionHeader("Other servers") }
-    items(list.others, key = ::mcpKey) { ServerRow(it) { onOpen(it) } }
+    val (off, working) = list.others.partition { mcpStatusGroup(it) == "Off" }
+    val groups = listOf("Needs you" to list.needsYou, "Working" to working, "Turned off" to off)
+    groups.filter { it.second.isNotEmpty() }.forEachIndexed { i, (name, rows) ->
+        item(key = name) { GroupName(name, first = i == 0, inset = Tokens.listPad) }
+        items(rows, key = ::mcpKey) { ServerRow(it) { onOpen(it) } }
+    }
 }
 
+// The page of a server says how its sign-in goes, so Sign in opens it too.
 @Composable
 private fun ServerRow(r: McpRow, onClick: () -> Unit) {
-    val source = mcpSource(r)
-    val (state, tone) = mcpState(r)
-    ItemRow(
+    val needs = mcpNeedsYou(r)
+    val why = if (r.status == "failed") {
+        r.server.error?.lineSequence()?.firstOrNull { it.isNotBlank() } ?: "Does not start"
+    } else {
+        mcpState(r).first
+    }
+    val line = if (needs) AnnotatedString(why, SpanStyle(color = palette.err)) else mcpSource(r)
+    val signIn: @Composable RowScope.() -> Unit = {
+        Button("Sign in", onClick, variant = ButtonVariant.Filled, size = ButtonSize.Sm)
+    }
+    ListRow(
         mcpShortName(r.name),
-        onClick,
-        RowLead.None,
-        line = if (r.status == "connected") source else stateLine(state, tone.status().color(), source)
+        line,
+        metaClamp = 2,
+        trailing = signIn.takeIf { needs && r.status == "needs-auth" },
+        onClick = onClick
     )
-}
-
-private fun BadgeTone.status() = when (this) {
-    BadgeTone.Done -> Status.Ok
-    BadgeTone.Failed -> Status.Err
-    BadgeTone.Waiting -> Status.Warn
-    BadgeTone.Running -> Status.Run
-    else -> Status.Neutral
 }
 
 // web AddMenu: add a server through the chat, or a claude.ai connector on claude.ai.
@@ -267,7 +285,7 @@ private fun BadgeTone.status() = when (this) {
 private fun McpAddItems(hub: Hub, claudeAi: Boolean, account: String?, close: () -> Unit) {
     val provider by hub.store.state.select { it.session?.provider }
     val prompt = setupPrompt("mcp", pageRepo(hub), if (provider == "codex") "codex mcp add" else "claude mcp add")
-    MenuItem("Add a connection", "add", {
+    MenuItem("Add a server", "add", {
         close()
         hub.askChat(prompt)
     })

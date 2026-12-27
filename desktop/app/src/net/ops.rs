@@ -61,6 +61,12 @@ impl Api {
         parse(self.json_call("GET", "/api/mcp/connectors", &q, &Value::Null, SLOW)?)
     }
 
+    // Turns an app of the provider on or off, for every session.
+    pub fn mcp_connector_set(&self, chat: &str, id: &str, enabled: bool) -> Result<Value, String> {
+        let body = serde_json::json!({ "id": id, "enabled": enabled });
+        self.json_call("POST", "/api/mcp/connectors", &[("chat", chat)], &body, SLOW)
+    }
+
     pub fn mcp_groups(&self) -> Result<Value, String> {
         self.json_call("GET", "/api/mcp/groups", &[], &Value::Null, WAIT)
     }

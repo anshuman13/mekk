@@ -379,25 +379,26 @@ branch goes by itself when Mekk made it and nothing in it is uncommitted.
 After Merge the page says where the change is now and that its branch is gone, with See what can go live, when it can, and
 Next pull request.
 
-**MCP servers** lists the servers in two groups: Needs attention (a sign-in or a failure) and Working, seven until Show all.
-Servers that are turned off stand behind one line under them. The search and the filter for Show (all, connected, not
-connected, hidden) and Source show all they find (`shared/fixtures/mcp-groups.json`). The phone has one list by name, with
-the servers that need a login or failed first under Needs you. Both apps go by one rule: a server that is signed out or does not
-start needs you. One you have not approved in Claude Code says Not approved, one Mekk can't check says Not for Mekk, and neither is red or first (`blocked`). The rest of its page's actions, adding a server and checking
-them all, are in its menu.
+**MCP servers** is a page of Settings (`ops/mcp/`, on the phone `ops/McpUi.kt`). It lists the servers in two groups: Needs attention (a
+sign-in or a failure; Needs you on the phone) and Working, on the desktop seven until Show more. Servers that are turned off stand
+behind one line under them, on the phone in a group of their own. The search and the filter for Show (all, connected, not
+connected, hidden) and Source show all they find (`shared/fixtures/mcp-groups.json`). Both apps go by one rule: a server that is signed out or does not
+start needs you. One you have not approved in Claude Code says Not approved, one Mekk can't check says Not for Mekk, and neither is red or first (`blocked`).
+The menu of the list has Check all, Show hidden servers and Add claude.ai connector, on the phone also the search, the filter and Add a server.
 
-- A row on the desktop has the name without the `claude.ai ` prefix and, under it, where the server comes from or why it does
+- A row has the name without the `claude.ai ` prefix and, under it, where the server comes from or why it does
   not work. One that needs attention has the button that helps: Sign in, Retry, or Details. "OAuth via Claude" is a server
-  Claude signs in to itself. No row shows an icon
-- A server's page has its facts and tools, and the actions that fit its state: Sign in, Retry (Reconnect on the phone),
-  Enable or Disable for this chat, Hide or Show it again, and Move to Work or Personal. A claude.ai connector is managed on
-  claude.ai, which opens in the browser
+  Claude signs in to itself
+- A server's page has who is signed in, where it comes from, who uses it and its tools; a press on a tool shows what it takes. Its menu has
+  Move to Work or Personal, Manage on claude.ai (which opens in the browser), Off in this session, Turn off (only for an app of ChatGPT, for every
+  session) and Hide or Show it again. On the desktop a right-click on a row has the same menu
+- One that does not start shows what it says, with Retry and Fix with an agent, which starts a session that looks for the cause and
+  asks before it changes anything
 - Hide and Move go by the whole name, and Hide has Undo. What was hidden or moved by the first word of a name before stays so (`shared/fixtures/mcp-hidden.json`)
 - Sign in on the phone opens claude.ai there for a claude.ai connector and names the account to use. Any other sign-in ends on the Mac,
   so the phone asks "Are you at Studio?" before it opens. The page goes on by itself when you are done.
   When the connection starts to work in another account instead, the page names both and offers Sign in again
-- Add a connection, also on the empty page, sends the open chat a prompt: it asks what to add, adds it after your yes and checks that it works. On the phone
-  a server's facts and its error text are behind Show details. It can also add a claude.ai connector and shows each tool's inputs in a sheet
+- Add a server sends the open session a prompt: it asks what to add, adds it after your yes and checks that it works
 - No client can run a tool from a form
 
 ## Changes on the phone
@@ -462,7 +463,7 @@ Down in the list open the group beside. The choices of this Mac are saved in `gp
 **Phone** (`settings/`): one page where every row shows its value, in four cards. A row with a few choices opens
 them in a menu in place.
 
-- **Agents**: Accounts with how many are signed in, New sessions use, OpenRouter, On or Off, and MCP servers
+- **Agents**: Accounts with how many are signed in, New sessions use, OpenRouter, On or Off, and MCP servers with how many need you
   ([models.md](models.md#personal-and-work-claude-accounts))
 - **This phone**: Theme, Colours with the dot of each, Text and code, Notifications ([workspace.md](workspace.md)) and When Mekk is closed. Text and code has the
   transcript's Text size (on top of Android's font size), the Transcript view of sessions without their own, Code size and Wrap
