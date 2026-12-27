@@ -345,6 +345,7 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
 
     // The notification kinds that are on, read from Android's channels; notifyOn is any of them.
     val noticesOn = MutableStateFlow(notifier.kindsOn())
+    val noticesSet = MutableStateFlow(notifier.kindsSet())
     val notifyOn = MutableStateFlow(noticesOn.value.isNotEmpty())
 
     val shared = MutableStateFlow<SharedItem?>(null)

@@ -143,6 +143,7 @@ internal fun Hub.noticesFor(m: ServerMessage): List<Notice> {
 fun Hub.refreshNotices() {
     granted.value = notifier.granted()
     noticesOn.value = notifier.kindsOn()
+    noticesSet.value = notifier.kindsSet()
     notifyOn.value = noticesOn.value.isNotEmpty()
     viewModelScope.launch(Dispatchers.IO) { waitingOf(app).show() }
 }

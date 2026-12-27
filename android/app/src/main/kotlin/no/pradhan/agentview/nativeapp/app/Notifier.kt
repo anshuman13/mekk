@@ -128,11 +128,10 @@ class Notifier(private val app: Application) {
     }
 
     // The kinds Android would show now. The channel is the only on or off there is.
-    fun kindsOn(): Set<NoticeKind> = if (!granted()) {
-        emptySet()
-    } else {
-        NoticeKind.entries.filter(::channelOn).toSet()
-    }
+    fun kindsOn(): Set<NoticeKind> = if (granted()) kindsSet() else emptySet()
+
+    // The kinds that are on by themselves, also while Android shows nothing of the app.
+    fun kindsSet(): Set<NoticeKind> = NoticeKind.entries.filter(::channelOn).toSet()
 
     private fun channelOn(k: NoticeKind): Boolean {
         val channel = manager.getNotificationChannel(k.channel) ?: return false

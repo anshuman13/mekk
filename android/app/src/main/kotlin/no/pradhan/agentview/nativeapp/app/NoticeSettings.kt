@@ -3,10 +3,8 @@ package no.pradhan.agentview.nativeapp.app
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,7 +23,6 @@ import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.SettingsRow
 import io.github.anshuman13.tilework.Status
 import io.github.anshuman13.tilework.Text
-import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Toggle
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
@@ -51,10 +48,10 @@ private val ABOUT = mapOf(
 )
 
 // Settings, Notifications: a switch per kind, the way to Android's own page and the hours of the night. A switch shows
-// what Android has for its channel, so the two always say the same.
+// what Android has for its channel, also while Android shows nothing at all: the banner says that.
 @Composable
 internal fun NoticeSettings(hub: Hub) {
-    val on by hub.noticesOn.collectAsStateWithLifecycle()
+    val on by hub.noticesSet.collectAsStateWithLifecycle()
     val granted by hub.granted.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     Column {
@@ -151,16 +148,6 @@ internal fun HintedRow(label: String, value: String, hint: String?, onClick: (()
     }
 }
 
-// As at the end of a SettingsRow.
-@Composable
-private fun ValueEnd(value: String) = Row(
-    horizontalArrangement = Arrangement.spacedBy(Tokens.sp6),
-    verticalAlignment = Alignment.CenterVertically
-) {
-    Text(value, style = Type.body, color = palette.fgMuted)
-    TileworkIcon("chevron-right", null, Tokens.icon, tint = palette.fgMuted)
-}
-
 // A setting with a few choices: the row shows the current one and a tap opens them all in a menu.
 // The hint is a muted line under it, `under` a short one in the row, and `off` a choice that can't be picked.
 @Composable
@@ -179,7 +166,7 @@ internal fun ChoiceSetting(
         if (under == null) {
             HintedRow(label, value, hint) { open = true }
         } else {
-            ListRow(label, under, trailing = { ValueEnd(value) }, onClick = { open = true })
+            SettingsRow(label, hint = under, value = value, onClick = { open = true })
         }
         Box(Modifier.align(Alignment.BottomEnd).padding(end = Tokens.listPad)) {
             Menu(open, { open = false }) {
