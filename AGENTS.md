@@ -22,8 +22,8 @@ model. Read the doc for the area before searching the code (Docs, at the end).
   a picture of a screen it sketches when there is none.
 - **Outside a build:** run `bun run verify` once when the change is done. Take one picture if a screen changed.
 - **While working:** a grep or one test file (`bun test <file>`) is enough. `bun run format` fixes formatting.
-- **Before a push:** the full check, `bun run check`, with `bun run check:rust` when `desktop/` changed and
-  `android/check.sh` when `android/` changed. The pre-push hook runs the first two.
+- **Before a push:** run `android/check.sh` when `android/` changed. The pre-push hook runs `bun run check`, and
+  `bun run check:rust` when `desktop/` changed, so do not run those two by hand first.
 - Run a test suite with `bun run test`, never a plain `bun test`: its tests need `--parallel`.
 - Fix a new lint finding in the code. `lint-baseline.json` only shrinks (`bun scripts/lint.ts --update`).
 - Take desktop pictures only with `bun scripts/shots.ts <screen>...`, and phone pictures on the emulator (`docs/macs.md`).
@@ -57,8 +57,8 @@ When unsure, write none. Delete a test that breaks these rules when you touch it
 ## Done
 1. The change does what was asked, and its checks pass (Checks).
 2. Docs that describe the changed behaviour are updated in the same commit.
-3. In a build, it is committed and not pushed. Outside one: `git pull --rebase origin main`, rerun the checks if new
-   commits came in, then push without asking.
+3. In a build, it is committed and not pushed. Outside one: `git pull --rebase origin main`, then push without
+   asking.
 4. The server or hub is restarted when its code changed (Restarts).
 
 Say what is not done and why instead of calling it done.
