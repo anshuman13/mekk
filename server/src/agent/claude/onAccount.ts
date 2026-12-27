@@ -2,7 +2,7 @@ import type { Account, AccountName, OnAccount } from '../../../../shared/protoco
 import { answeredWith } from '../../../../shared/account.js';
 import { accountLabels, profileOf } from '../../settings.js';
 import { isAskFolder } from '../../workspace/files.js';
-import type { AccountUse, Blocked } from '../types.js';
+import type { AccountUse, AskAccounts, Blocked } from '../types.js';
 import { accountUsed, homeAccount, limitedUntil, loggedIn, otherAccount, savedAccounts } from './accounts.js';
 import { signInState } from './signIn.js';
 
@@ -33,6 +33,27 @@ export function mordinOn(cwd: string) {
   return account ? { account, note: answeredWith(profileOf(cwd), why) } : null;
 }
 
+// Both full: the earliest reset, as either can take the question. An account that is signed out has no time to wait for.
+function askBlocked(cwd: string): Blocked | null {
+  const why = blockedOn(homeAccount(cwd));
+  if (!why || mordinOn(cwd)) return null;
+  const until = Math.min(...(['main', 'alt'] as const).filter(full).map(limitedUntil));
+  return why.why === 'full' ? { ...why, until } : why;
+}
+
+export const askAccounts = (cwd: string, hasRoom: (a: Account) => Promise<boolean>): AskAccounts | null =>
+  isAskFolder(cwd)
+    ? {
+        blocked: () => askBlocked(cwd),
+        async withRoom() {
+          const own = homeAccount(cwd);
+          if (!blockedOn(own) && (await hasRoom(own))) return { account: own };
+          const other = mordinOn(cwd);
+          return other && (await hasRoom(other.account)) ? other : null;
+        },
+      }
+    : null;
+
 // A question to Mordin on the other account reads only what Mekk has stored, or its answer could have mail of that one.
 export const storedOnly = (cwd: string, a: Account) => isAskFolder(cwd) && a !== homeAccount(cwd);
 
@@ -56,7 +77,7 @@ export function onAccountIn(cwd: string): OnAccount {
   const mordin = mordinOn(cwd);
   const { room: _, ...use } = accountUse(mordin?.account ?? homeAccount(cwd), cwd);
   if (mordin) return { ...use, told: true };
-  const blocked = blockedOn(use.own.id);
+  const blocked = isAskFolder(cwd) ? askBlocked(cwd) : blockedOn(use.own.id);
   const waits = blocked && { why: blocked.why, ...(blocked.until && { until: blocked.until }) };
   return { ...use, ...(waits && { waits }) };
 }

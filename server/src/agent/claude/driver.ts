@@ -33,7 +33,7 @@ import {
   markLimited,
   reopenAccount,
 } from './accounts.js';
-import { accountUse, blockedOn, storedOnly } from './onAccount.js';
+import { accountUse, askAccounts, blockedOn, storedOnly } from './onAccount.js';
 import { noteSignIn } from './signIn.js';
 import { claudeRules } from './unattended.js';
 import { loadSettings, unattendedLimits } from '../../settings.js';
@@ -244,6 +244,10 @@ export class ClaudeDriver implements AgentDriver {
 
   async stillBlocked() {
     return this.blocked() ?? ((await this.hasRoom(this.account)) ? null : this.blocked());
+  }
+
+  get askAccounts() {
+    return this.openrouter ? null : askAccounts(this.cwd, (a) => this.hasRoom(a));
   }
 
   // Nothing can start before the sign-in. What you set until then is used at the start.

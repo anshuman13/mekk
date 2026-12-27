@@ -30,6 +30,11 @@ export function saveLines(session: string, lines: Line[]) {
   write({ ...all, [session]: [...(all[session] ?? []), ...lines].slice(-KEEP) });
 }
 
+export function dropLine(session: string, id: string) {
+  const all = read();
+  write({ ...all, [session]: (all[session] ?? []).filter((l) => l.id !== id) });
+}
+
 export function forgetAccountLines(sessions: string[]) {
   const all = read();
   if (sessions.some((s) => s in all)) write(withoutKeys(all, sessions));

@@ -97,13 +97,15 @@ signed out later. When that account is full or signed out, the chat waits (`sess
 - At that time, or within a minute when there is room earlier or you signed in, the chat reads the live usage, goes on with
   your message and says "Went on at 12:10". Still full, the line takes the new time. The wait survives a restart, and Stop ends it
 - Go on, and another account in the Account menu, ask first, because everything in the chat goes there. It counts for that chat
-  only. The line then has Go back to Work, and says when Work is back. When going back fails it says why, with Retry
+  only. The line then has Go back to Work, and says when Work is back. When going back fails it says why, with Retry. When the
+  other account does not start, the chat says so, stays where it was, and your message waits again
 - A new chat says the same before you send, and its page asks again every minute while it is open
 - Summaries, names and commit messages wait for the account too, and never use the other one
 - Without a Work account ever set up, everything runs on Personal. The third account is picked by hand only. Codex has no
   other account, so its chats only wait
 - A question to Mordin is the exception: it starts on the other account when its own has no room, without the
-  connectors of that account, and a line under the answer says so. With both full it waits
+  connectors of that account, and a line under the answer says so. With both full it waits for
+  the earliest reset and starts on the account that has room then. Once it has started, the chat waits for its account like any other
 
 The phone's Chat settings show the account (Account 1 to 3 unless `accountLabels` in `~/.mekk/settings.json` names them) and switch it by hand, as does Account in the desktop's model menu; a chat that is working has to stop first. A switch restarts the Claude process, so Claude recreates the chat's scheduled jobs in the new one.
 Only the CLI's own usage-limit notice (session, weekly or model, with a time or a date) or the SDK's refused rate limit event counts as a limit, so a reply that mentions a rate limit does not make a chat wait. Mordin runs mark the account from the same event.

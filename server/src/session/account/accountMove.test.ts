@@ -1,12 +1,13 @@
-import { afterEach, beforeEach, expect, it, vi } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { advanceTimersByTimeAsync } from '../../../../testing.js';
 import { claudeSession } from '../../agent/claude/testSession.js';
 import { configDir, markLimited, rememberAccount } from '../../agent/claude/accounts.js';
 import { STATE_DIR } from '../../config.js';
-import { GO_ON_MOVED } from './accountWait.js';
-import { forgetAccountLines } from './accountLines.js';
+import { askFolder } from '../../workspace/files.js';
+import { GO_ON, GO_ON_MOVED } from './accountWait.js';
+import { forgetAccountLines, linesOf } from './accountLines.js';
 import type { AgentSession } from '../session.js';
 
 const HOUR = 3_600_000;
@@ -14,8 +15,8 @@ const open: AgentSession[] = [];
 const login = path.join(configDir('alt') ?? '', '.claude.json');
 
 // A work chat on the Work account, whose agent only records what it is sent.
-function chat(session?: string) {
-  const s = claudeSession('/tmp/project', session, false, 'alt');
+function chat(session?: string, cwd = '/tmp/project') {
+  const s = claudeSession(cwd, session, false, 'alt');
   open.push(s);
   const send = vi.spyOn(s.driver, 'send').mockImplementation(() => undefined);
   vi.spyOn(s.driver, 'start').mockImplementation(() => undefined);
@@ -25,8 +26,28 @@ function chat(session?: string) {
     s.limit(until);
     handle({ type: 'result', subtype: 'success', uuid: 'cut', result: 'limit', is_error: true });
   };
+  // The agent runs, and the next account it is started on ends it before it answers.
+  const runs = () =>
+    Object.assign(s.driver, {
+      q: { close: () => undefined, interrupt: async () => undefined },
+      hasRoom: async () => true,
+    });
+  const ends = () => {
+    s.exited();
+    (s.driver as unknown as { moveBack: (why: string) => void }).moveBack('the Claude CLI ended');
+  };
+  const answers = () => handle({ type: 'result', subtype: 'success', uuid: 'answer', result: 'Six.', is_error: false });
   const said = () => s.state.events.flatMap((e) => (e.kind === 'system' ? [e.text] : []));
-  return { s, cut, said, sent: () => send.mock.calls.map((c) => c[0]), on: () => s.state.session.onAccount };
+  return {
+    s,
+    cut,
+    runs,
+    ends,
+    answers,
+    said,
+    sent: () => send.mock.calls.map((c) => c[0]),
+    on: () => s.state.session.onAccount,
+  };
 }
 
 beforeEach(() => {
@@ -41,7 +62,7 @@ afterEach(() => {
   for (const a of ['main', 'alt'] as const) markLimited(a, 0);
   rmSync(login, { force: true });
   rmSync(path.join(STATE_DIR, 'claude-signin.json'), { force: true });
-  forgetAccountLines(['s-moved', 's-free']);
+  forgetAccountLines(['s-moved', 's-free', 's-lost']);
   vi.useRealTimers();
 });
 
@@ -110,4 +131,78 @@ it('an account picked while the own one had room is not told to be back', () => 
   s.setSession({ sessionId: 's-free' });
   s.setAccount('main');
   expect(on()).not.toHaveProperty('back');
+});
+
+it.each([true, false])('keeps the message when the other account does not start, a turn cut: %p', async (wasCut) => {
+  const { s, cut, runs, ends, said, sent, on } = chat('s-lost');
+  const until = Date.now() + HOUR;
+  if (wasCut) {
+    s.sendPrompt('raise the prices');
+    cut(until);
+  } else markLimited('alt', until);
+  await s.prompt('Leave the bikes', 'm1');
+  await s.prompt('and the helmets', 'm2');
+  const before = sent().length;
+  runs();
+  await advanceTimersByTimeAsync(1000);
+  s.setAccount('main');
+  expect(sent()).toHaveLength(before + 1);
+  ends();
+  expect(on()).toMatchObject({ used: { id: 'alt' }, waits: { why: 'full', until } });
+  expect(s.queuedMessages.map((m) => m.id)).toEqual(['m1', 'm2']);
+  expect(s.state.events.find((e) => e.id === 'm1')).toMatchObject({ queued: true, removable: true });
+  expect(s.state.session.queueHeld).toEqual({ until });
+  expect(said().join()).not.toContain('From here on');
+  expect(linesOf('s-lost')).toEqual([]);
+  await advanceTimersByTimeAsync(HOUR + 61_000);
+  expect(sent().slice(before + 1)).toEqual([wasCut ? `${GO_ON}\n\nLeave the bikes` : 'Leave the bikes']);
+});
+
+describe('a question to Mordin while both accounts are full', () => {
+  const ask = async () => {
+    const own = Date.now() + 5 * HOUR;
+    const other = Date.now() + HOUR;
+    markLimited('alt', own);
+    markLimited('main', other);
+    const c = chat(undefined, askFolder('work'));
+    c.runs();
+    await c.s.prompt('Which bikes?', 'm1');
+    return { ...c, own, other };
+  };
+
+  it('starts at the first reset on the account that has room, and says so under the answer', async () => {
+    const { s, on, other, sent, said, answers } = await ask();
+    expect(on()).toMatchObject({ used: { id: 'alt' }, bothFull: true, waits: { why: 'full', until: other } });
+    await advanceTimersByTimeAsync(HOUR + 61_000);
+    expect(s.driver.account).toBe('main');
+    expect(sent()).toEqual(['Which bikes?']);
+    expect(on()).toMatchObject({ told: true });
+    expect(said().join()).not.toContain('From here on');
+    answers();
+    expect(said().at(-1)).toMatch(/^Answered with Personal, because Work is full until /);
+  });
+
+  it('waits for its own account once it has an answer', async () => {
+    const { s, on, own, other, sent, answers } = await ask();
+    markLimited('alt', 0);
+    await advanceTimersByTimeAsync(61_000);
+    answers();
+    expect([s.driver.account, sent().length]).toEqual(['alt', 1]);
+    markLimited('alt', own);
+    await s.prompt('And now?');
+    expect(on()?.waits?.until).toBe(own);
+    expect(on()).not.toHaveProperty('bothFull');
+    await advanceTimersByTimeAsync(other - Date.now() + 61_000);
+    expect([s.driver.account, sent().length]).toEqual(['alt', 1]);
+  });
+
+  it('waits for its own account after the other one did not start', async () => {
+    const { s, on, own, sent, ends } = await ask();
+    await advanceTimersByTimeAsync(HOUR + 61_000);
+    ends();
+    expect(on()).toMatchObject({ used: { id: 'alt' }, waits: { until: own } });
+    await advanceTimersByTimeAsync(HOUR);
+    expect([s.driver.account, sent().length]).toEqual(['alt', 1]);
+    expect(s.queuedMessages.map((m) => m.text)).toEqual(['Which bikes?']);
+  });
 });

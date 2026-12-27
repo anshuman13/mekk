@@ -34,13 +34,21 @@ function next(hour: number, minute: number, weekday?: number) {
 }
 const until = (n: number) => ({ why: 'full' as const, until: n });
 
-type State = { on: OnAccount; waits?: true; said?: 'moved' | 'back'; asks?: 'answered' | 'waits'; out?: true };
+type State = {
+  on: OnAccount;
+  waits?: true;
+  said?: 'moved' | 'back' | 'stayed';
+  asks?: 'answered' | 'waits';
+  out?: true;
+};
 const home = { own: WORK, used: WORK, other: PERSONAL };
 const away = { own: WORK, used: PERSONAL };
 const STATES: Record<string, () => State> = {
   full: () => ({ on: { ...home, waits: until(next(12, 10)) }, waits: true }),
   back: () => ({ on: home, said: 'back' }),
   still: () => ({ on: { ...home, waits: until(next(17, 10)) }, waits: true }),
+  // Go on with Personal failed.
+  stayed: () => ({ on: { ...home, waits: until(next(12, 10)) }, waits: true, said: 'stayed' }),
   week: () => ({ on: { ...home, waits: until(next(9, 0, 1)) } }),
   both: () => ({ on: { own: WORK, used: WORK, waits: until(next(12, 10)) } }),
   out: () => ({ on: { ...home, waits: { why: 'signed_out' } }, waits: true }),
@@ -120,6 +128,10 @@ export class AccountChats {
       this.event('user', 'Raise the winter prices by 4 percent and round them to the nearest 5.'),
       this.event('assistant', 'I changed the price list. Now I check the 212 prices one by one.', { streaming: false }),
     ];
+    if (said === 'stayed') {
+      const why = 'Still on Work: the Claude CLI ended';
+      return [...start, this.queued(BIKES), { ...this.event('system', why, { error: true }), id: 'stayed' }];
+    }
     if (said)
       return [
         ...start,

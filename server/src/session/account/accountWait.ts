@@ -30,7 +30,13 @@ export class AccountWait {
   // Why a message can't go now. A task of a build waits with its build.
   blocked(): Blocked | null {
     if (this.s.task) return null;
-    return this.now ?? this.s.driver.blocked?.() ?? null;
+    return this.now ?? this.blockedNow();
+  }
+
+  private blockedNow(): Blocked | null {
+    const { driver, move } = this.s;
+    const own = driver.blocked?.() ?? null;
+    return own && (move.asks?.blocked() ?? own);
   }
 
   // Signed out, so its agent can't start.
@@ -110,21 +116,28 @@ export class AccountWait {
     const still = await this.still(wait);
     if (this.now !== wait || this.s.closed) return;
     if (this.s.state.session.running) return this.arm(wait);
-    if (!still) return this.goOn();
-    this.start({ ...still, cut: wait.cut });
+    if (still) return this.start({ ...still, cut: wait.cut });
+    this.goOn();
   }
 
   // You moved the chat to another account: it goes on there at once, or waits for that one.
   moved() {
-    const blocked = this.s.driver.blocked?.() ?? null;
+    const blocked = this.blockedNow();
     if (blocked) this.start({ ...blocked, cut: false });
     else this.goOn(GO_ON_MOVED);
   }
 
   private async still(wait: Wait): Promise<Blocked | null> {
-    const { driver } = this.s;
+    const { driver, move } = this.s;
     const left = (wait.until ?? 0) + RESET_MARGIN - Date.now();
     if (left > 0 && left <= RESET_MARGIN) return wait;
+    const { asks } = move;
+    if (asks) {
+      const seat = await asks.withRoom();
+      if (this.now !== wait || this.s.closed || this.s.state.session.running) return wait;
+      if (!seat) return this.blockedNow() ?? wait;
+      return seat.account === driver.account || move.change(seat.account, seat.note) ? null : this.blockedNow();
+    }
     // Codex and OpenRouter have no usage to read first, so they go on at the time.
     if (driver.stillBlocked) return driver.stillBlocked();
     return left > 0 ? wait : null;

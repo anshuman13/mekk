@@ -73,6 +73,14 @@ export type Blocked = { why: 'full' | 'signed_out'; until: number | null };
 // OnAccount as the driver knows it. room: the own account can take a message now.
 export type AccountUse = Pick<OnAccount, 'own' | 'used' | 'other' | 'bothFull'> & { room: boolean };
 
+// The accounts of a question to Mordin that has not started. It goes to the first one with room, its own before the other.
+export type AskAccounts = {
+  // Why none can take it, until the earliest reset. Null when one can.
+  blocked(): Blocked | null;
+  // The one that can, from a fresh read, with the line under its answer when it is not its own.
+  withRoom(): Promise<{ account: Account; note?: string } | null>;
+};
+
 // What a session asks of the agent behind it.
 export interface AgentDriver {
   readonly provider: Provider;
@@ -94,6 +102,8 @@ export interface AgentDriver {
   blocked?(): Blocked | null;
   // The same from a fresh read of its usage, before a chat that waited goes on.
   stillBlocked?(): Promise<Blocked | null>;
+  // Only in the folder of the questions to Mordin.
+  readonly askAccounts?: AskAccounts | null;
   start(): void;
   send(text: string, id?: string, priority?: 'next'): void;
   dropInput(): number;

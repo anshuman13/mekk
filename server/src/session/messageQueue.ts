@@ -96,6 +96,16 @@ export class MessageQueue {
     return back.length > 0;
   }
 
+  // Sent messages the agent never got wait again, where they were.
+  giveBack(events: UserEvent[]) {
+    for (const ev of events) {
+      Object.assign(ev, { queued: true, removable: true });
+      this.s.emit({ type: 'event', event: ev });
+    }
+    this.queued = this.inOrder([...this.queued, ...events]);
+    this.hold();
+  }
+
   queue(text: string, id: string, voice = false) {
     this.add(this.queued, text, id, voice);
   }

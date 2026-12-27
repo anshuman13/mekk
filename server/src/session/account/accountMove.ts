@@ -4,7 +4,8 @@ import { errText } from '../../../../shared/util.js';
 import { providerLabel } from '../../../../shared/workspace/providers.js';
 import type { AccountUse } from '../../agent/types.js';
 import type { AgentSession } from '../session.js';
-import { asEvent, linesOf, saveLines } from './accountLines.js';
+import { asEvent, dropLine, linesOf, saveLines } from './accountLines.js';
+import type { UserEvent } from '../messageQueue.js';
 import type { Wait } from './accountWait.js';
 
 type Lines = ReturnType<typeof linesOf>;
@@ -12,8 +13,8 @@ type Lines = ReturnType<typeof linesOf>;
 // Which account the chat uses, how it moves to another one, and what both apps show of it (`onAccount`).
 export class AccountMove {
   private failed: string | undefined;
-  // What it waited for before the last move, for when the agent can't start there.
-  private waited: Wait | null = null;
+  // What the last move changed, for when the agent can't start there.
+  private before: { waited: Wait | null; free?: boolean; note?: string; at: number; line?: string } | undefined;
   // Lines of a chat that has no session yet.
   private unsaved: Lines = [];
   // The last move was made while the own account had room.
@@ -30,16 +31,25 @@ export class AccountMove {
   }
 
   now(): OnAccount {
-    const { room, ...use } = this.use();
+    const { room, bothFull, ...use } = this.use();
     const wait = this.s.wait.now;
     const away = use.own.id !== use.used.id;
     return {
       ...use,
       ...(wait && { waits: { why: wait.why, ...(wait.until && { until: wait.until }) } }),
+      ...(bothFull && this.asks && { bothFull }),
       ...(away && room && !this.wasFree && { back: true as const }),
       ...(away && this.failed && { failed: this.failed }),
       ...(away && this.told && { told: true as const }),
     };
+  }
+
+  // The accounts of a question to Mordin that has not started, which goes to the first one with room. Once you chose an
+  // account, or the other one did not start, it waits like any chat.
+  get asks() {
+    const { driver, state } = this.s;
+    const started = state.session.sessionId || state.events.some((e) => e.kind === 'user' && !e.queued);
+    return this.before || started ? null : (driver.askAccounts ?? null);
   }
 
   private get told() {
@@ -88,6 +98,7 @@ export class AccountMove {
     const { sessionId } = this.s.state.session;
     if (sessionId) saveLines(sessionId, [line]);
     else this.unsaved.push(line);
+    return line.id;
   }
 
   wentOn(text: string) {
@@ -110,31 +121,50 @@ export class AccountMove {
   }
 
   to(a: Account) {
-    const { driver, wait } = this.s;
-    const { own, room } = this.use();
-    const waited = wait.now;
-    try {
-      driver.setAccount(a);
-    } catch (err) {
-      return this.stays(own.id === a, errText(err));
-    }
-    this.failed = undefined;
-    this.note = undefined;
-    this.waited = waited;
-    this.free = a !== own.id && room;
-    this.s.setSession({ account: a, accounts: driver.accounts() });
-    this.line(`From here on ${this.use().used.name}`, { free: this.free });
-    wait.moved();
+    if (this.change(a)) this.s.wait.moved();
     this.tell();
   }
 
-  // The agent ended before it answered on the account the chat was moved to.
+  // note: a question to Mordin goes there by itself, and this is the line under its answer. False when it can't.
+  change(a: Account, note?: string) {
+    const { driver, wait } = this.s;
+    const { own, room } = this.use();
+    this.before = { waited: wait.now, free: this.free, note: this.note, at: Date.now() };
+    try {
+      driver.setAccount(a);
+    } catch (err) {
+      this.stays(own.id === a, errText(err));
+      return false;
+    }
+    this.failed = undefined;
+    this.note = note;
+    this.free = a !== own.id && room;
+    this.s.setSession({ account: a, accounts: driver.accounts() });
+    if (!note) this.before.line = this.line(`From here on ${this.use().used.name}`, { free: this.free });
+    return true;
+  }
+
+  // The agent ended before it answered on the account the chat was moved to, so nothing sent since then reached it.
   notMoved(why: string) {
-    const { driver, state, wait } = this.s;
+    const { driver, state, wait, waiting } = this.s;
     const own = this.use().own.id === state.session.account;
     this.s.setSession({ account: driver.account, accounts: driver.accounts() });
-    if (this.waited && wait.blocked()) wait.start(this.waited);
+    const { before } = this;
+    if (before) {
+      this.free = before.free;
+      this.note = before.note;
+      if (before.line) this.drop(before.line);
+      waiting.giveBack(state.events.filter((e): e is UserEvent => e.kind === 'user' && !e.queued && e.at >= before.at));
+      if (before.waited) wait.start({ ...before.waited, ...driver.blocked?.() });
+    }
     this.stays(own, why);
+  }
+
+  private drop(id: string) {
+    const { sessionId } = this.s.state.session;
+    this.s.log.remove((e) => e.id === id);
+    this.unsaved = this.unsaved.filter((l) => l.id !== id);
+    if (sessionId) dropLine(sessionId, id);
   }
 
   private stays(own: boolean, why: string) {
