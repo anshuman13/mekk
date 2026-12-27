@@ -10,7 +10,6 @@ use hubstore::sync::{Row, text};
 use super::deeds;
 use super::list::{Part, group, header, wrapped};
 use super::rules::{actions_of, display_name, first_name, people_of, same_name, starts};
-use super::text::to_markdown;
 use super::{Meetings, View};
 use crate::hub::home::OpenTask;
 use crate::hub::rows::{key, meeting_title};
@@ -229,17 +228,20 @@ impl Meetings {
         Part::with_menu(id, row, self.said_menu(said, m, to, cx))
     }
 
-    pub(super) fn pin_row(&self, r: &Row, c: &Colors, cx: &Context<Self>) -> Part {
+    pub(super) fn pin_row(&self, r: &Row, c: &Colors, cx: &mut Context<Self>) -> Part {
         let id = format!("pin-{}", key(r));
-        let act = |label: &'static str, icon, f: fn(&Row) -> Deed| {
-            let row = r.clone();
-            self.entry(label, icon, move |p, _, cx| p.run(f(&row), cx), cx)
-        };
-        let entries = vec![
-            act("Make task", "add", deeds::pin_to_task),
-            act("Unpin", "close", deeds::unpin),
-        ];
-        let row = kit::still_row(SharedString::from(id.clone())).child(wrapped(task_title(r), None, c));
+        let row = r.clone();
+        let task = move |p: &mut Self, _: &mut Window, cx: &mut Context<Self>| p.run(deeds::pin_to_task(&row), cx);
+        let entries = vec![self.entry("Make task", "add", task, cx)];
+        // The title of a long one is cut.
+        let words = Some(text(r, "text").trim()).filter(|t| !t.is_empty());
+        let words = words.map_or_else(|| task_title(r), str::to_string);
+        let row = r.clone();
+        let unpin = kit::button(SharedString::from(format!("unpin-{}", key(r))), "Unpin", c)
+            .on_click(cx.listener(move |p, _, _, cx| p.run(deeds::unpin(&row), cx)));
+        let row = kit::still_row(SharedString::from(id.clone()))
+            .child(wrapped(words, None, c))
+            .child(unpin);
         Part::with_menu(&id, row, Rc::new(entries))
     }
 
@@ -321,12 +323,6 @@ impl Meetings {
                 move |p: &mut Self, window: &mut Window, cx: &mut Context<Self>| p.open_series(&of, window, cx);
             out.push(self.entry("Open series", "history", series, cx));
         }
-        let of = m.clone();
-        let copy = move |p: &mut Self, _: &mut Window, cx: &mut Context<Self>| {
-            let md = to_markdown(&of, &actions_of(p.items(cx), &of));
-            p.copy(md, "Meeting", cx);
-        };
-        out.push(self.entry("Copy as Markdown", "copy", copy, cx));
         Rc::new(out)
     }
 }

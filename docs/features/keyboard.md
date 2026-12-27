@@ -162,6 +162,9 @@ All other keys go to the shell.
 | e | A routine's page | Edit the prompt; Escape saves it and gives the keys back to the page |
 | Arrows | Board | Move between cards |
 | ⌥ and an arrow | Board | Move the card |
+| Space, Enter | A task to approve, on a meeting's page | Tick it or take the tick away, change it |
+| Tab, then Enter | The summary of a meeting | Reach a sentence, open its menu |
+| Enter / ⇧Enter | The search of a transcript | Next match, the one before |
 | Escape | All pages with a detail | Close a field or sheet, then go back |
 | Escape | A meeting opened from another page | Back to that page, as ⌘[ |
 

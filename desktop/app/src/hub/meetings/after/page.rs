@@ -15,8 +15,8 @@ use super::super::rules::{
 use super::super::text::{NOTES_TEMPLATES, SUMMARY_TEMPLATES, notes_template_chips, template_for, to_markdown};
 use super::super::{ACTIONS, Meetings, View};
 use super::rules::{
-    DECIDED, Kind, Part, Press, asks_room, blocks, fold_at, has_summary, is_untold, message, missing, remaking,
-    room_left_open, told_patch, untold, untold_line, words,
+    DECIDED, Part, Press, asks_room, has_summary, is_untold, message, missing, remaking, room_left_open, told_patch,
+    untold, untold_line, words,
 };
 use crate::hub::long::in_text;
 use crate::hub::rows::{key, meeting_title, written};
@@ -29,7 +29,6 @@ use crate::time::{clock, day_start, now_ms, week_day};
 const GAP: Pixels = tokens::SPACE_24;
 // More names than this end in how many there are.
 const NAMES: usize = 3;
-const SUMMARY: &str = "Summary";
 pub(in crate::hub::meetings) const DECIDED_KEY: &str = "Decided";
 
 // "Today 10:30 to 11:00", or "Ended at 11:00" while there is no summary.
@@ -52,15 +51,15 @@ impl Meetings {
     pub(in crate::hub::meetings) fn after_page(&mut self, m: Row, cx: &mut Context<Self>) -> Div {
         let notes = self.notes.input.focus_handle(cx);
         self.page.set(vec![("after".into(), Some(notes))], None);
-        let list = self.page.view(cx.processor(move |p: &mut Self, _: usize, _, cx| {
-            in_text(p.after_el(&m, cx), tokens::SPACE_24)
+        let list = self.page.view(cx.processor(move |p: &mut Self, _: usize, window, cx| {
+            in_text(p.after_el(&m, window, cx), tokens::SPACE_24)
                 .pb(tokens::SPACE_48)
                 .into_any_element()
         }));
         self.framed(None, list, cx)
     }
 
-    fn after_el(&self, m: &Row, cx: &mut Context<Self>) -> Div {
+    fn after_el(&self, m: &Row, window: &Window, cx: &mut Context<Self>) -> Div {
         let all = actions_of(self.items(cx), m);
         let summed = has_summary(m);
         div()
@@ -72,7 +71,7 @@ impl Meetings {
             .children(self.untold_el(m, &all, cx))
             .when(summed, |d| {
                 d.children(self.remaking_el(m, cx))
-                    .child(self.summary_text(m, cx))
+                    .child(self.summary_text(m, window, cx))
                     .children(self.decided_el(m, cx))
             })
             .when(!summed, |d| d.children(self.missing_el(m, cx)))
@@ -287,52 +286,6 @@ impl Meetings {
         });
         let buttons = div().flex().gap(tokens::SPACE_8).children(buttons);
         vec![line, buttons.into_any_element()]
-    }
-
-    fn summary_text(&self, m: &Row, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let all = blocks(text(m, "summary"));
-        let fold = fold_at(&all).filter(|_| !self.opened.contains(SUMMARY));
-        let shown = fold.unwrap_or(all.len());
-        let lines = all.into_iter().take(shown).map(|b| {
-            let strong = HighlightStyle {
-                font_weight: Some(FontWeight::SEMIBOLD),
-                ..Default::default()
-            };
-            let words = StyledText::new(b.text).with_highlights(b.bold.into_iter().map(|r| (r, strong)));
-            match b.kind {
-                Kind::Heading => div()
-                    .pt(tokens::SPACE_4)
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(c.fg_strong)
-                    .child(words),
-                Kind::Text => div().child(words),
-                Kind::Bullet => div()
-                    .flex()
-                    .gap(tokens::SPACE_8)
-                    .child(div().flex_none().text_color(c.fg_muted).child("\u{2022}"))
-                    .child(div().flex_1().min_w_0().child(words)),
-            }
-        });
-        let more = fold.map(|_| {
-            self.fold_line(
-                "summary-all",
-                "Show all",
-                |p, _, cx| {
-                    p.opened.insert(SUMMARY.into());
-                    cx.notify();
-                },
-                cx,
-            )
-        });
-        div()
-            .debug_selector(|| "after-summary".into())
-            .flex()
-            .flex_col()
-            .gap(tokens::SPACE_6)
-            .text_color(c.fg)
-            .children(lines)
-            .children(more)
     }
 
     fn decided_el(&self, m: &Row, cx: &mut Context<Self>) -> Option<Div> {

@@ -5,7 +5,7 @@ use gpui_kit::{Entity, KeyUpEvent, Keystroke, Modifiers, TestAppContext, VisualT
 use hubstore::sync::{Row, text};
 use serde_json::{Value, json};
 
-use super::super::{Meetings, View};
+use super::super::{Meetings, Transcript, View};
 use super::rules::{Part, is_untold};
 use crate::hub::undo::{Change, obj};
 use crate::shell::open_file_tests::{go, meetings, window};
@@ -53,6 +53,7 @@ impl<'a> Desk<'a> {
         let (shell, cx) = window(cx);
         cx.simulate_resize(size(px(1280.), px(800.)));
         cx.run_until_parked();
+        cx.update(|_, cx| super::super::init(cx));
         go(&shell, Page::Meetings, cx);
         let page = meetings(&shell, cx);
         let hub = page.read_with(cx, |p, _| p.hub.clone());
@@ -269,4 +270,105 @@ fn a_full_page_fits_one_screen(cx: &mut TestAppContext) {
     let d = Desk::open(meeting(read()), 3, cx);
     let words = d.cx.debug_bounds("after-words").expect("the words");
     assert!(words.bottom() <= px(800.), "{words:?}");
+}
+
+#[gpui_kit::test]
+fn enter_walks_through_ten_matches(cx: &mut TestAppContext) {
+    let mut d = Desk::open(meeting(read()), 0, cx);
+    let line = |i: usize| {
+        if i % 60 == 17 {
+            "Ada: The vans come."
+        } else {
+            "Alan: We wrote it down."
+        }
+    };
+    let talk: Vec<&str> = (0..600).map(line).collect();
+    let page = d.page.clone();
+    page.update(d.cx, |p, _| {
+        p.transcript = Some((K.into(), Transcript::Text(Some(talk.join("\n")))));
+    });
+    d.show(View::Part(K.into(), Part::Transcript));
+    let field = page.read_with(d.cx, |p, _| p.transcript_query.clone());
+    d.cx.update(|window, cx| field.update(cx, |i, cx| i.focus(window, cx)));
+    d.cx.run_until_parked();
+    d.cx.simulate_input("vans");
+    d.cx.run_until_parked();
+    let mut rows = Vec::new();
+    for i in 0..10 {
+        d.keys("enter");
+        assert_eq!(d.state()["hit"], i);
+        rows.push(page.read_with(d.cx, |p, _| p.page.at().row));
+    }
+    assert!(rows[9] > 500 && rows.is_sorted(), "{rows:?}");
+    d.keys("enter");
+    assert_eq!(d.state()["hit"], 0);
+    d.keys("shift-enter");
+    assert_eq!(d.state()["hit"], 9);
+}
+
+#[gpui_kit::test]
+fn a_changed_follow_up_is_there_after_coming_back(cx: &mut TestAppContext) {
+    let mut d = Desk::open(meeting(read()), 0, cx);
+    let kept = |d: &mut Desk| {
+        let hub = d.page.read_with(d.cx, |p, _| p.hub.clone());
+        hub.read_with(d.cx, |h, _| text(&h.rows("meetings")[0], "follow_up").to_string())
+    };
+    d.click("follow-up");
+    assert!(d.state()["draft"].as_str().unwrap().starts_with("Hi Ada, Alan, Grace,"));
+    // One that was only looked at is not saved.
+    d.show(View::Meeting(K.into()));
+    assert_eq!(kept(&mut d), "");
+    d.click("follow-up");
+    d.click("draft-field");
+    d.keys("cmd-a");
+    d.cx.simulate_input("Hi all");
+    d.show(View::Meeting(K.into()));
+    assert_eq!(kept(&mut d), "Hi all");
+    d.click("follow-up");
+    assert_eq!(d.state()["draft"], "Hi all");
+}
+
+#[gpui_kit::test]
+fn a_pressed_sentence_is_pinned_and_taken_back(cx: &mut TestAppContext) {
+    let mut d = Desk::open(meeting(read()), 0, cx);
+    d.click("summary-block-0");
+    let said = d.state()["saying"].as_str().unwrap().to_string();
+    assert!(SUMMARY.contains(&said));
+    d.keys("down enter");
+    assert_eq!(d.state()["saying"], Value::Null);
+    let pins: Vec<Row> = d.items().into_iter().filter(|r| text(r, "status") == "note").collect();
+    assert_eq!((pins.len(), text(&pins[0], "text")), (1, said.as_str()));
+    assert_eq!(text(&pins[0], "meeting_id"), "cal:review");
+    d.undo();
+    assert_eq!(d.with("note"), 0);
+}
+
+#[gpui_kit::test]
+fn meetings_shows_the_last_two_with_tasks(cx: &mut TestAppContext) {
+    let mut d = Desk::open(meeting(read()), 3, cx);
+    let hub = d.page.read_with(d.cx, |p, _| p.hub.clone());
+    let mut rows = Vec::new();
+    for (i, id) in ["cal:b", "cal:c"].into_iter().enumerate() {
+        let end = now_ms() - 86_400_000 * (i as i64 + 1);
+        let m = meeting(json!({ "id": id, "title": id, "starts_at": end - 1_800_000, "ends_at": end }));
+        let mut t = task(20 + i);
+        t.insert("meeting_id".into(), json!(id));
+        rows.push(Change::added("meetings", m.clone(), Value::Object(m)));
+        rows.push(Change::added("items", t.clone(), Value::Object(t)));
+    }
+    hub.update(d.cx, |h, cx| h.apply(&rows, cx));
+    d.show(View::List);
+    assert!(d.has("approve:work:cal:review") && d.has("approve:work:cal:b"));
+    assert!(!d.has("approve:work:cal:c") && d.has("approve-all"));
+    let page = d.page.clone();
+    page.update(d.cx, |p, _| p.cursor = Some("approve:work:cal:b".into()));
+    d.keys("enter");
+    assert!(page.read_with(d.cx, |p, _| p.view == View::Meeting("work:cal:b".into())));
+    d.show(View::List);
+    d.click("approve-all");
+    let state = page.read_with(d.cx, |p, cx| p.bridge_state(cx)["view"].clone());
+    assert_eq!(
+        (&state["kind"], &state["show"]),
+        (&json!("all"), &json!("Tasks to approve"))
+    );
 }

@@ -51,14 +51,15 @@ use crate::shell::history::{Spot, Top};
 use crate::shell::wake::{self, Every, Scope};
 use crate::sidebar::Page;
 use crate::time::{at_time, now_ms};
-use after::After;
-use after::rules::Part;
+use after::rules::{Part, to_approve};
+use after::{After, Said};
 use all::AllMeetings;
 use decisions::Log;
+use find::Show;
 use groups::When;
 use load::LoadView;
 use modes::{Block, Mode};
-use page::{Prep, Said};
+use page::Prep;
 use people::Person;
 use rules::{ActionCount, Entry, series_title};
 use series::Series;
@@ -80,6 +81,10 @@ const SAID_SAVED: Duration = Duration::from_secs(2);
 // Parts of a meeting's page that show although they are empty, by their key in `opened`.
 const NOTES: &str = "notes";
 const ACTIONS: &str = "actions";
+// The keys of the rows under Tasks to approve.
+const APPROVE: &str = "approve:";
+const ALL_APPROVE: &str = "approve-all";
+const ALL_WITH_TASKS: &str = "All with tasks to approve";
 
 pub(super) fn bindings() -> Vec<KeyBinding> {
     vec![
@@ -172,6 +177,9 @@ pub struct Meetings {
     action: Field<InputState>,
     point: Field<InputState>,
     notes: Field<TextareaState>,
+    // The follow-up or the agenda that shows, and its save that waits for a pause in the typing.
+    draft: Field<TextareaState>,
+    draft_due: Option<Task<()>>,
     notes_for: Option<String>,
     // The save that waits for a pause in the typing, and how long "Saved" still shows.
     notes_due: Option<Task<()>>,
@@ -204,6 +212,9 @@ type Tracked = ((u64, i64), Vec<topics::Topic>);
 pub enum ListRow {
     One(Row),
     Fold(String, Vec<Row>),
+    // A meeting with how many of its tasks wait for a yes, and the line to all of those.
+    Approve(Row, usize),
+    AllApprove,
 }
 
 // A group of the list as it shows.
@@ -218,6 +229,8 @@ impl ListRow {
         match self {
             ListRow::One(m) => key(m),
             ListRow::Fold(k, _) => format!("fold:{k}"),
+            ListRow::Approve(m, _) => format!("{APPROVE}{}", key(m)),
+            ListRow::AllApprove => ALL_APPROVE.into(),
         }
     }
 }
@@ -230,7 +243,8 @@ impl Meetings {
                 .auto_grow(4, 24)
                 .placeholder("Write notes")
         });
-        let transcript_query = cx.new(|cx| InputState::new(window, cx).placeholder("Search transcript"));
+        let (transcript_query, transcript_sub) = Self::transcript_field(window, cx);
+        let (draft, draft_sub) = Self::draft_field(window, cx);
         let action =
             cx.new(|cx| InputState::new(window, cx).placeholder("Add an action, like: send the slides friday"));
         let point = cx.new(|cx| InputState::new(window, cx).placeholder("Add a point for your next meeting"));
@@ -239,6 +253,8 @@ impl Meetings {
         let (decisions, decisions_sub) = decided::search_field(window, cx);
         let subs = vec![
             decisions_sub,
+            transcript_sub,
+            draft_sub,
             cx.observe(&heard, |_, _, cx| cx.notify()),
             cx.subscribe_in(&action, window, |m, _, ev: &InputEvent, window, cx| match ev {
                 InputEvent::PressEnter { .. } => m.add_action(window, cx),
@@ -259,6 +275,7 @@ impl Meetings {
                 if let Some(row) = m.noted(cx) {
                     m.notes.follow(text(&row, "notes"), window, cx);
                 }
+                m.follow_draft(window, cx);
                 m.check_change(cx);
                 cx.notify();
             }),
@@ -271,11 +288,6 @@ impl Meetings {
                 InputEvent::Change => m.notes_typed(cx),
                 InputEvent::Blur => m.save_notes(cx),
                 _ => {}
-            }),
-            cx.subscribe(&transcript_query, |_, _, ev: &InputEvent, cx| {
-                if let InputEvent::Change = ev {
-                    cx.notify();
-                }
             }),
         ];
         let tick = wake::every(Duration::from_secs(60), Scope::Page(Page::Meetings), cx, |_, cx| {
@@ -318,6 +330,8 @@ impl Meetings {
             action: Field::new(action),
             point: Field::new(point),
             notes: Field::new(notes),
+            draft: Field::new(draft),
+            draft_due: None,
             notes_for: None,
             notes_due: None,
             saved: None,
@@ -394,10 +408,33 @@ impl Meetings {
             label: g.label,
             when: g.when,
         };
-        groups::groups(self.meetings(cx), false, now)
+        let mut out: Vec<Section> = groups::groups(self.meetings(cx), false, now)
             .into_iter()
             .map(folded)
-            .collect()
+            .collect();
+        let at = out.iter().take_while(|s| s.when == When::Now).count();
+        out.splice(at..at, self.approve_section(now, cx));
+        out
+    }
+
+    // The last two meetings with tasks that wait for a yes.
+    fn approve_section(&self, now: i64, cx: &App) -> Option<Section> {
+        let (two, more) = to_approve(self.meetings(cx), self.items(cx), now);
+        let counts = self.counts(cx);
+        let row = |m: Row| {
+            let n = counts.get(&key(&m)).map_or(0, |c| c.review + c.unassigned);
+            ListRow::Approve(m, n)
+        };
+        let rows: Vec<ListRow> = two
+            .into_iter()
+            .map(row)
+            .chain(more.then_some(ListRow::AllApprove))
+            .collect();
+        (!rows.is_empty()).then(|| Section {
+            label: "Tasks to approve".into(),
+            when: When::Ahead,
+            rows,
+        })
     }
 
     fn entries(&self, entries: Vec<Entry<Row>>) -> Vec<ListRow> {
@@ -463,7 +500,7 @@ impl Meetings {
         if self.view == View::List {
             self.visiting = false;
         }
-        self.after.drop_dialog();
+        self.after.left();
         self.transcript_query.update(cx, |i, cx| i.set_value("", window, cx));
         self.page.top();
         self.opened.clear();
@@ -490,6 +527,7 @@ impl Meetings {
         } else {
             self.notes_for = None;
         }
+        self.fill_draft(window, cx);
         self.focus.focus(window, cx);
         cx.notify();
     }
@@ -601,6 +639,12 @@ impl Meetings {
             Mode::Load => return self.open_load_key(&k, window, cx),
             Mode::Week => return self.open_week_key(&k, window, cx),
         }
+        if k == ALL_APPROVE {
+            return self.open_to_approve(window, cx);
+        }
+        if let Some(m) = k.strip_prefix(APPROVE).and_then(|of| self.find(of, cx)) {
+            return self.open_approve(&m, window, cx);
+        }
         match k.strip_prefix("fold:") {
             Some(f) => self.toggle_fold(f.to_string(), cx),
             None => {
@@ -609,6 +653,19 @@ impl Meetings {
                 }
             }
         }
+    }
+
+    // Back marks the row it was opened from.
+    fn open_approve(&mut self, m: &Row, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_meeting(m, window, cx);
+        self.cursor = Some(format!("{APPROVE}{}", key(m)));
+    }
+
+    fn open_to_approve(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_all(window, cx);
+        self.all.show = Show::Approve;
+        self.focus.focus(window, cx);
+        self.narrowed(cx);
     }
 
     fn search_key(&mut self, _: &SearchMeetings, window: &mut Window, cx: &mut Context<Self>) {
@@ -668,6 +725,7 @@ impl Meetings {
     // Saves the notes and keeps what the add fields have, before the page is left or the app quits.
     pub fn save_typed(&mut self, cx: &mut Context<Self>) {
         self.save_notes(cx);
+        self.save_draft(cx);
         self.action.stash(cx);
         self.point.stash(cx);
     }
@@ -919,6 +977,8 @@ impl Meetings {
                             let rows = s.rows.iter().flat_map(|r| match r {
                                 ListRow::One(m) => vec![page_text::row(m)],
                                 ListRow::Fold(_, ms) => ms.iter().map(page_text::row).collect(),
+                                ListRow::Approve(m, n) => vec![format!("{} | {n} to approve", page_text::row(m))],
+                                ListRow::AllApprove => Vec::new(),
                             });
                             page = page.list(&s.label, rows);
                         }
@@ -1003,7 +1063,8 @@ impl Meetings {
                     json!({
                         "label": s.label,
                         "rows": s.rows.iter().map(|r| match r {
-                            ListRow::One(m) => crate::hub::rows::meeting_title(m),
+                            ListRow::One(m) | ListRow::Approve(m, _) => crate::hub::rows::meeting_title(m),
+                            ListRow::AllApprove => ALL_WITH_TASKS.into(),
                             ListRow::Fold(_, rs) => rules::fold_label(rs.len()),
                         }).collect::<Vec<_>>(),
                     })

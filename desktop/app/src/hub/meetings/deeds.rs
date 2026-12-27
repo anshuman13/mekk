@@ -18,6 +18,7 @@ use crate::time::{at_time, local, when};
 const POINT: &str = "point";
 const RAISED: &str = "raised";
 const RAISE_TO: usize = 6;
+const PIN_TITLE: usize = 120;
 
 fn one(row: &Row, patch: Value, said: impl Into<String>) -> Deed {
     Deed {
@@ -69,6 +70,22 @@ pub fn make_task(said: &str, m: &Row, now: i64) -> Deed {
     Deed {
         said: "Task made".into(),
         changes: vec![action(said.trim(), None, m, now)],
+    }
+}
+
+// A sentence of the summary, kept as it is also when the summary is made again. The phone pins the same row.
+pub fn pin(said: &str, m: &Row, now: i64) -> Deed {
+    let said = said.trim();
+    let from = Meeting {
+        id: text(m, "id"),
+        title: m.get("title").and_then(Value::as_str),
+    };
+    let id = uuid::Uuid::new_v4().to_string();
+    let row = new_capture(id, said, "note", text(m, "profile"), now, None, Some(from));
+    let title: String = said.chars().take(PIN_TITLE).collect();
+    Deed {
+        said: "Pinned".into(),
+        changes: vec![Change::added("items", row, json!({ "title": title, "text": said }))],
     }
 }
 

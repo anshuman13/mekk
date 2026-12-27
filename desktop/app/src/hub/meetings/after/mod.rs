@@ -1,17 +1,22 @@
 // The page of a meeting that is over: what was agreed, the tasks to approve and why there is no summary (page.rs), a
-// task's own dialogs (change.rs) and the pages behind its words (parts.rs). What it says is in rules.rs.
+// task's own dialogs (change.rs), a press on a sentence (sentence.rs) and the pages behind its words (parts.rs,
+// transcript.rs, follow_up.rs). What it says is in rules.rs.
 mod change;
+mod follow_up;
 mod page;
 mod parts;
 pub mod rules;
+mod sentence;
 mod tasks;
 #[cfg(test)]
 mod tests;
+mod transcript;
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use gpui_kit::{AppContext, AsyncApp, Context, WeakEntity};
+use gpui_kit::{AppContext, AsyncApp, Context, FocusHandle, SharedString, WeakEntity};
 use hubstore::sync::{Row, num, text};
 use serde_json::{Value, json};
 
@@ -23,6 +28,8 @@ use crate::net::unreached;
 use change::Changing;
 pub(super) use page::{DECIDED_KEY, card};
 use rules::{Look, Part, has_summary};
+use sentence::Saying;
+pub(super) use transcript::Said;
 
 const POLL: Duration = Duration::from_millis(200);
 // How long an answer or the notes may take to reach the hub before a look is given up.
@@ -38,12 +45,22 @@ pub struct After {
     // The meetings whose last look found nothing.
     nothing: HashSet<String>,
     changing: Option<Changing>,
+    // The sentence whose menu is open, and what gives the keys to each sentence of a summary.
+    saying: Option<Saying>,
+    stops: RefCell<HashMap<(String, usize, usize), FocusHandle>>,
+    // The match the search of the transcript is at.
+    hit: Option<usize>,
+    // The words it was at.
+    sought: SharedString,
 }
 
 impl After {
-    // A dialog goes with the page it is over.
-    pub fn drop_dialog(&mut self) {
+    // What is open over a page goes with it.
+    pub fn left(&mut self) {
         self.changing = None;
+        self.saying = None;
+        self.hit = None;
+        self.stops.borrow_mut().clear();
     }
 
     pub fn looks(&self, k: &str) -> bool {
@@ -203,6 +220,9 @@ impl Meetings {
             "button": rules::Approve::of(tasks.len(), ticked, matches!(self.view, View::Part(_, Part::Tasks))).map(|b| b.label()),
             "looks": self.after.looks(k),
             "nothing": self.after.nothing.contains(k),
+            "hit": self.after.hit,
+            "saying": self.after.saying.as_ref().map(|s| s.words.clone()),
+            "draft": self.draft.text(cx),
             "changing": self.after.changing.as_ref().map(|ch| ch.state(cx)),
         })
     }

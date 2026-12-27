@@ -6,8 +6,8 @@ use hubstore::sync::{Row, text};
 use super::super::acts::add_line;
 use super::super::list::{Part as RowPart, wrapped};
 use super::super::rules::{actions_of, display_name, my_actions, pins_of};
-use super::super::text::follow_up_text;
 use super::super::{Meetings, View};
+use super::follow_up::column;
 use super::page::card;
 use super::rules::{Part, is_given, is_mine, is_untold};
 use crate::hub::long::in_text;
@@ -19,11 +19,11 @@ use crate::theme::{Theme, kit, tokens};
 impl Meetings {
     pub(in crate::hub::meetings) fn part_page(&mut self, m: Row, part: Part, cx: &mut Context<Self>) -> Div {
         if part == Part::Transcript {
-            let list = self.transcript_list(&m, cx);
-            return self.framed(None, list, cx);
+            return self.transcript_page(m, cx);
         }
         let field = match part {
             Part::Mine => self.action.input.focus_handle(cx),
+            Part::FollowUp | Part::Agenda => self.draft.input.focus_handle(cx),
             _ => self.notes.input.focus_handle(cx),
         };
         self.page
@@ -36,13 +36,16 @@ impl Meetings {
         self.framed(None, list, cx)
     }
 
-    pub(in crate::hub::meetings) fn part_head(&self, m: &Row, part: Part, end: Option<AnyElement>, cx: &App) -> Div {
+    pub(super) fn part_head(&self, m: &Row, part: Part, end: Option<AnyElement>, cx: &App) -> Div {
         let c = Theme::of(cx).c;
         kit::title_bar(part.label(), Some(meeting_title(m)), &c).children(end)
     }
 
     fn part_el(&self, m: &Row, part: Part, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
+        if column(part).is_some() {
+            return self.draft_el(m, part, cx);
+        }
         let all = actions_of(self.items(cx), m);
         let none = |said: &'static str| div().text_color(c.fg_muted).child(said);
         let mut end = None;
@@ -63,16 +66,8 @@ impl Meetings {
                 pinned.into_iter().chain(self.links_el(m, cx)).collect()
             }
             Part::Mine => vec![self.mine_el(m, &all, cx)],
-            Part::FollowUp => {
-                let words = follow_up_text(m, &all);
-                let copied = words.clone();
-                let copy = kit::button("copy-follow-up", "Copy", &c)
-                    .on_click(cx.listener(move |p, _, _, cx| p.copy(copied.clone(), "Follow-up", cx)));
-                end = Some(copy.into_any_element());
-                vec![kit::card(&c).p(tokens::SPACE_16).child(words)]
-            }
-            // It has a list of its own.
-            Part::Transcript => Vec::new(),
+            // These draw themselves.
+            Part::Transcript | Part::FollowUp | Part::Agenda => Vec::new(),
         };
         let empty = body.is_empty();
         div()

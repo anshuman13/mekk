@@ -419,14 +419,30 @@ within 3 days without a summary stands there too, at most two, as "The summary i
 be made" with Retry. All decisions has every one by month, with a search over the decision, the meeting and its people.
 A decision that a later one of the same series may have changed (the Library's rule) opens a page with the later one.
 
-A meeting's page has Join, my actions, those to review, the summary with its pinned text, the decisions, Prep before it
-starts, my notes with the 1:1, Standup and Decision templates (`notes-templates.json`), what others took on, the people and
-the transcript with a search. The summary's format comes from `summary-template.json`. Links in the transcript keep their
+Before a meeting and while it runs its page has Join, Prep and my notes with the 1:1, Standup and Decision templates
+(`notes-templates.json`). The kinds of summary are in `summary-template.json`, and the last kind of a series is suggested. Links in the transcript keep their
 text (`readable` in `assistant/src/meetings/transcripts.ts`). A meeting without a transcript is retried 8 times, or 4 when
 the previous meeting of the same title had none.
 
-**Prep** has my open actions, decisions and open questions from the related meetings. Copy agenda copies all of it as a
-Markdown checklist without a model call.
+**After a meeting** (`meetings/after/`, cases in `shared/fixtures/after-meeting.json`) the desktop's page has the summary, three
+decisions and the tasks to approve:
+
+- All tasks are ticked. One button adds the ticked ones, and with none ticked it says None are mine. More than three have a
+  page of their own. A press on a task changes its words, its day or who does it. Undo brings the list back with the changes
+- Who does this? has at most six people: those of the meeting, then the ones of most meetings in the last 90 days. A search
+  finds everybody of a meeting or a task, and a new name can be added. The task has the tag `not-told` until its message
+  is copied
+- Transcript, Notes, What others do, Links and pins and Your tasks are pages behind their own words, Follow-up one behind
+  its button. Follow-up is a text to change, copy or open in mail. It follows the tasks until you change it, then it is saved
+  in `follow_up`. Copy agenda before a meeting opens the same page, saved in `agenda`
+- In the transcript Enter goes to the next match and ⇧Enter to the one before
+- A press on a sentence of the summary has Pin, Make a task and Copy. A pin stays when the summary is made again
+- Without a summary the page says why, over the notes, with Look again, Stop and Use my notes. Another kind of summary is in
+  the menu, and the old one stays until the new one is there
+- For a week the page asks whether you were on the microphone of the room, then only the menu does
+
+**Prep** has my open actions, decisions and open questions from the related meetings. Copy agenda opens all of it as a
+Markdown checklist, made without a model call.
 
 **Series** (2 or more past meetings with the same title): how often, when and with whom in one line, then three things still to
 do (my open tasks, then what others took on in the latest meeting), three decisions, All its meetings by month with a line
@@ -440,26 +456,24 @@ and on the person's page, and count as raised once that meeting ends.
 **Desktop** (`desktop/app/src/hub/meetings/`):
 
 - The list starts with Now and next (`groups.rs`): what runs and the next one today, with the people and Join from 10
-  minutes before the start until the end. Then come Today, Tomorrow and each day of the next week. The days behind
+  minutes before the start until the end. Under it Tasks to approve has the last two meetings with tasks that wait, and a
+  line to all of them. Then come Today, Tomorrow and each day of the next week. The days behind
   show only for a topic, newest first. A past row says what came out of it: "2 decisions · 1 action for you"
 - The magnifier opens All meetings. The ••• menu has All meetings, Decisions, Load, Week and the tracked topics
-- A meeting's title, time, Join, Copy and Calendar stay in view while the page scrolls. "3 people" has the names in its
-  tooltip, and a click lists them to open a person's page
-- Before a meeting and while it runs the page starts with Prep, 7 rows until Show all, and Notes. After it come the
-  summary, Decisions, My actions, To review, They took on, Notes and Links, and once there is a transcript that, closed
-  until a click. A part without content does not show, but a past meeting without a summary says why
+- Before a meeting and while it runs its title, time, Join, Copy and Calendar stay in view while the page scrolls. "3 people"
+  has the names in its tooltip, and a click lists them to open a person's page. The page starts with Prep, 7 rows until Show
+  all, and Notes
 - Notes save 0.8 s after typing and on leaving the field, and then say "Saved" for 2 seconds. The templates show while the
   field is empty
-- Add an action, at the end of the page, opens a field that reads a due time from the text; Write notes is there when the
-  notes do not show. Unticked `- [ ]` lines in saved notes get an Add actions button
+- Add an action, at the end of the page or behind Your tasks, reads a due time from the text. Unticked `- [ ]` lines in saved notes get an Add actions button
 - A meeting opened at a decision or a transcript line scrolls to it and marks it for 2 seconds
 - On a person's page each group shows 7 rows until Show all. Back from a meeting opened there returns to the
   same scroll place with the same groups open
 - A click on an action opens it on Tasks
 - An action's row menu has Edit (opens it on Tasks), Move to tomorrow, Not mine, Assign, New Linear issue, Copy as message and Delete
 - On a meeting's page the row menu of a decision, an open question, or what someone took on has Make task and Raise with a
-  person. A pinned text has Make task and Unpin
-- A meeting's row menu has Open, Open calendar, Open series and Copy as Markdown
+  person. A pinned text has Unpin, and Make task in its menu
+- A meeting's row menu has Open, Open calendar and Open series
 - Each change shows a line with Undo until another change or page replaces it
 - A row of a decision has Copy, Open meeting and Add to Library in its menu, which proposes the decision on the page it or
   its meeting names, or on a new proposed page with the meeting's name

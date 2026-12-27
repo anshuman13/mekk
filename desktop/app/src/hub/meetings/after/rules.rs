@@ -50,10 +50,12 @@ pub enum Part {
     Others,
     Links,
     Mine,
+    // Before the meeting.
+    Agenda,
 }
 
 impl Part {
-    pub const ALL: [Part; 7] = [
+    pub const ALL: [Part; 8] = [
         Part::FollowUp,
         Part::Tasks,
         Part::Transcript,
@@ -61,6 +63,7 @@ impl Part {
         Part::Others,
         Part::Links,
         Part::Mine,
+        Part::Agenda,
     ];
 
     pub fn label(self) -> &'static str {
@@ -72,6 +75,7 @@ impl Part {
             Part::Others => "What others do",
             Part::Links => "Links and pins",
             Part::Mine => "Your tasks",
+            Part::Agenda => "Agenda",
         }
     }
 
@@ -85,6 +89,7 @@ impl Part {
             Part::Others => "others",
             Part::Links => "links",
             Part::Mine => "mine",
+            Part::Agenda => "agenda",
         }
     }
 

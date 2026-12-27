@@ -12,14 +12,15 @@ use super::decisions::who;
 use super::groups::{When, join_url, outcome};
 use super::modes::Mode;
 use super::rules::{display_name, fold_label, is_all_day, is_event, is_live_now, people_of, starts, time_span};
-use super::{ListRow, Meetings, SearchMeetings, Section, View, topics};
+use super::{ALL_APPROVE, ALL_WITH_TASKS, APPROVE, ListRow, Meetings, SearchMeetings, Section, View, topics};
+use crate::format::plural;
 use crate::hub::long::{card_row, in_column};
 use crate::hub::rows::{key, meeting_title};
 use crate::theme::Colors;
 use crate::theme::kit::Tip as _;
 use crate::theme::menu::{self, Entry};
 use crate::theme::{Theme, keys, kit, tokens};
-use crate::time::{clock, now_ms, week_day};
+use crate::time::{clock, day_word, now_ms, week_day};
 
 pub fn header(label: impl Into<String>, c: &Colors) -> Div {
     kit::section(label.into(), c)
@@ -257,6 +258,37 @@ impl Meetings {
         Part::with_menu(&format!("meeting-{k}"), row, self.meeting_menu(m, cx))
     }
 
+    // "3 tasks, yesterday" under the meeting's name.
+    fn to_approve_row(&self, m: &Row, n: usize, cx: &mut Context<Self>) -> Part {
+        let c = Theme::of(cx).c;
+        let id = format!("{APPROVE}{}", key(m));
+        let (name, chosen, open) = (id.clone(), self.cursor.as_ref() == Some(&id), m.clone());
+        let day = starts(m).map(|s| day_word(s, now_ms())).unwrap_or_default();
+        let row = kit::row(SharedString::from(id), &c)
+            .debug_selector(|| name)
+            .when(chosen, |d| kit::at(d, Some(&self.focus), &c))
+            .child(kit::lines(
+                meeting_title(m),
+                Some(format!("{}, {day}", plural(n, "task"))),
+                &c,
+            ))
+            .child(kit::icon("chevron-right", tokens::ICON, c.fg_muted))
+            .on_click(cx.listener(move |p, _, window, cx| p.open_approve(&open, window, cx)));
+        Part::right_click(&format!("approve-of-{}", key(m)), row, self.meeting_menu(m, cx))
+    }
+
+    fn all_approve_row(&self, cx: &mut Context<Self>) -> Part {
+        let c = Theme::of(cx).c;
+        let chosen = self.cursor.as_deref() == Some(ALL_APPROVE);
+        let row = kit::row(ALL_APPROVE, &c)
+            .debug_selector(|| ALL_APPROVE.into())
+            .when(chosen, |d| kit::at(d, Some(&self.focus), &c))
+            .child(div().flex_1().text_color(c.fg_muted).child(ALL_WITH_TASKS))
+            .child(kit::icon("chevron-right", tokens::ICON, c.fg_muted))
+            .on_click(cx.listener(|p, _, window, cx| p.open_to_approve(window, cx)));
+        Part::plain(row)
+    }
+
     fn fold_row(&self, k: &str, rows: &[Row], cx: &mut Context<Self>) -> Part {
         let c = Theme::of(cx).c;
         let open = self.folds.contains(k);
@@ -449,6 +481,8 @@ impl Meetings {
                         }
                         ListRow::One(m) => p.meeting_row(m, Place::Day, cx),
                         ListRow::Fold(k, rs) => p.fold_row(k, rs, cx),
+                        ListRow::Approve(m, n) => p.to_approve_row(m, *n, cx),
+                        ListRow::AllApprove => p.all_approve_row(cx),
                     };
                     let above = if j == 0 { tokens::SPACE_8 } else { px(0.) };
                     in_column(row.draw(j, rows.len(), &c), above)
@@ -526,5 +560,6 @@ impl Render for Meetings {
             .child(kit::noted(page, note))
             .children(self.all.dating.as_ref().map(|d| d.0.clone()))
             .children(self.change_el(cx))
+            .children(self.saying_el())
     }
 }
