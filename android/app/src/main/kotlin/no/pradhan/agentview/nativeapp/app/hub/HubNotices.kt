@@ -22,14 +22,13 @@ import no.pradhan.agentview.nativeapp.app.Notice
 import no.pradhan.agentview.nativeapp.app.NoticeKind
 import no.pradhan.agentview.nativeapp.app.RUNNING_TIMEOUT_MS
 import no.pradhan.agentview.nativeapp.app.macName
-import no.pradhan.agentview.nativeapp.app.minuteOfDay
 import no.pradhan.agentview.nativeapp.app.notices
 import no.pradhan.agentview.nativeapp.app.push.Way
 import no.pradhan.agentview.nativeapp.app.push.noticeLogOf
 import no.pradhan.agentview.nativeapp.app.pushedChatLink
-import no.pradhan.agentview.nativeapp.app.quietWindow
+import no.pradhan.agentview.nativeapp.app.quiet.noticeShows
+import no.pradhan.agentview.nativeapp.app.quiet.quietOf
 import no.pradhan.agentview.nativeapp.app.runNotices
-import no.pradhan.agentview.nativeapp.app.silentNotice
 import no.pradhan.agentview.nativeapp.app.waiting.waitingOf
 import no.pradhan.agentview.nativeapp.chat.runningText
 import no.pradhan.agentview.nativeapp.net.LiveChat
@@ -116,7 +115,7 @@ private fun Hub.fromHere(n: Notice): Notice {
 internal fun Hub.notify(notice: Notice) {
     val n = fromHere(notice)
     if (!noticeLogOf(app).first(Way.Stream, n)) return
-    notifier.post(n, silentNotice(n, minuteOfDay(), quietWindow(quietHours.value)))
+    if (noticeShows(n, quietOf(app).now.value, System.currentTimeMillis())) notifier.post(n)
 }
 
 // The muted chats with the ones in their rows, for a push that arrives with the app closed.

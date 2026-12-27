@@ -365,7 +365,7 @@ them in a menu in place.
 
 - **Agents**: Accounts with how many are signed in, New chats use, and OpenRouter, On or Off
   ([models.md](models.md#personal-and-work-claude-accounts))
-- **This phone**: Theme, Text and code, Notifications ([workspace.md](workspace.md)), When Mekk is closed and Quiet hours. Text and code has the
+- **This phone**: Theme, Text and code, Notifications ([workspace.md](workspace.md)) and When Mekk is closed. Text and code has the
   transcript's Text size (on top of Android's font size), the Transcript view of chats without their own, Code size and Wrap
   long lines. Transcript width is there only on a screen wide enough for two panes
 - **When Mekk is closed** (`app/push/`): On, Off, Setting up or Not set up, with a line under it when there is something to

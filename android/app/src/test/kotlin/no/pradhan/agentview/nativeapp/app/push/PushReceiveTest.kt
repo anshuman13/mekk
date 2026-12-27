@@ -9,6 +9,7 @@ import no.pradhan.agentview.nativeapp.app.AppState
 import no.pradhan.agentview.nativeapp.app.NoticeKind
 import no.pradhan.agentview.nativeapp.app.Notifier
 import no.pradhan.agentview.nativeapp.app.noticeId
+import no.pradhan.agentview.nativeapp.app.quiet.quietOf
 import no.pradhan.agentview.nativeapp.net.protocolJson
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -20,11 +21,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.LocalDate
+import java.time.ZoneId
 
 private const val MAC = "http://100.64.0.1:7777"
 private const val HUB = "http://100.64.0.1:7790"
-private const val NOON = 12 * 60
-private const val NIGHT = 23 * 60
+private fun today(hour: Int, day: Int = 13) =
+    LocalDate.of(2027, 1, day).atTime(hour, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+private val NOON = today(12)
+private val NIGHT = today(23)
 
 // A decrypted push up to the notification Android shows.
 @RunWith(RobolectricTestRunner::class)
@@ -42,7 +47,7 @@ class PushReceiveTest {
 
     @After fun away() { AppState.foreground = false }
 
-    private fun receive(json: String, minute: Int = NOON) = receivePush(app, json.toByteArray(), minute)
+    private fun receive(json: String, at: Long = NOON) = receivePush(app, json.toByteArray(), at)
     private fun shown() = manager.activeNotifications.sortedBy { it.id }.map { it.notification }
     private fun Notification.buttons() = actions.orEmpty().map { "${it.title}" }
 
@@ -98,10 +103,12 @@ class PushReceiveTest {
     @Test fun aRequestIsSilentInQuietHoursAndWhileYouUseTheMac() {
         receive(question("q1", more = "\"quiet\":true,"))
         assertEquals(listOf(false), shown().map { it.isLoud() })
-        app.getSharedPreferences("agentview", 0).edit().putString("quietHours", "22:00-07:00").commit()
-        receive(question("q2", "c2", 1001), NIGHT)
-        assertEquals(listOf(false, false), shown().map { it.isLoud() })
         receive(question("q3", "c3", 1002))
+        assertEquals(listOf(false, true), shown().map { it.isLoud() })
+        receive(question("q4", "c4", 1003), NIGHT)
+        assertEquals(0, shown().size)
+        // The night is over, and what came up in it is new.
+        receive(question("q3", "c3", 1002), today(8, 14))
         assertEquals(listOf(false, true), shown().map { it.isLoud() })
     }
 
@@ -118,12 +125,38 @@ class PushReceiveTest {
         assertEquals(0, shown().size)
     }
 
-    @Test fun quietHoursSilenceWhatFinishedAndNotMordin() {
-        app.getSharedPreferences("agentview", 0).edit().putString("quietHours", "22:00-07:00").commit()
+    private fun titles() = shown().map { "${it.extras.getCharSequence("android.title")}" }
+    private fun failed(chat: String, sent: Long = 1000) = finished.replace("\"finished\"", "\"failed\"")
+        .replace("Claude finished", "$chat failed").replace("\"c1\"", "\"$chat\"").replace("1000", "$sent")
+
+    @Test fun nothingShowsAtNightAndWhatEndedInItNotAfterIt() {
+        receive(finished, NIGHT)
+        receive(failed("c2"), NIGHT)
+        receive(reminder, NIGHT)
+        assertEquals(emptyList<String>(), titles())
+        // A push that comes late.
+        receive(failed("c3", NIGHT), today(9, 14))
+        receive(failed("c4", today(8, 14)), today(9, 14))
+        assertEquals(listOf("c4 failed in repo"), titles())
+    }
+
+    @Test fun withTheSwitchOnOnlyAChatThatNeedsYouOrFailedShowsAtNight() {
+        quietOf(app).change(1) { it.copy(ring = true) }
         receive(finished, NIGHT)
         receive(reminder, NIGHT)
-        val silent = shown().associate { "${it.extras.getCharSequence("android.title")}" to (it.priority < 0) }
-        assertEquals(mapOf("Claude finished in repo" to true, "Pay" to false), silent)
+        receive(failed("c2"), NIGHT)
+        receive(question("q1"), NIGHT)
+        assertEquals(setOf("Which q1?", "Done"), says().toSet())
+        assertEquals(listOf(true, true), shown().map { it.isLoud() })
+    }
+
+    @Test fun newHoursComeInAPushAndOlderOnesDoNot() {
+        fun hours(from: Int, at: Int) = """{"v":1,"sent":1000,"origin":"$MAC","title":"","text":"","kind":"quiet",
+            "hours":{"on":true,"from":$from,"to":9,"ring":false,"at":$at}}"""
+        receive(hours(23, 50))
+        receive(hours(21, 40))
+        assertEquals(23, quietOf(app).now.value.from)
+        assertEquals(0, shown().size)
     }
 
     @Test fun onScreenMordinAndWhatWaitsShowAndStayWhenTheAppOpens() {

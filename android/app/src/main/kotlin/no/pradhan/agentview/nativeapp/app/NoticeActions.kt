@@ -45,6 +45,7 @@ object NoticeOp {
     const val KEPT_BACK = "no.pradhan.agentview.native.KEPT_BACK"
 
     // A note about a waiting chat is over.
+    const val NIGHT = "no.pradhan.agentview.native.NIGHT"
     const val PLACES = "no.pradhan.agentview.native.PLACES"
 
     // You swiped one of the two notifications about waiting chats away.

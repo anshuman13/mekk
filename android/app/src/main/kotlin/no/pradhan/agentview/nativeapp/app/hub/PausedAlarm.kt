@@ -12,6 +12,7 @@ import no.pradhan.agentview.nativeapp.app.Notifier
 import no.pradhan.agentview.nativeapp.app.keptOf
 import no.pradhan.agentview.nativeapp.app.push.pushOf
 import no.pradhan.agentview.nativeapp.app.push.savedOrigin
+import no.pradhan.agentview.nativeapp.app.quiet.NightAlarm
 import java.util.concurrent.atomic.AtomicInteger
 
 // AND-11: a coroutine delay does not run while Doze or the app freezer holds the cached process, so the checks of the
@@ -82,6 +83,7 @@ class PausedRearmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as Application
         keptOf(app).arm()
+        NightAlarm.arm(app)
         val notifier = Notifier(app)
         rearmAfter(notifier.kindsOn().isNotEmpty(), notifier.granted(), pushed(app))?.let { PausedAlarm.arm(app, it) }
     }

@@ -9,6 +9,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import no.pradhan.agentview.nativeapp.app.AppState
 import no.pradhan.agentview.nativeapp.app.hub.DEFAULT_ORIGIN
+import no.pradhan.agentview.nativeapp.app.quiet.tellHours
 import no.pradhan.agentview.nativeapp.net.Api
 import no.pradhan.agentview.nativeapp.net.PrefsKeyValue
 import no.pradhan.agentview.nativeapp.net.attempt
@@ -42,7 +43,7 @@ class PushService : ConnectorService() {
     override fun onUnregistered(instance: String) = push.lost("ntfy removed Mekk. Tap to set it up again")
 
     override fun onMessage(message: PushMessage, instance: String) {
-        if (message.decrypted) receivePush(application, message.content)
+        if (message.decrypted) receivePush(application, message.content) { tellHours(application, it) }
     }
 }
 

@@ -89,7 +89,7 @@ export function post(
   void silenced(extra).then((quiet) => {
     if (quiet) return;
     if (toPhone) void pushNtfy(title, subtitle, body, url, '', extra);
-    if (extra.kind !== 'answered' && mayShow(extra.kind, extra.target?.type === 'chat'))
+    if (extra.kind !== 'answered' && extra.kind !== 'quiet' && mayShow(extra.kind, extra.target?.type === 'chat'))
       banner(title, subtitle, body, url);
   });
 }

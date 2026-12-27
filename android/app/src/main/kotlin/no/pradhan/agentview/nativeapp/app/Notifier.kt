@@ -22,6 +22,8 @@ import no.pradhan.agentview.nativeapp.app.hub.RunningNote
 import no.pradhan.agentview.nativeapp.app.hub.answer
 import no.pradhan.agentview.nativeapp.app.hub.notify
 import no.pradhan.agentview.nativeapp.app.hub.permission
+import no.pradhan.agentview.nativeapp.app.quiet.atNight
+import no.pradhan.agentview.nativeapp.app.quiet.quietOf
 import no.pradhan.agentview.nativeapp.app.waiting.Offer
 import no.pradhan.agentview.nativeapp.app.waiting.Place
 import no.pradhan.agentview.nativeapp.net.READ_ONLY_SENT
@@ -373,6 +375,27 @@ class Notifier(private val app: Application) {
         manager.notify(id, builder.build())
     }
 
+    // The night begins: all of them go but an alarm to set, and the chats that run leave the lock screen.
+    @android.annotation.SuppressLint("MissingPermission")
+    fun nightFalls() = manager.activeNotifications.forEach {
+        val n = it.notification
+        when {
+            n.category == NotificationCompat.CATEGORY_REMINDER -> Unit
+            n.channelId != RUNNING_CHANNEL -> dismiss(it.id, it.tag)
+            granted() -> {
+                val hidden = NotificationCompat.Builder(app, n).setVisibility(NotificationCompat.VISIBILITY_SECRET)
+                manager.notify(it.tag, it.id, hidden.setSilent(true).build())
+            }
+        }
+    }
+
+    // Whether the lock screen shows it.
+    private fun visibility() = if (atNight(quietOf(app).now.value, System.currentTimeMillis())) {
+        NotificationCompat.VISIBILITY_SECRET
+    } else {
+        NotificationCompat.VISIBILITY_PRIVATE
+    }
+
     // When the app opens. Mordin's stay, so a reminder keeps its buttons, and so do the two about
     // waiting chats.
     fun clearChats() = manager.activeNotifications.filter {
@@ -410,6 +433,7 @@ class Notifier(private val app: Application) {
                 .setTimeoutAfter(RUNNING_TIMEOUT_MS)
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
+                .setVisibility(visibility())
                 .setCategory(NotificationCompat.CATEGORY_PROGRESS)
                 .setContentIntent(open(chatLink(n.chatId), id))
             if (!AppState.readOnly) {
@@ -426,6 +450,7 @@ class Notifier(private val app: Application) {
         val builder = builder(RUNNING_CHANNEL)
             .setContentTitle("Notifications paused: not connected to Mekk")
             .setSilent(true)
+            .setVisibility(visibility())
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setContentIntent(open(SESSIONS_LINK, PAUSED_ID))

@@ -32,6 +32,8 @@ export class Hours {
     // The hours changed, here or on another device.
     private changed: () => void,
     private file?: string,
+    // Sends hours that were chosen on this Mac to the phone.
+    private toPhone?: (q: Quiet) => void,
   ) {
     const saved = readJsonSync<Record<string, Device> | null>(this.devicesFile, null);
     const recent = Object.entries(saved ?? {}).filter(([, d]) => d?.heard > Date.now() - KEEP_MS);
@@ -45,7 +47,8 @@ export class Hours {
   read = () => readQuiet(this.file);
 
   async change(hours: Omit<Quiet, 'at'>) {
-    await changeQuiet(hours, Date.now(), this.file);
+    const chosen = await changeQuiet(hours, Date.now(), this.file);
+    this.toPhone?.(chosen);
     this.changed();
   }
 

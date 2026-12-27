@@ -13,6 +13,7 @@ import no.pradhan.agentview.nativeapp.app.asked
 import no.pradhan.agentview.nativeapp.app.asksBuild
 import no.pradhan.agentview.nativeapp.app.macName
 import no.pradhan.agentview.nativeapp.app.pushedChatLink
+import no.pradhan.agentview.nativeapp.app.quiet.Quiet
 import no.pradhan.agentview.nativeapp.app.rowLink
 import no.pradhan.agentview.nativeapp.app.viewLink
 import no.pradhan.agentview.nativeapp.net.parsePending
@@ -24,6 +25,9 @@ private const val VERSION = 1
 
 // What `ask` names waits no longer. It has no words, which older versions of the app leave out.
 const val ANSWERED_KIND = "answered"
+
+// New hours of the quiet nights, without words too.
+const val QUIET_KIND = "quiet"
 
 @Serializable
 data class PushTarget(val type: String, val id: String, val profile: String? = null)
@@ -54,14 +58,17 @@ data class PushPayload(
     val asks: List<String> = emptyList(),
     val at: Long = 0,
     val quiet: Boolean = false,
-    val ofTask: Boolean = false
+    val ofTask: Boolean = false,
+    val hours: Quiet? = null
 ) {
     val chat get() = target?.takeIf { it.type == "chat" }?.id
 }
 
+private val WORDLESS = setOf(ANSWERED_KIND, QUIET_KIND)
+
 fun parsePush(content: ByteArray): PushPayload? =
     runCatching { protocolJson.decodeFromString(PushPayload.serializer(), content.decodeToString()) }.getOrNull()
-        ?.takeIf { it.v == VERSION && (it.title.isNotBlank() || it.kind == ANSWERED_KIND) }
+        ?.takeIf { it.v == VERSION && (it.title.isNotBlank() || it.kind in WORDLESS) }
 
 private fun HttpUrl.address() = Triple(scheme, host, port)
 

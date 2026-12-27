@@ -487,7 +487,7 @@ On the phone, unless a line says otherwise. All of it needs a provider that supp
 - **Chat settings**: More (the permission and how it writes), the models, Account, Effort and this chat's Transcript
   view. The model you pick becomes the default for new chats. The Tools sheet has Memory and Continue in terminal, which
   copies the `claude --resume` line; stop the chat first so two processes do not write to it
-- **Notifications**: one switch per kind in Settings, and quiet hours ([workspace.md](workspace.md))
+- **Notifications**: one switch per kind in Settings, and quiet nights ([workspace.md](workspace.md))
 - A prompt starting with ! runs as a shell command in the chat's terminal, on both clients
 - [All chats](layout.md#all-chats) also searches every chat's prompts and replies from 3 characters (`/api/sessions/search`: the
   newest line of each chat, without its Markdown marks)

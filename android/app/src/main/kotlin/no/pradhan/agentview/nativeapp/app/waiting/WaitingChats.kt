@@ -11,10 +11,9 @@ import no.pradhan.agentview.nativeapp.app.Notice
 import no.pradhan.agentview.nativeapp.app.NoticeOp
 import no.pradhan.agentview.nativeapp.app.Notifier
 import no.pradhan.agentview.nativeapp.app.keptOf
-import no.pradhan.agentview.nativeapp.app.minuteOfDay
 import no.pradhan.agentview.nativeapp.app.push.pushOf
-import no.pradhan.agentview.nativeapp.app.quietWindow
-import no.pradhan.agentview.nativeapp.app.silentNotice
+import no.pradhan.agentview.nativeapp.app.quiet.quietOf
+import no.pradhan.agentview.nativeapp.app.quiet.waitsShow
 import no.pradhan.agentview.nativeapp.net.PrefsKeyValue
 import no.pradhan.agentview.nativeapp.net.decodeOrKeep
 import no.pradhan.agentview.nativeapp.net.protocolJson
@@ -41,10 +40,11 @@ class WaitingChats(private val app: Application) {
     // Which of these would make a sound.
     @Synchronized fun news(now: List<WaitingChat>) = state().let { s -> now.any(s::rings) }
 
-    fun pushed(c: WaitingChat, quiet: Boolean, minute: Int) = change(quiet, minute) { it.pushed(c) }
+    fun pushed(c: WaitingChat, quiet: Boolean, at: Long) = change(quiet, at) { it.pushed(c) }
 
     // Answered here or on another device.
-    fun over(ask: String, at: Long = System.currentTimeMillis()) = change { it.over(ask, at) }
+    fun over(ask: String, at: Long = System.currentTimeMillis(), now: Long = System.currentTimeMillis()) =
+        change(at = now) { it.over(ask, at) }
 
     fun back(n: Notice) = change { it.back(n, System.currentTimeMillis()) }
 
@@ -71,23 +71,23 @@ class WaitingChats(private val app: Application) {
 
     fun show() = change { it }
 
-    // Only one place rings: the first when its own chat is new, else the line.
+    // Only one place rings: the first when its own chat is new, else the line. In the night both stand empty, and what
+    // came up then is new when it ends.
     @Synchronized private fun change(
         quiet: Boolean = false,
-        minute: Int = minuteOfDay(),
+        at: Long = System.currentTimeMillis(),
         step: (WaitingState) -> WaitingState
     ) {
         val was = state()
-        val at = System.currentTimeMillis()
         val next = step(was).let { s -> s.copy(note = s.note?.takeIf { it.until > at }) }
         val news = next.chats.filter(next::rings)
-        val now = next.noted(next.chats.flatMap { it.asks })
-            .let { if (news.isEmpty()) it else it.copy(swiped = emptyMap()) }
+        val shows = waitsShow(quietOf(app).now.value, at)
+        val now = if (shows) next.told(news) else next
         if (now != was) kv.put(KEY, protocolJson.encodeToString(WaitingState.serializer(), now))
         if (now.note != null && now.note != was.note) wake(now.note.until - at)
 
-        val night = quietWindow(prefs.getString("quietHours", null))
-        val loud = news.filterNot { quiet || silentNotice(it.notice, minute, night) }.map { it.ask }
+        if (!shows) return listOf(FIRST_PLACE, LINE_PLACE).forEach { notifier.place(it, null, loud = false) }
+        val loud = if (quiet) emptyList() else news.map { it.ask }
         val given = keptOf(app).all().map { it.notice.waits }.toSet()
         val places = placesOf(now.chats.filterNot { it.ask in given }, keptOf(app).waiting(), now.note)
         val rings = places.entries.firstOrNull { (_, p) -> p.asks.any { it in loud } }?.key

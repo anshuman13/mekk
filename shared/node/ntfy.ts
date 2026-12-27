@@ -133,8 +133,9 @@ export async function pushNtfy(
   const text = [subtitle, body].filter(Boolean).join('\n');
   const phone = await readTarget();
   if (phone) return sendEncrypted(phone, { server, socket }, { title, text, url, actions, extra }).catch(() => false);
-  // A plain message can't be taken back.
-  if (!topic || refusal(topic, server) || extra.kind === 'answered' || extra.quiet) return false;
+  // A plain message can't be taken back, and says nothing without words.
+  if (!topic || refusal(topic, server) || extra.kind === 'answered' || extra.kind === 'quiet' || extra.quiet)
+    return false;
   // The phone app knows by itself when it is night. A plain message does not.
   if (!showsNow(readQuiet(), extra.kind, extra.target?.type === 'chat', Date.now())) return false;
   const headers = {

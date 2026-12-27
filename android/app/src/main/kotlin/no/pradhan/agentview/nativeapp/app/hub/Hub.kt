@@ -47,6 +47,8 @@ import no.pradhan.agentview.nativeapp.app.countChat
 import no.pradhan.agentview.nativeapp.app.historyOf
 import no.pradhan.agentview.nativeapp.app.keptOf
 import no.pradhan.agentview.nativeapp.app.push.pushOf
+import no.pradhan.agentview.nativeapp.app.quiet.NightAlarm
+import no.pradhan.agentview.nativeapp.app.quiet.syncQuiet
 import no.pradhan.agentview.nativeapp.app.share.SharedItem
 import no.pradhan.agentview.nativeapp.app.share.clearLeft
 import no.pradhan.agentview.nativeapp.app.share.outboxOf
@@ -341,7 +343,6 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
     // The notification kinds that are on, read from Android's channels; notifyOn is any of them.
     val noticesOn = MutableStateFlow(notifier.kindsOn())
     val notifyOn = MutableStateFlow(noticesOn.value.isNotEmpty())
-    val quietHours = MutableStateFlow(prefs.getString("quietHours", "") ?: "")
 
     val shared = MutableStateFlow<SharedItem?>(null)
 
@@ -496,6 +497,7 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
                 val chat = store.wanted
                 if (chat.isNotEmpty() && chat != askedChat) post(viewCmd(chat), chat, viewing = true)
                 viewModelScope.launch { codex.sync() }
+                viewModelScope.launch(Dispatchers.IO) { syncQuiet() }
                 reconnectRefresh.onConnected(
                     refresh = {
                         viewModelScope.launch { refreshSettings() }
@@ -614,6 +616,7 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
     init {
         keepMuted()
         watchWaits()
+        NightAlarm.arm(app)
     }
 
     fun wantsStream() = notifyOn.value && notifier.granted()

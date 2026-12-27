@@ -65,11 +65,6 @@ fun Hub.setDefaultProvider(id: String) {
     viewModelScope.launch { attempt { api.setDefaultProvider(id) } }
 }
 
-fun Hub.setQuietHours(value: String) {
-    quietHours.value = value
-    prefs.edit().putString("quietHours", value).apply()
-}
-
 fun Hub.saveOrigin(value: String) {
     val v = macUrl(value)
     if (v.isEmpty()) return

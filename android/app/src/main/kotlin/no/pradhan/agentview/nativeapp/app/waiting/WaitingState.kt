@@ -87,5 +87,9 @@ data class WaitingState(
         return if (fresh.isEmpty()) this else copy(rang = (rang + fresh).takeLast(RANG_MAX))
     }
 
+    // They show now. A new one brings back what you swiped away.
+    fun told(news: List<WaitingChat>) = noted(chats.flatMap { it.asks })
+        .let { if (news.isEmpty()) it else it.copy(swiped = emptyMap()) }
+
     fun rings(c: WaitingChat) = c.asks.any { it !in rang }
 }

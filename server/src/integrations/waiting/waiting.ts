@@ -88,7 +88,9 @@ export class Waiting {
       changed: this.changed,
       file: path.join(dir, 'kept-answers.json'),
     });
-    this.hours = new Hours(dir, d.phoneSeen ?? phoneSeen, this.changed, d.quiet);
+    this.hours = new Hours(dir, d.phoneSeen ?? phoneSeen, this.changed, d.quiet, (hours) => {
+      void d.push('', '', '', '', '', { kind: 'quiet', hours });
+    });
     this.peers = new Peers({
       find: d.peers ?? (async () => []),
       changed: this.changed,

@@ -6,9 +6,8 @@ import no.pradhan.agentview.nativeapp.app.MUTED_ALL_KEY
 import no.pradhan.agentview.nativeapp.app.NoticeKind
 import no.pradhan.agentview.nativeapp.app.Notifier
 import no.pradhan.agentview.nativeapp.app.hub.knownMacs
-import no.pradhan.agentview.nativeapp.app.minuteOfDay
-import no.pradhan.agentview.nativeapp.app.quietWindow
-import no.pradhan.agentview.nativeapp.app.silentNotice
+import no.pradhan.agentview.nativeapp.app.quiet.noticeShows
+import no.pradhan.agentview.nativeapp.app.quiet.quietOf
 import no.pradhan.agentview.nativeapp.app.waiting.WaitingChat
 import no.pradhan.agentview.nativeapp.app.waiting.waitingOf
 
@@ -23,13 +22,26 @@ fun pushShows(p: PushPayload, on: Set<NoticeKind>, muted: Set<String>, foregroun
     return kind in on && (p.chat == null || !(inApp || silenced || (p.inRun && turnEnd)))
 }
 
-// Posts a decrypted push as a notification. It reads only what is on the phone, so it needs no network.
-fun receivePush(app: Application, content: ByteArray, minute: Int = minuteOfDay()) {
+// Posts a decrypted push as a notification. It reads only what is on the phone, so it needs no network. `took` gets
+// the Mac that sent hours the phone now has.
+fun receivePush(
+    app: Application,
+    content: ByteArray,
+    now: Long = System.currentTimeMillis(),
+    took: (String) -> Unit = {}
+) {
     val push = parsePush(content) ?: return
-    if (push.kind == ANSWERED_KIND) waitingOf(app).over(push.ask, push.sent) else show(app, push, minute)
+    when (push.kind) {
+        ANSWERED_KIND -> waitingOf(app).over(push.ask, push.sent, now)
+        QUIET_KIND -> if (push.hours != null) {
+            quietOf(app).take(push.hours)
+            took(push.origin)
+        }
+        else -> show(app, push, now)
+    }
 }
 
-private fun show(app: Application, push: PushPayload, minute: Int) {
+private fun show(app: Application, push: PushPayload, now: Long) {
     val notifier = Notifier(app)
     val prefs = app.getSharedPreferences("agentview", 0)
     val muted = prefs.getStringSet(MUTED_ALL_KEY, null) ?: prefs.getStringSet("muted", null)
@@ -38,8 +50,8 @@ private fun show(app: Application, push: PushPayload, minute: Int) {
     if (n.waits.isNotEmpty()) {
         val since = if (push.at > 0) push.at else push.sent
         val chat = WaitingChat(n, push.asks.ifEmpty { listOf(push.ask) }, since, sent = push.sent)
-        waitingOf(app).pushed(chat, push.quiet, minute)
+        waitingOf(app).pushed(chat, push.quiet, now)
     } else if (noticeLogOf(app).first(Way.Push, n)) {
-        notifier.post(n, silentNotice(n, minute, quietWindow(prefs.getString("quietHours", null))))
+        if (noticeShows(n, quietOf(app).now.value, now)) notifier.post(n)
     }
 }

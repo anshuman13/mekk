@@ -28,9 +28,9 @@ import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.setDefaultProvider
 import no.pradhan.agentview.nativeapp.app.hub.setFeatureUse
 import no.pradhan.agentview.nativeapp.app.hub.setLook
-import no.pradhan.agentview.nativeapp.app.hub.setQuietHours
 import no.pradhan.agentview.nativeapp.app.hub.setTheme
 import no.pradhan.agentview.nativeapp.app.push.PushSetting
+import no.pradhan.agentview.nativeapp.app.quiet.quietOf
 import no.pradhan.agentview.nativeapp.chat.router.RouterPage
 import no.pradhan.agentview.nativeapp.codex.setup.AccountsPage
 import no.pradhan.agentview.nativeapp.codex.setup.SignInPage
@@ -127,19 +127,13 @@ private fun ColumnScope.PhoneRows(hub: Hub, onPage: (String) -> Unit) {
     val theme by hub.theme.collectAsStateWithLifecycle()
     val look by hub.look.collectAsStateWithLifecycle()
     val notices by hub.noticesOn.collectAsStateWithLifecycle()
-    val quiet by hub.quietHours.collectAsStateWithLifecycle()
+    val quiet by quietOf(hub.app).now.collectAsStateWithLifecycle()
     SectionHeader("This phone")
     ChoiceSetting("Theme", THEMES, theme, onPick = hub::setTheme)
     ChoiceSetting("Colours", LOOKS, themeOf(look).id, onPick = hub::setLook)
     SettingsRow("Text and code", value = transcriptText.label, onClick = { onPage(TEXT) })
-    SettingsRow("Notifications", value = noticesText(notices), onClick = { onPage(NOTICES) })
+    SettingsRow("Notifications", value = noticesText(notices, quiet), onClick = { onPage(NOTICES) })
     PushSetting(hub, usedMac(hub))
-    ChoiceSetting(
-        "Quiet hours",
-        listOf("" to "Off") + QUIET_HOURS.map { it to quietText(it) },
-        quiet.takeIf { it in QUIET_HOURS }.orEmpty(),
-        onPick = hub::setQuietHours
-    )
 }
 
 @Composable

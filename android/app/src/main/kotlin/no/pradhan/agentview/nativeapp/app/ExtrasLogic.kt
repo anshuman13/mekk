@@ -8,7 +8,6 @@ import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.sessions.waits
 import no.pradhan.agentview.nativeapp.ui.UNTITLED
 import java.net.URLEncoder
-import java.time.LocalTime
 
 // Each kind is one Android channel and one switch in Settings, in the order they show there. Builds and routines use
 // the same three. An id never changes: Android keeps the user's sound and on or off under it.
@@ -162,27 +161,6 @@ fun runNotices(
         runNotice(before, r, live.firstOrNull { it.id == r.chatId }, r.sessionId in muted)
     }
 
-// The quiet hours Settings offers; any other stored value is Off.
-val QUIET_HOURS = listOf("22:00-07:00", "20:00-08:00")
-
-fun quietWindow(pref: String?): Pair<Int, Int>? {
-    if (pref !in QUIET_HOURS) return null
-    val (start, end) = pref!!.split("-").map {
-        it.substringBefore(":").toInt() * MINUTES_PER_HOUR + it.substringAfter(":").toInt()
-    }
-    return start to end
-}
-
-// In quiet hours what failed keeps its sound, and so do Mordin's reminders.
-fun silentNotice(n: Notice, minuteOfDay: Int, window: Pair<Int, Int>?): Boolean {
-    val loud = n.kind == NoticeKind.Failed || (n.kind == NoticeKind.Approval && n.mordin)
-    if (window == null || loud) return false
-    val (start, end) = window
-    return if (start <= end) minuteOfDay in start until end else minuteOfDay >= start || minuteOfDay < end
-}
-
-fun minuteOfDay() = LocalTime.now().let { it.hour * MINUTES_PER_HOUR + it.minute }
-
 const val WAITING_MAX = 5
 
 @Serializable
@@ -240,5 +218,3 @@ object Shortcut {
     const val NEW_CHAT = "new-chat"
     const val ADD_TASK = "add-task"
 }
-
-private const val MINUTES_PER_HOUR = 60

@@ -27,6 +27,7 @@ import no.pradhan.agentview.nativeapp.app.Notifier
 import no.pradhan.agentview.nativeapp.app.keptOf
 import no.pradhan.agentview.nativeapp.app.push.pushOf
 import no.pradhan.agentview.nativeapp.app.quickHttp
+import no.pradhan.agentview.nativeapp.app.quiet.nightTurned
 import no.pradhan.agentview.nativeapp.app.runCall
 import no.pradhan.agentview.nativeapp.app.runNoticeAction
 import no.pradhan.agentview.nativeapp.app.waiting.waitingOf
@@ -50,6 +51,7 @@ class NoticeReceiver : BroadcastReceiver() {
 
     private suspend fun press(app: Application, intent: Intent) {
         when (intent.action) {
+            NoticeOp.NIGHT -> nightTurned(app)
             NoticeOp.PLACES -> waitingOf(app).show()
             NoticeOp.SWIPED -> {
                 val asks = intent.getStringExtra(EXTRA_ANSWER).orEmpty().lines()

@@ -22,6 +22,7 @@ import no.pradhan.agentview.nativeapp.app.NoticeKind
 import no.pradhan.agentview.nativeapp.app.Notifier
 import no.pradhan.agentview.nativeapp.app.asked
 import no.pradhan.agentview.nativeapp.app.keptOf
+import no.pradhan.agentview.nativeapp.app.quiet.quietOf
 import no.pradhan.agentview.nativeapp.app.waiting.WaitingChat
 import no.pradhan.agentview.nativeapp.app.waiting.hear
 import no.pradhan.agentview.nativeapp.app.waiting.waitingOf
@@ -49,7 +50,10 @@ class NoticeMacTest {
     private val app: Application = RuntimeEnvironment.getApplication()
     private val manager = app.getSystemService(NotificationManager::class.java)
 
-    @Before fun allow() = shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    @Before fun allow() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        quietOf(app).change { it.copy(on = false) }
+    }
 
     private fun mac(request: String, away: () -> Boolean = { false }): ChatFixture {
         val options = """[{"label":"Yes $request"},{"label":"No $request"}]"""
@@ -87,7 +91,7 @@ class NoticeMacTest {
         val mac = hub.origin.value
         val n = Notice(NoticeKind.Approval, "c1", "", "", origin = mac, chat = "Chat $request", waits = request)
         val asks = asked(n, listOf(parsePending(requests.getValue(request))!!))
-        waitingOf(app).pushed(WaitingChat(asks, listOf(request), since), quiet = false, minute = 0)
+        waitingOf(app).pushed(WaitingChat(asks, listOf(request), since), quiet = false, at = since)
     }
 
     @Test fun eachMacGetsTheAnswerToItsOwnQuestion() {
