@@ -107,11 +107,11 @@ impl Finance {
             });
             way = way.step(step, go);
         }
-        if self.detail.is_some() || form.is_some() {
-            if let Some(own) = own.filter(|own| *own != here) {
-                let up = on(cx, |f, window, cx| f.back(window, cx));
-                way = way.step(own, up);
-            }
+        if (self.detail.is_some() || form.is_some())
+            && let Some(own) = own.filter(|own| *own != here)
+        {
+            let up = on(cx, |f, window, cx| f.back(window, cx));
+            way = way.step(own, up);
         }
         Some(way.here(here))
     }

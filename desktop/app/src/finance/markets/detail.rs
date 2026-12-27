@@ -56,6 +56,8 @@ struct Price<'a> {
     rate: bool,
 }
 
+type Act = Box<dyn Fn(&mut Finance, &mut Context<Finance>)>;
+
 impl Price<'_> {
     fn text(&self, n: f64) -> String {
         if self.rate {
@@ -338,7 +340,7 @@ impl Finance {
         on_log: bool,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let entry = |label: String, on: bool, act: Box<dyn Fn(&mut Finance, &mut Context<Finance>)>| {
+        let entry = |label: String, on: bool, act: Act| {
             let me = cx.entity().downgrade();
             Entry::toggle(label, on, move |_, cx| {
                 let _ = me.update(cx, |f, cx| act(f, cx));

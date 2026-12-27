@@ -44,7 +44,7 @@ impl Travel {
         head.child("Travel")
             .child(menu::more("tv-menu", vec![home]))
             .child(div().flex_1())
-            .children(self.data.is_some().then(|| find))
+            .children(self.data.is_some().then_some(find))
             .children(self.data.is_some().then(|| new.primary().round()))
     }
 
