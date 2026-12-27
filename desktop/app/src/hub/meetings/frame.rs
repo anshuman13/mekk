@@ -133,6 +133,7 @@ impl Meetings {
             View::AllDecisions => "All decisions".into(),
             View::Occurrences { .. } => "Its meetings".into(),
             View::Changed(_, said) => said.clone(),
+            View::Part(_, part) => part.label().into(),
             View::Said(k) | View::Meeting(k) => self.find(k, cx).as_ref().map(meeting_title).unwrap_or_default(),
             View::Series { profile, title } => self.series_name(profile, title, cx),
             View::Person(name) => name.clone(),
@@ -143,6 +144,7 @@ impl Meetings {
     fn above(&self) -> Vec<View> {
         match &self.view {
             View::Said(_) => vec![View::List, View::All],
+            View::Part(k, _) => vec![View::List, View::Meeting(k.clone())],
             View::AllDecisions | View::Changed(..) => vec![View::List, View::Decisions],
             View::Occurrences { profile, title } => {
                 let (profile, title) = (profile.clone(), title.clone());

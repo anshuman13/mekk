@@ -339,7 +339,7 @@ pub fn latest(held: &[Row], now: i64) -> Vec<Latest> {
             }
             let line = match meeting_state(m, now) {
                 State::Waiting => Latest::Waiting(m.clone()),
-                State::Missing => Latest::Missing(m.clone()),
+                State::Missing | State::Failed => Latest::Missing(m.clone()),
                 _ => return None,
             };
             waiting += 1;

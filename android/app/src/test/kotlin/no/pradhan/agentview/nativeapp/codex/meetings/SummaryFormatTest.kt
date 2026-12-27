@@ -39,8 +39,7 @@ class SummaryFormatTest {
             val title = c["title"] as? JsonPrimitive
             val m = meeting(title, c["people"] as? JsonPrimitive)
             val series = (c["series"] as? JsonPrimitive)?.let { listOf(meeting(title, it)) } ?: emptyList()
-            val picks = c.getValue("picks").jsonObject.mapValues { it.value.jsonPrimitive.content }
-            assertEquals(c.str("name"), c.str("expected"), templateFor(m, series, picks))
+            assertEquals(c.str("name"), c.str("expected"), templateFor(m, series))
         }
     }
 }

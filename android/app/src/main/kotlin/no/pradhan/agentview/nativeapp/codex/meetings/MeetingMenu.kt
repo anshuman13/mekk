@@ -14,7 +14,6 @@ import io.github.anshuman13.tilework.rememberCopyText
 import no.pradhan.agentview.nativeapp.app.hub.askCodex
 import no.pradhan.agentview.nativeapp.app.hub.readWithRoomMic
 import no.pradhan.agentview.nativeapp.app.hub.rewriteSummary
-import no.pradhan.agentview.nativeapp.app.hub.summaryPicks
 import no.pradhan.agentview.nativeapp.codex.meetingAsk
 import no.pradhan.agentview.nativeapp.codex.shownTitle
 import no.pradhan.agentview.nativeapp.codex.theirActions
@@ -65,7 +64,7 @@ private fun recordEntries(c: MeetingCtx, v: MeetingView, onFormats: () -> Unit):
     val summary = !c.m.str("summary").isNullOrEmpty()
     val reads = readable(c.m, c.now) && !v.folds.reading
     val over = v.state == MState.Done || v.state == MState.Waiting
-    val again = MenuEntry(readLabel(v.state) ?: "Read again", "sync") { readAgain(c, v.folds) }
+    val again = MenuEntry("Look again", "sync") { readAgain(c, v.folds) }
     val dismiss = MenuEntry("Dismiss the transcript", "circle-slash") {
         c.actions.change(c.m, mapOf("transcript" to "done"), "Transcript dismissed")
     }
@@ -73,13 +72,13 @@ private fun recordEntries(c: MeetingCtx, v: MeetingView, onFormats: () -> Unit):
         MenuEntry("Pin from the summary", "pin") { v.folds.toggle(PIN) }.takeIf { summary },
         MenuEntry("Summary format", "list-unordered", stays = true, onClick = onFormats).takeIf { summary && reads },
         again.takeIf { reads && over },
-        dismiss.takeIf { v.state == MState.Missing }
+        dismiss.takeIf { v.state == MState.Missing || v.state == MState.Failed }
     )
 }
 
 // Reads the transcript again with a template's instructions; the series' last pick or a guess is suggested.
 private fun formatEntries(c: MeetingCtx, folds: MeetingFolds): List<MenuEntry> {
-    val suggested = templateFor(c.m, seriesOf(c.st.meetings, c.m), c.hub.summaryPicks())
+    val suggested = templateFor(c.m, seriesOf(c.st.meetings, c.m))
     return SUMMARY_TEMPLATES.map { (key, t) ->
         MenuEntry(t.label + if (key == suggested) " (suggested)" else "", "list-unordered") {
             folds.reading = true

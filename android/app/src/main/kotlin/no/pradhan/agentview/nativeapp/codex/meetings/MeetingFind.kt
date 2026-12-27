@@ -259,7 +259,7 @@ private fun madeOf(m: Row, now: Long): Made? {
         decisionsOf(m).isNotEmpty() -> Made.Decided
         endOf(m) > now || endOf(m) <= now - WAIT_DAYS * DAY_MS || !blank(m, "summary") -> null
         state == MState.Waiting -> Made.Waiting
-        state == MState.Missing -> Made.Missing
+        state == MState.Missing || state == MState.Failed -> Made.Missing
         else -> null
     }
 }

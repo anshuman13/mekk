@@ -1,0 +1,1198 @@
+{
+  "now": "2027-01-06T12:00:00",
+  "states": [
+    {
+      "name": "still to come",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T13:00:00",
+        "ends_at": "2027-01-06T14:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]"
+      },
+      "state": "upcoming",
+      "over": false
+    },
+    {
+      "name": "runs",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T11:30:00",
+        "ends_at": "2027-01-06T12:30:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]"
+      },
+      "state": "live",
+      "over": false
+    },
+    {
+      "name": "waits",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "waiting"
+      },
+      "state": "waiting",
+      "over": true
+    },
+    {
+      "name": "read",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "done",
+        "summary": "The first twelve shops get the vans on 25 January, a week after the training. Alan sends the budget before Friday."
+      },
+      "state": "done",
+      "over": true
+    },
+    {
+      "name": "from the notes",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "notes",
+        "summary": "The first twelve shops get the vans on 25 January, a week after the training. Alan sends the budget before Friday."
+      },
+      "state": "done",
+      "over": true
+    },
+    {
+      "name": "never found",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "missing"
+      },
+      "state": "missing",
+      "over": true
+    },
+    {
+      "name": "the read failed",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "failed",
+        "why": "Work is signed out"
+      },
+      "state": "failed",
+      "over": true
+    },
+    {
+      "name": "alone",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[]"
+      },
+      "state": "manual",
+      "over": false
+    },
+    {
+      "name": "own notes",
+      "meeting": {
+        "id": "n1",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]"
+      },
+      "state": "manual",
+      "over": false
+    }
+  ],
+  "words": [
+    {
+      "name": "everything",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "done",
+        "summary": "The first twelve shops get the vans on 25 January, a week after the training. Alan sends the budget before Friday.",
+        "others": "[{\"who\":\"Alan Turing\",\"what\":\"Send the budget\"}]"
+      },
+      "links": 1,
+      "actions": [
+        {
+          "id": "a",
+          "profile": "work",
+          "title": "a",
+          "status": "open"
+        },
+        {
+          "id": "b",
+          "profile": "work",
+          "title": "b",
+          "status": "note"
+        }
+      ],
+      "out": [
+        "Follow-up",
+        "Transcript",
+        "Notes",
+        "What others do",
+        "Links and pins",
+        "Your tasks"
+      ]
+    },
+    {
+      "name": "a summary alone",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "done",
+        "summary": "The first twelve shops get the vans on 25 January, a week after the training. Alan sends the budget before Friday."
+      },
+      "links": 0,
+      "actions": [
+        {
+          "id": "a",
+          "profile": "work",
+          "title": "a",
+          "status": "suggested"
+        }
+      ],
+      "out": [
+        "Follow-up",
+        "Transcript",
+        "Notes"
+      ]
+    },
+    {
+      "name": "from the notes there is no transcript",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "notes",
+        "summary": "The first twelve shops get the vans on 25 January, a week after the training. Alan sends the budget before Friday."
+      },
+      "links": 0,
+      "actions": [],
+      "out": [
+        "Follow-up",
+        "Notes"
+      ]
+    },
+    {
+      "name": "without a summary the notes are on the page",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "missing"
+      },
+      "links": 0,
+      "actions": [],
+      "out": []
+    },
+    {
+      "name": "one given away",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "done",
+        "summary": "The first twelve shops get the vans on 25 January, a week after the training. Alan sends the budget before Friday."
+      },
+      "links": 0,
+      "actions": [
+        {
+          "id": "a",
+          "profile": "work",
+          "title": "a",
+          "status": "open",
+          "assignee": "Lin"
+        }
+      ],
+      "out": [
+        "Follow-up",
+        "Transcript",
+        "Notes",
+        "What others do"
+      ]
+    },
+    {
+      "name": "one that is not yours and a pin",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "done",
+        "summary": "The first twelve shops get the vans on 25 January, a week after the training. Alan sends the budget before Friday."
+      },
+      "links": 0,
+      "actions": [
+        {
+          "id": "a",
+          "profile": "work",
+          "title": "a",
+          "status": "dismissed"
+        },
+        {
+          "id": "b",
+          "profile": "work",
+          "title": "b",
+          "status": "note"
+        }
+      ],
+      "out": [
+        "Follow-up",
+        "Transcript",
+        "Notes",
+        "What others do",
+        "Links and pins"
+      ]
+    }
+  ],
+  "buttons": [
+    {
+      "tasks": 0,
+      "ticked": 0,
+      "own": false,
+      "out": null
+    },
+    {
+      "tasks": 3,
+      "ticked": 3,
+      "own": false,
+      "out": "Add 3 to my tasks"
+    },
+    {
+      "tasks": 3,
+      "ticked": 1,
+      "own": false,
+      "out": "Add 1 to my tasks"
+    },
+    {
+      "tasks": 1,
+      "ticked": 0,
+      "own": false,
+      "out": "None are mine"
+    },
+    {
+      "tasks": 15,
+      "ticked": 15,
+      "own": false,
+      "out": "Look at 15 tasks"
+    },
+    {
+      "tasks": 4,
+      "ticked": 0,
+      "own": false,
+      "out": "Look at 4 tasks"
+    },
+    {
+      "tasks": 15,
+      "ticked": 15,
+      "own": true,
+      "out": "Add 15 to my tasks"
+    },
+    {
+      "tasks": 15,
+      "ticked": 0,
+      "own": true,
+      "out": "None are mine"
+    }
+  ],
+  "lines": [
+    {
+      "task": {
+        "id": "a",
+        "profile": "work",
+        "title": "a",
+        "status": "suggested"
+      },
+      "out": null
+    },
+    {
+      "task": {
+        "id": "a",
+        "profile": "work",
+        "title": "a",
+        "status": "suggested",
+        "at": "2027-01-06T16:00:00"
+      },
+      "out": "Today 16:00"
+    },
+    {
+      "task": {
+        "id": "a",
+        "profile": "work",
+        "title": "a",
+        "status": "suggested",
+        "at": "2027-01-08T09:00:00"
+      },
+      "out": "Friday"
+    },
+    {
+      "task": {
+        "id": "a",
+        "profile": "work",
+        "title": "a",
+        "status": "unassigned"
+      },
+      "out": "Nobody took it"
+    },
+    {
+      "task": {
+        "id": "a",
+        "profile": "work",
+        "title": "a",
+        "status": "unassigned",
+        "at": "2027-01-18T09:00:00"
+      },
+      "out": "18 January, Nobody took it"
+    }
+  ],
+  "missing": [
+    {
+      "name": "still looking",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "waiting"
+      },
+      "look": null,
+      "nothing": false,
+      "notes": true,
+      "out": {
+        "line": "Mekk is still looking for the recording.",
+        "failed": false,
+        "presses": [
+          "Look again"
+        ],
+        "led": false
+      }
+    },
+    {
+      "name": "looks now",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "waiting"
+      },
+      "look": "recording",
+      "nothing": false,
+      "notes": true,
+      "out": {
+        "line": "Looking for the recording",
+        "failed": false,
+        "presses": [
+          "Stop"
+        ],
+        "led": false
+      }
+    },
+    {
+      "name": "reads the notes",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "missing"
+      },
+      "look": "notes",
+      "nothing": false,
+      "notes": true,
+      "out": {
+        "line": "Making a summary from your notes",
+        "failed": false,
+        "presses": [
+          "Stop"
+        ],
+        "led": false
+      }
+    },
+    {
+      "name": "found nothing yet",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "waiting"
+      },
+      "look": null,
+      "nothing": true,
+      "notes": true,
+      "out": {
+        "line": "Mekk found no recording yet and keeps looking.",
+        "failed": false,
+        "presses": [
+          "Use my notes",
+          "Look again"
+        ],
+        "led": true
+      }
+    },
+    {
+      "name": "found nothing yet, no notes",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "waiting"
+      },
+      "look": null,
+      "nothing": true,
+      "notes": false,
+      "out": {
+        "line": "Mekk found no recording yet and keeps looking.",
+        "failed": false,
+        "presses": [
+          "Look again"
+        ],
+        "led": false
+      }
+    },
+    {
+      "name": "nobody recorded it",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "missing"
+      },
+      "look": null,
+      "nothing": false,
+      "notes": true,
+      "out": {
+        "line": "Nobody recorded this meeting, so there is no summary.",
+        "failed": false,
+        "presses": [
+          "Use my notes",
+          "Look again"
+        ],
+        "led": true
+      }
+    },
+    {
+      "name": "it failed",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "failed",
+        "why": "Work is signed out"
+      },
+      "look": null,
+      "nothing": false,
+      "notes": true,
+      "out": {
+        "line": "The summary could not be made: Work is signed out",
+        "failed": true,
+        "presses": [
+          "Look again",
+          "Use my notes"
+        ],
+        "led": true
+      }
+    },
+    {
+      "name": "it failed, no notes and no reason",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "failed"
+      },
+      "look": null,
+      "nothing": false,
+      "notes": false,
+      "out": {
+        "line": "The summary could not be made: Something went wrong",
+        "failed": true,
+        "presses": [
+          "Look again"
+        ],
+        "led": true
+      }
+    },
+    {
+      "name": "the account is full",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "waiting",
+        "why": "Work is full until 14:00"
+      },
+      "look": null,
+      "nothing": false,
+      "notes": true,
+      "out": {
+        "line": "Work is full until 14:00. Mekk looks again then.",
+        "failed": false,
+        "presses": [
+          "Look again"
+        ],
+        "led": false
+      }
+    },
+    {
+      "name": "read, but nothing in it",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "transcript": "done"
+      },
+      "look": null,
+      "nothing": false,
+      "notes": true,
+      "out": {
+        "line": "This meeting has no summary.",
+        "failed": false,
+        "presses": [
+          "Use my notes",
+          "Look again"
+        ],
+        "led": true
+      }
+    }
+  ],
+  "room": [
+    {
+      "name": "over today",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "room": "Room Fjord"
+      },
+      "out": [
+        true,
+        true
+      ]
+    },
+    {
+      "name": "over for more than a week",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2026-12-28T10:30:00",
+        "ends_at": "2026-12-28T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "room": "Room Fjord"
+      },
+      "out": [
+        false,
+        true
+      ]
+    },
+    {
+      "name": "answered",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "room": "Room Fjord",
+        "room_me": 0
+      },
+      "out": [
+        false,
+        false
+      ]
+    },
+    {
+      "name": "no room",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]"
+      },
+      "out": [
+        false,
+        false
+      ]
+    },
+    {
+      "name": "still to come",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T13:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "room": "Room Fjord"
+      },
+      "out": [
+        false,
+        false
+      ]
+    }
+  ],
+  "meetings": [
+    {
+      "id": "cal:review",
+      "profile": "work",
+      "title": "Rollout review",
+      "starts_at": "2027-01-06T10:30:00",
+      "ends_at": "2027-01-06T11:00:00",
+      "people": "[\"ada.lovelace@example.com\",\"Alan Turing\"]",
+      "transcript": "done",
+      "summary": "The first twelve shops get the vans on 25 January, a week after the training. Alan sends the budget before Friday."
+    },
+    {
+      "id": "cal:b",
+      "profile": "work",
+      "title": "cal:b",
+      "starts_at": "2027-01-05T10:00:00",
+      "ends_at": "2027-01-05T11:00:00",
+      "people": "[\"Ada Lovelace\", \"Lin Chen\", \"Barbara Liskov\"]",
+      "transcript": "done",
+      "summary": "x"
+    },
+    {
+      "id": "cal:c",
+      "profile": "work",
+      "title": "cal:c",
+      "starts_at": "2027-01-04T10:00:00",
+      "ends_at": "2027-01-04T11:00:00",
+      "people": "[\"lin.chen@example.com\", \"Donald Knuth\"]",
+      "transcript": "done",
+      "summary": "x"
+    },
+    {
+      "id": "cal:d",
+      "profile": "work",
+      "title": "cal:d",
+      "starts_at": "2026-12-20T10:00:00",
+      "ends_at": "2026-12-20T11:00:00",
+      "people": "[\"Edsger Dijkstra\", \"Barbara Liskov\", \"Lin Chen\"]",
+      "transcript": "done",
+      "summary": "x"
+    },
+    {
+      "id": "cal:e",
+      "profile": "work",
+      "title": "cal:e",
+      "starts_at": "2026-12-10T10:00:00",
+      "ends_at": "2026-12-10T11:00:00",
+      "people": "[\"Tony Hoare\", \"Niklaus Wirth\"]",
+      "transcript": "done",
+      "summary": "x"
+    },
+    {
+      "id": "cal:old",
+      "profile": "work",
+      "title": "cal:old",
+      "starts_at": "2026-08-10T10:00:00",
+      "ends_at": "2026-08-10T11:00:00",
+      "people": "[\"Radia Perlman\"]",
+      "transcript": "done",
+      "summary": "x"
+    },
+    {
+      "id": "cal:next",
+      "profile": "work",
+      "title": "cal:next",
+      "starts_at": "2027-01-09T10:00:00",
+      "ends_at": "2027-01-09T11:00:00",
+      "people": "[\"John Backus\"]",
+      "transcript": "done",
+      "summary": "x"
+    }
+  ],
+  "items": [
+    {
+      "id": "1",
+      "profile": "work",
+      "title": "1",
+      "status": "suggested",
+      "meeting_id": "cal:review"
+    },
+    {
+      "id": "2",
+      "profile": "work",
+      "title": "2",
+      "status": "unassigned",
+      "meeting_id": "cal:c"
+    },
+    {
+      "id": "3",
+      "profile": "work",
+      "title": "3",
+      "status": "suggested",
+      "meeting_id": "cal:d"
+    },
+    {
+      "id": "4",
+      "profile": "work",
+      "title": "4",
+      "status": "open",
+      "meeting_id": "cal:b",
+      "assignee": "Margaret Hamilton"
+    }
+  ],
+  "approve": {
+    "ids": [
+      "cal:review",
+      "cal:c"
+    ],
+    "more": true
+  },
+  "first": [
+    {
+      "meeting": "cal:review",
+      "out": [
+        [
+          "Ada Lovelace",
+          true
+        ],
+        [
+          "Alan Turing",
+          true
+        ],
+        [
+          "Lin Chen",
+          false
+        ],
+        [
+          "Barbara Liskov",
+          false
+        ],
+        [
+          "Donald Knuth",
+          false
+        ],
+        [
+          "Edsger Dijkstra",
+          false
+        ]
+      ]
+    }
+  ],
+  "named": [
+    {
+      "meeting": "cal:review",
+      "typed": "radia",
+      "out": [
+        [
+          "Radia Perlman",
+          false
+        ]
+      ]
+    },
+    {
+      "meeting": "cal:review",
+      "typed": "Hamil",
+      "out": [
+        [
+          "Margaret Hamilton",
+          false
+        ]
+      ]
+    },
+    {
+      "meeting": "cal:review",
+      "typed": "l",
+      "out": [
+        [
+          "Ada Lovelace",
+          true
+        ],
+        [
+          "Alan Turing",
+          true
+        ],
+        [
+          "Barbara Liskov",
+          false
+        ],
+        [
+          "Donald Knuth",
+          false
+        ],
+        [
+          "Lin Chen",
+          false
+        ],
+        [
+          "Margaret Hamilton",
+          false
+        ],
+        [
+          "Niklaus Wirth",
+          false
+        ],
+        [
+          "Radia Perlman",
+          false
+        ]
+      ]
+    },
+    {
+      "meeting": "cal:review",
+      "typed": "Zed",
+      "out": []
+    }
+  ],
+  "given": [
+    {
+      "task": {
+        "id": "Find a trainer for the vans",
+        "profile": "work",
+        "title": "Find a trainer for the vans",
+        "status": "suggested",
+        "at": "2027-01-08T09:00:00"
+      },
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]"
+      },
+      "who": "Lin Chen",
+      "tags": "not-told",
+      "told": null,
+      "line": "Lin does this now, and was not told yet",
+      "message": "Hi Lin, this came out of Rollout review on 6 January: Find a trainer for the vans. It is due Friday."
+    },
+    {
+      "task": {
+        "id": "Order chargers.",
+        "profile": "work",
+        "title": "Order chargers.",
+        "status": "suggested",
+        "tags": "slack"
+      },
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]"
+      },
+      "who": "lin.chen@example.com",
+      "tags": "slack not-told",
+      "told": "slack",
+      "line": "Lin does this now, and was not told yet",
+      "message": "Hi Lin, this came out of Rollout review on 6 January: Order chargers."
+    }
+  ],
+  "summaries": [
+    {
+      "name": "two sentences",
+      "text": "The first twelve shops get the vans on 25 January, a week after the training. Alan sends the budget before Friday.",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The first twelve shops get the vans on 25 January, a week after the training. Alan sends the budget before Friday.",
+          "bold": [],
+          "sentences": [
+            "The first twelve shops get the vans on 25 January, a week after the training.",
+            "Alan sends the budget before Friday."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a heading, bullets and bold",
+      "text": "## Plan\n\n- **Vans** come on Monday. They stay.\n2. Ask *Ada*, e.g. on the phone",
+      "blocks": [
+        {
+          "kind": "heading",
+          "text": "Plan",
+          "bold": [],
+          "sentences": []
+        },
+        {
+          "kind": "bullet",
+          "text": "Vans come on Monday. They stay.",
+          "bold": [
+            "Vans"
+          ],
+          "sentences": [
+            "Vans come on Monday.",
+            "They stay."
+          ]
+        },
+        {
+          "kind": "bullet",
+          "text": "Ask Ada, e.g. on the phone",
+          "bold": [],
+          "sentences": [
+            "Ask Ada, e.g. on the phone"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a link stays whole",
+      "text": "See https://docs.example.com/a.b?c=1 first. Then ask.",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "See https://docs.example.com/a.b?c=1 first. Then ask.",
+          "bold": [],
+          "sentences": [
+            "See https://docs.example.com/a.b?c=1 first.",
+            "Then ask."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "nothing",
+      "text": "\n  \n",
+      "blocks": []
+    },
+    {
+      "name": "other letters",
+      "text": "Åse møter Émile. Så går de.",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "Åse møter Émile. Så går de.",
+          "bold": [],
+          "sentences": [
+            "Åse møter Émile.",
+            "Så går de."
+          ]
+        }
+      ]
+    }
+  ],
+  "folds": [
+    {
+      "text": "The first twelve shops get the vans on 25 January, a week after the training. Alan sends the budget before Friday.",
+      "out": null
+    },
+    {
+      "text": "- Line 0\n- Line 1\n- Line 2\n- Line 3\n- Line 4\n- Line 5\n- Line 6\n- Line 7",
+      "out": null
+    },
+    {
+      "text": "- Line 0\n- Line 1\n- Line 2\n- Line 3\n- Line 4\n- Line 5\n- Line 6\n- Line 7\n- Line 8\n- Line 9\n- Line 10\n- Line 11",
+      "out": 8
+    },
+    {
+      "text": "A. B. C. D. E.\nF. G. H. I.\nJ.",
+      "out": 1
+    },
+    {
+      "text": "Yes. Yes. Yes. Yes. Yes. Yes. Yes. Yes. Yes. Yes. Yes. Yes.",
+      "out": null
+    }
+  ],
+  "followUps": [
+    {
+      "name": "who does what",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "decisions": "[\"Start with twelve shops\"]",
+        "others": "[{\"who\":\"Alan Turing\",\"what\":\"Send the budget\"}]"
+      },
+      "actions": [
+        {
+          "id": "Invite the shops",
+          "profile": "work",
+          "title": "Invite the shops",
+          "status": "open"
+        },
+        {
+          "id": "Find a trainer",
+          "profile": "work",
+          "title": "Find a trainer",
+          "status": "open",
+          "assignee": "Lin Chen"
+        },
+        {
+          "id": "Not yet",
+          "profile": "work",
+          "title": "Not yet",
+          "status": "suggested"
+        },
+        {
+          "id": "Sent",
+          "profile": "work",
+          "title": "Sent",
+          "status": "done"
+        }
+      ],
+      "out": "Hi Ada, Alan, Grace,\n\nThanks for the time on Rollout review.\n\nWhat we decided:\n- Start with twelve shops\n\nWho does what:\n- Alan: Send the budget\n- I will Invite the shops\n- Lin: Find a trainer\n\nLet me know if I missed anything.\n\nBest,\n"
+    },
+    {
+      "name": "nothing came of it",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": ""
+      },
+      "actions": [],
+      "out": "Hi all,\n\nThanks for the time on our meeting.\n\nLet me know if I missed anything.\n\nBest,\n"
+    }
+  ],
+  "kinds": [
+    {
+      "name": "its own",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "format": "standup"
+      },
+      "series": [
+        {
+          "id": "cal:0",
+          "profile": "work",
+          "title": "Rollout review",
+          "starts_at": "2027-01-06T10:30:00",
+          "ends_at": "2027-01-06T11:00:00",
+          "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+          "format": "planning"
+        }
+      ],
+      "out": "standup"
+    },
+    {
+      "name": "the last of the series",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]"
+      },
+      "series": [
+        {
+          "id": "cal:1",
+          "profile": "work",
+          "title": "Rollout review",
+          "starts_at": "2027-01-06T10:30:00",
+          "ends_at": "2027-01-06T11:00:00",
+          "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]"
+        },
+        {
+          "id": "cal:0",
+          "profile": "work",
+          "title": "Rollout review",
+          "starts_at": "2027-01-06T10:30:00",
+          "ends_at": "2027-01-06T11:00:00",
+          "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+          "format": "planning"
+        }
+      ],
+      "out": "planning"
+    },
+    {
+      "name": "one that is not known",
+      "meeting": {
+        "id": "cal:a",
+        "profile": "work",
+        "title": "Rollout review",
+        "starts_at": "2027-01-06T10:30:00",
+        "ends_at": "2027-01-06T11:00:00",
+        "people": "[\"Ada Lovelace\",\"Alan Turing\",\"Grace Hopper\"]",
+        "format": "haiku"
+      },
+      "series": [],
+      "out": "default"
+    }
+  ]
+}

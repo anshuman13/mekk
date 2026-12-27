@@ -59,6 +59,10 @@ pub fn go(shell: &Entity<Shell>, page: Page, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
+pub fn meetings(shell: &Entity<Shell>, cx: &VisualTestContext) -> Entity<crate::hub::meetings::Meetings> {
+    shell.read_with(cx, |s, _| s.meetings.clone())
+}
+
 #[gpui_kit::test]
 fn a_file_the_chat_opens_shows_in_the_editor(cx: &mut TestAppContext) {
     let (shell, cx) = window(cx);

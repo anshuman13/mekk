@@ -34,8 +34,13 @@ private val PAIR_RE = Regex("\\S\\s*/\\s*\\S")
 private val STANDUP_RE = Regex("stand-?up|\\bdaily\\b")
 private val PLANNING_RE = Regex("planning|\\bplan\\b")
 
-fun templateFor(m: Row, series: List<Row>, picks: Map<String, String>): String {
-    picks[notesPickKey(m)]?.takeIf { it in SUMMARY_TEMPLATES }?.let { return it }
+// The kind of summary to suggest: the meeting's own, the last one of its series, newest first, or a guess.
+fun templateFor(m: Row, series: List<Row>): String {
+    val last = (listOf(m) + series).firstNotNullOfOrNull { it.str("format")?.takeIf(SUMMARY_TEMPLATES::containsKey) }
+    return last ?: guessedTemplate(m, series)
+}
+
+private fun guessedTemplate(m: Row, series: List<Row>): String {
     val title = (m.title ?: "").lowercase()
     val people = peopleOf(m).size.takeIf { it > 0 } ?: series.firstOrNull()?.let { peopleOf(it).size } ?: 0
     return when {

@@ -215,12 +215,7 @@ fn templates() {
         let m =
             |people: &Value| row(json!({ "profile": "work", "id": "cal:1", "title": c["title"], "people": people }));
         let series: Vec<Row> = c.get("series").map(|p| vec![m(p)]).unwrap_or_default();
-        assert_eq!(
-            template_for(&m(&c["people"]), &series, &picks(&c["picks"])),
-            c["expected"],
-            "{}",
-            c["name"]
-        );
+        assert_eq!(template_for(&m(&c["people"]), &series), c["expected"], "{}", c["name"]);
     }
 }
 

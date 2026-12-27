@@ -9,6 +9,7 @@ use gpui_kit::*;
 use hubstore::sync::{Row, text};
 use serde_json::json;
 
+use super::after::DECIDED_KEY;
 use super::find::held;
 use super::rules::{attends, decision_log, display_name, first_name, people_of, series_title, shares_guests};
 use super::{Meetings, View};
@@ -260,6 +261,8 @@ impl Meetings {
     // Opens a meeting at one of its decisions, which is marked for a moment.
     pub fn open_decision(&mut self, k: String, said: String, window: &mut Window, cx: &mut Context<Self>) {
         self.go(View::Meeting(k), window, cx);
+        // It may be behind the fold.
+        self.opened.insert(DECIDED_KEY.into());
         self.page.ask_part();
         self.mark(said, cx);
     }

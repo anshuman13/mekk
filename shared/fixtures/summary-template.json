@@ -7,9 +7,8 @@
     { "key": "planning", "label": "Planning", "instructions": "This was a planning meeting. Summarize the goals, the scope and priorities chosen, owners and dates, open risks and what was deferred." }
   ],
   "cases": [
-    { "name": "the series pick wins", "title": "Daily standup", "people": "ada@example.com, bo@example.com, cy@example.com", "picks": { "work:daily standup": "one_on_one" }, "expected": "one_on_one" },
-    { "name": "1:1 in the title", "title": "1:1 Ada", "people": "ada@example.com, bo@example.com, cy@example.com", "picks": {}, "expected": "one_on_one" },
-    { "name": "an A / B title with two people", "title": "Ada / Bo", "people": "ada@example.com, bo@example.com", "picks": {}, "expected": "one_on_one" },
-    { "name": "a big group", "title": "All hands", "people": "ada@example.com, bo@example.com, cy@example.com, di@example.com, ed@example.com", "picks": {}, "expected": "default" }
+    { "name": "1:1 in the title", "title": "1:1 Ada", "people": "ada@example.com, bo@example.com, cy@example.com", "expected": "one_on_one" },
+    { "name": "an A / B title with two people", "title": "Ada / Bo", "people": "ada@example.com, bo@example.com", "expected": "one_on_one" },
+    { "name": "a big group", "title": "All hands", "people": "ada@example.com, bo@example.com, cy@example.com, di@example.com, ed@example.com", "expected": "default" }
   ]
 }

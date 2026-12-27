@@ -3,7 +3,6 @@
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use hubstore::sync::{Row, text};
 
 use super::decisions::{Group, Newer, Said, said_key};
 use super::find::{Latest, Month, fold_label, held, latest, long_day, months};
@@ -100,7 +99,7 @@ impl Meetings {
             }
             Latest::Waiting(m) => (m, true),
             // One that is made again counts as on its way.
-            Latest::Missing(m) => (m, self.reading.contains(&key(m))),
+            Latest::Missing(m) => (m, self.after.looks(&key(m))),
         };
         let (icon, color, under) = if made {
             ("history", c.fg_muted, "The summary is not ready yet")
@@ -123,32 +122,6 @@ impl Meetings {
         let retry = kit::button(SharedString::from(format!("retry-{}", key(m))), "Retry", &c)
             .on_click(cx.listener(move |p, _, _, cx| p.read_again(&again, cx)));
         row.child(retry).into_any_element()
-    }
-
-    // The hub looks for the notes of the meeting once more and writes the summary.
-    fn read_again(&mut self, m: &Row, cx: &mut Context<Self>) {
-        let k = key(m);
-        if !self.reading.insert(k.clone()) {
-            return;
-        }
-        let api = self.hub.read(cx).api();
-        let (profile, id) = (text(m, "profile").to_string(), text(m, "id").to_string());
-        cx.spawn(async move |this, cx| {
-            let got = cx
-                .background_spawn(async move { api.hub_read_transcript(&profile, &id) })
-                .await;
-            let _ = this.update(cx, |p, cx| {
-                p.reading.remove(&k);
-                match got {
-                    Ok(0) => p.say("No notes were found for this meeting", cx),
-                    Ok(_) => p.hub.update(cx, |h, cx| h.sync(cx)),
-                    Err(e) => p.say(format!("Could not make the summary: {e}"), cx),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-        cx.notify();
     }
 
     // Line `j` of a meeting's decisions. It opens the meeting there, or what became of it when it was changed later.

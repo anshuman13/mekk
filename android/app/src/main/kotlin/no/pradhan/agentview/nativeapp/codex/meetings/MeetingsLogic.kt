@@ -74,7 +74,8 @@ private fun dayShort(t: Long): String = DateTimeFormatter.ofPattern(
     Locale.ENGLISH
 ).format(Instant.ofEpochMilli(t).atZone(codexZone))
 
-enum class MState { Upcoming, Live, Waiting, Done, Missing, Manual }
+// Failed: the last try to read it did not work.
+enum class MState { Upcoming, Live, Waiting, Done, Missing, Failed, Manual }
 
 fun meetingState(m: Row, now: Long): MState {
     if (!m.id.startsWith("cal:")) return MState.Manual
@@ -82,19 +83,21 @@ fun meetingState(m: Row, now: Long): MState {
     if (start != null && start > now) return MState.Upcoming
     if ((m.endsAt ?: start ?: 0L) > now) return MState.Live
     if (isSolo(m)) return MState.Manual
+    return readState(m)
+}
+
+private fun readState(m: Row): MState {
     val t = m.str("transcript")
-    if (t == "missing") return MState.Missing
-    if (t == "done" || (t.isNullOrEmpty() && !m.str("summary").isNullOrEmpty())) return MState.Done
-    return MState.Waiting
+    return when {
+        t == "missing" -> MState.Missing
+        t == "failed" -> MState.Failed
+        t == "done" || t == "notes" -> MState.Done
+        t.isNullOrEmpty() && !m.str("summary").isNullOrEmpty() -> MState.Done
+        else -> MState.Waiting
+    }
 }
 
 fun readable(m: Row, now: Long) = m.id.startsWith("cal:") && (m.startsAt ?: Long.MAX_VALUE) <= now
-
-fun readLabel(state: MState): String? = when (state) {
-    MState.Waiting -> "Read now"
-    MState.Missing -> "Retry"
-    else -> null
-}
 
 private val UNTICKED = Regex("""^\s*[-*]\s+\[ \]\s+(.+)$""")
 
@@ -215,13 +218,6 @@ fun pageMeta(m: Row): String {
         m.str("room")?.takeIf { it.isNotEmpty() },
         if (n > 0) plural(n, "person", "people") else null
     ).joinToString(" · ")
-}
-
-// What a meeting that is over says about its transcript while there is none.
-fun transcriptLine(state: MState): String? = when (state) {
-    MState.Waiting -> "Waiting for the transcript"
-    MState.Missing -> "No transcript for this meeting"
-    else -> null
 }
 
 class Decision(val meeting: Row, val text: String, val at: Long)
@@ -450,12 +446,17 @@ fun actionGroups(rows: List<Row>): List<ActionGroup> {
     return groups.map { (k, v) -> ActionGroup(k, v) }
 }
 
+// The mail after a meeting. Only open tasks are in it, and one you gave away is of who does it.
 fun followUpText(m: Row, actions: List<Row>): String {
-    val people = peopleOf(m).map(::firstName)
+    fun first(who: String) = firstName(displayName(who))
+    val people = peopleOf(m).map(::first)
     val decisions = jsonList(m.str("decisions"))
     val who = othersOf(m).map {
-        "- ${firstName(it.who)}: ${it.what}"
-    } + actions.filter { it.status == "open" }.map { "- I will ${shownTitle(it)}" }
+        "- ${first(it.who)}: ${it.what}"
+    } + actions.filter { it.status == "open" }.map { r ->
+        val owner = r.str("assignee")?.ifBlank { null }
+        if (owner == null) "- I will ${shownTitle(r)}" else "- ${first(owner)}: ${shownTitle(r)}"
+    }
     val out = mutableListOf(
         "Hi ${if (people.isNotEmpty()) people.joinToString(", ") else "all"},",
         "Thanks for the time on ${m.title?.trim()?.ifEmpty { null } ?: "our meeting"}."

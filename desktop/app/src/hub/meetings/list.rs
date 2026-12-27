@@ -7,6 +7,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use hubstore::sync::{Row, text};
 
+use super::after::rules::is_over;
 use super::decisions::who;
 use super::groups::{When, join_url, outcome};
 use super::modes::Mode;
@@ -107,6 +108,14 @@ impl Part {
         }
     }
 
+    // Its menu is on the right button alone, for a row that has its own end.
+    pub fn right_click(id: &str, row: impl Into<kit::Stop>, entries: Rc<Vec<Entry>>) -> Self {
+        Self {
+            row: row.into(),
+            menu: Some((id.to_string(), entries)),
+        }
+    }
+
     pub fn with_menu(id: &str, row: impl Into<kit::Stop>, entries: Rc<Vec<Entry>>) -> Self {
         let row = row
             .into()
@@ -163,6 +172,12 @@ enum Item {
 }
 
 impl Meetings {
+    fn gone_page(&self, cx: &mut Context<Self>) -> Div {
+        let gone = muted("This meeting is gone", &Theme::of(cx).c);
+        let page = kit::page("meeting-gone", kit::body().child(gone));
+        kit::held(back_bar(self.back_label(), cx), page)
+    }
+
     // A row the arrows reach. On the list they move its cursor instead.
     pub(super) fn stop(&self, row: Stateful<Div>, cx: &App) -> kit::Stop {
         if self.view == View::List {
@@ -461,12 +476,13 @@ impl Render for Meetings {
             View::List if self.mode == Mode::Load => self.load_view(cx).into_any_element(),
             View::List => kit::held(self.list_head(cx), self.list_el(cx)).into_any_element(),
             View::Meeting(k) => match self.find(&k, cx) {
+                Some(m) if is_over(&m, now_ms()) => self.after_page(m, cx).into_any_element(),
                 Some(m) => self.page_list(m, cx).into_any_element(),
-                None => {
-                    let gone = muted("This meeting is gone", &c);
-                    let page = kit::page("meeting-gone", kit::body().child(gone));
-                    kit::held(back_bar(self.back_label(), cx), page).into_any_element()
-                }
+                None => self.gone_page(cx).into_any_element(),
+            },
+            View::Part(k, part) => match self.find(&k, cx) {
+                Some(m) => self.part_page(m, part, cx).into_any_element(),
+                None => self.gone_page(cx).into_any_element(),
             },
             View::Series { profile, title } => self.series_page(&profile, &title, cx).into_any_element(),
             View::Occurrences { profile, title } => self.occurrences_page(&profile, &title, cx).into_any_element(),
@@ -509,5 +525,6 @@ impl Render for Meetings {
             .on_action(cx.listener(|p, _: &gpui_kit::component::input::Escape, window, cx| p.escape(window, cx)))
             .child(kit::noted(page, note))
             .children(self.all.dating.as_ref().map(|d| d.0.clone()))
+            .children(self.change_el(cx))
     }
 }

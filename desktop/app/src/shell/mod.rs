@@ -2391,7 +2391,7 @@ mod needs_tests;
 #[cfg(test)]
 mod new_chat_tests;
 #[cfg(test)]
-mod open_file_tests;
+pub mod open_file_tests;
 #[cfg(all(test, target_os = "macos"))]
 mod page_picture_tests;
 #[cfg(test)]

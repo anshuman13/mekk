@@ -146,16 +146,38 @@ impl Api {
 
 impl Api {
     // POST /api/assistant/transcripts: the hub looks for the meeting's notes once more and writes its summary. Returns how
-    // many meetings got one.
-    pub fn hub_read_transcript(&self, profile: &str, id: &str) -> Result<i64, String> {
+    // many meetings got one. `kind` is another kind of summary with what it asks for, `notes` writes it from your notes.
+    pub fn hub_read_transcript(
+        &self,
+        profile: &str,
+        id: &str,
+        kind: Option<(&str, &str)>,
+        notes: bool,
+    ) -> Result<i64, String> {
+        let mut body = json!({ "profile": profile, "id": id });
+        if let Some((format, instructions)) = kind {
+            body["format"] = json!(format);
+            body["instructions"] = json!(instructions);
+        }
+        if notes {
+            body["notes"] = json!(true);
+        }
         let v = self.json_call(
             "POST",
             "/api/assistant/transcripts",
             &[],
-            &json!({ "profile": profile, "id": id }),
+            &body,
             Duration::from_secs(300),
         )?;
         Ok(v["saved"].as_i64().unwrap_or(0))
+    }
+
+    // POST /api/assistant/transcripts/stop: ends the look that runs for this meeting.
+    pub fn hub_stop_reading(&self, profile: &str, id: &str) -> Result<(), String> {
+        let body = json!({ "profile": profile, "id": id });
+        let path = "/api/assistant/transcripts/stop";
+        self.json_call("POST", path, &[], &body, Duration::from_secs(30))
+            .map(drop)
     }
 
     // POST /api/assistant/slack/summary: the hub reads Slack and writes a brief; returns the suggested tasks added.

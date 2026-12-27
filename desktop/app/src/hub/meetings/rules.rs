@@ -441,6 +441,8 @@ pub enum State {
     Waiting,
     Done,
     Missing,
+    // The last try to read it did not work.
+    Failed,
     Manual,
 }
 
@@ -452,6 +454,7 @@ impl State {
             State::Waiting => "waiting",
             State::Done => "done",
             State::Missing => "missing",
+            State::Failed => "failed",
             State::Manual => "manual",
         }
     }
@@ -501,18 +504,10 @@ pub fn meeting_state(m: &Row, now: i64) -> State {
     }
     match text(m, "transcript") {
         "missing" => State::Missing,
-        "done" => State::Done,
+        "failed" => State::Failed,
+        "done" | "notes" => State::Done,
         "" if !text(m, "summary").is_empty() => State::Done,
         _ => State::Waiting,
-    }
-}
-
-// What stands in for the summary of a meeting that has none.
-pub fn no_summary(state: State) -> &'static str {
-    if state == State::Missing {
-        "No summary. There is no transcript to write it from"
-    } else {
-        "No summary yet. It is written from the transcript"
     }
 }
 

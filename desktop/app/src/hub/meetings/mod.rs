@@ -3,6 +3,7 @@
 // Undo. Keys on the list: j/k or Up/Down, Enter opens, / opens All meetings; on the other pages the arrows move between
 // the rows that open something. Escape goes back.
 mod acts;
+pub mod after;
 mod all;
 mod dates;
 mod decided;
@@ -50,6 +51,8 @@ use crate::shell::history::{Spot, Top};
 use crate::shell::wake::{self, Every, Scope};
 use crate::sidebar::Page;
 use crate::time::{at_time, now_ms};
+use after::After;
+use after::rules::Part;
 use all::AllMeetings;
 use decisions::Log;
 use groups::When;
@@ -100,6 +103,8 @@ pub enum View {
     List,
     // A meeting by its row key.
     Meeting(String),
+    // A page behind a meeting that is over.
+    Part(String, Part),
     Series { profile: String, title: String },
     Person(String),
     All,
@@ -133,8 +138,8 @@ pub struct Meetings {
     decisions: Entity<InputState>,
     all: AllMeetings,
     log: Memo<(u64, i64), Log>,
-    // The meetings whose notes the hub looks for again.
-    reading: HashSet<String>,
+    // What the page of a meeting that is over keeps.
+    after: After,
     mode: Mode,
     load: LoadView,
     week: WeekView,
@@ -172,7 +177,6 @@ pub struct Meetings {
     notes_due: Option<Task<()>>,
     saved: Option<Task<()>>,
     transcript: Option<(String, Transcript)>,
-    transcript_open: bool,
     transcript_query: Entity<InputState>,
     // Scroll to the first line with these words once the transcript is there.
     jump: Option<String>,
@@ -255,6 +259,7 @@ impl Meetings {
                 if let Some(row) = m.noted(cx) {
                     m.notes.follow(text(&row, "notes"), window, cx);
                 }
+                m.check_change(cx);
                 cx.notify();
             }),
             cx.subscribe(&search, |m, _, ev: &InputEvent, cx| {
@@ -287,7 +292,7 @@ impl Meetings {
             decisions,
             all: AllMeetings::default(),
             log: Memo::default(),
-            reading: HashSet::new(),
+            after: After::default(),
             mode: Mode::List,
             load: LoadView::default(),
             week: WeekView::default(),
@@ -317,7 +322,6 @@ impl Meetings {
             notes_due: None,
             saved: None,
             transcript: None,
-            transcript_open: false,
             transcript_query,
             jump: None,
             marked: None,
@@ -459,7 +463,7 @@ impl Meetings {
         if self.view == View::List {
             self.visiting = false;
         }
-        self.transcript_open = false;
+        self.after.drop_dialog();
         self.transcript_query.update(cx, |i, cx| i.set_value("", window, cx));
         self.page.top();
         self.opened.clear();
@@ -470,18 +474,19 @@ impl Meetings {
         self.note.clear();
         self.mark_raised(cx);
         match &self.view {
-            View::Meeting(k) => self.action.fill(format!("meeting:{k}:action"), "", window, cx),
+            View::Meeting(k) | View::Part(k, _) => self.action.fill(format!("meeting:{k}:action"), "", window, cx),
             View::Person(name) => self.point.fill(format!("person:{name}:point"), "", window, cx),
             _ => {}
         }
-        if let View::Meeting(k) = &self.view {
-            let notes = self
-                .find(k, cx)
-                .map(|m| text(&m, "notes").to_string())
-                .unwrap_or_default();
-            self.notes.fill(format!("meeting:{k}:notes"), &notes, window, cx);
-            self.notes_for = Some(k.clone());
+        if let Some(m) = self.open_key().and_then(|k| self.find(k, cx)) {
+            let k = key(&m);
+            self.notes
+                .fill(format!("meeting:{k}:notes"), text(&m, "notes"), window, cx);
+            self.notes_for = Some(k);
             self.keep_notes(cx);
+            if self.reads_transcript() {
+                self.want_transcript(&m, cx);
+            }
         } else {
             self.notes_for = None;
         }
@@ -497,12 +502,12 @@ impl Meetings {
     // Opens a meeting by key, at the first line of its transcript with the words of a hit there.
     pub fn open_at(&mut self, k: String, said: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         let m = self.find(&k, cx);
-        self.go(View::Meeting(k), window, cx);
-        if let (Some(m), Some(words)) = (m, said) {
+        self.go(View::Meeting(k.clone()), window, cx);
+        if let (Some(_), Some(words)) = (m, said) {
+            self.go(View::Part(k, Part::Transcript), window, cx);
             self.transcript_query
                 .update(cx, |i, cx| i.set_value(words.clone(), window, cx));
             self.jump = Some(words);
-            self.toggle_transcript(&m, cx);
         }
     }
 
@@ -719,17 +724,16 @@ impl Meetings {
         self.say(format!("{what} copied"), cx);
     }
 
-    fn toggle_transcript(&mut self, m: &Row, cx: &mut Context<Self>) {
-        self.transcript_open = !self.transcript_open;
+    // Loads it unless it is there.
+    fn want_transcript(&mut self, m: &Row, cx: &mut Context<Self>) {
         let k = key(m);
         let loaded = self
             .transcript
             .as_ref()
             .is_some_and(|(at, t)| *at == k && !matches!(t, Transcript::Failed(_)));
-        if self.transcript_open && !loaded {
+        if !loaded {
             self.load_transcript(m, cx);
         }
-        cx.notify();
     }
 
     fn load_transcript(&mut self, m: &Row, cx: &mut Context<Self>) {
@@ -763,6 +767,7 @@ impl Meetings {
             View::List if self.mode == Mode::List => Spot::new(&[], self.list.at()),
             View::List => Spot::new(&["mode", self.mode.label()], self.list.at()),
             View::Meeting(k) => Spot::new(&["meeting", k], self.page.at()),
+            View::Part(k, part) => Spot::new(&["part", k, part.code()], self.page.at()),
             View::Series { profile, title } => Spot::new(&["series", profile, title], self.page.at()),
             View::Person(name) => Spot::new(&["person", name], self.page.at()),
             View::All => Spot::new(&["all"], self.page.at()),
@@ -784,6 +789,10 @@ impl Meetings {
                 View::List
             }
             ["meeting", k] if self.find(k, cx).is_some() => View::Meeting((*k).to_owned()),
+            ["part", k, code] if self.find(k, cx).is_some() => match Part::of(code) {
+                Some(part) => View::Part((*k).to_owned(), part),
+                None => return false,
+            },
             ["series", profile, title] => View::Series {
                 profile: (*profile).to_owned(),
                 title: (*title).to_owned(),
@@ -832,7 +841,7 @@ impl Meetings {
             page
         };
         match &self.view {
-            View::Meeting(k) => {
+            View::Meeting(k) | View::Part(k, _) => {
                 let Some(m) = self.find(k, cx) else { return page };
                 let actions = rules::actions_of(self.hub.read(cx).rows("items"), &m);
                 let page = page
@@ -848,7 +857,7 @@ impl Meetings {
                 match self
                     .transcript
                     .as_ref()
-                    .filter(|(of, _)| self.transcript_open && of == k)
+                    .filter(|(of, _)| self.reads_transcript() && of == k)
                 {
                     Some((_, Transcript::Text(Some(t)))) => page.fact("Transcript", t),
                     _ => page,
@@ -932,15 +941,21 @@ impl Meetings {
     pub fn bridge_state(&self, cx: &App) -> Value {
         let view = match &self.view {
             View::List => json!({ "kind": "list" }),
-            View::Meeting(k) => {
+            View::Meeting(k) | View::Part(k, _) => {
                 let m = self.find(k, cx);
+                let part = match &self.view {
+                    View::Part(_, part) => Some(part.code()),
+                    _ => None,
+                };
                 json!({
                     "kind": "meeting",
+                    "part": part,
+                    "after": self.after_state(k, cx),
                     "key": k,
                     "title": m.as_ref().map(crate::hub::rows::meeting_title),
                     "state": m.as_ref().map(|m| rules::meeting_state(m, now_ms()).name()),
                     "notes": self.notes.text(cx),
-                    "transcript": self.transcript_open.then(|| match self.transcript.as_ref().map(|t| &t.1) {
+                    "transcript": self.reads_transcript().then(|| match self.transcript.as_ref().map(|t| &t.1) {
                         Some(Transcript::Text(Some(t))) => json!(t.len()),
                         Some(Transcript::Text(None)) => json!("none"),
                         Some(Transcript::Failed(e)) => json!(e),

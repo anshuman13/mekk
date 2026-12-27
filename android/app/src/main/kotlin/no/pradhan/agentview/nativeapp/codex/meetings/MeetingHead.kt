@@ -23,6 +23,11 @@ import no.pradhan.agentview.nativeapp.app.hub.readNow
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.TaskMenu
 import no.pradhan.agentview.nativeapp.codex.isLateRow
+import no.pradhan.agentview.nativeapp.codex.meetings.after.Look
+import no.pradhan.agentview.nativeapp.codex.meetings.after.LookPress
+import no.pradhan.agentview.nativeapp.codex.meetings.after.hasSummary
+import no.pradhan.agentview.nativeapp.codex.meetings.after.isOver
+import no.pradhan.agentview.nativeapp.codex.meetings.after.missingSummary
 import no.pradhan.agentview.nativeapp.codex.nextNine
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.RingState
@@ -51,20 +56,21 @@ internal fun MeetingHead(c: MeetingCtx, v: MeetingView) = Column(
     if (link != null) {
         ButtonRow { Button("Join", { uri.openUri(link) }, Modifier.weight(1f), ButtonVariant.Filled) }
     }
-    transcriptLine(v.state)?.let { TranscriptState(it, c, v) }
+    if (isOver(m, c.now) && !hasSummary(m)) TranscriptState(c, v)
 }
 
 // Why there is no summary yet. The hub tries again by itself while it waits.
 @Composable
-private fun TranscriptState(line: String, c: MeetingCtx, v: MeetingView) = LRow(
+private fun TranscriptState(c: MeetingCtx, v: MeetingView) = LRow(
     Modifier.padding(horizontal = Tokens.listPad),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(Tokens.sp4)
 ) {
-    Text(line, Modifier.weight(1f), style = Type.body, color = palette.fg)
-    if (v.state == MState.Missing && !c.hub.readOnly) {
-        val label = if (v.folds.reading) "Reading" else readLabel(v.state).orEmpty()
-        Button(label, { readAgain(c, v.folds) }, size = ButtonSize.Sm, enabled = !v.folds.reading)
+    val reads = v.folds.reading
+    val says = missingSummary(c.m, Look.Recording.takeIf { reads }, nothing = false, notes = false)
+    Text(says.line, Modifier.weight(1f), style = Type.body, color = palette.fg)
+    if (!reads && !c.hub.readOnly) {
+        Button(LookPress.Again.label, { readAgain(c, v.folds) }, size = ButtonSize.Sm)
     }
 }
 

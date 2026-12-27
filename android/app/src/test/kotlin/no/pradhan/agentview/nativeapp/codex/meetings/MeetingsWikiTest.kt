@@ -77,9 +77,6 @@ class MeetingsWikiTest {
         assertEquals(false, readable(meeting("manual", "Notes", past), NOW))
         assertEquals(false, readable(meeting("cal:a", "x", at(7, 12)), NOW))
         assertEquals(true, readable(meeting("cal:a", "x", past, past + 1), NOW))
-        assertEquals("Read now", readLabel(MState.Waiting))
-        assertEquals("Retry", readLabel(MState.Missing))
-        assertEquals(null, readLabel(MState.Done))
     }
 
     @Test fun meetingStateFollowsTheCalendarAndTranscript() {

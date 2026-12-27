@@ -12,9 +12,6 @@ import no.pradhan.agentview.nativeapp.chat.composer.Attached
 import no.pradhan.agentview.nativeapp.chat.composer.attachMark
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.meetings.SUMMARY_TEMPLATES
-import no.pradhan.agentview.nativeapp.codex.meetings.encodeNotesPicks
-import no.pradhan.agentview.nativeapp.codex.meetings.notesPickKey
-import no.pradhan.agentview.nativeapp.codex.meetings.parseNotesPicks
 import no.pradhan.agentview.nativeapp.net.ApiError
 import no.pradhan.agentview.nativeapp.net.READ_ONLY_SENT
 import no.pradhan.agentview.nativeapp.net.attempt
@@ -133,15 +130,10 @@ fun Hub.readNow(m: Row, done: (Boolean) -> Unit) = transcriptSync(done) {
     notify(if (saved > 0) "Read the transcript" else "No notes were found for this meeting")
 }
 
-private const val SUMMARY_PICKS_KEY = "codex.summaryPicks"
-
-fun Hub.summaryPicks() = parseNotesPicks(prefs.getString(SUMMARY_PICKS_KEY, null))
-
 fun Hub.rewriteSummary(m: Row, key: String, done: (Boolean) -> Unit) = transcriptSync(done, "Summary failed") {
     val t = SUMMARY_TEMPLATES.getValue(key)
-    api.readTranscript(m.profile, m.id, t.instructions)
+    api.readTranscript(m.profile, m.id, t.instructions, key)
     codex.sync()
-    prefs.edit().putString(SUMMARY_PICKS_KEY, encodeNotesPicks(summaryPicks() + (notesPickKey(m) to key))).apply()
     notify("Summary rewritten as ${t.label}")
 }
 

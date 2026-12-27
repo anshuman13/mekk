@@ -5,8 +5,8 @@ use std::sync::LazyLock;
 use hubstore::sync::{Row, text};
 use regex::Regex;
 
-use super::rules::{Decision, list_of, people_of, series_title, starts};
-use crate::hub::rows::meeting_title;
+use super::rules::{Decision, display_name, first_name, list_of, others_of, people_of, series_title, starts};
+use crate::hub::rows::{meeting_title, shown_title};
 use crate::hub::tasks::parts::task_title;
 use crate::time::local;
 
@@ -86,11 +86,10 @@ static PAIR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\S\s*/\s*\S").unwra
 static STANDUP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"stand-?up|\bdaily\b").unwrap());
 static PLANNING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"planning|\bplan\b").unwrap());
 
-pub fn template_for(m: &Row, series: &[Row], picks: &HashMap<String, String>) -> &'static str {
-    if let Some(t) = picks
-        .get(&series_key(m))
-        .and_then(|p| SUMMARY_TEMPLATES.iter().find(|t| t.0 == p))
-    {
+// The kind of summary to suggest: the meeting's own, the last one of its series, newest first, or a guess.
+pub fn template_for(m: &Row, series: &[Row]) -> &'static str {
+    let kind = |r: &Row| SUMMARY_TEMPLATES.iter().find(|t| t.0 == text(r, "format"));
+    if let Some(t) = std::iter::once(m).chain(series).find_map(kind) {
         return t.0;
     }
     let title = text(m, "title").to_lowercase();
@@ -149,6 +148,40 @@ pub fn to_markdown(m: &Row, actions: &[Row]) -> String {
     if !todo.is_empty() {
         out.push(format!("## Actions\n\n{}", todo.join("\n")));
     }
+    out.join("\n\n") + "\n"
+}
+
+// The mail after a meeting. Only open tasks are in it, and one you gave away is of who does it.
+pub fn follow_up_text(m: &Row, actions: &[Row]) -> String {
+    let first = |who: &str| first_name(&display_name(who));
+    let people: Vec<String> = people_of(m).iter().map(|p| first(p)).collect();
+    let to = if people.is_empty() {
+        "all".into()
+    } else {
+        people.join(", ")
+    };
+    let of = Some(text(m, "title").trim())
+        .filter(|t| !t.is_empty())
+        .unwrap_or("our meeting");
+    let mut out = vec![format!("Hi {to},"), format!("Thanks for the time on {of}.")];
+    let decisions: Vec<String> = list_of(text(m, "decisions")).iter().map(|d| format!("- {d}")).collect();
+    if !decisions.is_empty() {
+        out.push(format!("What we decided:\n{}", decisions.join("\n")));
+    }
+    let theirs = others_of(m)
+        .into_iter()
+        .map(|(who, what)| format!("- {}: {what}", first(&who)));
+    let open = actions.iter().filter(|a| text(a, "status") == "open");
+    let tasks = open.map(|a| match text(a, "assignee").trim() {
+        "" => format!("- I will {}", shown_title(a)),
+        who => format!("- {}: {}", first(who), shown_title(a)),
+    });
+    let who: Vec<String> = theirs.chain(tasks).collect();
+    if !who.is_empty() {
+        out.push(format!("Who does what:\n{}", who.join("\n")));
+    }
+    out.push("Let me know if I missed anything.".into());
+    out.push("Best,".into());
     out.join("\n\n") + "\n"
 }
 

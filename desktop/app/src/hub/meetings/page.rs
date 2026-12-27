@@ -11,18 +11,20 @@ use gpui_kit::*;
 use hubstore::sync::{Row, text};
 
 use super::acts::add_line;
+use super::after::card;
+use super::after::rules::Part as Behind;
 use super::deeds::{points_for, said_line};
 use super::groups::{calendar_url, join_url};
-use super::list::{Part, back_bar, group, header, muted, titled, wrapped};
+use super::list::{Part, back_bar, group, header, titled, wrapped};
 use super::rules::{
     Prior, Question, State, actions_of, display_name, first_name, host, is_call, is_solo, links_of, list_of,
-    meeting_state, my_actions, no_summary, open_questions, others_of, page_time, people_count, people_of, pins_of,
-    prior_with, starts, to_review,
+    meeting_state, my_actions, open_questions, others_of, page_time, people_count, people_of, pins_of, prior_with,
+    starts, to_review,
 };
 use super::text::{NOTES_TEMPLATES, agenda_markdown, notes_template_chips, to_markdown};
 use super::{ACTIONS, Meetings, NOTES, Transcript, View};
 use crate::format::plural;
-use crate::hub::long::{card_row, in_column};
+use crate::hub::long::{card_row, in_column, in_text};
 use crate::hub::rows::{key, meeting_title, written};
 use crate::hub::tasks::parts::task_title;
 use crate::hub::tasks::search::match_hits;
@@ -145,7 +147,7 @@ impl Meetings {
     }
 
     // Shows a part that is empty, with the focus in its field.
-    fn open_part(&mut self, part: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_part(&mut self, part: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.opened.insert(part.to_string());
         let field = if part == NOTES {
             self.notes.input.focus_handle(cx)
@@ -194,10 +196,7 @@ impl Meetings {
     // The transcript's lines as ranges of its text, with what the search found in each.
     fn said(&self, m: &Row, cx: &App) -> Option<(Rc<Said>, &str)> {
         let k = key(m);
-        let (_, got) = self
-            .transcript
-            .as_ref()
-            .filter(|(at, _)| *at == k && self.transcript_open)?;
+        let (_, got) = self.transcript.as_ref().filter(|(at, _)| *at == k)?;
         let Transcript::Text(Some(t)) = got else { return None };
         let q = self.transcript_query.read(cx).value().trim().to_string();
         let said = self.said.get((k, t.len(), q.clone()), || {
@@ -211,27 +210,9 @@ impl Meetings {
         Some((said, t))
     }
 
-    // The transcript's heading, which opens it, and what stands above the lines or in for them.
+    // The title of the transcript with its search, or what stands in for the lines.
     fn transcript_head(&self, m: &Row, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
-        let open = self.transcript_open;
-        let row = m.clone();
-        let (tip, icon) = if open {
-            ("Hide the transcript", "chevron-down")
-        } else {
-            ("Show the transcript", "chevron-right")
-        };
-        let head = kit::stop(header("Transcript", &c).id("transcript-toggle"), &c, cx)
-            .rounded(tokens::R_ROW)
-            .cursor_pointer()
-            .hover(|d| d.bg(c.card_hover))
-            .child(kit::icon(icon, tokens::ICON, c.fg_muted))
-            .tip(tip)
-            .on_click(cx.listener(move |p, _, _, cx| p.toggle_transcript(&row, cx)));
-        let head = div().child(head);
-        if !open {
-            return head;
-        }
         let k = key(m);
         let got = self.transcript.as_ref().filter(|(at, _)| *at == k).map(|t| &t.1);
         let body = match got {
@@ -261,18 +242,27 @@ impl Meetings {
                     .children(found)
             }
         };
-        kit::group(head, body)
+        let head = self.part_head(m, Behind::Transcript, None, cx);
+        div().flex().flex_col().gap(tokens::SPACE_16).child(head).child(body)
     }
 
-    // The meeting under its held title as a list: all above the transcript in one row, then the transcript's lines.
+    // The meeting under its held title, before it is over.
     pub fn page_list(&mut self, m: Row, cx: &mut Context<Self>) -> Div {
         let notes = self.notes.input.focus_handle(cx);
-        let mut rows = vec![("page".to_string(), Some(notes))];
-        let kept = self.transcript_open || meeting_state(&m, now_ms()) == State::Done;
-        if kept {
-            rows.push(("transcript".into(), Some(self.transcript_query.focus_handle(cx))));
-        }
-        let first = rows.len();
+        self.page.set(vec![("page".to_string(), Some(notes))], None);
+        let head = self.head_el(&m, cx);
+        let list = self.page.view(cx.processor(move |p: &mut Self, _: usize, _, cx| {
+            in_column(p.page_el(&m, cx), tokens::SPACE_4)
+                .pb(tokens::SPACE_48)
+                .into_any_element()
+        }));
+        kit::held(head, list)
+    }
+
+    // The page of the transcript: its title and search in one row, then its lines.
+    pub(super) fn transcript_list(&mut self, m: &Row, cx: &mut Context<Self>) -> List {
+        let m = m.clone();
+        let mut rows = vec![("transcript".to_string(), Some(self.transcript_query.focus_handle(cx)))];
         // The number of lines, and once they are there the one a hit opens at.
         let (lines, at) = match self.said(&m, cx) {
             None => (0, None),
@@ -287,25 +277,21 @@ impl Meetings {
             self.jump = None;
             self.page.ask();
             if let Some((i, line)) = at {
-                cursor = Some(first + i);
+                cursor = Some(1 + i);
                 self.mark(line, cx);
             }
         }
         rows.extend((0..lines).map(|i| (format!("line:{i}"), None)));
         let n = rows.len();
         self.page.set(rows, cursor);
-        let head = self.head_el(&m, cx);
-        let list = self.page.view(cx.processor(move |p: &mut Self, i: usize, _, cx| {
+        self.page.view(cx.processor(move |p: &mut Self, i: usize, _, cx| {
             let el = if i == 0 {
-                in_column(p.page_el(&m, cx), tokens::SPACE_4)
-            } else if i < first {
-                in_column(p.transcript_head(&m, cx), GAP)
+                in_text(p.transcript_head(&m, cx), tokens::SPACE_24)
             } else {
-                p.line_row(&m, i - first, lines, cx)
+                p.line_row(&m, i - 1, lines, cx)
             };
             el.when(i + 1 == n, |d| d.pb(tokens::SPACE_48)).into_any_element()
-        }));
-        kit::held(head, list)
+        }))
     }
 
     // Line `i` of the `n` lines of the transcript.
@@ -332,7 +318,7 @@ impl Meetings {
                     .child(StyledText::new(l.to_string()).with_highlights(char_ranges(l, hits, c.accent))),
             );
         let above = if top { tokens::SPACE_8 } else { px(0.) };
-        in_column(card_row(row.into_any_element(), top, last, None, &c), above)
+        in_text(card_row(row.into_any_element(), top, last, None, &c), above)
     }
 
     // Back, the title with Join, Copy and Calendar, and under it the time and who is in it.
@@ -391,12 +377,11 @@ impl Meetings {
         titled(back_bar(self.back_label(), cx), title)
     }
 
-    fn summary_el(&self, m: &Row, state: State, cx: &App) -> Option<Div> {
+    fn summary_el(&self, m: &Row, cx: &App) -> Option<Div> {
         let c = Theme::of(cx).c;
         let summary = text(m, "summary").trim().to_string();
         if summary.is_empty() {
-            let due = matches!(state, State::Done | State::Waiting | State::Missing);
-            return due.then(|| muted(no_summary(state), &c).px(tokens::SPACE_4));
+            return None;
         }
         let id = ElementId::Name(format!("summary-{}", key(m)).into());
         let body = kit::card(&c)
@@ -424,7 +409,7 @@ impl Meetings {
     }
 
     // What the others in the meeting said they would do.
-    fn others_el(&self, m: &Row, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn others_el(&self, m: &Row, cx: &mut Context<Self>) -> Option<Div> {
         let c = Theme::of(cx).c;
         let mut rows = Vec::new();
         for (i, (who, what)) in others_of(m).iter().enumerate() {
@@ -435,11 +420,11 @@ impl Meetings {
             let to = self.raise_to(m, Some(who), cx);
             rows.push(self.said_row(&id, row, what, m, &to, cx));
         }
-        (!rows.is_empty()).then(|| group(header("They took on", &c), rows, &c))
+        (!rows.is_empty()).then(|| card("They said they would", None, rows, &c))
     }
 
     // The documents of the meeting. Its call is behind Join.
-    fn links_el(&self, m: &Row, cx: &App) -> Option<Div> {
+    pub(super) fn links_el(&self, m: &Row, cx: &App) -> Option<Div> {
         let c = Theme::of(cx).c;
         let mut rows = Vec::new();
         for (i, (title, url)) in links_of(m).into_iter().filter(|(_, url)| !is_call(url)).enumerate() {
@@ -449,7 +434,7 @@ impl Meetings {
                 .on_click(move |_, _, cx| cx.open_url(&url));
             rows.push(Part::plain(row));
         }
-        (!rows.is_empty()).then(|| group(header("Links", &c), rows, &c))
+        (!rows.is_empty()).then(|| card("Links", None, rows, &c))
     }
 
     // Everything of the meeting but its title and transcript.
@@ -499,7 +484,7 @@ impl Meetings {
             .gap(GAP)
             .children(prep)
             .children(first)
-            .children(self.summary_el(m, state, cx))
+            .children(self.summary_el(m, cx))
             .children(part("Pinned", pins))
             .children(self.decisions_el(m, cx))
             .children(part("My actions", mine))

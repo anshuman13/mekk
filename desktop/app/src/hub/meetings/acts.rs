@@ -164,7 +164,7 @@ impl Meetings {
     }
 
     pub(super) fn add_action(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let View::Meeting(k) = &self.view else { return };
+        let Some(k) = self.open_key() else { return };
         let Some(m) = self.find(k, cx) else { return };
         let Some(deed) = deeds::add_action(&self.action.text(cx), &m, now_ms()) else {
             return;

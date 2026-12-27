@@ -281,11 +281,13 @@ class Api(
         return call(url("/api/assistant/draft/change").post(body.toString().toRequestBody(json)), slow).decodeToString()
     }
 
-    suspend fun readTranscript(profile: String, id: String, instructions: String? = null): Int {
+    // format is the kind of summary, which the hub keeps with it.
+    suspend fun readTranscript(profile: String, id: String, instructions: String? = null, format: String? = null): Int {
         val body = buildJsonObject {
             put("profile", profile)
             put("id", id)
             if (instructions != null) put("instructions", instructions)
+            if (format != null) put("format", format)
         }.toString().toRequestBody(json)
         val saved = protocolJson.parseToJsonElement(
             call(url("/api/assistant/transcripts").post(body), long).decodeToString()
