@@ -503,21 +503,8 @@ impl Editor {
                 wide_diff(("diff-wide", g), diff, &d.head, &text, mode, &self.wide[g], cx)
             }
             Some((p, Some(d))) if d.binary => self.cannot_el(g, p, d.size, cx),
-            Some((p, Some(d))) if d.picture => match &d.image {
-                Some(image) => div()
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .p(tokens::SPACE_16)
-                    .child(
-                        img(image.clone())
-                            .max_w_full()
-                            .max_h_full()
-                            .object_fit(ObjectFit::ScaleDown),
-                    )
-                    .id(SharedString::from(format!("image-{p}")))
-                    .into_any_element(),
+            Some((_, Some(d))) if d.picture => match &d.image {
+                Some(image) => image[g].clone().into_any_element(),
                 None => notice("Loading…", &c),
             },
             Some((p, Some(d))) if d.loaded && csv::is_table(p) && !self.groups[g].shows_source(p) => {

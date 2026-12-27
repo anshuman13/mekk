@@ -1,4 +1,4 @@
-// The stub's code folder: 25 files in 6 folders, 3000 with STUB_LARGE=1. /api/files, /api/dir, /api/file and /api/search
+// The stub's code folder: 26 files in 6 folders, 3000 with STUB_LARGE=1. /api/files, /api/dir, /api/file and /api/search
 // answer from it as server/src/workspace/ does. A save, a new file, a rename and a delete stay in memory until the stub stops.
 import { matchRanges, searchRegex } from '../../shared/text/searchQuery';
 import type { PlacesReply, SearchHit, SearchReply } from '../../shared/protocol';
@@ -61,6 +61,7 @@ bun run dev
 
 A failed sign-in does not say which of the two was wrong.
 `,
+  'docs/hub.png': '',
   'docs/release.md': `# Release
 
 Merge to main, wait for the checks, then press Deploy. Staging gets every merge by itself.
@@ -342,6 +343,7 @@ const read = (other: (path: string) => unknown) => (u: URL) => {
   if (held) last = path;
   else if (!wasThere.has(path)) return other(path);
   const { text = '', head = '', mtime = 0 } = held ?? {};
+  if (path.endsWith('.png')) return { path, content: '', original: '', mtime, encoding: 'utf8', image: true };
   return { path, content: text, original: head, mtime, encoding: 'utf8' };
 };
 

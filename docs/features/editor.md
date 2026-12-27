@@ -66,7 +66,8 @@ A file without unsaved text takes a new text on disk by itself. With unsaved tex
   (`editor/blocks.rs`), and the save after it keeps a copy of the file in [Kept copies](workspace.md#source-control) first. An image or binary file has no diff
 - **Markdown** opens rendered or as source, a **CSV** file as a table or text (`editor/csv.rs`), and a spec with its
   Tasks header ([layout.md](layout.md#specs)). A new empty file, and one opened at a line, shows as text. Images show as
-  pictures
+  pictures fitted to the pane (`editor/picture.rs`): a pinch, ⌘ with the wheel, or plus and minus zoom, and a drag or the wheel
+  moves. On the phone a pinch zooms and a drag moves (`ZoomPicture.kt`)
 - **Change bars** in the gutter mark added lines green, changed ones amber and deleted ones red (`gutter.rs`). A click on
   a bar opens a peek under the change with the old and the new lines, Undo this change, and Add to the commit or Leave out of the
   commit; Escape or an edit closes it. After an undo a line under the tabs has Bring it back. ⌥F5 and ⇧⌥F5 go to the next and previous change from the caret, and move an open peek along (`peek.rs`)

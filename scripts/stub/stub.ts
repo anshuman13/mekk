@@ -1348,6 +1348,7 @@ const GET: Record<string, (u: URL) => unknown> = {
   '/api/board/designs': linkable,
   '/api/board/designs/file': (u) => new Response(sketchPage(u), html),
   '/api/board/image': taskImage,
+  '/api/image': taskImage,
   '/api/assistant/autopilot': () => ({
     config: {
       enabled: false,

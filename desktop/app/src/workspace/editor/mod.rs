@@ -15,6 +15,7 @@ mod meanwhile;
 mod meanwhile_tests;
 mod nav;
 mod peek;
+mod picture;
 mod rules;
 mod spec;
 mod syntax;
@@ -50,6 +51,7 @@ use crate::theme::Theme;
 use crate::workspace::changes::Tick;
 use drafts::{ChatEditor, Draft, HotExit};
 use meanwhile::{Meanwhile, Pick};
+use picture::Picture;
 
 actions!(
     editor,
@@ -136,9 +138,9 @@ struct Doc {
     binary: bool,
     // In bytes, of a file that cannot be shown.
     size: Option<u64>,
-    // An image file, shown once `image` holds its bytes.
+    // An image file, shown once `image` holds it, with a zoom of its own in each group.
     picture: bool,
-    image: Option<Arc<Image>>,
+    image: Option<[Entity<Picture>; 2]>,
     // Set when the file changed on disk under unsaved text, until one of the two is picked.
     meanwhile: Option<Meanwhile>,
     // The last pick, for its Undo.
@@ -453,7 +455,10 @@ impl Editor {
                     return;
                 };
                 match r.map(|(bytes, mime)| (ImageFormat::from_mime_type(&mime), bytes)) {
-                    Ok((Some(format), bytes)) => doc.image = Some(Arc::new(Image::from_bytes(format, bytes))),
+                    Ok((Some(format), bytes)) => {
+                        let image = Arc::new(Image::from_bytes(format, bytes));
+                        doc.image = Some([(); 2].map(|()| cx.new(|_| Picture::new(image.clone()))));
+                    }
                     Ok((None, _)) => doc.binary = true,
                     Err(err) => doc.error = Some(err.to_string()),
                 }

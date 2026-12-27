@@ -1,5 +1,6 @@
 package no.pradhan.agentview.nativeapp.workspace
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -41,6 +43,7 @@ import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.HintLine
 import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.ListRow
+import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.Menu
 import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.MenuSeparator
@@ -65,6 +68,7 @@ import no.pradhan.agentview.nativeapp.app.TellPage
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.chatFiles
 import no.pradhan.agentview.nativeapp.app.hub.gitStatus
+import no.pradhan.agentview.nativeapp.app.hub.image
 import no.pradhan.agentview.nativeapp.app.hub.readDir
 import no.pradhan.agentview.nativeapp.app.hub.readFile
 import no.pradhan.agentview.nativeapp.app.hub.searchFiles
@@ -72,7 +76,6 @@ import no.pradhan.agentview.nativeapp.app.hub.track
 import no.pradhan.agentview.nativeapp.app.pageText
 import no.pradhan.agentview.nativeapp.app.text
 import no.pradhan.agentview.nativeapp.chat.composer.unsentWait
-import no.pradhan.agentview.nativeapp.chat.transcript.ChatImage
 import no.pradhan.agentview.nativeapp.chat.work.unsentOn
 import no.pradhan.agentview.nativeapp.ui.DiffLine
 import no.pradhan.agentview.nativeapp.ui.ItemRow
@@ -82,7 +85,9 @@ import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.PageBody
 import no.pradhan.agentview.nativeapp.ui.RingState
 import no.pradhan.agentview.nativeapp.ui.RowLead
+import no.pradhan.agentview.nativeapp.ui.ZoomPicture
 import no.pradhan.agentview.nativeapp.ui.codeWrap
+import no.pradhan.agentview.nativeapp.ui.decodeSharp
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
 import no.pradhan.agentview.nativeapp.ui.shownRows
@@ -469,7 +474,7 @@ fun FileScreen(
                     raw = file.error,
                     onRetry = reload
                 )
-                file.image -> Column(Modifier.padding(Tokens.sp8)) { ChatImage(hub, chat, path) }
+                file.image -> PictureFile(hub, chat, path)
                 showDoc -> {
                     val tasks = remember(
                         path,
@@ -713,5 +718,20 @@ fun NumberedDiffView(
             }
         }
         around?.let { item(key = "foot") { it.foot() } }
+    }
+}
+
+@Composable
+private fun PictureFile(hub: Hub, chat: String, path: String) {
+    var tries by remember { mutableIntStateOf(0) }
+    val read by produceState<Result<Bitmap?>?>(null, chat, path, tries) {
+        value = null
+        value = withContext(Dispatchers.Default) { Result.success(hub.image(chat, path)?.let(::decodeSharp)) }
+    }
+    val picture = read?.getOrNull()
+    when {
+        read == null -> Loading("Loading the picture…", small = false)
+        picture == null -> NotLoaded("The picture could not be shown", small = false, raw = null, onRetry = { tries++ })
+        else -> ZoomPicture(picture, path.substringAfterLast('/'))
     }
 }
