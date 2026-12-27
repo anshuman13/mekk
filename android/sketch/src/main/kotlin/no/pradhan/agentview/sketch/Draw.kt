@@ -3,6 +3,7 @@ package no.pradhan.agentview.sketch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row as Beside
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -77,8 +78,8 @@ fun SketchScreen(screen: Screen, state: Int = 0) = AppScaffold(
     }
 ) { inset ->
     Column(Modifier.padding(inset).verticalScroll(rememberScrollState())) {
-        screen.bar?.let { bar ->
-            PageHeader(bar.title, onBack = if (bar.back) ({}) else null) { bar.end.forEach { Part(it) } }
+        screen.bar(state)?.let { bar ->
+            PageHeader(bar.title, onBack = if (bar.back || bar.way.isNotEmpty()) ({}) else null) { bar.end.forEach { Part(it) } }
         }
         Placed(screen.parts(state).filter { "actions" !in it })
     }
@@ -230,7 +231,7 @@ internal fun Row(line: Line) {
             line.icon != null -> ({ TileworkIcon(line.icon, tint = status(line.tone).color()) })
             else -> null
         },
-        state = line.end?.let { { RowLabel(it, color = status(line.endTone).color()) } },
+        state = if (line.end == null && line.lines == null) null else ({ End(line) }),
         below = if (line.props.isEmpty()) null else ({ line.props.forEach { Known(it) } }),
         muted = line.read,
         trailing = when {
@@ -242,4 +243,13 @@ internal fun Row(line: Line) {
         toggle = on?.let { Toggle(it) {} },
         onClick = if (on == null) ({}) else null
     )
+}
+
+@Composable
+private fun End(line: Line) = Beside(horizontalArrangement = Arrangement.spacedBy(Tokens.sp2)) {
+    line.end?.let { RowLabel(it, color = status(line.endTone).color()) }
+    line.lines?.let { (added, removed) ->
+        if (added > 0) RowLabel("+$added", color = palette.ok)
+        if (removed > 0) RowLabel("\u2212$removed", color = palette.err)
+    }
 }

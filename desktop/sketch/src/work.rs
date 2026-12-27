@@ -38,6 +38,8 @@ pub struct Group {
     #[serde(default)]
     tinted: bool,
     rows: Vec<Line>,
+    // What the last line says when there are more.
+    more: Option<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -180,6 +182,15 @@ impl Group {
             .gap(tokens::SPACE_2)
             .child(head)
             .children(self.rows.iter().map(row))
+            .children(self.more.as_ref().map(|words| {
+                let flush = self.rows.iter().all(Line::bare);
+                let left = if flush {
+                    tokens::SPACE_8
+                } else {
+                    tokens::SPACE_8 + kit::ROW_PAD + tokens::ICON_ROW
+                };
+                kit::more_row(ids.next(), words.clone(), c).pl(left)
+            }))
     }
 }
 

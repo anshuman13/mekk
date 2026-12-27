@@ -12,6 +12,8 @@ import kotlinx.serialization.json.JsonObject
 data class Screen(
     val app: String,
     val side: List<Nav> = emptyList(),
+    // Only a window has one.
+    val rail: List<Nav> = emptyList(),
     val narrow: Boolean = false,
     // The pages are icons in a bar that floats.
     val floating: Boolean = false,
@@ -27,6 +29,8 @@ data class Screen(
     // The first is the screen as it mostly is.
     val names: List<String> get() = listOf("Filled") + states.map { it.name }
 
+    fun bar(state: Int): Head? = states.getOrNull(state - 1)?.bar ?: bar
+
     fun parts(state: Int): List<JsonObject> = states.getOrNull(state - 1)?.page ?: page
 
     companion object {
@@ -35,7 +39,12 @@ data class Screen(
 }
 
 @Serializable
-data class State(val name: String, val page: List<JsonObject>, val foot: JsonObject? = null)
+data class State(
+    val name: String,
+    val page: List<JsonObject>,
+    val bar: Head? = null,
+    val foot: JsonObject? = null
+)
 
 @Serializable
 data class Nav(
@@ -43,7 +52,12 @@ data class Nav(
     val icon: String,
     val on: Boolean = false,
     val count: Int = 0,
-    val foot: Boolean = false
+    val foot: Boolean = false,
+    // Only the side of a window shows these.
+    val group: String = "",
+    val tone: String = "neutral",
+    val under: String? = null,
+    val tag: Mark? = null
 )
 
 @Serializable
@@ -51,6 +65,8 @@ data class Head(
     val title: String,
     val under: String? = null,
     val back: Boolean = false,
+    // A phone has room for the way back only.
+    val way: List<String> = emptyList(),
     val end: List<JsonObject> = emptyList()
 )
 
@@ -64,6 +80,7 @@ data class Line(
     val props: List<Fact> = emptyList(),
     val end: String? = null,
     @SerialName("end-tone") val endTone: String = "neutral",
+    val lines: List<Int>? = null,
     val read: Boolean = false,
     val control: JsonObject? = null,
     val opens: Boolean = false
@@ -121,7 +138,8 @@ data class Group(
     val tone: String = "neutral",
     val count: Int? = null,
     val tinted: Boolean = false,
-    val rows: List<Line>
+    val rows: List<Line>,
+    val more: String? = null
 )
 
 @Serializable

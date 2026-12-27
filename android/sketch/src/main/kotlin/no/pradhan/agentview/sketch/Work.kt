@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import io.github.anshuman13.tilework.Button
+import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.Chip
 import io.github.anshuman13.tilework.ChipRow
 import io.github.anshuman13.tilework.ChoiceRow
@@ -38,6 +40,7 @@ internal fun Rows(group: Group) = Column {
     // The mark of a header is grey on the phone; the rows have the colour.
     SectionHeader(group.title, count = group.count?.toString(), icon = group.icon)
     group.rows.forEach { Row(it) }
+    group.more?.let { Button(it, {}, variant = ButtonVariant.Plain, opens = true) }
 }
 
 @Composable

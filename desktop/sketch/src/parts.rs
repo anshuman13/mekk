@@ -24,6 +24,9 @@ pub struct Screen {
     pub app: For,
     #[serde(default)]
     side: Vec<Nav>,
+    // The places of the app, as icons before the side.
+    #[serde(default)]
+    rail: Vec<Nav>,
     // Only the icons of the side.
     #[serde(default)]
     narrow: bool,
@@ -53,6 +56,7 @@ struct State {
     name: String,
     page: Vec<Part>,
     // Without one it has that of the screen.
+    bar: Option<Head>,
     foot: Option<Foot>,
 }
 
@@ -67,6 +71,22 @@ struct Nav {
     count: usize,
     #[serde(default)]
     foot: bool,
+    // The title over it and those after it with the same one.
+    #[serde(default)]
+    group: String,
+    // The colour of its icon, a second line and a tag, for a side with a list of things in place of pages.
+    #[serde(default)]
+    tone: Mood,
+    under: Option<String>,
+    tag: Option<Label>,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Label {
+    text: String,
+    #[serde(default)]
+    tone: Mood,
 }
 
 #[derive(Clone, Deserialize)]
@@ -98,6 +118,9 @@ struct Head {
     // A button that goes back, before the title.
     #[serde(default)]
     back: bool,
+    // The pages over this one, before the title.
+    #[serde(default)]
+    way: Vec<String>,
     #[serde(default)]
     end: Vec<Part>,
 }
@@ -118,6 +141,8 @@ pub struct Line {
     end: Option<String>,
     #[serde(default, rename = "end-tone")]
     end_tone: Mood,
+    // How many lines of a file were added and removed.
+    lines: Option<(usize, usize)>,
     // It was read, so it steps back.
     #[serde(default)]
     read: bool,
@@ -280,13 +305,14 @@ impl Screen {
 
     // What reading the file does not see: an icon that does not exist and a table row with too few cells.
     fn check(&self) -> Result<(), String> {
-        for nav in &self.side {
+        for nav in self.side.iter().chain(&self.rail) {
             icon(&nav.icon)?;
         }
         let feet = self.states.iter().filter_map(|s| s.foot.as_ref()).chain(&self.foot);
         let words = feet.flat_map(|f| f.left.iter().chain(&f.right));
         words.filter_map(|w| w.icon.as_deref()).try_for_each(icon)?;
-        let bar = self.bar.iter().flat_map(|b| &b.end);
+        let bars = self.states.iter().filter_map(|s| s.bar.as_ref()).chain(&self.bar);
+        let bar = bars.flat_map(|b| &b.end);
         let others = self.states.iter().flat_map(|s| &s.page);
         self.page.iter().chain(others).chain(bar).try_for_each(Part::check)
     }
@@ -296,6 +322,7 @@ impl Screen {
         let other = state.checked_sub(1).and_then(|i| self.states.get(i));
         let shown = other.map_or(&self.page, |s| &s.page);
         let foot = other.and_then(|s| s.foot.as_ref()).or(self.foot.as_ref());
+        let bar = other.and_then(|s| s.bar.as_ref()).or(self.bar.as_ref());
         let c = Theme::of(cx).c;
         let ids = Ids::default();
         let mut head = None;
@@ -305,13 +332,13 @@ impl Screen {
         let full = self.wide && shown.iter().any(|p| matches!(p, Part::Board(_)));
         for part in shown {
             match part {
-                Part::Title(h) if head.is_none() && self.bar.is_none() => head = Some(h.draw(&ids, &c)),
+                Part::Title(h) if head.is_none() && bar.is_none() => head = Some(h.draw(&ids, &c)),
                 Part::Actions { .. } => floats = Some(part.draw(&ids, &c)),
                 Part::Board(board) if full => parts.push(board.draw(true, &ids, &c).into_any_element()),
                 part => parts.push(part.draw(&ids, &c)),
             }
         }
-        let bar = self.bar.as_ref().map(|b| b.bar(&ids, &c));
+        let bar = bar.map(|b| b.bar(&ids, &c));
         let page = div()
             .relative()
             .flex_1()
@@ -323,7 +350,14 @@ impl Screen {
             })
             .children(floats);
         let page = div().size_full().flex().flex_col().children(bar).child(page);
-        let side = (!self.side.is_empty()).then(|| self.side(&ids));
+        let rail = (!self.rail.is_empty()).then(|| pages(&self.rail, true, "rail", &ids));
+        let side = (!self.side.is_empty()).then(|| {
+            if self.side.iter().any(|n| n.under.is_some() || n.tag.is_some()) {
+                things(&self.side, &ids, &c)
+            } else {
+                pages(&self.side, self.narrow, "side", &ids)
+            }
+        });
         let chat = self.chat.then(|| {
             div()
                 .flex_none()
@@ -340,6 +374,7 @@ impl Screen {
             .min_h_0()
             .w_full()
             .flex()
+            .children(rail)
             .children(side)
             .child(div().flex_1().min_w_0().h_full().child(page))
             .children(chat);
@@ -354,28 +389,76 @@ impl Screen {
 const CHAT: f32 = 0.3;
 
 // The pages of the app at the left. Those at the foot are a list of their own there, since a narrow one draws no foot.
-impl Screen {
-    fn side(&self, ids: &Ids) -> Div {
-        let item = |nav: &Nav| {
-            SideItem::new(ids.next(), nav.name.clone())
-                .icon(nav.icon.clone())
-                .on(nav.on)
-                .count(nav.count)
-        };
-        let list = |id: &'static str, foot: bool| {
-            Sidebar::new(id, "Pages")
-                .narrow(self.narrow)
-                .group("", self.side.iter().filter(move |n| n.foot == foot).map(item))
-        };
-        let foot = self.side.iter().filter(|n| n.foot).count();
-        let side = div().flex().flex_col().flex_none().h_full();
-        if foot == 0 {
-            return side.child(list("side", false));
-        }
-        let height = tokens::H_LIST * foot + tokens::SPACE_24;
-        side.child(div().flex_1().min_h_0().child(list("side", false)))
-            .child(div().flex_none().h(height).child(list("side-foot", true)))
+fn pages(all: &[Nav], narrow: bool, name: &str, ids: &Ids) -> Div {
+    let item = |nav: &Nav| {
+        SideItem::new(ids.next(), nav.name.clone())
+            .icon(nav.icon.clone())
+            .on(nav.on)
+            .count(nav.count)
+    };
+    let list = |id: String, foot: bool| {
+        let shown: Vec<_> = all.iter().filter(|n| n.foot == foot).collect();
+        shown
+            .chunk_by(|a, b| a.group == b.group)
+            .fold(Sidebar::new(id, "Pages").narrow(narrow), |list, part| {
+                list.group(part[0].group.clone(), part.iter().map(|n| item(n)))
+            })
+    };
+    let foot = all.iter().filter(|n| n.foot).count();
+    let side = div().flex().flex_col().flex_none().h_full();
+    if foot == 0 {
+        return side.child(list(name.to_owned(), false));
     }
+    let height = tokens::H_LIST * foot + tokens::SPACE_24;
+    side.child(div().flex_1().min_h_0().child(list(name.to_owned(), false)))
+        .child(div().flex_none().h(height).child(list(format!("{name}-foot"), true)))
+}
+
+// A list at the left of things to open, each with a second line and a tag, such as pull requests.
+fn things(all: &[Nav], ids: &Ids, c: &Colors) -> Div {
+    let row = |nav: &Nav| {
+        kit::row(ids.next(), c)
+            .px(tokens::SPACE_8)
+            .py(tokens::SPACE_6)
+            .rounded(tokens::R_CONTROL)
+            .when(nav.on, |d| d.bg(c.list_selected))
+            .child(kit::icon(&nav.icon, tokens::ICON_ROW, Tone::from(nav.tone).color(c)))
+            .child(kit::lines(nav.name.clone(), nav.under.clone(), c))
+            .children(
+                nav.tag
+                    .as_ref()
+                    .map(|t| Tag::new(ids.next(), t.text.clone()).tone(t.tone.into())),
+            )
+            .children((nav.count > 0).then(|| kit::meta(nav.count.to_string(), c.fg_muted)))
+    };
+    let part = |part: &[Nav]| {
+        let title = &part[0].group;
+        div()
+            .flex()
+            .flex_col()
+            .gap(tokens::SPACE_2)
+            .children((!title.is_empty()).then(|| {
+                div()
+                    .px(tokens::SPACE_8)
+                    .py(tokens::SPACE_4)
+                    .text_size(tokens::TEXT_SMALL)
+                    .text_color(c.fg_muted)
+                    .child(kit::cut(title.clone()))
+            }))
+            .children(part.iter().map(row))
+    };
+    div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .w(tokens::W_LIST)
+        .h_full()
+        .overflow_hidden()
+        .p(tokens::SPACE_8)
+        .gap(tokens::SPACE_12)
+        .border_r_1()
+        .border_color(c.border)
+        .children(all.chunk_by(|a, b| a.group == b.group).map(part))
 }
 
 // The page in a column in the middle. A layout of Tilework can take the place of this and of `wide`.
@@ -428,7 +511,17 @@ impl Head {
         let back = self.back.then(|| IconButton::new(ids.next(), "Back", "arrow-left"));
         kit::page_bar(c)
             .children(back)
-            .child(div().flex_1().child(self.title.clone()))
+            .child(div().flex_1().min_w_0().child(if self.way.is_empty() {
+                kit::cut(self.title.clone()).into_any_element()
+            } else {
+                let way = Breadcrumbs::new(ids.next());
+                let step = |way: Breadcrumbs, name: &String| way.step(name.clone(), |_, _| ());
+                self.way
+                    .iter()
+                    .fold(way, step)
+                    .here(self.title.clone())
+                    .into_any_element()
+            }))
             .children(self.end.iter().map(|p| p.draw(ids, c)))
     }
 }
@@ -503,7 +596,7 @@ impl Part {
             }
             Part::List { rows, more } => {
                 // The words of `more` stand under the titles, which start at the edge when no row has an icon.
-                let flush = rows.iter().all(|r| r.icon.is_none() && r.tick.is_none());
+                let flush = rows.iter().all(Line::bare);
                 let mut rows: Vec<_> = rows.iter().map(|r| r.fill(kit::row(ids.next(), c), ids, c)).collect();
                 rows.extend(more.iter().map(|m| {
                     let more = kit::more_row(id.clone(), m.clone(), c);
@@ -647,6 +740,11 @@ impl Part {
 }
 
 impl Line {
+    // Nothing stands before its title.
+    pub fn bare(&self) -> bool {
+        self.icon.is_none() && self.tick.is_none()
+    }
+
     pub fn check(&self) -> Result<(), String> {
         self.icon.as_deref().map_or(Ok(()), icon)?;
         work::check_facts(&self.props)?;
@@ -673,6 +771,17 @@ impl Line {
                     .as_ref()
                     .map(|text| kit::end(text.clone(), Tone::from(self.end_tone).color(c))),
             )
+            .children(self.lines.map(|(added, removed)| {
+                let count =
+                    |sign: &str, n: usize, color| (n > 0).then(|| div().text_color(color).child(format!("{sign}{n}")));
+                div()
+                    .flex()
+                    .flex_none()
+                    .gap(tokens::SPACE_4)
+                    .text_size(tokens::TEXT_SMALL)
+                    .children(count("+", added, c.ok))
+                    .children(count("\u{2212}", removed, c.err))
+            }))
             .children(self.control.as_ref().map(|part| part.draw(ids, c)))
             .children(
                 self.opens
