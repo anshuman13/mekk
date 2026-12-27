@@ -1,4 +1,4 @@
-// The forms of My finances: a cash account, the home with its loan, the budget and the pension. A form stands in place of
+// The forms of My finances: a cash account, the home with its loan, a payslip, the budget and the pension. A form stands in place of
 // its page and sends one change to `/api/finance/personal`. What is typed stays when a save is refused and when the page is
 // left; Cancel and Escape give it up. It is never written to this Mac's disk.
 use std::collections::HashSet;
@@ -8,11 +8,13 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use serde_json::{Map, Value, json};
 
+use super::month_text;
 use super::rules::budget_summary;
 use crate::finance::Finance;
-use crate::finance::data::{CashAccount, PersonalData};
-use crate::finance::view::{empty_with, nb, section, today};
+use crate::finance::data::{CashAccount, Payslip, PersonalData};
+use crate::finance::view::{empty_with, nb, nok, section, today};
 use crate::theme::Colors;
+use crate::theme::dialog::Dialog;
 use crate::theme::kit::Tip as _;
 use crate::theme::menu::{self, Entry};
 use crate::theme::{Theme, dialog, kit, tokens};
@@ -32,6 +34,7 @@ enum Kind {
     // From 0 to 100.
     Percent,
     Day,
+    Month,
 }
 
 // One field of a form; `key` is its name in the change.
@@ -93,6 +96,19 @@ const HOME: [Ask; 6] = [
     Ask::new("ratePct", "Yearly rate", Kind::Percent, "%"),
     Ask::new("termYears", "Years left", Kind::Number, ""),
 ];
+// After tax is worked out from the two before it until it is typed.
+const SLIP: [Ask; 4] = [
+    Ask {
+        hint: "YYYY-MM",
+        ..Ask::new("month", "Month", Kind::Month, "").required()
+    },
+    Ask::new("gross", "Before tax", Kind::Kroner, "NOK"),
+    Ask::new("tax", "Tax", Kind::Kroner, "NOK"),
+    Ask::new("net", "After tax", Kind::Kroner, "NOK"),
+];
+const GROSS: usize = 1;
+const TAX: usize = 2;
+const NET: usize = 3;
 const BUDGET: [Ask; 1] = [Ask {
     hint: "Average of the last payslips",
     ..Ask::new("income", "Monthly income", Kind::Kroner, "NOK")
@@ -109,16 +125,19 @@ pub(super) enum Edit {
     // The account as it was, None for a new one.
     Cash(Option<CashAccount>),
     Home,
+    // The payslip as it was, None for a new one, and the month it is for.
+    Slip(Option<Payslip>, String),
     Budget,
     Pension,
 }
 
 impl Edit {
-    // What the button of a page behind Overview edits; Income has none.
+    // What the button of a page behind Overview edits.
     pub(super) fn of(page: &str) -> Option<Self> {
         match page {
             "cash" => Some(Self::Cash(None)),
             "home" => Some(Self::Home),
+            "income" => Some(Self::Slip(None, String::new())),
             "budget" => Some(Self::Budget),
             "pension" => Some(Self::Pension),
             _ => None,
@@ -129,6 +148,7 @@ impl Edit {
         match self {
             Self::Cash(_) => "cash",
             Self::Home => "home",
+            Self::Slip(..) => "income",
             Self::Budget => "budget",
             Self::Pension => "pension",
         }
@@ -139,8 +159,28 @@ impl Edit {
             Self::Cash(None) => "Add cash account",
             Self::Cash(Some(_)) => "Edit cash account",
             Self::Home => "Home and loan",
+            Self::Slip(None, _) => "Add a payslip",
+            Self::Slip(Some(_), _) => "Edit payslip",
             Self::Budget => "Budget",
             Self::Pension => "Pension",
+        }
+    }
+
+    // What is asked before it is removed; none for what cannot be.
+    fn removes(&self) -> Option<(String, String)> {
+        match self {
+            Self::Cash(Some(a)) => Some((
+                format!("Remove {}?", a.name),
+                "Its balance leaves your net worth. This cannot be undone.".into(),
+            )),
+            Self::Slip(Some(p), _) => {
+                let year = p.month.get(..4).unwrap_or_default();
+                Some((
+                    format!("Remove the payslip for {}?", month_text(&p.month, "%B %Y")),
+                    format!("{year} then misses a month. You can add it again."),
+                ))
+            }
+            _ => None,
         }
     }
 
@@ -148,6 +188,7 @@ impl Edit {
         match self {
             Self::Cash(_) => &CASH,
             Self::Home => &HOME,
+            Self::Slip(..) => &SLIP,
             Self::Budget => &BUDGET,
             Self::Pension => &PENSION,
         }
@@ -158,6 +199,7 @@ impl Edit {
         match self {
             Self::Cash(_) => !d.cash.is_empty(),
             Self::Home => d.mortgage.balance.is_some() || d.mortgage.property_value.is_some(),
+            Self::Slip(..) => !d.payslips.is_empty() || !d.annual.is_empty(),
             Self::Budget => {
                 let b = budget_summary(d);
                 b.income.is_some() || !b.lines.is_empty()
@@ -199,6 +241,8 @@ fn filled(edit: &Edit, d: &PersonalData) -> Typed {
                 n(m.term_years),
             ]
         }
+        Edit::Slip(None, month) => vec![month.clone(), String::new(), String::new(), String::new()],
+        Edit::Slip(Some(p), _) => vec![p.month.clone(), n(p.gross), n(p.tax), n(p.net)],
         Edit::Budget => {
             lines.extend(d.budget.lines.iter().map(|l| TypedLine {
                 id: Some(l.id.clone()),
@@ -247,6 +291,15 @@ pub(super) fn amount(text: &str) -> Option<f64> {
     number(&text.replace('.', ""))
 }
 
+// What is left after tax, none while one of the two cannot be read.
+fn after_tax(gross: &str, tax: &str) -> Option<f64> {
+    Some(amount(gross)? - amount(tax)?)
+}
+
+fn is_month(text: &str) -> bool {
+    text.len() == 7 && is_day(&format!("{text}-01"))
+}
+
 fn is_day(text: &str) -> bool {
     text.parse::<jiff::civil::Date>().is_ok_and(|d| d.to_string() == text)
 }
@@ -274,6 +327,8 @@ fn read(ask: &Ask, typed: &str) -> Result<Value, String> {
             Some(n) => Ok(json!(n)),
             None => Err(format!("{label} must be a number from 0 to 100")),
         },
+        Kind::Month if is_month(text) => Ok(json!(text)),
+        Kind::Month => Err(format!("{label} must be a month, YYYY-MM")),
         Kind::Day if is_day(text) => Ok(json!(text)),
         Kind::Day => Err(format!("{label} must be a date, YYYY-MM-DD")),
     }
@@ -320,6 +375,7 @@ fn change(edit: &Edit, typed: &Typed) -> Result<Value, String> {
             "cash"
         }
         Edit::Home => "mortgage",
+        Edit::Slip(..) => "payslip",
         Edit::Budget => {
             out.insert("lines".into(), read_lines(&typed.lines)?);
             "budget"
@@ -357,8 +413,10 @@ pub(crate) struct Form {
     chosen: HashSet<usize>,
     error: Option<String>,
     saving: bool,
-    // Asks before the account is removed.
+    // Asks before the account or the payslip is removed.
     removing: bool,
+    // Asks which payslip of the month stays: the one that is there.
+    twice: Option<Payslip>,
     subs: Vec<Subscription>,
 }
 
@@ -469,7 +527,11 @@ impl Finance {
             });
         }
         // An account that is there is mostly opened for its balance.
-        let at = if matches!(edit, Edit::Cash(Some(_))) { 2 } else { 0 };
+        let at = match &edit {
+            Edit::Cash(Some(_)) => 2,
+            Edit::Slip(_, month) if !month.is_empty() => GROSS,
+            _ => 0,
+        };
         values[at].update(cx, |i, cx| i.focus(window, cx));
         let mut form = Form {
             edit,
@@ -480,6 +542,7 @@ impl Finance {
             error: None,
             saving: false,
             removing: false,
+            twice: None,
             subs,
         };
         form.first = form.typed(cx);
@@ -513,6 +576,10 @@ impl Finance {
             return;
         };
         let ask = form.edit.asks()[i];
+        if matches!(form.edit, Edit::Slip(..)) {
+            self.work_out_net(i, window, cx);
+            return;
+        }
         if ask.kind == Kind::Day {
             // Only typing gets here: a date set below sends no change.
             if let Some(form) = self.form() {
@@ -535,6 +602,32 @@ impl Finance {
         }
     }
 
+    // Fills in what is left after tax while the other two are typed, unless it was typed itself.
+    fn work_out_net(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(form) = self.form() else { return };
+        if i == NET {
+            form.chosen.insert(NET);
+        }
+        if ![GROSS, TAX].contains(&i) || form.chosen.contains(&NET) {
+            return;
+        }
+        let typed = form.typed(cx).values;
+        let net = after_tax(&typed[GROSS], &typed[TAX]).map_or_else(String::new, |n| nb(n, 0, PLACES));
+        if net != typed[NET] {
+            form.values[NET].update(cx, |v, cx| v.set_value(net, window, cx));
+        }
+    }
+
+    // The payslip that is there already for the month of a new one, or of one that was moved to it.
+    fn slip_there(&self) -> impl Fn(&Edit, &Value) -> Option<Payslip> + use<> {
+        let slips = self.personal.data.as_ref().map(|p| p.data.payslips.clone());
+        move |edit, change| {
+            let Edit::Slip(old, _) = edit else { return None };
+            let other = |p: &&Payslip| change["month"] == p.month && old.as_ref().is_none_or(|o| o.month != p.month);
+            slips.iter().flatten().find(other).cloned()
+        }
+    }
+
     fn add_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (name, name_sub) = input("", "Name", window, cx);
         let (amount, amount_sub) = input("", "NOK", window, cx);
@@ -547,11 +640,18 @@ impl Finance {
     }
 
     fn save_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let there = self.slip_there();
         let Some(form) = self.form().filter(|f| !f.saving) else {
             return;
         };
         match change(&form.edit, &form.typed(cx)) {
-            Ok(change) => self.send_change(change, window, cx),
+            Ok(change) => match there(&form.edit, &change) {
+                Some(slip) => {
+                    form.twice = Some(slip);
+                    cx.notify();
+                }
+                None => self.send_change(change, window, cx),
+            },
             Err(e) => {
                 form.error = Some(e);
                 cx.notify();
@@ -559,11 +659,21 @@ impl Finance {
         }
     }
 
-    fn remove_account(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Edit::Cash(Some(a))) = self.open_form().map(|f| &f.edit) else {
-            return;
+    // The new payslip takes the place of the one that is there.
+    fn keep_new_slip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(form) = self.form() else { return };
+        form.twice = None;
+        if let Ok(change) = change(&form.edit, &form.typed(cx)) {
+            self.send_change(change, window, cx);
+        }
+    }
+
+    fn remove_edited(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let change = match self.open_form().map(|f| &f.edit) {
+            Some(Edit::Cash(Some(a))) => json!({ "kind": "cash", "id": a.id, "remove": true }),
+            Some(Edit::Slip(Some(p), _)) => json!({ "kind": "payslip", "month": p.month, "remove": true }),
+            _ => return,
         };
-        let change = json!({ "kind": "cash", "id": a.id, "remove": true });
         self.send_change(change, window, cx);
     }
 
@@ -623,6 +733,7 @@ impl Finance {
         let c = Theme::of(cx).c;
         let (label, icon) = match edit {
             Edit::Cash(_) => ("Add account", "add"),
+            Edit::Slip(..) => ("Add a payslip", "add"),
             _ => ("Edit", "edit"),
         };
         kit::action("fn-edit", label, icon, &c)
@@ -635,6 +746,7 @@ impl Finance {
         let (text, label) = match edit {
             Edit::Cash(_) => ("No cash accounts yet", "Add account"),
             Edit::Home => ("No home yet", "Add home"),
+            Edit::Slip(..) => ("No payslips yet", "Add a payslip"),
             Edit::Budget => ("No budget yet", "Add budget"),
             Edit::Pension => ("No pension yet", "Add pension"),
         };
@@ -645,17 +757,14 @@ impl Finance {
 
     pub(super) fn form_el(&self, form: &Form, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
-        let account = match &form.edit {
-            Edit::Cash(account) => account.as_ref(),
-            _ => None,
-        };
+        let removes = form.edit.removes();
         let fields = form.edit.asks().iter().zip(&form.values);
         let lines = (form.edit == Edit::Budget).then(|| self.budget_lines_el(form, cx));
         let error = form
             .error
             .clone()
             .map(|e| div().text_size(tokens::TEXT_SMALL).text_color(c.err).child(e));
-        let more = account.filter(|_| !form.saving).map(|_| {
+        let more = removes.as_ref().filter(|_| !form.saving).map(|_| {
             let me = cx.entity().downgrade();
             let remove = Entry::new("Remove", "trash", move |_, cx| {
                 let _ = me.update(cx, |f, cx| {
@@ -684,13 +793,13 @@ impl Finance {
                     .on_click(cx.listener(|f, _, window, cx| f.close_form(window, cx))),
             )
             .child(save);
-        let ask = account.filter(|_| form.removing).map(|a| {
+        let ask = removes.filter(|_| form.removing).map(|(title, text)| {
             dialog::dialog(
                 "fn-form-ask",
-                format!("Remove {}?", a.name),
-                "Its balance leaves your net worth. This cannot be undone.",
+                title,
+                text,
                 "Remove",
-                cx.listener(|f, _: &ClickEvent, window, cx| f.remove_account(window, cx)),
+                cx.listener(|f, _: &ClickEvent, window, cx| f.remove_edited(window, cx)),
                 cx.listener(|f, _: &ClickEvent, _, cx| {
                     if let Some(form) = f.form() {
                         form.removing = false;
@@ -708,6 +817,29 @@ impl Finance {
             .children(error)
             .child(buttons)
             .children(ask)
+            .children(form.twice.as_ref().map(|p| Self::twice_el(p, cx)))
+    }
+
+    // A month has one payslip, so one of the two goes.
+    fn twice_el(there: &Payslip, cx: &mut Context<Self>) -> Dialog {
+        let month = month_text(&there.month, "%B %Y");
+        let net = there
+            .net
+            .map_or_else(String::new, |n| format!(", with {} after tax", nok(Some(n))));
+        dialog::dialog(
+            "fn-form-twice",
+            format!("Which payslip for {month} stays?"),
+            format!("There is one already{net}. Cancel keeps it."),
+            "Keep the new one",
+            cx.listener(|f, _: &ClickEvent, window, cx| f.keep_new_slip(window, cx)),
+            cx.listener(|f, _: &ClickEvent, _, cx| {
+                if let Some(form) = f.form() {
+                    form.twice = None;
+                }
+                cx.notify();
+            }),
+        )
+        .careful()
     }
 
     // The budget's outgoings, each a name and an amount.
@@ -850,6 +982,21 @@ mod tests {
         assert_eq!(wrong(["Savings", "", "12x", ""]), "Balance must be a number");
         for day in ["22 Dec", "20261222", "2026-02-30"] {
             assert_eq!(wrong(["Savings", "", "1", day]), "As of must be a date, YYYY-MM-DD");
+        }
+    }
+
+    #[test]
+    fn a_payslip_is_sent_with_what_is_left_after_tax() {
+        assert_eq!(after_tax("50.000", "15 000,50"), Some(34_999.5));
+        assert_eq!(after_tax("50000", ""), None);
+        let new = Edit::Slip(None, "2026-11".into());
+        let sent = change(&new, &typed(&["2026-11", "50.000", "15.000", "35.000"])).unwrap();
+        assert_eq!(
+            sent,
+            json!({ "kind": "payslip", "month": "2026-11", "gross": 50000.0, "tax": 15000.0, "net": 35000.0 })
+        );
+        for wrong in ["2026-13", "2026-1", "November"] {
+            assert!(change(&new, &typed(&[wrong, "1", "", ""])).is_err(), "{wrong}");
         }
     }
 

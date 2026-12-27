@@ -331,6 +331,15 @@
       }
     }
   ],
+  "yearState": [
+    {"name": "twelve payslips", "year": 2025, "months": ["2025-01", "2025-02", "2025-03", "2025-04", "2025-05", "2025-06", "2025-07", "2025-08", "2025-09", "2025-10", "2025-11", "2025-12"], "annual": false, "today": "2026-12-27", "state": "known", "under": "12 payslips"},
+    {"name": "five payslips", "year": 2025, "months": ["2025-01", "2025-02", "2025-03", "2025-11", "2025-12"], "annual": false, "today": "2026-12-27", "state": "missing", "under": "Only 5 payslips"},
+    {"name": "one payslip", "year": 2024, "months": ["2024-12"], "annual": false, "today": "2026-12-27", "state": "missing", "under": "Only 1 payslip"},
+    {"name": "a yearly statement", "year": 2025, "months": ["2025-01"], "annual": true, "today": "2026-12-27", "state": "known", "under": "Annual statement"},
+    {"name": "this year up to last month", "year": 2026, "months": ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"], "annual": false, "today": "2026-12-27", "state": "soFar", "under": "11 payslips so far"},
+    {"name": "this year with a gap", "year": 2026, "months": ["2026-01", "2026-02", "2026-04"], "annual": false, "today": "2026-05-02", "state": "missing", "under": "Only 3 payslips"},
+    {"name": "this year that stopped in March", "year": 2026, "months": ["2026-01", "2026-02", "2026-03"], "annual": false, "today": "2026-12-27", "state": "missing", "under": "Only 3 payslips"}
+  ],
   "incomeTotals": [
     {
       "name": "annual statement for 2025, payslips only for 2024 and 2026",

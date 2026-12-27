@@ -93,6 +93,7 @@ import no.pradhan.agentview.nativeapp.codex.setup.SetupState
 import no.pradhan.agentview.nativeapp.codex.tasks.KeptWords
 import no.pradhan.agentview.nativeapp.codex.thread.DraftChange
 import no.pradhan.agentview.nativeapp.codex.thread.ElsewhereNow
+import no.pradhan.agentview.nativeapp.finance.personal.MoneyDrafts
 import no.pradhan.agentview.nativeapp.net.Api
 import no.pradhan.agentview.nativeapp.net.BinnedSession
 import no.pradhan.agentview.nativeapp.net.ChatTitles
@@ -397,6 +398,7 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
 
     internal val pullCache = PullCache()
     internal val deployKept = DeployKept()
+    internal val moneyDrafts = MoneyDrafts()
 
     internal val foregroundNow = MutableStateFlow(false)
 

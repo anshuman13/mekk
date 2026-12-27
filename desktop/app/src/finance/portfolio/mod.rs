@@ -15,8 +15,8 @@ use crate::finance::Finance;
 use crate::finance::data::{Account, Bar, FinanceData, Quote};
 use crate::finance::market::{Line, PERIODS, Period, Today, against, realised_in, today_change};
 use crate::finance::rules::{
-    Share, SyncFailure, YearTotals, accounts_failure, dividends_and_fees, last_trade, last_txn, older_day,
-    since_purchase, staleness, summary, sync_error_hint,
+    Share, SyncFailure, YearTotals, account_source, accounts_failure, dividends_and_fees, last_trade, last_txn,
+    older_day, since_purchase, staleness, summary, sync_error_hint,
 };
 use crate::finance::view::{
     Group, Row, empty_with, link, list_row, nb, nok, pct1, period_words, signed_nok, today, tone, value_row, when,
@@ -347,7 +347,7 @@ impl Finance {
             SharedString::from(format!("fn-account-{}", a.id)),
             Row {
                 label,
-                meta: format!("{} · {}", st.text, a.source),
+                meta: account_source(a, now_ms()),
                 value: match s {
                     Some(s) => nok(Some(s.value_nok)),
                     None if held => "No value in NOK".into(),

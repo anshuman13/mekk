@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::data::{
-    Bar, FinanceData, Gauge, Holding, MarketData, OptionSide, OptionSnap, Quote, Snapshot, Txn, WorthDay,
+    Bar, FinanceData, Gauge, Holding, MarketData, OptionSide, OptionSnap, PersonalData, Quote, Snapshot, Txn, WorthDay,
 };
 use super::market::{self, AskInput, KeyNumbers, Line};
 use super::markets::world;
@@ -82,6 +82,14 @@ fn finance_trade_gap_and_staleness() {
         rules::trade_gap(&data, g["noTxns"]["symbol"].as_str().unwrap()),
         &g["noTxns"]["expected"],
     );
+    let source = &f["accountSource"];
+    let at = |v: &Value| v.as_str().and_then(crate::time::parse).unwrap_or(0);
+    for c in cases(&source["cases"]) {
+        let mut account = c["account"].clone();
+        account["updatedAt"] = json!(at(&account["updatedAt"]));
+        let got = rules::account_source(&de(&account), at(&source["now"]));
+        assert_eq!(got, c["expected"].as_str().unwrap(), "{}", name(c));
+    }
     for c in cases(&f["staleness"]) {
         let got = rules::staleness(c["updatedAt"].as_i64().unwrap(), c["now"].as_i64().unwrap());
         check(name(c), got, &c["expected"]);
@@ -697,6 +705,26 @@ fn my_finances() {
     }
     for c in cases(&p["cashSummary"]) {
         check(name(c), personal_rules::cash_summary(&de(&c["data"])), &c["expected"]);
+    }
+    for c in cases(&p["yearState"]) {
+        let months = c["months"].as_array().unwrap().iter().map(|m| json!({ "month": m }));
+        let year = &c["year"];
+        let annual = if c["annual"] == true {
+            json!([{ "year": year }])
+        } else {
+            json!([])
+        };
+        let d: PersonalData = de(&json!({ "payslips": months.collect::<Vec<_>>(), "annual": annual }));
+        let totals = personal_rules::income_totals(&d);
+        let y = totals.iter().find(|y| json!(y.year) == *year).unwrap();
+        let state = personal_rules::year_state(y, &d.payslips, c["today"].as_str().unwrap());
+        check(name(c), state, &c["state"]);
+        assert_eq!(
+            personal_rules::year_from(y, state),
+            c["under"].as_str().unwrap(),
+            "{}",
+            name(c)
+        );
     }
     for c in cases(&p["incomeTotals"]) {
         let got = personal_rules::income_totals(&de(&c["data"]));

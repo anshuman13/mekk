@@ -10,10 +10,13 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import no.pradhan.agentview.nativeapp.codex.codexZone
 import no.pradhan.agentview.nativeapp.net.protocolJson
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.File
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 class FinanceLogicTest {
     private val fx = Json.parseToJsonElement(File("../../shared/fixtures/finance.json").readText()).jsonObject
@@ -81,6 +84,25 @@ class FinanceLogicTest {
             str(g["noTxns"]!!.jsonObject["expected"]),
             tradeGap(d.copy(txns = emptyList()), str(g["noTxns"]!!.jsonObject["symbol"]))
         )
+    }
+
+    @Test fun accountSourceMatchesTheSharedCases() {
+        codexZone = ZoneId.of("Europe/Oslo")
+        val source = fx["accountSource"]!!.jsonObject
+        fun at(v: JsonElement?) = v?.let {
+            LocalDateTime.parse(it.jsonPrimitive.content).atZone(codexZone).toInstant().toEpochMilli()
+        } ?: 0L
+        for (c in source["cases"]!!.jsonArray.map { it.jsonObject }) {
+            val a = c["account"]!!.jsonObject
+            val account = Account(
+                "U1",
+                updatedAt = at(a["updatedAt"]),
+                source = a["source"]!!.jsonPrimitive.content,
+                to = a["to"]?.jsonPrimitive?.content
+            )
+            val name = c["name"]!!.jsonPrimitive.content
+            assertEquals(name, c["expected"]!!.jsonPrimitive.content, accountSource(account, at(source["now"])))
+        }
     }
 
     @Test fun stalenessMatchesTheSharedCases() {

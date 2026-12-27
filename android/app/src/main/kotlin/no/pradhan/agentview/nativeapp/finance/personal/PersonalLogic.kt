@@ -1,5 +1,7 @@
 package no.pradhan.agentview.nativeapp.finance.personal
 
+import io.github.anshuman13.tilework.plural
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -262,6 +264,48 @@ fun incomeTotals(data: PersonalData, year: Int): IncomeTotals {
     }
     return IncomeTotals(monthsTotal(year, slipsOf(year)), years)
 }
+
+// Whether the payslips of a year tell its sums. SoFar: this year, with every month that is over.
+@Serializable
+enum class YearState {
+    @SerialName("known")
+    Known,
+
+    @SerialName("soFar")
+    SoFar,
+
+    @SerialName("missing")
+    Missing
+}
+
+private const val YEAR_MONTHS = 12
+
+fun yearState(y: IncomeTotal, payslips: List<Payslip>, today: String): YearState {
+    val months = payslips.filter { it.month.startsWith("${y.year}-") }
+        .mapNotNull { it.month.takeLast(2).toIntOrNull() }.toSet()
+    val last = months.maxOrNull() ?: 0
+    val month = today.drop(YEAR_CHARS + 1).take(2).toIntOrNull() ?: YEAR_MONTHS
+    val soFar = today.startsWith("${y.year}-") && months.size == last && last + 1 >= month
+    return when {
+        !y.fromPayslips || months.size >= YEAR_MONTHS -> YearState.Known
+        soFar -> YearState.SoFar
+        else -> YearState.Missing
+    }
+}
+
+// What the sums of a year are from.
+fun yearFrom(y: IncomeTotal, state: YearState): String {
+    val slips = plural(y.months, "payslip")
+    return when {
+        !y.fromPayslips -> "Annual statement"
+        state == YearState.SoFar -> "$slips so far"
+        state == YearState.Missing -> "Only $slips"
+        else -> slips
+    }
+}
+
+// An annual statement names no net, so its payslips stand in for it only when they cover the whole year.
+fun yearNet(y: IncomeTotal): Double? = y.net.takeIf { y.fromPayslips || y.months >= YEAR_MONTHS }
 
 private fun round0(n: Double) = Math.round(n).toDouble()
 private fun round1(n: Double) = Math.round(n * TENTHS) / TENTHS_D

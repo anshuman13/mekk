@@ -140,6 +140,8 @@ pub struct Finance {
     pub extra_text: Entity<InputState>,
     // The open forms, at most one for each page behind Overview.
     forms: Vec<personal::edit::Form>,
+    // The year whose payslips Income lists, the newest without one.
+    income_year: Option<i32>,
     pub stock_range: &'static str,
     pub sector_sort: Sort,
     pub company_sort: Sort,
@@ -215,6 +217,7 @@ impl Finance {
             what_if: Default::default(),
             extra_text,
             forms: vec![],
+            income_year: None,
             stock_range: "1Y",
             sector_sort: Sort::down("day"),
             company_sort: Sort::down("cap"),

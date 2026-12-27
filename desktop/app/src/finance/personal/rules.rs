@@ -11,7 +11,7 @@ use crate::finance::market::market_failure;
 use crate::finance::portfolio::allocation::by_holding;
 use crate::finance::rules::{accounts_failure, add_days, current_holdings};
 use crate::finance::view::{nb, share};
-use crate::format::jround;
+use crate::format::{jround, plural};
 use crate::time::{day_text, local};
 
 fn round1(n: f64) -> f64 {
@@ -312,16 +312,61 @@ pub fn income_totals(d: &PersonalData) -> Vec<IncomeTotal> {
     years.into_iter().rev().map(total).collect()
 }
 
-// How much the net of `year` differs from the year before in percent, only when both know the same months: half a year
-// beside a whole one says nothing.
+// Whether the payslips of a year tell its sums. `SoFar`: this year, with every month that is over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum YearState {
+    Known,
+    SoFar,
+    Missing,
+}
+
+fn months_of(payslips: &[Payslip], year: i32) -> BTreeSet<u32> {
+    let own = payslips.iter().filter(|p| year_of(p) == Some(year));
+    own.filter_map(|p| p.month.get(5..)?.parse().ok()).collect()
+}
+
+pub fn year_state(y: &IncomeTotal, payslips: &[Payslip], today: &str) -> YearState {
+    let months = months_of(payslips, y.year);
+    if !y.from_payslips || months.len() >= 12 {
+        return YearState::Known;
+    }
+    let this = today.get(..4).and_then(|t| t.parse().ok()) == Some(y.year);
+    let month: u32 = today.get(5..7).and_then(|m| m.parse().ok()).unwrap_or(12);
+    let last = months.last().copied().unwrap_or(0);
+    if this && months.len() as u32 == last && last + 1 >= month {
+        YearState::SoFar
+    } else {
+        YearState::Missing
+    }
+}
+
+// The net of a year, none while payslips are missing.
+pub fn year_net(y: &IncomeTotal, payslips: &[Payslip], today: &str) -> Option<f64> {
+    y.known_net()
+        .filter(|_| year_state(y, payslips, today) != YearState::Missing)
+}
+
+// What the sums of a year are from.
+pub fn year_from(y: &IncomeTotal, state: YearState) -> String {
+    let slips = plural(y.months, "payslip");
+    match state {
+        _ if !y.from_payslips => "Annual statement".into(),
+        YearState::Known => slips,
+        YearState::SoFar => format!("{slips} so far"),
+        YearState::Missing => format!("Only {slips}"),
+    }
+}
+
+// How much the net of `year` differs from the year before in percent, only when both have all their payslips.
 pub fn net_change(payslips: &[Payslip], year: i32) -> Option<f64> {
-    let of = |year: i32| -> (BTreeSet<&str>, f64) {
+    let of = |year: i32| -> Option<f64> {
         let slips = payslips.iter().filter(|p| year_of(p) == Some(year));
-        let known: Vec<(&str, f64)> = slips.filter_map(|p| Some((p.month.get(5..)?, p.net?))).collect();
-        (known.iter().map(|k| k.0).collect(), known.iter().map(|k| k.1).sum())
+        let known: Vec<f64> = slips.filter_map(|p| p.net).collect();
+        (known.len() == 12).then(|| known.iter().sum())
     };
-    let ((months, net), (before, last)) = (of(year), of(year - 1));
-    (!months.is_empty() && months == before && last != 0.0).then(|| (net / last - 1.0) * 100.0)
+    let (net, last) = (of(year)?, of(year - 1)?);
+    (last != 0.0).then(|| (net / last - 1.0) * 100.0)
 }
 
 // The `n` months up to the newest payslip, from the first of them that has one; a month without one keeps its place.
@@ -638,26 +683,16 @@ mod tests {
     }
 
     #[test]
-    fn years_are_compared_over_the_same_months_only() {
-        let mut two = slips(&[
-            ("2025-01", 100.0),
-            ("2025-02", 100.0),
-            ("2026-01", 110.0),
-            ("2026-02", 110.0),
-        ]);
+    fn only_whole_years_are_compared() {
+        let year = |y: i32, net: f64| (1..=12).map(move |m| (format!("{y}-{m:02}"), net));
+        let all: Vec<_> = year(2025, 100.0).chain(year(2026, 110.0)).collect();
+        let mut two = slips(&all.iter().map(|(m, n)| (m.as_str(), *n)).collect::<Vec<_>>());
         let change = net_change(&two, 2026).unwrap();
         assert!(near(change, 10.0), "{change}");
-        // The year before knows one month more.
-        two.extend(slips(&[("2025-03", 100.0)]));
-        assert_eq!(net_change(&two, 2026), None);
-        // As many months, but others.
-        two.extend(slips(&[("2026-04", 110.0)]));
-        assert_eq!(net_change(&two, 2026), None);
         // A payslip whose net could not be read does not count as a month.
-        let mut unread = slips(&[("2025-01", 100.0), ("2026-01", 110.0)]);
-        unread[0].net = None;
-        assert_eq!(net_change(&unread, 2026), None);
-        assert_eq!(net_change(&[], 2026), None);
+        two[0].net = None;
+        assert_eq!(net_change(&two, 2026), None);
+        assert_eq!(net_change(&two[12..], 2026), None);
     }
 
     #[test]

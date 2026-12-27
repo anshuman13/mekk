@@ -122,8 +122,7 @@ Claude prompts.
 **Overview** is the desktop's first tab. It starts with net worth and its change, the line from the stored days up to today
 with 1M, 3M, 1Y and All, and one bar of Home (value minus loan), Cash, Investments and Pension. Their rows give the amount,
 share and change over the period, which a small heading names, and follow the day you point at. A row opens its page. A
-part without data says "Add" and is left out of the line, which starts on the first day that has all the others. "Add" opens its page with the form. Investments opens Portfolio on Overview's period; opened by its tab, Portfolio has its own again. Income says where to
-add payslips. When money was paid in or taken out during the period, Investments says how much of its change that is, "20 000
+part without data says "Add" and is left out of the line, which starts on the first day that has all the others. "Add" opens its page with the form. Investments opens Portfolio on Overview's period; opened by its tab, Portfolio has its own again. When money was paid in or taken out during the period, Investments says how much of its change that is, "20 000
 deposited, 4 300 gain". The line is left out when the split may be wrong: an amount has no value in NOK, an account's
 transactions begin after the period does, or the money paid in differs by over 1% from what the holdings were bought for,
 since cash at the broker does not count as Investments. The daily sync reads no deposits; they come with an activity statement.
@@ -132,24 +131,28 @@ Under them come at most three facts, and nothing when there is none (`worth_a_lo
 a failed sync with how old the numbers are, a balance older than 45 days, a balance dated in the future, a holding above
 40% of the portfolio, cash for less than 3 months of outgoings, and earnings of a held stock within 14 days. Each opens the
 place it is about. Each month splits the income into interest, principal, other outgoings and what is left, and opens
-Budget. Income gives the newest year's net, compared with the year before only when both know the same months.
+Budget. Income gives the newest year's net, compared with the year before only when both have all 12 payslips.
 
 - **Home**: equity, loan, value and the loan to value, the monthly payment, and the loan down to 0 with the interest still to
   pay. What if adds an extra payment each month or changes the rate, and shows the new line, payment, end and interest saved.
   A new rate changes the payment and keeps the term; an extra payment ends the loan sooner. Nothing of it is stored
 - **Cash**: the total, the months of outgoings it covers, and the accounts, the largest first
-- **Income**: net in front of gross for the last 12 months, then each year's gross, tax, net and tax rate. A year from an
-  annual statement has no net unless its 12 payslips are there
+- **Income**: net in front of gross for the last 12 months, then each year's gross, tax, net and tax rate, and the months
+  of the year you press. A year with payslips missing says Not known, with how many there are (`shared/fixtures/personal.json`,
+  `yearState`); this year counts as far as it has every month that is over. A year from an annual statement has no net unless
+  its 12 payslips are there
 - **Budget**: the month, then the outgoings, the largest first, with their share of the income
 - **Pension**: the balance with its date, and the employer's rate
 
-Edit on Home, Budget and Pension, and Add account on Cash, open a form in place of the page, only while the amounts show; a cash
-account opens its own form, whose menu has Remove. It asks first, with Cancel as the main button, as the phone does for an account and a payslip. Enter or Save sends it, Escape or Cancel gives it up. In
+Edit on Home, Budget and Pension, Add account on Cash and Add a payslip on Income open a form in place of the page, only while the amounts show; a cash
+account or a payslip opens its own form, whose menu has Remove. It asks first, with Cancel as the main button, as the phone does for an account and a payslip. Enter or Save sends it, Escape or Cancel gives it up. In
 kroner, here, in What if and in the phone's forms, a point before exactly three digits separates thousands: "2.500" and
 "1.234,50" are 2 500 and 1 234,50, while "2.5" and "1234.50" are decimals and "1234.500" is refused
 (`shared/fixtures/amounts.json`). In a rate and in years a point is always a decimal. Dates are YYYY-MM-DD. Typing over an amount sets its date to today
 (on the phone a line says so), and a date you typed yourself stays (`shared/fixtures/amount-day.json`). A refused save says why above the buttons and keeps what was typed, as does leaving the page;
-quitting the app drops it. Payslips are added on the phone or by an agent in a chat.
+quitting the app drops it. After tax is worked out from the two amounts before it until you type it. A second payslip for a
+month asks which of the two stays. The phone keeps what was typed in memory too, says when you typed it, with Clear, and has
+Save off while the Mac does not answer.
 
 The desktop page (`desktop/app/src/finance/`) refetches every 5 s while a sync runs, asks again for a stock without prices at
 most 6 times, and keeps the eye, tab, region, the symbols with Log and the folds in `gpui-finance.json`. When a reload fails,

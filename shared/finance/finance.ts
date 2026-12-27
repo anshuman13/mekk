@@ -20,6 +20,8 @@ export type Account = {
   baseCurrency: string;
   updatedAt: number;
   source: string;
+  // The last day a statement covers, when its numbers are the newest.
+  to?: string;
   lastError?: { message: string; at: number };
 };
 
@@ -229,7 +231,14 @@ export const parseActivityStatement = (text: string, source: string): StatementI
     }
   }
   return {
-    account: { id, name: field('Account Information', 'Name') || id, baseCurrency, updatedAt: 0, source },
+    account: {
+      id,
+      name: field('Account Information', 'Name') || id,
+      baseCurrency,
+      updatedAt: 0,
+      source,
+      ...(day && { to: day }),
+    },
     holdings,
     txns,
   };
@@ -490,6 +499,36 @@ const leftOut = (data: FinanceData, imp: FinanceImport): LeftOut | null => {
   return held.some(isSynced) ? 'lower' : null;
 };
 
+const dayOf = (at: number) => {
+  const d = new Date(at);
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+};
+
+// A statement that ends before the newest numbers of its account says nothing new about it.
+const isOlder = (data: FinanceData, statement: Account, old: Account) => {
+  if (!statement.to || !old.updatedAt) return false;
+  if (old.to) return statement.to < old.to;
+  if (old.source === IB_SYNC || old.source === CLAUDE) return statement.to < dayOf(old.updatedAt);
+  // A statement added before Mekk kept its last day: the newest row it left.
+  const days = [...data.holdings.map((h) => [h.accountId, h.day]), ...data.txns.map((t) => [t.accountId, t.date])];
+  return days.some(([id, day]) => id === old.id && day > (statement.to ?? ''));
+};
+
+// The accounts with what the import says of its own. One with newer numbers stays as it is.
+const accountsAfter = (data: FinanceData, imp: FinanceImport, now: number): Account[] => {
+  const { id } = imp.account;
+  const old = data.accounts.find((a) => a.id === id);
+  if (old && isStatement(imp) && isOlder(data, imp.account, old)) return data.accounts;
+  const account: Account = {
+    ...imp.account,
+    name: old && imp.account.name === id ? old.name : imp.account.name,
+    updatedAt: now,
+  };
+  if (old?.lastError && imp.account.source !== IB_SYNC) account.lastError = old.lastError;
+  else delete account.lastError;
+  return old ? data.accounts.map((a) => (a.id === id ? account : a)) : [...data.accounts, account];
+};
+
 // Adds an import to the store without duplicates. A row is already there when its key is, or when one side has no IB id and the content matches
 // (a sync after a statement upload). Holdings and snapshots for the same account and day replace the earlier ones, but for those of a statement that are left out.
 export const mergeImport = (data: FinanceData, imp: FinanceImport, now: number): MergeResult => {
@@ -508,7 +547,6 @@ export const mergeImport = (data: FinanceData, imp: FinanceImport, now: number):
     keys.add(row.key);
     txns.push(row);
   }
-  const id = imp.account.id;
   const left = leftOut(data, imp);
   const fresh = left ? [] : imp.holdings;
   const days = new Set(fresh.map((h) => `${h.accountId}|${h.day}`));
@@ -516,15 +554,7 @@ export const mergeImport = (data: FinanceData, imp: FinanceImport, now: number):
   const snaps = imp.snapshots ?? [];
   const snapDays = new Set(snaps.map((s) => `${s.accountId}|${s.day}`));
   const snapshots = [...data.snapshots.filter((s) => !snapDays.has(`${s.accountId}|${s.day}`)), ...snaps];
-  const old = data.accounts.find((a) => a.id === id);
-  const account: Account = {
-    ...imp.account,
-    name: old && imp.account.name === id ? old.name : imp.account.name,
-    updatedAt: now,
-  };
-  if (old?.lastError && imp.account.source !== 'IB sync') account.lastError = old.lastError;
-  else delete account.lastError;
-  const accounts = old ? data.accounts.map((a) => (a.id === id ? account : a)) : [...data.accounts, account];
+  const accounts = accountsAfter(data, imp, now);
   return {
     data: { accounts, holdings, txns, snapshots },
     added: txns.length - data.txns.length,

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::data::{Account, FinanceData, Holding, Snapshot, Txn};
 use crate::format::{jround, plural};
-use crate::time::{day, day_start, day_text, stamp};
+use crate::time::{clock, day, day_long, day_start, day_text, day_word, parse, stamp};
 
 pub const VIEWS: [(&str, &str); 4] = [
     ("overview", "Overview"),
@@ -274,6 +274,21 @@ pub struct Staleness {
 const STALE_MS: i64 = 3 * 86_400_000;
 
 // "Updated 2 h ago" for an account, stale when the last update is over 3 days old.
+// Where the newest numbers of an account are from, and how new they are.
+pub fn account_source(a: &Account, now: i64) -> String {
+    if a.updated_at == 0 {
+        return "Never updated".into();
+    }
+    let day = day_word(a.updated_at, now);
+    let to = a.to.as_ref().and_then(|d| parse(&format!("{d}T12:00:00")));
+    match (a.source.as_str(), to) {
+        ("IB sync", _) => format!("Interactive Brokers, {day} {}", clock(a.updated_at)),
+        ("Claude", _) => format!("Added by the agent {day}"),
+        (_, Some(to)) => format!("Statement, to {}", day_long(to, now)),
+        _ => format!("Statement, added {day}"),
+    }
+}
+
 pub fn staleness(updated_at: i64, now: i64) -> Staleness {
     if updated_at == 0 {
         return Staleness {

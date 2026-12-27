@@ -20,6 +20,8 @@ pub struct Account {
     pub base_currency: String,
     pub updated_at: i64,
     pub source: String,
+    // The last day of the statement its newest numbers are from.
+    pub to: Option<String>,
     pub last_error: Option<SyncError>,
 }
 

@@ -10,8 +10,7 @@ use gpui_kit::*;
 use crate::finance::Finance;
 use crate::finance::data::{Payslip, PersonalData};
 use crate::finance::table::{self, Column, ROW_H, Sort, number, table};
-use crate::finance::view::{link, nb, nok, pct1, section, share, tone, whole};
-use crate::format::plural;
+use crate::finance::view::{link, nb, nok, pct1, section, share, today, tone, whole};
 use crate::theme::Colors;
 use crate::theme::chart;
 use crate::theme::kit::Tip as _;
@@ -19,7 +18,9 @@ use crate::theme::{Theme, kit, tokens};
 use crate::time::{day_text, now_ms};
 use edit::Edit;
 use overview::month_el;
-use rules::{IncomeTotal, budget_summary, cash_summary, income_totals, last_months, net_change};
+use rules::{
+    IncomeTotal, YearState, budget_summary, cash_summary, income_totals, last_months, net_change, year_from, year_state,
+};
 
 const MONTHS: i32 = 12;
 const BARS_H: f32 = 160.;
@@ -110,19 +111,22 @@ fn month_bars(months: &[(String, Option<&Payslip>)], c: &Colors) -> Div {
     div().flex().w_full().children(columns)
 }
 
-fn year_row(y: &IncomeTotal, c: &Colors) -> table::Row {
-    let from = if y.from_payslips {
-        plural(y.months, "payslip")
+fn year_row(y: &IncomeTotal, state: YearState, frame: kit::Stop, c: &Colors) -> table::Row {
+    let known = state != YearState::Missing;
+    let from = year_from(y, state);
+    let amount = |n: Option<f64>| number(n.filter(|_| known).map_or("-".into(), whole), c.fg_strong, None, c);
+    let rate = y.tax_pct().filter(|_| known);
+    let rate = rate.map_or("-".into(), |n| format!("{}%", nb(n, 1, 1)));
+    let gross = if known {
+        amount(y.gross)
     } else {
-        "Annual statement".to_string()
+        number("Not known", c.fg_muted, None, c)
     };
-    let amount = |n: Option<f64>| number(n.map_or("-".into(), whole), c.fg_strong, None, c);
-    let rate = y.tax_pct().map_or("-".into(), |n| format!("{}%", nb(n, 1, 1)));
     table::Row {
-        frame: div().id(SharedString::from(format!("fn-income-{}", y.year))).into(),
+        frame,
         cells: vec![
             kit::lines(y.year.to_string(), Some(from), c).into_any_element(),
-            amount(y.gross),
+            gross,
             amount(y.tax),
             amount(y.known_net()),
             number(rate, c.fg_muted, None, c),
@@ -167,21 +171,24 @@ impl Finance {
         let c = Theme::of(cx).c;
         let years = income_totals(d);
         let Some(newest) = years.first() else {
-            return kit::empty(
-                "No payslips yet. Add a month in the phone app, or ask an agent to import them",
-                &c,
-            )
-            .into_any_element();
+            return div().into_any_element();
         };
+        let today = today();
+        let state = year_state(newest, &d.payslips, &today);
         let change = net_change(&d.payslips, newest.year);
         let words = match change {
             Some(_) => format!("net in {}, from {}", newest.year, newest.year - 1),
+            None if state == YearState::SoFar => format!("net in {} so far", newest.year),
             None => format!("net in {}", newest.year),
         };
         let change = change.map(|n| (pct1(n), tone(Some(n), &c)));
-        let head = newest
-            .known_net()
-            .map(|net| chart::head(nok(Some(net)), change, words, &c));
+        let head = if state == YearState::Missing {
+            let words = format!("{} in {}", year_from(newest, state), newest.year);
+            Some(chart::head("Not known".to_string(), None, words, &c))
+        } else {
+            let net = newest.known_net();
+            net.map(|net| chart::head(nok(Some(net)), change, words, &c))
+        };
         let months = last_months(&d.payslips, MONTHS);
         let paid = |p: &Payslip| p.gross.is_some() || p.net.is_some();
         let bars = months.iter().any(|(_, p)| p.is_some_and(paid)).then(|| {
@@ -201,6 +208,12 @@ impl Finance {
             let head = section("Per month", Some(keys.into_any_element()), &c);
             kit::group(head, month_bars(&months, &c))
         });
+        let picked = self
+            .income_year
+            .or_else(|| Some(years.iter().find(|y| y.months > 0)?.year));
+        let slips = picked.map(|year| self.slips_el(d, year, &today, cx));
+        let states: Vec<_> = years.iter().map(|y| year_state(y, &d.payslips, &today)).collect();
+        let me = cx.entity().downgrade();
         let n = years.len();
         let per_year = table(
             "fn-income-years",
@@ -208,9 +221,63 @@ impl Finance {
             Sort::down("year"),
             |_, _, _| {},
             n,
-            move |i, _, _| year_row(&years[i], &c),
+            move |i, _, cx| {
+                let (me, year) = (me.clone(), years[i].year);
+                let row = div().id(SharedString::from(format!("fn-income-{year}")));
+                let frame = link(row, &c, cx).on_click(move |_, _, cx| {
+                    let _ = me.update(cx, |f, cx| {
+                        f.income_year = Some(year);
+                        cx.notify();
+                    });
+                });
+                year_row(&years[i], states[i], frame, &c)
+            },
         );
-        page().children(head).children(bars).child(per_year).into_any_element()
+        page()
+            .children(head)
+            .children(bars)
+            .child(per_year)
+            .children(slips)
+            .into_any_element()
+    }
+
+    // The months of a year, the newest first: a payslip opens its form, and a month without one adds it.
+    fn slips_el(&self, d: &PersonalData, year: i32, today: &str, cx: &mut Context<Self>) -> Div {
+        let c = Theme::of(cx).c;
+        let months = (1..=MONTHS).map(|m| format!("{year}-{m:02}"));
+        let over: Vec<String> = months
+            .filter(|m| today.get(..7).is_none_or(|t| m.as_str() <= t))
+            .collect();
+        let rows = over.iter().rev().map(|month| {
+            let slip = d.payslips.iter().find(|p| p.month == *month);
+            let under = slip.map_or("No payslip".to_string(), |p| {
+                let parts = [("before tax", p.gross), ("tax", p.tax)];
+                let known = parts
+                    .into_iter()
+                    .filter_map(|(name, n)| Some(format!("{} {name}", whole(n?))));
+                known.collect::<Vec<_>>().join(", ")
+            });
+            let end = match slip {
+                Some(p) => number(p.net.map_or("-".into(), whole), c.fg_strong, None, &c),
+                None => kit::icon("add", tokens::ICON, c.fg_muted).into_any_element(),
+            };
+            let row = line(
+                format!("fn-slip-{month}"),
+                &month_text(month, "%B"),
+                Some(under).filter(|u| !u.is_empty()),
+                end,
+                &c,
+            );
+            let edit = Edit::Slip(slip.cloned(), month.clone());
+            link(row, &c, cx)
+                .on_click(cx.listener(move |f, _, window, cx| f.start_edit(edit.clone(), window, cx)))
+                .into_any_element()
+        });
+        let rows: Vec<_> = rows.collect();
+        kit::group(
+            section(format!("Payslips in {year}"), None, &c),
+            kit::list(rows, kit::ROW_PAD, &c),
+        )
     }
 
     pub(super) fn budget_el(&self, d: &PersonalData, cx: &mut Context<Self>) -> AnyElement {

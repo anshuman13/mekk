@@ -6,7 +6,7 @@ use gpui_kit::*;
 use super::edit::{Edit, Form};
 use super::rules::{
     BudgetSummary, Known, Look, To, Worth, budget_summary, income_totals, month_parts, net_change, paid_in, paid_text,
-    start_day, worth_a_look, worth_days,
+    start_day, worth_a_look, worth_days, year_net,
 };
 use crate::finance::Finance;
 use crate::finance::data::{Bar, PersonalData, PersonalPage, WorthDay};
@@ -436,7 +436,9 @@ impl Finance {
         let c = Theme::of(cx).c;
         let newest = income_totals(d).into_iter().next();
         // A year without its net says nothing here; its page has the gross.
-        let net = newest.as_ref().and_then(|y| Some((y.year, y.known_net()?)));
+        let net = newest
+            .as_ref()
+            .and_then(|y| Some((y.year, year_net(y, &d.payslips, &today())?)));
         let meta = net
             .as_ref()
             .map(|y| div().child(format!("net in {}", y.0)).into_any_element());

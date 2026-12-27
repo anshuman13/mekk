@@ -5,8 +5,13 @@ import io.github.anshuman13.tilework.ShareSlice
 import io.github.anshuman13.tilework.StatTone
 import io.github.anshuman13.tilework.plural
 import kotlinx.serialization.Serializable
+import no.pradhan.agentview.nativeapp.codex.clock
+import no.pradhan.agentview.nativeapp.codex.codexZone
+import no.pradhan.agentview.nativeapp.codex.tasks.longDate
 import no.pradhan.agentview.nativeapp.net.protocolJson
+import no.pradhan.agentview.nativeapp.ops.dayWord
 import java.time.LocalDate
+import java.time.LocalTime
 
 private const val HUNDRED = 100
 private const val MINUTE_MS = 60_000L
@@ -33,6 +38,8 @@ data class Account(
     val baseCurrency: String = "",
     val updatedAt: Long = 0,
     val source: String = "",
+    // The last day of the statement its newest numbers are from.
+    val to: String? = null,
     val lastError: SyncError? = null,
 )
 
@@ -173,6 +180,20 @@ fun holdingRows(data: FinanceData, sort: String = "value"): List<HoldingRow> {
 const val IB_NOT_CONNECTED = "IB connector not connected"
 
 fun syncErrorHint(message: String) = if (message == IB_NOT_CONNECTED) "Sign in to the IB connector in claude.ai" else ""
+
+// Where the newest numbers of an account are from, and how new they are.
+fun accountSource(a: Account, now: Long): String {
+    if (a.updatedAt == 0L) return "Never updated"
+    val day = dayWord(a.updatedAt, now)
+    val to = a.to?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        ?.atTime(LocalTime.NOON)?.atZone(codexZone)?.toInstant()?.toEpochMilli()
+    return when {
+        a.source == "IB sync" -> "Interactive Brokers, $day ${clock(a.updatedAt)}"
+        a.source == "Claude" -> "Added by the agent $day"
+        to != null -> "Statement, to ${longDate(to, now)}"
+        else -> "Statement, added $day"
+    }
+}
 
 data class Staleness(val text: String, val stale: Boolean)
 

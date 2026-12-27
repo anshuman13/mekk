@@ -23,6 +23,8 @@ import io.github.anshuman13.tilework.PairBars
 import io.github.anshuman13.tilework.PairRow
 import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.SettingsRow
+import io.github.anshuman13.tilework.Sheet
+import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.chartColor
 import io.github.anshuman13.tilework.lazyGroup
@@ -42,6 +44,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private const val YEAR_CHARS = 4
+private const val MONTH_CHARS = 7
+private const val MONTHS = 12
 
 // The pages behind Overview's rows: the home and its loan, cash, pension, this month's budget, and pay.
 private val NB = Locale.forLanguageTag("nb-NO")
@@ -77,6 +81,7 @@ internal fun MoneyPage(
     onBack: () -> Unit
 ) {
     var editing by remember { mutableStateOf<PersonalEdit?>(null) }
+    var year by remember { mutableStateOf<Int?>(null) }
     val data = load.data?.data
     val onEdit: OnEdit = { e: PersonalEdit -> editing = e }.takeIf { !hub.readOnly }
     Column(Modifier.fillMaxSize()) {
@@ -90,10 +95,11 @@ internal fun MoneyPage(
             } else {
                 LazyColumn(Modifier.fillMaxSize()) {
                     oldNotice(load.error, onRetry)
-                    moneyFacts(page, data, today, onEdit) { onPage(FinancePage.Pay) }
+                    moneyFacts(page, data, today, onEdit, { year = it }) { onPage(FinancePage.Pay) }
                 }
             }
         }
+        year?.let { y -> data?.let { YearSheet(it, y, today, onEdit) { year = null } } }
         val edit = editing
         if (edit != null && data != null) PersonalSheet(hub, edit, data, { editing = null }, onRetry)
     }
@@ -108,12 +114,13 @@ private fun LazyListScope.moneyFacts(
     data: PersonalData,
     today: String,
     onEdit: OnEdit,
+    onYear: (Int) -> Unit,
     onPay: () -> Unit
 ) = when (page) {
     FinancePage.Home -> item(key = "home") { HomeFacts(data.mortgage, today) }
     FinancePage.Cash -> cash(data, today, onEdit)
     FinancePage.Pension -> item(key = "pension") { PensionFacts(data.pension, today) }
-    FinancePage.Pay -> pay(data, today.take(YEAR_CHARS).toInt(), onEdit)
+    FinancePage.Pay -> pay(data, today, PayOpens(onEdit, onYear))
     else -> month(data, onEdit, onPay)
 }
 
@@ -207,32 +214,70 @@ private fun LazyListScope.month(data: PersonalData, onEdit: OnEdit, onPay: () ->
     }
 }
 
-private fun LazyListScope.pay(data: PersonalData, year: Int, onEdit: OnEdit) {
-    val totals = incomeTotals(data, year)
+// What a page of your money opens: a form, or the months of a year.
+private class PayOpens(val onEdit: OnEdit, val onYear: (Int) -> Unit)
+
+private fun LazyListScope.pay(data: PersonalData, today: String, opens: PayOpens) {
+    val totals = incomeTotals(data, today.take(YEAR_CHARS).toInt())
     if (totals.years.isEmpty()) {
         item(key = "pay-none") { HintLine("No payslips yet. Import them with the finance tool's import_payslips.") }
         return
     }
-    val ytd = totals.ytd
-    item(key = "pay-year") {
-        KeyValueList(
-            listOf(
-                KeyValueItem("Net $year", amount(ytd.net)),
-                KeyValueItem("Tax $year", amount(ytd.tax)),
-                KeyValueItem("Gross $year, ${months(ytd.months)}", amount(ytd.gross))
-            )
-        )
+    if (totals.ytd.months > 0) {
+        item(key = "pay-year") { ThisYear(totals.ytd, yearState(totals.ytd, data.payslips, today)) }
     }
     item(key = "pay-chart") { PayLastYear(data.payslips) }
     item(key = "pay-years") { SectionHeader("Per year") }
-    lazyGroup(totals.years, { "pay-year:${it.year}" }) { y -> YearRow(y) }
+    lazyGroup(totals.years, { "pay-year:${it.year}" }) { y ->
+        val state = yearState(y, data.payslips, today)
+        YearRow(y, state, { opens.onYear(y.year) }.takeIf { state == YearState.Missing })
+    }
     val slips = data.payslips.sortedByDescending { it.month }
     if (slips.isEmpty()) return
     item(key = "pay-months") { SectionHeader("Per month") }
     lazyGroup(slips, { "payslip:${it.month}" }) { p ->
-        PayslipRow(p, onEdit?.let { { it(PersonalEdit.Slip(p)) } })
+        PayslipRow(p, opens.onEdit?.let { { it(PersonalEdit.Slip(p)) } })
     }
 }
+
+@Composable
+private fun ThisYear(y: IncomeTotal, state: YearState) {
+    if (state == YearState.Missing) {
+        KeyValueList(listOf(KeyValueItem("Net ${y.year}", "Not known"), KeyValueItem("Payslips", yearFrom(y, state))))
+        return
+    }
+    val year = if (state == YearState.SoFar) "${y.year} so far" else "${y.year}"
+    KeyValueList(
+        listOf(
+            KeyValueItem("Net $year", amount(y.net)),
+            KeyValueItem("Tax $year", amount(y.tax)),
+            KeyValueItem("Gross $year, ${months(y.months)}", amount(y.gross))
+        )
+    )
+}
+
+// The months of a year with payslips missing: one that is there opens, and one that is not is added.
+@Composable
+private fun YearSheet(data: PersonalData, year: Int, today: String, onEdit: OnEdit, onClose: () -> Unit) =
+    Sheet(onClose, "Payslips in $year", padded = false) {
+        val shown = (1..MONTHS).map { "%d-%02d".format(Locale.ROOT, year, it) }.filter { it <= today.take(MONTH_CHARS) }
+        val open = onEdit?.let { edit ->
+            {
+                    slip: Payslip?, month: String ->
+                onClose()
+                edit(if (slip == null) PersonalEdit.Slip(month = month) else PersonalEdit.Slip(slip))
+            }
+        }
+        shown.forEach { month -> MonthRow(month, data.payslips.firstOrNull { it.month == month }, open) }
+    }
+
+@Composable
+private fun MonthRow(month: String, slip: Payslip?, onOpen: ((Payslip?, String) -> Unit)?) = ListRow(
+    monthLabel(month),
+    if (slip == null) "No payslip" else "net ${amount(slip.net)}",
+    state = { if (slip == null && onOpen != null) TileworkIcon("add", "Add it", Tokens.iconSm) },
+    onClick = onOpen?.let { { it(slip, month) } }
+)
 
 @Composable
 private fun PayLastYear(payslips: List<Payslip>) = Column {
@@ -248,13 +293,18 @@ private fun PayLastYear(payslips: List<Payslip>) = Column {
 }
 
 @Composable
-private fun YearRow(y: IncomeTotal) = ListRow(
-    y.year.toString(),
-    "Net ${amount(y.net)} · ${if (y.fromPayslips) "from payslips, ${months(y.months)}" else "annual statement"}",
-    fitState = true,
-    menu = factsMenu("Tax ${amount(y.tax)}"),
-    state = { Amount(amount(y.gross)) }
-)
+private fun YearRow(y: IncomeTotal, state: YearState, onClick: (() -> Unit)?) {
+    val known = state != YearState.Missing
+    val net = yearNet(y)?.takeIf { known }?.let { "Net ${amount(it)}" }
+    ListRow(
+        y.year.toString(),
+        listOfNotNull(net, yearFrom(y, state)).joinToString(" · "),
+        fitState = true,
+        menu = if (known) factsMenu("Tax ${amount(y.tax)}") else null,
+        state = { Amount(if (known) amount(y.gross) else "Not known") },
+        onClick = onClick
+    )
+}
 
 @Composable
 private fun PayslipRow(p: Payslip, onClick: (() -> Unit)?) = ListRow(

@@ -37,7 +37,7 @@ data class PersonalForm(
 // What a sheet edits: one section, or one cash account or payslip month (null: a new one).
 sealed interface PersonalEdit {
     data class Cash(val account: CashAccount? = null) : PersonalEdit
-    data class Slip(val payslip: Payslip? = null) : PersonalEdit
+    data class Slip(val payslip: Payslip? = null, val month: String = "") : PersonalEdit
     data object MortgageEdit : PersonalEdit
     data object BudgetEdit : PersonalEdit
     data object PensionEdit : PersonalEdit
@@ -115,7 +115,7 @@ private fun sourceOf(edit: PersonalEdit, data: PersonalData): Map<String, String
             "net" to text(it.net),
             "base" to text(it.base)
         )
-    } ?: emptyMap()
+    } ?: mapOf("month" to edit.month)
     PersonalEdit.MortgageEdit -> data.mortgage.let {
         mapOf(
             "propertyValue" to text(it.propertyValue),

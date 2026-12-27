@@ -21,7 +21,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.Chip
@@ -40,7 +43,6 @@ import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.lazyGroup
 import io.github.anshuman13.tilework.palette
-import io.github.anshuman13.tilework.stateLine
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.finance.Account
 import no.pradhan.agentview.nativeapp.finance.FinanceData
@@ -50,10 +52,13 @@ import no.pradhan.agentview.nativeapp.finance.HoldingRow
 import no.pradhan.agentview.nativeapp.finance.TXN_TYPES
 import no.pradhan.agentview.nativeapp.finance.TxnFilter
 import no.pradhan.agentview.nativeapp.finance.Waiting
+import no.pradhan.agentview.nativeapp.finance.accountSource
+import no.pradhan.agentview.nativeapp.finance.dayText
 import no.pradhan.agentview.nativeapp.finance.dividendsAndFees
 import no.pradhan.agentview.nativeapp.finance.factsMenu
 import no.pradhan.agentview.nativeapp.finance.filterTxns
 import no.pradhan.agentview.nativeapp.finance.holdingRows
+import no.pradhan.agentview.nativeapp.finance.localDay
 import no.pradhan.agentview.nativeapp.finance.nokText
 import no.pradhan.agentview.nativeapp.finance.staleness
 import no.pradhan.agentview.nativeapp.finance.summary
@@ -74,10 +79,12 @@ private const val TXN_PAGE = 100
 private val NB = Locale.forLanguageTag("nb-NO")
 private val tnum = TextStyle(fontFeatureSettings = "tnum")
 private fun pct(share: Double) = "${Math.round(share * HUNDRED)}%"
-private fun qty(n: Double) = NumberFormat.getNumberInstance(NB).apply { maximumFractionDigits = QTY_DECIMALS }.format(n)
-private fun money(n: Double, currency: String) = "${NumberFormat.getNumberInstance(
-    NB
-).apply { maximumFractionDigits = 2 }.format(n)} $currency"
+internal fun qty(
+    n: Double
+) = NumberFormat.getNumberInstance(NB).apply { maximumFractionDigits = QTY_DECIMALS }.format(n)
+internal fun price(n: Double): String =
+    NumberFormat.getNumberInstance(NB).apply { maximumFractionDigits = 2 }.format(n)
+internal fun money(n: Double, currency: String) = "${price(n)} $currency"
 private fun plus(n: Double) = if (n > 0) "+" else ""
 
 private fun accountName(a: Account) = if (a.name == a.id || a.name.isEmpty()) a.id else "${a.name} · ${a.id}"
@@ -117,9 +124,10 @@ internal fun PortfolioList(
                     filter = f
                     limit = TXN_PAGE
                 }
-                transactions(data, filter, limit, narrow) { limit += TXN_PAGE }
+                val today = localDay(view.now)
+                transactions(data, TxnView(filter, limit, today, narrow, onOpen)) { limit += TXN_PAGE }
             }
-            else -> dividendsFees(data)
+            else -> dividendsFees(data, localDay(view.now))
         }
     }
 }
@@ -135,7 +143,8 @@ private fun LazyListScope.accounts(data: FinanceData, mine: Boolean, now: Long) 
 @Composable
 private fun updatedLine(a: Account, now: Long): AnnotatedString {
     val st = staleness(a.updatedAt, now)
-    return stateLine(st.text, if (st.stale) palette.warn else palette.metaFg, a.source)
+    val color = if (st.stale) palette.warn else palette.metaFg
+    return buildAnnotatedString { withStyle(SpanStyle(color)) { append(accountSource(a, now)) } }
 }
 
 @Composable
@@ -210,13 +219,16 @@ private fun HoldingValue(r: HoldingRow, byWeight: Boolean) {
     }
 }
 
-private fun LazyListScope.transactions(
-    data: FinanceData,
-    f: TxnFilter,
-    limit: Int,
-    onFilter: (TxnFilter) -> Unit,
-    onMore: () -> Unit
-) {
+private class TxnView(
+    val filter: TxnFilter,
+    val limit: Int,
+    val today: String,
+    val onFilter: (TxnFilter) -> Unit,
+    val onOpen: (String) -> Unit
+)
+
+private fun LazyListScope.transactions(data: FinanceData, v: TxnView, onMore: () -> Unit) {
+    val (f, limit, onFilter) = Triple(v.filter, v.limit, v.onFilter)
     val rows = filterTxns(data.txns, f)
     val many = data.accounts.size > 1
     val filtered =
@@ -243,22 +255,16 @@ private fun LazyListScope.transactions(
     lazyGroup(rows.take(limit), { "txn:${it.key}" }) { t ->
         ListRow(
             t.name.ifEmpty { t.symbol.ifEmpty { "-" } },
-            "${t.date} · ${t.type}",
+            txnLine(t, v.today),
             fitState = true,
             menu = factsMenu(
                 t.symbol.takeIf { t.name.isNotEmpty() },
-                t.quantity.takeIf { it != 0.0 }?.let { "${qty(it)} units" },
+                money(t.amount, t.currency).takeIf { t.currency != "NOK" },
                 t.fee.takeIf { it > 0 }?.let { "fee ${money(it, t.currency)}" },
                 t.accountId.takeIf { many }
             ),
-            state = {
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(money(t.amount, t.currency), style = Type.subheadline.merge(tnum), color = palette.fg)
-                    t.amountNok?.takeIf { t.currency != "NOK" }?.let {
-                        Text(nokText(it), style = Type.caption.merge(tnum), color = tone(it))
-                    }
-                }
-            },
+            state = { Text(txnAmount(t), style = Type.subheadline.merge(tnum), color = palette.fg) },
+            onClick = stockOf(t)?.let { s -> { v.onOpen(s) } }
         )
     }
     if (rows.size > limit) {
@@ -348,7 +354,7 @@ private fun DateChip(label: String, value: String, onPick: (String) -> Unit) {
     }
 }
 
-private fun LazyListScope.dividendsFees(data: FinanceData) {
+private fun LazyListScope.dividendsFees(data: FinanceData, today: String) {
     val df = dividendsAndFees(data)
     if (df.years.isEmpty()) return
     if (df.note.isNotEmpty()) item(key = "df-note") { HintLine(df.note) }
@@ -366,7 +372,7 @@ private fun LazyListScope.dividendsFees(data: FinanceData) {
     lazyGroup(df.byInstrument, { "div:${it.symbol.ifEmpty { it.name }}" }) { d ->
         ListRow(
             d.name.ifEmpty { d.symbol },
-            "${d.count} ${if (d.count == 1) "payment" else "payments"} · last ${d.lastDate}",
+            "${d.count} ${if (d.count == 1) "payment" else "payments"} · last ${dayText(d.lastDate, today)}",
             fitState = true,
             menu = factsMenu(d.symbol.takeIf { d.name.isNotEmpty() }),
             state = { Text(nokText(d.dividendsNok), style = Type.subheadline.merge(tnum), color = palette.fg) }
