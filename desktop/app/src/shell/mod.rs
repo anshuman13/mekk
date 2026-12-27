@@ -587,7 +587,7 @@ impl Shell {
                 s.leave_terminal(false, window, cx);
             }),
             cx.subscribe(&workspace, |s, _, _: &Opened, cx| {
-                if !matches!(s.page, Page::Files | Page::Search | Page::Changes) {
+                if !matches!(s.page, Page::Files | Page::Search) {
                     s.sidebar.update(cx, |b, cx| b.open_page(Page::Files, cx));
                 }
             }),
@@ -1199,6 +1199,13 @@ impl Shell {
             Leads::Pull(number) => {
                 self.pulls.update(cx, |p, cx| p.show_pull(*number, window, cx));
                 self.sidebar.update(cx, |b, cx| b.open_page(Page::GitHub, cx));
+            }
+            Leads::Files => self.sidebar.update(cx, |b, cx| b.open_page(Page::Files, cx)),
+            Leads::Show(path) => {
+                self.sidebar.update(cx, |b, cx| b.open_page(Page::Chat, cx));
+                let composer = self.transcript.read(cx).composer.clone();
+                composer.update(cx, |c, cx| c.add(&format!("The change in {path}:\n\n"), window, cx));
+                self.focus_composer(&FocusComposer, window, cx);
             }
             // The workspace shows it.
             Leads::Commit(_) => {}

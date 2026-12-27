@@ -24,7 +24,17 @@
 // On /stub/fail the body `hook` stands for 30 lines of a failing hook. For /api/git/push it lets a push that was started
 // end with that text, one with "Permission denied" as not signed in, and any other as refused. /api/git/open-pull gives the
 // body as the reason, and Sign in with "not signed in" in it.
-import type { GitNext, GitPush, OpenedPull, PullText } from '../../shared/protocol';
+import { placesOf, solved } from '../../server/src/workspace/history/places';
+import type {
+  ConflictFile,
+  ConflictPart,
+  ConflictSide,
+  ConflictState,
+  GitNext,
+  GitPush,
+  OpenedPull,
+  PullText,
+} from '../../shared/protocol';
 import { plural } from '../../shared/util';
 import { COPY_ACTIONS, copyGet, keepCopy, keepPulled } from './copies';
 import { commitFiles, discardFiles, projectChanges, refillProject, setText, textOf } from './project';
@@ -249,6 +259,7 @@ export function setGit(state: string): boolean {
   const known = without || state === 'main-live' || LIKE_FIRST.includes(state) || Object.hasOwn(STARTS, state);
   if (!known && !/^blocked(-clash|-new|-conflict)?$/.test(state)) return false;
   job = undefined;
+  picks.clear();
   repo = without ? empty(state === 'no-git' ? 'git' : 'remote') : start(state);
   refillProject();
   resetPulls(state === 'merged' ? 6 : undefined);
@@ -528,7 +539,58 @@ function gitNext(): GitNext {
   };
 }
 
+// The sides chosen for the places of the stopped merge, by file. A file that one side removed is chosen whole.
+const picks = new Map<string, Record<number, ConflictSide>>();
+const torn = () => repo.changed.filter((f) => f.conflict).map((f) => f.path);
+const piecesOf = (path: string) =>
+  repo.stopped?.clashes[path]?.theirs === undefined ? [] : (placesOf(textOf(path) ?? '') ?? []);
+const SIDES_OF = { ours: 'fix-login', theirs: 'main' };
+function conflictFile(path: string): ConflictFile {
+  const [pieces, chosen] = [piecesOf(path), picks.get(path) ?? {}];
+  let [at, n] = [1, 0];
+  const parts = pieces.map((p): ConflictPart => {
+    const from = at;
+    if ('lines' in p) {
+      at += p.lines.length;
+      return { lines: p.lines, at: from };
+    }
+    at += Math.max(p.ours.length, p.theirs.length);
+    const place = n++;
+    return { place, ...p, at: from, ...(chosen[place] && { pick: chosen[place] }) };
+  });
+  const whole = !pieces.length;
+  const pick = chosen[0] as 'ours' | 'theirs' | undefined;
+  return {
+    path,
+    ...SIDES_OF,
+    hash: 'h',
+    kind: whole ? 'whole' : 'places',
+    parts,
+    ...(whole && { gone: 'theirs' as const, ...(pick && { pick }) }),
+  };
+}
+const placeCount = (path: string) => piecesOf(path).filter((p) => 'ours' in p).length || 1;
+const conflictState = (): ConflictState => ({
+  ...SIDES_OF,
+  outside: repo.stopped?.outside?.length ?? 0,
+  files: torn().map((path) => {
+    const places = placeCount(path);
+    return { path, places, left: places - Object.keys(picks.get(path) ?? {}).length };
+  }),
+});
+function pickSide({ path = '', place, side }: Sent) {
+  const now = { ...picks.get(path) };
+  for (const i of place === undefined ? Array.from({ length: placeCount(path) }, (_, i) => i) : [place]) {
+    if (side) now[i] = side as ConflictSide;
+    else delete now[i];
+  }
+  picks.set(path, now);
+  return conflictFile(path);
+}
+
 export const gitGet: Record<string, (u: URL) => unknown> = {
+  '/api/git/conflicts': conflictState,
+  '/api/git/conflict': (u) => conflictFile(u.searchParams.get('path') ?? ''),
   '/api/git/next': gitNext,
   '/api/git/push': () => ({ push: gitNext().push ?? null }),
   '/api/git/status': () => ({
@@ -558,6 +620,8 @@ interface Sent {
   amend?: boolean;
   path?: string;
   side?: string;
+  place?: number;
+  places?: boolean;
   force?: boolean;
   autostash?: boolean;
   hash?: string;
@@ -772,8 +836,16 @@ function mergeCommit(files: Commit['files'] = []) {
   });
 }
 
-function finishMerge({ force }: Sent) {
+function finishMerge({ force, places }: Sent) {
   if (!repo.stopped) throw new Error('fatal: There is no merge in progress (MERGE_HEAD missing).');
+  if (places)
+    for (const path of torn()) {
+      const chosen = picks.get(path) ?? {};
+      const pieces = piecesOf(path);
+      if (pieces.length) setText(path, solved(pieces, Object.values(chosen)));
+      repo.changed = repo.changed.map((f) => (f.path === path ? { path, status: 'M', staged: true } : f));
+    }
+  picks.clear();
   if (repo.stopped.outside || repo.changed.some((f) => f.conflict))
     throw new Error('error: Committing is not possible because you have unmerged files.');
   refuseMarks(force);
@@ -946,6 +1018,7 @@ const ACTIONS: Record<string, (sent: Sent) => unknown> = {
   'stage-hunk': stageHunk,
   'unstage-hunk': stageHunk,
   'resolve-file': resolveFile,
+  'pick-side': pickSide,
   'merge-abort': abortMerge,
   'merge-continue': finishMerge,
 };

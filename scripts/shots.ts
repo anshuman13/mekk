@@ -3,7 +3,7 @@
 //   bun scripts/shots.ts --all
 // A screen is a page (home, usage, chat, ...; a wrong one lists them) or a chat's id. The steps run on every screen once it
 // is open, in the words of scripts/desktop.ts: --steps 'click "Next"; hover Close; keys cmd+k'. `stub <path> <body>`
-// posts to the stub first, such as 'stub /stub/build working'. Steps of one screen stand after its name and a colon:
+// posts to the stub first, such as 'stub /stub/build working', and `wait 2000` waits as many ms. Steps of one screen stand after its name and a colon:
 // 'b4: click "Review"'; b1 to b7 are the stub's builds. --before puts the old version beside the new one; that
 // version needs these bridge words too. A commit is built once and kept in ~/Library/Caches/agentview-shots.
 // --look takes them in the colours of a look from Settings, such as violet or teal.
@@ -108,6 +108,7 @@ interface Picture {
 // Prints what the step did, since a label can stand in several places.
 async function step(copy: Copy, text: string): Promise<void> {
   const [cmd = '', ...args] = words(text);
+  if (cmd === 'wait') return Bun.sleep(Number(args[0]));
   if (cmd !== 'stub') return console.error(await call(copy.bridge, cmd, bodyOf(cmd, args)));
   const res = await fetch(copy.server + args[0], { method: 'POST', body: args.slice(1).join(' ') });
   if (!res.ok) throw new Error(`stub ${args[0]}: ${await res.text()}`);

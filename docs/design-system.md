@@ -135,11 +135,11 @@ failed load in `kit::failed`, and a field that also changed on another device ge
 The Design system page (`desktop/app/src/design/`) shows the guidelines, the tokens and the parts with live demos. A click on a
 token or part copies its name.
 
-### Worked example: Source Control
+### Worked example: Changes
 
-The page is the reference for the workbench look: a 35px header with the menu, the branch, one box with one filled
-button, then the files as a section label over 22px rows. A row shows a tick, the name, the folder dimmed after it and the
-lines gained and lost; Open File and Undo show on hover in the same place, so nothing moves.
+A page with a list and what is chosen in it: the head with the path and the menu, a row of pills, then the box and the files at the
+left and a card with the change at the right. The card (`diff/cards.rs`), the quiet line over a group (`theme::group_line`) and the
+picture of a page without anything (`theme::nothing`) are the same on Pull requests, Changes and Commits.
 
 ## Charts
 

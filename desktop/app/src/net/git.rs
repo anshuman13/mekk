@@ -2,7 +2,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::api::{reply_text, wrote};
@@ -99,6 +99,8 @@ pub struct PullText {
     pub title: String,
     pub body: String,
     pub branch: String,
+    #[serde(default)]
+    pub base: String,
 }
 
 // The number of the open pull request, or why GitHub refused it and whether signing in helps.
@@ -199,6 +201,70 @@ pub struct GraphPage {
     pub operation: Option<String>,
 }
 
+// Which side of a place in a stopped merge is kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ConflictSide {
+    Ours,
+    Theirs,
+    Both,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum ConflictPart {
+    Place {
+        place: usize,
+        ours: Vec<String>,
+        theirs: Vec<String>,
+        at: usize,
+        pick: Option<ConflictSide>,
+    },
+    Lines {
+        lines: Vec<String>,
+        at: usize,
+    },
+}
+
+// places: it is solved place by place. whole: one side removed it or it is no text. edited: solved by hand. odd: only the
+// editor can show it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ConflictKind {
+    Places,
+    Whole,
+    Edited,
+    Odd,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct ConflictFile {
+    pub path: String,
+    pub ours: String,
+    pub theirs: String,
+    // Of the text the places are in. A choice for another text is refused.
+    pub hash: String,
+    pub parts: Vec<ConflictPart>,
+    pub kind: ConflictKind,
+    pub pick: Option<ConflictSide>,
+    // The side that removed it.
+    pub gone: Option<ConflictSide>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct ConflictRow {
+    pub path: String,
+    pub left: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct ConflictState {
+    pub ours: String,
+    pub theirs: String,
+    pub files: Vec<ConflictRow>,
+    pub outside: usize,
+}
+
 // A file of a commit against its first parent.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct CommitFile {
@@ -233,6 +299,9 @@ pub struct DiffFile {
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Compared {
     pub files: Vec<DiffFile>,
+    // The patch of all of them; empty for the files on disk.
+    #[serde(default)]
+    pub diff: String,
     // The merge base a three-dot compare started from.
     pub from: Option<String>,
     // The commit `b` names; none for the files on disk.
@@ -469,9 +538,35 @@ impl Api {
         self.git_get(chat, "log", &[("path", path), ("limit", &limit)])
     }
 
-    pub fn graph(&self, chat: &str, skip: usize, limit: usize) -> NetResult<GraphPage> {
+    // `all` has the commits of every branch, else those of the current one.
+    pub fn graph(&self, chat: &str, skip: usize, limit: usize, all: bool) -> NetResult<GraphPage> {
         let (skip, limit) = (skip.to_string(), limit.to_string());
-        self.git_get(chat, "graph", &[("skip", &skip), ("limit", &limit)])
+        let scope = if all { "all" } else { "current" };
+        self.git_get(chat, "graph", &[("skip", &skip), ("limit", &limit), ("scope", scope)])
+    }
+
+    // The files a merge has stopped on, and one of them with its places.
+    pub fn conflicts(&self, chat: &str) -> NetResult<ConflictState> {
+        self.git_get(chat, "conflicts", &[])
+    }
+
+    pub fn conflict(&self, chat: &str, path: &str) -> NetResult<ConflictFile> {
+        self.git_get(chat, "conflict", &[("path", path)])
+    }
+
+    // Keeps a side of one place, or of all of them without a place. No side takes the choice back.
+    pub fn pick_side(
+        &self,
+        chat: &str,
+        f: &ConflictFile,
+        place: Option<usize>,
+        side: Option<ConflictSide>,
+    ) -> NetResult<ConflictFile> {
+        let mut body = json!({ "path": f.path, "hash": f.hash, "side": side });
+        if let Some(place) = place {
+            body["place"] = json!(place);
+        }
+        Ok(serde_json::from_value(self.git_post_value(chat, "pick-side", body)?)?)
     }
 
     // The commits whose message has the words, newest first; `author:`, `file:` and `sha:` look elsewhere.

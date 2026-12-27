@@ -133,7 +133,7 @@ All other keys go to the shell.
 | Escape | Tasks | Back a page, after what is open or typed there |
 | ↑ / ↓, ← / → | Tasks, the week | Move within a day, go to the next day with tasks |
 | ⌥← / ⌥→ | Tasks, the week | Move the task a day |
-| ↑ / ↓, Enter | Source control | Move over the changed files, show the diff; the list keeps the keys |
+| ↑ / ↓, Enter | Source control | Move over the changed files, whose change shows beside them; open the editor's diff, where one change can be left out |
 | Space | Source control | Tick the file for the commit, or take it out, and go on to the next |
 | ← / → | Source control | Fold the list, open it again; Enter opens it too |
 | Delete | Source control | Undo the file's changes; a line offers to bring them back |
@@ -141,16 +141,17 @@ All other keys go to the shell.
 | ⌘Enter / ⇧⌘Enter | Source control, the message | Commit, or commit and push; with an empty message it is written first. Then the list has the keys |
 | p / u | Source control | Push, pull; u again when your changes are in the way sets them aside for the pull |
 | a | Source control | Change the last commit, starting from its message; Escape gives it up and brings back what you had typed |
-| Enter, m / t | Source control, a file in conflict | Open it at its first conflict; in a merge keep my side or take theirs |
+| Enter, m / t | Source control, a file in conflict | Open it at its first conflict; in a merge keep my side or take theirs in all its places |
 | ⌘Enter / a | Source control, git stopped on conflicts | Finish once no conflict is left, or abort (asks first) |
 | x | Source control | Open the copy of your changes that a pull left in Kept copies, once the clash is solved |
 | ⌘Enter / Escape | Source control, a new pull request | Open it, or cancel; what you wrote is kept |
-| h | Source control | Show the history, which then has the keys |
-| ↑ / ↓, Enter | The history | Move over the commits, open one |
+| h | Source control | Show the commits, which then have the keys |
+| Page Up / Page Down | Source control | Scroll the change beside the list |
+| ↑ / ↓, Enter | Commits | Move over the commits, open one |
 | ↑ / ↓ | A commit or a comparison | Go to the next file and show its diff |
-| Page Up / Page Down | The history | Go 20 commits further; in a commit read on, first the message and then the diff |
-| ⌘F or / | The history | Search the commits; Enter opens the first one found |
-| Escape | The history | One step back: from a commit to its row, then out of the search, then to Source control's list |
+| Page Up / Page Down | Commits | Go 20 commits further; in a commit read on |
+| ⌘F or / | Commits | Search the commits; Enter opens the first one found |
+| Escape | Commits | One step back: from a commit to its row, then out of the search, then to Changes |
 | ↑ / ↓, Enter | Kept copies | Move over the copies and open one; in a copy ↑ and ↓ pick the file |
 | Page Up / Page Down | Kept copies, a copy | Read the change on |
 | Escape | Kept copies | Back to the list, then to Source control. No key brings back or removes at once |

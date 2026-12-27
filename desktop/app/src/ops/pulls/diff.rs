@@ -656,7 +656,7 @@ impl Pulls {
         };
         let inside = match item {
             CardItem::Head(f) => self.card_head_el(*f, d, &c, cx).into_any_element(),
-            CardItem::End(_) => gone(),
+            CardItem::Top | CardItem::End(_) => gone(),
             CardItem::Line(f, i) => self.line_el(cards.line(*f, *i, cx), *f, *i, &c, cx),
             CardItem::Pair(f, l, r) => {
                 let line = cards.pair(*f, *l, *r, cx);

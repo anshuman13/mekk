@@ -19,6 +19,8 @@ const GAP_H: Pixels = tokens::H_CONTROL;
 const CODE_AT: Pixels = px(60.);
 const NUMBER_W: Pixels = px(40.);
 const BETWEEN: Pixels = tokens::SPACE_12;
+// The lines over one that was jumped to.
+const ABOVE: usize = 4;
 // What stays on screen of the page before.
 const KEPT: Pixels = px(48.);
 
@@ -88,6 +90,11 @@ fn count_marks(rows: &[InlineRow]) -> (usize, usize) {
 impl FileDiff {
     // From the two texts, so every hidden line can be shown.
     pub fn of_texts(path: &str, old: &str, new: &str) -> Self {
+        // The end of the last line is no line of its own.
+        let (old, new) = (
+            old.strip_suffix('\n').unwrap_or(old),
+            new.strip_suffix('\n').unwrap_or(new),
+        );
         let rows = inline_rows(old, new);
         let (add, del) = count_marks(&rows);
         let lang = grammar_of(path);
@@ -152,6 +159,11 @@ impl FileDiff {
             old,
             new,
         }
+    }
+
+    // The hidden lines that were opened in an earlier text of the file.
+    pub fn keep_open(&mut self, before: &Self) {
+        self.open.clone_from(&before.open);
     }
 
     pub fn is_empty(&self) -> bool {
@@ -247,6 +259,8 @@ impl Shape {
 // One row of the list. `Own` is what the page puts under a line or under the file.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CardItem<X> {
+    // What the page has over the files.
+    Top,
     Head(usize),
     Line(usize, usize),
     // The rows of a removed and an added line beside each other.
@@ -262,6 +276,7 @@ pub enum CardItem<X> {
 impl<X> CardItem<X> {
     pub fn file(&self) -> usize {
         match self {
+            Self::Top => 0,
             Self::Head(f)
             | Self::Line(f, _)
             | Self::Pair(f, ..)
@@ -279,6 +294,8 @@ pub struct Cards<X> {
     pub items: Vec<CardItem<X>>,
     pub list: ListState,
     pub shape: Shape,
+    // The page has something of its own over the files.
+    topped: bool,
     // By file, the lines that count as unchanged, as only their spaces are other ones.
     quiet: Vec<HashSet<usize>>,
 }
@@ -290,6 +307,7 @@ impl<X> Default for Cards<X> {
             items: vec![],
             list: ListState::new(0, ListAlignment::Top, px(400.)),
             shape: Shape::default(),
+            topped: false,
             quiet: vec![],
         }
     }
@@ -314,6 +332,14 @@ fn spaces_only(rows: &[InlineRow]) -> HashSet<usize> {
 }
 
 impl<X: Clone + PartialEq> Cards<X> {
+    // With a place over the files for what the page has there.
+    pub fn topped() -> Self {
+        Self {
+            topped: true,
+            ..Self::default()
+        }
+    }
+
     pub fn set(&mut self, files: Vec<FileDiff>) {
         self.files = files;
         self.items.clear();
@@ -332,6 +358,9 @@ impl<X: Clone + PartialEq> Cards<X> {
         };
         self.quiet = self.files.iter().map(quiet).collect();
         let mut out = vec![];
+        if self.topped {
+            out.push(CardItem::Top);
+        }
         for (f, file) in self.files.iter().enumerate() {
             out.push(CardItem::Head(f));
             let quiet = &self.quiet[f];
@@ -421,10 +450,36 @@ impl<X: Clone + PartialEq> Cards<X> {
         });
         match at {
             Some(at) => self.list.scroll_to(ListOffset {
-                item_ix: at.saturating_sub(4),
+                item_ix: at.saturating_sub(ABOVE),
                 offset_in_item: px(0.),
             }),
             None => self.show_file(f),
+        }
+    }
+
+    // To the first line of the next change, or of the one before.
+    pub fn step_change(&self, down: bool) {
+        let changed = |at: usize| match self.items.get(at) {
+            Some(CardItem::Line(f, i)) => inline_changed(&self.files[*f].rows[*i]),
+            Some(CardItem::Pair(f, l, r)) => [l, r]
+                .into_iter()
+                .flatten()
+                .any(|i| inline_changed(&self.files[*f].rows[*i])),
+            _ => false,
+        };
+        // The change that was jumped to stands a few lines under the top.
+        let from = self.list.logical_scroll_top().item_ix + ABOVE;
+        let starts = |at: &usize| changed(*at) && !changed(at.wrapping_sub(1));
+        let to = if down {
+            (from + 1..self.items.len()).find(starts)
+        } else {
+            (0..from).rev().find(starts)
+        };
+        if let Some(to) = to {
+            self.list.scroll_to(ListOffset {
+                item_ix: to.saturating_sub(ABOVE),
+                offset_in_item: px(0.),
+            });
         }
     }
 
@@ -649,6 +704,7 @@ pub fn gap_el(id: impl Into<ElementId>, gap: &Gap, c: &Colors) -> Stateful<Div> 
 pub fn framed<X>(item: &CardItem<X>, inside: impl IntoElement, c: &Colors) -> AnyElement {
     let card = |d: Div| d.bg(c.background_lane_card).border_color(c.border_card).border_x_1();
     match item {
+        CardItem::Top => inside.into_any_element(),
         CardItem::Head(_) => card(div())
             .border_y_1()
             .rounded_t(tokens::R_CONTROL)
@@ -661,4 +717,39 @@ pub fn framed<X>(item: &CardItem<X>, inside: impl IntoElement, c: &Colors) -> An
             .into_any_element(),
         _ => card(div()).child(inside).into_any_element(),
     }
+}
+
+// One line of a file that is no diff, such as one side of a conflict: `Add` has the colour of yours and `Del` that of the
+// other side, which is no red.
+pub fn code_text(path: &str, text: &str, n: usize, mark: Option<Mark>, cx: &App) -> Div {
+    let c = Theme::of(cx).c;
+    let code = Rc::new(Code::of_lines([(1, text)].into_iter(), grammar_of(path)));
+    let ink = Ink {
+        c,
+        theme: gpui_kit::component::Theme::global(cx).highlight_theme.clone(),
+        old: code.clone(),
+        new: code,
+        wrap: Prefs::of(cx).word_wrap,
+    };
+    let (ground, number) = match mark {
+        None => (None, c.fg_muted.opacity(0.6)),
+        Some(Mark::Del) => (Some(c.accent_soft), c.accent),
+        Some(_) => (tint(Mark::Add, &c), c.ok),
+    };
+    row(&c)
+        .relative()
+        .when_some(ground, |d, bg| d.bg(bg))
+        .child(
+            div()
+                .flex_none()
+                .w(NUMBER_W)
+                .flex()
+                .justify_end()
+                .text_color(number)
+                .child(n.to_string()),
+        )
+        .child(div().flex_none().w(CODE_AT - NUMBER_W))
+        .child(line(text, 1, &ink.new, &ink))
+        .pr(tokens::SPACE_12)
+        .children(mark.filter(|m| *m == Mark::Add).and_then(|m| edge(m, &c)))
 }

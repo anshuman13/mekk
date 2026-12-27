@@ -1,24 +1,26 @@
-// The form of a new pull request, in the place of the box, the commit and the files. The server writes the title and the
+// The form of a new pull request, in a dialog over the page. The server writes the title and the
 // text from the chat, and opens it.
 use std::collections::HashMap;
 
-use gpui_kit::component::input::{Escape, InputEvent, InputState, TextareaState};
+use gpui_kit::component::input::{Escape, Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use serde_json::json;
-use tilework_gpui::{Banner, Button, Field, Tone};
+use tilework_gpui::{Banner, Button, Modal, Prop, SearchMenu, Tone};
 
 use super::super::files::fetch;
 use super::{Changes, Leads};
 use crate::hub::setup::{Setup, SignedIn};
 use crate::net::{OpenedPull, PullText};
 use crate::shell::wake;
-use crate::sidebar::{Page, parts};
+use crate::sidebar::Page;
+use crate::theme::menu::Entry;
 use crate::theme::{Colors, tokens};
 
 actions!(pull_request, [OpenIt, CancelIt]);
 
 pub(super) const CONTEXT: &str = "NewPullRequest";
+const WIDTH: Pixels = px(750.);
 // The sign-in to GitHub, by its id on the server.
 pub(super) const GITHUB: &str = "github";
 
@@ -37,6 +39,8 @@ pub(super) struct Form {
     // Where it goes from and into.
     branch: String,
     base: String,
+    draft: bool,
+    reviewer: Option<String>,
     // What the server wrote, as it stands in the fields. A field with something else is the user's.
     filled: (String, String),
     // Its answer, until the next draw puts it in.
@@ -52,8 +56,12 @@ pub(super) type Forms = HashMap<String, Form>;
 
 impl Form {
     fn new(branch: String, base: String, window: &mut Window, cx: &mut Context<Changes>) -> Self {
-        let title = cx.new(|cx| InputState::new(window, cx));
-        let body = cx.new(|cx| TextareaState::new(window, cx).auto_grow(4, 14));
+        let title = cx.new(|cx| InputState::new(window, cx).placeholder("Title"));
+        let body = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(4, 14)
+                .placeholder("What it does")
+        });
         let heard = |c: &mut Changes, ev: &InputEvent, cx: &mut Context<Changes>| match ev {
             InputEvent::PressEnter { secondary: true, .. } => c.open_pull(cx),
             InputEvent::Change => cx.notify(),
@@ -69,6 +77,8 @@ impl Form {
             open: false,
             branch,
             base,
+            draft: false,
+            reviewer: None,
             filled: Default::default(),
             written: None,
             writing: false,
@@ -133,14 +143,19 @@ impl Changes {
         self.pulls.get(&self.chat).filter(|f| f.open)
     }
 
+    // The form for the branch that shows. Its base comes with the text when no push said it.
     pub(super) fn show_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(push) = self.next.as_ref().and_then(|n| n.push.clone()) else {
+        if self.chat.is_empty() {
             return;
-        };
-        let (chat, base) = (self.chat.clone(), push.base.unwrap_or_default());
+        }
+        let push = self.next.as_ref().and_then(|n| n.push.clone());
+        let branch = self.status.as_ref().map(|s| s.branch.clone());
+        let branch = push.as_ref().map(|p| p.branch.clone()).or(branch).unwrap_or_default();
+        let (chat, base) = (self.chat.clone(), push.and_then(|p| p.base).unwrap_or_default());
+        self.read_reviewers(cx);
         // What was written for another branch does not fit.
-        if self.pulls.get(&chat).is_none_or(|f| f.branch != push.branch) {
-            let form = Form::new(push.branch.clone(), base, window, cx);
+        if self.pulls.get(&chat).is_none_or(|f| f.branch != branch) {
+            let form = Form::new(branch, base, window, cx);
             self.pulls.insert(chat.clone(), form);
         }
         let Some(form) = self.pulls.get_mut(&chat) else { return };
@@ -152,23 +167,49 @@ impl Changes {
         }
         let api = self.api.clone();
         let asked = chat.clone();
+        let branch = form.branch.clone();
         fetch(
             cx,
             move || api.pull_text(&chat).ok(),
             move |c, text, cx| {
-                let Some(form) = c.pulls.get_mut(&asked).filter(|f| f.branch == push.branch) else {
+                let Some(form) = c.pulls.get_mut(&asked).filter(|f| f.branch == branch) else {
                     return;
                 };
                 form.writing = false;
+                if let Some(t) = &text {
+                    // Before the page has read its folder the branch is not known.
+                    if form.branch.is_empty() {
+                        form.branch.clone_from(&t.branch);
+                    }
+                    if form.base.is_empty() {
+                        form.base.clone_from(&t.base);
+                    }
+                }
                 form.written = text.filter(|t| t.branch == form.branch);
                 cx.notify();
             },
         );
     }
 
-    // The form for the branch as it is, also without a push from here.
+    // The plus in the list of pull requests.
     pub fn new_pull(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.show_form(window, cx);
+    }
+
+    // Who can be asked for a review. Without an answer nobody is offered.
+    fn read_reviewers(&mut self, cx: &mut Context<Self>) {
+        let (api, chat) = (self.api.clone(), self.chat.clone());
+        let asked = chat.clone();
+        fetch(
+            cx,
+            move || api.reviewers(&chat).unwrap_or_default(),
+            move |c, people, cx| {
+                if c.chat == asked {
+                    c.reviewers = people;
+                    cx.notify();
+                }
+            },
+        );
     }
 
     fn close_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -185,13 +226,16 @@ impl Changes {
         };
         form.sending = true;
         let ((title, body), branch) = (form.texts(cx), form.branch.clone());
+        let (draft, reviewers) = (form.draft, form.reviewer.iter().cloned().collect::<Vec<_>>());
         let (api, chat) = (self.api.clone(), self.chat.clone());
         let asked = chat.clone();
         cx.notify();
         fetch(
             cx,
             move || {
-                let body = json!({ "title": title, "body": body, "branch": branch });
+                let body = json!({
+                    "title": title, "body": body, "branch": branch, "draft": draft, "reviewers": reviewers,
+                });
                 api.open_pull(&chat, body).map_err(|e| e.to_string())
             },
             move |c, r, cx| c.pull_opened(&asked, r, cx),
@@ -220,77 +264,114 @@ impl Changes {
         self.refresh(cx);
     }
 
-    // The pane while the form is open.
-    pub(super) fn form_pane(&mut self, c: &Colors, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
+    fn set_form(&mut self, set: impl FnOnce(&mut Form), cx: &mut Context<Self>) {
+        if let Some(form) = self.pulls.get_mut(&self.chat) {
+            set(form);
+            cx.notify();
+        }
+    }
+
+    // The branch, who is asked and whether it is a draft, as small buttons under the text.
+    fn form_props(&self, form: &Form, cx: &Context<Self>) -> Div {
+        let way = format!("{} ← {}", form.base, form.branch);
+        let now = form.reviewer.clone();
+        let people = self.reviewers.iter().map(|name| {
+            let (me, who, on) = (cx.weak_entity(), name.clone(), now.as_ref() == Some(name));
+            Entry::toggle(name.clone(), on, move |_, cx| {
+                let to = (!on).then(|| who.clone());
+                let _ = me.update(cx, |ch, cx| ch.set_form(|f| f.reviewer = to, cx));
+            })
+        });
+        let draft = form.draft;
+        let button = Button::new("scm-pull-reviewer", now.clone().unwrap_or_else(|| "Reviewer".into()))
+            .icon("person")
+            .round();
+        let asks = SearchMenu::new("scm-pull-reviewers", button, people.collect()).placeholder("Ask for a review...");
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(tokens::SPACE_6)
+            .child(Prop::new("scm-pull-way", way).icon("pull-request"))
+            .children((!self.reviewers.is_empty()).then_some(asks))
+            .child(
+                Button::new("scm-pull-draft", if draft { "Draft, on" } else { "Draft" })
+                    .icon(if draft { "check" } else { "edit" })
+                    .round()
+                    .on_click(cx.listener(move |ch, _, _, cx| ch.set_form(|f| f.draft = !draft, cx))),
+            )
+    }
+
+    // The dialog while the form is open.
+    pub(super) fn form_el(&mut self, c: &Colors, window: &mut Window, cx: &mut Context<Self>) -> Option<Modal> {
         let form = self.pulls.get_mut(&self.chat).filter(|f| f.open)?;
         form.fill(window, cx);
         let form = self.form()?;
-        let help = if form.writing {
-            "Writing it from the chat…".to_owned()
-        } else {
-            format!("From {} into {}", form.branch, form.base)
-        };
         let why = form.refused.as_ref();
         let signs = why.is_some_and(|w| w.1);
         let steps = signs.then(|| self.signing(c, cx)).flatten();
-        let main = if signs {
-            Button::new("scm-pull-sign-in", "Sign in")
-                .primary()
-                .on_click(cx.listener(|ch, _, window, cx| ch.sign_in(window, cx)))
+        let signs = signs && steps.is_none();
+        let sign = signs.then(|| {
+            Button::new("scm-pull-sign-in", "Sign in").on_click(cx.listener(|ch, _, window, cx| ch.sign_in(window, cx)))
+        });
+        let refused = why.map(|(why, _)| {
+            let said = format!("GitHub refused it. {why}. What you wrote is kept.");
+            let banner = Banner::new("scm-pull-refused", Tone::Err, said);
+            match sign {
+                Some(sign) => banner.button(sign),
+                None => banner,
+            }
+        });
+        let (can, form) = (form.can_open(cx), self.form()?);
+        let open = Button::new("scm-pull-open", "Open pull request")
+            .tip("Open it (⌘Enter)")
+            .disabled(!can)
+            .loading(form.sending)
+            .on_click(cx.listener(|ch, _, _, cx| ch.open_pull(cx)));
+        let title = if self.folder.is_empty() {
+            "New pull request".to_owned()
         } else {
-            let label = if why.is_some() { "Retry" } else { "Open it" };
-            let can = form.can_open(cx);
-            let b = Button::new("scm-pull-open", label)
-                .tip("Open it (⌘Enter)")
-                .disabled(!can)
-                .on_click(cx.listener(|ch, _, _, cx| ch.open_pull(cx)));
-            if can { b.primary() } else { b }
+            format!("{} › New pull request", self.folder)
         };
-        let cancel = Button::new("scm-pull-cancel", "Cancel")
-            .tip("Cancel (Escape)")
-            .on_click(cx.listener(|ch, _, window, cx| ch.close_form(window, cx)));
-        let buttons = steps.unwrap_or_else(|| div().flex().flex_wrap().gap(tokens::SPACE_8).child(main).child(cancel));
-        let form = div()
-            .id("scm-pull")
+        let writing = form.writing.then_some("Writing it from the session…");
+        let body = div()
+            .key_context(CONTEXT)
+            .on_action(cx.listener(|ch, _: &OpenIt, _, cx| ch.open_pull(cx)))
+            .on_action(cx.listener(|ch, _: &CancelIt, window, cx| ch.close_form(window, cx)))
+            .on_action(cx.listener(|ch, _: &Escape, window, cx| ch.close_form(window, cx)))
             .flex()
             .flex_col()
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .restrict_scroll_to_axis()
-            .gap(tokens::SPACE_12)
-            .px(tokens::SPACE_12)
-            .pt(tokens::SPACE_4)
-            .pb(tokens::SPACE_12)
+            .gap(tokens::SPACE_8)
             .child(
-                div()
+                Input::new(&form.title)
+                    .appearance(false)
                     .text_size(tokens::TEXT_TITLE)
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(c.fg_strong)
-                    .child("New pull request"),
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .px_0(),
             )
-            .children(why.map(|(why, _)| {
-                let said = format!("{why}. What you wrote is kept.");
-                div()
-                    .flex_none()
-                    .child(Banner::new("scm-pull-refused", Tone::Err, said))
-            }))
-            .child(Field::text("Title", &form.title).disabled(form.sending))
             .child(
-                Field::area("What it does", &form.body)
-                    .disabled(form.sending)
-                    .help(help),
+                div().min_h(px(96.)).mx(-tokens::SPACE_8).child(
+                    Textarea::new(&form.body)
+                        .appearance(false)
+                        .text_size(tokens::TEXT_READING)
+                        .line_height(tokens::LINE_READING),
+                ),
             )
-            .child(buttons);
+            .children(writing.map(|t| div().text_size(tokens::TEXT_SMALL).text_color(c.fg_muted).child(t)))
+            .child(self.form_props(form, cx))
+            .children(refused)
+            .children(steps);
         Some(
-            div()
-                .key_context(CONTEXT)
-                .track_focus(&self.focus)
-                .on_action(cx.listener(|ch, _: &OpenIt, _, cx| ch.open_pull(cx)))
-                .on_action(cx.listener(|ch, _: &CancelIt, window, cx| ch.close_form(window, cx)))
-                .on_action(cx.listener(|ch, _: &Escape, window, cx| ch.close_form(window, cx)))
-                .child(parts::title("Changes", c))
-                .child(form),
+            Modal::new(
+                "scm-pull",
+                title,
+                cx.listener(|ch, _, window, cx| ch.close_form(window, cx)),
+            )
+            .width(WIDTH)
+            .held()
+            .focus(&form.title.focus_handle(cx))
+            .child(body)
+            .button(if can { open.primary() } else { open }),
         )
     }
 

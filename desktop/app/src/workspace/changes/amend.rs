@@ -54,7 +54,7 @@ pub fn parents(api: &Api, chat: &str, g: &GraphPage, known: Option<(String, usiz
 
 // The last commit's hash and whole message, or why it cannot be amended.
 fn read(api: &Api, chat: &str) -> NetResult<(String, String)> {
-    let g = api.graph(chat, 0, 1)?;
+    let g = api.graph(chat, 0, 1, true)?;
     let (Some(hash), None) = (g.local.first(), rules::no_amend(&g, None)) else {
         return Err(rules::no_amend(&g, None).unwrap_or_default().into());
     };
@@ -67,7 +67,7 @@ fn read(api: &Api, chat: &str) -> NetResult<(String, String)> {
 
 // Refuses once another commit came on top of `hash`, such as one an agent made: the amend would rewrite that one.
 pub fn still_last(api: &Api, chat: &str, hash: &str) -> NetResult<()> {
-    match api.graph(chat, 0, 1)?.local.first() {
+    match api.graph(chat, 0, 1, true)?.local.first() {
         Some(now) if now != hash => Err("there is a newer commit. Cancel, then amend again".into()),
         // The server says why a pushed one is refused.
         _ => Ok(()),

@@ -126,7 +126,16 @@ impl Api {
 
     // Who can be asked for a review.
     pub fn gh_people(&self, dir: &str) -> Result<Vec<String>, String> {
-        let v = self.json_call("GET", "/api/gh/people", &[("dir", dir)], &Value::Null, SLOW)?;
+        self.people(("dir", dir))
+    }
+
+    // The same for the project of a chat.
+    pub fn reviewers(&self, chat: &str) -> Result<Vec<String>, String> {
+        self.people(("chat", chat))
+    }
+
+    fn people(&self, of: (&str, &str)) -> Result<Vec<String>, String> {
+        let v = self.json_call("GET", "/api/gh/people", &[of], &Value::Null, SLOW)?;
         parse(v["people"].clone())
     }
 

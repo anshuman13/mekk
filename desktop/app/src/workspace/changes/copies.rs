@@ -11,13 +11,13 @@ use tilework_gpui::{Banner, Button, Tone};
 use super::copy_words::{self as words, Does};
 use super::history::{NextPage, NextRow, OpenRow, PrevPage, PrevRow, StepBack};
 use super::rules::{changed_ask, name_of, step_to, undone_text};
-use super::{Wrote, changed};
+use super::{Leads, Wrote, changed, frame};
 use crate::diff::{DiffMode, DiffPane};
 use crate::net::{Api, CopyFile, CopyPage, CopyState, CopyText, KeptCopy, NetResult, UndoReply, Undone};
 use crate::page_text::PageText;
-use crate::sidebar::parts;
 use crate::theme::dialog::{self, Dialog};
 use crate::theme::kit::Tip as _;
+use crate::theme::press::on;
 use crate::theme::{Colors, Theme, keys, kit, menu, tokens};
 use crate::time::now_ms;
 use crate::workspace::files::fetch;
@@ -123,6 +123,8 @@ impl Open {
 
 pub struct Copies {
     pub focus: FocusHandle,
+    // The name of the chat's folder.
+    pub folder: String,
     api: Api,
     chat: String,
     rows: Option<Vec<KeptCopy>>,
@@ -143,6 +145,7 @@ pub struct Copies {
 }
 
 impl EventEmitter<CloseCopies> for Copies {}
+impl EventEmitter<Leads> for Copies {}
 impl EventEmitter<CopyGone> for Copies {}
 impl EventEmitter<Wrote> for Copies {}
 
@@ -154,6 +157,7 @@ impl Copies {
     pub fn new(api: Api, cx: &mut Context<Self>) -> Self {
         Self {
             focus: cx.focus_handle(),
+            folder: String::new(),
             api,
             chat: String::new(),
             rows: None,
@@ -492,38 +496,14 @@ impl Copies {
     }
 
     fn head_el(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let to = if self.open.is_some() {
-            "Back to the list (Escape)"
-        } else {
-            "Back to Source control (Escape)"
+        let path = frame::path(&self.folder, cx).step("Changes", on(cx, |_, _, cx| cx.emit(CloseCopies)));
+        let path = match &self.open {
+            Some(_) => path
+                .step("Kept copies", on(cx, |p, window, cx| p.step_back(window, cx)))
+                .here("One copy"),
+            None => path.here("Kept copies"),
         };
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(tokens::SPACE_8)
-            .px(tokens::SPACE_12)
-            .h(tokens::H_HEADER)
-            .border_b_1()
-            .border_color(c.border)
-            .child(
-                parts::act("copies-back", "arrow-left", c)
-                    .tip(to)
-                    .on_click(cx.listener(|p, _, window, cx| p.step_back(window, cx))),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(c.fg_strong)
-                    .child("Kept copies"),
-            )
-            .child(
-                parts::act("copies-close", "close", c)
-                    .tip("Close")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(CloseCopies))),
-            )
+        frame::head(path, c)
     }
 
     fn banner(&self, cx: &mut Context<Self>) -> Option<Div> {

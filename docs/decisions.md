@@ -267,3 +267,7 @@ build, so Screen Recording and Accessibility were lost. It stays a process of it
 **The desktop is laid out as Linear: tabs, one sidebar and a chat over the page.** Mordin is a section of Mekk's sidebar and sessions are another, so one list has every place and the bar of icons and the status bar are gone. The chat covers a part of the page instead of narrowing it, and is Mordin's on his pages. This replaces the lines above about the activity bar, the status bar and the chat beside each page (27 Dec 2026).
 
 **Merge when ready is GitHub's own and never `gh pr merge --auto`.** That command merges at once when GitHub requires nothing, also while checks run or have failed. Mekk asks GitHub directly to wait for the commit you read, and says so when the project does not allow it (27 Dec 2026).
+
+**The choices in a stopped merge are kept beside it and written at its end.** Written at once, a choice could not be changed without the marks git put in, and the phone would not know it. They belong to the text they were made for, so a file the agent changes meanwhile asks again (27 Dec 2026).
+
+**Commits is a list by day without the lines between branches.** Linear has none, and the lines said little that the days, the branch button and Compare do not (27 Dec 2026).

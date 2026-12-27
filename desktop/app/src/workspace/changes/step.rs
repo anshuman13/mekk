@@ -127,9 +127,9 @@ fn it_is(n: usize) -> &'static str {
     if n == 1 { "It is" } else { "They are" }
 }
 
-// A button, and Back to the chat beside it unless it is that one.
+// A button, and Back to the session beside it unless it is that one.
 fn leads_on(s: Step, press: Option<Press>) -> Step {
-    const BACK: Press = ("Back to the chat", Does::Chat);
+    const BACK: Press = ("Back to the session", Does::Chat);
     match press {
         Some((label, does)) => s.main(label, does).second(BACK.0, BACK.1),
         None => s.main(BACK.0, BACK.1),
@@ -195,17 +195,12 @@ fn unsent(next: &GitNext, mac: &str) -> Step {
     };
     step(title)
         .under("This folder is not on GitHub yet.")
-        .main("Ask the chat to put it there", Does::Publish)
+        .main("Ask the session to put it there", Does::Publish)
 }
 
 // Git waits for conflicts to be solved, in the pull before a push, in an operation started elsewhere, or in none.
 fn clash(next: &GitNext, stopped: Option<Stopped>, torn: usize) -> Step {
     let pull = next.push.as_ref().filter(|p| p.state == "conflict");
-    let solve = if torn == 1 {
-        "Ask the chat to solve it"
-    } else {
-        "Ask the chat to solve them"
-    };
     let back = |s: Step| match (stopped, pull) {
         (None, _) => s,
         (Some(_), Some(_)) => s.second("Take the pull back", Does::Abort),
@@ -235,7 +230,7 @@ fn clash(next: &GitNext, stopped: Option<Stopped>, torn: usize) -> Step {
         (None, None) if torn == 1 => step("1 file has a conflict"),
         (None, None) => step(format!("{files} have a conflict")),
     };
-    back(said.main(solve, Does::Solve).shows(Shows::Torn))
+    back(said.main("Solve in the session", Does::Solve).shows(Shows::Torn))
 }
 
 // A push that runs or did not go through.
@@ -248,12 +243,12 @@ fn pushing(p: &GitPush, mac: &str) -> Option<Step> {
             .shows(Shows::Line),
         "check" => step("Nothing was pushed")
             .under(format!("A check failed. {yours} here."))
-            .main("Ask for a fix", Does::Fix)
+            .main("Fix in a session", Does::Fix)
             .second("Push again", Does::Push)
             .shows(Shows::Tail),
         "refused" => step("The push was refused")
             .under(format!("{yours} here."))
-            .main("Ask for a fix", Does::Fix)
+            .main("Fix in a session", Does::Fix)
             .second("Push again", Does::Push)
             .shows(Shows::Tail),
         "behind" => {

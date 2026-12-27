@@ -9,12 +9,14 @@
 // Otherwise a changes the last commit, and Escape gives that up. x opens the copy a pull left in Kept copies.
 // After a push the form of a new pull request can take the place of all this: ⌘Enter opens it and Escape cancels.
 mod amend;
+mod beside;
 mod changed;
+mod clash;
 mod commit;
 pub mod copies;
 mod copy_words;
+mod frame;
 pub mod history;
-mod lanes;
 mod pull;
 mod push;
 mod rules;
@@ -41,7 +43,7 @@ use serde_json::json;
 use super::editor::{NextChange, PreviousChange};
 use super::files::{OpenFile, fetch};
 use crate::hub::setup::Setup;
-use crate::net::{Api, Clash, GitNext, GitStatus, NetResult, Picked, Undone};
+use crate::net::{Api, Clash, ConflictSide, GitNext, GitStatus, NetResult, Picked, Undone};
 use crate::page_text::PageText;
 use crate::shell::wake::Every;
 use crate::theme::in_view::Reveal;
@@ -72,7 +74,9 @@ actions!(
         CancelAmend,
         FinishStopped,
         OpenKept,
-        ViewHistory
+        ViewHistory,
+        PageUp,
+        PageDown
     ]
 );
 
@@ -107,6 +111,8 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("backspace", UndoFile, Some(LIST_ONLY)),
         // Also from the message.
         KeyBinding::new("shift-cmd-enter", CommitAndPush, Some(NO_QUESTION)),
+        KeyBinding::new("pageup", PageUp, Some(LIST_ONLY)),
+        KeyBinding::new("pagedown", PageDown, Some(LIST_ONLY)),
         KeyBinding::new("f7", NextChange, Some(LIST_ONLY)),
         KeyBinding::new("shift-f7", PreviousChange, Some(LIST_ONLY)),
     ]);
@@ -130,10 +136,11 @@ pub struct OpenDiff {
     pub path: String,
     pub stay: bool,
 }
-// Asks the shown diff to step to its next change, or the previous one.
-pub struct StepDiff(pub bool);
 // Asks to show the history graph in the main area.
-pub struct ShowHistory;
+pub struct ShowHistory {
+    // With the question which two versions to compare.
+    pub compare: bool,
+}
 // Asks to show the kept copies in the main area, with the one of this id open.
 pub struct ShowCopies(pub Option<String>);
 
@@ -199,6 +206,11 @@ pub struct Changes {
     reveal: Reveal,
     api: Api,
     chat: String,
+    // The name of the chat's folder.
+    pub folder: String,
+    beside: beside::Beside,
+    places: clash::Places,
+    clash_scroll: ScrollHandle,
     pub status: Option<GitStatus>,
     next: Option<GitNext>,
     reads: Arc<AtomicU64>,
@@ -262,6 +274,8 @@ pub struct Changes {
     sent_push: bool,
     // By chat, the form of its pull request.
     pulls: pull::Forms,
+    // Who can be asked for a review there.
+    reviewers: Vec<String>,
     // Signs in to GitHub.
     setup: Option<Entity<Setup>>,
     setup_subs: Vec<Subscription>,
@@ -269,7 +283,6 @@ pub struct Changes {
 }
 
 impl EventEmitter<OpenDiff> for Changes {}
-impl EventEmitter<StepDiff> for Changes {}
 impl EventEmitter<ShowHistory> for Changes {}
 impl EventEmitter<ShowCopies> for Changes {}
 impl EventEmitter<Wrote> for Changes {}
@@ -277,7 +290,11 @@ impl EventEmitter<OpenFile> for Changes {}
 
 impl Changes {
     pub fn new(api: Api, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let message = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 10));
+        let message = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(1, 10)
+                .placeholder("What you changed")
+        });
         let sub = cx.subscribe(&message, |c, _, ev: &InputEvent, cx| match ev {
             InputEvent::PressEnter { secondary: true, .. } => c.commit(cx),
             InputEvent::Change => {
@@ -293,6 +310,10 @@ impl Changes {
             reveal: Reveal::default(),
             api,
             chat: String::new(),
+            folder: String::new(),
+            beside: Default::default(),
+            places: Default::default(),
+            clash_scroll: ScrollHandle::new(),
             status: None,
             next: None,
             reads: Arc::default(),
@@ -330,6 +351,7 @@ impl Changes {
             refusals: HashMap::new(),
             sent_push: false,
             pulls: HashMap::new(),
+            reviewers: vec![],
             setup: None,
             setup_subs: vec![],
             _sub: sub,
@@ -350,6 +372,9 @@ impl Changes {
         self.last = LastCommit::default();
         self.status = None;
         self.next = None;
+        self.selected = None;
+        self.beside = Default::default();
+        self.places = Default::default();
         self.lines.clear();
         self.poll = None;
         self.last_fetch = None;
@@ -396,6 +421,8 @@ impl Changes {
                 self.tail_scroll.scroll_to_bottom();
                 self.follow_conflicts();
                 self.follow_push(cx);
+                self.read_places(cx);
+                self.read_beside(cx);
             }
             Err(e) => self.unread = Some(e),
         }
@@ -423,7 +450,7 @@ impl Changes {
         fetch(
             cx,
             move || {
-                let g = api.graph(&chat, 0, 1).ok()?;
+                let g = api.graph(&chat, 0, 1, true).ok()?;
                 let parents = amend::parents(&api, &chat, &g, known);
                 Some((g, parents))
             },
@@ -691,7 +718,18 @@ impl Changes {
         );
     }
 
-    fn take_picked(&mut self, side: &'static str, cx: &mut Context<Self>) {
+    // The row the keys are on, and what stands beside the list for it.
+    pub(super) fn choose(&mut self, path: String, cx: &mut Context<Self>) {
+        self.selected = Some(path);
+        self.read_places(cx);
+        self.read_beside(cx);
+        cx.notify();
+    }
+
+    fn take_picked(&mut self, side: &'static str, picks: ConflictSide, cx: &mut Context<Self>) {
+        if self.pick_all(picks, cx) {
+            return;
+        }
         if let Some(path) = self.picked() {
             self.take(path, side, false, cx);
         }
@@ -704,6 +742,8 @@ impl Changes {
         let push = self.next.as_ref().and_then(|n| n.push.as_ref());
         let (title, action) = if push.is_some_and(|p| p.state == "conflict") {
             ("Take the pull back?".to_owned(), "Take the pull back")
+        } else if s.sides {
+            ("Stop the merge and go back?".to_owned(), s.abort)
         } else {
             (format!("Abort the {}?", s.name.to_lowercase()), s.abort)
         };
@@ -742,7 +782,9 @@ impl Changes {
     fn end(&mut self, how: &'static str, force: bool, cx: &mut Context<Self>) {
         let Some(s) = self.stopped else { return };
         let goes_on = how == "continue";
-        if goes_on && self.left() > 0 {
+        // The places you chose are written first.
+        let places = goes_on && self.all_chosen();
+        if goes_on && self.left() > 0 && !places {
             return;
         }
         let done = if goes_on { Done::Continued } else { Done::Aborted };
@@ -752,7 +794,7 @@ impl Changes {
             Some(done(s.name)),
             move |api, chat| {
                 Ok(api
-                    .git_post_back(chat, &route, json!({ "force": force }))?
+                    .git_post_back(chat, &route, json!({ "force": force, "places": places }))?
                     .map(After::Clash))
             },
             cx,
@@ -987,12 +1029,10 @@ impl Changes {
 
     // As a click on its row.
     pub fn open_file(&mut self, path: String, cx: &mut Context<Self>) {
-        self.selected = Some(path.clone());
-        if self.is_torn(&path) {
-            return self.open_torn(path, cx);
+        self.choose(path.clone(), cx);
+        if self.is_torn(&path) && !self.by_places() {
+            self.open_torn(path, cx);
         }
-        cx.emit(OpenDiff { path, stay: false });
-        cx.notify();
     }
 
     pub fn tick_of(&self, path: &str) -> Option<Tick> {
@@ -1070,9 +1110,8 @@ impl Changes {
         let Some(next) = rules::step_to(rows.len(), at, by) else {
             return;
         };
-        self.selected = Some(rows[next].clone());
         self.reveal.ask();
-        cx.notify();
+        self.choose(rows[next].clone(), cx);
     }
 
     // The row the keys act on, while it is still in the list.
@@ -1083,8 +1122,10 @@ impl Changes {
     fn show_diff(&mut self, _: &ShowDiff, _: &mut Window, cx: &mut Context<Self>) {
         match self.picked() {
             Some(path) if path.is_empty() => self.fold(true, cx),
-            Some(path) if self.is_torn(&path) => self.open_torn(path, cx),
-            Some(path) => cx.emit(OpenDiff { path, stay: true }),
+            Some(path) if self.is_torn(&path) && !self.by_places() => self.open_torn(path, cx),
+            // The change shows already, and the editor has it with a button at each part.
+            Some(path) if !self.halts() => cx.emit(OpenDiff { path, stay: false }),
+            Some(_) => {}
             None => {}
         }
     }

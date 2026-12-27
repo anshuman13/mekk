@@ -1,7 +1,8 @@
-// The history over all refs: the graph, paged, with a search over the messages, and behind Compare the files that differ
-// between two refs. A row opens its commit (commit.rs) and "← History" leads back to the same row.
+// Commits: those of the branch or of all branches by day, with what is not pushed first, a search over them, and the
+// question which two versions to compare. A row opens its commit (commit.rs) and the path leads back to the same row.
 // The page has the keys: ↑ and ↓ move over the commits or the files of the open one, Enter opens a commit, Page Up and Page
-// Down read on, / and ⌘F search, and Escape takes one step back, at last to Source control's list.
+// Down read on, / and ⌘F search, and Escape takes one step back, at last to Changes.
+use std::collections::HashSet;
 use std::ops::Range;
 use std::rc::Rc;
 use std::time::Duration;
@@ -9,20 +10,20 @@ use std::time::Duration;
 use crate::page_text::PageText;
 use crate::theme::kit::Tip as _;
 use gpui_kit::component::input::{Escape, Input, InputEvent, InputState};
-use gpui_kit::component::{ElementExt, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use tilework_gpui::Button;
+use tilework_gpui::{Avatar, Button, Field, IconButton, Modal};
 
-use super::commit::{Shown, What};
-use super::lanes::{Half, Laid, LaneRow, layout};
+use super::commit::{Shown, WORKTREE, What};
 use super::rules::step_to;
-use crate::diff::{DiffMode, DiffPane};
+use super::{Leads, OpenFile, frame};
+use crate::diff::{Shape, counts};
 use crate::net::{Api, GraphCommit};
 use crate::shell::FindInChat;
-use crate::sidebar::parts;
 use crate::theme::Colors;
-use crate::theme::{Theme, keys, kit, tokens};
+use crate::theme::menu::{self, Entry};
+use crate::theme::press::on;
+use crate::theme::{Theme, group_line, kit, nothing, tokens};
 use crate::time::{clock, day, day_start, now_ms, stamp};
 use crate::workspace::files::fetch;
 
@@ -35,16 +36,11 @@ const PAGE_ONLY: &str = "History && !Input";
 const PAGE: usize = 200;
 // How long the typing rests before a search goes out.
 const REST: Duration = Duration::from_millis(200);
-const ROW_H: Pixels = tokens::H_TREE;
-const LANE_W: Pixels = tokens::SPACE_12;
-const AUTHOR_W: Pixels = px(112.);
-const HASH_W: Pixels = px(64.);
-// Room for "22 Dec 2025".
-const WHEN_W: Pixels = px(84.);
-// A narrower page has the hash in the row's tooltip.
-const NARROW: Pixels = px(720.);
-// The branches and tags a row of a narrow page names; the rest are in its tooltip.
-const NARROW_REFS: usize = 2;
+// A commit and the line over a day are of one height, as the list wants it.
+const ROW_H: Pixels = px(36.);
+const DAY: i64 = 24 * 60 * 60 * 1000;
+const NOT_PUSHED: &str = "Not pushed";
+const COMPARE_W: Pixels = px(560.);
 // The rows Page Up and Page Down go over.
 const ROWS: isize = 20;
 
@@ -67,7 +63,7 @@ pub struct CloseHistory;
 // The commits a search found.
 #[derive(Default)]
 struct Found {
-    commits: Vec<GraphCommit>,
+    commits: Rc<Vec<GraphCommit>>,
     more: bool,
     at: usize,
     // The words the commits are for; none before the first answer.
@@ -81,8 +77,18 @@ pub struct History {
     pub focus: FocusHandle,
     pub(super) api: Api,
     pub(super) chat: String,
-    rows: Rc<Vec<(GraphCommit, LaneRow)>>,
-    lanes: Vec<Option<String>>,
+    // The name of the chat's folder.
+    pub folder: String,
+    rows: Rc<Vec<GraphCommit>>,
+    // The branch the folder is on, and its commits that no remote branch has.
+    branch: String,
+    local: HashSet<String>,
+    // Those of every branch show.
+    all: bool,
+    // The days that are folded.
+    folded: HashSet<String>,
+    // The field of the search shows.
+    searching: bool,
     more: bool,
     loaded: bool,
     // The row the keys act on.
@@ -106,41 +112,41 @@ pub struct History {
     note: Option<&'static str>,
     pub(super) shown: Option<Shown>,
     pub(super) reads: u64,
-    pub(super) mode: DiffMode,
-    pub(super) diff_pane: DiffPane,
-    // Where the diff is scrolled to with word wrap off.
-    pub(super) wide: ScrollHandle,
-    pub(super) message_scroll: ScrollHandle,
-    // The message is longer than its part of the page, and shows in full.
-    pub(super) long: bool,
-    pub(super) whole: bool,
-    pub(super) files_scroll: ScrollHandle,
-    // The width of the page.
-    room: Pixels,
+    pub(super) shape: Shape,
     _subs: Vec<Subscription>,
 }
 
 impl EventEmitter<CloseHistory> for History {}
+impl EventEmitter<Leads> for History {}
+impl EventEmitter<OpenFile> for History {}
+
+// What the list shows: the line over a day with how many it has, a commit by its place, or the way to more.
+#[derive(Clone, Debug, PartialEq)]
+enum Line {
+    Day(String, usize),
+    Commit(usize),
+    More,
+}
 
 fn is_stash(c: &GraphCommit) -> bool {
     c.refs.iter().any(|r| r.kind == "stash")
 }
 
-// The time of a commit of today, else its day.
-fn when(at: i64, now: i64) -> String {
-    if day_start(at) == day_start(now) {
-        clock(at)
-    } else {
-        day(at, now)
+fn day_name(at: i64, now: i64) -> String {
+    match (day_start(now) - day_start(at)) / DAY {
+        i64::MIN..=0 => "Today".into(),
+        // A day with the change to summer time is an hour shorter.
+        1 => "Yesterday".into(),
+        _ => day(at, now),
     }
 }
 
 impl History {
     pub fn new(api: Api, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut input = |hint: &'static str| cx.new(|cx| InputState::new(window, cx).placeholder(hint));
-        let query = input("Search commits");
-        let a = input("From: branch or hash");
-        let b = input("To: HEAD when empty");
+        let query = input("Words, author:, file: or sha:");
+        let a = input("A branch or a commit");
+        let b = input("The newest commit");
         let mut subs: Vec<Subscription> = [&a, &b]
             .into_iter()
             .map(|i| {
@@ -162,8 +168,13 @@ impl History {
             focus: cx.focus_handle(),
             api,
             chat: String::new(),
+            folder: String::new(),
             rows: Rc::default(),
-            lanes: Vec::new(),
+            branch: String::new(),
+            local: HashSet::new(),
+            all: false,
+            folded: HashSet::new(),
+            searching: false,
             more: false,
             loaded: false,
             at: 0,
@@ -182,14 +193,7 @@ impl History {
             note: None,
             shown: None,
             reads: 0,
-            mode: DiffMode::Inline,
-            diff_pane: DiffPane::default(),
-            wide: ScrollHandle::new(),
-            message_scroll: ScrollHandle::new(),
-            long: false,
-            whole: false,
-            files_scroll: ScrollHandle::new(),
-            room: px(0.),
+            shape: Shape::default(),
             _subs: subs,
         }
     }
@@ -200,8 +204,11 @@ impl History {
         self.found = None;
         self.search_soon = None;
         self.unpaged = None;
-        self.lanes.clear();
         self.rows = Rc::default();
+        self.local.clear();
+        self.branch.clear();
+        self.folded.clear();
+        self.searching = false;
         self.more = false;
         self.loaded = false;
         self.at = 0;
@@ -212,6 +219,7 @@ impl History {
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.shown = None;
         self.comparing = false;
+        self.searching = false;
         self.at = 0;
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         self.clear_search(window, cx);
@@ -229,10 +237,10 @@ impl History {
             return;
         }
         self.asked += 1;
-        let (api, chat, asked) = (self.api.clone(), self.chat.clone(), self.asked);
+        let (api, chat, asked, all) = (self.api.clone(), self.chat.clone(), self.asked, self.all);
         fetch(
             cx,
-            move || api.graph(&chat, skip, PAGE),
+            move || api.graph(&chat, skip, PAGE, all),
             move |h, r, cx| {
                 if h.asked != asked {
                     return;
@@ -242,10 +250,11 @@ impl History {
                         h.unpaged = None;
                         h.loaded = true;
                         h.more = page.more;
-                        let on = h.rows.get(h.at).map(|r| r.0.hash.clone());
+                        let on = h.rows.get(h.at).map(|r| r.hash.clone());
                         if skip == 0 {
-                            h.lanes.clear();
                             h.rows = Rc::default();
+                            h.branch = page.head;
+                            h.local = page.local.into_iter().collect();
                         }
                         h.append(page.commits);
                         if skip == 0 {
@@ -259,32 +268,24 @@ impl History {
         );
     }
 
+    // What git set aside is in Kept copies. Those that are not pushed come first.
     fn append(&mut self, page: Vec<GraphCommit>) {
-        let laid: Vec<Laid> = page
-            .iter()
-            .map(|c| Laid {
-                hash: &c.hash,
-                parents: &c.parents,
-                stash: is_stash(c),
-            })
-            .collect();
-        let (rows, lanes) = layout(&self.lanes, &laid);
-        self.lanes = lanes;
         let mut all = (*self.rows).clone();
-        all.extend(page.into_iter().zip(rows));
+        all.extend(page.into_iter().filter(|c| !is_stash(c)));
+        all.sort_by_key(|c| !self.local.contains(&c.hash));
         self.rows = Rc::new(all);
     }
 
-    // The next page of the graph or of what was found. A page has its stashes on top of its commits.
+    // The next page of the commits or of what was found.
     fn load_more(&mut self, cx: &mut Context<Self>) {
         match &self.found {
             Some(f) => self.search(f.commits.len(), cx),
-            None => self.load_page(self.rows.iter().filter(|r| !is_stash(&r.0)).count(), cx),
+            None => self.load_page(self.rows.len(), cx),
         }
     }
 
     fn row_of(&self, hash: &str) -> Option<usize> {
-        self.rows.iter().position(|r| r.0.hash == hash)
+        self.rows.iter().position(|r| r.hash == hash)
     }
 
     // The words in the search field changed.
@@ -320,12 +321,13 @@ impl History {
                 };
                 match r {
                     Ok(page) => {
+                        let mut all = if skip == 0 { vec![] } else { (*f.commits).clone() };
                         if skip == 0 {
-                            f.commits.clear();
                             f.at = 0;
                             f.scroll.scroll_to_item(0, ScrollStrategy::Top);
                         }
-                        f.commits.extend(page.commits);
+                        all.extend(page.commits);
+                        f.commits = Rc::new(all);
                         f.more = page.more;
                         f.text = Some(text);
                         f.failed = None;
@@ -367,6 +369,7 @@ impl History {
     fn focus_search(&mut self, _: &FindInChat, window: &mut Window, cx: &mut Context<Self>) {
         self.leave_shown();
         self.opens_first = false;
+        self.searching = true;
         self.query.update(cx, |q, cx| {
             q.focus(window, cx);
             q.select_all(window, cx);
@@ -389,13 +392,12 @@ impl History {
         self.show(What::Range { a, b, three }, None, cx);
     }
 
-    fn toggle_compare(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.comparing = !self.comparing;
+    // Asks which two versions to compare, from the default branch when nothing was typed yet.
+    pub fn ask_compare(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.comparing = true;
         self.note = None;
-        if self.comparing {
-            self.a.update(cx, |a, cx| a.focus(window, cx));
-        } else {
-            self.focus.focus(window, cx);
+        if self.a.read(cx).value().is_empty() {
+            self.a.update(cx, |a, cx| a.set_value("main", window, cx));
         }
         cx.notify();
     }
@@ -415,12 +417,47 @@ impl History {
         self.compare(cx);
     }
 
-    // How many rows the list has, with "Load more", and the one the keys act on.
+    // How many commits the list has, with "Load more", and the one the keys act on.
     fn list(&self) -> (usize, usize) {
         match &self.found {
             Some(f) => (f.commits.len() + usize::from(f.more), f.at),
             None => (self.rows.len() + usize::from(self.more), self.at),
         }
+    }
+
+    fn commits(&self) -> &Rc<Vec<GraphCommit>> {
+        self.found.as_ref().map_or(&self.rows, |f| &f.commits)
+    }
+
+    // The commits by day, with those that are not pushed first.
+    fn lines(&self) -> Vec<Line> {
+        let (now, commits) = (now_ms(), self.commits());
+        let name = |c: &GraphCommit| {
+            if self.found.is_none() && self.local.contains(&c.hash) {
+                NOT_PUSHED.to_owned()
+            } else {
+                day_name(c.at as i64, now)
+            }
+        };
+        let mut out: Vec<Line> = vec![];
+        let mut head = None;
+        for (i, commit) in commits.iter().enumerate() {
+            let name = name(commit);
+            match head.and_then(|at: usize| out.get_mut(at)) {
+                Some(Line::Day(day, n)) if *day == name => *n += 1,
+                _ => {
+                    head = Some(out.len());
+                    out.push(Line::Day(name.clone(), 1));
+                }
+            }
+            if !self.folded.contains(&name) {
+                out.push(Line::Commit(i));
+            }
+        }
+        if self.list().0 > commits.len() {
+            out.push(Line::More);
+        }
+        out
     }
 
     fn set_at(&mut self, i: usize) {
@@ -429,7 +466,15 @@ impl History {
             None => (&mut self.at, &self.scroll),
         };
         *at = i;
-        scroll.scroll_to_item(i, ScrollStrategy::Nearest);
+        let scroll = scroll.clone();
+        let of = |l: &Line| match l {
+            Line::Commit(at) => *at == i,
+            Line::More => i == self.commits().len(),
+            Line::Day(..) => false,
+        };
+        if let Some(line) = self.lines().iter().position(of) {
+            scroll.scroll_to_item(line, ScrollStrategy::Nearest);
+        }
     }
 
     fn is_typing(&self, window: &Window, cx: &App) -> bool {
@@ -469,7 +514,7 @@ impl History {
         let (n, at) = self.list();
         let commit = match &self.found {
             Some(f) => f.commits.get(at).cloned(),
-            None => self.rows.get(at).map(|r| r.0.clone()),
+            None => self.rows.get(at).cloned(),
         };
         match commit {
             Some(c) => self.show(What::Commit(c), None, cx),
@@ -499,7 +544,8 @@ impl History {
             self.note = None;
         } else if self.shown.is_some() {
             self.leave_shown();
-        } else if self.found.is_some() {
+        } else if self.searching {
+            self.searching = false;
             self.clear_search(window, cx);
         } else if !typing {
             cx.emit(CloseHistory);
@@ -507,17 +553,17 @@ impl History {
         cx.notify();
     }
 
+    // Why the commits could not be read. Without any the whole page says it.
     fn failed_el(&self, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
         let (what, skip, why) = match (&self.found, &self.unpaged) {
             (Some(f), _) => {
                 let (skip, why) = f.failed.as_ref()?;
                 ("search the commits", *skip, why)
             }
-            (None, Some((0, why))) => ("load the history", 0, why),
-            (None, Some((skip, why))) => ("load more of the history", *skip, why),
+            (None, Some((skip, why))) if *skip > 0 || !self.rows.is_empty() => ("load more of the commits", *skip, why),
             _ => return None,
         };
-        let retry = kit::button("history-retry", "Retry", c).on_click(cx.listener(move |h, _, _, cx| {
+        let retry = kit::button("history-retry", "Try again", c).on_click(cx.listener(move |h, _, _, cx| {
             if h.found.is_some() {
                 h.search(skip, cx);
             } else {
@@ -525,13 +571,24 @@ impl History {
             }
         }));
         let line = crate::theme::failed(cx, format!("Could not {what}: {why}"), Some(retry), c);
-        Some(line.w_auto().flex_none().m(tokens::SPACE_8))
+        Some(line.w_auto().flex_none().mx(tokens::SPACE_16).mb(tokens::SPACE_8))
     }
-}
 
-impl History {
+    fn day_line(&self, name: &str, n: usize, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
+        let (open, key) = (!self.folded.contains(name), name.to_owned());
+        let line = group_line(SharedString::from(format!("day-{name}")), name.to_owned(), n, open, c);
+        let line = line.on_click(cx.listener(move |h, _, _, cx| {
+            if !h.folded.remove(&key) {
+                h.folded.insert(key.clone());
+            }
+            cx.notify();
+        }));
+        div().px(tokens::SPACE_8).child(line).into_any_element()
+    }
+
     fn commit_row(&self, i: usize, keys: bool, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
         let (_, at) = self.list();
+        let hover = c.background_row_hover;
         let row = div()
             .id(("commit", i))
             .relative()
@@ -540,15 +597,17 @@ impl History {
             .items_center()
             .gap(tokens::SPACE_8)
             .h(ROW_H)
-            .px(tokens::SPACE_12)
+            .px(tokens::SPACE_8)
+            .rounded(tokens::R_CONTROL)
+            .text_size(tokens::TEXT_SMALL)
             .whitespace_nowrap()
             .overflow_hidden()
             .cursor_pointer()
             .map(|d| {
-                if i == at {
+                if i == at && keys {
                     kit::picked(d, keys, c)
                 } else {
-                    d.hover(|d| d.bg(c.list_hover))
+                    d.hover(move |d| d.bg(hover))
                 }
             })
             .on_click(cx.listener(move |h, _, window, cx| {
@@ -556,253 +615,256 @@ impl History {
                 h.set_at(i);
                 h.open_row(cx);
             }));
-        let (commit, lanes) = match &self.found {
-            Some(f) => (f.commits.get(i), None),
-            None => {
-                let row = self.rows.get(i);
-                (row.map(|r| &r.0), row.map(|r| lanes_el(r.1.clone(), c)))
-            }
+        let framed = |row: Stateful<Div>| div().px(tokens::SPACE_8).child(row).into_any_element();
+        let Some(commit) = self.commits().get(i) else {
+            return framed(row.text_color(c.fg_muted).child("Load more"));
         };
-        let Some(commit) = commit else {
-            return row.text_color(c.fg_muted).child("Load more").into_any_element();
-        };
-        let narrow = self.room < NARROW;
-        let chip = |name: String, tone: Hsla| {
+        let small = |text: String| {
             div()
-                .min_w_0()
-                .px(tokens::SPACE_4)
-                .rounded(tokens::R_ROW)
-                .border_1()
-                .border_color(c.border_strong)
-                .overflow_hidden()
-                .text_ellipsis()
+                .flex_none()
                 .text_size(tokens::TEXT_META)
-                .text_color(tone)
-                .child(name)
+                .text_color(c.fg_muted)
+                .child(text)
         };
-        let names = commit.refs.len();
-        let most = if narrow { NARROW_REFS.min(names) } else { names };
-        let refs = commit.refs[..most]
-            .iter()
-            .map(|r| chip(r.name.clone(), if r.kind == "head" { c.accent } else { c.fg_muted }));
-        let rest = (names > most).then(|| chip(format!("+{}", names - most), c.fg_muted).flex_none());
         let hash: String = commit.hash.chars().take(7).collect();
         let (at_ms, now) = (commit.at as i64, now_ms());
-        let title = div().flex_1().min_w_0().text_color(c.fg_strong);
-        row.children(lanes)
-            .when(!commit.refs.is_empty(), |d| {
-                d.child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .max_w(relative(0.35))
-                        .gap(tokens::SPACE_4)
-                        .overflow_hidden()
-                        .children(refs)
-                        .children(rest),
-                )
-            })
-            .child(if narrow {
-                let subject = commit.subject.clone();
-                title.overflow_hidden().text_ellipsis().child(subject)
-            } else {
-                title.child(kit::cut(commit.subject.clone()))
-            })
+        // The branches and tags that stand on it.
+        let names: Vec<&str> = commit.refs.iter().map(|r| r.name.as_str()).collect();
+        let named = (!names.is_empty()).then(|| small(names.join(", ")).flex_shrink_1().max_w(px(260.)).truncate());
+        let tip = format!("{} · {}", commit.author, stamp(at_ms, now));
+        let row = row
+            .child(kit::icon("git-commit", tokens::ICON, c.fg_muted).flex_none())
             .child(
-                kit::meta(commit.author.clone(), c.fg_muted)
-                    .w(AUTHOR_W)
-                    .when(narrow, |d| d.w_auto().max_w(AUTHOR_W)),
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(c.fg_strong)
+                    .child(kit::cut(commit.subject.clone())),
             )
-            .when(!narrow, |d| {
-                d.child(
-                    div()
-                        .flex_none()
-                        .w(HASH_W)
-                        .font_family(tokens::FONT_CODE)
-                        .text_color(c.fg_muted)
-                        .child(hash.clone()),
-                )
-            })
-            .child(kit::meta(when(at_ms, now), c.fg_muted).w(WHEN_W).text_right())
-            .when(narrow, |d| {
-                let whole = format!("{} · {} · {hash}", commit.author, stamp(at_ms, now));
-                let mut lines = vec![commit.subject.clone(), whole];
-                if names > 0 {
-                    let all: Vec<&str> = commit.refs.iter().map(|r| r.name.as_str()).collect();
-                    lines.push(all.join(", "));
-                }
-                d.tip(lines.join("\n"))
-            })
-            .into_any_element()
+            .children(named)
+            .child(small(hash).font_family(tokens::FONT_CODE))
+            .child(Avatar::new(commit.author.clone()).small())
+            .child(small(clock(at_ms)).w(px(38.)).text_right())
+            .tip(tip);
+        framed(row)
     }
 
-    fn list_el(&self, cx: &mut Context<Self>) -> AnyElement {
-        let c = Theme::of(cx).c;
-        let (n, _) = self.list();
-        let (id, scroll, ready, failed) = match &self.found {
-            Some(f) => ("found", &f.scroll, f.text.is_some(), f.failed.is_some()),
-            None => ("graph", &self.scroll, self.loaded, self.unpaged.is_some()),
+    fn list_el(&self, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
+        let (scroll, ready, failed) = match &self.found {
+            Some(f) => (&f.scroll, f.text.is_some(), f.failed.is_some()),
+            None => (&self.scroll, self.loaded, self.unpaged.is_some()),
         };
-        if n > 0 {
+        let lines = self.lines();
+        if !lines.is_empty() {
+            let c = *c;
+            let id = if self.found.is_some() { "found" } else { "commits" };
+            let more = self.commits().len();
+            let n = lines.len();
             let rows = cx.processor(move |h: &mut Self, range: Range<usize>, window, cx| {
                 let keys = h.focus.is_focused(window);
-                range.map(|i| h.commit_row(i, keys, &c, cx)).collect()
+                range
+                    .map(|at| match &lines[at] {
+                        Line::Day(name, n) => h.day_line(name, *n, &c, cx),
+                        Line::Commit(i) => h.commit_row(*i, keys, &c, cx),
+                        Line::More => h.commit_row(more, keys, &c, cx),
+                    })
+                    .collect()
             });
             return uniform_list(id, n, rows)
                 .track_scroll(scroll)
                 .size_full()
                 .into_any_element();
         }
-        // The line above says why.
         if failed {
-            return div().into_any_element();
+            // The line above says why a search failed.
+            let Some((_, why)) = self.unpaged.as_ref().filter(|_| self.found.is_none()) else {
+                return div().into_any_element();
+            };
+            let again = Button::new("history-retry", "Try again").on_click(cx.listener(|h, _, _, cx| h.reload(cx)));
+            let again = Some(again.into_any_element());
+            return nothing("The commits could not be read", why.clone(), again, c).into_any_element();
         }
-        let page = div().p(tokens::SPACE_16);
         if !ready {
-            return page.child(kit::loading((id, 0usize), 8)).into_any_element();
+            let loading = kit::loading("commits-loading", 8);
+            return div().px(tokens::SPACE_16).child(loading).into_any_element();
         }
         let text = self.found.as_ref().and_then(|f| f.text.as_ref());
-        let empty = match text {
-            Some(text) => kit::empty_state(
-                "search",
-                "No commits found",
-                format!("Nothing matches “{text}”. You can also search with author:name, file:name or sha:hash."),
-                &c,
-            ),
-            None => kit::empty_state("history", "No commits yet", "The commits of this folder show here.", &c),
+        match text {
+            Some(text) => {
+                let under =
+                    format!("Nothing matches “{text}”. You can also search with author:name, file:name or sha:hash.");
+                nothing("No commits found", under, None, c)
+            }
+            None => nothing("No commits yet", "The first commit shows here.", None, c),
+        }
+        .into_any_element()
+    }
+
+    // The branch or all of them, and the search.
+    fn tools(&self, cx: &Context<Self>) -> [AnyElement; 2] {
+        let pick = |label: String, all: bool, now: bool| {
+            let me = cx.weak_entity();
+            Entry::toggle(label, now, move |_, cx| {
+                let _ = me.update(cx, |h, cx| {
+                    h.all = all;
+                    h.at = 0;
+                    h.rows = Rc::default();
+                    h.loaded = false;
+                    h.reload(cx);
+                });
+            })
         };
-        page.child(empty).into_any_element()
+        let branch = if self.branch.is_empty() {
+            "This branch".to_owned()
+        } else {
+            self.branch.clone()
+        };
+        let label = if self.all {
+            "All branches".to_owned()
+        } else {
+            branch.clone()
+        };
+        let scope = Button::new("history-branch", label)
+            .icon("git-branch")
+            .round()
+            .menu(vec![
+                pick(branch, false, !self.all),
+                pick("All branches".into(), true, self.all),
+            ]);
+        let search = IconButton::new("history-search", "Search commits", "search")
+            .round()
+            .on(self.searching)
+            .on_click(cx.listener(|h, _, window, cx| {
+                if h.searching {
+                    h.step_back(window, cx);
+                } else {
+                    h.focus_search(&FindInChat, window, cx);
+                }
+            }));
+        [scope.into_any_element(), search.into_any_element()]
     }
 
     fn head_el(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let is_commit = self.shown.as_ref().is_some_and(|s| s.heading().is_none());
-        let head = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(tokens::SPACE_8)
-            .px(tokens::SPACE_12)
-            .h(tokens::H_HEADER)
-            .border_b_1()
-            .border_color(c.border);
-        let head = match &self.shown {
-            Some(s) => head
-                .child(
-                    quiet("history-back", "← History", c)
-                        .tip("Back to the commits (Escape)")
-                        .on_click(cx.listener(|h, _, window, cx| {
-                            h.focus.focus(window, cx);
-                            h.comparing = false;
-                            h.leave_shown();
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_color(c.fg_muted)
-                        .children(s.heading().map(kit::cut)),
-                )
-                .child(self.mode_el(cx)),
-            None => head
-                .child(
-                    div()
-                        .flex_none()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(c.fg_strong)
-                        .child("History"),
-                )
-                .child(
-                    div().flex_1().min_w_0().child(
-                        kit::search(&self.query, c)
-                            .h(tokens::H_NAV)
-                            .max_w(px(360.))
-                            .px(tokens::SPACE_8),
-                    ),
-                ),
+        let me = cx.weak_entity();
+        let entry = |label: &'static str, icon: &'static str, act: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+            let me = me.clone();
+            Entry::new(label, icon, move |window, cx| {
+                let _ = me.update(cx, |h, cx| act(h, window, cx));
+            })
         };
-        head.when(!is_commit, |d| {
-            let label = if self.comparing { "Cancel" } else { "Compare" };
-            d.child(
-                quiet("history-compare", label, c)
-                    .tab_index(0)
-                    .key_context(keys::CONTROL)
-                    .focus_visible({
-                        let focus = c.focus;
-                        move |d| d.border_color(focus)
-                    })
-                    .on_click(cx.listener(|h, _, window, cx| h.toggle_compare(window, cx))),
-            )
-        })
-        .when(self.shown.is_none(), |d| {
-            d.child(
-                parts::act("history-reload", "refresh", c)
-                    .tip("Refresh")
-                    .on_click(cx.listener(|h, _, _, cx| h.reload(cx))),
-            )
-        })
-        .child(
-            parts::act("history-close", "close", c)
-                .tip("Close")
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(CloseHistory))),
-        )
+        let path = frame::path(&self.folder, cx);
+        let Some(s) = &self.shown else {
+            let menu = vec![
+                entry("Compare two versions", "diff", Self::ask_compare),
+                entry("Refresh", "refresh", |h, _, cx| h.reload(cx)),
+            ];
+            return frame::head(path.here("Changes"), c)
+                .child(menu::more("history-more", menu))
+                .child(div().flex_1())
+                .child(self.session_button(cx));
+        };
+        let back = on(cx, |h, window, cx| {
+            h.focus.focus(window, cx);
+            h.leave_shown();
+            cx.notify();
+        });
+        let (add, del) = s.sums();
+        let shape = |label: &'static str, on: bool, set: fn(&mut Shape)| {
+            let me = me.clone();
+            Entry::toggle(label, on, move |_, cx| {
+                let _ = me.update(cx, |h, cx| {
+                    set(&mut h.shape);
+                    h.reshape(cx);
+                });
+            })
+        };
+        let mut menu = vec![];
+        if let What::Commit(commit) = &s.what {
+            let hash = commit.hash.clone();
+            menu.push(Entry::new("Copy hash", "copy", move |_, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(hash.clone()));
+            }));
+            menu.push(entry("Compare with main", "diff", |h, window, cx| {
+                if let Some(What::Commit(commit)) = h.shown.as_ref().map(|s| s.what.clone()) {
+                    h.show_range("main", &commit.hash, window, cx);
+                }
+            }));
+        } else {
+            menu.push(entry("Compare two versions", "diff", Self::ask_compare));
+        }
+        menu.push(shape("Unified", !self.shape.split, |s| s.split = false).apart());
+        menu.push(shape("Side by side", self.shape.split, |s| s.split = true));
+        menu.push(shape("Hide changes in spaces", self.shape.no_spaces, |s| {
+            s.no_spaces = !s.no_spaces
+        }));
+        frame::head(path.step("Commits", back).here(s.heading()), c)
+            .child(counts(add, del, c))
+            .child(menu::more("commit-more", menu))
+            .child(div().flex_1())
+            .child(self.session_button(cx))
     }
 
-    fn compare_el(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
-        div()
-            .flex()
-            .flex_none()
-            .flex_wrap()
-            .items_center()
-            .gap(tokens::SPACE_8)
-            .px(tokens::SPACE_12)
-            .py(tokens::SPACE_8)
-            .border_b_1()
-            .border_color(c.border)
-            .child(div().flex_1().min_w(px(160.)).child(Input::new(&self.a).small()))
-            .child(div().flex_1().min_w(px(160.)).child(Input::new(&self.b).small()))
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(tokens::SPACE_8)
-                    .key_context(keys::CONTROL)
-                    .child(
-                        kit::toggle("compare-three", "Merge base", self.three, c)
-                            .tip("Compare from the refs' merge base (three dots)")
-                            .on_click(cx.listener(|h, _, _, cx| {
-                                h.three = !h.three;
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        Button::new("compare-run", "Compare")
-                            .tip("WORKTREE in To stands for the files on disk")
-                            .on_click(cx.listener(|h, _, _, cx| h.compare(cx))),
-                    ),
+    fn session_button(&self, cx: &Context<Self>) -> IconButton {
+        IconButton::new("history-session", "Open the session", "comment")
+            .round()
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(Leads::Chat)))
+    }
+
+    // The question which two versions to compare.
+    fn compare_el(&self, cx: &mut Context<Self>) -> Modal {
+        let close = |h: &mut Self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>| {
+            h.comparing = false;
+            h.note = None;
+            h.focus.focus(window, cx);
+            cx.notify();
+        };
+        let me = cx.weak_entity();
+        let three = tilework_gpui::Checkbox::new("compare-three", "From where the two parted", self.three).on_change(
+            move |on, _, cx| {
+                let on = *on;
+                let _ = me.update(cx, |h, cx| {
+                    h.three = on;
+                    cx.notify();
+                });
+            },
+        );
+        let me = cx.weak_entity();
+        let disk = Button::new("compare-disk", "With the files on disk")
+            .quiet()
+            .on_click(move |_, window, cx| {
+                let _ = me.update(cx, |h, cx| {
+                    h.b.update(cx, |b, cx| b.set_value(WORKTREE, window, cx));
+                    h.compare(cx);
+                });
+            });
+        Modal::new("history-compare", "Compare two versions", cx.listener(close))
+            .width(COMPARE_W)
+            .focus(&self.a.focus_handle(cx))
+            .child(Field::text("From", &self.a).error(self.note))
+            .child(Field::text("With", &self.b).help("A branch, a tag or the number of a commit"))
+            .child(three)
+            .button(disk)
+            .button(
+                Button::new("compare-run", "Compare")
+                    .primary()
+                    .on_click(cx.listener(|h, _, _, cx| h.compare(cx))),
             )
-            .children(self.note.map(|n| {
-                div()
-                    .w_full()
-                    .text_size(tokens::TEXT_SMALL)
-                    .text_color(c.fg_muted)
-                    .child(n)
-            }))
     }
 
     // What a chat reads of it: the open commit, else the commits.
     pub fn page_text(&self) -> PageText {
-        let page = PageText::new("History");
+        let page = PageText::new("Commits");
         if let Some(open) = &self.shown {
             return open.page_text(page);
         }
         let commit = |c: &GraphCommit| format!("{} {} by {}", c.hash, c.subject, c.author);
-        match &self.found {
-            Some(f) => page.list("Found commits", f.commits.iter().map(commit)),
-            None => page.list("Commits", self.rows.iter().map(|(c, _)| commit(c))),
-        }
+        let title = if self.found.is_some() {
+            "Found commits"
+        } else {
+            "Commits"
+        };
+        page.list(title, self.commits().iter().map(commit))
     }
 
     pub fn bridge_state(&self) -> serde_json::Value {
@@ -817,39 +879,6 @@ impl History {
     }
 }
 
-// The height of the header's controls.
-fn quiet(id: &'static str, label: &'static str, c: &Colors) -> Stateful<Div> {
-    kit::button(id, label, c).h(tokens::H_TREE).px(tokens::SPACE_8)
-}
-
-fn lanes_el(row: LaneRow, c: &Colors) -> impl IntoElement {
-    let colors = [c.hue_blue, c.ok, c.hue_amber, c.hue_violet, c.hue_teal];
-    let tone = move |n: usize| colors[n % colors.len()];
-    let width = row.width;
-    canvas(
-        |_, _, _| {},
-        move |b, _, window, _| {
-            let x = |lane: usize| b.origin.x + LANE_W * (lane as f32 + 0.5);
-            let (top, mid, bottom) = (b.origin.y, b.origin.y + ROW_H / 2., b.origin.y + ROW_H);
-            for l in &row.lines {
-                let (y0, y1) = if l.half == Half::Top { (top, mid) } else { (mid, bottom) };
-                let mut p = PathBuilder::stroke(px(1.5));
-                p.move_to(point(x(l.from), y0));
-                p.line_to(point(x(l.to), y1));
-                if let Ok(path) = p.build() {
-                    window.paint_path(path, tone(l.tone));
-                }
-            }
-            let r = px(4.);
-            let dot = Bounds::new(point(x(row.lane) - r, mid - r), size(r * 2., r * 2.));
-            window.paint_quad(fill(dot, tone(row.lane)).corner_radii(r));
-        },
-    )
-    .flex_none()
-    .w(LANE_W * width as f32)
-    .h(ROW_H)
-}
-
 impl Render for History {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // The fields went away with the answer to a comparison.
@@ -861,16 +890,25 @@ impl Render for History {
             self.focus.focus(window, cx);
         }
         let c = Theme::of(cx).c;
-        let failed = if self.shown.is_none() {
-            self.failed_el(&c, cx)
-        } else {
-            None
-        };
+        let listed = self.shown.is_none();
+        let failed = listed.then(|| self.failed_el(&c, cx)).flatten();
         let body = match &self.shown {
-            Some(s) => self.shown_el(s, window, cx).into_any_element(),
-            None => self.list_el(cx),
+            Some(s) => self.shown_el(s, cx).into_any_element(),
+            None => self.list_el(&c, cx),
         };
-        let me = cx.entity().downgrade();
+        let tabs = listed.then(|| {
+            frame::tabs(1, |_, _, cx| cx.emit(CloseHistory), cx)
+                .child(div().flex_1())
+                .children(self.tools(cx))
+        });
+        let search = (listed && self.searching).then(|| {
+            div()
+                .flex_none()
+                .px(tokens::SPACE_16)
+                .pb(tokens::SPACE_8)
+                .child(Input::new(&self.query))
+        });
+        let ask = self.comparing.then(|| self.compare_el(cx));
         div()
             .key_context(CONTEXT)
             .track_focus(&self.focus)
@@ -885,22 +923,12 @@ impl Render for History {
             .flex()
             .flex_col()
             .size_full()
-            .bg(c.surf_bg)
-            .on_prepaint(move |b, window, cx| {
-                let room = b.size.width;
-                let me = me.clone();
-                window.defer(cx, move |_, cx| {
-                    let _ = me.update(cx, |h, cx| {
-                        if h.room != room {
-                            h.room = room;
-                            cx.notify();
-                        }
-                    });
-                });
-            })
+            .text_size(tokens::TEXT_BODY)
             .child(self.head_el(&c, cx))
-            .when(self.comparing, |d| d.child(self.compare_el(&c, cx)))
+            .children(tabs)
+            .children(search)
             .children(failed)
             .child(div().flex_1().min_h_0().child(body))
+            .children(ask)
     }
 }

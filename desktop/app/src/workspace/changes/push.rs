@@ -15,6 +15,7 @@ const ASK_EVERY: Duration = Duration::from_secs(1);
 const LOOK_EVERY: Duration = Duration::from_secs(30);
 
 // Where the page leads to.
+#[derive(Clone)]
 pub enum Leads {
     // Sends this to the chat.
     Say(String),
@@ -23,6 +24,10 @@ pub enum Leads {
     // What can go to customers.
     Live,
     Commit(GraphCommit),
+    // The files of the folder.
+    Files,
+    // Puts the change of this file in the box of the chat, not sent.
+    Show(String),
 }
 
 impl EventEmitter<Leads> for Changes {}

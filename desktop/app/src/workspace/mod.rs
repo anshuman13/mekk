@@ -16,7 +16,7 @@ use crate::sidebar::Page;
 use crate::store::{Changed, ShowFile, ShowRange, Store, Touched};
 use changes::copies::{CloseCopies, Copies, CopyGone};
 use changes::history::{CloseHistory, History};
-use changes::{Changes, Leads, OpenDiff, ShowCopies, ShowHistory, StepDiff, Wrote};
+use changes::{Changes, Leads, OpenDiff, ShowCopies, ShowHistory, Wrote};
 use editor::{Editor, GitChanged};
 use files::{Explorer, Moved, OpenFile, PreviewFile, Search, ShowCommit, Switcher, search::FilesChanged};
 use std::path::PathBuf;
@@ -126,18 +126,21 @@ impl Workspace {
             cx.subscribe_in(&changes, window, |w, _, ev: &OpenDiff, window, cx| {
                 w.main = Main::Editor;
                 w.editor.update(cx, |e, cx| e.open_diff(&ev.path, !ev.stay, window, cx));
+                cx.emit(Opened);
                 cx.notify();
-            }),
-            cx.subscribe(&changes, |w, _, ev: &StepDiff, cx| {
-                w.editor.update(cx, |e, cx| e.step_change(ev.0, cx));
             }),
             cx.subscribe_in(&changes, window, |w, _, ev: &OpenFile, window, cx| {
                 w.main = Main::Editor;
                 w.open(ev, window, cx)
             }),
-            cx.subscribe_in(&changes, window, |w, _, _: &ShowHistory, window, cx| {
+            cx.subscribe_in(&changes, window, |w, _, ev: &ShowHistory, window, cx| {
                 w.main = Main::History;
-                w.history.update(cx, |h, cx| h.open(window, cx));
+                w.history.update(cx, |h, cx| {
+                    h.open(window, cx);
+                    if ev.compare {
+                        h.ask_compare(window, cx);
+                    }
+                });
                 cx.notify();
             }),
             cx.subscribe_in(&changes, window, |w, _, ev: &Leads, window, cx| {
@@ -177,6 +180,11 @@ impl Workspace {
             cx.subscribe_in(&history, window, |w, _, _: &CloseHistory, window, cx| {
                 w.leave_main(window, cx)
             }),
+            cx.subscribe_in(&history, window, |w, _, ev: &OpenFile, window, cx| {
+                w.open(ev, window, cx)
+            }),
+            cx.subscribe(&history, |w, _, leads: &Leads, cx| w.lead(leads.clone(), cx)),
+            cx.subscribe(&copies, |w, _, leads: &Leads, cx| w.lead(leads.clone(), cx)),
             cx.subscribe_in(&changes, window, |w, _, ev: &ShowCopies, window, cx| {
                 w.main = Main::Copies;
                 w.copies.update(cx, |p, cx| p.show(ev.0.as_deref(), window, cx));
@@ -294,6 +302,11 @@ impl Workspace {
         cx.notify();
     }
 
+    // Commits and Kept copies lead away as Changes does.
+    fn lead(&self, leads: Leads, cx: &mut Context<Self>) {
+        self.changes.update(cx, |_, cx| cx.emit(leads));
+    }
+
     fn read_copies(&self, cx: &mut Context<Self>) {
         if self.main == Main::Copies {
             self.copies.update(cx, |p, cx| p.refresh(cx));
@@ -353,6 +366,10 @@ impl Workspace {
             return;
         }
         self.chat = id.clone();
+        let name = cwd.rsplit('/').next().unwrap_or_default().to_owned();
+        self.changes.update(cx, |c, _| c.folder.clone_from(&name));
+        self.history.update(cx, |h, _| h.folder.clone_from(&name));
+        self.copies.update(cx, |p, _| p.folder = name);
         self.explorer.update(cx, |e, cx| {
             e.set_root(&cwd, &dir, cx);
             e.set_chat(&id, cx)
@@ -484,10 +501,12 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let main = match self.main {
-            Main::Editor => self.editor.clone().into_any_element(),
-            Main::History => self.history.clone().into_any_element(),
-            Main::Copies => self.copies.clone().into_any_element(),
+        let main = match (self.pane, self.main) {
+            // The page Changes, which has its list and the change beside it.
+            (Pane::Changes, Main::Editor) => self.changes.clone().into_any_element(),
+            (_, Main::Editor) => self.editor.clone().into_any_element(),
+            (_, Main::History) => self.history.clone().into_any_element(),
+            (_, Main::Copies) => self.copies.clone().into_any_element(),
         };
         div().track_focus(&self.focus).flex().size_full().child(
             div()

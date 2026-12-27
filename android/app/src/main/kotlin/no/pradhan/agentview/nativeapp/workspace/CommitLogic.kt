@@ -98,7 +98,7 @@ private fun files(n: Int) = "$n ${if (n == 1) "file" else "files"}"
 private fun notPushed(n: Int) = "${commits(n)} ${if (n == 1) "is" else "are"} not pushed"
 private fun yours(n: Int) = if (n == 1) "Your commit is still" else "Your $n commits are still"
 
-private val askFix = StepPress("Ask for a fix", StepDoes.FIX)
+private val askFix = StepPress("Fix in a session", StepDoes.FIX)
 private val pushAgain = StepPress("Push again", StepDoes.PUSH)
 private val retry = StepPress("Retry", StepDoes.PUSH)
 
@@ -118,13 +118,13 @@ fun nextStep(next: GitNext, files: Int, torn: Int, mac: String): CommitStep? = w
     }
 }
 
-private val toChat = StepPress("Back to the chat", StepDoes.CHAT)
+private val toChat = StepPress("Back to the session", StepDoes.CHAT)
 private val seeLive = StepPress("See what can go live", StepDoes.LIVE)
 
 // It is there, or they are.
 private fun itIs(n: Int) = if (n == 1) "It is" else "They are"
 
-// A button, and Back to the chat beside it unless it is that one.
+// A button, and Back to the session beside it unless it is that one.
 private fun leadsOn(title: String, under: String, press: StepPress?) =
     CommitStep(title, under, press ?: toChat, toChat.takeIf { press != null })
 
@@ -174,14 +174,14 @@ private fun unsent(next: GitNext, mac: String): CommitStep {
     return CommitStep(
         if (n == 1) "The first commit is made" else "${commits(n)} are only on $mac",
         "This folder is not on GitHub yet.",
-        StepPress("Ask the chat to put it there", StepDoes.PUBLISH)
+        StepPress("Ask the session to put it there", StepDoes.PUBLISH)
     )
 }
 
 // Git's name for what it stopped in, and the button that goes on.
 private fun operationWords(op: String): Pair<String, String> {
     val name = op.replaceFirstChar { it.uppercase() }
-    return name to if (op == "merge") "Finish Merge" else "Continue $name"
+    return name to if (op == "merge") "Finish the merge" else "Continue $name"
 }
 
 // Git waits for conflicts to be solved, in the pull before a push, in an operation started elsewhere, or in none.

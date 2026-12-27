@@ -6,7 +6,7 @@ mod stage;
 mod tests;
 mod view;
 
-pub use cards::{CardItem, Cards, FileDiff, Gap, HEAD_H, Shape, card_head, counts, framed, gap_el};
+pub use cards::{CardItem, Cards, FileDiff, Gap, HEAD_H, Shape, card_head, code_text, counts, framed, gap_el};
 pub use rules::*;
 pub use stage::{index_block, stage_block, staged_block};
 pub use view::{DiffMode, DiffPane, Patch, Snippet, diff_view};

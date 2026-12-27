@@ -108,7 +108,7 @@ pub struct Stopped {
 
 pub fn stopped(op: &str) -> Option<Stopped> {
     let (op, name, finish, abort) = match op {
-        "merge" => ("merge", "Merge", "Finish Merge", "Abort Merge"),
+        "merge" => ("merge", "Merge", "Finish the merge", "Stop the merge"),
         "rebase" => ("rebase", "Rebase", "Continue Rebase", "Abort Rebase"),
         "cherry-pick" => (
             "cherry-pick",
@@ -631,7 +631,7 @@ mod tests {
     #[test]
     fn only_a_merge_offers_the_two_sides() {
         let offers = |op: &str| stopped(op).map(|s| (s.sides, s.finish, s.abort));
-        assert_eq!(offers("merge"), Some((true, "Finish Merge", "Abort Merge")));
+        assert_eq!(offers("merge"), Some((true, "Finish the merge", "Stop the merge")));
         assert_eq!(offers("rebase"), Some((false, "Continue Rebase", "Abort Rebase")));
         assert_eq!(
             offers("cherry-pick"),
