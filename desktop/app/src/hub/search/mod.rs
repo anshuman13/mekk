@@ -1,6 +1,6 @@
-// The hub Search page over the hub copy: one field over tasks and notes, meetings, their decisions, transcripts (asked of
-// the hub), the Library and Routines. Blank, it shows the recent searches; with a query, scope tabs with counts and up to 5 hits per
-// group (Show all scopes to one group, 50 at a time). Up and Down move in the hits, also from the field, and Enter opens
+// The Search page: one field over the sessions, and over the hub copy tasks and notes, meetings, their decisions, transcripts (asked of
+// the hub), the Library and Routines. Blank, it shows the last searches; with a query, a tab for each kind with its count and up to 5 hits per
+// group, whose Show more opens it. Up and Down move in the hits, also from the field, and Enter opens
 // the marked one or the first; / or Escape goes back to the field.
 pub mod recent;
 pub mod rules;
@@ -18,16 +18,21 @@ use super::heard::Heard;
 use super::meetings::decisions;
 use super::memo::Memo;
 use crate::hub::tasks::search::parse_query;
+use crate::net::MessageHit;
 use crate::page_text::PageText;
 use crate::shell::history::{Spot, Top};
+use crate::sidebar::Sidebar;
 use crate::theme::in_view::Reveal;
 use crate::time::{day_start, now_ms};
 use recent::Recents;
-use rules::{Data, Group, Hit, Kind, Results, SCOPE_PAGE, search_all, transcript_hits};
+use rules::{Data, Group, Hit, Kind, Results, SCOPE_PAGE, search_all, session_hits, transcript_hits};
 
 actions!(hub_search, [NextHit, PrevHit, OpenHit, FocusField]);
 
 const CONTEXT: &str = "HubSearch";
+// What was said is asked of the server once a word stands, from this many letters on.
+const TYPED: Duration = Duration::from_millis(250);
+const MIN_LETTERS: usize = 3;
 
 // The field is inside the page, so letters are left to it.
 const HITS_ONLY: &str = "HubSearch && !Input";
@@ -74,7 +79,7 @@ pub struct ScopeGroup {
 }
 
 // The hub's stamp, the query, and the scope with its rows shown.
-type Asked = ((u64, i64), String, &'static str, usize);
+type Asked = ((u64, i64), String, &'static str, usize, usize);
 
 pub struct HubSearch {
     hub: Entity<Hub>,
@@ -88,6 +93,13 @@ pub struct HubSearch {
     reveal: Reveal,
     recent: Entity<Recents>,
     heard: Entity<Heard>,
+    // Where the sessions come from, and what the server found said in them.
+    sidebar: Option<Entity<Sidebar>>,
+    said: Vec<MessageHit>,
+    // The groups of All that show all their hits, and the folded ones.
+    pub wide: Vec<&'static str>,
+    pub folded: Vec<&'static str>,
+    _asking: Option<Task<()>>,
     decided: Memo<(u64, i64), Vec<decisions::Group>>,
     found: Memo<Asked, Results>,
     _remembering: Option<Task<()>>,
@@ -97,7 +109,7 @@ pub struct HubSearch {
 impl HubSearch {
     pub fn new(hub: Entity<Hub>, recent: Entity<Recents>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let field =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Search tasks, meetings, Library and routines"));
+            cx.new(|cx| InputState::new(window, cx).placeholder("Search sessions, tasks, meetings and the library..."));
         let heard = cx.new(|_| Heard::new(hub.clone()));
         let subs = vec![
             cx.observe(&hub, |_, _, cx| cx.notify()),
@@ -120,11 +132,20 @@ impl HubSearch {
             reveal: Reveal::default(),
             recent,
             heard,
+            sidebar: None,
+            said: Vec::new(),
+            wide: Vec::new(),
+            folded: Vec::new(),
+            _asking: None,
             decided: Memo::default(),
             found: Memo::default(),
             _remembering: None,
             _subs: subs,
         }
+    }
+
+    pub fn use_sidebar(&mut self, sidebar: Entity<Sidebar>) {
+        self.sidebar = Some(sidebar);
     }
 
     pub fn query(&self, cx: &App) -> String {
@@ -149,10 +170,12 @@ impl HubSearch {
         self.shown = SCOPE_PAGE;
         self.cursor = None;
         self.left = None;
+        self.wide.clear();
         if q.trim().is_empty() {
             self.scope = "all";
         }
         let words = parse_query(&q).words.join(" ");
+        self.ask_sessions(words.clone(), cx);
         self.heard.update(cx, |h, cx| h.ask(words, None, cx));
         // A query that found something is remembered once it has stood for 2 seconds.
         self._remembering = (!q.trim().is_empty()).then(|| {
@@ -166,6 +189,45 @@ impl HubSearch {
             })
         });
         cx.notify();
+    }
+
+    // Asks the server in which sessions the words were said. Their names are searched at once.
+    fn ask_sessions(&mut self, words: String, cx: &mut Context<Self>) {
+        self.said.clear();
+        self._asking = None;
+        let Some(sidebar) = self.sidebar.as_ref().filter(|_| words.chars().count() >= MIN_LETTERS) else {
+            return;
+        };
+        let api = sidebar.read(cx).api(cx);
+        self._asking = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(TYPED).await;
+            let found = cx.background_spawn(async move { api.search_messages(&words) }).await;
+            let _ = this.update(cx, |s, cx| {
+                s.said = found.unwrap_or_default();
+                cx.notify();
+            });
+        }));
+    }
+
+    fn sessions(&self, cap: usize, cx: &App) -> Group {
+        let q = parse_query(&self.query(cx));
+        let chats = self
+            .sidebar
+            .as_ref()
+            .map(|s| s.read(cx).chat_names(cx))
+            .unwrap_or_default();
+        // A filter for tasks or people leaves the sessions out.
+        let plain = if q.people.is_empty() {
+            q.words.join(" ")
+        } else {
+            String::new()
+        };
+        let hits = session_hits(&chats, &self.said, &plain, now_ms() as f64);
+        Group {
+            total: hits.len(),
+            hits: hits.into_iter().take(cap).collect(),
+            folded: 0,
+        }
     }
 
     pub fn ask_again(&mut self, cx: &mut Context<Self>) {
@@ -209,7 +271,7 @@ impl HubSearch {
     }
 
     fn found(&self, cx: &App) -> usize {
-        self.results(&HashMap::new(), cx).total + self.transcripts(0, cx).total
+        self.results(&HashMap::new(), cx).total + self.transcripts(0, cx).total + self.sessions(0, cx).total
     }
 
     // The groups in page order, each capped by the scope.
@@ -218,17 +280,29 @@ impl HubSearch {
             return Vec::new();
         }
         let caps: HashMap<&str, usize> = if self.scope == "all" {
-            HashMap::new()
+            self.wide.iter().map(|k| (*k, usize::MAX)).collect()
         } else {
             HashMap::from([(self.scope, self.shown)])
         };
-        let key = (self.hub.read(cx).stamp(), self.query(cx), self.scope, self.shown);
+        let key = (
+            self.hub.read(cx).stamp(),
+            self.query(cx),
+            self.scope,
+            self.shown,
+            self.wide.len(),
+        );
         let r = self.found.get(key, || self.results(&caps, cx));
-        let said = self.transcripts(caps.get("transcripts").copied().unwrap_or(rules::GROUP_CAP), cx);
+        let cap = |k: &str| caps.get(k).copied().unwrap_or(rules::GROUP_CAP);
+        let said = self.transcripts(cap("transcripts"), cx);
         vec![
             ScopeGroup {
+                key: "sessions",
+                label: "Sessions",
+                group: self.sessions(cap("sessions"), cx),
+            },
+            ScopeGroup {
                 key: "tasks",
-                label: "Tasks and notes",
+                label: "Tasks",
                 group: r.tasks.clone(),
             },
             ScopeGroup {
@@ -279,7 +353,13 @@ impl HubSearch {
         let scope = self.shown_scope(&groups);
         groups
             .into_iter()
-            .filter(|g| scope == "all" || g.key == scope)
+            .filter(|g| {
+                if scope == "all" {
+                    !self.folded.contains(&g.key)
+                } else {
+                    g.key == scope
+                }
+            })
             .flat_map(|g| g.group.hits.into_iter().map(move |h| Pick::Hit(g.key, Box::new(h))))
             .collect()
     }
@@ -288,6 +368,21 @@ impl HubSearch {
         self.scope = scope;
         self.left = None;
         self.shown = SCOPE_PAGE;
+        self.cursor = None;
+        cx.notify();
+    }
+
+    // Shows all hits of a group on All.
+    pub fn widen(&mut self, key: &'static str, cx: &mut Context<Self>) {
+        self.wide.push(key);
+        cx.notify();
+    }
+
+    pub fn fold(&mut self, key: &'static str, cx: &mut Context<Self>) {
+        match self.folded.iter().position(|k| *k == key) {
+            Some(i) => _ = self.folded.remove(i),
+            None => self.folded.push(key),
+        }
         self.cursor = None;
         cx.notify();
     }
@@ -342,6 +437,7 @@ impl HubSearch {
             Pick::Hit(group, h) => {
                 let h = *h;
                 match (group, h.page.clone()) {
+                    ("sessions", _) => (Kind::Session, h),
                     ("tasks", _) if h.card => (Kind::Board, h),
                     ("tasks", Some(page)) => (Kind::Meeting, Hit { id: page, ..h }),
                     ("tasks", None) => (Kind::Task, h),

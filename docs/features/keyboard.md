@@ -106,9 +106,9 @@ All other keys go to the shell.
 | Key | Page | Action |
 | --- | --- | --- |
 | ↑ / ↓ | Every page with rows | Move between the rows; from the search field ↓ goes to the first one. Back marks the row that was opened |
-| j / k | Tasks, Meetings, Search Mordin | The same |
+| j / k | Tasks, Meetings, Search | The same |
 | Enter | Every page with rows, Board | Open the row or card |
-| ⌘F or / | Tasks, Board, Meetings, Library, Memory, Search Mordin, Finance's Watchlist and transactions, MCP servers, Sketches, Settings, Design system | Focus the search field |
+| ⌘F or / | Tasks, Board, Meetings, Library, Memory, Search, Finance's Watchlist and transactions, MCP servers, Sketches, Settings, Design system | Focus the search field |
 | Tab, then Enter or Space | Every page with a view switch | Reach the switch, pick a view; on Meetings ↑ and ↓ then move in it |
 | ↑ / ↓, Enter | A Library page | Move over its claims, edit one or approve a proposal |
 | ↑ / ↓, Enter | Library's Review | Move over the claims, open the claim's page |

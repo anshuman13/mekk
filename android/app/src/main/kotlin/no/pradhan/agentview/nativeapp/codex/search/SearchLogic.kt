@@ -326,9 +326,12 @@ fun hitParts(
     h.snippet
 ).filter { it.isNotEmpty() }
 
-// The Search page chips.
+const val SESSIONS = "sessions"
+
+// The tabs of the Search page.
 val SEARCH_SCOPES = listOf(
     "all" to "All",
+    SESSIONS to "Sessions",
     "tasks" to "Tasks",
     "meetings" to "Meetings",
     "transcripts" to "Transcripts",
@@ -362,29 +365,22 @@ fun toggleToken(query: String, token: String): String {
     val rivals = TASK_CHIPS.map { it.first }.filter { chipKey(it) == chipKey(token) }
     return (ws.filter { it.lowercase() !in rivals } + token).joinToString(" ")
 }
-private const val GROUP_CAP = 5
+const val GROUP_CAP = 5
 
 class ScopeGroup(val key: String, val label: String, val hits: List<Hit>)
 
-fun scopeChips(groups: List<ScopeGroup>): List<Triple<String, String, Int>> = SEARCH_SCOPES.mapNotNull { (k, label) ->
-    val n = if (k == "all") groups.sumOf { it.hits.size } else groups.find { it.key == k }?.hits?.size ?: 0
-    Triple(k, label, n).takeIf { k == "all" || n > 0 }
+// The kinds that have hits, after All. `sessions` is how many of those were found.
+fun scopeTabs(groups: List<ScopeGroup>, sessions: Int): List<Pair<String, String>> = SEARCH_SCOPES.filter { (k, _) ->
+    k == "all" || (k == SESSIONS && sessions > 0) || groups.any { it.key == k && it.hits.isNotEmpty() }
 }
 
-// web shownScope: the picked scope while the query has hits in it, else All.
-fun shownScope(groups: List<ScopeGroup>, scope: String) =
-    if (groups.any { it.key == scope && it.hits.isNotEmpty() }) scope else "all"
+// The picked scope while the query has hits in it, else All.
+fun shownScope(groups: List<ScopeGroup>, scope: String, sessions: Int = 0) =
+    if (scopeTabs(groups, sessions).any { it.first == scope }) scope else "all"
 
 // The task filters change what All and Tasks show, not the other kinds.
 fun showsTasks(scope: String) = scope == "all" || scope == "tasks"
 
-fun scopeHits(groups: List<ScopeGroup>, scope: String, shown: Int = SCOPE_PAGE): List<Pair<ScopeGroup, List<Hit>>> =
-    groups.filter {
-        it.hits.isNotEmpty() && (scope == "all" || it.key == scope)
-    }.map { it to it.hits.take(if (scope == "all") GROUP_CAP else shown) }
-
-// The Search page start state, the last 5 queries and the last 5 opened hits, newest
-// first, per device.
 const val RECENT_CAP = 5
 const val SEARCH_RECENT_KEY = "search:recent"
 data class SearchRecent(val queries: List<String> = emptyList(), val opened: List<String> = emptyList())

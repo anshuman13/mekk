@@ -12,7 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.MoreRow
-import io.github.anshuman13.tilework.SectionHeader
+import io.github.anshuman13.tilework.Tokens
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.chatFiles
 import no.pradhan.agentview.nativeapp.app.hub.chatPlace
@@ -30,6 +30,7 @@ import no.pradhan.agentview.nativeapp.sessions.all.found
 import no.pradhan.agentview.nativeapp.sessions.all.rememberLook
 import no.pradhan.agentview.nativeapp.sessions.rememberSessionRows
 import no.pradhan.agentview.nativeapp.sessions.sessionGroups
+import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
@@ -86,17 +87,17 @@ private fun rememberFiles(hub: Hub, words: String): List<String> {
     }
 }
 
+// The sessions used last, before anything is typed.
 internal fun LazyListScope.lastUsed(code: CodeHits) {
     val last = code.sessions.sortedByDescending { it.at }.take(LAST_SESSIONS)
-    if (last.isEmpty()) return
-    item(key = "used") { SectionHeader("Recently opened") }
     items(last, key = { "used-${it.id}" }) { ChatRow(code.rows, it, Filter.All, "", picks = false) }
 }
 
-internal fun LazyListScope.foundSessions(code: CodeHits, query: String) {
-    if (code.sessions.isEmpty()) return
-    val shown = if (code.all) code.sessions else code.sessions.take(FEW_SESSIONS)
-    item(key = "sessions") { SectionHeader("Sessions") }
+internal fun LazyListScope.foundSessions(code: CodeHits, query: String, scope: String) {
+    val alone = scope == SESSIONS
+    if (code.sessions.isEmpty() || (!alone && scope != "all")) return
+    val shown = if (code.all || alone) code.sessions else code.sessions.take(FEW_SESSIONS)
+    if (!alone) item(key = "sessions") { GroupName("Sessions", first = true, inset = Tokens.listPad) }
     items(shown, key = { "session-${it.id}" }) { ChatRow(code.rows, it, Filter.All, query, picks = false) }
     val left = code.sessions.size - shown.size
     if (left > 0) item(key = "sessions-more") { MoreRow("Show $left more", { code.all = true }) }
@@ -104,7 +105,7 @@ internal fun LazyListScope.foundSessions(code: CodeHits, query: String) {
 
 internal fun LazyListScope.foundFiles(files: List<String>, onOpen: (String) -> Unit) {
     if (files.isEmpty()) return
-    item(key = "files") { SectionHeader("Files") }
+    item(key = "files") { GroupName("Files", first = false, inset = Tokens.listPad) }
     items(files, key = { "file-$it" }) { path ->
         ItemRow(
             path.substringAfterLast('/'),

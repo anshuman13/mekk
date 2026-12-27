@@ -484,6 +484,7 @@ impl Shell {
         let usage = cx.new(|cx| UsagePage::new(store.read(cx).api(), cx));
         let settings = cx.new(|cx| Settings::new(store.read(cx).api(), setup.clone(), dir.clone(), window, cx));
         let update = cx.new(AppUpdate::new);
+        hub_search.update(cx, |s, _| s.use_sidebar(sidebar.clone()));
         settings.update(cx, |s, cx| s.show_with(hub.clone(), update.clone(), cx));
         sidebar.update(cx, |s, cx| {
             s.settings = Some(settings.clone());
@@ -1281,6 +1282,7 @@ impl Shell {
             self.meetings.update(cx, |m, _| m.visiting = true);
         }
         match open.kind {
+            Kind::Session => self.run_command(&open.id, window, cx),
             Kind::Task => {
                 self.sidebar.update(cx, |b, cx| b.open_page(Page::Tasks, cx));
                 if let Some(r) = find("items", cx) {

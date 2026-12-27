@@ -30,7 +30,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::net::{Binned, SavedSession};
+use crate::net::{Api, Binned, SavedSession};
 use crate::protocol::LiveChat;
 use crate::settings::Settings;
 use crate::settings::prefs::Prefs;
@@ -60,12 +60,12 @@ pub const PAGES: [(Page, &str); 25] = [
     (Page::Board, "Board"),
     (Page::Projects, "Projects"),
     (Page::Jobs, "Routines"),
-    (Page::HubSearch, "Search Mordin"),
+    (Page::HubSearch, "Search"),
     (Page::Summary, "Slack"),
     (Page::Finance, "Finance"),
     (Page::Travel, "Travel"),
     (Page::Files, "Files"),
-    (Page::Search, "Search"),
+    (Page::Search, "Find in files"),
     (Page::Changes, "Changes"),
     (Page::Deploy, "Going live"),
     (Page::GitHub, "Pull requests"),
@@ -279,6 +279,17 @@ pub struct ChatName {
     pub title: String,
     pub project: String,
     pub open: bool,
+    // The id it is saved under.
+    pub session: String,
+    pub state: Option<RowState>,
+    pub at: f64,
+}
+
+impl ChatName {
+    // What `Shell::run_command` opens it by.
+    pub fn command(&self) -> String {
+        format!("{}:{}", if self.open { "chat" } else { "saved" }, self.id)
+    }
 }
 
 // What the sidebar shows of the open chat: its id, folder, and whether it is here and the stream is up.
@@ -716,19 +727,32 @@ impl Sidebar {
             .collect()
     }
 
+    pub fn api(&self, cx: &App) -> Api {
+        self.store.read(cx).api()
+    }
+
     // Every open chat, then the saved ones that are closed.
     pub fn chat_names(&self, cx: &App) -> Vec<ChatName> {
-        let name = |id: &str, title: &str, cwd: &str, open| ChatName {
-            id: id.to_owned(),
-            title: if title.is_empty() { "New chat" } else { title }.to_owned(),
-            project: cwd.trim_end_matches('/').rsplit('/').next().unwrap_or("").to_owned(),
-            open,
-        };
         let live = self.live_rows(cx);
+        let session = |id: &str| {
+            live.iter()
+                .find(|(_, l)| l.id == id)
+                .map_or(id, |(row, _)| row)
+                .to_owned()
+        };
+        let name = |id: &str, title: &str, cwd: &str, chat: Option<&LiveChat>, at: f64| ChatName {
+            id: id.to_owned(),
+            title: if title.is_empty() { "New session" } else { title }.to_owned(),
+            project: cwd.trim_end_matches('/').rsplit('/').next().unwrap_or("").to_owned(),
+            open: chat.is_some(),
+            session: session(id),
+            state: chat.and_then(row_state),
+            at,
+        };
         let closed = self.saved.iter().filter(|s| live_of(&live, &s.session_id).is_none());
         let open = self.store.read(cx).chats.rows();
-        open.map(|c| name(&c.id, &c.title, &c.cwd, true))
-            .chain(closed.map(|s| name(&s.session_id, &s.title, &s.cwd, false)))
+        open.map(|c| name(&c.id, &c.title, &c.cwd, Some(c), c.last_active as f64))
+            .chain(closed.map(|s| name(&s.session_id, &s.title, &s.cwd, None, s.last_modified)))
             .collect()
     }
 

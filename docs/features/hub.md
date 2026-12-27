@@ -313,25 +313,24 @@ Tasks' search and the Search page use one task search, run on `shared/fixtures/t
 - An @person word also finds meetings with that person, and is a required word for library pages, claims and routines
 - Filters in the query narrow task hits: `is:open`, `is:done`, `is:note`, `is:review`, `is:unassigned`, `due:today`,
   `due:overdue`, `due:week`, `#tag` and `@person`. An unknown value stays a plain word. Filter chips add and remove them;
-  one `is:` and one `due:` can be on together. The phone's Search page has them behind the filter icon beside the field,
-  under Show; one that is on leads the row of scope chips, and a tap on it there takes it off
+  one `is:` and one `due:` can be on together. The Search page has them in one menu, on the phone behind the filter icon beside the field;
+  one that is on stands under the tabs (over them on the phone) as a chip that takes it off
 - Open and suggested tasks come first, then unassigned, notes and finished ones. In each group rows with every word in the title
   come first; finished ones show the day they were finished, and with `is:done` the newest is first. Meetings rank by title, then today's, upcoming and past. Library and routine hits rank by title, then newest
 - Matched words are bold; a snippet shows only when the title has none of them (`snippet.json`)
 - On the desktop a meeting found by a decision or a person shows that decision or the names as its snippet
-- Scope chips All, Tasks, Meetings, Decisions (desktop), Transcripts, Library and Routines show their counts on the desktop.
-  All shows 5 per group with Show all (Show N more on the phone); a scope shows 50 at a time. A scope without hits falls back to All
-- Transcript hits come from Mordin, which keeps each transcript's text
-- A blank field shows the 5 last searches with Clear, kept per device, on the phone also Recently opened
-  behind one line. The desktop keeps them in `gpui-search.json`, which Search and Tasks share
+- Sessions are found by their title and project, and by what was said in them, which the Mac's server searches. They stand first
+- A tab for each kind: All, Sessions, Tasks, Meetings, Decisions (desktop), Transcripts, Library and Routines, on the desktop with its
+  count. All shows 5 per group, and Show N more the rest in place; a tab shows 50 at a time. A tab without hits falls back to All
+- Transcript hits come from Mordin, which keeps each transcript's text. When Mordin does not answer, a line says so with Retry and the rest is still found
+- A blank field shows the 5 last searches with Clear, kept per device, on the phone also Recently opened. The desktop keeps them in `gpui-search.json`, which Search and Tasks share
 
 On the desktop the field has the focus. ↑ and ↓ mark a hit without leaving it, and Enter opens the marked hit, or the first
-one. / or Escape goes back to the field. The filter chips are in a menu beside the field, on the Tasks tab and while one is
-on. A hit names its profile only when Personal hits show too, and a task due on a day without a time shows only the day. A
+one. / or Escape goes back to the field. The field is the header of the page, and a press on a group's name folds it. A hit names its profile only when Personal hits show too, and a task due on a day without a time shows only the day. A
 transcript hit opens the meeting at the match.
 
 Decisions is a group of its own on the desktop, newest first. Every word must be in the decision or its meeting's title, and
-an @person must have been in the meeting. The muted line has the meeting, its day and "Maybe changed" when a later
+an @person must have been in the meeting. Its row has the meeting, its day and "Maybe changed" when a later
 decision may have replaced it, and a decision opens its meeting at that line. A meeting found only through a listed decision shows on the
 Meetings tab, not on All.
 

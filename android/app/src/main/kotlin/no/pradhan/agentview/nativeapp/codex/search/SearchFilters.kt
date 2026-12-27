@@ -1,7 +1,6 @@
 package no.pradhan.agentview.nativeapp.codex.search
 
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -12,8 +11,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import io.github.anshuman13.tilework.Chip
+import io.github.anshuman13.tilework.ChipRow
 import io.github.anshuman13.tilework.ChoiceRow
-import io.github.anshuman13.tilework.RoundBtn
+import io.github.anshuman13.tilework.RoundAction
 import io.github.anshuman13.tilework.SearchField
 import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Sheet
@@ -45,14 +45,15 @@ private fun filtersOn(show: SearchShow, words: SearchWords): List<Pair<String, (
 
 internal fun filtered(show: SearchShow, words: SearchWords) = filtersOn(show, words).isNotEmpty()
 
-// The search field, the sheet with every filter behind its icon, and the way out.
+// The way out, the search field and the sheet with every filter behind its icon.
 @Composable
 internal fun SearchTop(show: SearchShow, words: SearchWords, onClose: () -> Unit) {
     var filtering by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(end = Tokens.headPad, top = Tokens.sp2),
+        Modifier.fillMaxWidth().padding(start = Tokens.headPad, top = Tokens.sp4),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        RoundAction("close", "Close search", onClose)
         SearchField(
             words.query,
             words::ask,
@@ -63,17 +64,17 @@ internal fun SearchTop(show: SearchShow, words: SearchWords, onClose: () -> Unit
             onFilter = { filtering = true },
             raised = true
         )
-        RoundBtn("close", "Close search", onClose)
     }
     if (filtering) SearchFilterSheet(show, words) { filtering = false }
 }
 
-// The filters that are on lead the row of kinds; a tap takes one off.
+// The filters that are on; a tap takes one off.
 @Composable
-internal fun RowScope.FiltersOn(show: SearchShow, words: SearchWords) =
+internal fun FiltersOn(show: SearchShow, words: SearchWords) = ChipRow {
     filtersOn(show, words).forEach { (label, clear) ->
         Chip(label, clear, on = true, trailingIcon = "close", trailingLabel = "Clear")
     }
+}
 
 @Composable
 internal fun SearchFilterSheet(show: SearchShow, words: SearchWords, onDismiss: () -> Unit) =

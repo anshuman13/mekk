@@ -35,7 +35,7 @@ const TITLES: Record<string, string> = {
   files: 'Explorer',
   wiki: 'Library',
   jobs: 'Routines',
-  'hub-search': 'Search Mordin',
+  'hub-search': 'Search',
   summary: 'Slack summary',
   changes: 'Source control',
   github: 'Pull requests',

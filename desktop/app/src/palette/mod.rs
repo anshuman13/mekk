@@ -107,10 +107,11 @@ pub fn commands(projects: Vec<(String, String)>, chats: Vec<ChatName>) -> Vec<Co
             None,
         )
     }));
-    out.extend(chats.into_iter().map(|c| {
-        let id = if c.open { "chat" } else { "saved" };
-        found(Kind::Chat, format!("{id}:{}", c.id), c.title, c.project)
-    }));
+    out.extend(
+        chats
+            .into_iter()
+            .map(|c| found(Kind::Chat, c.command(), c.title, c.project)),
+    );
     out
 }
 

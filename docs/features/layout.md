@@ -71,7 +71,7 @@ In code: `desktop/app/src/shell/history.rs` holds the trail, `swipe.rs` the gest
 A page has `place`, which names its open item and scroll position, and `go_to`, which shows them again or answers false.
 Something new that scrolls sideways goes through `kit::sideways`.
 
-On the way back to Home, the meetings list and Search Mordin, the row you opened is marked again, so the arrows go on from it.
+On the way back to Home, the meetings list and Search, the row you opened is marked again, so the arrows go on from it.
 
 ## Phone
 

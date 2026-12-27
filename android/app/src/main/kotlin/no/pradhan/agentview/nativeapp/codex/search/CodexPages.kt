@@ -2,7 +2,6 @@ package no.pradhan.agentview.nativeapp.codex.search
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -16,18 +15,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
-import io.github.anshuman13.tilework.Chip
-import io.github.anshuman13.tilework.ChipRow
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.MoreRow
-import io.github.anshuman13.tilework.SectionHeader
+import io.github.anshuman13.tilework.TabItem
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.palette
 import kotlinx.coroutines.delay
@@ -46,7 +42,9 @@ import no.pradhan.agentview.nativeapp.codex.overview.saidRoute
 import no.pradhan.agentview.nativeapp.codex.overview.searchAll
 import no.pradhan.agentview.nativeapp.codex.overview.snippet
 import no.pradhan.agentview.nativeapp.codex.overview.transcriptHits
+import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.ItemRow
+import no.pradhan.agentview.nativeapp.ui.PageTabs
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.rememberSettled
 
@@ -123,7 +121,7 @@ private fun rememberGroups(
         transcriptHits(st.meetings, said, profile, parseQuery(settled).people)
     }
     return listOf(
-        ScopeGroup("tasks", "Tasks and notes", hits.tasks),
+        ScopeGroup("tasks", "Tasks", hits.tasks),
         ScopeGroup("meetings", "Meetings", hits.meetings),
         ScopeGroup("transcripts", "Transcripts", transcripts),
         ScopeGroup("wiki", "Library", hits.wiki),
@@ -184,67 +182,83 @@ internal fun SearchPage(
     val settled = rememberSettled(query)
     val groups = rememberGroups(st, show.profile, settled, hub.meetings::searchTranscripts)
     val plain = remember(settled) { searchPlain(settled) }
-    val inScope = shownScope(groups, words.scope)
     val total = groups.sumOf { it.hits.size }
     KeepSearch(memory, settled, total)
 
     val open = { group: String, h: Hit -> openHit(group, h, query, memory, links) }
-    var all by rememberSaveable { mutableStateOf(false) }
     val opened = remember(memory.recent.opened, st.items, st.meetings, st.pages, st.jobs, show.profile) {
         openedHits(memory.recent.opened, st, show.profile)
     }
     var shown by remember(settled, words.scope) { mutableIntStateOf(SCOPE_PAGE) }
+    var wide by remember(settled) { mutableStateOf(emptySet<String>()) }
     val code = rememberCodeHits(hub, query, settled)
+    val sessions = if (query.isBlank()) 0 else code.sessions.size
+    val scope = shownScope(groups, words.scope, sessions)
     Column(Modifier.fillMaxSize()) {
         SearchTop(show, words, onClose)
+        Kinds(scopeTabs(groups, sessions), scope, show, words)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
-            val scoped = Scoped(groups, inScope) { words.scope = it }
-            filterRow(show, words, scoped.takeIf { total > 0 })
-            if (query.isBlank()) {
-                lastUsed(code)
-                lastSearches(memory, words::ask)
-                lastOpened(opened, show.profile == null, all, { all = !all }, open)
-                return@LazyColumn
-            }
-            if (inScope == ALL) foundSessions(code, query)
-            val more = { shown += SCOPE_PAGE }
-            found(scoped, shown, more) { g, h -> HitRow(h, show.profile == null, plain) { open(g, h) } }
-            if (inScope == ALL) foundFiles(code.files) { hub.go(Place(FILES_ROUTE, it)) }
-            if (total == 0 && settled == query && code.none) item(key = "none") { EmptyState("No matches") }
+            if (query.isBlank()) return@LazyColumn beforeTyping(code, memory, words, opened, show, open)
+            foundSessions(code, query, scope)
+            val scoped = Scoped(groups, scope, shown, wide) { if (it == null) shown += SCOPE_PAGE else wide += it }
+            found(scoped, first = sessions == 0) { g, h -> HitRow(h, show.profile == null, plain) { open(g, h) } }
+            foundFiles(code.files.takeIf { scope == ALL }.orEmpty()) { hub.go(Place(FILES_ROUTE, it)) }
+            nothing(query, total == 0 && settled == query && code.none)
         }
     }
 }
 
-// What was found, the scope that shows of it and the pick of another.
-private class Scoped(val groups: List<ScopeGroup>, val scope: String, val pick: (String) -> Unit)
-
-// One row: the filters that are on, then the kinds that were found.
-private fun LazyListScope.filterRow(show: SearchShow, words: SearchWords, found: Scoped?) {
-    if (found == null && !filtered(show, words)) return
-    item(key = "chips") {
-        ChipRow {
-            FiltersOn(show, words)
-            if (found != null) Kinds(found)
-        }
-    }
-}
-
+// The filters that are on, then a tab for each kind that was found.
 @Composable
-private fun RowScope.Kinds(found: Scoped) =
-    scopeChips(found.groups).forEach { (k, label) -> Chip(label, { found.pick(k) }, on = found.scope == k) }
+private fun Kinds(tabs: List<Pair<String, String>>, scope: String, show: SearchShow, words: SearchWords) = Column {
+    if (filtered(show, words)) FiltersOn(show, words)
+    if (tabs.size > 1) PageTabs(tabs.map { (k, label) -> TabItem(k, label) }, scope) { words.scope = it }
+}
 
-private fun LazyListScope.found(
-    found: Scoped,
-    shown: Int,
-    onMore: () -> Unit,
-    row: @Composable (String, Hit) -> Unit
-) = scopeHits(found.groups, found.scope, shown).forEach { (g, rows) ->
-    item(key = "head:${g.key}") { SectionHeader(g.label) }
-    items(rows) { row(g.key, it) }
-    val left = g.hits.size - rows.size
-    if (left > 0) {
-        item(key = "more:${g.key}") {
-            MoreRow("Show $left more", { if (found.scope == ALL) found.pick(g.key) else onMore() })
+private fun LazyListScope.nothing(query: String, none: Boolean) {
+    if (none) item(key = "none") { EmptyState("Nothing found for “${query.trim()}”", small = false) }
+}
+
+private fun LazyListScope.beforeTyping(
+    code: CodeHits,
+    memory: SearchMemory,
+    words: SearchWords,
+    opened: List<Pair<String, Hit>>,
+    show: SearchShow,
+    open: (String, Hit) -> Unit
+) {
+    lastSearches(memory, words::ask)
+    if (code.sessions.isNotEmpty() || opened.isNotEmpty()) {
+        item(key = "opened") {
+            GroupName("Recently opened", memory.recent.queries.isEmpty(), inset = Tokens.listPad)
+        }
+    }
+    lastUsed(code)
+    lastOpened(opened, show.profile == null, open)
+}
+
+// What was found and how much of it shows: of one kind a page more at a time, on All the kinds in `wide` whole. more
+// gets the kind to show whole, or null for a page more.
+private class Scoped(
+    val groups: List<ScopeGroup>,
+    val scope: String,
+    val shown: Int,
+    val wide: Set<String>,
+    val more: (String?) -> Unit
+)
+
+private fun LazyListScope.found(found: Scoped, first: Boolean, row: @Composable (String, Hit) -> Unit) {
+    val all = found.scope == ALL
+    val groups = found.groups.filter { it.hits.isNotEmpty() && (all || it.key == found.scope) }
+    groups.forEachIndexed { i, g ->
+        val most = if (!all) found.shown else if (g.key in found.wide) g.hits.size else GROUP_CAP
+        if (all) item(key = "head:${g.key}") { GroupName(g.label, first && i == 0, inset = Tokens.listPad) }
+        items(g.hits.take(most)) { row(g.key, it) }
+        val left = g.hits.size - most
+        if (left > 0) {
+            item(key = "more:${g.key}") {
+                MoreRow("Show $left more", { found.more(g.key.takeIf { all }) }, start = Tokens.listPad)
+            }
         }
     }
 }
@@ -252,9 +266,11 @@ private fun LazyListScope.found(
 private fun LazyListScope.lastSearches(memory: SearchMemory, onQuery: (String) -> Unit) {
     val queries = memory.recent.queries
     if (queries.isEmpty()) return
-    item(key = "recent") { SectionHeader("Recent searches") }
-    items(queries, key = { "recent-$it" }) { q -> ItemRow(queryTitle(q), { onQuery(q) }, RowLead.Blank) }
-    item(key = "clear") { MoreRow("Clear recent searches", { memory.keep(clearQueries(memory.recent)) }) }
+    item(key = "recent") { GroupName("Last searches", first = true, inset = Tokens.listPad) }
+    items(queries, key = { "recent-$it" }) { q -> ItemRow(queryTitle(q), { onQuery(q) }, RowLead.Icon("search")) }
+    item(key = "clear") {
+        MoreRow("Clear", { memory.keep(clearQueries(memory.recent)) }, start = Tokens.listPad)
+    }
 }
 
 // The groups of the kinds that openedHits names.
@@ -263,16 +279,9 @@ private val OPENED_GROUP = mapOf("task" to "tasks", "meeting" to "meetings", "wi
 private fun LazyListScope.lastOpened(
     opened: List<Pair<String, Hit>>,
     profiles: Boolean,
-    all: Boolean,
-    onAll: () -> Unit,
     open: (String, Hit) -> Unit
-) {
-    if (opened.isEmpty()) return
-    item(key = "opened") { MoreRow(if (all) "Hide recently opened" else "Show recently opened", onAll) }
-    if (!all) return
-    items(opened, key = { (kind, h) -> "opened-$kind:${h.row.key}" }) { (kind, h) ->
-        HitRow(h, profiles, "") { open(OPENED_GROUP.getValue(kind), h) }
-    }
+) = items(opened, key = { (kind, h) -> "opened-$kind:${h.row.key}" }) { (kind, h) ->
+    HitRow(h, profiles, "") { open(OPENED_GROUP.getValue(kind), h) }
 }
 
 @Composable

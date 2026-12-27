@@ -14,6 +14,8 @@ use crate::hub::tasks::parts::task_title;
 use crate::hub::tasks::search::{hit_state, match_hits, parse_query, search_tasks};
 use crate::hub::tasks::when::due_when;
 use crate::hub::wiki::rules::{page_title, rank, search_wiki, sources_of};
+use crate::net::MessageHit;
+use crate::sidebar::{ChatName, RowState, ago};
 use crate::time::{day, meeting_when, now_ms, week_day};
 
 pub const GROUP_CAP: usize = 5;
@@ -25,6 +27,7 @@ const SNIPPET: usize = 48;
 // Search page scopes in chip order: key and label.
 pub const SCOPES: &[(&str, &str)] = &[
     ("all", "All"),
+    ("sessions", "Sessions"),
     ("tasks", "Tasks"),
     ("meetings", "Meetings"),
     ("decisions", "Decisions"),
@@ -162,6 +165,8 @@ pub struct Hit {
     pub card: bool,
     pub title_hits: Vec<usize>,
     pub snippet_hits: Vec<usize>,
+    // What a session does.
+    pub doing: Option<RowState>,
 }
 
 impl Hit {
@@ -231,6 +236,7 @@ fn task_hit(r: &Row, query: &str, now: i64) -> Hit {
         card: text(r, "status") == CARD,
         title_hits,
         snippet_hits,
+        doing: None,
     }
 }
 
@@ -420,8 +426,42 @@ pub fn transcript_hits(said: &[SaidHit], meetings: &[Row], plain: &str, people: 
         .collect()
 }
 
+// The sessions with every word in their name and project, or in what was said there, newest first.
+pub fn session_hits(chats: &[ChatName], said: &[MessageHit], plain: &str, now: f64) -> Vec<Hit> {
+    let words: Vec<String> = plain.to_lowercase().split_whitespace().map(str::to_owned).collect();
+    if words.is_empty() {
+        return Vec::new();
+    }
+    let mut found: Vec<(&ChatName, String)> = chats
+        .iter()
+        .filter_map(|c| {
+            let name = format!("{} {}", c.title, c.project).to_lowercase();
+            if words.iter().all(|w| name.contains(w.as_str())) {
+                return Some((c, String::new()));
+            }
+            let of = |h: &&MessageHit| h.session_id == c.session || h.parent_id.as_ref() == Some(&c.session);
+            let line = said.iter().find(of)?;
+            Some((c, snippet(&words, &[&line.text])))
+        })
+        .collect();
+    found.sort_by(|(a, _), (b, _)| b.at.total_cmp(&a.at));
+    let hit = |(c, snippet): (&ChatName, String)| Hit {
+        id: c.command(),
+        profile: "work".into(),
+        title: c.title.clone(),
+        snippet,
+        state: Some(c.project.clone()),
+        when: Some(ago(now - c.at)),
+        doing: c.state,
+        ..Hit::default()
+    };
+    found.into_iter().map(|f| hit(f).marked(plain)).collect()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
+    // Its id is a command of the palette.
+    Session,
     Task,
     // A task of the Board.
     Board,
@@ -437,6 +477,7 @@ pub enum Kind {
 impl Kind {
     pub fn name(self) -> &'static str {
         match self {
+            Kind::Session => "session",
             Kind::Task => "task",
             Kind::Board => "board",
             Kind::Meeting => "meeting",
@@ -467,20 +508,12 @@ pub fn names_profile<'a>(mut hits: impl Iterator<Item = &'a Hit>) -> bool {
     hits.any(|h| h.profile != "work")
 }
 
-// A hit's meta line: its profile where hits name it, state, when, snippet, joined by " · ".
+// What a hit's row says at its end, before the time: its profile where hits name it, and its state.
 pub fn hit_meta(h: &Hit, named: bool) -> String {
     let profile = if h.profile == "work" { "Work" } else { "Personal" };
-    [
-        named.then_some(profile),
-        h.state.as_deref(),
-        h.when.as_deref(),
-        Some(h.snippet.as_str()),
-    ]
-    .into_iter()
-    .flatten()
-    .filter(|p| !p.is_empty())
-    .collect::<Vec<_>>()
-    .join(" \u{b7} ")
+    let parts = [named.then_some(profile), h.state.as_deref()];
+    let parts: Vec<&str> = parts.into_iter().flatten().filter(|p| !p.is_empty()).collect();
+    parts.join(" \u{b7} ")
 }
 
 // Moves through `count` rows; -1 is the query field.
