@@ -170,6 +170,7 @@ pub struct Shell {
     note: Note,
     note_leaves: Task<()>,
     page: Page,
+    adding: bool,
     // The transcript is drawn, as `wake` was told.
     chat_shows: bool,
     // The chat's page shows, and nothing lies over it, as the design beside the chat was told.
@@ -673,7 +674,17 @@ impl Shell {
                 }
             }),
             cx.observe(&home, |s, _, cx| s.count_places(cx)),
-            cx.subscribe_in(&home, window, |s, _, _: &NewTask, window, cx| s.new_task(window, cx)),
+            // The window for a new task shows over any page, and what it did where the task was asked for.
+            cx.observe(&tasks, |s, tasks, cx| {
+                let adding = tasks.read(cx).adding;
+                if s.adding || adding {
+                    cx.notify();
+                }
+                if std::mem::replace(&mut s.adding, adding) && !adding && s.page != Page::Tasks {
+                    s.note = tasks.update(cx, |t, _| t.take_note());
+                }
+            }),
+            cx.subscribe_in(&home, window, |s, _, _: &NewTask, window, cx| s.open_add(window, cx)),
             cx.subscribe(&home, |s, _, ticked: &Ticked, cx| {
                 s.note.say(ticked.0.said.clone(), ticked.0.changes.clone());
                 cx.notify();
@@ -886,6 +897,7 @@ impl Shell {
             note: Note::default(),
             note_leaves: Task::ready(()),
             page: Page::Chat,
+            adding: false,
             chat_shows: false,
             design_shows: (false, false),
             board_shows: false,
@@ -1377,16 +1389,9 @@ impl Shell {
         }
     }
 
+    // The window for a new task, over the page that shows.
     fn open_add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.sidebar.update(cx, |s, cx| s.open_page(Page::Tasks, cx));
-        // After the page took the focus.
-        cx.defer_in(window, |s, window, cx| {
-            s.tasks.update(cx, |t, cx| t.open_add(window, cx))
-        });
-    }
-
-    fn new_task(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_add(window, cx);
+        self.tasks.update(cx, |t, cx| t.open_add(window, cx));
     }
 
     // Adds a task and stays on the page, which gets the line with its Undo.
@@ -2381,6 +2386,7 @@ impl Render for Shell {
         if alone {
             self.transcript.update(cx, |t, _| (t.room, t.floats) = (room, false));
         }
+        let new_task = self.tasks.update(cx, |t, cx| t.add_window(cx));
         let over_page = self.dock_el(window, &c, cx);
         let foot = self.foot_el(&c, cx);
         let switcher = self.workspace.read(cx).switcher.clone();
@@ -2488,6 +2494,7 @@ impl Render for Shell {
                                                     .flex_1()
                                                     .min_h_0()
                                                     .child(kit::noted(main, note))
+                                                    .children(new_task)
                                                     .children((!alone).then(page_picture::pane).flatten()),
                                             ),
                                     ),

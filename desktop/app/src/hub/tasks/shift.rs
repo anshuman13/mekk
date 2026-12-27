@@ -23,8 +23,7 @@ impl Tasks {
         cx: &mut Context<Self>,
     ) {
         match ev {
-            TaskEvent::To(view) if *view == self.view => self.close_task(window, cx),
-            TaskEvent::To(view) => self.show(*view, window, cx),
+            TaskEvent::Close => self.close_task(window, cx),
             TaskEvent::Did { deed, leaves } => {
                 if *leaves {
                     // The arrows go on from the task beside it.
@@ -43,26 +42,11 @@ impl Tasks {
                 self.run(deed.clone(), cx);
             }
             TaskEvent::Move => self.move_task(window, cx),
-            TaskEvent::Length => {
-                let entries = TaskPage::lengths(page, cx);
-                self.choose(entries, 0, window, cx);
-            }
-            TaskEvent::Repeat => {
-                let entries = TaskPage::repeats(page, cx);
-                self.choose(entries, 0, window, cx);
-            }
             TaskEvent::Meeting(k) => cx.emit(OpenMeeting(k.clone())),
             TaskEvent::Chat(id) => cx.emit(OpenSession(id.clone())),
             TaskEvent::Give(ask) => cx.emit(ask.clone()),
             TaskEvent::Send(row, text) => {
-                let k = key(row);
-                let said = self.answers.update(cx, |a, cx| a.send(row.clone(), text.clone(), cx));
-                let answers = self.answers.downgrade();
-                let back = move |cx: &mut App| {
-                    let _ = answers.update(cx, |a, cx| a.take_back(&k, cx));
-                };
-                self.note.say_back(said, Some(std::rc::Rc::new(back)));
-                self.sending = true;
+                self.answers.update(cx, |a, cx| a.send(row.clone(), text.clone(), cx));
                 cx.notify();
             }
         }
@@ -70,7 +54,6 @@ impl Tasks {
 
     fn close_task(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.leave_task(cx);
-        self.keep_card();
         self.focus.focus(window, cx);
         cx.notify();
     }
@@ -109,9 +92,6 @@ impl Tasks {
 
     pub(super) fn move_key(&mut self, _: &MoveTask, window: &mut Window, cx: &mut Context<Self>) {
         if self.picked.is_some() {
-            if self.is_old() {
-                return self.choose_day(window, cx);
-            }
             let rows = self.picked_rows(cx);
             self.choose_move(rows, window, cx);
         } else if self.task.is_some() {

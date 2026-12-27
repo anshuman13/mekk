@@ -20,7 +20,6 @@ mod trouble;
 
 pub use day::late_for;
 pub(crate) use first::sentence;
-pub(crate) use list::{lined, row};
 pub use others::{Elsewhere, OpenElsewhere};
 pub use rules::has_time;
 pub use send::{can_reply, draft_of};

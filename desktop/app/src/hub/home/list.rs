@@ -29,13 +29,6 @@ pub fn lined(row: impl IntoElement, c: &Colors) -> AnyElement {
     div().border_b_1().border_color(c.border).child(row).into_any_element()
 }
 
-pub fn row(id: impl Into<ElementId>, c: &Colors) -> Stateful<Div> {
-    kit::row(id, c)
-        .min_h(tokens::ROW_H)
-        .mx(-kit::ROW_PAD)
-        .rounded(tokens::R_ROW)
-}
-
 impl Home {
     pub(super) fn check(id: impl Into<ElementId>, r: &Row, c: &Colors, cx: &mut Context<Self>) -> Stateful<Div> {
         let r = r.clone();

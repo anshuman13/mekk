@@ -110,9 +110,10 @@ impl Setup {
         self.look(cx);
     }
 
-    // Reads the rows when they are in view and the last read is a minute old.
+    // Reads the rows once, for the number beside Needs you, and then when they are in view and the last read is a minute old.
     fn look(&mut self, cx: &mut Context<Self>) {
-        let in_view = matches!(self.front, Some(Page::Home | Page::Needs));
+        let first = self.last.is_none() && self.front.is_some();
+        let in_view = first || matches!(self.front, Some(Page::Home | Page::Needs));
         if in_view && due(self.last, cx.background_executor().now()) {
             self.read(cx);
         }

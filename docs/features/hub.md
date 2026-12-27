@@ -225,57 +225,46 @@ The phone's bar also has a mic, with the same row as [a chat's](layout.md#phone)
 
 ### Tasks
 
-Both apps have the same pages with the same tasks in the same order (`desktop/app/src/hub/tasks/pages.rs`, on the phone
-`codex/tasks/TaskPages.kt`, `shared/fixtures/tasks-page.json`). A heading has no number behind it.
+One list by day (`desktop/app/src/hub/tasks/pages.rs`, on the phone `codex/tasks/TaskPages.kt`) in groups that fold: Late, Today, This week,
+Later, Waiting on others and No date. In a day tasks with a time come first, then what people ask, then by rank.
 
-- **Tasks** shows at most five for today, then the three that come next. Late tasks count as today, the oldest first, and
-  take at most two of the five while today has others. Then come tasks with a time, then those without: what people ask
-  first, then by rank. When one is ticked off the next moves up
-- **All of today** is the page Home opens, **The week** and **All tasks** open from the lines under it. All of today has no line
-  when all of it is on the first page. Opened from Tasks on the Mac, Tasks stays marked in the sidebar. On the phone Today has the line to it. A day without a task has only a sentence, with the time of the next meeting
-- **The week** is the next seven days. The desktop has them beside each other with five tasks a day, and under each other in a
-  narrow page. The phone lists the days that have something, with two tasks each. "All of Friday" opens the day
-- **All tasks** has one search and one filter: Open, From people, Waiting on others, No date, Finished, Work and Personal.
-  Open has five of this week and three of what comes later, and leads to the rest. The search covers the finished ones too
-- **No date** has the oldest first, with since when each is there. That is the first change of the task, and one from before
-  `source` kept its time comes last. **Finished** has a month at a time, and nothing is ever deleted by itself. A task you
-  dropped after it kept sliding is there too, where it can be opened again
+- **Week** has the next seven days, also empty ones, and **Finished** a month at a time. The desktop has them as tabs, the phone in its menu.
+  Nothing is ever deleted by itself, and a dropped task can be opened again from Finished
+- **Search** finds open and finished tasks. **Filter** shows only what people asked, with what is not confirmed yet, what waits on others,
+  what repeats, work or personal. Display options group by person and hide the steps or who asked
+- The menu of **Late** moves all late tasks to today or tomorrow, or drops them, with one Undo
 - **Waiting on others** holds a task with an `assignee` and an undated one that starts with "Waiting on" or "Waiting for"
-- A row is the ring, the title without its estimate, one line under it and at most one time. The line is the first of: the
-  day it was first due when it has moved to a later one, who asks, the steps, the repeat, the meeting it came from, the note. A late task says how late it is, in red
-- **A task that kept sliding**: after three moves the hub leaves a task where it is, and Tasks, Home and the phone's thread ask
-  about the same one, the oldest first. The question says when it was first due and has Drop it, Another day and Do it today. The
-  last two make it a normal task again, with no earlier moves
-- **Many old tasks** (`desktop/app/src/hub/tasks/old.rs` and `ask.rs`, on the phone `codex/tasks/OldTasks.kt` and `OldPage.kt`,
-  `shared/fixtures/old-tasks.json`): with more than ten there is one line instead, "40 tasks were due while you were away", and
-  Go through them. That page has them oldest first with ticks, Tick all, and Another day, Drop and Do today for the ticked
-  ones. Do today asks once more above ten. One Undo takes the whole answer back, and those that could not be saved
-  stay ticked with Retry.
-- **Add task** is one line, "call the bank tomorrow 10". It reads a day and a time, a repeat ("every monday 9"), a length (30m)
+- A row is the ring, the title without its estimate, and at its end how far the steps are, that it repeats, who asked or does it, and one time.
+  A late task has its day in red, and the day it was first due when it has moved
+- **A task that kept sliding**: after three moves the hub leaves a task where it is. It stands under Late, and [Needs you](#needs-you) asks
+  about it: Do it today, Another day or Drop it. The first two make it a normal task again, with no earlier moves
+- **New task** is one line, "call the bank tomorrow 10". On the desktop it is in a window over any page, with a note and chips for its day,
+  person, Work or Personal, repeat and length; what is chosen there goes before the words. On the phone the message field adds it. It reads a day and a time, a repeat ("every monday 9"), a length (30m)
   and #tags, and Work or Personal by the words, unless the page shows only one of them (`parse-when.json`, `quick-add.json`,
-  `guess-profile.json`). Under the line stands what it read. A press on the time takes it off, and one on Work changes it
+  `guess-profile.json`). What it read stands under the line, and words that are no time can be taken as such
 - The words of a new task are kept until it is added or they are cleared, also when the app closes. Leaving in the middle
   says "Your words are kept", with Go on
 - Without a connection a new task is on the list at once, with "Only on this device so far", and no message about the sync or the connection stands over the page while it waits
-- With no tasks at all the page offers Add task and Choose what Mordin reads, which opens the connectors of claude.ai. When nothing is due it says so
-- On the desktop the first page never scrolls. In a low window it leaves out what comes next, then the end of today
+- With no tasks at all the page offers New task and Choose what Mordin reads, which opens the connectors of claude.ai.
 - An edit the phone cannot write to its storage says so, with Retry
 - A search that leads to a task is kept in the recent searches of [Search](#search)
 - "- [ ]" lines in the notes are the checklist (`task-checklist.json`)
 
 **A task's page**, the same on both apps (`tasks/task.rs` and `task_view.rs`, on the phone `codex/sheets/TaskPage.kt`):
 
-- It has the title, the note, the steps, then one row for each of When, First due, Takes, Repeats and From that has a
-  value. From opens the meeting, the chat or the message. The buttons are Move and Done
-- The menu has Add a step, Say how long it takes, Repeat, Give it to Mordin, Make it work or personal, and Delete. Add a step
+- It has the title and the note, edited in place, the steps, the message that asked for it with the reply, and what happened. Give it to Mordin
+  and Done are at the head. The side column has the state, day, person, length, repeat and account, where it came from, and the first day it was due
+  with each move. On the phone these are chips and the menu, and Move and Done are at the foot
+- The menu has Add a step, Copy link, Open in Slack and Delete. Add a step
   opens an empty line that Enter adds, with the next one after it. A length is 15 or 30 minutes, 1 or 2 hours, or half a day
+- **Person**: somebody else than you puts the task under Waiting on others. Mordin starts a session with it
 - **Move** has Tonight 19:00 until then, Tomorrow, Next week, Pick a date and time, and No date. The calendar starts at this month, and
   a time is optional. The line after it says where the task went, with Undo. The rule of a repeating task moves along
   (`cadence.json`), and a task you had not confirmed yet is yours with it
-- **First due** is the day the task was due before it moved to a later one. A press shows each move with its day and
+- **First due** is the day the task was due before it moved to a later one. A press on History shows each move with its day and
   whether you or Mekk did it (`task-moves.json`). The hub keeps the list in the column `moves` (`shared/tasks/moves.ts`)
-- A question from a person shows who asked, when and where (`task-from.json`), their words and the answer Mordin wrote. You change it in place, and
-  Send waits 5 seconds for Undo
+- A question from a person shows who asked, when and where (`task-from.json`), their words and the reply Mordin wrote. You change it in place, and
+  Send waits 5 seconds for Undo, also when the page is left
 - **Give it to Mordin** starts a chat with the task as its first message (`task-chat-prompt.json`). It leaves the task open, so you
   say yourself when it is done
 - A closed task says who closed it, when, and the words Mordin went by, and only has Not done. A task opened that way
@@ -301,8 +290,8 @@ page, else only on a listed task.
   has passed gets the time it is now
 - Repeat has Every day, Every weekday, the weekday and the day of the month it is due, and once set Does not repeat and
   Skip to the next time. Done, also on Home and for a selection, adds the next copy
-- The row menu (the button at the row's end, or a right click) has Open, Select, Move to today when late, Move, Not
-  done or Restore, Make it work or personal, and Delete. The week's tasks have it on a right click
+- The row menu, on a right click, has Open, Select, Move to today when late, Move, Not
+  done or Restore, Make it work or personal, and Delete
 - Every action shows a note with Undo, for the last action only; ⌘Z does the same. A task edited again since then keeps that edit
 
 It has no reminders, priority or tag fields, estimate suggestions, time log, focus timer, drafts or History.

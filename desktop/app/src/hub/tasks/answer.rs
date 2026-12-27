@@ -19,7 +19,15 @@ pub fn draft_key(k: &str) -> String {
 pub struct Out {
     row: Row,
     pub text: String,
+    // Undo cannot stop it any more.
+    pub gone: bool,
     _wait: Task<()>,
+}
+
+impl Out {
+    pub fn says(&self) -> String {
+        format!("Sent to {}", who(&self.row))
+    }
 }
 
 pub enum Went {
@@ -45,16 +53,18 @@ impl Answers {
         self.out.iter().find(|o| key(&o.row) == k)
     }
 
-    // Gives the line that says it, whose Undo is `take_back`.
-    pub fn send(&mut self, row: Row, text: String, cx: &mut Context<Self>) -> String {
-        let (k, said) = (key(&row), format!("Sent to {}", who(&row)));
+    pub fn send(&mut self, row: Row, text: String, cx: &mut Context<Self>) {
+        let k = key(&row);
         self.take_back(&k, cx);
         let wait = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(UNDO).await;
             let Ok(Some((api, row, text))) = this.update(cx, |a, cx| {
                 cx.emit(Went::Out);
-                let out = a.of(&k)?;
-                Some((a.hub.read(cx).api(), out.row.clone(), out.text.clone()))
+                let out = a.out.iter_mut().find(|o| key(&o.row) == k)?;
+                out.gone = true;
+                cx.notify();
+                let (row, text) = (out.row.clone(), out.text.clone());
+                Some((a.hub.read(cx).api(), row, text))
             }) else {
                 return;
             };
@@ -76,9 +86,13 @@ impl Answers {
                 cx.notify();
             });
         });
-        self.out.push(Out { row, text, _wait: wait });
+        self.out.push(Out {
+            row,
+            text,
+            gone: false,
+            _wait: wait,
+        });
         cx.notify();
-        said
     }
 
     pub fn take_back(&mut self, k: &str, cx: &mut Context<Self>) {

@@ -12,8 +12,6 @@ use super::EditTitle;
 use super::actions::{self, Deed};
 use super::answer::{Answers, draft_key};
 use super::from::chat_prompt;
-use super::moves::first_due;
-use super::pages::View;
 use super::parts::{LENGTHS, Sent, has_parts, join_note, join_title, length_words, note_of, plain_title, with_minutes};
 use super::repeat::{Cadence, REPEATS, cadence_line, cadence_of, cadence_words, skip_target, with_rule};
 use super::rules::add_check;
@@ -30,15 +28,13 @@ use crate::time::{at_time, local, now_ms};
 
 // What the page asks of Tasks, which holds the list, the line with Undo and the choices over the page.
 pub enum TaskEvent {
-    // Back to the page it was opened from, or to one over that.
-    To(View),
+    // Back to the list.
+    Close,
     // Something was done to the task. `leaves` when the page has nothing more to show then.
     Did { deed: Deed, leaves: bool },
     // The task is another row now.
     Became(Deed),
     Move,
-    Length,
-    Repeat,
     // The meeting with this key.
     Meeting(String),
     // The saved chat with this id.
@@ -55,8 +51,6 @@ pub struct TaskPage {
     // Has the keys while no field does.
     pub focus: FocusHandle,
     pub key: String,
-    // The pages over this one, the list last.
-    pub(super) over: Vec<(String, View)>,
     pub(super) title: Field<TextareaState>,
     pub(super) notes: Field<TextareaState>,
     pub(super) check: Field<InputState>,
@@ -69,8 +63,8 @@ pub struct TaskPage {
     // The note is written, not read, and the field for a new step shows.
     pub(super) notes_open: bool,
     pub(super) check_open: bool,
-    // The page of how it moved shows.
-    pub(super) moved: bool,
+    // The width it has.
+    pub room: Pixels,
     // The row was in the copy, so it is gone when it is not.
     seen: bool,
     pub(super) scroll: ScrollHandle,
@@ -104,7 +98,6 @@ impl TaskPage {
     pub fn new(
         (hub, answers): (Entity<Hub>, Entity<Answers>),
         row: &Row,
-        over: Vec<(String, View)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -124,7 +117,7 @@ impl TaskPage {
         let answer = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(2, 12)
-                .placeholder("Your answer")
+                .placeholder("Your reply")
         });
         let check = cx.new(|cx| InputState::new(window, cx).placeholder("Step"));
         let subs = vec![
@@ -208,7 +201,6 @@ impl TaskPage {
             answers,
             focus,
             key: k,
-            over,
             title,
             notes,
             check,
@@ -218,7 +210,7 @@ impl TaskPage {
             joined: None,
             notes_open: false,
             check_open: false,
-            moved: false,
+            room: px(1200.),
             seen,
             scroll: ScrollHandle::new(),
             _subs: subs,
@@ -455,8 +447,7 @@ impl TaskPage {
     }
 
     // How long it takes, with the length it has marked.
-    pub fn lengths(me: &Entity<Self>, cx: &App) -> Vec<Entry> {
-        let now = me.read(cx).minutes(cx);
+    pub fn lengths(me: &Entity<Self>, now: Option<i64>) -> Vec<Entry> {
         let entry = |label: String, to: Option<i64>| {
             let me = me.clone();
             Entry::toggle(label, now.is_some() && now == to, move |_, cx| {
@@ -470,8 +461,8 @@ impl TaskPage {
         out
     }
 
-    pub fn repeats(me: &Entity<Self>, cx: &App) -> Vec<Entry> {
-        let Some(row) = me.read(cx).row(cx) else {
+    pub fn repeats(&self, me: &Entity<Self>, cx: &App) -> Vec<Entry> {
+        let Some(row) = self.row(cx) else {
             return Vec::new();
         };
         let now = now_ms();
@@ -521,6 +512,23 @@ impl TaskPage {
         }));
     }
 
+    // Someone else does it, or you again.
+    pub(super) fn give_to(&mut self, who: &str, cx: &mut Context<Self>) {
+        let who = who.to_owned();
+        let said = if who.is_empty() {
+            "It is yours again".into()
+        } else {
+            format!("You wait for {who} now")
+        };
+        self.act(
+            |r| Deed {
+                said,
+                changes: vec![Change::new("items", r, json!({ "assignee": who }))],
+            },
+            cx,
+        );
+    }
+
     // Whether the page answers a question of a person.
     pub(super) fn answers_it(&self, row: &Row) -> bool {
         can_reply(row) && crate::hub::rows::asked(row)
@@ -535,20 +543,6 @@ impl TaskPage {
             self.answer.stash(cx);
             cx.emit(TaskEvent::Send(row, typed));
         }
-    }
-
-    pub(super) fn show_moves(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.moved = on && self.row(cx).is_some_and(|r| first_due(&r).is_some());
-        self.scroll.set_offset(point(px(0.), px(0.)));
-        cx.notify();
-    }
-
-    // Escape on the page of how it moved goes back to the task.
-    pub fn step_back(&mut self, cx: &mut Context<Self>) -> bool {
-        let back = self.moved;
-        self.moved = false;
-        cx.notify();
-        back
     }
 
     // What a chat reads of the open task; none when it is gone.
@@ -583,7 +577,6 @@ impl TaskPage {
             "notes": self.notes.text(cx),
             "check": self.check.text(cx),
             "answer": self.answer.text(cx),
-            "moved": self.moved,
             "sent": self.answers.read(cx).of(&self.key).map(|o| &o.text),
         })
     }

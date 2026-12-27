@@ -1,154 +1,126 @@
-// How the Tasks page draws: the bar with where you are, the title or the search of All tasks, the parts of the page with
-// their rows and the bulk bar. The week's columns are in week.rs, the page of one task in task_view.rs.
+// How the Tasks page draws: its head, the tabs with the search and the filter, the groups with their rows, and the bar of a
+// selection. The page of one task is in task_view.rs, the window for a new one in add.rs.
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use gpui_kit::component::ElementExt;
-use gpui_kit::component::input::Escape;
+use gpui_kit::component::input::{Escape, Input};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use hubstore::sync::{Row, text};
-use tilework_gpui::Button;
+use tilework_gpui::{Button, Choices, Filter, FilterBar, GroupHeader, IconButton, SearchMenu};
 
-use super::actions::{self, Bulk, Deed, other_profile, profile_label};
-use super::old;
-use super::pages::{End, NO_TASKS, Page, Part, Show, View, closed, day_name, late, row_end, row_line};
+use super::actions::{self, Bulk, Deed, Shift, other_profile, profile_label};
+use super::line::facts;
+use super::moves::first_due;
+use super::old::Answer;
+use super::pages::{Kind, Only, Page, Part, View, closed, late, row_end};
 use super::parts::task_title;
 use super::search::{match_hits, parse_query};
 use super::{TaskDrag, Tasks, pickable};
-use crate::hub::home::{lined, row};
-use crate::hub::lead::part;
-use crate::hub::rows::{key, live, title_of};
+use crate::hub::look;
+use crate::hub::rows::{key, live};
 use crate::ops::mcp::CONNECTORS_URL;
 use crate::theme::Colors;
-use crate::theme::kit::Tip;
 use crate::theme::menu::{self, Entry};
-use crate::theme::press::on;
+use crate::theme::press::{filled, on, pill, press};
 use crate::theme::{Theme, kit, tokens};
-use crate::time::now_ms;
+use crate::time::{day, now_ms};
 use crate::workspace::files::char_ranges;
-use tilework_gpui::Breadcrumbs;
 
 // A new task that the hub does not have, while it cannot be reached.
 const ONLY_HERE: &str = "Only on this device so far";
-const COLUMN: Pixels = tokens::W_READING;
-// The week's columns take more room, and under this width its days stand under each other.
-const WEEK_W: Pixels = px(844.);
-const COLUMNS_MIN: Pixels = px(520.);
+const LOADING: usize = 6;
 
-// One row of the page, a part or one of its tasks by position.
+// One line of the list: a group's head, one of its tasks, the line to more of them, or the room under them all.
 #[derive(Clone, Copy, Debug)]
 enum Item {
-    Title,
-    // What is asked about tasks that kept sliding, and the line that leads to them from All tasks.
-    Asks,
-    Waiting,
-    // What stands over those on their own page.
-    Old,
-    Find,
-    Add,
-    Loading,
-    Says(&'static str),
-    // What to do while there is no task at all.
-    Start,
-    Week,
-    Label(usize),
+    Head(usize),
     Task(usize, usize),
-    Lead(usize),
-    Fold(usize),
-    // Adds a task to the shown day.
-    ToDay(i64),
+    More(usize),
+    End,
 }
 
-// Lets an open task be dragged to another day of the week.
-pub(super) fn dragged(row: Stateful<Div>, r: &Row) -> Stateful<Div> {
+// Lets an open task be dragged to another day.
+fn dragged(row: Stateful<Div>, r: &Row) -> Stateful<Div> {
     row.on_drag(TaskDrag(r.clone()), |d, _, _, cx| {
         let title = task_title(&d.0);
         cx.new(|_| kit::Dragged::new(title))
     })
 }
 
-// A muted line that opens another page or more rows.
-fn leads(id: SharedString, label: SharedString, c: &Colors) -> Stateful<Div> {
-    row(id, c)
-        .gap(tokens::SPACE_6)
-        .text_color(c.fg_muted)
-        .child(kit::icon("chevron-right", tokens::ICON, c.fg_muted))
-        .child(label)
+fn mark_of(kind: Kind, c: &Colors) -> (&'static str, Hsla) {
+    match kind {
+        Kind::Late | Kind::NoDate => ("mark-dashed", c.fg_muted),
+        Kind::Today => ("mark-half", c.mark_going),
+        Kind::Open => ("mark-empty", c.fg_muted),
+        Kind::Waiting => ("history", c.fg_muted),
+        Kind::Done => ("pass-filled", c.mark_done),
+        Kind::Person => ("person", c.fg_muted),
+    }
 }
 
 impl Tasks {
-    fn row_el(&self, r: &Row, end: End, query: &str, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn row_el(&self, r: &Row, p: &Part, query: &str, cx: &mut Context<Self>) -> AnyElement {
         let c = Theme::of(cx).c;
         let now = now_ms();
         let k = key(r);
-        let picking = self.picked.is_some() || self.is_old();
+        let picking = self.picked.is_some();
         let picked = self.picked.as_ref().is_some_and(|p| p.contains(&k));
         let done = closed(r);
-        let hub = self.hub.read(cx);
-        let here = hub.only_here(r).then(|| ONLY_HERE.to_owned());
-        let under = here.or_else(|| row_line(r, end, now, |m| title_of(hub.rows("meetings"), m)));
         let title = Some(task_title(r))
             .filter(|t| !t.is_empty())
             .unwrap_or_else(|| "Untitled".into());
         let hits = match_hits(&title, &parse_query(query).words.join(" "));
-        let title = StyledText::new(title.clone()).with_highlights(char_ranges(&title, &hits, c.accent));
-        let title = div().when(done, |d| d.text_color(c.fg_muted)).child(title);
+        let words = StyledText::new(title.clone()).with_highlights(char_ranges(&title, &hits, c.accent));
+        let name = div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(if done { c.fg_muted } else { c.fg_strong })
+            .child(words);
         // A note found by the search has no done state to switch.
         let marks = picking || pickable(r) || done;
-        let (toggle, open) = (r.clone(), r.clone());
-        let box_el = if picking {
-            div()
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(tokens::MARK)
-                .rounded(tokens::R_ROW)
-                .border(px(1.5))
-                .border_color(c.control)
-                .when(picked, |d| {
-                    d.bg(c.primary)
-                        .border_color(c.primary)
-                        .child(kit::icon("check", tokens::ICON_SMALL, c.on_primary))
-                })
+        let mark = if !marks {
+            kit::icon("note", tokens::ICON_ROW, c.fg_muted).into_any_element()
+        } else if picking {
+            kit::check(picked, &c).rounded(tokens::R_ROW).into_any_element()
         } else {
-            kit::check(done, &c)
+            look::ring(done, &c).into_any_element()
         };
+        let (toggle, open) = (r.clone(), r.clone());
+        let mark = div()
+            .id(SharedString::from(format!("check-{k}")))
+            .flex_none()
+            .cursor_pointer()
+            .child(mark)
+            .on_click(cx.listener(move |t, _, window, cx| {
+                cx.stop_propagation();
+                if t.picked.is_some() {
+                    t.open(&toggle, window, cx);
+                } else {
+                    t.toggle_done(&toggle, cx);
+                }
+            }));
+        let here = self.hub.read(cx).only_here(r).then_some(ONLY_HERE);
+        let first = first_due(r)
+            .filter(|_| p.kind == Kind::Late)
+            .map(|at| format!("First due {}", day(at, now)));
         let tone = if late(r, now).is_some() { c.err } else { c.fg_muted };
-        let entries = (!picking).then(|| self.menu(r, cx));
-        let time = row_end(r, end, now);
-        let timed = time.is_some();
-        row(SharedString::from(format!("task-{k}")), &c)
-            .when(self.cursor.as_ref() == Some(&k), |d| kit::at(d, Some(&self.focus), &c))
-            .when(!marks, |d| d.child(kit::icon("note", tokens::ICON_LARGE, c.fg_muted)))
-            .when(marks, |d| {
-                d.child(
-                    div()
-                        .id(SharedString::from(format!("check-{k}")))
-                        .flex_none()
-                        .child(box_el)
-                        .on_click(cx.listener(move |t, _, window, cx| {
-                            cx.stop_propagation();
-                            if t.picked.is_some() || t.is_old() {
-                                t.open(&toggle, window, cx);
-                            } else {
-                                t.toggle_done(&toggle, cx);
-                            }
-                        })),
-                )
-            })
-            .child(kit::lines(title, under, &c))
-            .children(time.map(|text| {
-                // Its place is the menu's while the pointer is on the row.
-                kit::meta(text, tone).when(!picking, |d| d.group_hover(kit::ROW_GROUP, |s| s.opacity(0.)))
-            }))
-            .relative()
-            .children(entries.map(|e| {
-                let place = div().flex().items_center();
-                // A title without a time beside it ends before the menu.
-                let over = |d: Div| d.absolute().top_0().bottom_0().right(kit::ROW_PAD);
-                place.when(timed, over).child(menu::button(&k, e))
-            }))
+        let end = row_end(r, p.end, now);
+        let by_mordin = done && text(r, "tags").split(' ').any(|t| t == hubstore::sync::AUTO_DONE);
+        let here_now = self.cursor.as_ref() == Some(&k);
+        let row = look::line(SharedString::from(format!("task-{k}")), &c)
+            .cursor_pointer()
+            .when(here_now, |d| d.bg(c.background_row_hover))
+            .when(picked, |d| d.bg(c.background_picked))
+            .child(mark)
+            .child(name)
+            .children(here.map(|t| look::fact(t, c.fg_muted)))
+            .children(by_mordin.then(|| look::fact("Mordin closed it", c.fg_muted)))
+            .children(first.map(|t| look::fact(t, c.fg_muted)))
+            .children(facts(r, self.facts, &c))
+            .children(end.map(|t| look::fact(t, tone)))
             .on_click(cx.listener(move |t, ev: &ClickEvent, window, cx| {
                 t.focus.focus(window, cx);
                 if ev.modifiers().platform {
@@ -156,7 +128,21 @@ impl Tasks {
                 } else {
                     t.open(&open, window, cx);
                 }
-            }))
+            }));
+        let row = if pickable(r) { dragged(row, r) } else { row };
+        let row = self.takes_drop(row, p, cx);
+        if picking {
+            return row.into_any_element();
+        }
+        menu::on_right_click(&k, row, self.menu(r, cx))
+    }
+
+    // A task that is dropped on a group with a day is due on it.
+    fn takes_drop<E: InteractiveElement>(&self, el: E, p: &Part, cx: &Context<Self>) -> E {
+        let Some(day) = p.day else { return el };
+        let (label, over) = (p.label.clone(), Theme::of(cx).c.background_row_hover);
+        el.drag_over::<TaskDrag>(move |d, _, _, _| d.bg(over))
+            .on_drop(cx.listener(move |t, d: &TaskDrag, _, cx| t.drop_on_day(&d.0, day, &label, cx)))
     }
 
     // The row menu, as the phone has it.
@@ -208,218 +194,245 @@ impl Tasks {
         Rc::new(out)
     }
 
-    // The page's name, in its bar and over its rows. All tasks starts with its search instead.
-    pub(super) fn title(&self) -> String {
-        match self.view {
-            View::First | View::Today => "Tasks".into(),
-            View::Week => "The week".into(),
-            View::Day(at) => day_name(at, now_ms()),
-            View::All(_) => "All tasks".into(),
-            View::ThisWeek => "This week".into(),
-            View::Later => "Later".into(),
-            View::Old(_) => old::TITLE.into(),
-        }
-    }
-
-    // The pages over this one. This week and Later come from All tasks, a day from the week.
-    pub(super) fn path(&self) -> Vec<(String, View)> {
-        let over: &[(&str, View)] = match self.view {
-            View::First | View::Today => &[],
-            View::Week | View::All(_) | View::Old(_) => &[("Tasks", View::First)],
-            View::Day(_) => &[("Tasks", View::First), ("The week", View::Week)],
-            View::ThisWeek | View::Later => &[("Tasks", View::First), ("All tasks", View::All(Show::Open))],
-        };
-        over.iter().map(|(label, view)| ((*label).to_owned(), *view)).collect()
-    }
-
     fn head_el(&self, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
-        let first = self.view == View::First;
-        let over = self.path();
-        let path = Breadcrumbs::new("tasks-path");
-        let path = over.into_iter().fold(path, |path, (label, view)| {
-            path.step(label, on(cx, move |t, window, cx| t.show(view, window, cx)))
-        });
-        let path = div().flex_1().min_w_0().child(path.here(self.title()));
-        let find = first.then(|| {
-            kit::icon_button("tasks-search", "Search", "search", &c)
-                .tip("Search")
-                .on_click(cx.listener(|t, _, window, cx| t.start_search(window, cx)))
-        });
-        let adds = !self.adding && matches!(self.view, View::First | View::Week | View::All(_));
-        let add = adds.then(|| {
-            kit::button("tasks-add", "Add task", &c).on_click(cx.listener(|t, _, window, cx| t.start_add(window, cx)))
-        });
-        let tick = self.tick_in_bar(cx);
-        let picking = self.picked.is_some();
-        kit::page_bar(&c)
-            .gap(tokens::SPACE_8)
-            .child(path)
-            .when(!picking, |d| d.children(find).children(add))
-            .children(tick)
+        let add = press(
+            "tasks-add",
+            "New task",
+            |b| pill(b).icon("add"),
+            false,
+            cx,
+            |t, window, cx| {
+                t.start_add(None, window, cx);
+            },
+        );
+        look::head("pass", "Tasks", &c).child(add)
     }
 
-    fn find_el(&self, shown: Show, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let me = cx.entity();
-        let choices = Show::ALL.into_iter().map(|show| {
-            let me = me.clone();
-            let entry = Entry::toggle(show.label(), show == shown, move |_, cx| {
-                me.update(cx, |t, cx| t.filter(show, cx));
+    fn only_entries(&self, cx: &Context<Self>) -> Vec<Entry> {
+        let entry = |only: Only| {
+            let me = cx.weak_entity();
+            let on = self.ask.only == Some(only);
+            Entry::toggle(only.label(), on, move |_, cx| {
+                let _ = me.update(cx, |t, cx| {
+                    t.filtering = false;
+                    t.only((!on).then_some(only), cx);
+                });
+            })
+            .mark(only.icon(), Theme::of(cx).c.fg_muted)
+        };
+        Only::EACH.map(entry).into()
+    }
+
+    fn display_entries(&self, cx: &Context<Self>) -> Vec<Entry> {
+        let entry = |label: &'static str, on: bool, act: fn(&mut Self)| {
+            let me = cx.weak_entity();
+            Entry::toggle(label, on, move |_, cx| {
+                let _ = me.update(cx, |t, cx| {
+                    act(t);
+                    cx.notify();
+                });
+            })
+        };
+        vec![
+            entry("By day", !self.ask.people, |t| t.ask.people = false),
+            entry("By person", self.ask.people, |t| t.ask.people = true),
+            entry("Show steps", self.facts.steps, |t| t.facts.steps = !t.facts.steps).apart(),
+            entry("Show who asked", self.facts.who, |t| t.facts.who = !t.facts.who),
+        ]
+    }
+
+    fn bar_el(&self, cx: &mut Context<Self>) -> Div {
+        let me = cx.weak_entity();
+        let at = View::EACH.iter().position(|v| v.0 == self.ask.view);
+        let tabs = Choices::pills("tasks-views", "Views", View::EACH.map(|v| v.1), at).on_pick(move |i, window, cx| {
+            let view = View::EACH[*i].0;
+            let _ = me.update(cx, |t, cx| t.show(view, window, cx));
+        });
+        let me = cx.weak_entity();
+        let button = IconButton::new("tasks-filter", "Filter", "funnel-lines").round();
+        let filter = SearchMenu::new("tasks-filter-menu", button, self.only_entries(cx))
+            .placeholder("Filter...")
+            .open(self.filtering)
+            .on_open_change(move |open, _, cx| {
+                let _ = me.update(cx, |t, cx| {
+                    t.filtering = *open;
+                    cx.notify();
+                });
             });
-            if show == Show::Work { entry.apart() } else { entry }
-        });
-        div()
-            .flex()
-            .items_center()
-            .gap(tokens::SPACE_8)
-            .child(kit::search(&self.search, &c).flex_1())
-            .child(menu::choose("tasks-show", choices.collect()))
+        look::bar_row()
+            .child(tabs)
+            .child(div().flex_1())
+            .child(look::round(
+                "tasks-search",
+                "search",
+                "Search tasks",
+                cx,
+                |t, window, cx| {
+                    t.start_search(window, cx);
+                },
+            ))
+            .child(filter)
+            .child(menu::icon(
+                "tasks-display",
+                "sliders",
+                "Display options",
+                self.display_entries(cx),
+            ))
     }
 
-    // The page's rows in order, handed to the list with the row the cursor is on.
-    fn items(&self, page: &Page, cx: &App) -> Vec<Item> {
-        let hub = self.hub.read(cx);
-        let mut items = vec![match self.view {
-            View::All(_) => Item::Find,
-            _ => Item::Title,
-        }];
-        if self.adding {
-            items.push(Item::Add);
-        }
+    // Under the tabs: the search, or the filter that is on.
+    fn under_bar(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let c = Theme::of(cx).c;
+        let find = self.finding.then(|| {
+            let close = look::quiet("tasks-search-close", "close", "Close search", cx, |t, window, cx| {
+                t.stop_finding(window, cx);
+                t.focus.focus(window, cx);
+                cx.notify();
+            });
+            div().flex_none().px(tokens::SPACE_8).pb(tokens::SPACE_8).child(
+                kit::field(&c)
+                    .px(tokens::SPACE_8)
+                    .gap(tokens::SPACE_4)
+                    .child(kit::icon("search", tokens::ICON, c.fg_muted))
+                    .child(div().flex_1().child(Input::new(&self.search).appearance(false)))
+                    .child(close),
+            )
+        });
+        let only = self.ask.only.map(|only| {
+            let clear = || on(cx, |t: &mut Self, _, cx| t.only(None, cx));
+            let (remove, clear) = (clear(), clear());
+            let filter = Filter::new("only", "Show")
+                .icon(only.icon())
+                .values(only.label(), self.only_entries(cx))
+                .on_remove(move |_, window, cx| remove(window, cx));
+            let bar = FilterBar::new("tasks-filters", "Filters")
+                .framed()
+                .filter(filter)
+                .on_clear(move |_, window, cx| clear(window, cx));
+            div().flex_none().px(tokens::SPACE_8).pb(tokens::SPACE_8).child(bar)
+        });
+        find.into_iter().chain(only).collect()
+    }
+
+    // The page's lines in order, handed to the list with the one the cursor is on.
+    fn items(&self, page: &Page) -> Vec<Item> {
+        let mut items = Vec::new();
         let mut cursor = None;
-        if hub.reading() {
-            items.push(Item::Loading);
-        } else if self.columns_shown() {
-            items.push(Item::Week);
-        } else if !hub.unread() {
-            // While the sync fails a page may only look empty, and the shell's line over it says so.
-            if page.asks.is_some() {
-                let first = self.view == View::First;
-                items.push(if first { Item::Asks } else { Item::Waiting });
+        for (i, p) in page.parts.iter().enumerate() {
+            items.push(Item::Head(i));
+            if !self.is_open(p) {
+                continue;
             }
-            if self.is_old() {
-                items.push(Item::Old);
+            for (j, r) in p.rows.iter().enumerate() {
+                if self.cursor.as_ref().is_some_and(|c| *c == key(r)) {
+                    cursor = Some(items.len());
+                }
+                items.push(Item::Task(i, j));
             }
-            items.extend(page.note.map(Item::Says));
-            if page.note == Some(NO_TASKS) {
-                items.push(Item::Start);
-            }
-            for (i, p) in page.parts.iter().enumerate() {
-                if p.rows.is_empty() {
-                    continue;
-                }
-                if !p.label.is_empty() {
-                    items.push(Item::Label(i));
-                }
-                for (j, r) in p.rows.iter().enumerate() {
-                    if self.cursor.as_ref().is_some_and(|c| *c == key(r)) {
-                        cursor = Some(items.len());
-                    }
-                    items.push(Item::Task(i, j));
-                }
-                if p.leads.is_some() {
-                    items.push(Item::Lead(i));
-                }
-            }
-            items.extend((0..page.folds.len()).map(Item::Fold));
-            if let View::Day(at) = self.view {
-                items.push(Item::ToDay(at));
+            if p.more.is_some() {
+                items.push(Item::More(i));
             }
         }
+        items.push(Item::End);
         let rows = items.iter().map(|item| match item {
-            Item::Label(i) => (format!("label:{}", page.parts[*i].label), None),
-            Item::Task(i, j) => (key(&page.parts[*i].rows[*j]), None),
-            Item::Lead(i) => (format!("lead:{}", page.parts[*i].label), None),
-            Item::Find => ("find".into(), Some(self.search.read(cx).focus_handle(cx))),
-            Item::Add => ("add".into(), Some(self.add.input.focus_handle(cx))),
-            other => (format!("{other:?}"), None),
+            Item::Head(i) => (format!("head:{}", page.parts[*i].label), None),
+            Item::Task(i, j) => (format!("{i}:{}", key(&page.parts[*i].rows[*j])), None),
+            Item::More(i) => (format!("more:{}", page.parts[*i].label), None),
+            Item::End => ("end".into(), None),
         });
         self.list.set(rows.collect(), cursor);
         items
     }
 
-    fn item_el(&self, item: Item, page: &Page, cx: &mut Context<Self>) -> Div {
+    fn head_of(&self, p: &Part, cx: &Context<Self>) -> Div {
         let c = Theme::of(cx).c;
-        let wide = if self.columns_shown() { WEEK_W } else { COLUMN };
-        let put = |el: AnyElement| div().child(div().w_full().max_w(wide).mx_auto().px(tokens::SPACE_32).child(el));
+        let label = p.label.clone();
+        let fold = on(cx, move |t: &mut Self, _, cx| {
+            if !t.shut.remove(&label) {
+                t.shut.insert(label.clone());
+            }
+            cx.notify();
+        });
+        let (icon, tone) = mark_of(p.kind, &c);
+        let mut head = GroupHeader::new(format!("tasks-{}", p.label), p.label.clone())
+            .mark(icon, tone)
+            .on_fold(self.is_open(p), move |_, window, cx| fold(window, cx));
+        if !p.rows.is_empty() && p.kind != Kind::Today {
+            head = head.count(p.rows.len());
+        }
+        if matches!(p.kind, Kind::Today | Kind::Done) {
+            head = head.tinted();
+        }
+        if let Some(day) = p.day {
+            let add = on(cx, move |t: &mut Self, window, cx| t.start_add(Some(day), window, cx));
+            head = head.on_add("New task", move |_, window, cx| add(window, cx));
+        }
+        let more = (p.kind == Kind::Late).then(|| {
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right(tokens::SPACE_16)
+                .flex()
+                .items_center()
+                .child(menu::more("tasks-late", self.late_entries(&p.rows, cx)))
+        });
+        let drop = self.takes_drop(div().id(SharedString::from(format!("head-{}", p.label))), p, cx);
+        div()
+            .relative()
+            .px(tokens::SPACE_8)
+            .child(drop.child(head))
+            .children(more)
+    }
+
+    // What can be done with all late tasks at once.
+    fn late_entries(&self, rows: &[Row], cx: &Context<Self>) -> Vec<Entry> {
+        let rows = Rc::new(rows.to_vec());
+        let entry = |label: &'static str, icon: &'static str, answer: Answer| {
+            let (me, rows) = (cx.weak_entity(), rows.clone());
+            Entry::new(label, icon, move |_, cx| {
+                let _ = me.update(cx, |t, cx| t.run(answer.deed(&rows, now_ms()), cx));
+            })
+        };
+        vec![
+            entry("Move all to today", "calendar", Answer::Today),
+            entry("Move all to tomorrow", "history", Answer::Another(Shift::Tomorrow)),
+            entry("Drop all", "close", Answer::Drop),
+        ]
+    }
+
+    fn item_el(&self, item: Item, page: &Page, cx: &mut Context<Self>) -> AnyElement {
+        let c = Theme::of(cx).c;
         match item {
-            Item::Title => put(kit::item_title(self.title(), &c).pb(tokens::SPACE_8).into_any_element()),
-            Item::Find => {
-                let View::All(show) = self.view else { return div() };
-                put(self.find_el(show, cx).pb(tokens::SPACE_8).into_any_element())
-            }
-            Item::Asks => {
-                let Some(asks) = &page.asks else { return div() };
-                put(self.asks_el(asks, cx).into_any_element())
-            }
-            Item::Waiting => {
-                let el = leads("tasks-waiting".into(), old::TITLE.into(), &c)
-                    .on_click(cx.listener(|t, _, window, cx| t.show(View::Old(None), window, cx)));
-                put(el.into_any_element())
-            }
-            Item::Old => put(self.old_head(cx).into_any_element()),
-            Item::Add => put(self.add_el(cx).into_any_element()),
-            Item::Loading => put(kit::loading_lines("tasks-loading", 6).into_any_element()),
-            Item::Says(text) => {
-                let tone = if text == NO_TASKS { c.fg } else { c.fg_muted };
-                put(div()
-                    .py(tokens::SPACE_6)
-                    .text_color(tone)
-                    .child(text)
-                    .into_any_element())
-            }
-            Item::Start => {
-                let add = kit::primary("tasks-first", "Add task", "", &c)
-                    .on_click(cx.listener(|t, _, window, cx| t.start_add(window, cx)));
-                let reads = kit::action("tasks-reads", "Choose what Mordin reads", "", &c)
-                    .on_click(|_, _, cx| cx.open_url(CONNECTORS_URL));
-                let buttons = div().flex().gap(tokens::SPACE_8).pt(tokens::SPACE_8);
-                let add = (!self.adding).then_some(add);
-                put(buttons.children(add).child(reads).into_any_element())
-            }
-            Item::Week => put(self.week_el(&page.parts, cx).into_any_element()),
-            Item::Label(i) => put(part(page.parts[i].label.clone(), &c).into_any_element()),
+            Item::Head(i) => self.head_of(&page.parts[i], cx).into_any_element(),
             Item::Task(i, j) => {
                 let p = &page.parts[i];
-                let r = &p.rows[j];
                 let query = self.query(cx).unwrap_or_default();
-                let el = self.row_el(r, p.end, &query, cx);
-                let el = lined(el, &c);
-                put(if self.picked.is_some() || self.is_old() {
-                    el
-                } else {
-                    menu::on_right_click(&key(r), el, self.menu(r, cx))
-                })
+                self.row_el(&p.rows[j], p, &query, cx)
             }
-            Item::Lead(i) => {
-                let Part {
+            Item::More(i) => {
+                let label = page.parts[i].more.clone().unwrap_or_default();
+                let more = press(
+                    format!("tasks-more-{i}"),
                     label,
-                    leads: Some((to, lead)),
-                    ..
-                } = &page.parts[i]
-                else {
-                    return div();
-                };
-                let lead = *lead;
-                let el = leads(format!("tasks-lead-{label}").into(), to.clone().into(), &c)
-                    .on_click(cx.listener(move |t, _, window, cx| t.follow(lead, window, cx)));
-                put(el.into_any_element())
+                    Button::quiet,
+                    false,
+                    cx,
+                    |t, _, cx| {
+                        t.ask.more += 1;
+                        cx.notify();
+                    },
+                );
+                let _ = &c;
+                div()
+                    .flex()
+                    .px(tokens::SPACE_8)
+                    .py(tokens::SPACE_4)
+                    .child(more)
+                    .into_any_element()
             }
-            Item::Fold(i) => {
-                let (label, view) = page.folds[i].clone();
-                let el = leads(format!("tasks-fold-{label}").into(), label.into(), &c)
-                    .on_click(cx.listener(move |t, _, window, cx| t.show(view, window, cx)));
-                put(el.into_any_element())
-            }
-            Item::ToDay(at) => {
-                let name = Some(day_name(at, now_ms()))
-                    .map(|n| if n == "Tomorrow" { n.to_lowercase() } else { n })
-                    .unwrap_or_default();
-                let add = kit::button("tasks-to-day", format!("Add a task for {name}"), &c)
-                    .on_click(cx.listener(|t, _, window, cx| t.start_add(window, cx)));
-                put(div().flex().pt(tokens::SPACE_16).child(add).into_any_element())
-            }
+            Item::End => div().h(tokens::SPACE_24).into_any_element(),
         }
     }
 
@@ -431,16 +444,12 @@ impl Tasks {
                 .disabled(!enabled)
                 .on_click(cx.listener(move |t, _, _, cx| t.bulk(kind, cx)))
         };
-        let buttons = if self.is_old() {
-            self.answers_el(enabled, cx)
-        } else {
-            let shift = Button::new("bulk-move", "Move").disabled(!enabled);
-            [
-                act("bulk-done", "Done", Bulk::Done),
-                shift.on_click(cx.listener(|t, _, window, cx| t.choose_move(t.picked_rows(cx), window, cx))),
-                act("bulk-delete", "Delete", Bulk::Delete),
-            ]
-        };
+        let shift = Button::new("bulk-move", "Move").disabled(!enabled);
+        let buttons = [
+            act("bulk-done", "Done", Bulk::Done),
+            shift.on_click(cx.listener(|t, _, window, cx| t.choose_move(t.picked_rows(cx), window, cx))),
+            act("bulk-delete", "Delete", Bulk::Delete),
+        ];
         div()
             .flex()
             .flex_wrap()
@@ -482,15 +491,40 @@ impl Tasks {
                     ),
             )
     }
-
-    // The days of the week stand beside each other, where there is room and no selection.
-    pub(super) fn columns_shown(&self) -> bool {
-        self.view == View::Week && self.picked.is_none() && self.room >= COLUMNS_MIN
-    }
 }
 
 impl Tasks {
+    // A page without rows, and why.
+    fn nothing_el(&self, page: &Page, cx: &mut Context<Self>) -> Option<Div> {
+        let c = Theme::of(cx).c;
+        if page.blank && self.ask.view != View::Week && self.query(cx).is_none() {
+            let new = press("tasks-first", "New task", filled, false, cx, |t, window, cx| {
+                t.start_add(None, window, cx);
+            });
+            let reads = press(
+                "tasks-reads",
+                "Choose what Mordin reads",
+                pill,
+                false,
+                cx,
+                |_, _, cx| {
+                    cx.open_url(CONNECTORS_URL);
+                },
+            );
+            let line = "Write one here, or let Mordin find them in your meetings, Slack and mail.";
+            return Some(look::nothing("stack", "No tasks yet", line, [new, reads], &c));
+        }
+        let none = page.parts.iter().all(|p| p.rows.is_empty() && p.day.is_none());
+        let says = match self.ask.view {
+            _ if self.query(cx).is_some() || self.ask.only.is_some() => "No task matches.",
+            View::Done => "Nothing is finished yet.",
+            _ => "No tasks",
+        };
+        none.then(|| look::nothing("pass", says, "", [], &c))
+    }
+
     fn list_el(&self, note: Option<Div>, cx: &mut Context<Self>) -> Div {
+        let c = Theme::of(cx).c;
         let page = self.shows(cx);
         let picked_n = self.picked.as_ref().map(|p| {
             let open: HashSet<String> = live(self.hub.read(cx).rows("items"))
@@ -499,16 +533,25 @@ impl Tasks {
                 .collect();
             p.iter().filter(|k| open.contains(*k)).count()
         });
-        let items = self.items(&page, cx);
-        let first = self.view == View::First;
-        let me = cx.weak_entity();
-        let rows = self.list.view(cx.processor(move |t, i: usize, _, cx| {
-            let last = i + 1 == items.len();
-            let row = t.item_el(items[i], &page, cx);
-            row.when(i == 0, |d| d.pt(tokens::SPACE_24))
-                .when(last, |d| d.pb(if first { tokens::SPACE_16 } else { tokens::SPACE_48 }))
+        let hub = self.hub.read(cx);
+        // While the sync fails a page may only look empty, and the line over it says so.
+        let (reading, unread) = (hub.reading(), hub.unread());
+        let body = if reading {
+            div()
+                .px(tokens::SPACE_16)
+                .child(kit::loading_lines("tasks-loading", LOADING))
                 .into_any_element()
-        }));
+        } else if unread {
+            div().into_any_element()
+        } else if let Some(none) = self.nothing_el(&page, cx) {
+            none.size_full().into_any_element()
+        } else {
+            let items = self.items(&page);
+            let rows = page.clone();
+            self.list
+                .view(cx.processor(move |t, i: usize, _, cx| t.item_el(items[i], &rows, cx)))
+                .into_any_element()
+        };
         let list = div()
             .id("task-list")
             .key_context(super::CONTEXT)
@@ -519,8 +562,6 @@ impl Tasks {
             .min_h_0()
             .on_action(cx.listener(Self::next_row))
             .on_action(cx.listener(Self::prev_row))
-            .on_action(cx.listener(Self::day_before))
-            .on_action(cx.listener(Self::day_after))
             .on_action(cx.listener(Self::move_before))
             .on_action(cx.listener(Self::move_after))
             .on_action(cx.listener(Self::open_row))
@@ -529,18 +570,10 @@ impl Tasks {
             .on_action(cx.listener(Self::search_key))
             .on_action(cx.listener(Self::week_key))
             .child(self.head_el(cx))
-            .child(div().flex_1().min_h_0().child(rows).on_prepaint(move |b, window, cx| {
-                let (me, tall) = (me.clone(), b.size.height);
-                // The page is still being drawn.
-                window.defer(cx, move |_, cx| {
-                    let _ = me.update(cx, |t, cx| {
-                        if t.tall != tall {
-                            t.tall = tall;
-                            cx.notify();
-                        }
-                    });
-                });
-            }));
+            .children(look::not_synced(&self.hub, "Your list", &c, cx))
+            .child(self.bar_el(cx))
+            .children(self.under_bar(cx))
+            .child(div().flex_1().min_h_0().child(body));
         div()
             .flex()
             .flex_col()
@@ -556,7 +589,7 @@ impl Tasks {
                     .child(list)
                     .children(note),
             )
-            .children(picked_n.filter(|_| !self.only_failed()).map(|n| self.bulk_el(n, cx)))
+            .children(picked_n.map(|n| self.bulk_el(n, cx)))
     }
 }
 
@@ -566,7 +599,11 @@ impl Render for Tasks {
         let close = cx.listener(|t, yes: &bool, window, cx| t.close_note(*yes, window, cx));
         let note = self.note.el("tasks-note", close, &c);
         let page = match self.task.clone() {
-            Some(task) => div().size_full().child(task).children(note),
+            Some(task) => {
+                let room = self.room;
+                task.update(cx, |t, _| t.room = room);
+                div().size_full().child(task).children(note)
+            }
             None => self.list_el(note, cx),
         };
         div()
@@ -582,6 +619,5 @@ impl Render for Tasks {
             .child(page)
             .children(self.choosing.as_ref().map(|c| c.0.clone()))
             .children(self.dating.as_ref().map(|d| d.0.clone()))
-            .children(self.again_el(cx))
     }
 }

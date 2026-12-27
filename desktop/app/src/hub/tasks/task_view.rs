@@ -1,87 +1,77 @@
-// How the page of one task draws: its bar with Move and Done, the title, what a person asked with the answer to it or why
-// Mordin closed it, the note, the steps and one row for each fact. The page of how it moved is here too.
+// How the page of one task draws: its head with Give it to Mordin and Done, the title and note, the steps, the message that
+// asked for it with the reply, what happened, and its properties in the column beside them.
 use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui_kit::component::Sizable;
+use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::input::{IndentInline, Input, OutdentInline, Textarea};
+use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use hubstore::sync::{Row, text};
+use tilework_gpui::{Breadcrumbs, Moment, Timeline};
 
-use super::actions::{self, other_profile, profile_label};
-use super::from::{asked_line, chat_of, from_label, read_note};
+use super::actions::{self, profile_label};
+use super::add::names;
+use super::from::{chat_of, from_label, read_note};
+use super::line::steps_of;
 use super::moves::{date, first_due, trail, when_words};
 use super::old;
-use super::pages::{closed, late};
+use super::pages::{closed, late, made};
 use super::parts::{length_words, note_of, plain_title, task_title};
 use super::repeat::{is_repeat, repeat_words};
 use super::rules::{Check, Proof, check_items, closed_on, is_link, kept_open, maybe_done, toggle_check};
 use super::task::{TaskEvent, TaskPage};
 use super::{NextField, PrevField, TASK};
-use crate::hub::home::{draft_of, lined};
-use crate::hub::rows::{asked, status_time, title_of, written};
+use crate::hub::home::draft_of;
+use crate::hub::look::{self, page_head};
+use crate::hub::rows::{asked, person, status_time, title_of, written};
+use crate::store::UNDO;
 use crate::theme::Colors;
 use crate::theme::menu::{self, Entry};
-use crate::theme::press::on;
+use crate::theme::press::{filled, on, pill, press};
 use crate::theme::{Theme, kit, tokens};
-use crate::time::{at_time, now_ms};
-use tilework_gpui::Breadcrumbs;
+use crate::time::{at_time, now_ms, stamp};
 
-const COLUMN: Pixels = tokens::W_READING;
-const STEP_H: Pixels = tokens::ROW_H;
 // A field's own room at its left, so that its text starts where the page does.
 const FIELD_PAD: Pixels = px(-10.);
 
 fn boxed(c: &Colors) -> Div {
     div()
         .p(tokens::SPACE_12)
-        .rounded(tokens::R_ROW)
+        .rounded(tokens::R_CARD)
         .border_1()
         .border_color(c.border)
 }
 
 fn muted(line: impl Into<SharedString>, c: &Colors) -> Div {
-    div().text_color(c.fg_muted).child(line.into())
-}
-
-// One fact: its name and what it is. A click opens or changes it.
-fn fact(id: &'static str, value: impl Into<SharedString>, tone: Hsla, c: &Colors) -> Stateful<Div> {
     div()
-        .id(id)
-        .debug_selector(|| format!("fact-{id}"))
-        .flex()
-        .items_center()
-        .min_h(tokens::ROW_H)
-        .mx(-tokens::SPACE_8)
-        .px(tokens::SPACE_8)
-        .rounded(tokens::R_CONTROL)
-        .child(div().flex_none().w(px(96.)).text_color(c.fg_muted).child(id))
-        .child(div().flex_1().min_w_0().truncate().text_color(tone).child(value.into()))
+        .text_size(tokens::TEXT_SMALL)
+        .text_color(c.fg_muted)
+        .child(line.into())
 }
 
 fn pressed(el: Stateful<Div>, c: &Colors) -> Stateful<Div> {
-    let hover = c.card_hover;
+    let hover = c.background_row_hover;
     el.cursor_pointer().hover(move |d| d.bg(hover))
 }
 
-impl TaskPage {
-    fn bar(&self, here: String, end: Vec<AnyElement>, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let path = Breadcrumbs::new("task-path");
-        let mut path = self.over.iter().fold(path, |path, (label, view)| {
-            let view = *view;
-            path.step(label.clone(), on(cx, move |_, _, cx| cx.emit(TaskEvent::To(view))))
-        });
-        if self.moved {
-            let title = self.row(cx).as_ref().map(task_title).unwrap_or_default();
-            path = path.step(title, on(cx, |t, _, cx| t.show_moves(false, cx)));
-        }
-        kit::page_bar(&c)
-            .child(div().flex_1().min_w_0().child(path.here(here)))
-            .children(end)
-    }
+// A row of the side column that opens a menu.
+fn opens(row: Stateful<Div>, id: &'static str, entries: Vec<Entry>) -> AnyElement {
+    let entries = Rc::new(entries);
+    let button = gpui_kit::component::button::Button::new(id)
+        .ghost()
+        .p_0()
+        .w_full()
+        .child(row.mx_0().w_full());
+    let button = button.dropdown_menu_with_anchor(Anchor::TopRight, move |m, window, cx| {
+        menu::fill(m, &entries, window, cx)
+    });
+    div().mx(-tokens::SPACE_8).child(button).into_any_element()
+}
 
+impl TaskPage {
     // What the menu does, in the order the phone has it.
     fn entries(&self, row: &Row, cx: &Context<Self>) -> Vec<Entry> {
         let me = cx.weak_entity();
@@ -97,75 +87,77 @@ impl TaskPage {
         };
         let status = text(row, "status");
         let mut out = Vec::new();
-        if self.answers_it(row) {
-            out.push(entry("Done".into(), |t, _, cx| {
-                t.finish(|r, all| actions::done(r, all, now_ms()), cx);
-            }));
-        }
         if matches!(status, "suggested" | "unassigned") && !old::waits(row) && self.answers_it(row) {
             out.push(entry("Not mine".into(), |t, _, cx| {
                 t.finish(|r, _| actions::dismiss(r), cx)
             }));
         }
         out.push(entry("Add a step".into(), |t, window, cx| t.start_step(window, cx)));
-        out.push(entry("Say how long it takes".into(), |_, _, cx| {
-            cx.emit(TaskEvent::Length)
-        }));
-        out.push(entry("Repeat".into(), |_, _, cx| cx.emit(TaskEvent::Repeat)));
-        out.push(entry("Give it to Mordin".into(), |t, _, cx| t.give(cx)));
-        let other = profile_label(other_profile(text(row, "profile"))).to_lowercase();
-        out.push(entry(format!("Make it {other}"), |t, _, cx| t.become_other(cx)).apart());
-        out.push(entry("Delete".into(), |t, _, cx| t.remove(cx)).danger());
+        let url = text(row, "source_url").to_owned();
+        if is_link(&url) {
+            let label = if text(row, "source") == "slack" {
+                "Open in Slack"
+            } else {
+                "Open where it came from"
+            };
+            let copied = url.clone();
+            out.push(Entry::new("Copy link", "link", move |_, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
+            }));
+            out.push(Entry::new(label, "link-external", move |_, cx| cx.open_url(&url)));
+        }
+        out.push(entry("Delete".into(), |t, _, cx| t.remove(cx)).danger().apart());
         out
     }
 
-    // The menu, Move and the one filled button. A closed task only has the way back.
+    // The one filled button and what stands beside it. A closed task only has the way back.
     fn buttons(&self, row: &Row, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let c = Theme::of(cx).c;
-        if self.answers.read(cx).of(&self.key).is_some() {
-            return Vec::new();
-        }
         if closed(row) {
-            let back = kit::button("task-reopen", "Not done", &c)
-                .on_click(cx.listener(|t, _, _, cx| t.act(actions::reopen, cx)));
-            return vec![back.into_any_element()];
+            return vec![press("task-reopen", "Not done", pill, false, cx, |t, _, cx| {
+                t.act(actions::reopen, cx);
+            })];
         }
-        let more = menu::more("task-more", self.entries(row, cx)).into_any_element();
-        let shift = kit::button("task-move", "Move", &c)
-            .debug_selector(|| "task-move".into())
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(TaskEvent::Move)))
-            .into_any_element();
-        if self.answers_it(row) {
-            let empty = self.answer.text(cx).trim().is_empty();
-            let send = if empty {
-                kit::primary_off("task-send", "Send", "", &c)
-            } else {
-                kit::primary("task-send", "Send", "", &c).on_click(cx.listener(|t, _, _, cx| t.send(cx)))
-            };
-            return vec![more, shift, send.into_any_element()];
-        }
+        let give = press(
+            "task-give",
+            "Give it to Mordin",
+            |b| pill(b).icon("sparkle"),
+            false,
+            cx,
+            |t, _, cx| {
+                t.give(cx);
+            },
+        );
         match text(row, "status") {
             "suggested" | "unassigned" if !old::waits(row) => {
-                let no = kit::button("task-not-mine", "Not mine", &c)
-                    .on_click(cx.listener(|t, _, _, cx| t.finish(|r, _| actions::dismiss(r), cx)));
-                let yes = kit::primary("task-accept", "Add", "", &c)
-                    .on_click(cx.listener(|t, _, _, cx| t.act(actions::accept, cx)));
-                vec![more, no.into_any_element(), yes.into_any_element()]
+                let no = press("task-not-mine", "Not mine", pill, false, cx, |t, _, cx| {
+                    t.finish(|r, _| actions::dismiss(r), cx);
+                });
+                let yes = press("task-accept", "Add to my tasks", filled, false, cx, |t, _, cx| {
+                    t.act(actions::accept, cx);
+                });
+                vec![no, yes]
             }
-            "note" => {
-                let make = kit::primary("task-make", "Make it a task", "", &c)
-                    .on_click(cx.listener(|t, _, _, cx| t.act(actions::to_task, cx)));
-                vec![more, make.into_any_element()]
-            }
+            "note" => vec![press("task-make", "Make it a task", filled, false, cx, |t, _, cx| {
+                t.act(actions::to_task, cx);
+            })],
             _ => {
-                let done = kit::primary("task-done", "Done", "", &c)
-                    .debug_selector(|| "task-done".into())
-                    .on_click(cx.listener(|t, _, _, cx| {
-                        t.finish(|r, all| actions::done(r, all, now_ms()), cx);
-                    }));
-                vec![more, shift, done.into_any_element()]
+                let done = press("task-done", "Done", filled, false, cx, |t, _, cx| {
+                    t.finish(|r, all| actions::done(r, all, now_ms()), cx);
+                });
+                vec![give, done]
             }
         }
+    }
+
+    fn head_el(&self, row: &Row, cx: &mut Context<Self>) -> Div {
+        let c = Theme::of(cx).c;
+        let path = Breadcrumbs::new("task-path").step("Tasks", on(cx, |_, _, cx| cx.emit(TaskEvent::Close)));
+        page_head(&c)
+            .child(kit::icon("pass", tokens::ICON, c.fg_muted))
+            .child(div().min_w_0().child(path.here(task_title(row))))
+            .child(menu::more("task-more", self.entries(row, cx)))
+            .child(div().flex_1())
+            .children(self.buttons(row, cx))
     }
 
     fn title_el(&self, row: &Row, cx: &mut Context<Self>) -> Div {
@@ -182,7 +174,7 @@ impl TaskPage {
             .appearance(false)
             .text_size(tokens::TEXT_PAGE_TITLE)
             .line_height(tokens::LINE_TITLE)
-            .font_weight(FontWeight::MEDIUM);
+            .font_weight(FontWeight::SEMIBOLD);
         div()
             .child(div().mx(FIELD_PAD).text_color(c.fg_strong).child(field))
             .children(line)
@@ -238,30 +230,6 @@ impl TaskPage {
         kept.into_iter().collect()
     }
 
-    // The answer to who asked, to change before it goes.
-    fn answer_el(&self, row: &Row, cx: &mut Context<Self>) -> Option<Div> {
-        let c = Theme::of(cx).c;
-        let head = |label: &str| {
-            div()
-                .pb(tokens::SPACE_6)
-                .text_size(tokens::TEXT_SMALL)
-                .text_color(c.fg_muted)
-                .child(label.to_owned())
-        };
-        if let Some(out) = self.answers.read(cx).of(&self.key) {
-            return Some(
-                div()
-                    .child(head("Your answer"))
-                    .child(boxed(&c).child(out.text.clone())),
-            );
-        }
-        if !self.answers_it(row) {
-            return None;
-        }
-        let label = draft_of(row).map_or("Your answer", |_| "The answer Mordin wrote");
-        Some(div().child(head(label)).child(Textarea::new(&self.answer.input)))
-    }
-
     // The note as it is read. A click on a link opens it, anywhere else the note is written.
     fn note_el(&self, row: &Row, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
@@ -285,16 +253,10 @@ impl TaskPage {
         let el = div().id("task-note").cursor_text();
         if note.is_empty() {
             let write = cx.listener(|t: &mut Self, _: &ClickEvent, window, cx| t.write_note(window, cx));
-            return div().child(el.text_color(c.fg_muted).child("Add a note").on_click(write));
+            return div().child(el.text_color(c.fg_muted).child("Add a note...").on_click(write));
         }
         let (shown, links) = read_note(note);
-        // What a person wrote stands as they said it.
-        let quote = if asked(row) { "“" } else { "" };
-        let shown = format!("{quote}{shown}{}", if quote.is_empty() { "" } else { "”" });
-        let (ranges, urls): (Vec<_>, Vec<_>) = links
-            .into_iter()
-            .map(|(r, url)| (r.start + quote.len()..r.end + quote.len(), url))
-            .unzip();
+        let (ranges, urls): (Vec<_>, Vec<_>) = links.into_iter().unzip();
         let look = HighlightStyle {
             underline: Some(UnderlineStyle {
                 thickness: px(1.),
@@ -319,36 +281,25 @@ impl TaskPage {
     }
 
     fn step_el(i: usize, step: Check, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
-        let row = div()
-            .id(("task-step", i))
-            .flex()
-            .items_center()
-            .gap(tokens::SPACE_8)
-            .min_h(STEP_H)
-            .mx(-tokens::SPACE_8)
-            .px(tokens::SPACE_8)
-            .rounded(tokens::R_CONTROL)
-            .child(kit::check(step.done, c))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .when(step.done, |d| d.text_color(c.fg_muted))
-                    .child(step.label),
-            );
-        let row = pressed(row, c).on_click(cx.listener(move |t, _, window, cx| {
-            t.edit_text(|text| toggle_check(text, i), window, cx);
-        }));
-        lined(row, c)
+        let name = look::name(step.label, c);
+        look::tall(("task-step", i), c)
+            .cursor_pointer()
+            .child(look::ring(step.done, c))
+            .child(if step.done { name.text_color(c.fg_muted) } else { name })
+            .on_click(cx.listener(move |t, _, window, cx| {
+                t.edit_text(|text| toggle_check(text, i), window, cx);
+            }))
+            .into_any_element()
     }
 
-    fn steps(&self, notes: &str, cx: &mut Context<Self>) -> Option<Div> {
+    fn steps(&self, row: &Row, notes: &str, cx: &mut Context<Self>) -> Option<Div> {
         let c = Theme::of(cx).c;
         let steps = check_items(notes);
         let adding = self.check_open || !self.check.text(cx).trim().is_empty();
         if steps.is_empty() && !adding {
             return None;
         }
+        let count = steps_of(row).unwrap_or_default();
         let rows: Vec<_> = steps
             .into_iter()
             .enumerate()
@@ -356,141 +307,313 @@ impl TaskPage {
             .collect();
         let new = adding.then(|| {
             let field = Input::new(&self.check.input).appearance(false).small();
-            let row = div()
-                .flex()
-                .items_center()
-                .gap(tokens::SPACE_8)
-                .min_h(STEP_H)
-                .child(kit::check(false, &c))
+            look::tall("task-step-new", &c)
+                .child(look::ring(false, &c))
                 // The field has 8 of the gap itself.
-                .child(div().flex_1().min_w_0().ml(-tokens::SPACE_8).child(field));
-            lined(row, &c)
+                .child(div().flex_1().min_w_0().ml(-tokens::SPACE_8).child(field))
         });
-        Some(div().flex().flex_col().children(rows).children(new))
+        let add = look::round("task-step-add", "add", "Add a step", cx, |t, window, cx| {
+            t.start_step(window, cx)
+        });
+        let head = look::sect("Steps", count, &c).child(div().flex_1()).child(add);
+        Some(div().flex().flex_col().child(head).children(rows).children(new))
+    }
+
+    // The message that asked for it, and the reply under it.
+    fn said_el(&self, row: &Row, cx: &mut Context<Self>) -> Div {
+        let (c, now) = (Theme::of(cx).c, now_ms());
+        let place = text(row, "people").split_once(" · ").map_or("", |p| p.1).trim();
+        let place = if place == "DM" { "Direct message" } else { place };
+        let at = made(row).map(|at| stamp(at, now));
+        let when = [place.to_owned(), at.unwrap_or_default()]
+            .into_iter()
+            .filter(|w| !w.is_empty());
+        let when = when.collect::<Vec<_>>().join(", ");
+        look::boxed(&c)
+            .child(look::from(person(row), person(row).to_owned(), when, &c))
+            .child(self.note_el(row, cx).text_size(tokens::TEXT_READING))
+            .children(self.reply_el(row, cx))
+    }
+
+    // The reply, to change before it goes.
+    fn reply_el(&self, row: &Row, cx: &mut Context<Self>) -> Option<Div> {
+        let c = Theme::of(cx).c;
+        let part = || div().flex().flex_col().gap(tokens::SPACE_8).mt(tokens::SPACE_12);
+        if let Some(out) = self.answers.read(cx).of(&self.key) {
+            let waits = !out.gone;
+            let says = if waits {
+                format!("goes out in {} seconds", UNDO.as_secs())
+            } else {
+                "sent now".to_owned()
+            };
+            let words = out.text.clone();
+            let undo = waits.then(|| {
+                press("task-undo", "Undo", pill, false, cx, |t, _, cx| {
+                    let k = t.key.clone();
+                    t.answers.update(cx, |a, cx| a.take_back(&k, cx));
+                })
+            });
+            return Some(
+                part()
+                    .child(look::from("You", "You", says, &c))
+                    .child(look::prose(words, &c))
+                    .children(undo.map(|b| div().flex().justify_end().child(b))),
+            );
+        }
+        if closed(row) || !self.answers_it(row) {
+            return None;
+        }
+        let (who, by) = draft_of(row).map_or(("You", ""), |_| ("Mordin", "written by Mordin"));
+        let empty = self.answer.text(cx).trim().is_empty();
+        let field = Textarea::new(&self.answer.input)
+            .appearance(false)
+            .text_size(tokens::TEXT_READING)
+            .line_height(tokens::LINE_READING);
+        let send = press("task-send", "Send", filled, empty, cx, |t, _, cx| t.send(cx));
+        Some(
+            part()
+                .child(look::from(who, "Reply", by, &c))
+                .child(div().mx(FIELD_PAD).child(field))
+                .child(div().flex().justify_end().child(send)),
+        )
+    }
+
+    // Where it came from and what became of it.
+    fn activity(&self, row: &Row, cx: &App) -> Option<Div> {
+        let (c, now) = (Theme::of(cx).c, now_ms());
+        let from = self
+            .from_words(row, cx)
+            .filter(|_| asked(row) || !text(row, "meeting_id").is_empty());
+        let mut moments = Vec::new();
+        if let Some(at) = made(row) {
+            let (says, icon) = match from {
+                Some(from) => {
+                    let from = from
+                        .replacen("Chat with", "your chat with", 1)
+                        .replacen("Mail from", "a mail from", 1);
+                    (format!("Mordin found it in {from}"), "comment")
+                }
+                None => ("You wrote it".to_owned(), "edit"),
+            };
+            moments.push(Moment::new(says).when(stamp(at, now)).icon(icon));
+        }
+        if closed(row) {
+            let by_mordin = closed_on(text(row, "tags"), text(row, "text")).is_some();
+            let says = match text(row, "status") {
+                _ if by_mordin => "Mordin closed it",
+                "done" => "You finished it",
+                _ => "You did not take it",
+            };
+            moments.push(Moment::new(says).when(stamp(status_time(row), now)).icon("pass"));
+        }
+        (!moments.is_empty()).then(|| {
+            let head = div()
+                .pt(tokens::SPACE_32)
+                .pb(tokens::SPACE_12)
+                .text_size(tokens::TEXT_READING)
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(c.fg_strong)
+                .child("Activity");
+            div().child(head).child(Timeline::new(moments))
+        })
+    }
+
+    fn from_words(&self, row: &Row, cx: &App) -> Option<String> {
+        let meeting = Some(text(row, "meeting_id")).filter(|m| !m.is_empty());
+        let meeting = meeting.map(|m| format!("{}:{m}", text(row, "profile")));
+        let title = meeting.and_then(|k| title_of(self.hub.read(cx).rows("meetings"), &k));
+        from_label(row, title)
     }
 
     fn source_el(&self, row: &Row, cx: &mut Context<Self>) -> Option<AnyElement> {
         let c = Theme::of(cx).c;
         let meeting = Some(text(row, "meeting_id")).filter(|m| !m.is_empty());
-        let meeting = meeting.map(|m| format!("{}:{m}", text(row, "profile")));
-        let title = meeting
-            .as_deref()
-            .and_then(|k| title_of(self.hub.read(cx).rows("meetings"), k));
-        let there = title.is_some();
-        let el = fact("From", from_label(row, title)?, c.fg_strong, &c);
-        if let Some(k) = meeting.filter(|_| there) {
+        let label = self.from_words(row, cx)?;
+        let icon = if meeting.is_some() { "calendar" } else { "comment" };
+        let icon = kit::icon(icon, tokens::ICON, c.fg_muted);
+        let label = if asked(row) && label.starts_with('#') {
+            format!("{} in {label}", person(row))
+        } else {
+            label
+        };
+        let el = look::side_row("task-from", icon, label, true, &c);
+        if let Some(m) = meeting {
+            let k = format!("{}:{m}", text(row, "profile"));
             let open = cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(TaskEvent::Meeting(k.clone())));
-            return Some(pressed(el, &c).on_click(open).into_any_element());
+            return Some(el.on_click(open).into_any_element());
         }
         if let Some(chat) = chat_of(row) {
             let open = cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(TaskEvent::Chat(chat.clone())));
-            return Some(pressed(el, &c).on_click(open).into_any_element());
+            return Some(el.on_click(open).into_any_element());
         }
         let url = text(row, "source_url").to_owned();
         Some(if is_link(&url) {
-            pressed(el, &c)
-                .on_click(move |_, _, cx| cx.open_url(&url))
-                .into_any_element()
+            el.on_click(move |_, _, cx| cx.open_url(&url)).into_any_element()
         } else {
             el.into_any_element()
         })
     }
 
-    fn facts(&self, row: &Row, notes: &str, cx: &mut Context<Self>) -> Div {
-        let (c, now) = (Theme::of(cx).c, now_ms());
-        let from = self.source_el(row, cx);
-        let over = |el: AnyElement| div().border_t_1().border_color(c.border).child(el);
-        let out = div().flex().flex_col();
-        if closed(row) {
-            return out.children(from.map(over));
-        }
-        let at = at_time(row.get("at"));
-        let tone = match at {
-            _ if late(row, now).is_some() => c.err,
-            Some(_) => c.fg_strong,
-            None => c.fg_muted,
+    fn who_el(&self, row: &Row, cx: &mut Context<Self>) -> AnyElement {
+        let c = Theme::of(cx).c;
+        let who = text(row, "assignee").trim().to_owned();
+        let entry = |label: String, to: String, on: bool| {
+            let me = cx.weak_entity();
+            Entry::toggle(label, on, move |_, cx| {
+                let _ = me.update(cx, |t, cx| t.give_to(&to, cx));
+            })
         };
-        let when = pressed(fact("When", when_words(at, now), tone, &c), &c)
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(TaskEvent::Move)));
-        let first = first_due(row).map(|at| {
-            pressed(fact("First due", date(at, now), c.fg_strong, &c), &c)
-                .on_click(cx.listener(|t, _, _, cx| t.show_moves(true, cx)))
+        let mut entries = vec![entry("You".into(), String::new(), who.is_empty())];
+        let me = cx.weak_entity();
+        let give = Entry::new("Mordin", "sparkle", move |_, cx| {
+            let _ = me.update(cx, |t, cx| t.give(cx));
         });
-        let takes = self.minutes(cx).map(|m| {
-            pressed(fact("Takes", length_words(m), c.fg_strong, &c), &c)
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(TaskEvent::Length)))
-        });
-        let repeats = is_repeat(notes).then(|| {
-            pressed(fact("Repeats", repeat_words(notes), c.fg_strong, &c), &c)
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(TaskEvent::Repeat)))
-        });
-        let all = [Some(when), first, takes, repeats].into_iter().flatten();
-        out.children(all.map(IntoElement::into_any_element).chain(from).map(over))
+        entries.push(give.about("Starts a session with this task"));
+        let people = names(self.hub.read(cx)).into_iter();
+        entries.extend(people.map(|name| entry(name.clone(), name.clone(), name == who)));
+        let label = if who.is_empty() { "You".to_owned() } else { who };
+        let icon = kit::icon("person", tokens::ICON, c.fg_muted);
+        opens(
+            look::side_row("task-who", icon, label, true, &c),
+            "task-who-menu",
+            entries,
+        )
     }
 
-    fn task_body(&self, row: &Row, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let notes = self.texts.now(text(row, "text"));
-        let who = asked_line(row, now_ms())
-            .filter(|_| !closed(row))
-            .map(|line| muted(line, &c));
+    // The column beside the page.
+    fn side_el(&self, row: &Row, notes: &str, narrow: bool, cx: &mut Context<Self>) -> Div {
+        let (c, now) = (Theme::of(cx).c, now_ms());
+        let icon = |name: &'static str| kit::icon(name, tokens::ICON, c.fg_muted);
+        let done = closed(row);
+        let status = look::side_row(
+            "task-status",
+            look::ring(done, &c),
+            match text(row, "status") {
+                "done" => "Done",
+                "dismissed" => "Not taken",
+                "suggested" | "unassigned" => "To confirm",
+                "note" => "Note",
+                _ => "To do",
+            },
+            true,
+            &c,
+        )
+        .on_click(cx.listener(move |t, _, _, cx| {
+            if done {
+                t.act(actions::reopen, cx);
+            } else {
+                t.finish(|r, all| actions::done(r, all, now_ms()), cx);
+            }
+        }));
+        let at = at_time(row.get("at"));
+        let words = when_words(at, now);
+        let when = look::side_row("task-when", icon("calendar"), words, at.is_some(), &c)
+            .debug_selector(|| "fact-When".into())
+            .when(late(row, now).is_some(), |d| d.text_color(c.err))
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(TaskEvent::Move)));
+        let min = self.minutes(cx);
+        let takes = min.map_or_else(
+            || "How long it takes".to_owned(),
+            |m| format!("Takes {}", length_words(m).to_lowercase()),
+        );
+        let takes = look::side_row("task-takes", icon("history"), takes, min.is_some(), &c);
+        let takes = opens(takes, "task-takes-menu", Self::lengths(&cx.entity(), self.minutes(cx)));
+        let repeats = is_repeat(notes);
+        let label = if repeats { repeat_words(notes) } else { "Repeat".into() };
+        let repeat = look::side_row("task-repeat", icon("sync"), label, repeats, &c);
+        let repeat = opens(repeat, "task-repeat-menu", self.repeats(&cx.entity(), cx));
+        let profile = text(row, "profile").to_owned();
+        let sides = ["work", "personal"].map(|p| {
+            let (me, on) = (cx.weak_entity(), profile == p);
+            Entry::toggle(profile_label(p), on, move |_, cx| {
+                if !on {
+                    let _ = me.update(cx, |t, cx| t.become_other(cx));
+                }
+            })
+        });
+        let side = look::side_row("task-side", icon("folder"), profile_label(&profile), true, &c);
+        let side = opens(side, "task-side-menu", sides.into());
+        let who = self.who_el(row, cx);
+        let all = [
+            status.into_any_element(),
+            when.into_any_element(),
+            who,
+            takes,
+            repeat,
+            side,
+        ];
+        let from = self.source_el(row, cx);
+        let history = trail(row, now).zip(first_due(row)).map(|(trail, first)| {
+            let n = trail.len().saturating_sub(1).max(1);
+            let label = format!("First due {}", date(first, now));
+            let moves = look::fact(crate::format::plural(n, "move"), c.fg_muted);
+            let el = look::side_row("task-moves", icon("history"), label, true, &c).child(moves);
+            let rows = trail.into_iter();
+            opens(
+                el,
+                "task-moves-menu",
+                rows.map(|(day, what)| Entry::new(what, "", |_, _| {}).note(day))
+                    .collect(),
+            )
+        });
+        look::side(narrow)
+            .child(look::side_group("Properties", all, &c))
+            .children(from.map(|el| look::side_group("From", [el], &c)))
+            .children(history.map(|el| look::side_group("History", [el], &c)))
+    }
+
+    fn body_el(&self, row: &Row, notes: &str, cx: &mut Context<Self>) -> Div {
+        let theirs = asked(row);
+        let note = (!theirs).then(|| {
+            self.note_el(row, cx)
+                .pt(tokens::SPACE_8)
+                .text_size(tokens::TEXT_READING)
+        });
         div()
             .flex()
             .flex_col()
-            .gap(tokens::SPACE_12)
             .child(self.title_el(row, cx))
-            .children(self.verdict(row, cx))
-            .children(who)
-            .child(self.note_el(row, cx))
-            .children(self.answer_el(row, cx))
-            .children(self.steps(&notes, cx))
-            .child(self.facts(row, &notes, cx).pt(tokens::SPACE_8))
-    }
-
-    // How the task came to the day it is on.
-    fn moves_body(&self, row: &Row, cx: &Context<Self>) -> Option<(String, Div)> {
-        let c = Theme::of(cx).c;
-        let trail = trail(row, &task_title(row), now_ms())?;
-        let rows = trail.rows.into_iter().map(|(day, what)| {
-            div()
-                .flex()
-                .items_start()
-                .py(tokens::SPACE_6)
-                .child(div().flex_none().w(px(96.)).text_color(c.fg_muted).child(day))
-                .child(div().flex_1().min_w_0().child(what))
-        });
-        let body = div()
-            .flex()
-            .flex_col()
-            .child(kit::item_title(trail.heading.clone(), &c))
-            .child(muted(trail.says, &c).py(tokens::SPACE_8))
-            .children(rows);
-        Some((trail.heading, body))
+            .children(
+                self.verdict(row, cx)
+                    .into_iter()
+                    .map(|el| div().pt(tokens::SPACE_12).child(el)),
+            )
+            .children(note)
+            .children(self.steps(row, notes, cx))
+            .children(theirs.then(|| self.said_el(row, cx)))
+            .children(self.activity(row, cx))
     }
 }
 
 impl Render for TaskPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let row = self.row(cx);
-        let moves = row.as_ref().filter(|_| self.moved).and_then(|r| self.moves_body(r, cx));
-        let (bar, body) = match (row, moves) {
-            (Some(_), Some((here, body))) => (self.bar(here, Vec::new(), cx), body),
-            (Some(row), None) => {
-                self.moved = false;
-                let end = self.buttons(&row, cx);
-                (self.bar(task_title(&row), end, cx), self.task_body(&row, cx))
+        let c = Theme::of(cx).c;
+        let narrow = self.room < look::NARROW;
+        // A row that was just made is not in the copy yet.
+        let (head, body) = match self.row(cx) {
+            Some(row) => {
+                let notes = self.texts.now(text(&row, "text"));
+                let column = div()
+                    .flex_1()
+                    .min_w_0()
+                    .max_w(look::TEXT_W)
+                    .child(self.body_el(&row, &notes, cx));
+                let side = self.side_el(&row, &notes, narrow, cx);
+                let both = div()
+                    .flex()
+                    .when(narrow, |d| d.flex_col())
+                    .gap(tokens::SPACE_48)
+                    .max_w(look::TEXT_W + px(348.) + tokens::SPACE_48)
+                    .mx_auto()
+                    .px(tokens::SPACE_48)
+                    .pt(tokens::SPACE_24)
+                    .pb(tokens::SPACE_48)
+                    .child(column)
+                    .child(side);
+                (self.head_el(&row, cx), both)
             }
-            // A row that was just made is not in the copy yet.
-            (None, _) => (self.bar(String::new(), Vec::new(), cx), div()),
+            None => (page_head(&c), div()),
         };
-        let column = div()
-            .w_full()
-            .max_w(COLUMN)
-            .mx_auto()
-            .px(tokens::SPACE_32)
-            .pt(tokens::SPACE_24)
-            .pb(tokens::SPACE_48)
-            .child(body);
         div()
             .id("task-page")
             .key_context(TASK)
@@ -505,7 +628,7 @@ impl Render for TaskPage {
             .flex()
             .flex_col()
             .size_full()
-            .child(bar)
+            .child(head)
             .child(
                 div()
                     .id("task-scroll")
@@ -514,7 +637,7 @@ impl Render for TaskPage {
                     .overflow_y_scroll()
                     .restrict_scroll_to_axis()
                     .track_scroll(&self.scroll)
-                    .child(column),
+                    .child(body),
             )
     }
 }

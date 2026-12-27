@@ -4,7 +4,6 @@ use hubstore::sync::{Row, text};
 use serde::Deserialize;
 
 use super::pages::days_from;
-use crate::format::count_word;
 use crate::hub::home::{due_at, has_time};
 use crate::time::{EVENING, at_time, clock, day, local, month};
 
@@ -49,29 +48,9 @@ pub fn date(at: i64, now: i64) -> String {
     format!("{} {}", local(at).strftime("%-d"), month(at, now))
 }
 
-fn ago(days: i64) -> String {
-    match usize::try_from(days) {
-        Ok(0) => "today".into(),
-        Ok(1) => "yesterday".into(),
-        Ok(n) => format!("{} days ago", count_word(n)),
-        Err(_) => String::new(),
-    }
-}
-
-// How a task came to the day it is on, for the page behind First due.
-pub struct Trail {
-    pub heading: String,
-    pub says: String,
-    // The day and what happened on it.
-    pub rows: Vec<(String, String)>,
-}
-
-pub fn trail(r: &Row, title: &str, now: i64) -> Option<Trail> {
+// How a task came to the day it is on: the day and what happened on it.
+pub fn trail(r: &Row, now: i64) -> Option<Vec<(String, String)>> {
     let first = first_due(r)?;
-    let says = match days_from(first, now) {
-        gone if gone >= 0 => ago(gone),
-        _ => format!("on {}", date(first, now)),
-    };
     let moved = moves_of(r).into_iter().map(|m| {
         let you = m.by == "you";
         let what = match (m.from, m.to) {
@@ -91,14 +70,8 @@ pub fn trail(r: &Row, title: &str, now: i64) -> Option<Trail> {
         };
         (day(m.at, now), what)
     });
-    Some(Trail {
-        heading: format!("Since {}", date(first, now)),
-        says: format!("{title} was first due {says}."),
-        rows: [(day(first, now), "First due".to_owned())]
-            .into_iter()
-            .chain(moved)
-            .collect(),
-    })
+    let start = [(day(first, now), "First due".to_owned())];
+    Some(start.into_iter().chain(moved).collect())
 }
 
 // One due at 00:00 has only its day too.

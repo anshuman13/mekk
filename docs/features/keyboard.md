@@ -116,7 +116,6 @@ All other keys go to the shell.
 | a / r | Memory, a suggestion on the page, on its own page or in the list | Approve or reject it and go on to the next; ⌘Z goes back to it |
 | Space | Tasks | Open the task |
 | x | Tasks | Select |
-| Enter / Space / x, s | Tasks, the old ones | Tick the task, pick another day for the ticked ones |
 | d | Tasks | Done, or back to open |
 | d | Home | Tick the task, with Undo |
 | Tab, Enter | Home | Go to a button or row, press or open it |
@@ -130,8 +129,8 @@ All other keys go to the shell.
 | Escape | A task's page | Leave the field and save, then go back to the list |
 | n | Tasks | Add a task |
 | w | Tasks | The week, and back |
+| ↑ / ↓ or j / k | Needs you | The next or previous thing that waits |
 | Escape | Tasks | Back a page, after what is open or typed there |
-| ↑ / ↓, ← / → | Tasks, the week | Move within a day, go to the next day with tasks |
 | ⌥← / ⌥→ | Tasks, the week | Move the task a day |
 | ↑ / ↓, Enter | Source control | Move over the changed files, whose change shows beside them; open the editor's diff, where one change can be left out |
 | Space | Source control | Tick the file for the commit, or take it out, and go on to the next |
