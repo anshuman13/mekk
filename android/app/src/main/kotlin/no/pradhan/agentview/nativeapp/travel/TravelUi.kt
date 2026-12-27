@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -145,6 +146,7 @@ fun TravelScreen(hub: Hub, onBack: () -> Unit) {
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var listed by rememberSaveable { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
+    var homing by remember { mutableStateOf(false) }
     var finding by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val find = {
@@ -208,14 +210,10 @@ fun TravelScreen(hub: Hub, onBack: () -> Unit) {
         if (trip != null) {
             TripView(
                 hub,
-                trip,
-                data.receipts.filter { it.tripId == trip.id },
-                data.home,
-                onBack = {
+                OpenTrip(trip, data, reload, onOther = { open = it }) {
                     open = null
                     listed = true
-                },
-                reload = reload
+                }
             )
         } else {
             Column(Modifier.fillMaxSize()) {
@@ -228,6 +226,12 @@ fun TravelScreen(hub: Hub, onBack: () -> Unit) {
                                 find()
                             }, enabled = !finding)
                             CaptureItems(attach, close)
+                            if (!hub.readOnly) {
+                                MenuItem("Home address", "home", {
+                                    close()
+                                    homing = true
+                                })
+                            }
                         }
                     }
                 }
@@ -243,6 +247,7 @@ fun TravelScreen(hub: Hub, onBack: () -> Unit) {
             }
         }
     }
+    if (homing) HomeSheet(hub, data?.home.orEmpty(), { homing = false }, reload)
     if (adding) {
         TripSheet(hub, null, onDismiss = {
             adding = false
@@ -251,125 +256,162 @@ fun TravelScreen(hub: Hub, onBack: () -> Unit) {
     }
 }
 
-// The current and coming trips, then the past ones behind a line.
+// The trips under way, the coming ones, then the past ones behind a line.
 @Composable
 private fun TripList(data: TravelData, filing: Int, onOpen: (String) -> Unit) {
-    var all by rememberSaveable { mutableStateOf(false) }
-    var past by rememberSaveable { mutableStateOf(false) }
     val day = today()
     val (active, archived) = splitTrips(data.trips, day)
-    val few = shownRows(active.size, all, FOLD)
+    val (now, coming) = active.partition { tripState(it, day) == "now" }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         if (filing > 0) HintLine("Adding ${plural(filing, "receipt")}…")
         if (active.isEmpty()) HintLine("No upcoming trips")
-        active.take(few).forEach { t ->
-            val state = tripStateText(t, day).ifEmpty { null }
-            ItemRow(t.name, { onOpen(t.id) }, RowLead.None, line = tripDates(t), time = state)
-        }
-        if (few < active.size) MoreRow("Show ${active.size - few} more", { all = true }, start = Tokens.listPad)
-        if (archived.isNotEmpty() && !past) {
-            MoreRow("Show ${plural(archived.size, "past trip")}", { past = true }, start = Tokens.listPad)
-        }
-        if (past) {
-            SectionHeader("Past trips")
-            archived.forEach { t ->
-                val facts = tripFacts(t, data.receipts.filter { it.tripId == t.id }, day)
-                ItemRow(t.name, { onOpen(t.id) }, RowLead.None, line = tripMeta(t, facts))
-            }
-        }
+        if (now.isNotEmpty()) SectionHeader("Now")
+        now.forEach { ItemRow(it.name, { onOpen(it.id) }, RowLead.None, line = tripDates(it)) }
+        if (now.isNotEmpty() && coming.isNotEmpty()) SectionHeader("Coming")
+        ComingTrips(coming, day, onOpen)
+        PastTrips(archived, data.receipts, day, onOpen)
         Spacer(Modifier.padding(bottom = Tokens.sp16))
+    }
+}
+
+@Composable
+private fun ComingTrips(trips: List<Trip>, day: String, onOpen: (String) -> Unit) {
+    var all by rememberSaveable { mutableStateOf(false) }
+    val few = shownRows(trips.size, all, FOLD)
+    trips.take(few).forEach { t ->
+        val state = tripStateText(t, day).ifEmpty { null }
+        ItemRow(t.name, { onOpen(t.id) }, RowLead.None, line = tripDates(t), time = state)
+    }
+    if (few < trips.size) MoreRow("Show ${trips.size - few} more", { all = true }, start = Tokens.listPad)
+}
+
+@Composable
+private fun PastTrips(trips: List<Trip>, receipts: List<Receipt>, day: String, onOpen: (String) -> Unit) {
+    var past by rememberSaveable { mutableStateOf(false) }
+    if (trips.isEmpty()) return
+    if (!past) {
+        MoreRow("Show ${plural(trips.size, "past trip")}", { past = true }, start = Tokens.listPad)
+        return
+    }
+    SectionHeader("Past trips")
+    trips.forEach { t ->
+        val facts = tripFacts(t, receipts.filter { it.tripId == t.id }, day)
+        ItemRow(t.name, { onOpen(t.id) }, RowLead.None, line = tripMeta(t, facts))
     }
 }
 
 private enum class TripPage(val title: String) { Checklist("Checklist"), Receipts("Receipts"), Notes("Notes") }
 
 // What stands over a trip's page.
-private enum class TripOver { Edit, Home, Delete, NewItem }
+private enum class TripOver { Edit, Delete, NewItem }
+
+// The trip that shows, and where it leads.
+private class OpenTrip(
+    val trip: Trip,
+    data: TravelData,
+    val reload: () -> Unit,
+    val onOther: (String) -> Unit,
+    val onBack: () -> Unit
+) {
+    val home = data.home
+    val receipts = data.receipts.filter { it.tripId == trip.id }.sortedByDescending { it.addedAt }
+    val also = alsoNow(data.trips, trip, today())
+}
+
+// What a trip's page opens.
+@Stable
+private class TripOpens {
+    var over by mutableStateOf<TripOver?>(null)
+    var receipt by mutableStateOf<String?>(null)
+    var item by mutableStateOf<PlanItem?>(null)
+}
 
 @Composable
-private fun TripView(
-    hub: Hub,
-    trip: Trip,
-    receipts: List<Receipt>,
-    home: String,
-    onBack: () -> Unit,
-    reload: () -> Unit
-) {
-    var page by rememberSaveable(trip.id) { mutableStateOf<TripPage?>(null) }
-    BackHandler { if (page != null) page = null else onBack() }
-    val ctx = LocalContext.current
-    var uploading by remember { mutableIntStateOf(0) }
-    var over by remember { mutableStateOf<TripOver?>(null) }
-    var openId by remember { mutableStateOf<String?>(null) }
-    var itemSheet by remember { mutableStateOf<PlanItem?>(null) }
-    val sorted = receipts.sortedByDescending { it.addedAt }
-    val attach = rememberAttach(hub, { uploading += it }, send = { name, mime, bytes ->
+private fun rememberTripAttach(hub: Hub, t: OpenTrip, onBusy: (Int) -> Unit) =
+    rememberAttach(hub, onBusy, send = { name, mime, bytes ->
         if (hub.readOnly) {
             hub.notify(READ_ONLY_SENT)
             null
         } else {
-            hub.travel.addReceipt(trip.id, name, mime, bytes)
+            hub.travel.addReceipt(t.trip.id, name, mime, bytes)
                 .onFailure { hub.notify("Could not add $name") }.getOrNull()
         }
-    }, scan = true) { reload() }
+    }, scan = true) { t.reload() }
+
+@Composable
+private fun TripView(hub: Hub, t: OpenTrip) {
+    val trip = t.trip
+    var page by rememberSaveable(trip.id) { mutableStateOf<TripPage?>(null) }
+    val back = { if (page != null) page = null else t.onBack() }
+    BackHandler(onBack = back)
+    val ctx = LocalContext.current
+    var uploading by remember { mutableIntStateOf(0) }
+    val opens = remember { TripOpens() }
+    val attach = rememberTripAttach(hub, t) { uploading += it }
     val view = { url: String ->
         if (runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.isFailure) {
             hub.notify("No app to open it")
         }
     }
     Column(Modifier.fillMaxSize()) {
-        PageHeader(
-            page?.title ?: trip.name,
-            onBack = if (page != null) { { page = null } } else onBack,
-            subtitle = if (page == null) tripSubtitle(trip) else null
-        ) {
-            if (page == null || page == TripPage.Receipts) {
-                MoreButton(label = "Add", icon = "add") { close ->
-                    if (page == null) {
-                        MenuItem("Plan item", "calendar", {
-                            close()
-                            over = TripOver.NewItem
-                        })
-                    }
-                    CaptureItems(attach, close)
-                }
-            }
-            if (page == null) MoreButton { close -> TripMenu(hub, trip, sorted, home, view, close) { over = it } }
+        val subtitle = if (page == null) tripSubtitle(trip) else null
+        PageHeader(page?.title ?: trip.name, onBack = back, subtitle = subtitle) {
+            TripAdd(page, attach) { opens.over = TripOver.NewItem }
+            if (page == null) MoreButton { close -> TripMenu(hub, t, view, close) { opens.over = it } }
         }
         Column(Modifier.fillMaxSize().background(palette.bg).verticalScroll(rememberScrollState())) {
             when (page) {
                 null -> {
-                    Itinerary(trip, onAdd = { over = TripOver.NewItem }, onOpen = { itemSheet = it })
-                    TripPages(trip, receipts, uploading) { page = it }
+                    TripStart(t, uploading, attach.takePhoto)
+                    Itinerary(trip, onAdd = { opens.over = TripOver.NewItem }, onOpen = { opens.item = it })
+                    TripPages(trip, t.receipts, uploading) { page = it }
                 }
                 TripPage.Checklist -> Checklist(hub, trip)
-                TripPage.Receipts -> ReceiptList(hub, sorted, uploading, attach.takePhoto) { openId = it }
-                TripPage.Notes -> Notes(hub, trip, reload)
+                TripPage.Receipts -> ReceiptList(hub, t.receipts, uploading, attach.takePhoto) { opens.receipt = it }
+                TripPage.Notes -> Notes(hub, trip, t.reload)
             }
             Spacer(Modifier.padding(bottom = Tokens.sp16))
         }
     }
-    sorted.firstOrNull { it.id == openId }?.let { r ->
+    TripSheets(hub, t, opens, view)
+}
+
+// The plus of a trip and of its receipts.
+@Composable
+private fun TripAdd(page: TripPage?, attach: Attach, onItem: () -> Unit) {
+    if (page != null && page != TripPage.Receipts) return
+    MoreButton(label = "Add", icon = "add") { close ->
+        if (page == null) {
+            MenuItem("Add to the plan", "calendar", {
+                close()
+                onItem()
+            })
+        }
+        CaptureItems(attach, close)
+    }
+}
+
+@Composable
+private fun TripSheets(hub: Hub, t: OpenTrip, opens: TripOpens, view: (String) -> Unit) {
+    t.receipts.firstOrNull { it.id == opens.receipt }?.let { r ->
         ReceiptSheet(hub, r, onOpen = {
             view(hub.travel.fileLink(r.id))
-        }, onDismiss = { openId = null }, onSaved = reload)
+        }, onDismiss = { opens.receipt = null }, onSaved = t.reload)
     }
-    itemSheet?.let { i -> PlanItemSheet(hub, trip, i, today(), onDismiss = { itemSheet = null }, onSaved = reload) }
-    over?.let { TripOverlay(hub, trip, home, it, reload, onDelete = onBack) { over = null } }
+    opens.item?.let { PlanItemSheet(hub, t.trip, it, today(), onDismiss = { opens.item = null }, onSaved = t.reload) }
+    opens.over?.let { TripOverlay(hub, t.trip, it, t.reload, onDelete = t.onBack) { opens.over = null } }
 }
 
 @Composable
 private fun TripOverlay(
     hub: Hub,
     trip: Trip,
-    home: String,
     over: TripOver,
     reload: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) = when (over) {
     TripOver.NewItem -> PlanItemSheet(hub, trip, null, today(), onDismiss, reload)
-    TripOver.Home -> HomeSheet(hub, home, onDismiss, reload)
     TripOver.Edit -> TripSheet(hub, trip, onDismiss) {
         onDismiss()
         reload()
@@ -394,13 +436,12 @@ private fun TripOverlay(
 @Composable
 private fun TripMenu(
     hub: Hub,
-    trip: Trip,
-    receipts: List<Receipt>,
-    home: String,
+    t: OpenTrip,
     view: (String) -> Unit,
     close: () -> Unit,
     onOver: (TripOver) -> Unit
 ) {
+    val (trip, receipts) = t.trip to t.receipts
     val copyText = rememberCopyText()
     val item = @Composable { text: String, icon: String, danger: Boolean, run: () -> Unit ->
         MenuItem(text, icon, {
@@ -410,11 +451,10 @@ private fun TripMenu(
     }
     if (!hub.readOnly) {
         item("Ask the agent", "sparkle", false) {
-            hub.askCodex(tripAsk(trip, receipts, home), if (tripKind(trip) == "work") "work" else "personal")
+            hub.askCodex(tripAsk(trip, receipts, t.home), if (tripKind(trip) == "work") "work" else "personal")
         }
     }
     item("Edit trip", "edit", false) { onOver(TripOver.Edit) }
-    if (!hub.readOnly) item("Home address", "home", false) { onOver(TripOver.Home) }
     item("Copy summary", "copy", false) { copyText(tripSummary(trip, receipts), "Summary") }
     if (receipts.isNotEmpty()) {
         item("Export receipts (CSV)", "cloud-download", false) { view(hub.travel.exportLink(trip.id)) }
@@ -432,6 +472,17 @@ private fun tripSummary(trip: Trip, receipts: List<Receipt>): String {
     return (listOf("${trip.name} (${tripDates(trip)})") + lines + total).joinToString("\n")
 }
 
+// What stands over the itinerary: the way to a trip under way as well, and the camera where receipts are due.
+@Composable
+private fun TripStart(t: OpenTrip, uploading: Int, onPhoto: () -> Unit) {
+    t.also.forEach { ItemRow("Also now: ${it.name}", { t.onOther(it.id) }, RowLead.None, line = tripDates(it)) }
+    if (wantsReceipts(t.trip, t.receipts.size + uploading)) {
+        Row(Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp4)) {
+            Button("Add a receipt", onPhoto, variant = ButtonVariant.Filled, icon = "device-camera")
+        }
+    }
+}
+
 // The rows under the itinerary, each opening its own page (web TripOverview).
 @Composable
 private fun TripPages(trip: Trip, receipts: List<Receipt>, uploading: Int, onPage: (TripPage) -> Unit) {
@@ -445,7 +496,9 @@ private fun TripPages(trip: Trip, receipts: List<Receipt>, uploading: Int, onPag
         SettingsRow("Checklist", value = openChecks.takeIf { it > 0 }?.toString(), onClick = {
             onPage(TripPage.Checklist)
         })
-        SettingsRow("Receipts", value = receiptValue, onClick = { onPage(TripPage.Receipts) })
+        if (wantsReceipts(trip, receipts.size + uploading)) {
+            SettingsRow("Receipts", value = receiptValue, onClick = { onPage(TripPage.Receipts) })
+        }
         SettingsRow("Notes", hint = trip.notes.lineSequence().first().ifEmpty { null }, onClick = {
             onPage(TripPage.Notes)
         })

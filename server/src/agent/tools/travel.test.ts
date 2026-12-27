@@ -56,7 +56,7 @@ beforeEach(async () => {
 });
 
 describe('travel tool', () => {
-  it('sets edited on a calendar trip that really changes', async () => {
+  it('leaves a calendar trip to the calendar after a note', async () => {
     await integrations.saveTrip({ name: 'Lyon', from: '2026-12-01', to: '2026-12-03' });
     const id = (await integrations.travelData()).trips[0].id;
     const raw = path.join(home, '.mekk', 'travel', 'travel.json');
@@ -64,6 +64,6 @@ describe('travel tool', () => {
     data.trips[0].calendar = true;
     fs.writeFileSync(raw, JSON.stringify(data));
     await run({ action: 'notes', trip: id, text: 'same' });
-    expect((await trip(id)).edited).toBe(true);
+    expect((await trip(id)).own).toBeUndefined();
   });
 });

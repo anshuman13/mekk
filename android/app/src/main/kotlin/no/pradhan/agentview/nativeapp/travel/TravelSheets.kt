@@ -36,6 +36,7 @@ import io.github.anshuman13.tilework.ChoiceRow
 import io.github.anshuman13.tilework.ConfirmDialog
 import io.github.anshuman13.tilework.DateDialog
 import io.github.anshuman13.tilework.FormSheet
+import io.github.anshuman13.tilework.HintLine
 import io.github.anshuman13.tilework.SettingsRow
 import io.github.anshuman13.tilework.Sheet
 import io.github.anshuman13.tilework.Text
@@ -244,6 +245,7 @@ fun HomeSheet(hub: Hub, home: String, onDismiss: () -> Unit, onSaved: () -> Unit
                 singleLine = true
             )
         }
+        HintLine("Mordin works out the way to the airport or the station from here.")
         SheetError(saving.error)
     }
 }

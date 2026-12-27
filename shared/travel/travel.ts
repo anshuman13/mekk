@@ -29,7 +29,9 @@ export type PlanItem = {
 
 export type CheckItem = { id: string; text: string; done: boolean };
 
-// calendar: found in the calendar, and kept up to date from it until the user edits it (edited). A missing plan reads as [].
+// calendar: found in the calendar and kept up to date from it. own: what the user named or dated, which the calendar no
+// longer changes; edited says the same of both in trips from before it. seen: what the calendar said last, so a change by
+// hand is told from one in the calendar. A missing plan reads as [].
 export type Trip = {
   id: string;
   name: string;
@@ -41,6 +43,8 @@ export type Trip = {
   createdAt: number;
   calendar?: boolean;
   edited?: boolean;
+  own?: { name: boolean; days: boolean };
+  seen?: { name: string; from: string; to: string; plan: PlanItem[] };
 };
 
 // read: pending while Claude reads the file, done or failed after, skipped for a file it cannot read (not an image or PDF).
@@ -61,11 +65,11 @@ export type Receipt = {
 };
 
 export type ReceiptFields = Partial<Pick<Receipt, 'merchant' | 'amount' | 'currency' | 'date' | 'category'>>;
-// dismissed: dates of calendar trips the user deleted, so they are not found again. home: the user's start address for trip briefs.
+// dismissed: names and dates of calendar trips the user deleted, so they are not found again. home: the user's start address for trip briefs.
 export type TravelData = {
   trips: Trip[];
   receipts: Receipt[];
-  dismissed?: { from: string; to: string }[];
+  dismissed?: { from: string; to: string; name?: string }[];
   home?: string;
 };
 
@@ -119,10 +123,16 @@ export function totals(receipts: Receipt[]) {
 
 export const totalsText = (receipts: Receipt[]) =>
   totals(receipts)
-    .map((t) => `${formatAmount(t.sum)} ${t.currency}`)
+    .map((t) => `${amountText(t.sum)} ${t.currency}`)
     .join(' + ');
 
 export const formatAmount = (n: number) => n.toFixed(2).replace(/\.00$/, '');
+
+// "12 480,50", as Finance writes it.
+export const amountText = (n: number) =>
+  formatAmount(n)
+    .replace('.', ',')
+    .replace(/\B(?=(\d{3})+(?!\d))(?<!,\d*)/g, '\u00a0');
 
 const cell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
@@ -291,6 +301,84 @@ export function parseTrips(text: string, newId: () => string): FoundTrip[] {
 const overlaps = (a: { from: string; to: string }, b: { from: string; to: string }) =>
   !!a.from && a.from <= (b.to || b.from) && b.from <= (a.to || a.from);
 
+// Words of a trip's name that say nothing about where it goes.
+const COMMON = new Set(
+  'trip,travel,holiday,vacation,visit,weekend,week,day,days,the,and,for,with,from,until,til,med,tur,ferie,helg'.split(
+    ',',
+  ),
+);
+const nameWords = (name: string) =>
+  name
+    .toLowerCase()
+    .split(/[^\p{L}]+/u)
+    .filter((w) => w.length > 2 && !COMMON.has(w) && !WORK_WORDS.includes(w));
+
+const low = (v: string) => v.trim().toLowerCase();
+// Every trip starts at the same station, so only where one stays or goes to something counts.
+const placesOf = (plan: PlanItem[]) =>
+  plan.filter((i) => ['hotel', 'event', 'meal'].includes(i.kind) && i.place).map((i) => low(i.place));
+const refsOf = (plan: PlanItem[]) => plan.filter((i) => i.ref).map((i) => low(i.ref));
+const share = (a: string[], b: string[]) => a.some((x) => b.includes(x));
+
+// The same trip: days in common, and the same destination, booking code or place.
+function sameTrip(t: Trip, f: FoundTrip) {
+  const [mine, theirs] = [[...(t.plan ?? []), ...(t.seen?.plan ?? [])], f.plan];
+  const days = overlaps(t, f) || (!!t.seen && overlaps(t.seen, f));
+  const names = nameWords(`${t.name} ${t.seen?.name ?? ''}`);
+  return (
+    days &&
+    (share(names, nameWords(f.name)) || share(refsOf(mine), refsOf(theirs)) || share(placesOf(mine), placesOf(theirs)))
+  );
+}
+
+const sameItem = (a: PlanItem, b: PlanItem) => samePlan([a], [b]);
+
+// The item of `from` that is this one, also after it was moved: by its code, else by its title, the same day first.
+function itemLike(i: PlanItem, from: PlanItem[]) {
+  const same = from.filter(
+    (x) => x.kind === i.kind && (i.ref && x.ref ? low(x.ref) === low(i.ref) : low(x.title) === low(i.title)),
+  );
+  return same.find((x) => x.day === i.day) ?? same[0];
+}
+
+// The plan with what changed in the calendar since `seen`. What the user added, changed or took out stays that way.
+function followPlan(mine: PlanItem[], seen: PlanItem[], found: PlanItem[]) {
+  const left = [...seen];
+  const plan = new Map(mine.map((i) => [i.id, i]));
+  const now: PlanItem[] = [];
+  for (const f of found) {
+    const was = itemLike(f, left);
+    if (was) left.splice(left.indexOf(was), 1);
+    const id = was?.id ?? f.id;
+    now.push({ ...f, id });
+    const own = plan.get(id);
+    if (was ? own && sameItem(own, was) : !itemLike(f, mine)) plan.set(id, { ...f, id });
+  }
+  for (const gone of left) {
+    const own = plan.get(gone.id);
+    if (own && sameItem(own, gone)) plan.delete(gone.id);
+  }
+  return { plan: [...plan.values()].sort(byTime), seen: now };
+}
+
+function follow(t: Trip, f: FoundTrip): Trip {
+  const own = t.own ?? { name: !!t.edited, days: !!t.edited };
+  const next = {
+    ...t,
+    ...(!own.name && { name: f.name }),
+    ...(!own.days && { from: f.from, to: f.to }),
+  };
+  const mine = t.plan ?? [];
+  // Nobody knows what was changed by hand in a trip that was edited before Mekk kept what the calendar said.
+  const unsure = !t.seen && !!t.edited;
+  const base = t.seen?.plan ?? mine;
+  const followed = f.plan.length && !unsure ? followPlan(mine, base, f.plan) : null;
+  const seen = { name: f.name, from: f.from, to: f.to, plan: followed?.seen ?? (unsure ? f.plan : base) };
+  return { ...next, ...(followed && !samePlan(followed.plan, mine) && { plan: followed.plan }), seen };
+}
+
+const changed = (a: Trip, b: Trip) => a.name !== b.name || a.from !== b.from || a.to !== b.to || a.plan !== b.plan;
+
 export function mergeTrips(
   d: TravelData,
   found: FoundTrip[],
@@ -301,23 +389,23 @@ export function mergeTrips(
   let trips = d.trips;
   let added = 0;
   let updated = 0;
+  const met = new Set<string>();
+  const wasDeleted = (f: FoundTrip) =>
+    (d.dismissed ?? []).some((x) => overlaps(x, f) && (!x.name || share(nameWords(x.name), nameWords(f.name))));
   for (const f of found) {
     if ((f.to || f.from) < today) continue;
-    const match = trips.find((t) => overlaps(t, f));
+    const same = trips.filter((t) => sameTrip(t, f));
+    const match = same.find((t) => !met.has(t.id));
     if (match) {
-      const mine = match.plan ?? [];
-      let next = match;
-      if (match.calendar && !match.edited) {
-        next = { ...match, name: f.name, from: f.from, to: f.to };
-        if (f.plan.length && !samePlan(f.plan, mine)) next = { ...next, plan: f.plan, notes: '' };
-      } else if (!match.calendar && f.plan.length && !mine.length) {
-        next = { ...match, plan: f.plan };
-      }
-      if (next.name !== match.name || next.from !== match.from || next.to !== match.to || next.plan !== match.plan)
-        updated++;
+      met.add(match.id);
+      const fills = !match.calendar && f.plan.length > 0 && !match.plan?.length;
+      const next = match.calendar ? follow(match, f) : fills ? { ...match, plan: f.plan } : match;
+      if (changed(match, next)) updated++;
       trips = trips.map((t) => (t === match ? next : t));
-    } else if (!(d.dismissed ?? []).some((x) => overlaps(x, f))) {
-      trips = [...trips, { id: newId(), createdAt: now, calendar: true, notes: '', ...f }];
+    } else if (!same.length && !wasDeleted(f)) {
+      const id = newId();
+      met.add(id);
+      trips = [...trips, { id, createdAt: now, calendar: true, notes: '', ...f, seen: { ...f } }];
       added++;
     }
   }
@@ -337,9 +425,6 @@ export function cleanChecklist(raw: unknown, newId: () => string): CheckItem[] {
     })
     .slice(0, 100);
 }
-
-const sameChecklist = (a: CheckItem[], b: CheckItem[]) =>
-  a.length === b.length && a.every((x, i) => x.text === b[i].text && x.done === b[i].done);
 
 export type TripFields = {
   name?: string;
@@ -363,14 +448,14 @@ export function applyTripSave(old: Trip, fields: TripFields, newId: () => string
     ...(plan && { plan }),
     ...(checklist && { checklist }),
   };
-  const differs =
-    next.name !== old.name ||
-    next.from !== old.from ||
-    next.to !== old.to ||
-    next.notes !== old.notes ||
-    !samePlan(next.plan ?? [], old.plan ?? []) ||
-    !sameChecklist(next.checklist ?? [], old.checklist ?? []);
-  return old.calendar && differs ? { ...next, edited: true } : next;
+  if (!old.calendar) return next;
+  // Only a new name or new days stop the calendar, and only for those.
+  const was = old.own ?? { name: !!old.edited, days: !!old.edited };
+  const own = {
+    name: was.name || next.name !== old.name,
+    days: was.days || next.from !== old.from || next.to !== old.to,
+  };
+  return own.name || own.days ? { ...next, own } : next;
 }
 
 export const WORK_WORDS = [
@@ -398,6 +483,13 @@ export function tripKind(trip: Trip): 'work' | 'leisure' {
     : 'leisure';
 }
 
+// Receipts are for a work trip, and for any trip that has one.
+export const wantsReceipts = (trip: Trip, receipts: number) => receipts > 0 || tripKind(trip) === 'work';
+
+// The other trips under way while this one is.
+export const alsoNow = (trips: Trip[], trip: Trip, today: string) =>
+  tripState(trip, today) === 'now' ? trips.filter((t) => t.id !== trip.id && tripState(t, today) === 'now') : [];
+
 export const tripRange = (t: Pick<Trip, 'from' | 'to'>) =>
   !t.from ? 'no dates' : !t.to || t.to === t.from ? t.from : `${t.from} to ${t.to}`;
 
@@ -423,7 +515,7 @@ export function tripText(trip: Trip, receipts: Receipt[]) {
       `Receipts (${totalsText(receipts) || 'no amounts'}):`,
       ...sorted.map(
         (r) =>
-          `- ${r.date || 'no date'} ${r.merchant || r.name} ${r.amount == null ? 'no amount' : `${formatAmount(r.amount)} ${r.currency}`}`,
+          `- ${r.date || 'no date'} ${r.merchant || r.name} ${r.amount == null ? 'no amount' : `${amountText(r.amount)} ${r.currency}`}`,
       ),
     );
   }

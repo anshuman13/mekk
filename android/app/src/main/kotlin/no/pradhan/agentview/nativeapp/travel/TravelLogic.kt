@@ -90,7 +90,16 @@ data class TravelData(
 
 fun parseTravel(body: String): TravelData = protocolJson.decodeFromString(TravelData.serializer(), body)
 
-fun formatAmount(n: Double): String = String.format(Locale.ROOT, "%.2f", n).removeSuffix(".00")
+// "12480,50", for a field one types in.
+fun formatAmount(n: Double): String = String.format(Locale.ROOT, "%.2f", n).removeSuffix(".00").replace('.', ',')
+
+private val THOUSANDS = Regex("\\B(?=(\\d{3})+$)")
+
+// "12 480,50", as Finance writes it.
+fun amountText(n: Double): String {
+    val text = formatAmount(n)
+    return text.substringBefore(',').replace(THOUSANDS, "\u00a0") + text.drop(text.substringBefore(',').length)
+}
 
 data class Total(val currency: String, val sum: Double)
 
@@ -100,7 +109,7 @@ fun totals(receipts: List<Receipt>): List<Total> = receipts.filter { it.amount !
     .sortedByDescending { it.sum }
 
 fun totalsText(receipts: List<Receipt>) = totals(receipts).joinToString(" + ") {
-    "${formatAmount(it.sum)} ${it.currency}"
+    "${amountText(it.sum)} ${it.currency}"
 }
 
 private fun end(t: Trip) = t.to.ifEmpty { t.from }
@@ -209,7 +218,7 @@ fun receiptMeta(r: Receipt): String =
 
 fun receiptAmount(r: Receipt): String = when {
     r.read == "pending" -> "Reading…"
-    r.amount != null -> "${formatAmount(r.amount)} ${r.currency}"
+    r.amount != null -> "${amountText(r.amount)} ${r.currency}"
     r.read == "failed" -> "Could not read"
     else -> "No amount"
 }
@@ -271,6 +280,13 @@ fun tripKind(t: Trip): String {
     }
 }
 
+// Receipts are for a work trip, and for any trip that has one.
+fun wantsReceipts(t: Trip, receipts: Int) = receipts > 0 || tripKind(t) == "work"
+
+// The other trips under way while this one is.
+fun alsoNow(trips: List<Trip>, trip: Trip, today: String): List<Trip> =
+    trips.filter { it.id != trip.id && tripState(it, today) == "now" && tripState(trip, today) == "now" }
+
 private fun tripRange(t: Trip) = when {
     t.from.isEmpty() -> "no dates"
     t.to.isEmpty() || t.to == t.from -> t.from
@@ -297,7 +313,7 @@ fun tripText(t: Trip, receipts: List<Receipt>): String {
     if (receipts.isNotEmpty()) {
         lines += "Receipts (${totalsText(receipts).ifEmpty { "no amounts" }}):"
         receipts.sortedBy { it.date.ifEmpty { "9" } }.forEach { r ->
-            val amount = r.amount?.let { "${formatAmount(it)} ${r.currency}" } ?: "no amount"
+            val amount = r.amount?.let { "${amountText(it)} ${r.currency}" } ?: "no amount"
             lines += "- ${r.date.ifEmpty { "no date" }} ${r.merchant.ifEmpty { r.name }} $amount"
         }
     }

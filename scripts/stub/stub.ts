@@ -726,6 +726,7 @@ const travel = (): TravelData => ({
         { id: 'c2', text: 'Travel adapter', done: false },
       ],
     }),
+    trip('t6', 'Family in Bergen', travelDay(0), travelDay(4), { calendar: true }),
     trip('t2', 'Cabin weekend', travelDay(19), travelDay(21)),
     trip('t3', 'Summer road trip', '', ''),
     trip(
@@ -744,7 +745,7 @@ const travel = (): TravelData => ({
       name: 'hotel.pdf',
       mime: 'application/pdf',
       merchant: 'Hotel Baixa',
-      amount: 412,
+      amount: 12480.5,
       currency: 'EUR',
       date: travelDay(-1),
       category: 'Hotel',

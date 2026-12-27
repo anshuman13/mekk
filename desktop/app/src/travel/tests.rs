@@ -114,6 +114,24 @@ fn a_trip_under_way_starts_at_today() {
 }
 
 #[test]
+fn receipts_and_trips_at_the_same_time() {
+    each("wantsReceipts", |n, c| {
+        let count = c["receipts"].as_u64().unwrap() as usize;
+        assert_eq!(
+            json!(rules::wants_receipts(&de(&c["trip"]), count)),
+            c["expected"],
+            "{n}"
+        );
+    });
+    each("alsoNow", |n, c| {
+        let trips: Vec<Trip> = de(&c["trips"]);
+        let trip = trips.iter().find(|t| t.id == s(&c["trip"])).unwrap();
+        let got = rules::also_now(&trips, trip, s(&c["today"]));
+        assert_eq!(json!(ids(&got)), c["expected"], "{n}");
+    });
+}
+
+#[test]
 fn trip_kind_and_ask() {
     each("tripKind", |n, c| {
         assert_eq!(rules::trip_kind(&de(&c["trip"])), s(&c["expected"]), "{n}");

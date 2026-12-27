@@ -15,6 +15,8 @@ use crate::theme::dialog::Dialog;
 use crate::theme::menu::{self, Entry};
 use crate::theme::{Theme, dialog, keys, kit, tokens};
 
+const HOME_USE: &str = "Mordin works out the way to the airport or the station from here.";
+
 fn kind_icon(kind: &str) -> &'static str {
     match kind {
         "flight" => "send",
@@ -107,10 +109,15 @@ impl Travel {
             )
             .on_click(cx.listener(|t, _, _, cx| t.find(cx)));
             // The open form has its own filled button.
-            return bar.child(find).children(self.sheet.is_none().then(|| {
+            let new = self.sheet.is_none().then(|| {
                 kit::primary("tv-new", "New trip", "add", &c)
                     .on_click(cx.listener(|t, _, window, cx| t.open_sheet(Sheet::Trip(None), window, cx)))
-            }));
+            });
+            let me = cx.entity().downgrade();
+            let home = Entry::new("Home address", "home", move |window, cx| {
+                let _ = me.update(cx, |t, cx| t.open_sheet(Sheet::Home, window, cx));
+            });
+            return bar.child(find).children(new).child(menu::more("tv-menu", vec![home]));
         };
         let day = today();
         let (title, sub) = match self.sub {
@@ -156,11 +163,6 @@ impl Travel {
         let id = id.to_owned();
         vec![
             entry("Ask the agent", "sparkle", Box::new(|t, _, cx| t.ask(cx))),
-            entry(
-                "Home address",
-                "home",
-                Box::new(|t, window, cx| t.open_sheet(Sheet::Home, window, cx)),
-            ),
             entry(
                 "Edit trip",
                 "edit",
@@ -211,6 +213,7 @@ impl Travel {
                     .text_color(c.fg_strong)
                     .child(title),
             )
+            .children((*sheet == Sheet::Home).then(|| footnote(HOME_USE, c.fg_muted)))
             .children(fields)
             .child(
                 div()
@@ -301,6 +304,18 @@ impl Travel {
         let (active, archived) = rules::split_trips(&d.trips, &today());
         let receipts_of =
             |t: &Trip| -> Vec<Receipt> { d.receipts.iter().filter(|r| r.trip_id == t.id).cloned().collect() };
+        let day = today();
+        let on = |t: &&Trip| rules::trip_state(&t.from, &t.to, &day) == "now";
+        let now: Vec<_> = active
+            .iter()
+            .filter(on)
+            .map(|t| self.trip_card(t, &receipts_of(t), cx))
+            .collect();
+        let now = (!now.is_empty()).then(|| {
+            let cards = div().flex().flex_col().gap(tokens::SPACE_8).children(now);
+            kit::group(kit::section("Now", &c), cards)
+        });
+        let active: Vec<_> = active.iter().filter(|t| !on(t)).cloned().collect();
         let shown = if self.all { active.len() } else { active.len().min(FOLD) };
         let cards: Vec<_> = active[..shown]
             .iter()
@@ -336,6 +351,7 @@ impl Travel {
             .flex()
             .flex_col()
             .gap(tokens::SPACE_24)
+            .children(now)
             .child(kit::group(kit::section("Upcoming", &c), upcoming))
             .when(!archived.is_empty(), |d| {
                 let head = fold_head("tv-archived", "Archived", open, &c).on_click(cx.listener(|t, _, _, cx| {
@@ -532,6 +548,7 @@ impl Travel {
             ),
         ]
         .into_iter()
+        .filter(|(sub, ..)| *sub != "Receipts" || rules::wants_receipts(trip, receipts.len()))
         .map(|(sub, icon, tone, value)| {
             kit::stop(kit::row(SharedString::from(format!("tv-sub-{sub}")), &c), &c, cx)
                 .child(kit::tile(icon, tone))
@@ -546,8 +563,31 @@ impl Travel {
             .flex()
             .flex_col()
             .gap(tokens::SPACE_24)
+            .children(self.also_el(trip, cx))
             .child(self.itinerary_el(trip, cx))
             .child(kit::list(rows, kit::LEAD_INSET, &c))
+    }
+
+    // The way to a trip that is under way as well.
+    fn also_el(&self, trip: &Trip, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let c = Theme::of(cx).c;
+        let others = rules::also_now(&self.data.as_ref()?.trips, trip, &today());
+        let rows: Vec<_> = others
+            .into_iter()
+            .map(|t| {
+                let id = t.id.clone();
+                kit::stop(kit::row(SharedString::from(format!("tv-also-{id}")), &c), &c, cx)
+                    .child(kit::lines(
+                        format!("Also now: {}", t.name),
+                        Some(rules::trip_dates(&t)),
+                        &c,
+                    ))
+                    .child(kit::icon("chevron-right", tokens::ICON, c.fg_muted))
+                    .on_click(cx.listener(move |t, _, window, cx| t.open_trip(id.clone(), window, cx)))
+                    .into_any_element()
+            })
+            .collect();
+        (!rows.is_empty()).then(|| kit::list(rows, kit::ROW_PAD, &c).into_any_element())
     }
 
     fn checklist_el(&self, trip: &Trip, cx: &mut Context<Self>) -> Div {

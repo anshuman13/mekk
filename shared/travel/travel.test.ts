@@ -2,6 +2,7 @@ import { each } from '../testEach';
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import {
+  alsoNow,
   applyTripSave,
   cleanChecklist,
   cleanPlan,
@@ -20,6 +21,7 @@ import {
   tripKind,
   tripState,
   tripStateText,
+  wantsReceipts,
   type PlanItem,
   type Receipt,
   type Trip,
@@ -64,7 +66,13 @@ describe('travel', () => {
   each('applyTripSave', fx.applyTripSave, (c) => {
     const out = applyTripSave(c.old as Trip, c.fields, ids());
     expect(out).toMatchObject(c.expected);
-    expect(!!out.edited).toBe(c.edited);
+    expect([out.own?.name && 'name', out.own?.days && 'days'].filter(Boolean).join()).toBe(c.own);
+  });
+  each('wantsReceipts', fx.wantsReceipts, (c) => expect(wantsReceipts(c.trip as Trip, c.receipts)).toBe(c.expected));
+  each('alsoNow', fx.alsoNow, (c) => {
+    const trips = c.trips as Trip[];
+    const trip = trips.find((t) => t.id === c.trip) as Trip;
+    expect(alsoNow(trips, trip, c.today).map((t) => t.id)).toEqual(c.expected);
   });
   each('groupPlan', fx.groupPlan, (c) =>
     expect(groupPlan(c.plan as PlanItem[]).map((g) => ({ day: g.day, ids: g.items.map((i) => i.id) }))).toEqual(

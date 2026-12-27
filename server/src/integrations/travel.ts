@@ -147,7 +147,9 @@ export async function deleteTrip(id: string) {
   await store.update((d) => {
     gone = d.receipts.filter((r) => r.tripId === id);
     const trip = d.trips.find((t) => t.id === id);
-    const dismissed = trip?.calendar ? [...(d.dismissed ?? []), { from: trip.from, to: trip.to }] : d.dismissed;
+    const dismissed = trip?.calendar
+      ? [...(d.dismissed ?? []), { from: trip.from, to: trip.to, name: trip.name }]
+      : d.dismissed;
     return {
       ...d,
       trips: d.trips.filter((t) => t.id !== id),
@@ -244,7 +246,14 @@ const fill = (x: Receipt, f: Partial<Receipt>) => ({
 });
 
 function amountOf(value: unknown, old: number | null) {
-  const amount = value === '' || value === null ? null : Number(String(value ?? old ?? '').replace(',', '.'));
+  const amount =
+    value === '' || value === null
+      ? null
+      : Number(
+          String(value ?? old ?? '')
+            .replace(/\s/g, '')
+            .replace(',', '.'),
+        );
   return amount != null && Number.isFinite(amount) ? amount : null;
 }
 

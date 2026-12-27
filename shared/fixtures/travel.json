@@ -1,45 +1,21 @@
 {
   "totals": [
     {"name": "empty", "receipts": [], "expected": ""},
-    {"name": "per currency, largest first, no amount skipped", "receipts": [
-      {"amount": 845, "currency": "NOK"}, {"amount": 12.5, "currency": "EUR"}, {"amount": 100.25, "currency": "NOK"}, {"amount": null, "currency": "SEK"}
-    ], "expected": "945.25 NOK + 12.50 EUR"},
-    {"name": "missing currency", "receipts": [{"amount": 3, "currency": ""}], "expected": "3 ?"}
+    {"name": "per currency, largest first, no amount skipped", "receipts": [{"amount": 845, "currency": "NOK"}, {"amount": 12.5, "currency": "EUR"}, {"amount": 100.25, "currency": "NOK"}, {"amount": null, "currency": "SEK"}], "expected": "945,25 NOK + 12,50 EUR"},
+    {"name": "missing currency", "receipts": [{"amount": 3, "currency": ""}], "expected": "3 ?"},
+    {"name": "thousands stand apart", "receipts": [{"amount": 12480.5, "currency": "NOK"}, {"amount": 1234567, "currency": "JPY"}, {"amount": 999, "currency": "SEK"}], "expected": "1\u00a0234\u00a0567 JPY + 12\u00a0480,50 NOK + 999 SEK"}
   ],
   "sortTrips": [
-    {"name": "current, upcoming, past", "today": "2026-11-24", "trips": [
-      {"id": "past-old", "from": "2026-01-02", "to": "2026-01-04"},
-      {"id": "later", "from": "2026-12-10", "to": "2026-12-12"},
-      {"id": "past-new", "from": "2026-10-01", "to": ""},
-      {"id": "now", "from": "2026-11-24", "to": "2026-11-26"},
-      {"id": "soon", "from": "2026-11-30", "to": "2026-12-01"}
-    ], "expected": ["now", "soon", "later", "past-new", "past-old"]},
-    {"name": "undated last", "today": "2026-11-24", "trips": [
-      {"id": "none", "from": "", "to": ""},
-      {"id": "past", "from": "2026-10-01", "to": "2026-10-03"},
-      {"id": "now", "from": "2026-11-24", "to": ""}
-    ], "expected": ["now", "past", "none"]}
+    {"name": "current, upcoming, past", "today": "2026-11-24", "trips": [{"id": "past-old", "from": "2026-01-02", "to": "2026-01-04"}, {"id": "later", "from": "2026-12-10", "to": "2026-12-12"}, {"id": "past-new", "from": "2026-10-01", "to": ""}, {"id": "now", "from": "2026-11-24", "to": "2026-11-26"}, {"id": "soon", "from": "2026-11-30", "to": "2026-12-01"}], "expected": ["now", "soon", "later", "past-new", "past-old"]},
+    {"name": "undated last", "today": "2026-11-24", "trips": [{"id": "none", "from": "", "to": ""}, {"id": "past", "from": "2026-10-01", "to": "2026-10-03"}, {"id": "now", "from": "2026-11-24", "to": ""}], "expected": ["now", "past", "none"]}
   ],
   "splitTrips": [
-    {"name": "mix of now, upcoming, past, undated", "today": "2026-11-24", "trips": [
-      {"id": "past-old", "from": "2026-01-02", "to": "2026-01-04"}, {"id": "none", "from": "", "to": ""}, {"id": "later", "from": "2026-12-10", "to": "2026-12-12"},
-      {"id": "past-new", "from": "2026-10-01", "to": "2026-10-03"}, {"id": "now", "from": "2026-11-24", "to": "2026-11-26"}, {"id": "soon", "from": "2026-11-30", "to": "2026-12-01"}, {"id": "none2", "from": "", "to": ""}
-    ], "active": ["now", "soon", "later", "none", "none2"], "archived": ["past-new", "past-old"]},
-    {"name": "all past", "today": "2026-11-24", "trips": [
-      {"id": "a", "from": "2026-01-02", "to": "2026-01-04"}, {"id": "b", "from": "2026-10-01", "to": "2026-10-03"}
-    ], "active": [], "archived": ["b", "a"]},
-    {"name": "none past", "today": "2026-11-24", "trips": [
-      {"id": "b", "from": "2026-12-10", "to": "2026-12-12"}, {"id": "a", "from": "2026-11-30", "to": "2026-12-01"}
-    ], "active": ["a", "b"], "archived": []},
-    {"name": "a trip ending today is active", "today": "2026-11-24", "trips": [
-      {"id": "end", "from": "2026-11-20", "to": "2026-11-24"}
-    ], "active": ["end"], "archived": []},
-    {"name": "equal end dates keep input order", "today": "2026-11-24", "trips": [
-      {"id": "x", "from": "2026-10-01", "to": "2026-10-05"}, {"id": "y", "from": "2026-10-03", "to": "2026-10-05"}
-    ], "active": [], "archived": ["x", "y"]},
-    {"name": "a start-only past trip", "today": "2026-11-24", "trips": [
-      {"id": "solo", "from": "2026-11-23", "to": ""}, {"id": "now", "from": "2026-11-24", "to": ""}
-    ], "active": ["now"], "archived": ["solo"]}
+    {"name": "mix of now, upcoming, past, undated", "today": "2026-11-24", "trips": [{"id": "past-old", "from": "2026-01-02", "to": "2026-01-04"}, {"id": "none", "from": "", "to": ""}, {"id": "later", "from": "2026-12-10", "to": "2026-12-12"}, {"id": "past-new", "from": "2026-10-01", "to": "2026-10-03"}, {"id": "now", "from": "2026-11-24", "to": "2026-11-26"}, {"id": "soon", "from": "2026-11-30", "to": "2026-12-01"}, {"id": "none2", "from": "", "to": ""}], "active": ["now", "soon", "later", "none", "none2"], "archived": ["past-new", "past-old"]},
+    {"name": "all past", "today": "2026-11-24", "trips": [{"id": "a", "from": "2026-01-02", "to": "2026-01-04"}, {"id": "b", "from": "2026-10-01", "to": "2026-10-03"}], "active": [], "archived": ["b", "a"]},
+    {"name": "none past", "today": "2026-11-24", "trips": [{"id": "b", "from": "2026-12-10", "to": "2026-12-12"}, {"id": "a", "from": "2026-11-30", "to": "2026-12-01"}], "active": ["a", "b"], "archived": []},
+    {"name": "a trip ending today is active", "today": "2026-11-24", "trips": [{"id": "end", "from": "2026-11-20", "to": "2026-11-24"}], "active": ["end"], "archived": []},
+    {"name": "equal end dates keep input order", "today": "2026-11-24", "trips": [{"id": "x", "from": "2026-10-01", "to": "2026-10-05"}, {"id": "y", "from": "2026-10-03", "to": "2026-10-05"}], "active": [], "archived": ["x", "y"]},
+    {"name": "a start-only past trip", "today": "2026-11-24", "trips": [{"id": "solo", "from": "2026-11-23", "to": ""}, {"id": "now", "from": "2026-11-24", "to": ""}], "active": ["now"], "archived": ["solo"]}
   ],
   "tripState": [
     {"name": "no dates", "trip": {"from": "", "to": ""}, "today": "2026-11-24", "state": "", "text": ""},
@@ -51,154 +27,69 @@
     {"name": "ended", "trip": {"from": "2026-11-20", "to": "2026-11-23"}, "today": "2026-11-24", "state": "past", "text": "Past"}
   ],
   "cleanPlan": [
-    {"name": "repairs, drops and sorts", "raw": [
-      {"id": "a", "day": "2026-11-25", "start": "09:00", "end": "10:30", "kind": "Flight", "title": " SK 400 ", "place": "OSL", "ref": "SK400"},
-      {"id": "a", "day": "2026-11-24", "start": "", "end": "12:00", "kind": "spa", "title": "Hotel", "place": "", "ref": ""},
-      {"day": "2026-11-24", "start": "25:00", "title": "Late check-in"},
-      {"id": "x", "day": "soon", "title": "No day"},
-      {"id": "y", "day": "2026-11-24", "title": " "}
-    ], "expected": [
-      {"id": "n1", "day": "2026-11-24", "start": "", "end": "", "kind": "other", "title": "Hotel", "place": "", "ref": ""},
-      {"id": "n2", "day": "2026-11-24", "start": "", "end": "", "kind": "other", "title": "Late check-in", "place": "", "ref": ""},
-      {"id": "a", "day": "2026-11-25", "start": "09:00", "end": "10:30", "kind": "flight", "title": "SK 400", "place": "OSL", "ref": "SK400"}
-    ]},
+    {"name": "repairs, drops and sorts", "raw": [{"id": "a", "day": "2026-11-25", "start": "09:00", "end": "10:30", "kind": "Flight", "title": " SK 400 ", "place": "OSL", "ref": "SK400"}, {"id": "a", "day": "2026-11-24", "start": "", "end": "12:00", "kind": "spa", "title": "Hotel", "place": "", "ref": ""}, {"day": "2026-11-24", "start": "25:00", "title": "Late check-in"}, {"id": "x", "day": "soon", "title": "No day"}, {"id": "y", "day": "2026-11-24", "title": " "}], "expected": [{"id": "n1", "day": "2026-11-24", "start": "", "end": "", "kind": "other", "title": "Hotel", "place": "", "ref": ""}, {"id": "n2", "day": "2026-11-24", "start": "", "end": "", "kind": "other", "title": "Late check-in", "place": "", "ref": ""}, {"id": "a", "day": "2026-11-25", "start": "09:00", "end": "10:30", "kind": "flight", "title": "SK 400", "place": "OSL", "ref": "SK400"}]},
     {"name": "not an array", "raw": {"title": "x"}, "expected": []}
   ],
   "parseTrips": [
-    {"name": "plan from compact keys", "text": "Trips: [{\"name\":\"Lyon offsite\",\"from\":\"2026-12-01\",\"to\":\"2026-11-30\",\"plan\":[{\"d\":\"2026-12-01\",\"s\":\"08:15\",\"e\":\"10:00\",\"k\":\"flight\",\"t\":\"OSL to LYS\",\"p\":\"OSL\",\"r\":\"AF 1\"},{\"d\":\"bad\",\"t\":\"x\"}],\"notes\":\"ignored\"},{\"name\":\"\",\"from\":\"2026-12-05\"},{\"name\":\"X\",\"from\":\"soon\"},{\"name\":\"Bare\",\"from\":\"2026-12-09\"}]", "expected": [
-      {"name": "Lyon offsite", "from": "2026-12-01", "to": "2026-12-01", "plan": [{"id": "n1", "day": "2026-12-01", "start": "08:15", "end": "10:00", "kind": "flight", "title": "OSL to LYS", "place": "OSL", "ref": "AF 1"}]},
-      {"name": "Bare", "from": "2026-12-09", "to": "2026-12-09", "plan": []}
-    ]},
+    {"name": "plan from compact keys", "text": "Trips: [{\"name\":\"Lyon offsite\",\"from\":\"2026-12-01\",\"to\":\"2026-11-30\",\"plan\":[{\"d\":\"2026-12-01\",\"s\":\"08:15\",\"e\":\"10:00\",\"k\":\"flight\",\"t\":\"OSL to LYS\",\"p\":\"OSL\",\"r\":\"AF 1\"},{\"d\":\"bad\",\"t\":\"x\"}],\"notes\":\"ignored\"},{\"name\":\"\",\"from\":\"2026-12-05\"},{\"name\":\"X\",\"from\":\"soon\"},{\"name\":\"Bare\",\"from\":\"2026-12-09\"}]", "expected": [{"name": "Lyon offsite", "from": "2026-12-01", "to": "2026-12-01", "plan": [{"id": "n1", "day": "2026-12-01", "start": "08:15", "end": "10:00", "kind": "flight", "title": "OSL to LYS", "place": "OSL", "ref": "AF 1"}]}, {"name": "Bare", "from": "2026-12-09", "to": "2026-12-09", "plan": []}]},
     {"name": "no json", "text": "none", "expected": []}
   ],
   "mergeTrips": [
-    {"name": "unedited calendar trip follows the scan and its notes go", "today": "2026-01-01", "data": {"trips": [
-      {"id": "cal", "name": "cal", "from": "2026-12-01", "to": "2026-12-02", "notes": "old text", "calendar": true}
-    ]}, "found": [
-      {"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "plan": [{"id": "f1", "day": "2026-12-01", "start": "08:00", "end": "", "kind": "flight", "title": "AF 1", "place": "", "ref": ""}]}
-    ], "expected": {"added": 0, "updated": 1, "trips": [
-      {"id": "cal", "name": "Lyon", "to": "2026-12-03", "notes": "", "plan": [{"id": "f1", "title": "AF 1"}]}
-    ]}},
-    {"name": "a rescan with the same plan changes nothing and keeps notes", "today": "2026-01-01", "data": {"trips": [
-      {"id": "cal", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "mine", "calendar": true, "plan": [{"id": "keep", "day": "2026-12-01", "start": "08:00", "end": "", "kind": "flight", "title": "AF 1", "place": "", "ref": ""}]}
-    ]}, "found": [
-      {"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "plan": [{"id": "f1", "day": "2026-12-01", "start": "08:00", "end": "", "kind": "flight", "title": "AF 1", "place": "", "ref": ""}]}
-    ], "expected": {"added": 0, "updated": 0, "trips": [
-      {"id": "cal", "notes": "mine", "plan": [{"id": "keep"}]}
-    ]}},
-    {"name": "an empty found plan keeps the plan", "today": "2026-01-01", "data": {"trips": [
-      {"id": "cal", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "n", "calendar": true, "plan": [{"id": "keep", "day": "2026-12-01", "start": "", "end": "", "kind": "hotel", "title": "Hotel", "place": "", "ref": ""}]}
-    ]}, "found": [{"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "plan": []}],
-    "expected": {"added": 0, "updated": 0, "trips": [{"id": "cal", "notes": "n", "plan": [{"id": "keep"}]}]}},
-    {"name": "an edited calendar trip is not changed", "today": "2026-01-01", "data": {"trips": [
-      {"id": "ed", "name": "ed", "from": "2026-12-20", "to": "2026-12-21", "notes": "mine", "calendar": true, "edited": true}
-    ]}, "found": [
-      {"name": "Edited", "from": "2026-12-20", "to": "2026-12-20", "plan": [{"id": "f1", "day": "2026-12-20", "start": "", "end": "", "kind": "hotel", "title": "Hotel", "place": "", "ref": ""}]}
-    ], "expected": {"added": 0, "updated": 0, "trips": [{"id": "ed", "name": "ed", "to": "2026-12-21", "notes": "mine"}]}},
-    {"name": "a user-made trip gets the plan only while its own is empty", "today": "2026-01-01", "data": {"trips": [
-      {"id": "mine", "name": "mine", "from": "2026-12-10", "to": "2026-12-11", "notes": "keep me"},
-      {"id": "full", "name": "full", "from": "2026-12-14", "to": "2026-12-15", "notes": "", "plan": [{"id": "own", "day": "2026-12-14", "start": "", "end": "", "kind": "other", "title": "Own", "place": "", "ref": ""}]}
-    ]}, "found": [
-      {"name": "Turin", "from": "2026-12-11", "to": "2026-12-12", "plan": [{"id": "f1", "day": "2026-12-11", "start": "09:00", "end": "", "kind": "train", "title": "Train", "place": "", "ref": ""}]},
-      {"name": "Nice", "from": "2026-12-14", "to": "2026-12-14", "plan": [{"id": "f2", "day": "2026-12-14", "start": "", "end": "", "kind": "hotel", "title": "Hotel", "place": "", "ref": ""}]}
-    ], "expected": {"added": 0, "updated": 1, "trips": [
-      {"id": "mine", "name": "mine", "to": "2026-12-11", "notes": "keep me", "plan": [{"id": "f1"}]},
-      {"id": "full", "name": "full", "notes": "", "plan": [{"id": "own"}]}
-    ]}},
-    {"name": "a new trip has empty notes and respects dismissed dates", "today": "2026-01-01", "data": {"trips": [], "dismissed": [{"from": "2026-12-15", "to": "2026-12-16"}]}, "found": [
-      {"name": "Gone", "from": "2026-12-16", "to": "2026-12-16", "plan": []},
-      {"name": "Nice", "from": "2027-01-05", "to": "2027-01-06", "plan": []}
-    ], "expected": {"added": 1, "updated": 0, "trips": [{"id": "n1", "name": "Nice", "notes": "", "calendar": true}]}},
-    {"name": "a past found trip with no overlap is not added", "today": "2026-11-24", "data": {"trips": []}, "found": [
-      {"name": "Old", "from": "2026-11-01", "to": "2026-11-03", "plan": []}
-    ], "expected": {"trips": [], "added": 0, "updated": 0}},
-    {"name": "a past found trip overlapping an archived trip leaves it unchanged", "today": "2026-11-24", "data": {"trips": [
-      {"id": "arch", "name": "Rome", "from": "2026-11-10", "to": "2026-11-14", "notes": "n", "calendar": true}
-    ]}, "found": [
-      {"name": "Rome new", "from": "2026-11-10", "to": "2026-11-15", "plan": []}
-    ], "expected": {"trips": [{"id": "arch", "name": "Rome", "from": "2026-11-10", "to": "2026-11-14"}], "added": 0, "updated": 0}},
-    {"name": "a found trip from yesterday to next week updates an archived trip", "today": "2026-11-24", "data": {"trips": [
-      {"id": "arch", "name": "Rome", "from": "2026-11-20", "to": "2026-11-23", "notes": "n", "calendar": true}
-    ]}, "found": [
-      {"name": "Rome", "from": "2026-11-23", "to": "2026-12-01", "plan": []}
-    ], "expected": {"trips": [{"id": "arch", "name": "Rome", "from": "2026-11-23", "to": "2026-12-01"}], "added": 0, "updated": 1}}
+    {"name": "a calendar trip follows the scan and keeps its notes", "today": "2026-01-01", "data": {"trips": [{"id": "cal", "name": "Lyon old", "from": "2026-12-01", "to": "2026-12-02", "notes": "old text", "calendar": true}]}, "found": [{"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "plan": [{"id": "f1", "day": "2026-12-01", "start": "08:00", "end": "", "kind": "flight", "title": "AF 1", "place": "", "ref": ""}]}], "expected": {"added": 0, "updated": 1, "trips": [{"id": "cal", "name": "Lyon", "to": "2026-12-03", "notes": "old text", "plan": [{"id": "f1", "title": "AF 1"}]}]}},
+    {"name": "a rescan with the same plan changes nothing and keeps notes", "today": "2026-01-01", "data": {"trips": [{"id": "cal", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "mine", "calendar": true, "plan": [{"id": "keep", "day": "2026-12-01", "start": "08:00", "end": "", "kind": "flight", "title": "AF 1", "place": "", "ref": ""}]}]}, "found": [{"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "plan": [{"id": "f1", "day": "2026-12-01", "start": "08:00", "end": "", "kind": "flight", "title": "AF 1", "place": "", "ref": ""}]}], "expected": {"added": 0, "updated": 0, "trips": [{"id": "cal", "notes": "mine", "plan": [{"id": "keep"}]}]}},
+    {"name": "an empty found plan keeps the plan", "today": "2026-01-01", "data": {"trips": [{"id": "cal", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "n", "calendar": true, "plan": [{"id": "keep", "day": "2026-12-01", "start": "", "end": "", "kind": "hotel", "title": "Hotel", "place": "", "ref": ""}]}]}, "found": [{"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "plan": []}], "expected": {"added": 0, "updated": 0, "trips": [{"id": "cal", "notes": "n", "plan": [{"id": "keep"}]}]}},
+    {"name": "an edited calendar trip is not changed", "today": "2026-01-01", "data": {"trips": [{"id": "ed", "name": "Turin", "from": "2026-12-20", "to": "2026-12-21", "notes": "mine", "calendar": true, "edited": true}]}, "found": [{"name": "Turin offsite", "from": "2026-12-20", "to": "2026-12-20", "plan": [{"id": "f1", "day": "2026-12-20", "start": "", "end": "", "kind": "hotel", "title": "Hotel", "place": "", "ref": ""}]}], "expected": {"added": 0, "updated": 0, "trips": [{"id": "ed", "name": "Turin", "to": "2026-12-21", "notes": "mine"}]}},
+    {"name": "a user-made trip gets the plan only while its own is empty", "today": "2026-01-01", "data": {"trips": [{"id": "mine", "name": "Turin mine", "from": "2026-12-10", "to": "2026-12-11", "notes": "keep me"}, {"id": "full", "name": "Nice full", "from": "2026-12-14", "to": "2026-12-15", "notes": "", "plan": [{"id": "own", "day": "2026-12-14", "start": "", "end": "", "kind": "other", "title": "Own", "place": "", "ref": ""}]}]}, "found": [{"name": "Turin", "from": "2026-12-11", "to": "2026-12-12", "plan": [{"id": "f1", "day": "2026-12-11", "start": "09:00", "end": "", "kind": "train", "title": "Train", "place": "", "ref": ""}]}, {"name": "Nice", "from": "2026-12-14", "to": "2026-12-14", "plan": [{"id": "f2", "day": "2026-12-14", "start": "", "end": "", "kind": "hotel", "title": "Hotel", "place": "", "ref": ""}]}], "expected": {"added": 0, "updated": 1, "trips": [{"id": "mine", "name": "Turin mine", "to": "2026-12-11", "notes": "keep me", "plan": [{"id": "f1"}]}, {"id": "full", "name": "Nice full", "notes": "", "plan": [{"id": "own"}]}]}},
+    {"name": "a new trip has empty notes and respects dismissed dates", "today": "2026-01-01", "data": {"trips": [], "dismissed": [{"from": "2026-12-15", "to": "2026-12-16"}]}, "found": [{"name": "Gone", "from": "2026-12-16", "to": "2026-12-16", "plan": []}, {"name": "Nice", "from": "2027-01-05", "to": "2027-01-06", "plan": []}], "expected": {"added": 1, "updated": 0, "trips": [{"id": "n1", "name": "Nice", "notes": "", "calendar": true}]}},
+    {"name": "a past found trip with no overlap is not added", "today": "2026-11-24", "data": {"trips": []}, "found": [{"name": "Old", "from": "2026-11-01", "to": "2026-11-03", "plan": []}], "expected": {"trips": [], "added": 0, "updated": 0}},
+    {"name": "a past found trip overlapping an archived trip leaves it unchanged", "today": "2026-11-24", "data": {"trips": [{"id": "arch", "name": "Rome", "from": "2026-11-10", "to": "2026-11-14", "notes": "n", "calendar": true}]}, "found": [{"name": "Rome new", "from": "2026-11-10", "to": "2026-11-15", "plan": []}], "expected": {"trips": [{"id": "arch", "name": "Rome", "from": "2026-11-10", "to": "2026-11-14"}], "added": 0, "updated": 0}},
+    {"name": "a found trip from yesterday to next week updates an archived trip", "today": "2026-11-24", "data": {"trips": [{"id": "arch", "name": "Rome", "from": "2026-11-20", "to": "2026-11-23", "notes": "n", "calendar": true}]}, "found": [{"name": "Rome", "from": "2026-11-23", "to": "2026-12-01", "plan": []}], "expected": {"trips": [{"id": "arch", "name": "Rome", "from": "2026-11-23", "to": "2026-12-01"}], "added": 0, "updated": 1}},
+    {"name": "two trips that share a day stay two", "today": "2026-12-01", "data": {"trips": [{"id": "a", "name": "Lisbon conference", "notes": "", "calendar": true, "from": "2026-12-25", "to": "2026-12-28"}]}, "found": [{"name": "Bergen visit", "from": "2026-12-27", "to": "2026-12-30", "plan": []}, {"name": "Lisbon conference", "from": "2026-12-25", "to": "2026-12-28", "plan": []}], "expected": {"added": 1, "updated": 0, "trips": [{"id": "a", "name": "Lisbon conference", "from": "2026-12-25", "to": "2026-12-28"}, {"id": "n1", "name": "Bergen visit", "from": "2026-12-27", "to": "2026-12-30"}]}},
+    {"name": "a trip that is found twice is one", "today": "2026-12-01", "data": {"trips": []}, "found": [{"name": "Lisbon conference", "from": "2026-12-25", "to": "2026-12-28", "plan": []}, {"name": "Trip to Lisbon", "from": "2026-12-25", "to": "2026-12-27", "plan": []}], "expected": {"added": 1, "updated": 0, "trips": [{"id": "n1", "name": "Lisbon conference"}]}},
+    {"name": "the same booking code joins two names", "today": "2026-12-01", "data": {"trips": [{"id": "a", "name": "Family", "notes": "", "calendar": true, "from": "2026-12-25", "to": "2026-12-28", "plan": [{"id": "x", "day": "2026-12-25", "start": "08:00", "end": "", "kind": "flight", "title": "AF 1", "place": "", "ref": "QX7"}]}]}, "found": [{"name": "Tromso", "from": "2026-12-25", "to": "2026-12-28", "plan": [{"id": "f", "day": "2026-12-25", "start": "08:00", "end": "", "kind": "flight", "title": "AF 1", "place": "", "ref": "qx7"}]}], "expected": {"added": 0, "updated": 1, "trips": [{"id": "a", "name": "Tromso"}]}},
+    {"name": "a moved train arrives beside a note, a tick, an own item and a changed one", "today": "2026-12-01", "data": {"trips": [{"id": "a", "name": "Bergen", "notes": "Bring the keys", "calendar": true, "from": "2026-12-10", "to": "2026-12-12", "checklist": [{"id": "k", "text": "Deck", "done": true}], "seen": {"name": "Bergen", "from": "2026-12-10", "to": "2026-12-12", "plan": [{"id": "t", "day": "2026-12-10", "start": "08:00", "end": "", "kind": "train", "title": "Train to Bergen", "place": "", "ref": ""}, {"id": "h", "day": "2026-12-10", "start": "", "end": "", "kind": "hotel", "title": "Hotel Norge", "place": "", "ref": ""}]}, "plan": [{"id": "t", "day": "2026-12-10", "start": "08:00", "end": "", "kind": "train", "title": "Train to Bergen", "place": "", "ref": ""}, {"id": "h", "day": "2026-12-10", "start": "", "end": "", "kind": "hotel", "title": "Hotel Norge", "place": "", "ref": "mine"}, {"id": "own", "day": "2026-12-11", "start": "19:00", "end": "", "kind": "meal", "title": "Dinner", "place": "", "ref": ""}]}]}, "found": [{"name": "Bergen", "from": "2026-12-10", "to": "2026-12-12", "plan": [{"id": "f1", "day": "2026-12-10", "start": "09:30", "end": "", "kind": "train", "title": "Train to Bergen", "place": "", "ref": ""}, {"id": "f2", "day": "2026-12-10", "start": "", "end": "", "kind": "hotel", "title": "Hotel Norge", "place": "", "ref": ""}]}], "expected": {"added": 0, "updated": 1, "trips": [{"id": "a", "notes": "Bring the keys", "checklist": [{"id": "k", "text": "Deck", "done": true}], "plan": [{"id": "h", "ref": "mine"}, {"id": "t", "start": "09:30"}, {"id": "own"}]}]}},
+    {"name": "an item the user took out stays out, and one that left the calendar goes", "today": "2026-12-01", "data": {"trips": [{"id": "a", "name": "Bergen", "notes": "", "calendar": true, "from": "2026-12-10", "to": "2026-12-12", "seen": {"name": "Bergen", "from": "2026-12-10", "to": "2026-12-12", "plan": [{"id": "t", "day": "2026-12-10", "start": "08:00", "end": "", "kind": "train", "title": "Train to Bergen", "place": "", "ref": ""}, {"id": "h", "day": "2026-12-10", "start": "", "end": "", "kind": "hotel", "title": "Hotel Norge", "place": "", "ref": ""}]}, "plan": [{"id": "h", "day": "2026-12-10", "start": "", "end": "", "kind": "hotel", "title": "Hotel Norge", "place": "", "ref": ""}]}]}, "found": [{"name": "Bergen", "from": "2026-12-10", "to": "2026-12-12", "plan": [{"id": "f1", "day": "2026-12-10", "start": "09:30", "end": "", "kind": "train", "title": "Train to Bergen", "place": "", "ref": ""}]}], "expected": {"added": 0, "updated": 1, "trips": [{"id": "a", "plan": []}]}},
+    {"name": "a renamed trip keeps its name and gets new days", "today": "2026-12-01", "data": {"trips": [{"id": "a", "name": "Our break", "notes": "", "calendar": true, "from": "2026-12-10", "to": "2026-12-12", "own": {"name": true, "days": false}, "seen": {"name": "Bergen", "from": "2026-12-10", "to": "2026-12-12", "plan": []}}]}, "found": [{"name": "Bergen", "from": "2026-12-11", "to": "2026-12-13", "plan": []}], "expected": {"added": 0, "updated": 1, "trips": [{"id": "a", "name": "Our break", "from": "2026-12-11", "to": "2026-12-13"}]}},
+    {"name": "a deleted trip does not hide another one of the same days", "today": "2026-12-01", "data": {"trips": [], "dismissed": [{"from": "2026-12-10", "to": "2026-12-12", "name": "Lisbon"}]}, "found": [{"name": "Bergen", "from": "2026-12-10", "to": "2026-12-12", "plan": []}, {"name": "Lisbon", "from": "2026-12-10", "to": "2026-12-12", "plan": []}], "expected": {"added": 1, "updated": 0, "trips": [{"id": "n1", "name": "Bergen"}]}}
   ],
   "applyTripSave": [
-    {"name": "unchanged notes do not set edited", "old": {"id": "c", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "n", "calendar": true},
-      "fields": {"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "n"}, "edited": false, "expected": {"notes": "n"}},
-    {"name": "new notes set edited", "old": {"id": "c", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "n", "calendar": true},
-      "fields": {"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "m"}, "edited": true, "expected": {"notes": "m"}},
-    {"name": "a rename keeps notes and plan", "old": {"id": "c", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "n", "calendar": true, "plan": [{"id": "p", "day": "2026-12-01", "start": "", "end": "", "kind": "hotel", "title": "Hotel", "place": "", "ref": ""}]},
-      "fields": {"name": "Lyon trip", "from": "2026-12-01", "to": "2026-12-03"}, "edited": true, "expected": {"name": "Lyon trip", "notes": "n", "plan": [{"id": "p"}]}},
-    {"name": "the same plan with new ids does not set edited", "old": {"id": "c", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "", "calendar": true, "plan": [{"id": "p", "day": "2026-12-01", "start": "", "end": "", "kind": "hotel", "title": "Hotel", "place": "", "ref": ""}]},
-      "fields": {"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "plan": [{"day": "2026-12-01", "title": "Hotel", "kind": "hotel"}]}, "edited": false, "expected": {"plan": [{"title": "Hotel"}]}},
-    {"name": "a plan change on a calendar trip sets edited", "old": {"id": "c", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "", "calendar": true},
-      "fields": {"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "plan": [{"day": "2026-12-02", "title": "Dinner", "kind": "meal"}]}, "edited": true, "expected": {"plan": [{"id": "n1", "title": "Dinner"}]}},
-    {"name": "a user-made trip is never marked edited", "old": {"id": "m", "name": "Mine", "from": "2026-12-01", "to": "2026-12-03", "notes": ""},
-      "fields": {"name": "Mine 2", "from": "2026-12-01", "to": "2026-12-03"}, "edited": false, "expected": {"name": "Mine 2"}},
-    {"name": "absent checklist is kept", "old": {"id": "c", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "n", "calendar": true, "checklist": [{"id": "k", "text": "Deck", "done": false}]}, "fields": {"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03"}, "edited": false, "expected": {"checklist": [{"id": "k", "text": "Deck", "done": false}]}},
-    {"name": "ticked checklist sets edited", "old": {"id": "c", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "n", "calendar": true, "checklist": [{"id": "k", "text": "Deck", "done": false}]}, "fields": {"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "checklist": [{"id": "k", "text": "Deck", "done": true}]}, "edited": true, "expected": {"checklist": [{"id": "k", "text": "Deck", "done": true}]}},
-    {"name": "same checklist does not set edited", "old": {"id": "c", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "n", "calendar": true, "checklist": [{"id": "k", "text": "Deck", "done": false}]}, "fields": {"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "checklist": [{"id": "k", "text": "Deck", "done": false}]}, "edited": false, "expected": {"checklist": [{"id": "k", "text": "Deck", "done": false}]}}
+    {"name": "unchanged notes do not stop the calendar", "old": {"id": "c", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "n", "calendar": true}, "fields": {"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "n"}, "expected": {"notes": "n"}, "own": ""},
+    {"name": "new notes do not stop the calendar", "old": {"id": "c", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "n", "calendar": true}, "fields": {"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "m"}, "expected": {"notes": "m"}, "own": ""},
+    {"name": "a rename stops the calendar for the name", "old": {"id": "c", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "n", "calendar": true, "plan": [{"id": "p", "day": "2026-12-01", "start": "", "end": "", "kind": "hotel", "title": "Hotel", "place": "", "ref": ""}]}, "fields": {"name": "Lyon trip", "from": "2026-12-01", "to": "2026-12-03"}, "expected": {"name": "Lyon trip", "notes": "n", "plan": [{"id": "p"}]}, "own": "name"},
+    {"name": "the same plan with new ids does not stop the calendar", "old": {"id": "c", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "", "calendar": true, "plan": [{"id": "p", "day": "2026-12-01", "start": "", "end": "", "kind": "hotel", "title": "Hotel", "place": "", "ref": ""}]}, "fields": {"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "plan": [{"day": "2026-12-01", "title": "Hotel", "kind": "hotel"}]}, "expected": {"plan": [{"title": "Hotel"}]}, "own": ""},
+    {"name": "a plan change does not stop the calendar", "old": {"id": "c", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "", "calendar": true}, "fields": {"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "plan": [{"day": "2026-12-02", "title": "Dinner", "kind": "meal"}]}, "expected": {"plan": [{"id": "n1", "title": "Dinner"}]}, "own": ""},
+    {"name": "a user-made trip is never marked", "old": {"id": "m", "name": "Mine", "from": "2026-12-01", "to": "2026-12-03", "notes": ""}, "fields": {"name": "Mine 2", "from": "2026-12-01", "to": "2026-12-03"}, "expected": {"name": "Mine 2"}, "own": ""},
+    {"name": "absent checklist is kept", "old": {"id": "c", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "n", "calendar": true, "checklist": [{"id": "k", "text": "Deck", "done": false}]}, "fields": {"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03"}, "expected": {"checklist": [{"id": "k", "text": "Deck", "done": false}]}, "own": ""},
+    {"name": "a tick does not stop the calendar", "old": {"id": "c", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "n", "calendar": true, "checklist": [{"id": "k", "text": "Deck", "done": false}]}, "fields": {"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "checklist": [{"id": "k", "text": "Deck", "done": true}]}, "expected": {"checklist": [{"id": "k", "text": "Deck", "done": true}]}, "own": ""},
+    {"name": "same checklist does not stop the calendar", "old": {"id": "c", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "n", "calendar": true, "checklist": [{"id": "k", "text": "Deck", "done": false}]}, "fields": {"name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "checklist": [{"id": "k", "text": "Deck", "done": false}]}, "expected": {"checklist": [{"id": "k", "text": "Deck", "done": false}]}, "own": ""},
+    {"name": "new days stop the calendar for the days", "old": {"id": "c", "name": "Lyon", "from": "2026-12-01", "to": "2026-12-03", "notes": "", "calendar": true}, "fields": {"to": "2026-12-04"}, "own": "days", "expected": {"to": "2026-12-04"}}
   ],
   "groupPlan": [
-    {"name": "one entry per day in time order, untimed first", "plan": [
-      {"id": "c", "day": "2026-11-25", "start": "09:00"},
-      {"id": "b", "day": "2026-11-24", "start": "18:00"},
-      {"id": "a", "day": "2026-11-24", "start": ""}
-    ], "expected": [{"day": "2026-11-24", "ids": ["a", "b"]}, {"day": "2026-11-25", "ids": ["c"]}]},
+    {"name": "one entry per day in time order, untimed first", "plan": [{"id": "c", "day": "2026-11-25", "start": "09:00"}, {"id": "b", "day": "2026-11-24", "start": "18:00"}, {"id": "a", "day": "2026-11-24", "start": ""}], "expected": [{"day": "2026-11-24", "ids": ["a", "b"]}, {"day": "2026-11-25", "ids": ["c"]}]},
     {"name": "empty", "plan": [], "expected": []}
   ],
   "nextItem": [
-    {"name": "first item not yet over", "now": "2026-11-24 10:00", "plan": [
-      {"id": "a", "day": "2026-11-24", "start": "08:00", "end": "09:00"},
-      {"id": "b", "day": "2026-11-24", "start": "09:30", "end": "11:00"},
-      {"id": "c", "day": "2026-11-24", "start": "12:00", "end": ""}
-    ], "expected": "b"},
-    {"name": "all-day items are skipped", "now": "2026-11-24 07:00", "plan": [
-      {"id": "h", "day": "2026-11-24", "start": "", "end": ""},
-      {"id": "a", "day": "2026-11-24", "start": "08:00", "end": ""}
-    ], "expected": "a"},
-    {"name": "an item running past midnight is still next after midnight", "now": "2026-11-25 00:30", "plan": [
-      {"id": "n", "day": "2026-11-24", "start": "23:00", "end": "01:00"},
-      {"id": "m", "day": "2026-11-25", "start": "09:00", "end": ""}
-    ], "expected": "n"},
-    {"name": "an item ending at now is over", "now": "2026-11-24 09:00", "plan": [
-      {"id": "a", "day": "2026-11-24", "start": "08:00", "end": "09:00"}
-    ], "expected": null},
-    {"name": "none left", "now": "2026-11-26 08:00", "plan": [
-      {"id": "a", "day": "2026-11-25", "start": "08:00", "end": ""},
-      {"id": "h", "day": "2026-11-26", "start": "", "end": ""}
-    ], "expected": null}
+    {"name": "first item not yet over", "now": "2026-11-24 10:00", "plan": [{"id": "a", "day": "2026-11-24", "start": "08:00", "end": "09:00"}, {"id": "b", "day": "2026-11-24", "start": "09:30", "end": "11:00"}, {"id": "c", "day": "2026-11-24", "start": "12:00", "end": ""}], "expected": "b"},
+    {"name": "all-day items are skipped", "now": "2026-11-24 07:00", "plan": [{"id": "h", "day": "2026-11-24", "start": "", "end": ""}, {"id": "a", "day": "2026-11-24", "start": "08:00", "end": ""}], "expected": "a"},
+    {"name": "an item running past midnight is still next after midnight", "now": "2026-11-25 00:30", "plan": [{"id": "n", "day": "2026-11-24", "start": "23:00", "end": "01:00"}, {"id": "m", "day": "2026-11-25", "start": "09:00", "end": ""}], "expected": "n"},
+    {"name": "an item ending at now is over", "now": "2026-11-24 09:00", "plan": [{"id": "a", "day": "2026-11-24", "start": "08:00", "end": "09:00"}], "expected": null},
+    {"name": "none left", "now": "2026-11-26 08:00", "plan": [{"id": "a", "day": "2026-11-25", "start": "08:00", "end": ""}, {"id": "h", "day": "2026-11-26", "start": "", "end": ""}], "expected": null}
   ],
   "kindIcons": {"flight": "send", "train": "arrow-right", "taxi": "location", "hotel": "home", "event": "calendar", "meal": "coffee", "other": "circle-filled"},
   "fileTrip": [
-    {"name": "inside", "today": "2026-11-24", "date": "2026-12-11", "trips": [
-      {"id": "now", "from": "2026-11-24", "to": "2026-11-26"}, {"id": "later", "from": "2026-12-10", "to": "2026-12-12"}
-    ], "expected": "later"},
-    {"name": "Now trip when no trip covers the date", "today": "2026-11-24", "date": "2026-11-01", "trips": [
-      {"id": "past", "from": "2026-10-01", "to": "2026-10-03"}, {"id": "now", "from": "2026-11-24", "to": "2026-11-26"}
-    ], "expected": "now"},
-    {"name": "nearest dated trip", "today": "2026-11-20", "date": "2026-12-08", "trips": [
-      {"id": "far", "from": "2027-01-10", "to": "2027-01-12"}, {"id": "near", "from": "2026-12-10", "to": "2026-12-12"}, {"id": "none", "from": "", "to": ""}
-    ], "expected": "near"},
-    {"name": "a tie goes to the earlier start", "today": "2026-11-20", "date": "2026-12-10", "trips": [
-      {"id": "after", "from": "2026-12-14", "to": "2026-12-15"}, {"id": "before", "from": "2026-12-04", "to": "2026-12-06"}
-    ], "expected": "before"},
-    {"name": "unread date files by today", "today": "2026-11-24", "date": "", "trips": [
-      {"id": "later", "from": "2026-12-10", "to": "2026-12-12"}, {"id": "now", "from": "2026-11-23", "to": "2026-11-25"}
-    ], "expected": "now"},
-    {"name": "undated trips only: the first", "today": "2026-11-24", "date": "2026-11-24", "trips": [
-      {"id": "one", "from": "", "to": ""}, {"id": "two", "from": "", "to": ""}
-    ], "expected": "one"},
+    {"name": "inside", "today": "2026-11-24", "date": "2026-12-11", "trips": [{"id": "now", "from": "2026-11-24", "to": "2026-11-26"}, {"id": "later", "from": "2026-12-10", "to": "2026-12-12"}], "expected": "later"},
+    {"name": "Now trip when no trip covers the date", "today": "2026-11-24", "date": "2026-11-01", "trips": [{"id": "past", "from": "2026-10-01", "to": "2026-10-03"}, {"id": "now", "from": "2026-11-24", "to": "2026-11-26"}], "expected": "now"},
+    {"name": "nearest dated trip", "today": "2026-11-20", "date": "2026-12-08", "trips": [{"id": "far", "from": "2027-01-10", "to": "2027-01-12"}, {"id": "near", "from": "2026-12-10", "to": "2026-12-12"}, {"id": "none", "from": "", "to": ""}], "expected": "near"},
+    {"name": "a tie goes to the earlier start", "today": "2026-11-20", "date": "2026-12-10", "trips": [{"id": "after", "from": "2026-12-14", "to": "2026-12-15"}, {"id": "before", "from": "2026-12-04", "to": "2026-12-06"}], "expected": "before"},
+    {"name": "unread date files by today", "today": "2026-11-24", "date": "", "trips": [{"id": "later", "from": "2026-12-10", "to": "2026-12-12"}, {"id": "now", "from": "2026-11-23", "to": "2026-11-25"}], "expected": "now"},
+    {"name": "undated trips only: the first", "today": "2026-11-24", "date": "2026-11-24", "trips": [{"id": "one", "from": "", "to": ""}, {"id": "two", "from": "", "to": ""}], "expected": "one"},
     {"name": "no trips", "today": "2026-11-24", "date": "2026-11-24", "trips": [], "expected": null},
-    {"name": "a receipt inside a past trip is filed under it", "today": "2026-11-24", "date": "2026-10-02", "trips": [
-      {"id": "past", "from": "2026-10-01", "to": "2026-10-03"}, {"id": "now", "from": "2026-11-24", "to": "2026-11-26"}
-    ], "expected": "past"}
+    {"name": "a receipt inside a past trip is filed under it", "today": "2026-11-24", "date": "2026-10-02", "trips": [{"id": "past", "from": "2026-10-01", "to": "2026-10-03"}, {"id": "now", "from": "2026-11-24", "to": "2026-11-26"}], "expected": "past"}
   ],
   "tripAsk": [
-    {"name":"work trip with plan, checklist and receipts","trip":{"id":"t1","name":"Stockholm offsite","from":"2026-12-01","to":"2026-12-03","notes":"Taxi booked for 06:10","createdAt":1,"plan":[{"id":"p2","day":"2026-12-01","start":"","end":"","kind":"hotel","title":"Hotel Central","place":"Example hotel","ref":"H123"},{"id":"p1","day":"2026-12-01","start":"08:30","end":"10:40","kind":"flight","title":"OSL to ARN","place":"Oslo airport","ref":"SK123"},{"id":"p3","day":"2026-12-02","start":"09:00","end":"","kind":"event","title":"Team workshop","place":"","ref":""}],"checklist":[{"id":"c1","text":"Deck ready","done":false},{"id":"c2","text":"Check in online","done":true}]},"receipts":[{"id":"r1","tripId":"t1","file":"r1-taxi.jpg","name":"taxi.jpg","mime":"image/jpeg","merchant":"Taxi Oslo","amount":845.5,"currency":"NOK","date":"2026-12-01","category":"Other","note":"","read":"done","addedAt":1},{"id":"r2","tripId":"t1","file":"r2-scan.pdf","name":"scan.pdf","mime":"image/jpeg","merchant":"","amount":null,"currency":"","date":"","category":"Other","note":"","read":"done","addedAt":1},{"id":"r3","tripId":"t1","file":"r3-cafe.jpg","name":"cafe.jpg","mime":"image/jpeg","merchant":"Cafe","amount":12,"currency":"NOK","date":"2026-11-30","category":"Other","note":"","read":"done","addedAt":1}],"home":"Example street 1, City","profile":"work","expected":"Give me a short, practical brief for this trip. Check with your calendar, files and web tools rather than guess, and keep it tight.\n1. Getting there: for each outbound flight or train, when to leave home to reach the airport or station, with public transport and taxi options, travel times and buffer for check-in and security; then from the arrival airport or station to the hotel; then the trip back home.\n2. Readiness: for work events and talks, ask whether the deck or material is ready and offer to find it in my files, Drive or the calendar event and help finish it. Check-in reminders, passport and boarding passes, a hotel booked for every night, gaps in the plan.\n3. A short packing and weather note for the destination and dates.\n4. A checklist of open items at the end.\nWhen I tell you something worth keeping (a time to leave, a booking code, a taxi booked, the deck is done), note it on the trip at once with mcp__mekk__travel, and add or tick checklist items as things get done. The trip page shows them.\nOffer to set a wake-up or leave-home alarm on my phone with mcp__mekk__phone_alarm.\nThis looks like a work trip.\nHome: Example street 1, City\n\nTrip t1: Stockholm offsite, 2026-12-01 to 2026-12-03\nItinerary:\n2026-12-01\n- hotel: Hotel Central · Example hotel · H123 [p2]\n- 08:30-10:40 flight: OSL to ARN · Oslo airport · SK123 [p1]\n2026-12-02\n- 09:00 event: Team workshop [p3]\nChecklist:\n- [ ] Deck ready [c1]\n- [x] Check in online [c2]\nReceipts (857.50 NOK):\n- 2026-11-30 Cafe 12 NOK\n- 2026-12-01 Taxi Oslo 845.50 NOK\n- no date scan.pdf no amount\nNotes:\nTaxi booked for 06:10"},
-    {"name":"leisure trip without home","trip":{"id":"t2","name":"Paris holiday","from":"2026-12-10","to":"2026-12-10","notes":"","createdAt":1},"receipts":[],"home":"","profile":"personal","expected":"Give me a short, practical brief for this trip. Check with your calendar, files and web tools rather than guess, and keep it tight.\n1. Getting there: for each outbound flight or train, when to leave home to reach the airport or station, with public transport and taxi options, travel times and buffer for check-in and security; then from the arrival airport or station to the hotel; then the trip back home.\n2. Readiness: for work events and talks, ask whether the deck or material is ready and offer to find it in my files, Drive or the calendar event and help finish it. Check-in reminders, passport and boarding passes, a hotel booked for every night, gaps in the plan.\n3. A short packing and weather note for the destination and dates.\n4. A checklist of open items at the end.\nWhen I tell you something worth keeping (a time to leave, a booking code, a taxi booked, the deck is done), note it on the trip at once with mcp__mekk__travel, and add or tick checklist items as things get done. The trip page shows them.\nOffer to set a wake-up or leave-home alarm on my phone with mcp__mekk__phone_alarm.\nThis looks like a leisure trip.\nMy start address is unknown: ask me for it and save it with mcp__mekk__travel (action home).\n\nTrip t2: Paris holiday, 2026-12-10"},
-    {"name":"receipts without amounts, no dates","trip":{"id":"t3","name":"Lyon","from":"","to":"","notes":"","createdAt":1},"receipts":[{"id":"r4","tripId":"t3","file":"r4-scan.pdf","name":"scan.pdf","mime":"image/jpeg","merchant":"","amount":null,"currency":"","date":"","category":"Other","note":"","read":"done","addedAt":1}],"home":"Example street 1, City","profile":"personal","expected":"Give me a short, practical brief for this trip. Check with your calendar, files and web tools rather than guess, and keep it tight.\n1. Getting there: for each outbound flight or train, when to leave home to reach the airport or station, with public transport and taxi options, travel times and buffer for check-in and security; then from the arrival airport or station to the hotel; then the trip back home.\n2. Readiness: for work events and talks, ask whether the deck or material is ready and offer to find it in my files, Drive or the calendar event and help finish it. Check-in reminders, passport and boarding passes, a hotel booked for every night, gaps in the plan.\n3. A short packing and weather note for the destination and dates.\n4. A checklist of open items at the end.\nWhen I tell you something worth keeping (a time to leave, a booking code, a taxi booked, the deck is done), note it on the trip at once with mcp__mekk__travel, and add or tick checklist items as things get done. The trip page shows them.\nOffer to set a wake-up or leave-home alarm on my phone with mcp__mekk__phone_alarm.\nThis looks like a leisure trip.\nHome: Example street 1, City\n\nTrip t3: Lyon, no dates\nReceipts (no amounts):\n- no date scan.pdf no amount"}
+    {"name": "work trip with plan, checklist and receipts", "trip": {"id": "t1", "name": "Stockholm offsite", "from": "2026-12-01", "to": "2026-12-03", "notes": "Taxi booked for 06:10", "createdAt": 1, "plan": [{"id": "p2", "day": "2026-12-01", "start": "", "end": "", "kind": "hotel", "title": "Hotel Central", "place": "Example hotel", "ref": "H123"}, {"id": "p1", "day": "2026-12-01", "start": "08:30", "end": "10:40", "kind": "flight", "title": "OSL to ARN", "place": "Oslo airport", "ref": "SK123"}, {"id": "p3", "day": "2026-12-02", "start": "09:00", "end": "", "kind": "event", "title": "Team workshop", "place": "", "ref": ""}], "checklist": [{"id": "c1", "text": "Deck ready", "done": false}, {"id": "c2", "text": "Check in online", "done": true}]}, "receipts": [{"id": "r1", "tripId": "t1", "file": "r1-taxi.jpg", "name": "taxi.jpg", "mime": "image/jpeg", "merchant": "Taxi Oslo", "amount": 845.5, "currency": "NOK", "date": "2026-12-01", "category": "Other", "note": "", "read": "done", "addedAt": 1}, {"id": "r2", "tripId": "t1", "file": "r2-scan.pdf", "name": "scan.pdf", "mime": "image/jpeg", "merchant": "", "amount": null, "currency": "", "date": "", "category": "Other", "note": "", "read": "done", "addedAt": 1}, {"id": "r3", "tripId": "t1", "file": "r3-cafe.jpg", "name": "cafe.jpg", "mime": "image/jpeg", "merchant": "Cafe", "amount": 12, "currency": "NOK", "date": "2026-11-30", "category": "Other", "note": "", "read": "done", "addedAt": 1}], "home": "Example street 1, City", "profile": "work", "expected": "Give me a short, practical brief for this trip. Check with your calendar, files and web tools rather than guess, and keep it tight.\n1. Getting there: for each outbound flight or train, when to leave home to reach the airport or station, with public transport and taxi options, travel times and buffer for check-in and security; then from the arrival airport or station to the hotel; then the trip back home.\n2. Readiness: for work events and talks, ask whether the deck or material is ready and offer to find it in my files, Drive or the calendar event and help finish it. Check-in reminders, passport and boarding passes, a hotel booked for every night, gaps in the plan.\n3. A short packing and weather note for the destination and dates.\n4. A checklist of open items at the end.\nWhen I tell you something worth keeping (a time to leave, a booking code, a taxi booked, the deck is done), note it on the trip at once with mcp__mekk__travel, and add or tick checklist items as things get done. The trip page shows them.\nOffer to set a wake-up or leave-home alarm on my phone with mcp__mekk__phone_alarm.\nThis looks like a work trip.\nHome: Example street 1, City\n\nTrip t1: Stockholm offsite, 2026-12-01 to 2026-12-03\nItinerary:\n2026-12-01\n- hotel: Hotel Central \u00b7 Example hotel \u00b7 H123 [p2]\n- 08:30-10:40 flight: OSL to ARN \u00b7 Oslo airport \u00b7 SK123 [p1]\n2026-12-02\n- 09:00 event: Team workshop [p3]\nChecklist:\n- [ ] Deck ready [c1]\n- [x] Check in online [c2]\nReceipts (857,50 NOK):\n- 2026-11-30 Cafe 12 NOK\n- 2026-12-01 Taxi Oslo 845,50 NOK\n- no date scan.pdf no amount\nNotes:\nTaxi booked for 06:10"},
+    {"name": "leisure trip without home", "trip": {"id": "t2", "name": "Paris holiday", "from": "2026-12-10", "to": "2026-12-10", "notes": "", "createdAt": 1}, "receipts": [], "home": "", "profile": "personal", "expected": "Give me a short, practical brief for this trip. Check with your calendar, files and web tools rather than guess, and keep it tight.\n1. Getting there: for each outbound flight or train, when to leave home to reach the airport or station, with public transport and taxi options, travel times and buffer for check-in and security; then from the arrival airport or station to the hotel; then the trip back home.\n2. Readiness: for work events and talks, ask whether the deck or material is ready and offer to find it in my files, Drive or the calendar event and help finish it. Check-in reminders, passport and boarding passes, a hotel booked for every night, gaps in the plan.\n3. A short packing and weather note for the destination and dates.\n4. A checklist of open items at the end.\nWhen I tell you something worth keeping (a time to leave, a booking code, a taxi booked, the deck is done), note it on the trip at once with mcp__mekk__travel, and add or tick checklist items as things get done. The trip page shows them.\nOffer to set a wake-up or leave-home alarm on my phone with mcp__mekk__phone_alarm.\nThis looks like a leisure trip.\nMy start address is unknown: ask me for it and save it with mcp__mekk__travel (action home).\n\nTrip t2: Paris holiday, 2026-12-10"},
+    {"name": "receipts without amounts, no dates", "trip": {"id": "t3", "name": "Lyon", "from": "", "to": "", "notes": "", "createdAt": 1}, "receipts": [{"id": "r4", "tripId": "t3", "file": "r4-scan.pdf", "name": "scan.pdf", "mime": "image/jpeg", "merchant": "", "amount": null, "currency": "", "date": "", "category": "Other", "note": "", "read": "done", "addedAt": 1}], "home": "Example street 1, City", "profile": "personal", "expected": "Give me a short, practical brief for this trip. Check with your calendar, files and web tools rather than guess, and keep it tight.\n1. Getting there: for each outbound flight or train, when to leave home to reach the airport or station, with public transport and taxi options, travel times and buffer for check-in and security; then from the arrival airport or station to the hotel; then the trip back home.\n2. Readiness: for work events and talks, ask whether the deck or material is ready and offer to find it in my files, Drive or the calendar event and help finish it. Check-in reminders, passport and boarding passes, a hotel booked for every night, gaps in the plan.\n3. A short packing and weather note for the destination and dates.\n4. A checklist of open items at the end.\nWhen I tell you something worth keeping (a time to leave, a booking code, a taxi booked, the deck is done), note it on the trip at once with mcp__mekk__travel, and add or tick checklist items as things get done. The trip page shows them.\nOffer to set a wake-up or leave-home alarm on my phone with mcp__mekk__phone_alarm.\nThis looks like a leisure trip.\nHome: Example street 1, City\n\nTrip t3: Lyon, no dates\nReceipts (no amounts):\n- no date scan.pdf no amount"}
   ],
   "tripKind": [
     {"name": "work by name", "trip": {"id": "x", "name": "Berlin Conference", "from": "", "to": "", "notes": "", "createdAt": 1, "plan": []}, "expected": "work"},
@@ -212,16 +103,18 @@
     {"name": "text cut to 200", "raw": [{"id": "a", "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}], "expected": [{"id": "a", "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "done": false}]}
   ],
   "tripFacts": [
-    {"name": "no receipts, no dates", "trip": {"from": "", "to": ""}, "today": "2026-11-24", "receipts": [],
-      "expected": {"state": "", "stateText": "", "totals": "", "receipts": 0}},
-    {"name": "now, totals per currency across images and files", "trip": {"from": "2026-11-24", "to": "2026-11-26"}, "today": "2026-11-25", "receipts": [
-      {"id": "pdf", "mime": "application/pdf", "amount": 100, "currency": "NOK", "addedAt": 1},
-      {"id": "heic", "mime": "image/heic", "amount": null, "currency": "", "addedAt": 2},
-      {"id": "late", "mime": "image/jpeg", "amount": 50, "currency": "NOK", "addedAt": 9},
-      {"id": "early", "mime": "image/png", "amount": 12.5, "currency": "EUR", "addedAt": 5}
-    ], "expected": {"state": "now", "stateText": "Now", "totals": "150 NOK + 12.50 EUR", "receipts": 4}},
-    {"name": "upcoming, files only", "trip": {"from": "2026-12-01", "to": ""}, "today": "2026-11-24", "receipts": [
-      {"id": "f", "mime": "application/pdf", "amount": null, "currency": "", "addedAt": 1}
-    ], "expected": {"state": "upcoming", "stateText": "In 7 days", "totals": "", "receipts": 1}}
+    {"name": "no receipts, no dates", "trip": {"from": "", "to": ""}, "today": "2026-11-24", "receipts": [], "expected": {"state": "", "stateText": "", "totals": "", "receipts": 0}},
+    {"name": "now, totals per currency across images and files", "trip": {"from": "2026-11-24", "to": "2026-11-26"}, "today": "2026-11-25", "receipts": [{"id": "pdf", "mime": "application/pdf", "amount": 100, "currency": "NOK", "addedAt": 1}, {"id": "heic", "mime": "image/heic", "amount": null, "currency": "", "addedAt": 2}, {"id": "late", "mime": "image/jpeg", "amount": 50, "currency": "NOK", "addedAt": 9}, {"id": "early", "mime": "image/png", "amount": 12.5, "currency": "EUR", "addedAt": 5}], "expected": {"state": "now", "stateText": "Now", "totals": "150 NOK + 12,50 EUR", "receipts": 4}},
+    {"name": "upcoming, files only", "trip": {"from": "2026-12-01", "to": ""}, "today": "2026-11-24", "receipts": [{"id": "f", "mime": "application/pdf", "amount": null, "currency": "", "addedAt": 1}], "expected": {"state": "upcoming", "stateText": "In 7 days", "totals": "", "receipts": 1}}
+  ],
+  "wantsReceipts": [
+    {"name": "work", "trip": {"name": "Lisbon conference"}, "receipts": 0, "expected": true},
+    {"name": "family", "trip": {"name": "Family in Bergen"}, "receipts": 0, "expected": false},
+    {"name": "family with a receipt", "trip": {"name": "Family in Bergen"}, "receipts": 1, "expected": true}
+  ],
+  "alsoNow": [
+    {"name": "both under way", "trips": [{"id": "a", "name": "A", "from": "2026-12-25", "to": "2026-12-28"}, {"id": "b", "name": "B", "from": "2026-12-27", "to": "2026-12-30"}, {"id": "c", "name": "C", "from": "2027-01-02", "to": ""}], "trip": "a", "today": "2026-12-27", "expected": ["b"]},
+    {"name": "only this one", "trips": [{"id": "a", "name": "A", "from": "2026-12-25", "to": "2026-12-28"}, {"id": "b", "name": "B", "from": "2026-12-27", "to": "2026-12-30"}, {"id": "c", "name": "C", "from": "2027-01-02", "to": ""}], "trip": "a", "today": "2026-12-26", "expected": []},
+    {"name": "one to come leads nowhere", "trips": [{"id": "a", "name": "A", "from": "2026-12-25", "to": "2026-12-28"}, {"id": "b", "name": "B", "from": "2026-12-27", "to": "2026-12-30"}, {"id": "c", "name": "C", "from": "2027-01-02", "to": ""}], "trip": "c", "today": "2026-12-27", "expected": []}
   ]
 }

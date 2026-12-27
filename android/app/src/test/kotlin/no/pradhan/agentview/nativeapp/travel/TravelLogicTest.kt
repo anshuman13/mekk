@@ -131,6 +131,18 @@ class TravelLogicTest {
 
     private fun tripOf(e: JsonElement) = protocolJson.decodeFromJsonElement(Trip.serializer(), e)
 
+    @Test fun receiptsAndTripsAtTheSameTimeMatchTheSharedCases() {
+        for (c in fx["wantsReceipts"]!!.jsonArray.map { it.jsonObject }) {
+            val got = wantsReceipts(Trip("t", str(c["trip"]!!.jsonObject["name"])), str(c["receipts"]).toInt())
+            assertEquals(str(c["name"]), str(c["expected"]), "$got")
+        }
+        for (c in fx["alsoNow"]!!.jsonArray.map { it.jsonObject }) {
+            val trips = c["trips"]!!.jsonArray.map(::tripOf)
+            val got = alsoNow(trips, trips.first { it.id == str(c["trip"]) }, str(c["today"]))
+            assertEquals(str(c["name"]), c["expected"]!!.jsonArray.map(::str), got.map { it.id })
+        }
+    }
+
     @Test fun tripKindAndAskMatchTheSharedCases() {
         fx["tripKind"]!!.jsonArray.forEach { c ->
             val o = c.jsonObject

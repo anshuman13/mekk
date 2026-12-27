@@ -19,9 +19,17 @@ const WORK_WORDS: [&str; 10] = [
     "client",
 ];
 
+// "12 480,50", as Finance writes it.
 pub fn format_amount(n: f64) -> String {
-    let s = format!("{n:.2}");
-    s.strip_suffix(".00").map_or(s.clone(), str::to_string)
+    let s = format!("{:.2}", n.abs());
+    let (whole, cents) = s.split_once('.').unwrap_or((&s, "00"));
+    let whole = whole.parse().map_or_else(|_| whole.to_owned(), crate::format::grouped);
+    let sign = if n < 0.0 { "-" } else { "" };
+    if cents == "00" {
+        format!("{sign}{whole}")
+    } else {
+        format!("{sign}{whole},{cents}")
+    }
 }
 
 fn round2(n: f64) -> f64 {
@@ -204,6 +212,18 @@ pub fn trip_kind(trip: &Trip) -> &'static str {
             .any(|w| WORK_WORDS.contains(&w))
     });
     if work { "work" } else { "leisure" }
+}
+
+// Receipts are for a work trip, and for any trip that has one.
+pub fn wants_receipts(trip: &Trip, receipts: usize) -> bool {
+    receipts > 0 || trip_kind(trip) == "work"
+}
+
+// The other trips under way while this one is.
+pub fn also_now(trips: &[Trip], trip: &Trip, today: &str) -> Vec<Trip> {
+    let on = |t: &Trip| trip_state(&t.from, &t.to, today) == "now";
+    let others = trips.iter().filter(|t| on(trip) && t.id != trip.id && on(t));
+    others.cloned().collect()
 }
 
 fn trip_range(t: &Trip) -> String {
