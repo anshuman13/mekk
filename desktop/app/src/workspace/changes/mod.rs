@@ -18,7 +18,7 @@ mod lanes;
 mod pull;
 mod push;
 mod rules;
-mod step;
+pub mod step;
 mod step_view;
 mod ticks;
 mod view;

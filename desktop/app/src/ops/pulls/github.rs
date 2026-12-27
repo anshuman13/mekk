@@ -1,5 +1,5 @@
 // The GitHub page's rules.
-use super::data::{CheckState, PrCheck, PullRequest};
+use crate::ops::data::{CheckState, PrCheck, PullRequest};
 
 pub struct Setup {
     pub title: &'static str,

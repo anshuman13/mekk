@@ -154,9 +154,12 @@ All other keys go to the shell.
 | Escape | Kept copies | Back to the list, then to Source control. No key brings back or removes at once |
 | F7 / ⇧F7 | Source control | Next or previous change in the shown diff, which opens at its first one |
 | ↑ / ↓, Enter | Pull requests | Move over the list, open one; its page then has the keys, and Escape goes back to the list |
-| ↑ / ↓, Enter | A pull request | Move over its rows: open a review or a file, or a check or commit in the browser |
-| f | A pull request | Fix the failed check of the row, else the first failed one, in a new chat |
-| Page Up / Page Down | A pull request | Scroll the page |
+| Enter | A pull request | Press its main button. It never approves or merges |
+| ↑ / ↓, Enter | A pull request | Move over its rows, or over the lines of a file; open the row, or what a line offers |
+| n / p | A file of a pull request | Next or previous file |
+| ⌘Enter / Escape | A comment on a line | Add it, or close the field; what you typed stays until you leave the file |
+| f | A pull request | Fix the failed checks in a new chat |
+| Page Up / Page Down, Space / ⇧Space | A pull request | Scroll the page |
 | n | Routines | New routine: type the name, Enter, then the prompt |
 | r / o / Delete | Routines, on a row or a routine's page | Run now, turn on or off, delete (asks first) |
 | e | A routine's page | Edit the prompt; Escape saves it and gives the keys back to the page |

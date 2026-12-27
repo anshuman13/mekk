@@ -156,6 +156,8 @@ pub struct PrReview {
     pub state: String,
     #[serde(default)]
     pub body: String,
+    #[serde(default)]
+    pub at: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -163,16 +165,168 @@ pub struct PrFile {
     pub path: String,
     pub additions: u64,
     pub deletions: u64,
+    // Another one means that a file you read is open again.
+    #[serde(default)]
+    pub hash: String,
+    // Only when it is too long to show whole: how many lines it has, and how many of them are here.
+    pub lines: Option<usize>,
+    pub shown: Option<usize>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct PrCommit {
     pub oid: String,
     pub message: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub at: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum PullSide {
+    Left,
+    #[default]
+    Right,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ThreadComment {
+    pub author: String,
+    pub text: String,
+    pub at: String,
+    #[serde(default)]
+    pub mine: bool,
+}
+
+// Comments on a line on GitHub. `line` is 0 when the line is no longer in the change.
+#[derive(Debug, Clone, Deserialize)]
+pub struct PullThread {
+    pub id: String,
+    pub path: String,
+    pub line: usize,
+    pub side: PullSide,
+    pub solved: bool,
+    pub comments: Vec<ThreadComment>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PullEvent {
+    Approve,
+    RequestChanges,
+    Comment,
+}
+
+// What you wrote and did not send yet. `where` and `note` are the server's words for its place and how it stands.
+#[derive(Debug, Clone, Deserialize)]
+pub struct PullComment {
+    pub id: String,
+    pub path: String,
+    pub line: usize,
+    pub side: PullSide,
+    pub text: String,
+    // The thread it answers.
+    pub reply: Option<String>,
+    #[serde(default)]
+    pub gone: bool,
+    #[serde(rename = "where")]
+    pub place: String,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PullAct {
+    Read,
+    On,
+    New,
+    Finish,
+    Merge,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct PullButton {
+    pub act: PullAct,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct PullNewer {
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct PullAsks {
+    pub title: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct PullFailed {
+    // open: a review that you began on GitHub blocks it.
+    pub why: String,
+    pub text: String,
+    pub event: PullEvent,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct PullSent {
+    pub event: PullEvent,
+    pub sha: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct PullAgent {
+    pub text: String,
+    pub chat: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct PullRows {
+    pub checks: String,
+    pub comments: String,
+    pub agent: Option<PullAgent>,
+}
+
+// Your review of one pull request, in the words of the server. It is the answer to each write.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct PullReview {
+    // The commit these words are about.
+    pub sha: String,
+    pub mine: bool,
+    pub line: String,
+    pub button: Option<PullButton>,
+    // Beside the main one, on your own pull request.
+    pub also: Option<PullButton>,
+    pub read: Vec<String>,
+    pub opened: Vec<String>,
+    pub newer: Option<PullNewer>,
+    pub text: String,
+    pub comments: Vec<PullComment>,
+    pub summary: String,
+    // The question before Approve, None when all is read.
+    pub approve: Option<PullAsks>,
+    pub failed: Option<PullFailed>,
+    pub sent: Option<PullSent>,
+    pub rows: PullRows,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct PullDetail {
+    #[serde(default)]
+    pub sha: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub base: String,
+    #[serde(default)]
+    pub state: String,
     #[serde(default)]
     pub body: String,
     #[serde(default)]
@@ -185,6 +339,18 @@ pub struct PullDetail {
     pub commits: Vec<PrCommit>,
     #[serde(default)]
     pub diff: String,
+    #[serde(default)]
+    pub threads: Vec<PullThread>,
+    #[serde(default)]
+    pub review: PullReview,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct MergedPull {
+    pub base: String,
+    // It can go to customers from there.
+    pub live: bool,
 }
 
 // The folder and prompt of a chat for a pull request.

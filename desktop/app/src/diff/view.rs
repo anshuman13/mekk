@@ -395,7 +395,7 @@ impl Snippet {
     }
 }
 
-// One file of a pull request: the lines of its patch, wrapped and with their numbers.
+// One file of a pull request: the lines of its patch, wrapped and with their numbers. The page draws them one at a time.
 pub struct Patch {
     rows: Vec<Option<InlineRow>>,
     old: Rc<Code>,
@@ -413,13 +413,12 @@ impl Patch {
         Self { rows, old, new }
     }
 
-    // How many lines come after the first `most`.
-    pub fn past(&self, most: usize) -> usize {
-        self.rows.len().saturating_sub(most)
+    // None stands between two parts of the file.
+    pub fn rows(&self) -> &[Option<InlineRow>] {
+        &self.rows
     }
 
-    // The first `most` lines.
-    pub fn draw(&self, most: usize, cx: &App) -> Div {
+    pub fn row(&self, ix: usize, cx: &App) -> Div {
         let c = Theme::of(cx).c;
         let ink = Ink {
             c,
@@ -428,11 +427,10 @@ impl Patch {
             new: self.new.clone(),
             wrap: true,
         };
-        let gap = || div().my(tokens::SPACE_4).h(tokens::LINE).w_full().bg(c.border);
-        div().w_full().children(self.rows.iter().take(most).map(|r| match r {
+        match &self.rows[ix] {
             Some(r) => inline_row(r, true, &ink),
-            None => gap(),
-        }))
+            None => div().my(tokens::SPACE_4).h(tokens::LINE).w_full().bg(c.border),
+        }
     }
 }
 

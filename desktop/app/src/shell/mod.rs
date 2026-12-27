@@ -52,7 +52,7 @@ use crate::net::in_flight;
 use crate::ops::OpenChat;
 use crate::ops::deploy::{AskAgent, Deploy};
 use crate::ops::mcp::{self, McpPage};
-use crate::ops::pulls::{self, Pulls, StartChat};
+use crate::ops::pulls::{self, AddToChat, AskReview, Pulls, StartChat};
 use crate::ops::usage_page::UsagePage;
 use crate::page_picture::{self, Taken};
 use crate::page_text::PageText;
@@ -355,6 +355,10 @@ pub fn run(dir: PathBuf, raises: async_channel::Receiver<Option<link::Target>>, 
                             ..
                         })
                     );
+                    let pull = match &asked {
+                        Some(link::Target::Chat { pull, .. }) => *pull,
+                        _ => None,
+                    };
                     sidebar.update(cx, |b, cx| match asked {
                         Some(link::Target::Chat { id, page, .. }) => {
                             b.open_chat(&id, cx);
@@ -373,6 +377,12 @@ pub fn run(dir: PathBuf, raises: async_channel::Receiver<Option<link::Target>>, 
                     if live {
                         let deploy = shell.read(cx).deploy.clone();
                         deploy.update(cx, |d, cx| d.load(cx));
+                    }
+                    if let Some(number) = pull {
+                        let pulls = shell.read(cx).pulls.clone();
+                        let _ = handle.update(cx, |_, window, cx| {
+                            pulls.update(cx, |p, cx| p.show_pull(number, window, cx));
+                        });
                     }
                 });
             }
@@ -690,6 +700,18 @@ impl Shell {
             cx.subscribe_in(&pulls, window, |s, _, start: &StartChat, window, cx| {
                 s.start_chat(Page::GitHub, start, window, cx);
             }),
+            cx.subscribe_in(&pulls, window, |s, _, add: &AddToChat, window, cx| {
+                s.sidebar.update(cx, |b, cx| b.open_page(Page::Chat, cx));
+                let composer = s.transcript.read(cx).composer.clone();
+                composer.update(cx, |c, cx| c.add(&add.0, window, cx));
+                s.focus_composer(&FocusComposer, window, cx);
+            }),
+            cx.subscribe(&pulls, |s, _, ask: &AskReview, cx| {
+                s.tell_chat(&format!("/code-review {}", ask.0), cx);
+            }),
+            cx.subscribe_in(&pulls, window, |s, _, leads: &Leads, window, cx| {
+                s.leave_changes(leads, window, cx)
+            }),
             cx.subscribe_in(&deploy, window, |s, _, start: &StartChat, window, cx| {
                 s.start_chat(Page::Deploy, start, window, cx);
             }),
@@ -960,7 +982,9 @@ impl Shell {
             self.deploy.read(cx).focus.clone().focus(window, cx);
         }
         if page == Page::GitHub {
-            self.pulls.read(cx).focus.clone().focus(window, cx);
+            let listed = self.sidebar.read(cx).lists_page();
+            let focus = self.pulls.read(cx).takes_keys(listed);
+            focus.focus(window, cx);
         }
         if page == Page::Mcp {
             self.mcp.read(cx).focus.clone().focus(window, cx);

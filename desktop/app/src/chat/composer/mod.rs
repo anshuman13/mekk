@@ -316,6 +316,16 @@ impl Composer {
         self.coming = Some((self.store.read(cx).chat_id().to_owned(), text));
     }
 
+    // Adds this after what is in the box, not sent. As `appendPrompt` on the phone.
+    pub fn add(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let now = self.text(cx);
+        let all = match now.trim_end() {
+            "" => text.to_owned(),
+            now => format!("{now}\n\n{text}"),
+        };
+        self.write(all, window, cx);
+    }
+
     // Replaces the text and its files, with the caret at the end of the words.
     fn put(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         if text == self.text(cx) {

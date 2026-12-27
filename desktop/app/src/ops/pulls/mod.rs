@@ -1,8 +1,15 @@
 // The Pull requests page: `Nav` lists the open chat's repository's open ones in the sidebar, in groups (waiting for my
-// review, mine, the others). The page beside it shows the chosen one (`pull_page.rs`), and before that the one that needs
-// me most.
-use std::collections::HashMap;
-use std::rc::Rc;
+// review, mine, the others). The page beside it shows the chosen one (`page.rs`), and before that the one that needs me
+// most. What is kept of the chosen one, and what goes to the server, is in `one.rs`.
+pub mod github;
+mod merge;
+mod one;
+mod page;
+mod parts;
+mod read;
+mod review;
+#[cfg(test)]
+mod tests;
 
 use crate::page_text::PageText;
 use crate::theme::kit::Tip as _;
@@ -11,19 +18,22 @@ use gpui_kit::*;
 use serde_json::{Value, json};
 
 use super::data::{CheckState, PullRequest};
-use super::github::{self, groups};
-use super::pull_page::{self, Loaded, Opened, RowAt};
-use super::{OpenChat, chat_id, mono};
+use super::{OpenChat, mono};
 use crate::net::Api;
 use crate::protocol::LiveChat;
 use crate::shell::history::{PageScroll, Spot};
-use crate::sidebar::parts;
-use crate::store::{Changed, Store};
+use crate::shell::wake;
+use crate::sidebar::Page;
+use crate::sidebar::parts as side;
+use crate::store::{Changed, Found, Store};
 use crate::theme::Colors;
 use crate::theme::in_view::rows_in_view;
 use crate::theme::{Theme, keys, kit, tokens};
 use crate::time::{now_ms, parse};
+use crate::workspace::changes::Leads;
 use crate::workspace::editor::gutter::age;
+use github::groups;
+use one::{One, View};
 
 actions!(pulls, [Back]);
 
@@ -35,9 +45,9 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("escape", Back, Some(CONTEXT)),
         // The side bar's own Enter opens a chat; here it opens the row.
         KeyBinding::new("enter", NoAction {}, Some(CONTEXT)),
-        KeyBinding::new("escape", Back, Some(pull_page::CONTEXT)),
+        KeyBinding::new("escape", Back, Some(page::BARE)),
     ]);
-    pull_page::init(cx);
+    page::init(cx);
 }
 
 pub struct Pulls {
@@ -48,25 +58,19 @@ pub struct Pulls {
     pub page_focus: FocusHandle,
     scroll: ScrollHandle,
     pub(super) page_scroll: PageScroll,
-    // The chat whose folder the list was read in.
-    pub(super) chat: String,
+    // The chat whose folder the list was read in, None while another one opens.
+    pub(super) chat: Option<String>,
     pub prs: Vec<PullRequest>,
     pub error: Option<String>,
     pub loading: bool,
     pub open: Option<u64>,
     // The open one was chosen, not only shown beside the list.
     reading: bool,
-    pub(super) detail: Option<(u64, Result<Rc<Loaded>, String>)>,
+    // The one a link asked for, until its chat is here.
+    wanted: Option<u64>,
+    pub(super) one: One,
     folded: Vec<&'static str>,
-    // The parts of the open pull request that show all their rows, and the rows whose text shows.
-    pub(super) unfolded: Vec<&'static str>,
-    pub(super) opened: HashMap<RowAt, Opened>,
-    // The check a chat is asked for, and why the last one did not start.
-    pub(super) fixing: Option<(usize, Task<()>)>,
-    pub(super) fix_failed: Option<String>,
-    // The chat that gets the branch is asked for.
-    pub(super) opening: Option<Task<()>>,
-    _sub: Subscription,
+    _subs: [Subscription; 2],
 }
 
 impl EventEmitter<OpenChat> for Pulls {}
@@ -79,6 +83,17 @@ pub struct StartChat {
 
 impl EventEmitter<StartChat> for Pulls {}
 
+// Opens the chat with this added to what is in its box, not sent.
+pub struct AddToChat(pub String);
+
+impl EventEmitter<AddToChat> for Pulls {}
+
+// Has the chat review a pull request while this page stays.
+pub struct AskReview(pub u64);
+
+impl EventEmitter<AskReview> for Pulls {}
+impl EventEmitter<Leads> for Pulls {}
+
 fn chat_pr(c: &LiveChat) -> (Option<u64>, Option<String>) {
     (
         c.rest.get("pr").and_then(Value::as_u64),
@@ -88,12 +103,20 @@ fn chat_pr(c: &LiveChat) -> (Option<u64>, Option<String>) {
 
 impl Pulls {
     pub fn new(api: Api, store: Entity<Store>, cx: &mut Context<Self>) -> Self {
-        // A row names the chat that works on its pull request.
-        let sub = cx.subscribe(&store, |_, _, changed: &Changed, cx| {
-            if changed.live {
-                cx.notify();
-            }
-        });
+        let subs = [
+            // A row names the chat that works on its pull request.
+            cx.subscribe(&store, |p: &mut Self, _, changed: &Changed, cx| {
+                if changed.live {
+                    cx.notify();
+                }
+                if wake::on_page(Page::GitHub, cx) {
+                    p.moved(cx);
+                }
+            }),
+            cx.subscribe(&store, |p: &mut Self, _, found: &Found, cx| {
+                p.took_findings(&found.0, cx)
+            }),
+        ];
         Self {
             api,
             store,
@@ -101,37 +124,58 @@ impl Pulls {
             page_focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             page_scroll: PageScroll::default(),
-            chat: String::new(),
+            chat: None,
             prs: vec![],
             error: None,
             loading: false,
             open: None,
             reading: false,
-            detail: None,
+            wanted: None,
+            one: One::default(),
             folded: vec![],
-            unfolded: vec![],
-            opened: HashMap::new(),
-            fixing: None,
-            fix_failed: None,
-            opening: None,
-            _sub: sub,
+            _subs: subs,
         }
     }
 
-    // Loads the list for the open chat; another chat clears the old one first.
-    pub fn load(&mut self, fresh: bool, cx: &mut Context<Self>) {
-        let chat = chat_id(&self.store, cx);
-        if chat != self.chat {
-            self.chat = chat.clone();
-            self.prs.clear();
-            self.error = None;
-            self.show(None);
-        } else if self.loading {
-            return;
+    // Goes over to the open chat when it is another one than the list is about. Until the server has opened it nothing
+    // shows, so no review goes to the project of the chat before.
+    fn moved(&mut self, cx: &mut Context<Self>) -> bool {
+        let store = self.store.read(cx);
+        let chat = store.chats.settled.then(|| store.chat_id().to_owned());
+        if chat == self.chat {
+            return false;
         }
+        self.chat = chat;
+        self.prs.clear();
+        self.error = None;
+        self.loading = false;
+        self.show(None, cx);
+        if self.chat.is_some() {
+            self.read_list(false, cx);
+            if let Some(number) = self.wanted.take() {
+                self.open_pr(number, cx);
+                self.reading = true;
+            }
+        }
+        cx.notify();
+        true
+    }
+
+    // Reads the list for the open chat, and what is new of the open pull request.
+    pub fn load(&mut self, fresh: bool, cx: &mut Context<Self>) {
+        if !self.moved(cx) {
+            self.read_list(fresh, cx);
+            self.read_one(cx);
+        }
+    }
+
+    fn read_list(&mut self, fresh: bool, cx: &mut Context<Self>) {
+        let Some(chat) = self.chat.clone().filter(|_| !self.loading) else {
+            return;
+        };
         self.loading = true;
         cx.notify();
-        let (api, asked) = (self.api.clone(), chat.clone());
+        let (api, asked) = (self.api.clone(), self.chat.clone());
         cx.spawn(async move |this, cx| {
             let got = cx.background_spawn(async move { api.gh_prs(&chat, fresh) }).await;
             let _ = this.update(cx, |p, cx| {
@@ -143,7 +187,9 @@ impl Pulls {
                     Ok(prs) => {
                         p.prs = prs;
                         p.error = None;
-                        if p.open.is_none_or(|n| p.prs.iter().all(|p| p.number != n)) {
+                        // One you chose stays, also when it was merged meanwhile.
+                        let gone = |n| p.prs.iter().all(|p| p.number != n);
+                        if p.open.is_none_or(|n| !p.reading && gone(n)) {
                             p.show_first(cx);
                         }
                     }
@@ -156,29 +202,29 @@ impl Pulls {
     }
 
     // Another pull request, or none: what belonged to the last one goes, also a chat that is asked for.
-    fn show(&mut self, number: Option<u64>) {
+    fn show(&mut self, number: Option<u64>, cx: &mut Context<Self>) {
+        self.save_text(cx);
         self.open = number;
         self.reading = false;
-        self.detail = None;
-        self.unfolded.clear();
-        self.opened.clear();
-        self.fixing = None;
-        self.fix_failed = None;
-        self.opening = None;
+        self.one = One::new(self.one.era + 1);
     }
 
     // The one that matters most, beside the list, which keeps the keys.
     fn show_first(&mut self, cx: &mut Context<Self>) {
         match github::first(&self.prs).map(|p| p.number) {
             Some(n) => self.open_pr(n, cx),
-            None => self.show(None),
+            None => self.show(None, cx),
         }
     }
 
-    // Another page leads to this one, which its own list may not know yet.
+    // Another page or a link leads to this one, which the list may not know yet. While its chat opens it waits.
     pub fn show_pull(&mut self, number: u64, window: &mut Window, cx: &mut Context<Self>) {
+        self.wanted = Some(number);
         self.load(true, cx);
-        self.read(number, window, cx);
+        if self.chat.is_some() {
+            self.wanted = None;
+            self.read(number, window, cx);
+        }
     }
 
     // What has the keys, with the list in the sidebar or without.
@@ -200,30 +246,28 @@ impl Pulls {
             self.open_pr(number, cx);
         }
         self.reading = true;
+        self.wanted = None;
         self.page_focus.focus(window, cx);
         cx.notify();
     }
 
     pub(super) fn open_pr(&mut self, number: u64, cx: &mut Context<Self>) {
-        self.show(Some(number));
+        self.show(Some(number), cx);
+        self.read_one(cx);
+        self.watch(cx);
         cx.notify();
-        let (api, chat) = (self.api.clone(), self.chat.clone());
-        cx.spawn(async move |this, cx| {
-            let got = cx
-                .background_spawn(async move { api.gh_pr(&chat, number).map(Loaded::new) })
-                .await;
-            let _ = this.update(cx, |p, cx| {
-                if p.open == Some(number) {
-                    p.detail = Some((number, got.map(Rc::new)));
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
     }
 
-    // To the list, on the row it was left at; the page keeps what it shows.
+    // Closes what is written, then goes to the page of the pull request, then to the list on the row it was left at.
     pub(super) fn back(&mut self, _: &Back, window: &mut Window, cx: &mut Context<Self>) {
+        if self.one.field.is_some() {
+            return self.close_field(window, cx);
+        }
+        match &self.one.view {
+            View::Top => {}
+            View::Merged(_) => return self.show_first(cx),
+            _ => return self.go(View::Top, window, cx),
+        }
         self.reading = false;
         self.focus.focus(window, cx);
         keys::again(CONTEXT, window, cx);
@@ -232,16 +276,18 @@ impl Pulls {
 
     // What shows, for Back and Forward; none while the list that decides it is on its way.
     pub fn place(&self) -> Option<Spot> {
-        match self.open.map(|n| n.to_string()) {
-            Some(n) => Some(Spot::new(&[n.as_str()], self.page_scroll.at(&n))),
-            None => (!self.loading).then(Spot::default),
-        }
+        let Some(n) = self.open.map(|n| n.to_string()) else {
+            return (!self.loading).then(Spot::default);
+        };
+        let parts: Vec<&str> = std::iter::once(n.as_str()).chain(self.one.view.parts()?).collect();
+        Some(Spot::new(&parts, self.page_scroll.at(&self.scroll_name())))
     }
 
     // Shows that again; false when it is no longer in the list. A list on its way, as after a switch to another chat of the
     // repository, says so when it is here.
     pub fn go_to(&mut self, spot: &Spot, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(name) = spot.parts().first().map(|n| (*n).to_owned()) else {
+        let parts = spot.parts();
+        let Some(name) = parts.first() else {
             if self.open.is_none() {
                 self.show_first(cx);
             }
@@ -249,11 +295,13 @@ impl Pulls {
         };
         let Ok(number) = name.parse::<u64>() else { return false };
         let coming = self.prs.is_empty() && self.loading;
-        if !coming && self.prs.iter().all(|p| p.number != number) {
+        let known = self.open == Some(number) || self.prs.iter().any(|p| p.number == number);
+        if !coming && !known {
             return false;
         }
         self.read(number, window, cx);
-        self.page_scroll.put(&name, spot.top);
+        self.go(View::of(&parts[1..]), window, cx);
+        self.page_scroll.put(&self.scroll_name(), spot.top);
         true
     }
 
@@ -266,26 +314,23 @@ impl Pulls {
             )
         };
         let page = PageText::new("GitHub");
-        let open = self.open.and_then(|n| self.prs.iter().find(|p| p.number == n));
-        let Some(pr) = open else {
+        let Some(number) = self.open else {
             return page.list("Pull requests", self.prs.iter().map(line));
         };
-        let page = page.on(&format!("#{}", pr.number)).fact("Open pull request", line(pr));
-        let Some((_, Ok(got))) = self.detail.as_ref().filter(|(n, _)| *n == pr.number) else {
-            return page;
-        };
-        got.page_text(page)
+        let listed = self.prs.iter().find(|p| p.number == number).map(line);
+        let page = page
+            .on(&format!("#{number}"))
+            .fact("Open pull request", listed.unwrap_or_default());
+        self.one.page_text(page)
     }
 
     pub fn bridge_state(&self) -> Value {
-        json!({
-            "prs": self.prs.iter().map(|p| p.number).collect::<Vec<_>>(),
-            "open": self.open,
-            "openRows": self.opened.keys().map(|(part, i)| format!("{part} {i}")).collect::<Vec<_>>(),
-            "fixing": self.fixing.is_some(),
-            "loading": self.loading,
-            "error": self.error,
-        })
+        let mut state = self.one.bridge_state();
+        state["prs"] = json!(self.prs.iter().map(|p| p.number).collect::<Vec<_>>());
+        state["open"] = json!(self.open);
+        state["loading"] = json!(self.loading);
+        state["error"] = json!(self.error);
+        state
     }
 
     fn pr_row(&self, pr: &PullRequest, key: &str, c: &Colors, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -321,7 +366,7 @@ impl Pulls {
             )
             .children(state.map(|(text, warn)| chip(text, if warn { c.warn } else { c.fg_muted }, c)))
             .children(chat.map(|(id, title)| {
-                parts::act(SharedString::from(format!("gh-chat-{key}-{n}")), "comment", c)
+                side::act(SharedString::from(format!("gh-chat-{key}-{n}")), "comment", c)
                     .tip(format!("Open the chat that created this pull request: {title}"))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.stop_propagation();
@@ -335,7 +380,7 @@ impl Pulls {
             .h(PR_ROW_H)
             .gap(tokens::SPACE_6)
             .py(tokens::SPACE_4)
-            .px(parts::INSET)
+            .px(side::INSET)
             .cursor_pointer()
             .when(on, |d| d.bg(c.list_selected))
             .when(!on, |d| d.hover(|d| d.bg(c.list_hover)))
@@ -344,7 +389,7 @@ impl Pulls {
                     .h(tokens::H_PILL)
                     .flex()
                     .items_center()
-                    .child(parts::icon(check, tokens::ICON, check_color)),
+                    .child(side::icon(check, tokens::ICON, check_color)),
             )
             .child(
                 div().flex().flex_col().flex_1().min_w_0().child(title).child(
@@ -374,7 +419,7 @@ impl Pulls {
             let open = !self.folded.contains(&title);
             let key = title.split_whitespace().next().unwrap_or("").to_lowercase();
             body = body.child(
-                parts::section(SharedString::from(format!("gh-fold-{key}")), title, Some(open), &c).on_click(
+                side::section(SharedString::from(format!("gh-fold-{key}")), title, Some(open), &c).on_click(
                     cx.listener(move |p, _, _, cx| {
                         if let Some(i) = p.folded.iter().position(|t| *t == title) {
                             p.folded.remove(i);
@@ -404,10 +449,10 @@ impl Pulls {
     // The sidebar's list, drawn by `Nav`.
     fn list_page(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let c = Theme::of(cx).c;
-        let refresh = parts::act("gh-refresh", if self.loading { "loading" } else { "refresh" }, &c)
+        let refresh = side::act("gh-refresh", if self.loading { "loading" } else { "refresh" }, &c)
             .tip("Refresh")
             .on_click(cx.listener(|p, _, _, cx| p.load(true, cx)));
-        let head = parts::title("Pull requests", &c).child(div().flex_1()).child(refresh);
+        let head = side::title("Pull requests", &c).child(div().flex_1()).child(refresh);
         keys::over_own(div().id("pulls-list"), CONTEXT, &self.scroll, &self.focus)
             .on_action(cx.listener(Self::back))
             .flex()
@@ -454,17 +499,18 @@ impl Pulls {
 }
 
 impl Render for Pulls {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let pr = self.open.and_then(|n| self.prs.iter().find(|p| p.number == n)).cloned();
-        match &pr {
-            Some(p) => self.page_el(p, cx),
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.fill_text(window, cx);
+        match self.open {
+            Some(n) => self.page_el(n, cx).into_any_element(),
             None => div()
                 .id("pull-page")
                 .key_context(CONTEXT)
                 .track_focus(&self.page_focus)
                 .on_action(cx.listener(Self::back))
                 .size_full()
-                .child(self.none_el(cx)),
+                .child(self.none_el(cx))
+                .into_any_element(),
         }
     }
 }

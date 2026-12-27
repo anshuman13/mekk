@@ -175,7 +175,7 @@ fn arrived(p: &GitPush) -> Option<Step> {
 }
 
 // After a merge into `base`. `live`: it can go to customers from there.
-fn merged(number: u64, base: &str, live: bool) -> Step {
+pub fn merged(number: u64, base: &str, live: bool) -> Step {
     let more = if live { " Customers do not have it yet." } else { "" };
     let said = step(format!("Pull request #{number} is merged")).under(format!("It is on {base}.{more}"));
     leads_on(said, live.then_some(SEE_LIVE))

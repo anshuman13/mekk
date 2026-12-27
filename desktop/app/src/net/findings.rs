@@ -10,6 +10,13 @@ impl Api {
         Ok(serde_json::from_str(&self.get_text(&url)?)?)
     }
 
+    // GET /api/findings: what the last review of a pull request found, None without one.
+    pub fn pull_findings(&self, chat: &str, number: u64) -> NetResult<Option<ReviewFindings>> {
+        let target = number.to_string();
+        let url = self.url("/api/findings", &[("chat", chat), ("target", target.as_str())]);
+        Ok(serde_json::from_str(&self.get_text(&url)?)?)
+    }
+
     // POST /api/findings/dismiss, restore or fix: what is left of the review after that.
     pub fn answer_finding(
         &self,

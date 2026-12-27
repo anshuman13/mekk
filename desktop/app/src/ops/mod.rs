@@ -2,10 +2,8 @@
 // Deploy, Pull requests and MCP read the open chat's folder, so their calls carry its id.
 pub mod data;
 pub mod deploy;
-pub mod github;
 pub mod mcp;
 pub mod mcp_rules;
-mod pull_page;
 pub mod pulls;
 #[cfg(test)]
 mod tests;
@@ -29,10 +27,6 @@ pub fn chat_id(store: &Entity<Store>, cx: &App) -> String {
 
 pub fn session_field(store: &Entity<Store>, key: &str, cx: &App) -> Value {
     store.read(cx).chats.session.rest.get(key).cloned().unwrap_or_default()
-}
-
-pub fn short(sha: &str) -> &str {
-    sha.get(..7).unwrap_or(sha)
 }
 
 // The height of a `card_row` with meta.

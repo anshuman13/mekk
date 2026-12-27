@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 use super::Api;
 use crate::ops::data::{
-    ConnectorGroup, DeployBranch, DeployStatus, DeployVersion, McpRow, PrCheck, PullChat, PullDetail, PullRequest,
-    UsageReport,
+    ConnectorGroup, DeployBranch, DeployStatus, DeployVersion, McpRow, MergedPull, PullChat, PullDetail, PullEvent,
+    PullRequest, PullReview, UsageReport,
 };
 
 const WAIT: Duration = Duration::from_secs(30);
@@ -93,11 +93,46 @@ impl Api {
         parse(self.json_call("GET", &path, &[("chat", chat)], &Value::Null, SLOW)?)
     }
 
-    // POST /api/gh/pr/:n/fix reads the check's failed log, and makes a folder for the branch when it is in none.
-    pub fn gh_fix(&self, chat: &str, number: u64, check: &PrCheck) -> Result<PullChat, String> {
+    // GET /api/gh/pr/:n/head: the newest commit in it.
+    pub fn gh_head(&self, chat: &str, number: u64) -> Result<String, String> {
+        let path = format!("/api/gh/pr/{number}/head");
+        let v = self.json_call("GET", &path, &[("chat", chat)], &Value::Null, SLOW)?;
+        Ok(v["sha"].as_str().unwrap_or_default().to_owned())
+    }
+
+    // Changes one thing in the review that the server keeps: mark, seen, text, comment, uncomment or asked.
+    pub fn gh_keep(&self, chat: &str, number: u64, act: &str, body: &Value) -> Result<PullReview, String> {
+        let path = format!("/api/gh/pr/{number}/{act}");
+        parse(self.json_call("POST", &path, &[("chat", chat)], body, SLOW)?)
+    }
+
+    // A review that did not get through answers with `failed`. An error is for a commit that was not read.
+    pub fn gh_send(
+        &self,
+        chat: &str,
+        number: u64,
+        event: PullEvent,
+        sha: &str,
+        text: &str,
+    ) -> Result<PullReview, String> {
+        self.gh_keep(
+            chat,
+            number,
+            "send",
+            &json!({ "event": event, "sha": sha, "text": text }),
+        )
+    }
+
+    pub fn gh_merge(&self, chat: &str, number: u64, method: &str, sha: &str) -> Result<MergedPull, String> {
+        let path = format!("/api/gh/pr/{number}/merge");
+        let body = json!({ "method": method, "sha": sha });
+        parse(self.json_call("POST", &path, &[("chat", chat)], &body, SLOW)?)
+    }
+
+    // POST /api/gh/pr/:n/fix reads the logs of the failed checks, and makes a folder for the branch when it is in none.
+    pub fn gh_fix(&self, chat: &str, number: u64) -> Result<PullChat, String> {
         let path = format!("/api/gh/pr/{number}/fix");
-        let body = json!({ "name": check.name, "url": check.url });
-        parse(self.json_call("POST", &path, &[("chat", chat)], &body, FOLDER)?)
+        parse(self.json_call("POST", &path, &[("chat", chat)], &json!({}), FOLDER)?)
     }
 
     // POST /api/gh/pr/:n/open puts the branch in a new folder of its own.

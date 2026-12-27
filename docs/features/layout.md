@@ -298,19 +298,34 @@ follows is in `~/.mekk/deploys.json` (`deploy/follow.ts`).
 
 **Pull requests** lists the open ones in the sidebar: waiting for my review, mine, and Other open with those in neither. A group with none is left out. A row shows checks and review state, and a button for the
 chat that made the PR. The page beside the list opens on the first one waiting for my review, else my first with a failed
-check, else my first, else the first; the keys stay in the list, and what you choose stays when you come back. It shows its
-description, checks (failed first), reviews, files and commits, seven of each until Show all, and Open on GitHub. A `gh`
-setup error shows its fix there. An empty list and a failed load are told there too, once. Approve, request changes,
-comment, merge and the review findings' Fix and Dismiss are on the phone only. Desktop:
-`desktop/app/src/ops/pulls.rs` (the list) and `pull_page.rs`.
+check, else my first, else the first; the keys stay in the list, and what you choose stays when you come back. A `gh`
+setup error shows its fix there. An empty list and a failed load are told there too, once.
 
-- A failed check has Fix in a chat: the server reads the check's log, and a new chat opens in the branch's checkout, or in
-  a new folder of its own without one, with the prompt in the box, not sent. Going to another pull request or page before it is
-  ready cancels it
-- A review opens in place with its whole text, and a file with its diff, the first 200 lines. A check and a commit open in
-  the browser, and so does a file without lines to show, such as a picture
+On the Mac (`desktop/app/src/ops/pulls/`: `mod.rs` the list, `page.rs`, `read.rs`, `review.rs`, `parts.rs`, `merge.rs`, and
+`one.rs` for what is kept and written) the page of a pull request has its title over one line that says what is going on, the
+text (six lines, then Show all), one main button, a row each for Checks, Comments and Commits, and the files:
 
-Open in a new chat, in the menu on the phone, puts the branch in a new worktree (`server/src/integrations/pullFolder.ts`) with a
+- **The main button** is Read the changes, Read on, Read the new changes or Finish the review, and on my own Merge with Read
+  the changes beside it. The server chooses it
+- **Files** open one after the other with Next file. One is read once its last line was on screen, and then it is grey; a
+  right click marks it by hand. A file without lines is read when it was opened. With more than 10 files they stand by
+  folder, closed
+- **A press on a line** offers Write a comment and Ask the agent, which puts the line in the box of the open chat, not sent.
+  Comments and replies stand under their line and wait for the review. What you typed stays until you leave the file
+- **Your review** has a text, the comments that wait, and Approve, Ask for changes or Only comment, on my own only the last.
+  Approve asks first when a file is not read. What does not get through stays with Retry
+- **New commits** are looked for every 30 seconds. The file you read stays as it is until you press Read the new changes, and
+  nothing goes out before that
+- **Comments** has those that wait, the open threads and what reviewers wrote, with the solved threads behind one line.
+  **Checks** has Fix in a chat: the server reads the logs of all that failed, and a new chat opens in the branch's checkout, or in
+  a new folder of its own without one, with the prompt in the box, not sent. Going to another pull request cancels it
+- **The menu** has Ask the agent to review, Open the branch in a new chat, Approve without reading, Merge and Open on GitHub.
+  Once the agent was asked, What the agent found is a row too: Keep makes a finding one of your comments, and Leave it out
+  drops it. On my own it has Fix it and Leave it
+- **Merge** asks how, with Squash first
+- A file too long to show says at its end how many lines you see, and never counts as read
+
+Open the branch in a new chat puts it in a new worktree (`server/src/integrations/pullFolder.ts`) with a
 chat that offers to start the project. No other folder changes its branch.
 
 Approve and Merge send the commit you read (`sha`), and the server refuses both when there is a newer one. The page keeps

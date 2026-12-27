@@ -6,7 +6,7 @@ mod reason;
 
 pub use failed::{again, failed, reason};
 use gpui_kit::{AnyElement, App, Global, Hsla, IntoElement, Rgba, SharedString, Window, WindowAppearance};
-pub use tilework_gpui::{Colors, Rest, chart, dialog, file_icon, in_view, keys, kit, menu, themes, tokens};
+pub use tilework_gpui::{Colors, Rest, chart, dialog, file_icon, in_view, keys, kit, menu, table, themes, tokens};
 use tilework_gpui::{Hooks, Mode, NamedTheme};
 
 use crate::settings::prefs::Prefs;

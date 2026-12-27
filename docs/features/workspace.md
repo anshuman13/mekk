@@ -102,7 +102,7 @@ The phone's page is in [layout.md](layout.md#source-control-on-the-phone).
   before stay
 
 Branches, tags, remotes, stashes, worktrees, reset, undo commit, force push and starting a cherry-pick, revert or rebase are in
-no client. The phone can merge a pull request. Use git in the terminal for the rest.
+no client. A pull request can be merged on its page, on the phone and the Mac. Use git in the terminal for the rest.
 
 ### Routes
 

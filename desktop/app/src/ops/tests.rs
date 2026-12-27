@@ -3,7 +3,8 @@ use serde_json::{Value, json};
 
 use super::data::{CheckState, McpRow, PrCheck, PullRequest, UsageReport};
 use super::mcp_rules::{self as mcp, Filter, Help, default_labels};
-use super::{github, usage};
+use super::pulls::github;
+use super::usage;
 
 fn fixture(name: &str) -> Value {
     let path = format!("{}/../../shared/fixtures/{name}.json", env!("CARGO_MANIFEST_DIR"));
