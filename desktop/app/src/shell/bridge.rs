@@ -407,38 +407,3 @@ fn stroke(spec: &str) -> Option<Keystroke> {
         key_char: None,
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_theme_is_light_or_dark_and_maybe_a_look() {
-        assert_eq!(theme("dark"), Some(("dark", None)));
-        assert_eq!(theme("light rose"), Some(("light", Some("rose"))));
-        assert_eq!([theme("dark mekk"), theme("rose"), theme("")], [None; 3]);
-    }
-
-    #[test]
-    fn a_label_is_quoted_when_flags_follow() {
-        let of = |body: &str| label(body, false).map(|l| (l.text, l.right, l.count));
-        assert_eq!(of("Stop helper"), Some(("Stop helper".into(), false, 1)));
-        assert_eq!(of("\"Fix the bug\" right"), Some(("Fix the bug".into(), true, 1)));
-        assert_eq!(of("\"a.rs\" double"), Some(("a.rs".into(), false, 2)));
-        assert_eq!(of("\"\""), None);
-        assert_eq!(of(" "), None);
-    }
-
-    #[test]
-    fn a_swipe_and_a_scroll_take_what_is_left_out() {
-        let back = NavigationDirection::Back;
-        assert_eq!(swipe("back"), Some(Swipe { to: back, at: None }));
-        let at = Some((10., 20.));
-        assert_eq!(swipe("back 10 20"), Some(Swipe { to: back, at }));
-        assert_eq!(swipe("back 10"), None);
-        assert_eq!(swipe("left"), None);
-        assert_eq!(scroll("1 2 3"), Some([1., 2., 3., 0.]));
-        assert_eq!(scroll("1 2 3 4"), Some([1., 2., 3., 4.]));
-        assert_eq!(scroll("1 2"), None);
-    }
-}

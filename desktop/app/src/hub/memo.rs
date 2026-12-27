@@ -23,17 +23,3 @@ impl<K: PartialEq, V> Memo<K, V> {
         v
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::Memo;
-
-    #[test]
-    fn computes_again_only_for_another_key() {
-        let memo = Memo::default();
-        assert_eq!(*memo.get((1, "a"), || 10), 10);
-        assert_eq!(*memo.get((1, "a"), || 20), 10);
-        assert_eq!(*memo.get((2, "a"), || 30), 30);
-        assert_eq!(*memo.get((1, "a"), || 40), 40);
-    }
-}

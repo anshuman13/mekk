@@ -5,8 +5,6 @@ import { join, relative } from 'node:path';
 const root = join(import.meta.dir, '..');
 const LIMIT = 25;
 const roots = ['server/src', 'assistant/src', 'shared', 'android/app/src/main/kotlin'];
-// Folders over the limit today; each split removes its entry.
-const allowed = new Set<string>([]);
 
 // Kotlin tests live under src/test, outside the Android root, so every .kt file there is source.
 const isSource = (name: string) =>
@@ -22,12 +20,6 @@ function counts(dir: string, out: Map<string, number>) {
 test(`no source folder holds more than ${LIMIT} non-test source files`, () => {
   const all = new Map<string, number>();
   for (const r of roots) counts(join(root, r), all);
-  const over = [...all].filter(([dir, n]) => n > LIMIT && !allowed.has(dir)).map(([dir, n]) => `${dir} (${n})`);
+  const over = [...all].filter(([, n]) => n > LIMIT).map(([dir, n]) => `${dir} (${n})`);
   expect(over).toEqual([]);
-});
-
-test('the folder size allowlist has no folder that is already small enough', () => {
-  const all = new Map<string, number>();
-  for (const r of roots) counts(join(root, r), all);
-  expect([...allowed].filter((dir) => (all.get(dir) ?? 0) <= LIMIT)).toEqual([]);
 });

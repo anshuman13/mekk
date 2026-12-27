@@ -452,7 +452,3 @@ impl Render for WaitingPage {
             .children(self.note_el(&c, cx))
     }
 }
-
-#[cfg(test)]
-#[path = "page_tests.rs"]
-mod tests;

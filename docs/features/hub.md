@@ -368,19 +368,18 @@ Tasks' search and the Search page use one task search, run on `shared/fixtures/t
 
 - A task or note matches when every query word is in its title, notes, people, source or tags. A # word matches tags only
 - An @person word also finds meetings with that person, and is a required word for library pages, claims and routines
-  (`meeting-search.json`, `wiki-job-search.json`)
 - Filters in the query narrow task hits: `is:open`, `is:done`, `is:note`, `is:review`, `is:unassigned`, `due:today`,
   `due:overdue`, `due:week`, `#tag` and `@person`. An unknown value stays a plain word. Filter chips add and remove them;
   one `is:` and one `due:` can be on together. The phone's Search page has them behind the filter icon beside the field,
   under Show; one that is on leads the row of scope chips, and a tap on it there takes it off
 - Open and suggested tasks come first, then unassigned, notes and finished ones. In each group rows with every word in the title
   come first; finished ones show the day they were finished, and with `is:done` the newest is first. Meetings rank by title, then today's, upcoming and past. Library and routine hits rank by title, then newest
-- Matched words are bold; a snippet shows only when the title has none of them (`search-marks.json`, `snippet.json`)
+- Matched words are bold; a snippet shows only when the title has none of them (`snippet.json`)
 - On the desktop a meeting found by a decision or a person shows that decision or the names as its snippet
 - Scope chips All, Tasks, Meetings, Decisions (desktop), Transcripts, Library and Routines show their counts on the desktop.
   All shows 5 per group with Show all (Show N more on the phone); a scope shows 50 at a time. A scope without hits falls back to All
 - Transcript hits come from Mordin, which keeps each transcript's text
-- A blank field shows the 5 last searches with Clear (`search-recent.json`), kept per device, on the phone also Recently opened
+- A blank field shows the 5 last searches with Clear, kept per device, on the phone also Recently opened
   behind one line. The desktop keeps them in `gpui-search.json`, which Search and Tasks share
 
 On the desktop the field has the focus. ↑ and ↓ mark a hit without leaving it, and Enter opens the marked hit, or the first

@@ -145,26 +145,3 @@ impl Transcript {
         cx.notify();
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_page_passes_rows_and_stops_at_one_without_a_height() {
-        let go = |ix, into, by| {
-            let from = ListOffset {
-                item_ix: ix,
-                offset_in_item: px(into),
-            };
-            // Rows of 100, the first two not measured.
-            let (to, left) = moved(from, px(by), 6, |ix| (ix >= 2).then_some(px(100.)));
-            (to.item_ix, f32::from(to.offset_in_item), left.map(f32::from))
-        };
-        assert_eq!(go(4, 30., -150.), (2, 80., None));
-        assert_eq!(go(4, 30., -300.), (1, 0., Some(-70.)));
-        assert_eq!(go(3, 10., 40.), (3, 50., None));
-        assert_eq!(go(3, 10., 190.), (5, 0., None));
-        assert_eq!(go(0, 0., -50.), (0, 0., None));
-    }
-}

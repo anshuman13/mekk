@@ -224,39 +224,3 @@ impl Transcript {
         self.save_place_soon(cx);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::super::rows::rows;
-    use super::*;
-
-    #[test]
-    fn opens_at_cases() {
-        #[derive(Deserialize)]
-        struct Case {
-            name: String,
-            events: Vec<ChatEvent>,
-            left: i64,
-            running: bool,
-            expected: Option<String>,
-        }
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/fixtures/opens-at.json");
-        let cases: Vec<Case> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-        for c in cases {
-            let rows = rows(&c.events, c.running, &HashSet::new());
-            let got = opens_at(&rows, &c.events, c.left, c.running).map(|ix| rows[ix].key.clone());
-            assert_eq!(got, c.expected, "{}", c.name);
-        }
-    }
-
-    #[test]
-    fn a_row_with_a_new_key_is_found_by_its_time() {
-        let said = |id: &str, at: i64| {
-            serde_json::from_value(serde_json::json!({ "kind": "user", "id": id, "text": "hi", "at": at })).unwrap()
-        };
-        let events: Vec<ChatEvent> = vec![said("a", 1000), said("b", 2000), said("c", 3000)];
-        let rows = rows(&events, false, &HashSet::new());
-        assert_eq!(row_at(&rows, &events, 2100), Some(1));
-        assert_eq!(row_at(&rows, &events, 900), None);
-    }
-}

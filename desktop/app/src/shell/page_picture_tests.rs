@@ -5,7 +5,7 @@ use gpui_kit::{AnyWindowHandle, AppContext as _, Entity, HeadlessAppContext, px,
 use image::RgbaImage;
 
 use super::Shell;
-use super::open_file_tests::store;
+use super::page_text_tests::store;
 use super::quick::QuickEntry;
 use crate::page_picture::{Taken, take};
 use crate::sidebar::Page;
@@ -88,33 +88,6 @@ impl Drawn {
 }
 
 #[test]
-fn a_picture_has_the_middle_pane_alone() {
-    let mut app = Drawn::new();
-    app.go(Page::Finance);
-    let taken = app.take().expect("a picture");
-    let shell = app.shell.clone();
-    let (side, chat) = app.cx.update(|cx| {
-        let s = shell.read(cx);
-        let side = s.sidebar.read(cx).width(px(W));
-        (f32::from(side), s.chat_beside(px(W) - side, cx).expect("the chat"))
-    });
-    let screen = app.screen();
-    let scale = screen.width() as f32 / W;
-    assert!(((W - side - chat) * scale - taken.image.width() as f32).abs() <= 2.);
-    assert!(taken.image.height() < screen.height());
-    // It is the part of the screen right after the sidebar.
-    let left = (side * scale).ceil() as u32;
-    let top = (0..screen.height() - taken.image.height()).find(|top| {
-        taken
-            .image
-            .enumerate_pixels()
-            .all(|(x, y, p)| screen.get_pixel(left + x, top + y) == p)
-    });
-    assert!(top.is_some(), "not a part of the screen");
-    assert_eq!(taken.note, None);
-}
-
-#[test]
 fn a_key_that_is_typed_is_covered_in_the_picture() {
     let mut app = Drawn::new();
     app.go(Page::Settings);
@@ -125,11 +98,4 @@ fn a_key_that_is_typed_is_covered_in_the_picture() {
     // On the screen its dots tell how long it is.
     assert!(short_screen != long_screen);
     assert!(short == long);
-}
-
-#[test]
-fn the_chat_alone_has_no_picture() {
-    let mut app = Drawn::new();
-    app.go(Page::Chat);
-    assert_eq!(app.take().err(), Some("no page shows beside the chat"));
 }

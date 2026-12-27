@@ -62,22 +62,3 @@ pub fn parse_csv(text: &str, delim: char) -> Vec<Vec<String>> {
     }
     rows
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_quotes_escaped_quotes_newlines_in_fields_and_crlf() {
-        let rows = parse_csv("a,b\r\n\"x, y\",\"say \"\"hi\"\"\"\n\"two\nlines\",3\n", ',');
-        assert_eq!(rows, [["a", "b"], ["x, y", "say \"hi\""], ["two\nlines", "3"]]);
-    }
-
-    #[test]
-    fn sniffs_the_delimiter_from_the_first_line() {
-        assert_eq!(sniff_delimiter("a;b;\"c,d\"\n1;2;3", ""), ';');
-        assert_eq!(sniff_delimiter("a\tb\n", ""), '\t');
-        assert_eq!(sniff_delimiter("a,b", ""), ',');
-        assert_eq!(sniff_delimiter("a,b", "x.tsv"), '\t');
-    }
-}

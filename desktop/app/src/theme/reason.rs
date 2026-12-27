@@ -43,37 +43,3 @@ pub fn plain(text: &str) -> (String, Option<String>) {
     };
     (line.to_owned(), Some(why.to_owned()))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::plain;
-
-    #[test]
-    fn a_raw_reason_stands_behind_details() {
-        let shown = |text: &str| {
-            let (line, raw) = plain(text);
-            (line, raw.is_some())
-        };
-        let gone = "Could not load trips: The Mac does not answer";
-        assert_eq!(shown(gone), (gone.into(), false));
-        let raw = "Could not load trips: invalid type: null, expected a string at line 1 column 9";
-        assert_eq!(shown(raw), ("Could not load trips".into(), true));
-        // The line above it is not said twice.
-        let why = "invalid type: null, expected a string at line 1 column 9";
-        assert_eq!(plain(raw).1.as_deref(), Some(why));
-        assert_eq!(
-            shown("Could not load trips: no such table"),
-            ("Could not load trips".into(), true)
-        );
-        // What to change stays in view when the user's own edit was refused.
-        assert_eq!(
-            shown("Not saved: the name is taken"),
-            ("Not saved: the name is taken".into(), false)
-        );
-        assert_eq!(shown("missing field `id`"), ("Could not load this".into(), true));
-        assert_eq!(
-            shown("Could not load usage: Server returned HTTP 500"),
-            ("Could not load usage".into(), true)
-        );
-    }
-}

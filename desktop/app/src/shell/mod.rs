@@ -2439,37 +2439,9 @@ fn bounds(f: Rect) -> Bounds<Pixels> {
     }
 }
 
-#[cfg(test)]
-mod away_tests;
-#[cfg(test)]
-mod board_tests;
-#[cfg(test)]
-mod design_tests;
-#[cfg(test)]
-mod keys_tests;
-#[cfg(test)]
-mod learned_tests;
-#[cfg(test)]
-mod needs_tests;
-#[cfg(test)]
-mod new_chat_tests;
-#[cfg(test)]
-pub mod open_file_tests;
 #[cfg(all(test, target_os = "macos"))]
 mod page_picture_tests;
 #[cfg(test)]
 mod page_text_tests;
 #[cfg(test)]
 mod redraw_tests;
-
-#[cfg(test)]
-mod tests {
-    use super::beside_width;
-
-    #[test]
-    fn the_chat_beside_the_editor_never_leaves_the_window() {
-        assert_eq!(beside_width(1092.), Some(574.));
-        assert_eq!(beside_width(700.), Some(380.));
-        assert_eq!(beside_width(452.), None);
-    }
-}

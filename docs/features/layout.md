@@ -230,8 +230,7 @@ texts in `shared/fixtures/all-chats.json`).
 - **Search** finds chats with every word in their name, and from 3 letters also those where it was said, archived ones too
   (`GET /api/sessions/search`). The chats found stand in one list, the last used first, with the line that was found.
   On the phone that line starts just before the words.
-  A click opens the chat at that line, which stands out for 3 seconds (`transcript/found.rs`, phone `chat/old/`; cases in
-  `shared/fixtures/found-line.json`). Older messages load until it is there. On the Mac a line from before a `/clear` can't be shown,
+  A click opens the chat at that line, which stands out for 3 seconds (`transcript/found.rs`, phone `chat/old/`). Older messages load until it is there. On the Mac a line from before a `/clear` can't be shown,
   and it says to open the chat on the phone
   It stays inside the filter
 - **Square ticks** pick one or several chats: on the Mac when you point at a row, on the phone with the icon in the header or

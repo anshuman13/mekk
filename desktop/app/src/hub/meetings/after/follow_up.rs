@@ -192,21 +192,3 @@ impl Meetings {
         div().flex().flex_col().gap(tokens::SPACE_24).child(head).child(field)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::mail_url;
-
-    #[test]
-    fn a_long_text_does_not_go_in_the_link() {
-        let to = ["ada@example.com".to_string(), "b+c@example.com".to_string()];
-        let (url, whole) = mail_url(&to, "Rollout & more", "Hi,\nsee you");
-        assert_eq!(
-            url,
-            "mailto:ada@example.com,b%2Bc@example.com?subject=Rollout%20%26%20more&body=Hi%2C%0D%0Asee%20you"
-        );
-        assert!(whole);
-        let (url, whole) = mail_url(&[], "Rollout", &"word ".repeat(500));
-        assert_eq!((url.as_str(), whole), ("mailto:?subject=Rollout", false));
-    }
-}

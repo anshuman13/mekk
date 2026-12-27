@@ -115,34 +115,3 @@ impl Home {
         (about, page)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use hubstore::sync::text;
-    use serde_json::json;
-
-    use super::told_rows;
-
-    #[test]
-    fn a_rule_shows_until_it_is_taken_back() {
-        let row = |id: &str, kind: &str, state: &str, at: i64| {
-            let step = json!({ "about": "Access requests", "when": "After 13:00" }).to_string();
-            let r = json!({ "id": id, "profile": "work", "kind": kind, "state": state, "at": at, "step": step });
-            r.as_object().unwrap().clone()
-        };
-        let gone = {
-            let mut r = row("gone", "tell", "done", 5);
-            r.insert("deleted".into(), json!(1));
-            r
-        };
-        let thread = [
-            row("old", "tell", "done", 1),
-            row("new", "tell", "done", 2),
-            row("back", "tell", "stopped", 3),
-            row("question", "ask", "done", 4),
-            gone,
-        ];
-        let ids: Vec<&str> = told_rows(&thread).iter().map(|r| text(r, "id")).collect();
-        assert_eq!(ids, ["new", "old"]);
-    }
-}

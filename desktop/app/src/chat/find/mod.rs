@@ -1,8 +1,6 @@
 // Find: a page in the place of the conversation that lists every message of the whole chat with the words you type. A row
 // goes to its message, where a small bar steps to the next and the previous one. Go to a day opens a day's first message.
 mod bar;
-#[cfg(test)]
-mod tests;
 mod view;
 
 pub(super) use bar::{BAR_H, init};

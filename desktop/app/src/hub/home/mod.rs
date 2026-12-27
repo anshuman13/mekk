@@ -15,8 +15,6 @@ mod plan_page;
 mod rules;
 mod same;
 mod send;
-#[cfg(test)]
-mod tests;
 mod today;
 mod told;
 mod top;

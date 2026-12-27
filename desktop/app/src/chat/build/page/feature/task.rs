@@ -204,14 +204,3 @@ impl BuildPage {
         Some(div().flex().flex_wrap().gap(px(TASK_GAP)).children(figures))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::checks_of;
-
-    #[test]
-    fn each_line_of_done_when_is_a_check() {
-        assert_eq!(checks_of("- It opens\n\n- It closes "), ["It opens", "It closes"]);
-        assert_eq!(checks_of("It opens"), ["It opens"]);
-    }
-}

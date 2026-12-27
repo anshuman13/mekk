@@ -324,6 +324,3 @@ impl AllWork {
         })
     }
 }
-
-#[cfg(test)]
-pub(super) mod tests;

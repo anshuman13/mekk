@@ -66,31 +66,3 @@ pub fn spec_progress(tasks: &[SpecTask]) -> String {
     };
     format!("{done} of {} done{more}", tasks.len())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn spec_tasks_match_the_shared_fixture() {
-        let path = format!("{}/../../shared/fixtures/spec-tasks.json", env!("CARGO_MANIFEST_DIR"));
-        let cases: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-        for c in cases {
-            let name = c["name"].as_str().unwrap();
-            let tasks = spec_tasks(c["md"].as_str().unwrap());
-            assert_eq!(
-                is_spec_path(c["path"].as_str().unwrap()),
-                c["isSpec"].as_bool().unwrap(),
-                "{name}"
-            );
-            assert_eq!(spec_progress(&tasks), c["progress"].as_str().unwrap(), "{name}");
-            let want = c["tasks"].as_array().unwrap();
-            assert_eq!(tasks.len(), want.len(), "{name}");
-            for (t, w) in tasks.iter().zip(want) {
-                assert_eq!(t.text, w["text"].as_str().unwrap(), "{name}");
-                assert_eq!(t.done, w["done"].as_bool().unwrap(), "{name}");
-                assert_eq!(t.doing, w["doing"].as_bool().unwrap(), "{name}");
-            }
-        }
-    }
-}

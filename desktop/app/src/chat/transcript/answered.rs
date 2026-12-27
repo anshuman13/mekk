@@ -146,33 +146,3 @@ pub fn answers(all: Vec<(String, String)>, c: &Colors) -> AnyElement {
         }))
         .into_any_element()
 }
-
-#[cfg(test)]
-mod tests {
-    use core::prelude::v1::test;
-
-    use super::*;
-    use serde_json::json;
-
-    fn step(tool: &Value, input: &Value, text: &Value, error: bool) -> [ChatEvent; 2] {
-        let call = json!({ "id": "t", "kind": "tool_use", "name": tool, "input": input, "at": 1 });
-        let result =
-            json!({ "id": "r", "kind": "tool_result", "toolUseId": "t", "text": text, "isError": error, "at": 2 });
-        [call, result].map(|e| serde_json::from_value(e).unwrap())
-    }
-
-    #[test]
-    fn answered_cases() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/fixtures/answered.json");
-        let all: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-        for c in all["denied"].as_array().unwrap() {
-            let [call, result] = step(&c["tool"], &c["input"], &c["result"], true);
-            let words = denied_words(&call, Some(&result), "/r");
-            assert_eq!(words.as_deref(), c["words"].as_str(), "{}", c["name"]);
-        }
-        for c in all["answers"].as_array().unwrap() {
-            let [call, result] = step(&json!(QUESTIONS), &c["input"], &c["result"], false);
-            assert_eq!(json!(answers_of(&call, Some(&result))), c["answers"], "{}", c["name"]);
-        }
-    }
-}

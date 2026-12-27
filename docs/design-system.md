@@ -164,14 +164,14 @@ same [Content patterns](design/patterns.md) as the desktop.
 - **Chats sheet** (`ChatsSheet`) is flat: sections of rows on the sheet with `StateIcon`, and one `AskCard` under the first chat that asks something, so no card sits in another. A new card takes no taps for half a second, because it appears where the last answer was given.
 - **Header** is at least 64dp with a 20sp semibold title that wraps and at most two icons at the right (more go in a More menu). The title's first line sits level with the icons, so a second line or a muted line grows the header downwards. There is no icon beside the title. A muted line under it is only for a page whose data has a date that matters. The scope chip shows only on tab roots, never on a page with a back button. Mordin roots have no chip: a Lists button (`menu`, opening the drawer) replaces Back, and the profile label is muted text after the title (`PageHeader` `trailing`).
 - **Sheet** opens with a title row (56dp, 20sp, an optional count and one trailing icon action), and its rows sit in Groups.
-- **Show all and Copy**: a folded list ends in `ShowAll` or `MoreRow` (a muted line after the rows, never a row inside the Group). Copying goes through `rememberCopyText()`, which shows "<what> copied"; no other code calls `setText` (`UiRulesTest`).
+- **Show all and Copy**: a folded list ends in `ShowAll` or `MoreRow` (a muted line after the rows, never a row inside the Group). Copying goes through `rememberCopyText()`, which shows "<what> copied"; no other code calls `setText`.
 - **Loading and EmptyState**: a loading page shows `Loading` (spinner and one line), and a chat, Meetings and the pages of today `LoadingText` (the line alone). A page-level EmptyState has `small = false`, one line and one button, and starts a third down the window on every page. `ErrorState` is the same for an error: what failed, one way on, and the raw text behind "Show details". A section's EmptyState is small and sits under its SectionHeader, never inside a Group.
 - **Separation** is by tone: `bg` page, `surface` for bars and cards, `raised` for menus and dialogs. Hairlines only sit between rows of a group.
 - **Reading width**: the Mordin tab and the list pages of More (Settings, MCP, Pull Requests, Going live, Travel; `cappedRoute` in `app/Tabs.kt`) sit in a centred column of at most `pageMax` (760dp) on wider windows. Mordin caps its content inside `CodexScreen`, so the snackbar keeps the full width. Chat, Sessions, agent and work screens and the tools (Files, Source Control, Terminal, Sketches) use the full width.
 
 ### Colour
-- Text is `fg` or `fgMuted`, never `fgFaint`; `UiRulesTest` fails on a `Text(` line coloured `fgFaint`.
-- A search match is `accentSoft` under the line's text colour, and the current match `primaryContainer` with `onPrimaryContainer` text. Text backgrounds are tokens, never `.copy(alpha)` (`UiRulesTest` checks it).
+- Text is `fg` or `fgMuted`, never `fgFaint`.
+- A search match is `accentSoft` under the line's text colour, and the current match `primaryContainer` with `onPrimaryContainer` text. Text backgrounds are tokens, never `.copy(alpha)`.
 - Accent is only for the primary action, links and the cursor, never for status.
 - A status colour always appears with an icon or a word: `needsYou` needs you, `ok` done, `warn` waiting, `err` failed or late, `agent` running, `info` new or upcoming.
 - Profile hues (`work`, `personal`) are only 8dp dots beside the profile word.
@@ -188,7 +188,7 @@ same [Content patterns](design/patterns.md) as the desktop.
 
 ### Mekk's own parts
 
-Every public composable in `nativeapp/ui/`; `EnforceTest` fails when one is missing here. The rest is Tilework's.
+Every public composable in `nativeapp/ui/`. The rest is Tilework's.
 
 - `AgentViewTheme`: Tilework's theme with the choice in Settings and the words Mekk uses; wraps every screen
 - `PageBody`: the full-size page background under a page's content
@@ -213,8 +213,7 @@ Every public composable in `nativeapp/ui/`; `EnforceTest` fails when one is miss
 - `AskCard`: the card a chat asks with: a permission, a plan, a question, a block or a review of changes
 
 Elsewhere: `MordinSays` and `RowCardView` (`codex/thread/`) are Mordin's sentence with a `Panel` under it, and `HeldLine` is what
-you answered, in the place of its card, with Undo for 5 seconds. A cut text is listed with its route in `OneLineAllow.kt`, and
-`OneLineTest.kt` fails on one that is not.
+you answered, in the place of its card, with Undo for 5 seconds.
 
 ### Worked example: Wiki page
 The Wiki page has its title in the header, then its meta line and summary, 8dp apart. Claim rows clamp to 3 lines and a tap expands the row in place. The index shows one ListRow "N claims to review" with a Chevron that opens Review claims. Older becomes a collapsible SectionHeader "Not used in chats" (chevron, 48dp, no Show/Hide button and no hint sentence).
@@ -223,9 +222,7 @@ The Wiki page has its title in the header, then its meta line and summary, 8dp a
 
 - **Both**: `scripts/rawColours.test.ts` runs in `bun run check` and fails on a colour written by its value in either app. Only the
   terminal's 256 colours may.
-- **Desktop**: the tests in `desktop/app/src/design/tests.rs` check that every guide parses into its Do and Don't pairs and
-  that page slugs are unique
 - **Phone**: `nativeapp/ui/EnforceTest.kt` (baseline `android/app/src/test/resources/enforce-baseline.json`, which only
   shrinks) fails on `material3-import`, `material3-qualified`, `raw-colour`, `raw-dp` and `raw-sp` (use Tilework), and outside
-  `ui/` on `raw-canvas` and `local-part` (a `fun` named like a shared part). `undocumented`: every public PascalCase `fun` in
-  `ui/` is named in this doc. `UiRulesTest` and `OneLineTest` check text colours and cut text
+  `ui/` on `raw-canvas` and `local-part` (a `fun` named like a shared part).
+  `UiRulesTest` fails on endless animations and on timers that run out of sight

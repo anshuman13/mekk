@@ -88,26 +88,3 @@ impl Home {
         .detach();
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn it_says_once_that_something_is_back() {
-        let mut t = Trouble::default();
-        t.see((false, None, false), 0);
-        assert_eq!(t.back(0), None);
-        t.see((false, Some(2), true), 1);
-        t.see((true, None, false), 2);
-        // Offline nothing is known, so nothing is back.
-        assert_eq!(t.back(2), None);
-        t.see((false, Some(2), true), 3);
-        assert_eq!(t.back(3), None);
-        t.see((false, Some(2), false), 4);
-        assert_eq!(t.back(4), Some("The calendar is back. Nothing was missed."));
-        t.see((false, None, false), 5);
-        assert_eq!(t.back(5), Some("The accounts are free again. What waited runs now."));
-        assert_eq!(t.back(5 + BACK_FOR), None);
-    }
-}

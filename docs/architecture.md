@@ -271,8 +271,7 @@ Energy rules for `desktop/app/src`. A window at rest draws no frames, and a hidd
 0 frames and 0.5% CPU, behind another window one frame a second and 1%, one chat running 62 frames and 1%, a reply
 streaming 600 frames and 5%.
 
-Rules Android tests through `shared/fixtures/*.json` run the same files from `desktop/` tests; `shared/protocolParity.test.ts`
-fails for a fixture no suite reads. `bun run check:rust` runs fmt, clippy, tests and `cargo deny` (licences, bans, sources from `desktop/deny.toml`:
+Rules Android tests through `shared/fixtures/*.json` run the same files from `desktop/` tests. `bun run check:rust` runs fmt, clippy, tests and `cargo deny` (licences, bans, sources from `desktop/deny.toml`:
 MIT-compatible licences only, no Zed crate but `gpui*`) for `desktop/`. Run it when it changes.
 
 ## Code shape
@@ -286,7 +285,7 @@ MIT-compatible licences only, no Zed crate but `gpui*`) for `desktop/`. Run it w
 - Files by role: Android `FooUi.kt` renders and `FooLogic.kt` holds pure logic with its tests; in the desktop app a
   feature's `rules.rs` holds its pure logic. Folders are features (`chat`, `sessions`, `workspace`, `ops`, `hub`), then sub-features,
   not kinds of file. A folder over 25 non-test source files splits by sub-feature, not by kind of file;
-  `shared/folderSize.test.ts` fails otherwise (its allowlist holds the folders not yet split).
+  `shared/folderSize.test.ts` fails otherwise.
 - Logic that the desktop app and Android both carry (prompts, parsers, queue order, labels) changes on both sides in the same commit.
   Where a `shared/fixtures/*.json` case list exists, both test suites run it; add a case there when you change that logic.
 - UI comes from the design system ([design-system.md](design-system.md)): views build from Tilework, and from Mekk's own pieces in `desktop/app/src/theme/` and `nativeapp/ui/`.
@@ -356,8 +355,7 @@ Paths are under `android/app/src/main/kotlin/no/pradhan/agentview/nativeapp/`.
   changes.
 - Packages depend downward: features (`app`, `chat`, `codex`, `ops`, `sessions`, `workspace`, `finance`, `travel`)
   use `net/` and `ui/`, which never import a feature. A package over 25 non-test `.kt` files splits by sub-feature
-  (`chat/transcript`, `codex/tasks`, `app/hub`); `shared/folderSize.test.ts` counts them and its allowlist holds no
-  Android folder.
+  (`chat/transcript`, `codex/tasks`, `app/hub`); `shared/folderSize.test.ts` counts them.
 - Checks: `android/check.sh` runs detekt (with its ktlint formatting rules and compose-rules) against
   `android/detekt-baseline.xml`, then the unit tests. `ui/EnforceTest.kt` counts its rules per file against
   `android/app/src/test/resources/enforce-baseline.json` (`material3-import`, `material3-qualified`, `raw-dp`, `raw-sp`, `old-space-token`,

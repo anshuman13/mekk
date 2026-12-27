@@ -691,31 +691,3 @@ impl TaskPage {
         )
     }
 }
-
-#[cfg(test)]
-mod tests {
-    // Over the test macro that gpui_kit exports.
-    use core::prelude::v1::test;
-
-    use super::*;
-
-    fn note(text: &str) -> DesignNote {
-        DesignNote {
-            state: STATE.into(),
-            text: text.into(),
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn a_note_belongs_to_the_version_it_is_pinned_on() {
-        let key = ("refunds".to_owned(), "order".to_owned());
-        let mut pinned = Pinned::new();
-        set_notes(&mut pinned, &key, 1, vec![note("Wider")]);
-        set_notes(&mut pinned, &key, 2, vec![note("Blue")]);
-        assert_eq!(notes_of(&pinned, &key, 1), [note("Wider")]);
-        set_notes(&mut pinned, &key, 1, Vec::new());
-        assert!(notes_of(&pinned, &key, 1).is_empty());
-        assert_eq!(notes_of(&pinned, &key, 2), [note("Blue")]);
-    }
-}

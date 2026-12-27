@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { buildHelpers, burnRate, helperAdvice, helperCount, parseBuild, parsePause, TEST_RULE, untilAt } from './build';
+import { buildHelpers, burnRate, helperAdvice, helperCount, parseBuild, parsePause, untilAt } from './build';
 import { limitLabel } from '../workspace/providers';
 
 describe('parseBuild', () => {
@@ -160,12 +160,6 @@ describe('buildHelpers', () => {
     expect(buildHelpers({ ...usage, pct: 90, helpers: 3 }, now)).toBe(0);
     expect(buildHelpers({ ...usage, weekPct: 95, helpers: 3 }, now)).toBe(0);
   });
-});
-
-it('has the test rule of AGENTS.md in the same words', async () => {
-  const agents = await Bun.file(new URL('../../AGENTS.md', import.meta.url)).text();
-  expect(TEST_RULE).toContain('`bun run verify`');
-  expect(agents.replace(/\s+/g, ' ')).toContain(TEST_RULE);
 });
 
 describe('a typed request to pause', () => {

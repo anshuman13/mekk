@@ -5,8 +5,6 @@ pub mod data;
 mod notices;
 pub mod prefs;
 pub mod rules;
-#[cfg(test)]
-mod tests;
 mod view;
 
 use std::collections::BTreeMap;

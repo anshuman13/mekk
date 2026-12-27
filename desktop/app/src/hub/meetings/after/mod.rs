@@ -8,8 +8,6 @@ mod parts;
 pub mod rules;
 mod sentence;
 mod tasks;
-#[cfg(test)]
-mod tests;
 mod transcript;
 
 use std::cell::RefCell;

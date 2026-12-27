@@ -2,8 +2,6 @@
 // chat with the open items and meeting context; anything else becomes a task, read as Add task reads it, and Mordin says
 // where it went. Empty, it offers one recipe chip (prep, plan, next, wrap up or weekly update) on Home and Tasks.
 pub mod rules;
-#[cfg(test)]
-mod tests;
 
 use crate::theme::kit::Tip as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};

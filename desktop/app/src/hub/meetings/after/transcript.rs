@@ -290,28 +290,3 @@ impl Meetings {
         )
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{Line, next, said_of};
-
-    #[test]
-    fn matches_are_counted_and_not_lines() {
-        let t = "Ada: Vans, vans and vans\n\nAlan: no\nGrace: the V\u{e6}rnes vans";
-        let said = said_of(t, "vans");
-        assert_eq!((said.lines.len(), said.matches), (3, 4));
-        let cut = |l: &Line| l.hits.iter().map(|r| &t[r.clone()]).collect::<Vec<_>>();
-        assert_eq!(cut(&said.lines[2]), ["vans"]);
-        assert_eq!([0, 2, 3].map(|hit| said.line_of(hit)), [Some(0), Some(0), Some(2)]);
-        assert_eq!(said.lines[0].who.clone().map(|w| &t[w]), Some("Ada"));
-        assert_eq!(said_of("We go. Now: yes", "").lines[0].who, None);
-    }
-
-    #[test]
-    fn steps_go_round() {
-        assert_eq!(next(None, false, 3), Some(0));
-        assert_eq!(next(Some(2), false, 3), Some(0));
-        assert_eq!(next(Some(0), true, 3), Some(2));
-        assert_eq!(next(None, false, 0), None);
-    }
-}

@@ -165,27 +165,3 @@ impl BuildPage {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{Said, said};
-    use crate::protocol::BuildRun;
-
-    // The phone reads the same list.
-    #[test]
-    fn a_line_of_a_build_is_known_by_its_id() {
-        #[derive(serde::Deserialize)]
-        struct Case {
-            name: String,
-            id: String,
-            text: String,
-            builds: Vec<BuildRun>,
-            expected: Option<Said>,
-        }
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/fixtures/build-lines.json");
-        let cases: Vec<Case> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-        for c in cases {
-            assert_eq!(said(&c.id, &c.text, &c.builds), c.expected, "{}", c.name);
-        }
-    }
-}

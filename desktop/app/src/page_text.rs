@@ -126,22 +126,3 @@ pub fn row(r: &Row) -> String {
     let more: Vec<String> = more.into_iter().filter(|m| !m.is_empty()).collect();
     format!("{title} ({})", more.join(", "))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn a_page_leaves_out_what_is_empty_and_ends_a_long_list() {
-        let rows = (0..102).map(|i| format!("row {i}"));
-        let page = PageText::new("Tasks").on("").fact("Search", " ").list("Later", rows);
-        assert_eq!(page.name, "Tasks");
-        assert!(page.text.starts_with("Later:\n- row 0\n"), "{}", page.text);
-        assert!(page.text.ends_with("- row 99\n- and 2 more\n"), "{}", page.text);
-        assert_eq!(
-            fields(&json!({ "last": 1.23456, "n": 2, "none": null, "s": "" })),
-            "last 1.2346, n 2"
-        );
-    }
-}

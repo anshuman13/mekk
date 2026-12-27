@@ -91,36 +91,3 @@ pub fn hex(h: Hsla) -> String {
         format!("{rgb}{:02x}", b(c.a))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    use gpui_kit::base::text::TextViewDefaults;
-    use gpui_kit::component::Theme as Components;
-    use gpui_kit::{Empty, TestAppContext};
-
-    use super::*;
-
-    // The library shows no way to read the colours of a code block, so this asks who holds our highlight theme: the
-    // defaults every chat text starts from must be one of them.
-    #[gpui_kit::test]
-    fn chat_code_blocks_use_our_syntax_colours(cx: &mut TestAppContext) {
-        cx.update(gpui_kit::init);
-        for appearance in [WindowAppearance::Dark, WindowAppearance::Light] {
-            cx.update(|cx| Theme::follow(appearance, cx));
-            let (_, cx) = cx.add_window_view(|window, cx| {
-                Theme::sync_components(window, cx);
-                Empty
-            });
-            cx.update(|_, cx| {
-                let ours = Components::global(cx).highlight_theme.clone();
-                let keyword = ours.style("keyword").and_then(|s| s.color);
-                assert_eq!(keyword, Some(Theme::of(cx).c.syn_keyword));
-                let held = Arc::strong_count(&ours);
-                TextViewDefaults::new().install(cx);
-                assert_eq!(Arc::strong_count(&ours), held - 1, "{appearance:?}");
-            });
-        }
-    }
-}

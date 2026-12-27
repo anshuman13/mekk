@@ -16,8 +16,6 @@ pub mod preview;
 mod rules;
 pub mod step;
 pub mod swatches;
-#[cfg(test)]
-mod tests;
 mod view;
 
 use gpui_kit::component::input::{InputEvent, InputState};

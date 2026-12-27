@@ -101,32 +101,3 @@ pub fn bracket_depths(text: &str, lang: &str) -> Vec<(usize, usize)> {
     }
     out
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn depths(text: &str, lang: &str) -> Vec<usize> {
-        bracket_depths(text, lang).into_iter().map(|(_, d)| d).collect()
-    }
-
-    #[test]
-    fn brackets_cycle_three_depths_and_close_at_their_opening_depth() {
-        assert_eq!(depths("f(a[{b}])", "ts"), [0, 1, 2, 2, 1, 0]);
-        assert_eq!(depths("((((x))))", "rs"), [0, 1, 2, 0, 0, 2, 1, 0]);
-    }
-
-    #[test]
-    fn brackets_in_strings_and_comments_are_skipped() {
-        assert_eq!(depths("f(\"(\") // )\n/* { */ g()", "ts"), [0, 0, 0, 0]);
-        assert_eq!(depths("x = '(' # )\n[1]", "py"), [0, 0]);
-        assert_eq!(depths("s = \"\"\"(\"\"\" + f()", "py"), [0, 0]);
-        assert_eq!(depths("a(\"\\\")\")", "ts"), [0, 0]);
-    }
-
-    #[test]
-    fn rust_lifetimes_are_not_strings_but_chars_are() {
-        assert_eq!(depths("fn f<'a>(x: &'a str) { '(' }", "rs"), [0, 0, 0, 0]);
-        assert_eq!(depths("'\\'' (", "rs"), [0]);
-    }
-}

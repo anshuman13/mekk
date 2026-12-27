@@ -121,19 +121,3 @@ pub fn tune_grammars() -> usize {
 pub fn highlight_theme(c: &tilework_gpui::Colors, dark: bool) -> Arc<HighlightTheme> {
     Arc::new(serde_json::from_value(theme_json(c, dark)).expect("the highlight theme parses"))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_query_patch_still_finds_its_rule() {
-        let registry = LanguageRegistry::singleton();
-        for (langs, from, _) in PATCHES {
-            let found = langs
-                .iter()
-                .any(|l| registry.language(l).is_some_and(|c| c.highlights.contains(from)));
-            assert!(found, "no grammar has {from:?}");
-        }
-    }
-}

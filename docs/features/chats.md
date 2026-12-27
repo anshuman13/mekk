@@ -338,7 +338,7 @@ the agents and memory lists, a running subagent's progress and the context panel
   box at the foot or by a find, and closed by a swipe down or Back. Back then closes what is open on the page, and leaves
   the chat last. A build of the old loop keeps its tasks and two icons
 - **What a build says** in the conversation (`Said.kt`), such as a part that is done, is a card that closes the sheet and
-  opens the part, the task or the build's page (`shared/fixtures/build-lines.json`, shared with the desktop)
+  opens the part, the task or the build's page
 - **Plan, running build, questions, review and result on the phone**: [runs.md](runs.md#plan-page-on-the-phone)
 - **Notes on a drawing** (`PlanNotes.kt`): in an opened part a tap on the drawing pins a note, and the box is about that
   spot. The next tap saves it on the server, and Send sends every note of the part. What you typed stays in the box when
@@ -454,7 +454,7 @@ compiles Rust, and for chats started with In the project. Chats from before this
   committed to its branch first, and a branch that is not merged is kept, so a restored chat goes on from it.
   [Deleting it for good](delete.md) removes that branch too
 - **Forks and /subtask copies** get their own, from their parent's last commit
-- **What shows**: the Mac's header has the branch with "3 uncommitted" or "2 not merged", or "main, shared folder" (`chat-tree.json`). Explorer, Source
+- **What shows**: the Mac's header has the branch with "3 uncommitted" or "2 not merged", or "main, shared folder". Explorer, Source
   Control, the diff and new terminals follow the worktree; a terminal from before says which folder it is in
 - A worktree that cannot be made leaves the chat in the shared folder, with a line that says why
 

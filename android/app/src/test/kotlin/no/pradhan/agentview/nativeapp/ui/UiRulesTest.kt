@@ -15,33 +15,6 @@ class UiRulesTest {
     private fun fails(rule: String, bad: List<Triple<File, Int, String>>) =
         assertTrue("$rule: ${bad.map { "${it.first.name}:${it.second + 1}" }}", bad.isEmpty())
 
-    @Test fun textIsNeverFaint() {
-        fails(
-            "Text coloured fgFaint",
-            lines().filter {
-                Regex("""\bText\(""").containsMatchIn(it.third) && it.third.contains("color = palette.fgFaint")
-            }
-        )
-    }
-
-    @Test fun textBackgroundsHaveNoAlpha() {
-        val faded = Regex("""val (\w+) = .*\.copy\(alpha""")
-        val bad = lines().groupBy { it.first }.flatMap { (_, ls) ->
-            val names = ls.mapNotNull { faded.find(it.third)?.groupValues?.get(1) }
-            ls.filter { l ->
-                val bg = l.third.substringAfter("SpanStyle(", "").substringAfter("background = ", "")
-                bg.contains(".copy(alpha") || names.any { Regex("""\b$it\b""").containsMatchIn(bg) }
-            }
-        }
-        fails("Text background with .copy(alpha", bad)
-    }
-
-    @Test fun onlyUiTouchesTheClipboard() {
-        val set = Regex("""\bsetText\(""")
-        val bad = lines { it.path.contains("/ui/") }.filter { set.containsMatchIn(it.third) }
-        fails("setText outside ui/ (use rememberCopyText)", bad)
-    }
-
     // Work going on shows with WorkArc, which turns, or with WorkDots or StatusDot, which change once a second
     // (rememberBeat). Besides those only voice draws every frame.
     private val everyFrame = Regex(

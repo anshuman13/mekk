@@ -35,15 +35,3 @@ fn bare(text: &str) -> String {
 pub fn again(cx: &App, retry: Stateful<Div>) -> Option<Stateful<Div>> {
     (!away::is(cx)).then_some(retry)
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn a_load_leaves_the_reason_to_the_line_over_the_page() {
-        assert_eq!(
-            super::bare("Could not load trips: The Mac does not answer"),
-            "Could not load trips"
-        );
-        assert_eq!(super::bare("The Mac does not answer"), "Could not load this");
-    }
-}

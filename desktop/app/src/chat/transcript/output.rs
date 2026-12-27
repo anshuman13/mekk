@@ -123,26 +123,3 @@ impl RowView {
         Some(div().children(first).child(row))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{Whole, parts};
-
-    #[test]
-    fn the_last_line_is_in_the_last_part() {
-        let long = "æ".repeat(9000);
-        let mut lines: Vec<String> = (1..=500).map(|i| format!("test {i} pass")).collect();
-        lines.extend([String::new(), long, "113 pass, 0 fail".into()]);
-        let parts = parts(&format!("{}\n", lines.join("\n")));
-        assert!(parts.last().is_some_and(|p| p.ends_with("\n113 pass, 0 fail")));
-        let same = |t: String| t.replace('\n', "");
-        assert_eq!(same(parts.join("")), same(lines.join("")));
-    }
-
-    #[test]
-    fn an_output_that_is_gone_differs_from_one_that_did_not_load() {
-        assert!(matches!(Whole::of(Ok(None)), Whole::Gone));
-        assert!(matches!(Whole::of(Err("offline".into())), Whole::Failed));
-        assert!(matches!(Whole::of(Ok(Some("all".into()))), Whole::Here(p, _) if p.len() == 1));
-    }
-}

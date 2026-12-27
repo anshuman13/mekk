@@ -202,22 +202,3 @@ pub fn meeting_when(at: i64, now: i64) -> String {
     };
     capital(&s)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_year_shows_only_when_it_is_another() {
-        let t = |s: &str| parse(s).unwrap();
-        let now = t("2026-12-22T12:00:00");
-        assert_eq!(stamp(t("2026-12-22T21:09:00"), now), "21:09");
-        assert_eq!(stamp(t("2026-12-21T09:05:00"), now), "21 Dec 09:05");
-        assert_eq!(stamp(t("2025-12-22T21:09:00"), now), "22 Dec 2025 21:09");
-        assert_eq!(week_day(t("2026-12-22T00:00:00"), now), "Tue 22 Dec");
-        assert_eq!(when(t("2027-01-31T10:00:00"), now), "31 Jan 2027");
-        assert_eq!(day_text("2027-01-31", now), "31 Jan 2027");
-        assert_eq!(day_text("2026-01-05", now), "5 Jan");
-        assert_eq!(day_text("next week", now), "next week");
-    }
-}

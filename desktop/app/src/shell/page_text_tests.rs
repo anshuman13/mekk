@@ -1,14 +1,59 @@
-// What a chat reads of the page in the window when it calls look_at_page.
-use gpui_kit::{Entity, TestAppContext, VisualTestContext};
-use hubstore::sync::{new_capture, text};
+// A chat that calls look_at_page never reads a key or an amount you hid.
+use std::path::Path;
+
+use gpui_kit::{App, Entity, TestAppContext, VisualTestContext, WindowAppearance};
 use serde_json::{Value, json};
 
-use super::Shell;
-use super::board_tests::{cards, in_columns, on_board, open};
-use super::open_file_tests::{go, window};
-use crate::hub::tasks;
+use super::quick::QuickEntry;
+use super::{Shell, wake};
+use crate::net::{Api, StreamEvent};
+use crate::protocol::parse_message;
+use crate::settings::prefs::{self, Prefs};
 use crate::sidebar::Page;
-use crate::store::LookAtPage;
+use crate::store::{LookAtPage, Store};
+use crate::theme::Theme;
+
+// A port nothing listens on, so the window never reaches a real server.
+pub const NOWHERE: &str = "http://127.0.0.1:9";
+
+// All that a window needs of the app.
+pub fn store(dir: &Path, cx: &mut App) -> Entity<Store> {
+    gpui_kit::init(cx);
+    cx.set_global(crate::held::Unsaved::open(dir));
+    prefs::apply(Prefs::load(dir), cx);
+    Theme::follow(WindowAppearance::Dark, cx);
+    wake::stand(true, true, cx);
+    Store::connect(Api::new(NOWHERE), "", cx)
+}
+
+fn window(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
+    cx.executor().allow_parking();
+    let dir = std::env::temp_dir().join(format!("agentview-open-file-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let store = cx.update(|cx| store(&dir, cx));
+    let (shell, cx) = cx.add_window_view(|window, cx| Shell::new(store, QuickEntry::default(), dir, window, cx));
+    say(
+        &shell,
+        &json!({ "type": "init", "state": {
+            "session": { "id": "c1", "cwd": "/tmp/repo" }, "events": [], "earlier": 0,
+        } }),
+        cx,
+    );
+    (shell, cx)
+}
+
+fn say(shell: &Entity<Shell>, msg: &Value, cx: &mut VisualTestContext) {
+    let msg = parse_message(&msg.to_string()).expect("message");
+    let store = shell.read_with(cx, |s, _| s.store.clone());
+    store.update(cx, |s, cx| s.take(StreamEvent::Message(Box::new(msg)), cx));
+    cx.run_until_parked();
+}
+
+fn go(shell: &Entity<Shell>, page: Page, cx: &mut VisualTestContext) {
+    let sidebar = shell.read_with(cx, |s, _| s.sidebar.clone());
+    sidebar.update(cx, |b, cx| b.open_page(page, cx));
+    cx.run_until_parked();
+}
 
 // The answer the server gets for a look by `chat`; the window shows c1.
 fn look(shell: &Entity<Shell>, chat: &str, cx: &mut VisualTestContext) -> Value {
@@ -26,54 +71,6 @@ fn has(answer: &Value, parts: &[&str]) {
     for part in parts {
         assert!(text.contains(part), "no {part:?} in:\n{text}");
     }
-}
-
-#[gpui_kit::test]
-fn an_open_card_reads_with_its_id(cx: &mut TestAppContext) {
-    let (shell, cx) = on_board(&["Print labels", "Read the opening hours"], cx);
-    in_columns(&shell, cx);
-    let id = |title: &str, cx: &mut VisualTestContext| {
-        let all = cards(&shell, cx);
-        text(all.iter().find(|r| text(r, "title") == title).unwrap(), "id").to_owned()
-    };
-    let (labels, hours) = (id("Print labels", cx), id("Read the opening hours", cx));
-    has(&look(&shell, "c1", cx), &["Print labels", &labels, &hours]);
-    open(&shell, "Print labels", cx);
-    let card = look(&shell, "c1", cx);
-    has(&card, &["Open card: Print labels\n", &format!("Id: {labels}\n")]);
-    assert!(!card["text"].as_str().unwrap().contains(&hours));
-}
-
-#[gpui_kit::test]
-fn a_chat_the_window_does_not_show_reads_nothing(cx: &mut TestAppContext) {
-    let (shell, cx) = on_board(&["Print labels"], cx);
-    assert_eq!(
-        look(&shell, "c2", cx),
-        json!({ "type": "look_at_page_result", "id": "p1", "error": "Mekk shows another chat now" })
-    );
-    // On the way to another chat the window still has the old one.
-    let store = shell.read_with(cx, |s, _| s.store.clone());
-    store.update(cx, |s, _| s.chats.open());
-    assert_eq!(look(&shell, "c1", cx)["text"], Value::Null);
-}
-
-#[gpui_kit::test]
-fn an_open_task_reads_with_its_id(cx: &mut TestAppContext) {
-    let (shell, cx) = window(cx);
-    cx.update(|_, cx| tasks::init(cx));
-    go(&shell, Page::Tasks, cx);
-    let row = new_capture("t1".into(), "Call the shop", "task", "home", 1, None, None);
-    let patch = json!({ "text": "About the lamp" }).as_object().unwrap().clone();
-    let (hub, tasks) = shell.read_with(cx, |s, _| (s.hub.clone(), s.tasks.clone()));
-    hub.update(cx, |h, cx| h.capture_with(row, patch, cx));
-    cx.run_until_parked();
-    let row = cards(&shell, cx).remove(0);
-    let id = format!("id {}", text(&row, "id"));
-    cx.update(|window, cx| tasks.update(cx, |t, cx| t.open(&row, window, cx)));
-    cx.run_until_parked();
-    let page = look(&shell, "c1", cx);
-    assert_eq!(page["page"], "Tasks, a task");
-    has(&page, &["Task: Call the shop\n", &id, "Text: About the lamp\n"]);
 }
 
 #[gpui_kit::test]

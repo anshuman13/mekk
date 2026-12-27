@@ -481,25 +481,3 @@ impl History {
             .child(div().flex_1().min_h_0().child(self.diff_el(s, &c, cx)))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{EMPTY_TREE, rest_of, shown_ref};
-
-    #[test]
-    fn a_hash_is_shown_short_and_a_branch_whole() {
-        assert_eq!(shown_ref("f1907d7a147f6648fd3470fa793cade200777e63"), "f1907d7");
-        let branch = "a-branch-name-that-is-forty-letters-long";
-        assert_eq!(shown_ref(branch), branch);
-        assert_eq!(shown_ref(EMPTY_TREE), "nothing");
-    }
-
-    #[test]
-    fn the_title_of_a_message_ends_at_the_first_empty_line() {
-        assert_eq!(rest_of("Add a test"), "");
-        assert_eq!(
-            rest_of("A title over\ntwo lines\n\nWhy.\n\nAnd how."),
-            "Why.\n\nAnd how."
-        );
-    }
-}

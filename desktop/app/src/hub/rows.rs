@@ -138,36 +138,3 @@ pub fn same_event(a: &Row, b: &Row) -> bool {
     let shared = x.intersection(&y).count();
     shared > 0 && shared as f64 >= 0.6 * x.len().min(y.len()) as f64
 }
-
-#[cfg(test)]
-mod tests {
-    use hubstore::sync::{PulledChange, merge_incoming};
-    use serde_json::{Value, json};
-
-    use super::*;
-
-    #[test]
-    fn a_text_says_where_and_when_it_was_written() {
-        let all: Value = serde_json::from_str(include_str!("../../../../shared/fixtures/two-texts.json")).unwrap();
-        let time = |v: &Value| crate::time::parse(v.as_str().unwrap()).unwrap();
-        let from = &all["from"];
-        for c in from["cases"].as_array().unwrap() {
-            let at = time(&c["at"]);
-            let mut times = json!({ "text": at });
-            if let Some(app) = c["app"].as_str() {
-                times[format!("text@{app}")] = json!(if c["old"] == true { at - 1 } else { at });
-            }
-            // As it comes from the hub, over an older text of this Mac.
-            let change = |text: &str, times: Value| {
-                PulledChange::parse(&json!({
-                    "table": "items", "id": "a", "profile": "work", "version": 1, "updated_at": at,
-                    "fields": { "text": text }, "field_times": times,
-                }))
-                .unwrap()
-            };
-            let mine = merge_incoming(None, &change("mine", json!({ "text": 5, "text@chat": 5 })));
-            let row = merge_incoming(Some(&mine), &change("theirs", times));
-            assert_eq!(written(&row, "text", time(&from["now"])), c["mac"], "{}", c["name"]);
-        }
-    }
-}

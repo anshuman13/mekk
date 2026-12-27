@@ -20,8 +20,6 @@ mod page;
 mod people;
 pub mod rules;
 mod series;
-#[cfg(test)]
-mod tests;
 pub mod text;
 mod topics;
 mod week;

@@ -4,8 +4,6 @@
 // the marked one or the first; / or Escape goes back to the field.
 pub mod recent;
 pub mod rules;
-#[cfg(test)]
-mod tests;
 mod view;
 
 use std::collections::HashMap;

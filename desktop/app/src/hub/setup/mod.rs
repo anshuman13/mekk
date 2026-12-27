@@ -1,8 +1,6 @@
 // What Mekk still needs, each with one button: GET /api/setup without the rows that are ok. Home shows one at a time and
 // Settings its sign-in. It is read when Home opens and when the window becomes the active one, at most once a minute, and after an action.
 pub mod rules;
-#[cfg(test)]
-mod tests;
 mod view;
 
 use std::time::Instant;

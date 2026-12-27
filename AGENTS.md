@@ -36,12 +36,13 @@ model. Read the doc for the area before searching the code (Docs, at the end).
 - Do not fill the page. Before you show a design, take out every part the user would not miss (`docs/design/principles.md`).
 
 ## When to write a test
-Basic things get no test. Write one only when:
-- the user reported a bug: the test fails first, then the fix makes it pass;
-- a rule would break silently: parsers, prompts, queue order, limits, protocol shapes, guards;
-- logic exists on Android and the desktop app: add a case to its `shared/fixtures/*.json` list, every suite runs it.
+Test core logic only: what costs data, money or trust when it breaks. That is sending, permissions, money, deploys and
+merges, sync, saved text and undo, and the parsers and limits under them.
+- One test per rule, the shortest that fails when the rule breaks. A bug the user reported there gets a failing test first.
+- No test for a screen, layout, wording, or the order and grouping of a list, also after a bug.
+- No test that reads source code or docs, none for scripts that only agents use, and none that repeats another.
 
-Wiring, copy text, markup and layout get none. Fix a flaky or slow test at its cause, or delete it.
+When unsure, write none. Delete a test that breaks these rules when you touch its code, and fix or delete a flaky or slow one.
 
 ## When to refactor
 - Refactor the code the task touches. Anything wider is its own task.

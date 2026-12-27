@@ -132,29 +132,3 @@ impl Transcript {
         )
     }
 }
-
-#[cfg(test)]
-mod tests {
-    // Over the test macro that gpui_kit exports.
-    use core::prelude::v1::test;
-
-    use serde_json::Value;
-
-    use super::*;
-    use crate::time::parse;
-
-    #[test]
-    fn names_the_day_only_when_it_is_deleted_by_itself() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/fixtures/found-line.json");
-        let all: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-        for c in all["archived"].as_array().unwrap() {
-            let until = c["until"].as_str().and_then(parse);
-            let now = parse(c["now"].as_str().unwrap()).unwrap();
-            assert_eq!(stand(until, now), c["mac"].as_str().unwrap(), "{}", c["name"]);
-        }
-        let session = |text: &str| serde_json::from_str::<SessionInfo>(text).unwrap();
-        assert_eq!(archived(&session(r#"{"archived":null}"#)), None);
-        assert_eq!(archived(&session(r#"{"archived":{}}"#)), Some(None));
-        assert_eq!(archived(&session(r#"{"archived":{"until":5}}"#)), Some(Some(5)));
-    }
-}

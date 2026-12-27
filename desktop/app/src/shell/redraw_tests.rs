@@ -9,7 +9,7 @@ use gpui_kit::{
 use serde_json::{Value, json};
 
 use super::frames::Frames;
-use super::open_file_tests::NOWHERE;
+use super::page_text_tests::NOWHERE;
 use super::statusbar::{self, StatusBar};
 use super::titlebar::{self, TitleBar};
 use super::wake;

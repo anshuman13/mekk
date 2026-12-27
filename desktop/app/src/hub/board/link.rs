@@ -250,24 +250,3 @@ impl Render for Linker {
             .child(list)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    // Over the test macro that gpui_kit exports.
-    use core::prelude::v1::test;
-
-    use super::*;
-
-    #[test]
-    fn a_design_is_found_by_the_words_of_its_name_and_title() {
-        let l = LinkableSketch {
-            name: "Order".into(),
-            title: "Refunds at the till".into(),
-            slug: "refunds".into(),
-            ..Default::default()
-        };
-        assert!(matches(&l, ""));
-        assert!(matches(&l, "TILL ord"));
-        assert!(!matches(&l, "order shop"));
-    }
-}

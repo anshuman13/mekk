@@ -320,6 +320,3 @@ impl Transcript {
         })
     }
 }
-
-#[cfg(test)]
-mod tests;

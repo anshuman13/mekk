@@ -1270,28 +1270,3 @@ impl Render for Sidebar {
             .children(self.rename_el(cx))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{LiveChat, live_rows, new_waiting};
-    use serde_json::{Value, json};
-
-    #[test]
-    fn a_new_chat_that_waits_for_its_account_is_listed() {
-        let chat = |id: &str, more: Value| {
-            let mut c = json!({ "id": id, "title": "Loan bikes", "cwd": "/repo", "lastActive": 5 });
-            c.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-            serde_json::from_value::<LiveChat>(c).unwrap()
-        };
-        let waits = json!({ "why": "full", "until": 9 });
-        let live = [
-            chat("new", json!({ "waits": waits })),
-            chat("empty", json!({})),
-            chat("begun", json!({ "waits": waits, "sessionId": "s1" })),
-        ];
-        let listed: Vec<String> = new_waiting(&live).into_iter().map(|s| s.session_id).collect();
-        assert_eq!(listed, ["new"]);
-        let rows: Vec<&str> = live_rows(&[], &live).into_iter().map(|(row, _)| row).collect();
-        assert_eq!(rows, ["new", "s1"]);
-    }
-}

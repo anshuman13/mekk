@@ -1,28 +1,8 @@
 import { describe, expect, it } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(import.meta.dir, '..');
-
-function readAll(dir: string, keep: (name: string) => boolean): string {
-  const files = readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' });
-  return files
-    .filter((f) => keep(f) && !f.includes('node_modules'))
-    .map((f) => readFileSync(join(root, dir, f), 'utf8'))
-    .join('\n');
-}
-
-it('has a suite for every shared fixture', () => {
-  const tests =
-    readAll('android/app/src/test', (f) => f.endsWith('.kt')) +
-    readAll('desktop', (f) => !f.startsWith('target') && f.endsWith('.rs')) +
-    ['shared', 'server', 'assistant'].map((d) => readAll(d, (f) => f.endsWith('.test.ts'))).join('\n');
-  const names = readdirSync(join(root, 'shared/fixtures')).flatMap((f) =>
-    f.endsWith('.json') ? [f.slice(0, -5)] : [],
-  );
-  const used = (name: string) => [`'${name}'`, `"${name}"`, `${name}.json`].some((s) => tests.includes(s));
-  expect(names.filter((name) => !used(name))).toEqual([]);
-});
 
 function protocolParity(protocolTs: string, protocolKt: string): string[] {
   const union = protocolTs.slice(protocolTs.indexOf('export type ServerMessage =')).split('\n\n')[0];

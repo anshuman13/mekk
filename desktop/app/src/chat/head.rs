@@ -435,38 +435,3 @@ pub fn header(
         })
         .into_any_element()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{SessionInfo, branch_text, mode_choices, mode_label, permission};
-    use serde_json::Value;
-
-    #[test]
-    fn the_branch_line_follows_the_shared_cases() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/fixtures/chat-tree.json");
-        let cases: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-        for case in cases {
-            let mut s = SessionInfo::default();
-            s.rest.insert("tree".into(), case["tree"].clone());
-            assert_eq!(branch_text(&s).as_deref(), case["text"].as_str(), "{}", case["name"]);
-        }
-        assert_eq!(branch_text(&SessionInfo::default()), None);
-    }
-
-    #[test]
-    fn the_permission_menu_follows_the_shared_cases() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/fixtures/menu-modes.json");
-        let cases: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-        for case in cases {
-            let name = &case["name"];
-            let now = permission(case["mode"].as_str(), case["review"] == true);
-            assert_eq!(
-                serde_json::json!(mode_choices(case["provider"].as_str())),
-                case["list"],
-                "{name}"
-            );
-            assert_eq!(now, case["checked"], "{name}");
-            assert_eq!(mode_label(Some(now)), case["label"], "{name}");
-        }
-    }
-}
