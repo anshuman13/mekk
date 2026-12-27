@@ -8,7 +8,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use serde::Deserialize;
 
-use super::first::Kind;
+use super::first::{Kind, sentence};
 use super::rules::Line;
 use super::top::{REPLY_H, foot, press, waits, words};
 use super::{Home, Said};
@@ -184,9 +184,8 @@ impl Home {
             _ => return None,
         };
         let line = match head {
-            "failed" => format!("It stopped at {}. {}", clock(e.at), e.line)
-                .trim_end()
-                .to_owned(),
+            "failed" if e.line.is_empty() => format!("It stopped at {}.", clock(e.at)),
+            "failed" => format!("It stopped at {}. {}", clock(e.at), sentence(&e.line)),
             _ if e.line.is_empty() => format!("It ended at {}.", clock(e.at)),
             _ => e.line.clone(),
         };
