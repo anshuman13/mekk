@@ -64,7 +64,15 @@ export type FinanceData = { accounts: Account[]; holdings: Holding[]; txns: Txn[
 
 export const emptyFinance = (): FinanceData => ({ accounts: [], holdings: [], txns: [], snapshots: [] });
 
-export const NOT_STATEMENT = 'Not an IB activity statement';
+export const NOT_STATEMENT = 'This is not a statement from Interactive Brokers';
+export const NEW_ACCOUNT = 'It belongs to an account Mekk does not know';
+
+// What a file is that is no activity statement, and what is needed.
+export const notStatement = (text: string): string => {
+  if (text.startsWith('%PDF')) return 'This is a PDF. Download the same statement as CSV';
+  const title = /^Statement,Data,Title,"?([^",\r\n]+)/m.exec(text)?.[1];
+  return title && !/activity/i.test(title) ? `This is a ${title.trim()} report. Mekk needs Activity` : NOT_STATEMENT;
+};
 
 // What one statement file holds. Txn keys are left empty for mergeImport to fill with txnKey.
 export type StatementImport = { account: Account; holdings: Holding[]; txns: Txn[] };

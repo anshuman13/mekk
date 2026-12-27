@@ -41,7 +41,9 @@ async function instrument(key: string) {
 export function financeRoutes(remote = financeRemote()): Record<string, Entry<Ctx>> {
   const local: Record<string, Entry<Ctx>> = {
     'GET /api/finance': entry(async () => ({ ...(await financeData()), syncing: syncing() })),
-    'POST /api/finance/upload': entry(({ req, url }) => uploadStatement(req, url.searchParams.get('name') ?? '')),
+    'POST /api/finance/upload': entry(({ req, url }) =>
+      uploadStatement(req, url.searchParams.get('name') ?? '', url.searchParams.get('ask') === '1'),
+    ),
     'POST /api/finance/sync': entry(({ url }) =>
       url.searchParams.get('view') === 'markets' ? syncMarkets() : startSync(),
     ),
@@ -73,7 +75,12 @@ export function financeRoutes(remote = financeRemote()): Record<string, Entry<Ct
     ),
     'POST /api/finance/personal/import': entry(
       ({ body }) => importPayslips(body),
-      z.object({ path: z.string().optional(), password: z.string().optional() }),
+      z.object({
+        path: z.string().optional(),
+        name: z.string().optional(),
+        data: z.string().optional(),
+        password: z.string().optional(),
+      }),
     ),
     'POST /api/finance/options': entry(async ({ url }) => ({ options: await refreshOptions(symbolParam(url)) })),
   };

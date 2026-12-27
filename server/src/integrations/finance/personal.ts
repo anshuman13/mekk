@@ -83,20 +83,36 @@ async function payslipFiles(target: string, pdf: boolean): Promise<string[]> {
   return names.map((n) => path.join(target, n));
 }
 
-async function readPayslips(target: string, password: string) {
+const NEEDS_PASSWORD = 'A PDF payslip needs password';
+
+type SlipFile = { name: string; isPdf: boolean; read: () => Promise<Uint8Array> };
+
+const filesAt = async (target: string, password: string): Promise<SlipFile[]> =>
+  (await payslipFiles(target, !!password)).map((file) => ({
+    name: file,
+    isPdf: isPdf(file),
+    read: async () => new Uint8Array(await readFile(file)),
+  }));
+
+// A file that was sent, which is read in memory only.
+function sentFile(data: string, name = 'payslip'): SlipFile {
+  const bytes = new Uint8Array(Buffer.from(data, 'base64'));
+  return { name, isPdf: Buffer.from(bytes.subarray(0, 4)).toString() === '%PDF', read: async () => bytes };
+}
+
+async function readPayslips(files: SlipFile[], password: string) {
   const slips: Payslip[] = [];
   const annual: AnnualStatement[] = [];
   const refused: string[] = [];
-  for (const file of await payslipFiles(target, !!password)) {
-    if (isPdf(file) && !password) throw new BadRequest('A PDF payslip needs password');
-    const text = isPdf(file)
-      ? await pdfText(new Uint8Array(await readFile(file)), password)
-      : await readFile(file, 'utf8');
-    const slip = parsePayslip(text, file);
-    const year = slip ? null : parseAnnual(text, file);
+  for (const file of files) {
+    if (file.isPdf && !password) throw new BadRequest(NEEDS_PASSWORD);
+    const bytes = await file.read();
+    const text = file.isPdf ? await pdfText(bytes, password) : Buffer.from(bytes).toString('utf8');
+    const slip = parsePayslip(text, file.name);
+    const year = slip ? null : parseAnnual(text, file.name);
     if (slip) slips.push(slip);
     else if (year) annual.push(year);
-    else refused.push(path.basename(file));
+    else refused.push(path.basename(file.name));
   }
   return { slips, annual, refused };
 }
@@ -105,13 +121,16 @@ async function readPayslips(target: string, password: string) {
 // ~/.mekk/finance/payslips/text. With a password it reads the PDFs instead, in memory; the password is not kept.
 // Months edited by hand are kept; annual statements replace the same year.
 export async function importPayslips(
-  body: { path?: string; password?: string },
+  body: { path?: string; name?: string; data?: string; password?: string },
   now = Date.now(),
 ): Promise<PayslipImport> {
   const target = body.path
     ? path.resolve(body.path.replace(/^~(?=$|\/)/, os.homedir()))
     : path.join(financeDir(), 'payslips', 'text');
-  const { slips, annual, refused } = await readPayslips(target, body.password || '');
+  const { slips, annual, refused } = await readPayslips(
+    body.data ? [sentFile(body.data, body.name)] : await filesAt(target, body.password || ''),
+    body.password || '',
+  );
   if (!slips.length && !annual.length) throw new BadRequest(NOT_PAYSLIP);
   let merge = { added: 0, replaced: 0, skipped: 0 };
   const data = await store.update(async (cur) => {

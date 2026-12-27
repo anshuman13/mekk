@@ -61,6 +61,12 @@ describe('importPayslips', () => {
     expect(d.annual).toHaveLength(1);
   });
 
+  it('reads a payslip that was sent and keeps no file of it', async () => {
+    const data = fs.readFileSync(path.join(fixtures, '2026-06.txt')).toString('base64');
+    expect((await personal.importPayslips({ name: '2026-06.txt', data }, NOON)).added).toBe(1);
+    expect(fs.existsSync(path.join(dir(), 'payslips'))).toBe(false);
+  });
+
   it('refuses text that is not a payslip and a missing path', async () => {
     fs.mkdirSync(textDir(), { recursive: true });
     const other = path.join(textDir(), '2026-05.txt');

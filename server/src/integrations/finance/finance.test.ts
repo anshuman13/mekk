@@ -48,9 +48,18 @@ describe('finance store', () => {
   });
 
   it('refuses a file that is not a statement and keeps nothing', async () => {
-    await expect(upload(BANK, 'bank.csv')).rejects.toThrow('Not an IB activity statement');
+    await expect(upload(BANK, 'bank.csv')).rejects.toThrow('This is not a statement from Interactive Brokers');
     expect(uploads()).toEqual([]);
     expect(fs.existsSync(path.join(dir(), 'finance.json'))).toBe(false);
+  });
+
+  it('asks before a file adds an account when there is one already', async () => {
+    await upload(FULL);
+    const other = Buffer.from(FULL.toString().replaceAll('U1234567', 'U7654321'));
+    await expect(finance.importStatement(other, 'b.csv', Date.now(), true)).rejects.toThrow('does not know');
+    expect((await finance.financeData()).accounts).toHaveLength(1);
+    await finance.importStatement(other, 'b.csv');
+    expect((await finance.financeData()).accounts).toHaveLength(2);
   });
 
   it('refuses an upload over 20 MB', async () => {

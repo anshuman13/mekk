@@ -5,7 +5,7 @@ import {
   emptyFinance,
   IB_NOT_CONNECTED,
   mergeImport,
-  NOT_STATEMENT,
+  notStatement,
   parseActivityStatement,
   type FinanceData,
   type StatementImport,
@@ -126,12 +126,13 @@ function changePersonal(body: string, pages: Pages) {
 
 function upload(body: string, name: string, pages: Pages) {
   const statement = parseActivityStatement(body, name);
-  if (!statement) return refuse(NOT_STATEMENT);
+  if (!statement) return refuse(notStatement(body));
   const r = mergeImport(pages.get('/api/finance') as FinanceData, statement, Date.now());
   imports.push(statement);
   const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
   const message = `Added ${count(r.added, 'transaction')}, ${count(r.holdings, 'holding')} (${r.skipped} already there)`;
-  return Response.json({ added: r.added, holdings: r.holdings, skipped: r.skipped, message });
+  const total = 'Your total did not change';
+  return Response.json({ added: r.added, holdings: r.holdings, skipped: r.skipped, message, total });
 }
 
 const watchlist = (pages: Pages) => (pages.get('/api/finance/market') as Market).watchlist;

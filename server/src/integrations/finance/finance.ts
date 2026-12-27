@@ -11,7 +11,8 @@ import {
   cleanRows,
   emptyFinance,
   mergeImport,
-  NOT_STATEMENT,
+  NEW_ACCOUNT,
+  notStatement,
   summary,
   totalChange,
   parseActivityStatement,
@@ -61,10 +62,15 @@ export async function saveImports(imports: FinanceImport[], now = Date.now()): P
   };
 }
 
-export async function importStatement(bytes: Buffer, name: string, now = Date.now()) {
+// With `ask` a file of an account that is not here yet is refused, so that its owner says to add it.
+export async function importStatement(bytes: Buffer, name: string, now = Date.now(), ask = false) {
   const file = `${ymd(now)}-${safeName(name)}`;
   const imp = parseActivityStatement(bytes.toString('utf8'), file);
-  if (!imp) throw new BadRequest(NOT_STATEMENT);
+  if (!imp) throw new BadRequest(notStatement(bytes.toString('utf8')));
+  if (ask) {
+    const { accounts } = joinUnknownIb(await store.read(), imp.account.id);
+    if (accounts.length && !accounts.some((a) => a.id === imp.account.id)) throw new BadRequest(NEW_ACCOUNT);
+  }
   const uploads = path.join(financeDir(), 'uploads');
   await mkdir(uploads, { recursive: true });
   await writeFile(path.join(uploads, file), bytes);
@@ -72,8 +78,8 @@ export async function importStatement(bytes: Buffer, name: string, now = Date.no
   return { ...saved, message: `${saved.message}. ${saved.total}` };
 }
 
-export async function uploadStatement(req: Body, name: string) {
-  return importStatement(await readBytes(req, MAX_FILE, TOO_BIG), name);
+export async function uploadStatement(req: Body, name: string, ask = false) {
+  return importStatement(await readBytes(req, MAX_FILE, TOO_BIG), name, Date.now(), ask);
 }
 
 export async function importFile(body: Record<string, unknown>) {

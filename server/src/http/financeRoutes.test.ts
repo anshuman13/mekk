@@ -91,7 +91,7 @@ describe('finance routes', () => {
     );
     expect(await call('POST', '/api/finance/upload?name=bank.csv', 'date,amount\n2025-01-01,5')).toEqual({
       code: 400,
-      json: { error: 'Not an IB activity statement' },
+      json: { error: 'This is not a statement from Interactive Brokers' },
     });
     const d = (await call('GET', '/api/finance')).json;
     expect([d.accounts.length, d.txns.length, d.syncing]).toEqual([1, 9, false]);
