@@ -214,7 +214,7 @@ async function carry(cwd: string, job: Job, pull: boolean) {
   }
 }
 
-// Starts the push and answers at once; `gitNext` says how it goes. A second start joins the one that runs.
+// Starts the push and answers at once; `pushNow` says how it goes. A second start joins the one that runs.
 export async function startPush(cwd: string, pull: boolean, chat: FromChat): Promise<GitPush> {
   const now = jobs.get(cwd);
   if (now?.push.state === 'running') {
@@ -256,6 +256,9 @@ export function stopPush(cwd: string, id: number) {
     }
   return { ok: true };
 }
+
+// How the push of the folder goes, without a run of git.
+export const pushNow = (cwd: string) => ({ push: jobs.get(cwd)?.push ?? null });
 
 // The last push, as long as it says something about how the folder is now.
 export async function lastPush(cwd: string, unpushed: number, stopped: boolean): Promise<GitPush | undefined> {

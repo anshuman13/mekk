@@ -222,6 +222,12 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
 
     val fileChanged = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
+    // A command or the turn of the open chat ended.
+    val commandEnded = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+
+    // What waits on the Board changed.
+    val waitsChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+
     val sketchDrawn = MutableSharedFlow<ServerMessage.Sketch>(extraBufferCapacity = 8)
 
     val draftChanged = MutableSharedFlow<String>(extraBufferCapacity = 1)
@@ -653,6 +659,8 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
         if (m is ServerMessage.LookAtPage) tellOpenPage(m)
         if (m is ServerMessage.Findings) setFindings(m.review.repo, m.review.target, m.review)
         if (m is ServerMessage.FileChanged) fileChanged.tryEmit(m.path)
+        if (m is ServerMessage.CommandEnded) commandEnded.tryEmit(Unit)
+        if (m is ServerMessage.Waits) waitsChanged.tryEmit(Unit)
         if (m is ServerMessage.Sketch) sketchDrawn.tryEmit(m)
         if (m is ServerMessage.Restarting) restart.value = m
         if (m is ServerMessage.Seen) setMark(m)

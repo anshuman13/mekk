@@ -41,7 +41,8 @@ class CommitPageTest {
             "/api/git/status" -> """{"branch":"new-one","files":[$files]}"""
             "/api/git/commit-message" -> """{"message":"Open on Saturdays"}"""
             "/api/git/commit" -> "{}".also { files = "" }
-            "/api/git/push" -> "{}".also { next = RUNNING }
+            // Asks how a push goes, and starts one when there is none.
+            "/api/git/push" -> if ("\"push\"" in next) next else "{}".also { next = RUNNING }
             else -> null
         }?.toByteArray()
     }

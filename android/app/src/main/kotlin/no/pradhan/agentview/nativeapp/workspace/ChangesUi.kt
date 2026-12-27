@@ -42,6 +42,7 @@ import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.palette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.TellPage
 import no.pradhan.agentview.nativeapp.app.hub.Hub
@@ -49,6 +50,7 @@ import no.pradhan.agentview.nativeapp.app.hub.branchDiff
 import no.pradhan.agentview.nativeapp.app.hub.changes
 import no.pradhan.agentview.nativeapp.app.hub.commitDetails
 import no.pradhan.agentview.nativeapp.app.hub.gitNext
+import no.pradhan.agentview.nativeapp.app.hub.pushNow
 import no.pradhan.agentview.nativeapp.app.hub.readFile
 import no.pradhan.agentview.nativeapp.app.hub.stagedFile
 import no.pradhan.agentview.nativeapp.app.hub.undoChange
@@ -68,7 +70,6 @@ import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
 
 private const val REFRESH_DEBOUNCE_MS = 300L
-private const val REFRESH_POLL_MS = 30_000L
 private const val PUSH_POLL_MS = 1_000L
 
 // What the page of a commit opens.
@@ -202,30 +203,34 @@ private fun rememberPush(hub: Hub, chat: String, read: ChangesRead?, onEnd: () -
     WhileStarted(chat, running) {
         while (running != null) {
             delay(PUSH_POLL_MS)
-            val now = attempt { hub.gitNext(chat) }.getOrNull() ?: continue
-            asked = now
-            if (now.push?.state != "running") ended()
+            attempt {
+                val push = hub.pushNow(chat)
+                if (push?.id == running && push.state == "running") {
+                    asked = (asked ?: read?.next)?.copy(push = push)
+                } else {
+                    asked = hub.gitNext(chat)
+                    ended()
+                }
+            }
         }
     }
     return asked
 }
 
-// A file the agent or watcher reports changed refreshes after the burst; the slow poll catches git commands run
-// outside.
+// Reads again after a burst of changed files and ended commands, and when you come back to the app.
 @Composable
 internal fun KeepFresh(hub: Hub, chat: String, onChange: () -> Unit) {
     val reload by rememberUpdatedState(onChange)
     LaunchedEffect(hub, chat) {
-        hub.fileChanged.collectLatest {
+        merge(hub.fileChanged, hub.commandEnded).collectLatest {
             delay(REFRESH_DEBOUNCE_MS)
             reload()
         }
     }
+    var opened by remember(chat) { mutableStateOf(false) }
     WhileStarted(chat) {
-        while (true) {
-            delay(REFRESH_POLL_MS)
-            reload()
-        }
+        if (opened) reload()
+        opened = true
     }
 }
 

@@ -87,5 +87,5 @@ export function startAutoArchive(
       });
   };
   setTimeout(pass, 60_000).unref();
-  setInterval(pass, 60 * 60_000).unref();
+  setInterval(pass, 24 * 60 * 60_000).unref();
 }

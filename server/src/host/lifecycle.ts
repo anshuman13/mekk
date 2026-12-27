@@ -9,7 +9,6 @@ import { runs, summaryOf } from './listing.js';
 import { saveAndExit } from './restore/persist.js';
 import { notice, post } from '../integrations/notify.js';
 import { log } from '../log.js';
-import { undone } from '../workspace/kept/undone.js';
 import { holdEngine } from './engine.js';
 import { apis, broadcast, hub, live, tasks, viewers } from './state.js';
 import type { RestartWait } from '../../../shared/protocol.js';
@@ -45,14 +44,26 @@ export const busyList = (): RestartWait[] => [
   }),
 ];
 
-const TIDY_MS = 10 * 60_000;
+const TIDY_AFTER_MS = 1000;
+
+// Chats that close together share one pass, and two passes never run at once.
+let tidyTimer: NodeJS.Timeout | undefined;
+let tidying = Promise.resolve();
+export function tidySoon() {
+  clearTimeout(tidyTimer);
+  tidyTimer = setTimeout(() => {
+    tidying = tidying.then(() => tidyTrees()).catch((err) => log('worktree', 'tidy failed', err));
+  }, TIDY_AFTER_MS);
+}
 
 export function sweepIdle() {
-  setInterval(() => void tidyTrees().catch((err) => log('worktree', 'tidy failed', err)), TIDY_MS);
-  setInterval(() => undone.prune(), TIDY_MS);
   let orphaned = 0;
   setInterval(() => {
-    for (const { chat } of live.values()) if (idle(chat) && Date.now() - lastActive(chat) > IDLE_MS) closeChat(chat);
+    for (const { chat } of live.values()) {
+      if (!idle(chat) || Date.now() - lastActive(chat) <= IDLE_MS) continue;
+      closeChat(chat);
+      tidySoon();
+    }
     // With no API server for a while (Mekk quit) and nothing running, save the chats and leave.
     orphaned = apis.size ? 0 : orphaned || Date.now();
     if (orphaned && Date.now() - orphaned > ORPHAN_MS && !anyBusy()) saveAndExit();

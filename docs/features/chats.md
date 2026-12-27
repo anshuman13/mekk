@@ -3,7 +3,7 @@
 Codex threads stay in Codex's own store and OpenRouter chats in Mekk's journal ([models.md](models.md)). Claude
 chats are kept until they are [deleted](delete.md), by the user or a week after they were archived: every SDK query Mekk starts passes `cleanupPeriodDays: 36500`
 (`shared/node/transcripts.ts`) as flag settings, so Claude Code's own 30-day cleanup does not delete old, pinned or
-binned transcripts. The frozen summaries query (`server/src/agent/claude/sessions/summaries.ts`) does not pass it yet.
+binned transcripts.
 
 The server drives every chat the same way for both clients. The phone app has every action below; the desktop app has
 the ones under [Desktop](#desktop).
@@ -449,7 +449,7 @@ compiles Rust, and for chats started with In the project. Chats from before this
 - **When the work is done** the chat commits, rebases onto the default branch, runs the checks and pushes the way the project's
   rules say. A finished build is asked to do the same
 - **Removed** once all its commits are on the default branch or in its merged pull request, nothing is uncommitted and the chat has been quiet for 30
-  minutes. The next edit makes a new one. With commits made after the merge it stays, and the chat says so once. It also stays while an untracked
+  minutes or is closed. Mekk looks when a chat closes, which an idle one does after 10 minutes. The next edit makes a new one. With commits made after the merge it stays, and the chat says so once. It also stays while an untracked
   setting such as `.env` differs from the main folder's, even when the chat is archived (`holds.ts`). Archiving the chat removes it at once: uncommitted files are
   committed to its branch first, and a branch that is not merged is kept, so a restored chat goes on from it.
   [Deleting it for good](delete.md) removes that branch too
@@ -562,7 +562,7 @@ tools, skills, memory files, free space), read through `context_usage`; Codex sh
 A chat that sends `/clear` (by hand or in a build of the old loop) gets a new Claude session, a sub-chat of the chat's root. The host
 records the link in `~/.mekk/subchats.json` as `{ child: { parent, via, at } }` with `via` `build` or `clear`
 (`server/src/agent/subChats.ts`); a fork, a resume or a new chat records nothing. Chats split before this existed
-are linked by a scan (`subChatScan.ts`, `linkOlder` in `shared/chat/subChats.ts`): a session whose transcript starts with
+or in a terminal are linked by a scan, when the server starts and after each `/clear` (`subChatScan.ts`, `linkOlder` in `shared/chat/subChats.ts`): a session whose transcript starts with
 `/clear` links to the session in the same cwd, branch and account whose last entry is the latest one at most 2 minutes
 before it; anything ambiguous stays unlinked. `/api/sessions` returns `parentId`, `via` and `startedAt`.
 

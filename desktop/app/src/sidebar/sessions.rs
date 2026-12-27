@@ -354,7 +354,11 @@ impl Sidebar {
                     .items_center()
                     .gap(tokens::SPACE_2)
                     .child(new)
-                    .child(menu::button(&format!("project-{key}"), entries.clone())),
+                    .child(
+                        div()
+                            .capture_any_mouse_down(cx.listener(|s, _, _, cx| s.opens_places(cx)))
+                            .child(menu::button(&format!("project-{key}"), entries.clone())),
+                    ),
             );
         let row = div()
             .id(SharedString::from(format!("group-{key}")))
@@ -384,6 +388,7 @@ impl Sidebar {
                 s.folds.insert(key.clone(), open);
                 cx.notify();
             }));
+        let row = row.on_mouse_down(MouseButton::Right, cx.listener(|s, _, _, cx| s.opens_places(cx)));
         menu::on_right_click(&format!("project-{}", g.cwd), row, entries)
     }
 
@@ -519,7 +524,11 @@ impl Sidebar {
                     .tip("Search chats")
                     .on_click(cx.listener(|s, _, window, cx| s.toggle_search(window, cx))),
             )
-            .child(menu::icon("projects-new", "add", "New chat", starts));
+            .child(
+                div()
+                    .capture_any_mouse_down(cx.listener(|s, _, _, cx| s.opens_places(cx)))
+                    .child(menu::icon("projects-new", "add", "New chat", starts)),
+            );
         let search = self
             .searching
             .then(|| parts::search(&self.filter, &c).mb(tokens::SPACE_4));

@@ -49,7 +49,6 @@ import { planUsage } from './usage.js';
 
 // The modes in which a turn can only read.
 const READ_MODES = new Set(['readOnly', 'plan', 'dontAsk']);
-const USAGE_EVERY = 10 * 60_000;
 // The rate limits are the Codex account's, so the chats share one read a minute.
 const USAGE_TTL = 60_000;
 export function userInput(text: string): UserInput[] {
@@ -136,7 +135,6 @@ export class CodexDriver implements AgentDriver {
   private point: BackPoint | null = null;
   private models: CodexModel[] = [];
   private asks = new Set<AbortController>();
-  private usageTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(
     private host: AgentHost,
@@ -236,9 +234,6 @@ export class CodexDriver implements AgentDriver {
     void noteThread(res.thread.id, { cwd: this.host.cwd, ...(res.thread.path && { path: res.thread.path }) });
     void this.loadModels(rpc);
     void this.loadUsage();
-    clearInterval(this.usageTimer);
-    this.usageTimer = setInterval(() => void this.loadUsage(), USAGE_EVERY);
-    this.usageTimer.unref?.();
   }
 
   private sandbox() {
@@ -430,7 +425,6 @@ export class CodexDriver implements AgentDriver {
   }
 
   private detach() {
-    clearInterval(this.usageTimer);
     this.abortAsks();
     this.stream.end();
     this.rpc = null;

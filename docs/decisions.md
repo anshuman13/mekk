@@ -109,6 +109,8 @@ and each session reports its driver's capabilities, so another provider can be a
 
 **The desktop app redraws only what changed, and does nothing out of sight.** The store sends the changed parts at most ten times a second, once a second behind another window and not at all while hidden; views are cached, and `shell/wake.rs` owns every repeating timer. State is never shown by motion alone, so dots and spinners are static and the chat hides its scrollbar at the bottom, whose fade alone cost 26 frames per new line (22 Dec 2026).
 
+**The apps read again when the server says that something changed.** A timer is only for what nobody announces, such as a running push or the devices on NetBird, and only while it is needed. On 27 December 2026 Mekk started about 650 git processes in 100 seconds, most of them to read a Source control that did not show. The one-line chat summaries went at the same time, as they started model calls every half hour (27 Dec 2026).
+
 **The phone's chat shows steps as words and opens them in a sheet.** On the phone this replaces the inline timeline of "A finished turn folds its timeline": a run of steps is one line, the last turn keeps Claude's text between runs, and details open over the chat so it never moves (22 Dec 2026).
 
 **Android's channel is the notification switch.** The phone's Settings keep no on or off of their own: a switch reads its channel, off deletes the channel and on creates it again with the user's sound, so the app and Android's settings cannot disagree. An app cannot unblock a channel the user blocked in Android, so there the switch opens Android's page (22 Dec 2026).

@@ -10,9 +10,6 @@ import no.pradhan.agentview.nativeapp.codex.CodexStore
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.net.DesignVersion
 
-// A sketch may be drawn again while its task is open.
-private const val LOOK_EVERY_MS = 45_000L
-
 // The hub gets a link a moment after it is made, and until then the server knows no such sketch in the task.
 private const val LOOK_AGAIN_MS = 1500L
 private const val SETTLES_MS = 30_000L
@@ -127,9 +124,9 @@ internal class TaskSketches(
 
     suspend fun designs() = api.designs(owner)
 
-    // Reads it now and then, sooner while the hub may not have the link yet.
+    // Reads it, and again while the hub may not have the link yet. The server says when it is drawn again.
     suspend fun follow(key: SketchKey) {
-        while (true) delay(if (read(key)) LOOK_EVERY_MS else LOOK_AGAIN_MS)
+        while (!read(key)) delay(LOOK_AGAIN_MS)
     }
 
     // Waits while the hub may not have the task yet, or the link of its sketch.

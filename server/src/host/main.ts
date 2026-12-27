@@ -30,7 +30,7 @@ import { writeGuides } from '../guides/guides.js';
 import { sketchDraws } from './cardSketches.js';
 import { buildOp, flow, stopBuild } from './builds.js';
 import { resumeEngineBuilds } from './engine.js';
-import { busyList, cancelRestart, restart, restartStatus, sweepIdle } from './lifecycle.js';
+import { busyList, cancelRestart, restart, restartStatus, sweepIdle, tidySoon } from './lifecycle.js';
 import { tellHeld } from './night/morning.js';
 import { night } from './night/night.js';
 import { newChatInfo } from './start/how.js';
@@ -189,7 +189,7 @@ async function handle(req: HostRequest): Promise<unknown> {
     case 'run_revise':
       return reviseRun(req.id, req.text);
     case 'close':
-      return closeByUser(get(req.id));
+      return closeByUser(get(req.id)).finally(tidySoon);
     case 'rename':
       return renameChat(req.sessionId, req.title);
     case 'seen':

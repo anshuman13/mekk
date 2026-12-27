@@ -95,6 +95,7 @@ export function appUpdater(over: Partial<AppDeps> = {}) {
   let cached: { at: number; stale: boolean } | null = null;
   let building: Promise<boolean> | null = null;
   let later: ReturnType<typeof setTimeout> | undefined;
+  let changed: (() => void) | undefined;
   const job = pidGuard(path.join(path.dirname(d.stamp), 'app-build.pid'), d.limit, d.now);
 
   async function state(): Promise<AppState> {
@@ -111,6 +112,8 @@ export function appUpdater(over: Partial<AppDeps> = {}) {
     clearTimeout(later);
     cached = null;
     const s = await state();
+    // A build from before a server restart may have ended.
+    changed?.();
     if (s === 'building') {
       later = setTimeout(() => void follow().catch((err) => log('update', 'app build failed', err)), d.again);
       later.unref();
@@ -129,6 +132,7 @@ export function appUpdater(over: Partial<AppDeps> = {}) {
       // The stamp is part of the script, as the server may restart before the build ends.
       const script = 'sh desktop/install.sh "$1" && printf %s "$2" > "$3"';
       const head = (await d.run(['git', 'rev-parse', 'HEAD'])).trim();
+      changed?.();
       // A build that hangs is stopped, or the status bar would say "Building desktop app" for good.
       const end = await runJob(d.spawn, job, ['nice', '-n', '15', 'sh', '-c', script, 'sh', d.app, head, d.stamp], {
         cwd: REPO,
@@ -154,6 +158,7 @@ export function appUpdater(over: Partial<AppDeps> = {}) {
       .finally(() => {
         building = null;
         cached = null;
+        changed?.();
       });
     return building;
   }
@@ -169,7 +174,12 @@ export function appUpdater(over: Partial<AppDeps> = {}) {
   // The commit the installed app was built from, so a window still running an older build can restart.
   const built = () => (existsSync(d.stamp) ? readFileSync(d.stamp, 'utf8').trim() : '');
 
-  return { state, follow, build, request, built };
+  // `f` runs when a build began or ended.
+  const onChange = (f: () => void) => {
+    changed = f;
+  };
+
+  return { state, follow, build, request, built, onChange };
 }
 
 export const desktopApp = appUpdater();

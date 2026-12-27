@@ -52,6 +52,8 @@ type Deps = {
   peers?: () => Promise<string[]>;
   other?: (base: string) => Target;
   now?: () => number;
+  // What the apps show of it changed.
+  tell?: () => void;
   // The switches of this Mac.
   kinds?: () => NoticeKinds;
   // Where the hours of the quiet nights are kept.
@@ -87,6 +89,7 @@ export class Waiting {
   private night = false;
   private all: WaitingRow[] = [];
   private ended: Ended = NOTHING_ENDED;
+  private told = '';
   // What the places showed lately, for a press that comes when its request has just gone.
   private lately = new Map<string, WaitingRow>();
 
@@ -193,6 +196,14 @@ export class Waiting {
     // One you looked at comes back without a sound.
     this.rang.note([...silent, { asks: this.peers.seen() }]);
     this.show([...rows, ...this.peers.rows()].sort((a, b) => a.since - b.since));
+    this.tellApps();
+  }
+
+  private tellApps() {
+    const now = JSON.stringify([this.others(), this.boardWaits()]);
+    if (now === this.told) return;
+    this.told = now;
+    this.d.tell?.();
   }
 
   // At night, and while Needs you is off, the places stand empty. What waited at night is in the message of the morning.

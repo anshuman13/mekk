@@ -425,15 +425,15 @@ changed since the commit in `~/.mekk/app-built.sha`, or no build yet), it builds
 
 The desktop app updates itself. `GET /api/update` answers `{ app: 'ready' | 'building' | 'current' | 'none', built }`
 (`built` is the commit in `app-built.sha`; 'none' without the app or with self-update off). The
-GPUI app asks localhost when its window comes into view, every 5 minutes and every 30 s during a build, and shows "Desktop update ready" in its status bar when a build failed; clicking it sends `POST /api/update?app=1`, which tries again
+GPUI app asks localhost when its window comes into view, when its server says that a build began or ended (`desktop_app`) and every 30 s during a build, and shows "Desktop update ready" in its status bar when a build failed; clicking it sends `POST /api/update?app=1`, which tries again
 (`nice -n 15`, `CARGO_BUILD_JOBS=2`, log in `~/.mekk/app-update.log`), and the item reads "Building desktop app"
 until it finishes, or for at most 30 minutes, after which the build is stopped. Its pid is kept in
 `~/.mekk/app-build.pid`, so a server restarted mid build still reads "building" and starts no second one. The build (`desktop/install.sh`, which stamps the binary with its commit) puts the new bundle
 beside the installed one as `Mekk.app.new`, then swaps it in, deletes an `AgentView.app` beside it and writes `app-built.sha`. A commit that comes in during a build is built after it.
 
 The running app then reads "Restart to finish the update", since its own commit differs from `built`; a click restarts it.
-By itself it restarts once the window has been out of front (another app, hidden, a locked screen) for 2 minutes, and
-asks every 5 minutes after that. It waits while Mekk is the app in front or you dictate. Text you typed is saved as on
+By itself it restarts once the window has been out of front (another app, hidden, a locked screen) for 2 minutes, or
+as soon as a build ends after that. It waits while Mekk is the app in front or you dictate. Text you typed is saved as on
 any quit, the page and chat come back (`gpui-return.json`), and the window opens behind the others. A new copy that still
 is another build does not restart by itself again (`desktop/app/src/shell/update/restart.rs`).
 

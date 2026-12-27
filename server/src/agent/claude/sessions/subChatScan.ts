@@ -150,25 +150,23 @@ export async function scanPass(list: Listed[]) {
   return add.length;
 }
 
-export function startSubChatScan() {
-  let last = '';
-  let running = false;
-  const pass = async () => {
-    if (running) return;
-    running = true;
-    try {
-      // Only Claude chats start sub-chats with /clear.
-      const list = await provider('claude').transcripts.list();
-      const key = list.map((x) => `${x.sessionId}:${x.lastModified}`).join();
-      if (key === last) return;
-      last = key;
-      await scanPass(list);
-    } catch (e) {
-      console.error('sub-chat scan failed:', e);
-    } finally {
-      running = false;
-    }
-  };
-  setTimeout(pass, 5_000).unref();
-  setInterval(pass, 60_000).unref();
+let last = '';
+let running = false;
+
+// Runs once after the server starts and after each /clear.
+export async function scanSubChats() {
+  if (running) return;
+  running = true;
+  try {
+    // Only Claude chats start sub-chats with /clear.
+    const list = await provider('claude').transcripts.list();
+    const key = list.map((x) => `${x.sessionId}:${x.lastModified}`).join();
+    if (key === last) return;
+    last = key;
+    await scanPass(list);
+  } catch (e) {
+    console.error('sub-chat scan failed:', e);
+  } finally {
+    running = false;
+  }
 }

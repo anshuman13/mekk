@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { type Quiet, quietShape } from '../../../../shared/quiet.js';
+import { onNetbird } from '../../../../shared/node/access.js';
 import type { BoardWait } from '../../../../shared/protocol.js';
 import { type Ended, NOTHING_ENDED } from './ended.js';
 import { saidShape, type Said } from './morning.js';
 import type { WaitingRow } from './rows.js';
 
-const FIND_MS = 60_000;
 const FIRST_RETRY_MS = 5_000;
 const LAST_RETRY_MS = 60_000;
 // An older Mac has no such list.
@@ -86,13 +86,13 @@ type Deps = {
 // The chats that wait on the other Macs, each over a stream of its own.
 export class Peers {
   private all = new Map<string, Peer>();
-  private timer: NodeJS.Timeout | undefined;
+  private stop: (() => void) | undefined;
 
   constructor(private d: Deps) {}
 
   start() {
-    if (this.timer) return;
-    this.timer = setInterval(() => void this.look(), FIND_MS).unref();
+    if (this.stop) return;
+    this.stop = onNetbird(() => void this.look());
     void this.look();
   }
 

@@ -13,7 +13,7 @@ use crate::protocol::LiveChat;
 use crate::settings::Settings;
 use crate::settings::rules::{MacButton, MacRow};
 use crate::sidebar::{Page, RowState, Sidebar, row_state};
-use crate::store::{Changed, Store};
+use crate::store::{Changed, Stale, Store};
 use crate::theme::kit::Tip;
 use crate::theme::menu::Entry;
 use crate::theme::{Colors, Theme, kit, tokens};
@@ -129,9 +129,15 @@ impl StatusBar {
                     let linked = store.read(cx).linked;
                     if !std::mem::replace(&mut s.linked, linked) && linked {
                         s.settings.update(cx, |p, cx| p.load_macs(window, cx));
+                        s.update.update(cx, |u, cx| u.look(cx));
                     }
                     if changed.chat() || changed.live || changed.link {
                         s.follow_turn(cx);
+                    }
+                }),
+                cx.subscribe(&store, |s, _, stale: &Stale, cx| {
+                    if *stale == Stale::DesktopApp {
+                        s.update.update(cx, |u, cx| u.look(cx));
                     }
                 }),
                 cx.observe(&update, |_, _, cx| cx.notify()),

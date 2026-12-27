@@ -14,6 +14,8 @@ export type RouteDeps = {
   lastViewed: () => string;
   bySession: (sessionId: string | null) => string | undefined;
   closeByUser: (id: string) => Promise<void>;
+  // Tells the apps to read the saved and the archived chats again.
+  savedChanged: () => void;
   restart: (now: boolean, force: boolean, timeoutMs?: number) => Promise<unknown>;
   streams: { get: (cid: string) => Client | undefined };
   // A promise for the commands whose sender waits for the agent host's answer.

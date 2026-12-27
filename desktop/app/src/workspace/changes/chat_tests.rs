@@ -46,7 +46,7 @@ fn answer(stream: TcpStream, writes: &Writes) {
         "graph" => json!({ "commits": [last], "local": ["abc1"] }),
         "details" => json!({ "hash": "abc1", "parents": ["abc0"], "message": "Last", "files": [] }),
         // The push of c4 has ended by the third time it is asked.
-        "next" if chat == "c4" => {
+        "next" | "push" if chat == "c4" => {
             let mut seen = writes.lock().unwrap();
             seen.push("next c4".into());
             let state = if seen.len() < 3 { "running" } else { "check" };
@@ -118,7 +118,10 @@ impl Pane<'_> {
 
     // Does not wait, so a write that was just started ends after it.
     fn show(&mut self, chat: &str) {
-        self.changes.update(self.cx, |c, cx| c.set_chat(chat, cx));
+        self.changes.update(self.cx, |c, cx| {
+            c.set_chat(chat, cx);
+            c.refresh(cx);
+        });
     }
 
     fn go(&mut self, chat: &str) {

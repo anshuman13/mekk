@@ -47,9 +47,9 @@ use crate::held::Field;
 use crate::needs::Needs;
 use crate::page_text::{self, PageText};
 use crate::shell::history::{Spot, Top};
-use crate::shell::wake::{self, Every, Scope};
+use crate::shell::wake::{self, Every, Reads, Scope};
 use crate::sidebar::Page;
-use crate::store::Store;
+use crate::store::{Changed, Stale, Store};
 use crate::theme::Rest;
 use crate::theme::press::on;
 use crate::theme::{Theme, keys, kit, tokens};
@@ -201,8 +201,9 @@ pub struct Home {
     // When you went through the morning, until its brief is here.
     going: Option<i64>,
     scroll: ScrollHandle,
-    _subs: [Subscription; 4],
-    _tick: [Entity<Every>; 2],
+    _subs: [Subscription; 6],
+    _tick: Entity<Every>,
+    look: Entity<Reads>,
 }
 
 impl EventEmitter<Go> for Home {}
@@ -223,13 +224,27 @@ impl Home {
     ) -> Self {
         let tick = wake::every(Duration::from_secs(60), Scope::Page(Page::Home), cx, |h, cx| {
             h.look(cx);
+            h.others.forget();
             cx.notify();
         });
-        let look = wake::every(others::LOOK, Scope::Page(Page::Home), cx, |h, cx| h.read_others(cx));
+        let look = wake::reads(Scope::Page(Page::Home), cx, |h, cx| h.read_others(cx));
         let reply = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 8).placeholder("Your reply"));
         Self {
             focus: cx.focus_handle(),
             _subs: [
+                cx.subscribe(&store, |h, _, stale: &Stale, cx| {
+                    if *stale == Stale::Waits {
+                        h.others.late = true;
+                        h.look.update(cx, Reads::due);
+                    }
+                }),
+                // What the server said while the link was down is lost.
+                cx.subscribe(&store, |h, _, changed: &Changed, cx| {
+                    if changed.link {
+                        h.others.late = true;
+                        h.look.update(cx, Reads::due);
+                    }
+                }),
                 cx.observe(&hub, |h, _, cx| {
                     h.look(cx);
                     if h.others.unread() {
@@ -276,7 +291,8 @@ impl Home {
             others: Others::default(),
             going: None,
             scroll: ScrollHandle::new(),
-            _tick: [tick, look],
+            _tick: tick,
+            look,
         }
     }
 

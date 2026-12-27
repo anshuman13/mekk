@@ -1,5 +1,6 @@
 // The desktop app's update row: asks this Mac's server (`GET /api/update`) whatever Mac the window shows, when the
-// window comes into view, every 5 minutes, and every 30 s while a build runs. The server builds by itself; "Desktop
+// window comes into view, when the server says that a build began or ended, and every 30 s while one runs. The server of
+// another Mac in the window says nothing about this one. The server builds by itself; "Desktop
 // update ready" stays after a build that failed, and a click tries again (`POST /api/update?app=1`). Once the new app is
 // installed, this one restarts when the window has been out of front for 2 minutes, or on a click.
 pub mod restart;
@@ -11,10 +12,9 @@ use serde_json::Value;
 
 use self::restart::Return;
 use super::system;
-use super::wake::{self, Every, Scope};
+use super::wake::{self, Every, Reads, Scope};
 use crate::net::{Api, local};
 
-const EVERY: Duration = Duration::from_secs(5 * 60);
 const BUILDING_EVERY: Duration = Duration::from_secs(30);
 // How long the window is out of front before the app may restart by itself.
 const AWAY: Duration = Duration::from_secs(2 * 60);
@@ -70,56 +70,53 @@ pub struct AppUpdate {
     pub built: String,
     // The build this copy was restarted for.
     tried: String,
-    poll: Entity<Every>,
-    // Runs while the window is out of front.
+    _look: Entity<Reads>,
+    // Asks how a build goes while one runs.
+    poll: Option<Entity<Every>>,
+    // Waits while the window is out of front, and whether it was so for long enough to restart.
     away: Option<Task<()>>,
+    gone: bool,
     _sight: Subscription,
 }
 
 impl AppUpdate {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let api = Api::new(local());
-        let poll = wake::every(EVERY, Scope::Window, cx, |u, cx| u.ask(cx, |api| api.app_update()));
         let mut update = Self {
             api,
             state: String::new(),
             built: String::new(),
             tried: cx.try_global::<Return>().map(|r| r.built.clone()).unwrap_or_default(),
-            poll,
+            _look: wake::reads(Scope::Window, cx, Self::look),
+            poll: None,
             away: None,
+            gone: false,
             _sight: wake::on_sight(cx, Self::watch),
         };
         update.watch(cx);
         update
     }
 
-    // While the window is out of front, asks after 2 minutes and then every 5, and restarts for a new build.
+    pub fn look(&mut self, cx: &mut Context<Self>) {
+        self.ask(cx, |api| api.app_update());
+    }
+
+    // Once the window is out of front for 2 minutes the app restarts for a new build: one that is there, or one that comes.
     fn watch(&mut self, cx: &mut Context<Self>) {
         if wake::in_front(cx) || RUNNING.is_empty() || system::desk().is_some() {
             self.away = None;
+            self.gone = false;
             return;
         }
         if self.away.is_some() {
             return;
         }
         self.away = Some(cx.spawn(async move |this, cx| {
-            let mut wait = AWAY;
-            loop {
-                wake::tick(wait, cx).await;
-                wait = EVERY;
-                let Ok(api) = this.read_with(cx, |u, _| u.api.clone()) else {
-                    return;
-                };
-                let Ok(v) = cx.background_spawn(async move { api.app_update() }).await else {
-                    continue;
-                };
-                let _ = this.update(cx, |u, cx| {
-                    u.take(&v, cx);
-                    if due(&u.state, &u.built, RUNNING, &u.tried) {
-                        cx.emit(Restart { quiet: true });
-                    }
-                });
-            }
+            wake::tick(AWAY, cx).await;
+            let _ = this.update(cx, |u, cx| {
+                u.gone = true;
+                u.look(cx);
+            });
         }));
     }
 
@@ -139,14 +136,20 @@ impl AppUpdate {
             self.state = s.to_string();
         }
         self.built = v["built"].as_str().unwrap_or_default().to_string();
-        let every = if self.state == "building" {
-            BUILDING_EVERY
-        } else {
-            EVERY
-        };
-        self.poll.update(cx, |p, cx| p.set_period(every, cx));
+        self.follow_build(cx);
+        if self.gone && due(&self.state, &self.built, RUNNING, &self.tried) {
+            cx.emit(Restart { quiet: true });
+        }
         if was != (self.state.clone(), self.built.clone()) {
             cx.notify();
+        }
+    }
+
+    fn follow_build(&mut self, cx: &mut Context<Self>) {
+        if self.state != "building" {
+            self.poll = None;
+        } else if self.poll.is_none() {
+            self.poll = Some(wake::every(BUILDING_EVERY, Scope::Window, cx, Self::look));
         }
     }
 
@@ -164,7 +167,7 @@ impl AppUpdate {
 
     fn build(&mut self, cx: &mut Context<Self>) {
         self.state = "building".into();
-        self.poll.update(cx, |p, cx| p.set_period(BUILDING_EVERY, cx));
+        self.follow_build(cx);
         cx.notify();
         self.ask(cx, |api| api.app_build());
     }

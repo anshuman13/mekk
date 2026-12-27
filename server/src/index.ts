@@ -9,7 +9,7 @@ import { ownProfile } from './chrome/launch.js';
 import { errText } from '../../shared/util.js';
 import { pushStatus } from '../../shared/node/ntfy.js';
 import { askFolder } from './workspace/files.js';
-import { startDroppingCopies } from './workspace/undone.js';
+import { startDroppingCopies } from './workspace/kept/undone.js';
 import { APP } from './integrations/notify.js';
 import { Waiting } from './integrations/waiting/waiting.js';
 import { sendBanner } from '../../shared/node/banner.js';
@@ -23,7 +23,7 @@ import { startHubBackup } from './integrations/hubBackup.js';
 import { phoneApp } from './integrations/appUpdate/apkBuild.js';
 import { apkShare } from './integrations/appUpdate/apkShare.js';
 import { phoneInstaller } from './integrations/appUpdate/phoneInstall.js';
-import { startSelfUpdate } from './integrations/appUpdate/selfUpdate.js';
+import { desktopApp, startSelfUpdate } from './integrations/appUpdate/selfUpdate.js';
 import { startSharing } from './board/share.js';
 import { startFinanceSync } from './integrations/finance/financeSync.js';
 import { startSampler } from './usage/sampler.js';
@@ -164,6 +164,7 @@ const waiting = new Waiting({
   banner: showsBanners ? sendBanner : () => true,
   push: showsBanners ? pushNtfy : async () => false,
   desktop: () => desktopActive(presence.at()),
+  tell: () => broadcast({ type: 'waits' }),
   ...(showsBanners && { peers: () => peerMacs(String(PORT)) }),
 });
 
@@ -220,6 +221,7 @@ phoneApp.onBuilt(() => {
   void phoneInstall.start();
 });
 void phoneApp.buildIfStale().then(phoneInstall.start);
+desktopApp.onChange(() => broadcast({ type: 'desktop_app' }));
 startSelfUpdate(() => restart(false, false));
 startFinanceSync();
 startSharing();
@@ -230,12 +232,13 @@ const closeSession = async (sessionId: string) => {
   const id = bySession(sessionId);
   if (id) await closeByUser(id);
 };
-startChatUpkeep(
-  busySessions,
-  () => new Set([...live.chats.values()].flatMap((c) => (c.running && c.sessionId ? [c.sessionId] : []))),
-  closeSession,
-  () => host.notify({ op: 'delete_old' }),
-);
+startChatUpkeep(busySessions, closeSession, () => {
+  // Deleting many chats can take minutes.
+  void host
+    .req({ op: 'delete_old' }, 10 * 60_000)
+    .catch((err) => log('auto-archive', 'could not delete old chats', err))
+    .finally(() => broadcast({ type: 'saved' }));
+});
 onPrsChanged((cwd) => host.notify({ op: 'prs_changed', cwd }));
 const { dispatch } = createRoutes({
   host,
@@ -244,6 +247,7 @@ const { dispatch } = createRoutes({
   lastViewed: () => live.lastViewed,
   bySession,
   closeByUser,
+  savedChanged: () => broadcast({ type: 'saved' }),
   restart,
   streams,
   handleCommand,

@@ -1067,6 +1067,8 @@ export type ServerMessage =
   | { type: 'pending'; request: PendingRequest }
   | { type: 'resolved'; id: string }
   | { type: 'file_changed'; path: string; source: 'tool' | 'watcher' }
+  // A command or the turn of the chat ended, so files may be gone and git may have moved.
+  | { type: 'command_ended' }
   // The chat's open_file tool: show this file (relative to the chat's folder, or absolute) in the editor.
   | { type: 'open_file'; path: string; line?: number }
   // A merge into the SessionInfo the client holds: `commands` and `mcp` are left out while unchanged since the last update. `init` carries them whole.
@@ -1080,6 +1082,12 @@ export type ServerMessage =
   | { type: 'attention'; items: AttentionItem[] }
   | { type: 'restarting'; waitingOn?: RestartWait[] }
   | { type: 'restart_cancelled'; text: string }
+  // The saved or the archived chats changed on some device: read those lists again.
+  | { type: 'saved' }
+  // What waits on the Board or on the other Macs changed: read GET /api/board/waits and GET /api/waiting/others again.
+  | { type: 'waits' }
+  // A build of the desktop app on this Mac began or ended: read GET /api/update again.
+  | { type: 'desktop_app' }
   // A new phone APK is ready at /api/app.apk (server/src/integrations/appUpdate/apkShare.ts); the phone app installs it.
   | { type: 'app_update' }
   // A version of a sketch on the Board is being drawn, was drawn or failed: read GET /api/board/sketch again.

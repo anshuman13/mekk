@@ -137,12 +137,12 @@ export async function logPage(cwd: string, args: string[], skip: number, limit: 
   return { commits: commits.slice(0, limit), more: commits.length > limit };
 }
 
-async function gitFile(cwd: string, name: string) {
-  const file = await trimmed(safeGit(cwd, ['rev-parse', '--git-path', name]));
-  return file ? stat(path.resolve(cwd, file)).catch(() => null) : null;
+// Files of the git folder, found with one run of git.
+async function gitFiles(cwd: string, names: string[]) {
+  const out = await trimmed(safeGit(cwd, ['rev-parse', ...names.flatMap((n) => ['--git-path', n])]));
+  if (!out) return names.map(() => null);
+  return Promise.all(out.split('\n').map((f) => stat(path.resolve(cwd, f)).catch(() => null)));
 }
-
-const lastFetch = (cwd: string) => gitFile(cwd, 'FETCH_HEAD').then((st) => st?.mtimeMs);
 
 const OPERATIONS: [GitOperation, string][] = [
   ['rebase', 'rebase-merge'],
@@ -152,10 +152,13 @@ const OPERATIONS: [GitOperation, string][] = [
   ['merge', 'MERGE_HEAD'],
 ];
 
-export async function operation(cwd: string) {
-  const found = await Promise.all(OPERATIONS.map(([, file]) => gitFile(cwd, file)));
-  return OPERATIONS.find((_, i) => found[i])?.[0];
+// What git has stopped in, and when it last fetched.
+async function gitStands(cwd: string) {
+  const [fetched, ...found] = await gitFiles(cwd, ['FETCH_HEAD', ...OPERATIONS.map(([, file]) => file)]);
+  return { op: OPERATIONS.find((_, i) => found[i])?.[0], fetched: fetched?.mtimeMs };
 }
+
+export const operation = (cwd: string) => gitStands(cwd).then((s) => s.op);
 
 async function gitText(cwd: string, name: string) {
   const file = await trimmed(safeGit(cwd, ['rev-parse', '--git-path', name]));
@@ -234,12 +237,11 @@ export async function graphPage(cwd: string, query: URLSearchParams): Promise<Gr
   const { skip, limit } = paging(query);
   const upstream = await upstreamOf(cwd);
   const scope = await scopeOf(cwd, query, upstream);
-  const [page, branch, fetched, origin, op, local] = await Promise.all([
+  const [page, branch, { op, fetched }, origin, local] = await Promise.all([
     scopedPage(cwd, scope, scope.revs, skip, limit),
     trimmed(safeGit(cwd, ['symbolic-ref', '--short', '-q', 'HEAD'], [0, 1])),
-    lastFetch(cwd),
+    gitStands(cwd),
     trimmed(safeGit(cwd, ['remote', 'get-url', 'origin'])),
-    operation(cwd),
     trimmed(safeGit(cwd, ['rev-list', '--max-count=500', 'HEAD', '--not', '--remotes'], [0, 128])),
   ]);
   const head = branch || (await trimmed(safeGit(cwd, ['rev-parse', '--short', 'HEAD'])));

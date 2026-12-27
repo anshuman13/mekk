@@ -473,7 +473,8 @@ Added on 21 Dec 2026 so chats can run on any OpenRouter model without a vendor C
 Only this Mac and NetBird peers may connect, and requests from other origins are refused (`shared/node/access.ts`). The
 server (:7777) and Mordin (:7790) listen only on `127.0.0.1`, `::1` and this Mac's NetBird
 addresses (`listenOn`); when NetBird is down at start they listen on loopback and add its addresses within a minute of
-it coming up.
+it coming up. The list of peers is read each minute, by one timer that also looks for other Macs, and at once when a
+device that is not on it connects. A device you remove from NetBird is refused within a minute.
 
 Pushes to the phone (`pushNtfy` in `shared/node/ntfy.ts`) go only to the server named by `ntfyServer` in
 `~/.mekk/observe.json`: https, or http on a NetBird address (100.64.0.0/10) or 127.0.0.1, never ntfy.sh. The check runs

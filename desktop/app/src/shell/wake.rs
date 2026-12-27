@@ -50,16 +50,20 @@ impl Place {
         self.visible && self.active && self.chat
     }
 
+    fn shows(&self, scope: Scope) -> bool {
+        self.visible
+            && match scope {
+                Scope::Clock | Scope::Window => true,
+                Scope::Page(p) => self.page == p,
+                Scope::Tasks => self.page.has_board(),
+                Scope::Panel(v) => self.panel == Some(v),
+            }
+    }
+
     // How long until a timer that last ran at `last` runs: zero is now, None is not while the window is like this.
     // A window that came into view since then is due at once, active or not.
     fn wait(&self, scope: Scope, last: Option<Instant>, period: Duration, now: Instant) -> Option<Duration> {
-        let shows = match scope {
-            Scope::Clock | Scope::Window => true,
-            Scope::Page(p) => self.page == p,
-            Scope::Tasks => self.page.has_board(),
-            Scope::Panel(v) => self.panel == Some(v),
-        };
-        if !self.visible || !shows {
+        if !self.shows(scope) {
             return None;
         }
         match last {
@@ -249,13 +253,6 @@ impl Every {
         self.last = None;
         self.plan(cx);
     }
-
-    pub fn set_period(&mut self, period: Duration, cx: &mut Context<Self>) {
-        if self.period != period {
-            self.period = period;
-            self.plan(cx);
-        }
-    }
 }
 
 // Runs `f` as soon as `scope` shows and then every `period` while it does, until the handle is dropped.
@@ -268,6 +265,56 @@ pub fn every<T: 'static>(
     let this = cx.weak_entity();
     Every::start(period, scope, None, cx, move |cx| {
         let _ = this.update(cx, |t, cx| f(t, cx));
+    })
+}
+
+// Reads something when it comes to show and when it changed, without a timer.
+pub struct Reads {
+    scope: Scope,
+    // It was read since it came to show, or since it last changed.
+    read: bool,
+    place: Entity<Place>,
+    run: std::rc::Rc<dyn Fn(&mut App)>,
+    _sub: Subscription,
+}
+
+impl Reads {
+    fn look(&mut self, cx: &mut Context<Self>) {
+        let shows = self.place.read(cx).shows(self.scope);
+        if shows && !self.read {
+            // Deferred: the owner may be the one that says it changed.
+            let run = self.run.clone();
+            cx.defer(move |cx| run(cx));
+        }
+        self.read = shows;
+    }
+
+    // What it reads has changed: runs now, or when it shows.
+    pub fn due(&mut self, cx: &mut Context<Self>) {
+        self.read = false;
+        self.look(cx);
+    }
+}
+
+// Runs `f` each time `scope` comes to show, and when `due` says so, until the handle is dropped.
+pub fn reads<T: 'static>(
+    scope: Scope,
+    cx: &mut Context<T>,
+    f: impl Fn(&mut T, &mut Context<T>) + 'static,
+) -> Entity<Reads> {
+    let (this, place) = (cx.weak_entity(), place(cx));
+    cx.new(|cx| {
+        let mut reads = Reads {
+            scope,
+            read: false,
+            run: std::rc::Rc::new(move |cx| {
+                let _ = this.update(cx, |t, cx| f(t, cx));
+            }),
+            _sub: cx.observe(&place, |r: &mut Reads, _, cx| r.look(cx)),
+            place,
+        };
+        reads.look(cx);
+        reads
     })
 }
 

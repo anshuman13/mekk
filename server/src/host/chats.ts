@@ -9,6 +9,7 @@ import { AgentSession } from '../session/session.js';
 import { lookAtPage } from './app/openPage.js';
 import { phoneAlarm } from './app/phoneAlarm.js';
 import { READY, firstSentence } from '../session/build/runs.js';
+import { scanSubChats } from '../agent/upkeep.js';
 import { groupOf, latestOf, linkSubChat, rootOf } from '../agent/subChats.js';
 import { linkSide, linkSpawned, spawnedOf } from '../agent/spawned.js';
 import { linkBuild } from '../board/link.js';
@@ -188,6 +189,7 @@ export async function createChat(
       .then(async () => {
         await refreshMarks();
         chat.title ||= (await rootTitle(child)) ?? '';
+        await scanSubChats();
       })
       .catch(() => {
         /* best effort: the sub chat runs fine without the link */

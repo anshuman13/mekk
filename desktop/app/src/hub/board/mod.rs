@@ -25,7 +25,6 @@ mod view;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
 
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -41,9 +40,9 @@ use super::rows::deleted;
 use super::undo::{Change, Note};
 use crate::page_text::PageText;
 use crate::shell::history::{Spot, Top};
-use crate::shell::wake::{self, Every, Scope};
+use crate::shell::wake::{self, Reads, Scope};
 use crate::sidebar::Page;
-use crate::store::{Changed, SketchDrawn, Store};
+use crate::store::{Changed, SketchDrawn, Stale, Store};
 use crate::theme::tokens;
 use crate::time::now_ms;
 use find::Find;
@@ -74,7 +73,6 @@ const CARDS_ONLY: &str = "Board && !Input";
 const FILE: &str = "gpui-board.json";
 
 // How often what waits is read while the Board shows.
-const LOOK: Duration = Duration::from_secs(5);
 
 const COLUMN_W: Pixels = px(276.);
 const COLUMN_GAP: Pixels = tokens::SPACE_8;
@@ -210,8 +208,8 @@ pub struct Board {
     unfolded: Option<&'static str>,
     // The page's width, set by the window.
     pub room: Pixels,
-    look: Entity<Every>,
-    _subs: [Subscription; 3],
+    look: Entity<Reads>,
+    _subs: [Subscription; 4],
 }
 
 impl EventEmitter<OpenSession> for Board {}
@@ -243,12 +241,18 @@ impl Board {
                 open.page.update(cx, |p, cx| p.heard(&ev.card, key, cx));
             }
         });
+        let waits = cx.subscribe(store, |b, _, stale: &Stale, cx| {
+            if *stale == Stale::Waits {
+                b.look.update(cx, Reads::due);
+            }
+        });
         // What the server said while the link was down is lost.
         let linked = cx.subscribe(store, |b, store, changed: &Changed, cx| {
-            if changed.runs {
-                b.look.update(cx, Every::due);
+            if changed.link {
+                b.look.update(cx, Reads::due);
             }
-            if !changed.link {
+            // A build can draw a linked design again.
+            if !changed.link && !changed.runs {
                 return;
             }
             if let Some(open) = b.task.as_ref().filter(|_| store.read(cx).linked) {
@@ -283,8 +287,8 @@ impl Board {
             nav: UniformListScrollHandle::new(),
             unfolded: None,
             room: px(0.),
-            look: wake::every(LOOK, Scope::Page(Page::Board), cx, Self::read_waits),
-            _subs: [rows, drawn, linked],
+            look: wake::reads(Scope::Page(Page::Board), cx, Self::read_waits),
+            _subs: [rows, drawn, waits, linked],
         }
     }
 
@@ -593,7 +597,7 @@ impl Board {
 
     // The Board shows again: something of what waited may have been opened.
     pub fn look_again(&mut self, cx: &mut Context<Self>) {
-        self.look.update(cx, Every::due);
+        self.look.update(cx, Reads::due);
     }
 
     // The page of a new task, for column `col` and the project that shows.

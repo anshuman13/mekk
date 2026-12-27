@@ -410,6 +410,15 @@ impl Api {
         self.git_get(chat, "next", &[])
     }
 
+    // How the push goes, which costs the server no run of git.
+    pub fn push_now(&self, chat: &str) -> NetResult<Option<GitPush>> {
+        #[derive(Deserialize)]
+        struct Now {
+            push: Option<GitPush>,
+        }
+        self.git_get::<Now>(chat, "push", &[]).map(|n| n.push)
+    }
+
     // Starts a push, which the server runs by itself. With `pull` what others pushed comes in first.
     pub fn start_push(&self, chat: &str, pull: bool) -> NetResult<()> {
         self.git_post(chat, "push", json!({ "start": true, "pull": pull }))

@@ -1,6 +1,6 @@
 # Deleting a chat for good
 
-Your Delete, Delete all and the hourly clean-up go through one function in the agent host
+Your Delete, Delete all and the daily clean-up go through one function in the agent host
 (`server/src/host/remove/remove.ts`), for Claude, Codex and OpenRouter chats. It takes a chat with its sub-chats, and the builds
 and side chats it started when those are archived too. One that is still in use stays, without the link.
 

@@ -28,7 +28,7 @@ import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.serialization.Serializable
 import no.pradhan.agentview.nativeapp.app.away.rememberMacAway
 import no.pradhan.agentview.nativeapp.app.hub.Hub
@@ -42,9 +42,6 @@ import no.pradhan.agentview.nativeapp.codex.Row as ItemRow
 
 // More tasks in progress come with Show all.
 private const val GOING = 5
-
-// How often what waits is read while the Board shows.
-private const val LOOK_MS = 5_000L
 
 // shared/protocol.ts BoardWait: a build with a question, one that failed or is built, or a plan to read. from is the
 // address of the Mac it is on, null for the one in use.
@@ -104,13 +101,11 @@ private fun foundIn(project: String?) =
 @Composable
 internal fun rememberLead(hub: Hub, rows: BoardRows, links: BoardLinks): Lead? {
     val mac by hub.origin.collectAsStateWithLifecycle()
-    WhileStarted(mac) {
-        while (true) {
-            hub.boardWaits.look()
-            delay(LOOK_MS)
-        }
+    val away = rememberMacAway(hub)
+    WhileStarted(mac, away) {
+        hub.waitsChanged.onSubscription { emit(Unit) }.collect { hub.boardWaits.look() }
     }
-    return if (rememberMacAway(hub)) null else leadOf(hub.boardWaits.now, rows, links)
+    return if (away) null else leadOf(hub.boardWaits.now, rows, links)
 }
 
 @Composable

@@ -167,7 +167,7 @@ export function sessionRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
     'ANY /api/runs': entry(() => d.runs()),
     // A host still on older code does not know the op and answers nothing.
     'GET /api/crons': entry(async () => (await d.host.req<ChatCron[] | undefined>({ op: 'crons' })) ?? []),
-    'DELETE /api/sessions': entry(({ url }) => removeRow(d, url)),
+    'DELETE /api/sessions': entry(({ url }) => removeRow(d, url).finally(d.savedChanged)),
     'POST /api/sessions/rename': entry(
       async ({ url, body }) => {
         const id = url.searchParams.get('id');
@@ -175,6 +175,7 @@ export function sessionRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
         if (!id || !title) return failed(400, 'id and title are required');
         if (!(await renameChat(id, title))) return failed(404, 'Session not found');
         d.host.notify({ op: 'rename', sessionId: id, title });
+        d.savedChanged();
         return { ok: true };
       },
       z.object({ title: z.string().optional() }),
@@ -190,7 +191,7 @@ export function sessionRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
       return res;
     }),
     'DELETE /api/sessions/bin': entry(({ url }) =>
-      removeForGood(d, undefined, url.searchParams.get('unmerged') === '1'),
+      removeForGood(d, undefined, url.searchParams.get('unmerged') === '1').finally(d.savedChanged),
     ),
     // The chats a delete would ask about: this one, or all archived ones.
     'GET /api/sessions/unmerged': entry(({ url }) => {
@@ -200,14 +201,14 @@ export function sessionRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
     // Several archived chats at once.
     'POST /api/sessions/bin': entry(async ({ body: { op, ids, unmerged } }) => {
       if (op === 'unmerged') return d.host.req({ op, sessions: ids }, DELETE_MS);
-      if (op === 'delete') return removeForGood(d, ids, unmerged === true);
-      const left = await restoreRows(d, ids);
+      if (op === 'delete') return removeForGood(d, ids, unmerged === true).finally(d.savedChanged);
+      const left = await restoreRows(d, ids).finally(d.savedChanged);
       return left.length ? couldNot('restore', left) : { ok: true };
     }, binBody),
     'ANY /api/sessions/bin': entry(async () => binRows(await listBin(), await listLinks())),
     // undo=1: the Undo of an Archive.
     'POST /api/sessions/restore': entry(async ({ url: { searchParams: q } }) => {
-      const [left] = await restoreRows(d, [q.get('id') ?? ''], q.get('undo') === '1');
+      const [left] = await restoreRows(d, [q.get('id') ?? ''], q.get('undo') === '1').finally(d.savedChanged);
       return left ? failed(409, left.why) : { ok: true };
     }),
     'ANY /api/sessions': entry(async () => {

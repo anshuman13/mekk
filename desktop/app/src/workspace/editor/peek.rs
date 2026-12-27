@@ -118,8 +118,12 @@ impl Editor {
         cx.notify();
     }
 
+    pub fn has_peek(&self) -> bool {
+        self.peek.is_some()
+    }
+
     // Whether the open peek's change goes into the commit: Source control's tick says it, and git for a part of a file.
-    pub(super) fn read_goes(&mut self, cx: &mut Context<Self>) {
+    pub fn read_goes(&mut self, cx: &mut Context<Self>) {
         let Some(peek) = &self.peek else { return };
         let (path, k) = (peek.path.clone(), peek.block);
         let tick = (self.tick_of)(&path, cx);

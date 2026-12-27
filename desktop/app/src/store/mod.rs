@@ -133,6 +133,24 @@ pub struct SketchDrawn {
 
 impl EventEmitter<SketchDrawn> for Store {}
 
+// Files or git of the open chat's folder may have changed: a file did, or a command or the turn ended.
+pub struct Touched;
+
+impl EventEmitter<Touched> for Store {}
+
+// Lists the server has that no message carries, so each is read again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stale {
+    // The saved and the archived chats.
+    Saved,
+    // What waits on the Board and on the other Macs.
+    Waits,
+    // The build of the desktop app.
+    DesktopApp,
+}
+
+impl EventEmitter<Stale> for Store {}
+
 // What a review found, as it is after the review or an answer.
 pub struct Found(pub ReviewFindings);
 
@@ -240,6 +258,16 @@ impl Store {
                     cx.emit(SketchDrawn { card, slug, screen });
                     return;
                 }
+                // Until the init of the chat being opened, the message is the old chat's.
+                ServerMessage::FileChanged { .. } | ServerMessage::CommandEnded => {
+                    if self.chats.settled {
+                        cx.emit(Touched);
+                    }
+                    return;
+                }
+                ServerMessage::Saved => return cx.emit(Stale::Saved),
+                ServerMessage::Waits => return cx.emit(Stale::Waits),
+                ServerMessage::DesktopApp => return cx.emit(Stale::DesktopApp),
                 msg => {
                     init = matches!(msg, ServerMessage::Init { .. });
                     answers = !matches!(msg, ServerMessage::Append { .. } | ServerMessage::Live { .. });

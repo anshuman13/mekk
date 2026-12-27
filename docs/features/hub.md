@@ -589,7 +589,7 @@ The columns, on the phone a tab for each status, are behind its menu, and each d
   moves it
 
 **Desktop** (`desktop/app/src/hub/board/`): the list is `first.rs`, with the search, New task and the menu beside the title. What
-waits is read every five seconds while the Board shows. The search (`find.rs`) opens with its icon, ⌘F or /. Its words, marked row
+waits is read when the Board opens and when the server says that it changed (`waits`), on the phone too. The search (`find.rs`) opens with its icon, ⌘F or /. Its words, marked row
 and place stay until you leave the Board.
 
 Show in columns brings the four columns (`view.rs`), with the project filter in the header. They are 276 px wide and
@@ -622,7 +622,7 @@ sent.
 
 - A sketch in the description has a bar with its name, its versions and Larger, over a picture of the page in the app's theme
   (`pictures.rs`, made as the pictures of a build's drawings are). It shows the newest version until you pick another, and
-  looks for a newer one every 45 seconds. Its menu has Open in Design (the chat that drew it), Replace and Remove from the task,
+  shows a newer one when the server says that it is drawn (`sketch`). Its menu has Open in Design (the chat that drew it), Replace and Remove from the task,
   which leaves the design alone. A sketch whose design is gone says so and offers Link another
 - Larger fills the page with the sketch itself, in a web view (`larger.rs`): a pinch, ⌘ with the wheel, or plus and minus zoom
   it, a drag moves it, and Escape or Back closes it. A click on the picture opens it too

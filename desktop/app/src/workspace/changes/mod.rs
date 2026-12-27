@@ -336,6 +336,7 @@ impl Changes {
         }
     }
 
+    // Whoever shows another chat also has it read.
     pub fn set_chat(&mut self, chat: &str, cx: &mut Context<Self>) {
         self.end_amend(cx);
         let left = std::mem::replace(&mut self.chat, chat.to_owned());
@@ -359,7 +360,7 @@ impl Changes {
         self.stopped = None;
         self.just_stopped = false;
         self.ask = None;
-        self.refresh(cx);
+        cx.notify();
     }
 
     pub fn refresh(&mut self, cx: &mut Context<Self>) {

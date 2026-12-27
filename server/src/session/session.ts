@@ -120,6 +120,8 @@ export class AgentSession implements AgentHost {
   private sent: Pick<SessionInfo, 'commands' | 'mcp' | 'told'> | null = null;
   // How the /clear that left the queue started, until the provider reports the new session id.
   private clearing: SubVia | null = null;
+  // The commands that run now.
+  private commands = new Set<string>();
   constructor(
     public cwd: string,
     driver: DriverFactory,
@@ -217,6 +219,9 @@ export class AgentSession implements AgentHost {
   }
 
   private noteTool(ev: ChatEvent) {
+    // A command can remove files or commit, which no changed file tells.
+    if (ev.kind === 'tool_use' && ev.name === 'Bash') this.commands.add(ev.id);
+    if (ev.kind === 'tool_result' && this.commands.delete(ev.toolUseId)) this.emit({ type: 'command_ended' });
     if (ev.kind === 'tool_use' && FINDINGS_TOOLS.has(ev.name) && !this.reported.has(ev.id)) {
       this.reported.add(ev.id);
       this.reportFindings(ev.input);
@@ -323,6 +328,8 @@ export class AgentSession implements AgentHost {
 
   private settled() {
     this.driver.settled();
+    this.commands.clear();
+    this.emit({ type: 'command_ended' });
     void this.readTree();
   }
 

@@ -11,7 +11,9 @@ use gpui_kit::*;
 use crate::page_text::PageText;
 use crate::settings::prefs::Prefs;
 use crate::shell::history::Spot;
-use crate::store::{Changed, ShowFile, ShowRange, Store};
+use crate::shell::wake;
+use crate::sidebar::Page;
+use crate::store::{Changed, ShowFile, ShowRange, Store, Touched};
 use changes::copies::{CloseCopies, Copies, CopyGone};
 use changes::history::{CloseHistory, History};
 use changes::{Changes, Leads, OpenDiff, ShowCopies, ShowHistory, StepDiff, Wrote};
@@ -53,8 +55,11 @@ pub struct Workspace {
     // No file is open and the terminal is folded.
     empty: bool,
     pub focus: FocusHandle,
-    // Chat events seen, and the read of git status and open files that a burst of edits waits for.
-    events: usize,
+    // Source control was not read since something changed, as it does not show.
+    late: bool,
+    // The open change in the editor waits for that read.
+    peek_waits: bool,
+    // The read of git status and open files that a burst of edits waits for.
     status_soon: Option<Task<()>>,
     _subs: Vec<Subscription>,
 }
@@ -84,8 +89,15 @@ impl Workspace {
             cx.on_focus_out(&typed, window, |w, _, window, cx| w.read_soon(window, cx)),
             cx.subscribe_in(&store, window, |w, _, changed: &Changed, window, cx| {
                 w.follow_chat(cx);
-                if changed.all || !changed.events.is_empty() {
-                    w.follow_edits(window, cx);
+                // What was said while the link was down is lost.
+                if changed.all {
+                    w.read_soon(window, cx);
+                }
+            }),
+            // A hidden window reads all of it when it is the active one again.
+            cx.subscribe_in(&store, window, |w, _, _: &Touched, window, cx| {
+                if wake::visible(cx) {
+                    w.read_soon(window, cx);
                 }
             }),
             cx.observe_window_activation(window, |w, window, cx| {
@@ -185,6 +197,17 @@ impl Workspace {
                 let shown = editor.read(cx).shown().map(str::to_owned);
                 w.explorer.update(cx, |x, cx| x.set_shown(shown, cx));
                 w.see_empty(cx);
+                // The open change says whether it goes into the commit, which Source control knows.
+                if w.late && editor.read(cx).has_peek() {
+                    w.peek_waits = true;
+                    w.read_changes(true, cx);
+                }
+            }),
+            cx.observe(&changes, |w, changes, cx| {
+                if w.peek_waits && changes.read(cx).status.is_some() {
+                    w.peek_waits = false;
+                    w.editor.update(cx, |e, cx| e.read_goes(cx));
+                }
             }),
             cx.observe(&terminal, |w, _, cx| w.see_empty(cx)),
             cx.subscribe_in(&editor, window, |w, _, ev: &GitChanged, window, cx| {
@@ -215,7 +238,8 @@ impl Workspace {
             main: Main::Editor,
             empty: true,
             focus: cx.focus_handle(),
-            events: 0,
+            late: true,
+            peek_waits: false,
             status_soon: None,
             _subs: subs,
         }
@@ -323,7 +347,7 @@ impl Workspace {
                     e.set_root(&cwd, &dir, cx);
                     e.refresh(cx)
                 });
-                self.changes.update(cx, |c, cx| c.refresh(cx));
+                self.read_changes(false, cx);
                 self.read_copies(cx);
             }
             return;
@@ -336,22 +360,22 @@ impl Workspace {
         self.search.update(cx, |s, cx| s.set_chat(&id, cx));
         self.editor.update(cx, |e, cx| e.set_chat(&id, cx));
         self.changes.update(cx, |c, cx| c.set_chat(&id, cx));
+        self.read_changes(false, cx);
         self.history.update(cx, |h, cx| h.set_chat(&id, cx));
         self.copies.update(cx, |p, cx| p.set_chat(&id, cx));
         self.read_copies(cx);
         self.terminal.update(cx, |t, cx| t.set_chat(&id, cx));
     }
 
-    // A new chat event may be an edit; one read after the burst is enough.
-    fn follow_edits(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let n = self.store.read(cx).chats.events.len();
-        if n == self.events {
-            return;
+    // Reads Source control while it shows, else when it does. `now` reads it anyway.
+    fn read_changes(&mut self, now: bool, cx: &mut Context<Self>) {
+        self.late = !now && !wake::on_page(Page::Changes, cx);
+        if !self.late {
+            self.changes.update(cx, |c, cx| c.refresh(cx));
         }
-        self.events = n;
-        self.read_soon(window, cx);
     }
 
+    // One read after a burst of edits is enough.
     fn read_soon(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.status_soon = Some(cx.spawn_in(window, async move |w, cx| {
             cx.background_executor()
@@ -363,8 +387,8 @@ impl Workspace {
 
     // Git status and the open files again, after edits made outside the editor.
     fn read_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.changes.update(cx, |c, cx| c.refresh(cx));
-        if self.pane == Pane::Explorer {
+        self.read_changes(false, cx);
+        if wake::on_page(Page::Files, cx) {
             self.explorer.update(cx, |e, cx| e.refresh(cx));
         }
         self.editor.update(cx, |e, cx| e.reload_changed(window, cx));
@@ -443,7 +467,7 @@ impl Workspace {
         match pane {
             Pane::Explorer => self.explorer.update(cx, |e, cx| e.refresh(cx)),
             Pane::Search => {}
-            Pane::Changes => self.changes.update(cx, |c, cx| c.refresh(cx)),
+            Pane::Changes => self.read_changes(true, cx),
         }
         cx.notify();
     }

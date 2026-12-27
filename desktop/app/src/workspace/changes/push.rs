@@ -79,7 +79,8 @@ impl Changes {
     }
 
     fn ask_push(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.next.as_ref().and_then(|n| Some(n.push.as_ref()?.id)) else {
+        let Some(before) = self.next.clone() else { return };
+        let Some((id, runs)) = before.push.as_ref().map(|p| (p.id, p.state == "running")) else {
             return;
         };
         if std::mem::replace(&mut self.asks, true) {
@@ -89,7 +90,11 @@ impl Changes {
         let asked = chat.clone();
         fetch(
             cx,
-            move || api.git_next(&chat).ok(),
+            // Nothing else changes while it runs.
+            move || match runs {
+                true => api.push_now(&chat).ok().map(|push| GitNext { push, ..before }),
+                false => api.git_next(&chat).ok(),
+            },
             move |c, next, cx| {
                 if c.chat != asked {
                     return;

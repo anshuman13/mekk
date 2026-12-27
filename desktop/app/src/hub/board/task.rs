@@ -26,15 +26,13 @@ use crate::held::{Field, Pick};
 use crate::hub::Hub;
 use crate::page_text::PageText;
 use crate::protocol::{CardSketch, DesignVersion, LinkableSketch};
-use crate::shell::wake::{self, Every, Scope};
+use crate::shell::wake::{self, Reads, Scope};
 use crate::theme::Theme;
 use crate::time::now_ms;
 use crate::workspace::files::fetch;
 
 // How long typed text waits for the next key before it is saved.
 const SAVE_AFTER: Duration = Duration::from_millis(700);
-// A sketch may be drawn again while its task is open.
-const LOOK_EVERY: Duration = Duration::from_secs(45);
 // The hub gets a link a moment after it is made, and until then the server knows no such sketch in the task.
 pub(super) const LOOK_AGAIN: Duration = Duration::from_millis(1500);
 const SETTLES_MS: i64 = 30_000;
@@ -202,7 +200,7 @@ pub struct TaskPage {
     pub(super) note: Option<String>,
     pub(super) adding: usize,
     saving: Option<Task<()>>,
-    _look: Entity<Every>,
+    _look: Entity<Reads>,
     _subs: Vec<Subscription>,
 }
 
@@ -241,7 +239,7 @@ impl TaskPage {
             cx.observe(&body, |_, _, cx| cx.notify()),
             cx.observe(&pictures, |_, _, cx| cx.notify()),
         ];
-        let look = wake::every(LOOK_EVERY, Scope::Tasks, cx, Self::refresh);
+        let look = wake::reads(Scope::Tasks, cx, Self::refresh);
         let refine = Refine::new(window, cx);
         let mut page = Self {
             hub,

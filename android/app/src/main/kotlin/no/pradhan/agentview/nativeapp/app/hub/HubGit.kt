@@ -1,11 +1,13 @@
 package no.pradhan.agentview.nativeapp.app.hub
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import no.pradhan.agentview.nativeapp.net.enc
 import no.pradhan.agentview.nativeapp.net.protocolJson
 import no.pradhan.agentview.nativeapp.workspace.ChangesRead
 import no.pradhan.agentview.nativeapp.workspace.GitNext
+import no.pradhan.agentview.nativeapp.workspace.GitPush
 import no.pradhan.agentview.nativeapp.workspace.GitRevFile
 import no.pradhan.agentview.nativeapp.workspace.LastCommit
 import no.pradhan.agentview.nativeapp.workspace.OpenedPull
@@ -17,11 +19,19 @@ import no.pradhan.agentview.nativeapp.workspace.parseBranchList
 import no.pradhan.agentview.nativeapp.workspace.parseCommitDiff
 import no.pradhan.agentview.nativeapp.workspace.parseGitStatus
 
+@Serializable
+private class PushNow(val push: GitPush? = null)
+
 // What Source control reads and writes in the folder of a chat.
 suspend fun Hub.gitStatus() = parseGitStatus(read("/api/git/status"))
 
 suspend fun Hub.gitNext(chat: String = pageChat): GitNext =
     protocolJson.decodeFromString(api.get("/api/git/next", chat))
+
+// How the push goes, which costs the server no run of git.
+suspend fun Hub.pushNow(chat: String): GitPush? =
+    protocolJson.decodeFromString<PushNow>(api.get("/api/git/push", chat)).push
+
 suspend fun Hub.changes() = ChangesRead(gitNext(), gitStatus())
 suspend fun Hub.branchDiff(
     base: String? = null,

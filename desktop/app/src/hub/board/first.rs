@@ -53,6 +53,8 @@ pub(super) struct First {
     // None until it was read for the first time.
     got: Option<Vec<Wait>>,
     reading: bool,
+    // It changed while it was read.
+    again: bool,
     rest: Rest,
     pub list: LongList,
     // Show all was pressed.
@@ -105,6 +107,7 @@ pub(super) struct TaskRow<'a> {
 impl Board {
     pub(super) fn read_waits(&mut self, cx: &mut Context<Self>) {
         if self.first.reading {
+            self.first.again = true;
             return;
         }
         self.first.reading = true;
@@ -119,6 +122,9 @@ impl Board {
                 if b.first.got.as_ref() != Some(&next) {
                     b.first.got = Some(next);
                     cx.notify();
+                }
+                if std::mem::take(&mut b.first.again) {
+                    b.read_waits(cx);
                 }
             });
         })

@@ -671,6 +671,12 @@ sealed interface ServerMessage {
     data class Findings(val review: ReviewFindings) : ServerMessage
     data class FileChanged(val path: String) : ServerMessage
 
+    // A command or the turn of the chat ended, so files may be gone and git may have moved.
+    data object CommandEnded : ServerMessage
+
+    // What waits on the Board or on the other Macs changed.
+    data object Waits : ServerMessage
+
     // A version of a task's sketch is being drawn, was drawn or failed.
     data class Sketch(val card: String, val slug: String, val screen: String) : ServerMessage
     data class PhoneAlarm(val id: String, val time: String, val day: String?, val label: String) : ServerMessage
@@ -689,7 +695,7 @@ sealed interface ServerMessage {
 
 // ServerMessage types the phone reads as Other on purpose.
 // shared/protocolParity.test.ts checks these plus the branches below equal shared/protocol.ts ServerMessage.
-internal val IGNORED = setOf("attention", "status", "open_file")
+internal val IGNORED = setOf("attention", "status", "open_file", "saved", "desktop_app")
 
 fun parseMessage(data: String): ServerMessage {
     val o = protocolJson.parseToJsonElement(data).jsonObject
@@ -746,6 +752,8 @@ fun parseMessage(data: String): ServerMessage {
             o["screen"]!!.jsonPrimitive.content
         )
         "file_changed" -> ServerMessage.FileChanged(o["path"]!!.jsonPrimitive.content)
+        "command_ended" -> ServerMessage.CommandEnded
+        "waits" -> ServerMessage.Waits
         "phone_alarm" -> ServerMessage.PhoneAlarm(
             o["id"]!!.jsonPrimitive.content,
             o["time"]!!.jsonPrimitive.content,

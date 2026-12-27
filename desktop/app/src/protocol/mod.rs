@@ -103,6 +103,14 @@ pub enum ServerMessage {
         text: String,
     },
     AppUpdate,
+    // A command or the turn of the chat ended.
+    CommandEnded,
+    // The saved or the archived chats changed on some device.
+    Saved,
+    // What waits on the Board or on the other Macs changed.
+    Waits,
+    // A build of the desktop app began or ended.
+    DesktopApp,
     // A version of a task's sketch is being drawn, was drawn or failed.
     Sketch {
         card: String,

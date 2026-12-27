@@ -135,6 +135,23 @@ describe('failed status fetch', () => {
     expect(allowedPeer('100.70.26.124')).toBe(false);
   });
 
+  it('refuses a removed device within a minute, without anyone asking', async () => {
+    vi.useFakeTimers();
+    try {
+      const fresh = await freshAccess();
+      fresh.loadStatus(status);
+      expect(fresh.allowedPeer('100.70.26.124')).toBe(true);
+      const before = fresh.exec.mock.calls.length;
+      vi.advanceTimersByTime(60_000);
+      expect(fresh.exec.mock.calls.length).toBe(before + 1);
+      fresh.answers[before]({ stdout: JSON.stringify({ netbirdIp: '100.70.198.21' }) });
+      for (let i = 0; i < 3; i++) await Promise.resolve();
+      expect(fresh.allowedPeer('100.70.26.124')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('retries after 2s, and after 15s following a good fetch', async () => {
     vi.useFakeTimers();
     try {

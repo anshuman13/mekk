@@ -23,7 +23,7 @@ use gpui_kit::*;
 pub use list_page::ListPage;
 
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -34,8 +34,8 @@ use crate::net::{Binned, SavedSession};
 use crate::protocol::LiveChat;
 use crate::settings::prefs::Prefs;
 use crate::shell::frames;
-use crate::shell::wake::{self, Every, Scope};
-use crate::store::{Changed, Kept, Marked, Restored, Store, ToAllChats};
+use crate::shell::wake::{self, Every, Reads, Scope};
+use crate::store::{Changed, Kept, Marked, Restored, Stale, Store, ToAllChats};
 use crate::theme::{Theme, kit, tokens};
 
 actions!(sidebar, [SelectPrev, SelectNext, OpenSelected]);
@@ -268,7 +268,9 @@ pub struct Sidebar {
     pub board: Option<AnyView>,
     // The repos and worktrees, by which the chats stand in projects.
     places: Places,
-    _places: Entity<Every>,
+    read_places: Entity<Reads>,
+    // The folders of the open chats. A new one may be a worktree that `places` does not have.
+    folders: BTreeSet<String>,
     // The Mac has a deploy service, so Going live has its icon.
     pub deploys: bool,
     // The personal projects show instead of those of work.
@@ -303,9 +305,10 @@ pub struct Sidebar {
     // An arrow key moved the cursor, so its row scrolls into view when it is drawn.
     reveal: Rc<Cell<bool>>,
     scroll: ScrollHandle,
-    _subs: [Subscription; 6],
+    _subs: [Subscription; 7],
     // Reads the saved chats and the bin, also when a live chat changes what is saved.
-    poll: Entity<Every>,
+    poll: Entity<Reads>,
+    _minute: Entity<Every>,
     live: Vec<Saved>,
     now: Now,
     // The ages as last drawn, which change by themselves.
@@ -432,9 +435,10 @@ impl EventEmitter<Started> for Sidebar {}
 impl Sidebar {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Search chats"));
-        let poll = wake::every(Duration::from_secs(60), Scope::Window, cx, |s, cx| s.load_saved(cx));
+        let poll = wake::reads(Scope::Window, cx, |s, cx| s.load_saved(cx));
+        let minute = wake::every(Duration::from_secs(60), Scope::Window, cx, |s, cx| s.see_ages(cx));
         let sessions = Scope::Panel(View::Sessions);
-        let places = wake::every(Duration::from_secs(60), sessions, cx, |s, cx| s.load_places(cx));
+        let read_places = wake::reads(sessions, cx, |s, cx| s.load_places(cx));
         Self {
             _subs: [
                 cx.subscribe(&store, |s, store, changed: &Changed, cx| {
@@ -449,11 +453,17 @@ impl Sidebar {
                     }
                     if changed.live {
                         s.new = new_waiting(&store.read(cx).chats.live);
+                        let folders = store.read(cx).chats.live.iter().map(|l| l.cwd.clone()).collect();
+                        if s.folders != folders {
+                            s.folders = folders;
+                            s.read_places.update(cx, Reads::due);
+                        }
                     }
                     let now = Now::of(store.read(cx));
                     // Marks that changed while the stream was down did not arrive.
                     if now.3 && !s.now.3 {
                         s.poll.update(cx, |p, cx| p.due(cx));
+                        s.read_places.update(cx, Reads::due);
                     }
                     if changed.live || s.now != now {
                         s.now = now;
@@ -475,6 +485,11 @@ impl Sidebar {
                     s.unlist(Some(std::slice::from_ref(&back.0)));
                     s.edited(cx);
                 }),
+                cx.subscribe(&store, |s, _, stale: &Stale, cx| {
+                    if *stale == Stale::Saved {
+                        s.poll.update(cx, Reads::due);
+                    }
+                }),
                 cx.subscribe(&store, |s, _, _: &ToAllChats, cx| s.open_page(Page::AllChats, cx)),
                 cx.subscribe(&filter, |_, _, e: &InputEvent, cx| {
                     if matches!(e, InputEvent::Change) {
@@ -483,6 +498,7 @@ impl Sidebar {
                 }),
             ],
             poll,
+            _minute: minute,
             live: Vec::new(),
             now: Now::default(),
             ages: Vec::new(),
@@ -502,7 +518,8 @@ impl Sidebar {
             pulls: None,
             board: None,
             places: Places::default(),
-            _places: places,
+            read_places,
+            folders: BTreeSet::new(),
             deploys: false,
             personal: false,
             bin: None,
@@ -576,15 +593,28 @@ impl Sidebar {
                     s.bin = Some(bin);
                     cx.notify();
                 }
-                let now = now();
-                let ages = s.saved.iter().map(|c| projects::ago(now - c.last_modified)).collect();
-                if s.ages != ages {
-                    s.ages = ages;
-                    cx.notify();
-                }
+                s.see_ages(cx);
             });
         })
         .detach();
+    }
+
+    fn see_ages(&mut self, cx: &mut Context<Self>) {
+        let now = now();
+        let ages = self
+            .saved
+            .iter()
+            .map(|c| projects::ago(now - c.last_modified))
+            .collect();
+        if self.ages != ages {
+            self.ages = ages;
+            cx.notify();
+        }
+    }
+
+    // A menu with the branches and worktrees opens, and shows them as they are now once they are read.
+    fn opens_places(&mut self, cx: &mut Context<Self>) {
+        self.read_places.update(cx, Reads::due);
     }
 
     // The pins and mutes the server holds, by the row they are on. Without an answer they stay as they were.

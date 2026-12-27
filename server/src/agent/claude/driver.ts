@@ -49,8 +49,6 @@ import { forkAt } from './sessions/forkAt.js';
 import { pointBefore } from './sessions/pointBefore.js';
 import { addedDirs, saveAddedDirs } from './addedDirs.js';
 
-const USAGE_EVERY = 10 * 60_000;
-
 export type ClaudeOptions = {
   resume?: string;
   fork?: boolean;
@@ -76,7 +74,6 @@ export class ClaudeDriver implements AgentDriver {
   private q: Query | null = null;
   private closed = false;
   private input = new InputQueue(() => this.closed);
-  private usageTimer: ReturnType<typeof setInterval> | undefined;
 
   private live: StreamText;
 
@@ -308,7 +305,6 @@ export class ClaudeDriver implements AgentDriver {
   close() {
     this.closed = true;
     this.longCommand.close();
-    clearInterval(this.usageTimer);
     this.watchHistory(false);
     this.input.release(false);
     this.q?.close();
@@ -378,10 +374,6 @@ export class ClaudeDriver implements AgentDriver {
     void this.consume();
     void this.loadMeta();
     void this.loadUsage();
-    // Plan usage also moves from other chats and other devices, so an idle chat reads it again every few minutes.
-    clearInterval(this.usageTimer);
-    this.usageTimer = setInterval(() => void this.loadUsage(), USAGE_EVERY);
-    this.usageTimer.unref?.();
   }
 
   private applySettings(q: Query) {

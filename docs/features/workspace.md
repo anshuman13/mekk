@@ -45,10 +45,12 @@ The phone's page is in [layout.md](layout.md#source-control-on-the-phone).
   it and Cancel. The button says whether files go in as well. Cancel, Escape and a switch to another chat bring back what
   stood in the field before; a message you had changed returns the next time for that commit. The entry is off for a pushed
   commit and for a merge, and its tooltip says why. It is refused when another commit came on top meanwhile
-- **Push** runs on the server (`history/push.ts`), and the page asks each second how it goes (`push.rs`), so you can leave it. It
+- **Push** runs on the server (`history/push.ts`), and the page asks each second how it goes (`push.rs`, `GET /api/git/push`, which runs no git), so you can leave it. It
   shows the last line the checks printed and Stop. A failed check shows its last lines, with Ask for a fix, which goes to the
   chat, and Push again. When others pushed first, Pull, then push merges their work. When GitHub does not answer the
   commits stay and Retry is there. Push makes a new branch on `origin` and never forces
+- **It reads git again** when a file of the chat changed, a command or the turn ended (`command_ended`), you come back to Mekk or
+  you open it. While it does not show it reads nothing. The phone does the same
 - **After a push** the box says what is on GitHub and where: on a branch, in a pull request, or on the default branch. Its button
   leads on: Open a pull request, Open the pull request, See what can go live when Deploy is set up and the project has a
   production place, or Sign in to GitHub. Back to the chat stands beside it, and alone when nothing comes next. While the page shows it

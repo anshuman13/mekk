@@ -4,8 +4,9 @@ import path from 'node:path';
 import { readJsonSync, writeJsonSync } from '../../../../shared/node/json.js';
 import { DAY } from '../../../../shared/time.js';
 import { STATE_DIR } from '../../config.js';
+import { log } from '../../log.js';
 import type { Undone } from '../../../../shared/protocol.js';
-import { type Home, homeOf, keepingText, projectOf, refuseOutside } from '../undone.js';
+import { dropOldCopies, type Home, homeOf, keepingText, projectOf, refuseOutside } from '../undone.js';
 import { type KeptFile, hashOf, keepFile, putBack, stateOf, untouched } from './files.js';
 
 // The files of one undo as they were before it. at: when it was last added to. A file that came back stays in it, so that
@@ -153,4 +154,14 @@ function chatFiles() {
       if (names.includes('copy.json')) return [];
       return names.filter((n) => n.endsWith('.json')).map((n) => ({ owner: d.name, id: n.slice(0, -5) }));
     });
+}
+
+// Drops the copies that are too old, those of ../undone.ts too, now and every 6 hours.
+export function startDroppingCopies() {
+  const drop = () => {
+    undone.prune();
+    void dropOldCopies().catch((err) => log('git', 'could not remove old copies', err));
+  };
+  drop();
+  setInterval(drop, 6 * 60 * 60_000).unref();
 }

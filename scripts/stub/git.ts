@@ -530,6 +530,7 @@ function gitNext(): GitNext {
 
 export const gitGet: Record<string, (u: URL) => unknown> = {
   '/api/git/next': gitNext,
+  '/api/git/push': () => ({ push: gitNext().push ?? null }),
   '/api/git/status': () => ({
     branch: repo.lacks === 'git' ? '' : repo.branch,
     ...(repo.parts && { parts: repo.parts }),

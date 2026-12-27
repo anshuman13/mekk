@@ -6,7 +6,6 @@ import type { Undone } from '../../../shared/protocol.js';
 import { readJson, writeJson } from '../../../shared/node/json.js';
 import { errText } from '../../../shared/util.js';
 import { STATE_DIR } from '../config.js';
-import { log } from '../log.js';
 import { git, LITERAL } from './history/gitExec.js';
 import { mainCheckout } from './checkout.js';
 import { insideReal, real } from './paths.js';
@@ -333,10 +332,4 @@ export async function dropOldCopies() {
     const at = copy?.at ?? (await stat(folder(id)).catch(() => null))?.mtimeMs ?? Date.now();
     if (Date.now() - at > KEEP_MS) await rm(folder(id), { recursive: true, force: true });
   }
-}
-
-export function startDroppingCopies() {
-  const drop = () => void dropOldCopies().catch((err) => log('git', 'could not remove old copies', err));
-  drop();
-  setInterval(drop, 6 * 60 * 60_000).unref();
 }

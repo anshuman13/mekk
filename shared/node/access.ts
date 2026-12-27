@@ -4,6 +4,9 @@ import path from 'node:path';
 import { exec, execSync } from './exec.js';
 
 const NETBIRD = ['/opt/homebrew/bin/netbird', '/usr/local/bin/netbird'].find((p) => existsSync(p)) ?? 'netbird';
+// The timer below asks this often. A removed device can keep its access that long.
+const EVERY = 60_000;
+// The least time between two asks for a device that is not listed.
 const TTL = 15_000;
 const RETRY = 2_000;
 
@@ -17,7 +20,7 @@ export type NetbirdStatus = {
   peers?: { details?: NetbirdPeer[] | null };
 };
 
-// Only this Mac and the peers NetBird lists may connect. The list comes from `netbird status --json`, refreshed every 15s, or after 2s following a failed fetch.
+// Only this Mac and the peers NetBird lists may connect. The list comes from `netbird status --json`, refreshed every minute, when a device that is not listed connects, or after 2s following a failed fetch.
 let status: NetbirdStatus | null = null;
 let peers = new Set<string>();
 let fetched = 0;
@@ -61,7 +64,10 @@ export function loadStatus(json: string | null) {
 }
 
 export function netbirdStatus(): Promise<NetbirdStatus | null> {
-  if (Date.now() - fetched < TTL) return Promise.resolve(status);
+  return Date.now() - fetched < TTL ? Promise.resolve(status) : fetchStatus();
+}
+
+function fetchStatus() {
   fetching ??= exec(NETBIRD, ['status', '--json'], { timeout: 5000, maxBuffer: 16 * 1024 * 1024 })
     .then(
       (r) => r.stdout,
@@ -79,7 +85,17 @@ try {
 } catch {
   loadStatus(null);
 }
-setInterval(() => void netbirdStatus(), TTL).unref();
+
+const followers = new Set<() => void>();
+// Runs `f` each minute, after the list was read again.
+export const onNetbird = (f: () => void) => {
+  followers.add(f);
+  return () => void followers.delete(f);
+};
+setInterval(async () => {
+  await fetchStatus();
+  for (const f of followers) f();
+}, EVERY).unref();
 
 const loopback = (a: string) => a === '127.0.0.1' || a === '::1';
 
@@ -205,6 +221,6 @@ export function listenOn(start: (hostname: string) => unknown, watch = true) {
     }
   };
   add();
-  if (watch) setInterval(() => void netbirdStatus().then(add), 60_000).unref();
+  if (watch) onNetbird(add);
   return add;
 }

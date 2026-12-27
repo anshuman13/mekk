@@ -2,7 +2,6 @@
 // server of the Mac in use knows them all (server/src/integrations/waiting/card.ts).
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::Duration;
 
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -19,8 +18,6 @@ use crate::theme::{Colors, kit, tokens};
 use crate::time::{clock, now_ms};
 use tilework_gpui::Button;
 
-// How often it is read while the brief names such a chat.
-pub const LOOK: Duration = Duration::from_secs(5);
 const DAY: i64 = 24 * 3_600_000;
 // An answered card stays away until the answer has reached its Mac. The server says for a minute that one did not.
 const ANSWERED: i64 = 70_000;
@@ -90,13 +87,20 @@ pub struct OpenElsewhere {
 pub struct Others {
     got: Option<Elsewhere>,
     reading: bool,
+    // They changed since they were read.
+    pub late: bool,
     // When a request of theirs was answered here.
     answered: HashMap<String, i64>,
 }
 
 impl Others {
     pub fn unread(&self) -> bool {
-        self.got.is_none()
+        self.got.is_none() || self.late
+    }
+
+    pub fn forget(&mut self) {
+        let now = now_ms();
+        self.answered.retain(|_, at| now - *at < ANSWERED);
     }
 }
 
@@ -112,6 +116,7 @@ impl Home {
             return;
         }
         self.others.reading = true;
+        self.others.late = false;
         let api = self.hub.read(cx).api();
         cx.spawn(async move |this, cx| {
             let got = cx.background_spawn(async move { api.waits_elsewhere() }).await;
@@ -119,10 +124,12 @@ impl Home {
                 h.others.reading = false;
                 // Without an answer what was read before stays.
                 let next = got.ok().or_else(|| h.others.got.clone()).unwrap_or_default();
-                let now = now_ms();
-                h.others.answered.retain(|_, at| now - *at < ANSWERED);
+                h.others.forget();
                 if h.others.got.as_ref() != Some(&next) {
                     h.others.got = Some(next);
+                }
+                if h.others.late {
+                    h.read_others(cx);
                 }
                 cx.notify();
             });
