@@ -127,6 +127,11 @@ data class PullComment(
     val agent: AgentRow? = null
 )
 
+// The question before a merge. stops: something is in the way, so Cancel is the main button.
+// way: as picked last for the project.
+@Serializable
+data class PullMerge(val stops: Boolean = false, val text: String = "", val way: String = "squash")
+
 // Your review, in the words the server writes for both apps (shared/protocol.ts PullReview).
 @Serializable
 data class PullReview(
@@ -137,6 +142,7 @@ data class PullReview(
     val line: String = "",
     val button: PullButton? = null,
     val also: PullButton? = null,
+    val merge: PullMerge? = null,
     val read: List<String> = emptyList(),
     val opened: List<String> = emptyList(),
     val newer: NewerPull? = null,
@@ -224,19 +230,28 @@ fun checkDot(state: String) = when (state) {
     else -> DotState.Faint
 }
 
-data class GhProblem(val title: String, val text: String, val cmd: String?)
+data class GhProblem(val title: String, val text: String, val cmd: String?, val signIn: Boolean = false)
 
 fun ghProblem(error: String): GhProblem? = when {
     Regex(
         "not installed",
         RegexOption.IGNORE_CASE
-    ).containsMatchIn(error) -> GhProblem("GitHub CLI not installed", "Install it, then refresh.", "brew install gh")
+    ).containsMatchIn(error) -> GhProblem(
+        "GitHub is not connected",
+        "Pull requests show here once the GitHub CLI is installed on the Mac.",
+        "brew install gh"
+    )
     Regex(
         "not logged in",
         RegexOption.IGNORE_CASE
     ).containsMatchIn(
         error
-    ) -> GhProblem("Not signed in to GitHub", "Sign in with the GitHub CLI, then refresh.", "gh auth login")
+    ) -> GhProblem(
+        "GitHub is not connected",
+        "The pull requests that wait for you show here once you are signed in.",
+        null,
+        signIn = true
+    )
     Regex(
         "no GitHub remote",
         RegexOption.IGNORE_CASE
@@ -254,7 +269,12 @@ fun mergeBody(method: String, sha: String) = buildJsonObject {
 
 // What a merge answers: the branch it went into, and whether that can go live from there
 // (shared/protocol.ts MergedPull).
-@Serializable data class ActedPull(val base: String? = null, val live: Boolean = false)
+@Serializable data class ActedPull(
+    val base: String? = null,
+    val live: Boolean = false,
+    // Its branch is gone on GitHub.
+    val removed: Boolean = false
+)
 
 fun parseActedPull(body: String): ActedPull = protocolJson.decodeFromString(ActedPull.serializer(), body)
 
@@ -271,6 +291,14 @@ val MERGE_WAYS = listOf(
     MergeWay("merge", "Merge commit", "Merge with a merge commit"),
     MergeWay("rebase", "Rebase", "Rebase and merge"),
 )
+
+fun wayOf(id: String?) = MERGE_WAYS.firstOrNull { it.id == id } ?: MERGE_WAYS[0]
+
+fun wayBody(method: String) = buildJsonObject { put("method", method) }.toString()
+
+// GitHub did not merge because somebody has to approve it first.
+fun lacksReview(error: String) =
+    Regex("approving review|review is required", RegexOption.IGNORE_CASE).containsMatchIn(error)
 
 fun branchPr(prs: List<PullRequest>, branch: String, number: Int? = null) =
     prs.firstOrNull { it.number == number } ?: prs.firstOrNull { branch.isNotEmpty() && it.branch == branch }

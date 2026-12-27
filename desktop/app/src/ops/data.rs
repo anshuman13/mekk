@@ -292,6 +292,16 @@ pub struct PullRows {
     pub agent: Option<PullAgent>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct PullMerge {
+    // Something is in the way, so Cancel is the main button.
+    pub stops: bool,
+    pub text: String,
+    // The way picked last for the project.
+    pub way: String,
+}
+
 // Your review of one pull request, in the words of the server. It is the answer to each write.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct PullReview {
@@ -304,6 +314,8 @@ pub struct PullReview {
     pub button: Option<PullButton>,
     // Beside the main one, on your own pull request.
     pub also: Option<PullButton>,
+    // The question before a merge, None once it is merged or closed.
+    pub merge: Option<PullMerge>,
     pub read: Vec<String>,
     pub opened: Vec<String>,
     pub newer: Option<PullNewer>,
@@ -355,6 +367,9 @@ pub struct MergedPull {
     pub base: String,
     // It can go to customers from there.
     pub live: bool,
+    // Its branch is gone on GitHub.
+    #[serde(default)]
+    pub removed: bool,
 }
 
 // The folder and prompt of a chat for a pull request.

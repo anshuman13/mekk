@@ -7,13 +7,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.anshuman13.tilework.Button
+import io.github.anshuman13.tilework.ButtonRow
+import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.PageHeader
@@ -28,6 +32,7 @@ import no.pradhan.agentview.nativeapp.app.hub.pulls
 import no.pradhan.agentview.nativeapp.app.menu.DEPLOY_ROUTE
 import no.pradhan.agentview.nativeapp.app.menu.PULLS_ROUTE
 import no.pradhan.agentview.nativeapp.app.pageText
+import no.pradhan.agentview.nativeapp.codex.setup.GITHUB
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.LoadState
 import no.pradhan.agentview.nativeapp.ui.PageBody
@@ -35,6 +40,7 @@ import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.agoShort
 import no.pradhan.agentview.nativeapp.ui.isoMillis
 import no.pradhan.agentview.nativeapp.ui.itemGroup
+import no.pradhan.agentview.nativeapp.ui.openLink
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
 import no.pradhan.agentview.nativeapp.workspace.StepDoes
@@ -64,7 +70,14 @@ fun PullsScreen(hub: Hub, onBack: () -> Unit, initial: Int? = null) {
             merged = null
             open = null
         }
-        MergedPage(hub, chat, m, leave, onBack)
+        val next = load.data?.let { prs -> prGroups(prs).flatMap { it.prs } }?.firstOrNull { it.number != m.number }
+        val go = next?.let {
+            {
+                merged = null
+                open = it.number
+            }
+        }
+        MergedPage(hub, chat, m, go, leave, onBack)
         return
     }
     if (number != null) {
@@ -73,7 +86,7 @@ fun PullsScreen(hub: Hub, onBack: () -> Unit, initial: Int? = null) {
             refresh()
         }
         PullScreen(hub, chat, number, { if (initial != null) onBack() else list() }, list, refresh) { acted ->
-            merged = acted.base?.let { Merged(number, it, acted.live) }
+            merged = acted.base?.let { Merged(number, it, acted.live, acted.removed) }
             refresh()
         }
         return
@@ -91,7 +104,7 @@ fun PullsScreen(hub: Hub, onBack: () -> Unit, initial: Int? = null) {
                 val problem = ghProblem(load.error)
                 val prs = load.data
                 when {
-                    problem != null -> item { GhProblemState(problem, refresh) }
+                    problem != null -> item { GhProblemState(hub, problem, refresh) }
                     prs == null || load.error.isNotEmpty() -> item { LoadState("the pull requests", load, refresh) }
                     prs.isEmpty() -> item { EmptyState("No open pull requests", small = false) }
                 }
@@ -114,15 +127,23 @@ fun PullsScreen(hub: Hub, onBack: () -> Unit, initial: Int? = null) {
 }
 
 // A pull request you merged here, and where it went.
-private data class Merged(val number: Int, val base: String, val live: Boolean) : java.io.Serializable
+private data class Merged(val number: Int, val base: String, val live: Boolean, val removed: Boolean) :
+    java.io.Serializable
 
 // What comes after a merge, with the words of Source control. Back is the list.
 @Composable
-private fun MergedPage(hub: Hub, chat: String, m: Merged, onBack: () -> Unit, onClose: () -> Unit) {
+private fun MergedPage(
+    hub: Hub,
+    chat: String,
+    m: Merged,
+    onNext: (() -> Unit)?,
+    onBack: () -> Unit,
+    onClose: () -> Unit
+) {
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize()) {
         PageHeader("Pull requests", onBack = onBack)
-        StepWords(mergedStep(m.number, m.base, m.live), { does ->
+        StepWords(mergedStep(m.number, m.base, m.live, m.removed), { does ->
             when {
                 does == StepDoes.LIVE -> hub.go(Place(DEPLOY_ROUTE))
                 hub.history.value.top.route == PULLS_ROUTE -> hub.showChat(chat)
@@ -130,16 +151,30 @@ private fun MergedPage(hub: Hub, chat: String, m: Merged, onBack: () -> Unit, on
                 else -> onClose()
             }
         })
+        if (onNext != null) ButtonRow { Button("Next pull request", onNext, fill = true) }
     }
 }
 
 @Composable
-private fun GhProblemState(problem: GhProblem, onRetry: () -> Unit) = EmptyState(
-    problem.title,
-    hint = problem.text + problem.cmd?.let { "\n$it" }.orEmpty(),
-    small = false,
-    action = { Button("Retry", onRetry) }
-)
+private fun GhProblemState(hub: Hub, problem: GhProblem, onRetry: () -> Unit) {
+    val link = openLink()
+    val signs = hub.setup.signing
+    // The sign-in ended, well or not.
+    val retry by rememberUpdatedState(onRetry)
+    LaunchedEffect(signs == null) { if (signs == null && problem.signIn) retry() }
+    EmptyState(
+        problem.title,
+        hint = problem.text + problem.cmd?.let { "\n$it" }.orEmpty(),
+        small = false,
+        action = {
+            if (problem.signIn && !hub.readOnly) {
+                Button("Connect", { hub.setup.signIn(GITHUB, open = link) }, variant = ButtonVariant.Filled)
+            } else {
+                Button("Retry", onRetry)
+            }
+        }
+    )
+}
 
 @Composable
 private fun PrRow(pr: PullRequest, now: Long, onClick: () -> Unit) {

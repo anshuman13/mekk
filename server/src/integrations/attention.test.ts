@@ -80,6 +80,22 @@ describe('fixCi', () => {
     expect(fix).toHaveBeenCalledTimes(3);
   });
 
+  it('keeps to one chat for a pull request while it works or waits for you', async () => {
+    const fix = vi.fn(async () => 'chat1');
+    const started = new Map<string, string>();
+    const failing = (sha: string) => itemsFor('/w/r', [pr(1, { checks: 'failure', sha })], []);
+    let works = true;
+    const run = (list: ReturnType<typeof failing>) => fixCi(list, [], fix, started, () => works);
+    await run(failing('one'));
+    const pushed = failing('two');
+    await run(pushed);
+    expect(fix).toHaveBeenCalledTimes(1);
+    expect(pushed[0].fixing).toBe('chat1');
+    works = false;
+    await run(failing('two'));
+    expect(fix).toHaveBeenCalledTimes(2);
+  });
+
   it('does not start a second chat for a commit saved before a restart', async () => {
     const file = path.join(mkdtempSync(path.join(os.tmpdir(), 'autofix-')), 'autofix.json');
     writeFileSync(file, JSON.stringify({ sha1: 'chat1' }));

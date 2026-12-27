@@ -130,8 +130,8 @@ pub struct One {
     pub found: Option<Result<Option<ReviewFindings>, String>>,
     // The commit the question before Approve is about, while it is open.
     pub asks: Option<String>,
-    // The way to merge that is picked and the commit, while the question is open.
-    pub merging: Option<(usize, String)>,
+    // The commit the question before a merge is about, while it is open.
+    pub merging: Option<String>,
     // Something goes to GitHub, or a comment to the server.
     pub sending: bool,
     pub saving: bool,
@@ -235,7 +235,7 @@ impl One {
             "failed": r.failed.as_ref().map(|f| &f.text),
             "refused": self.refused,
             "asks": self.asks.is_some(),
-            "merging": self.merging.as_ref().map(|m| m.0),
+            "merging": self.merging.is_some(),
             "writing": self.field.is_some(),
             "sending": self.sending,
             "fixing": self.fixing.is_some(),

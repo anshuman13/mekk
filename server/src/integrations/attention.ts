@@ -150,6 +150,7 @@ let items: AttentionItem[] = [];
 let seen = new Map<string, number>();
 let autofix: string[] | false = false;
 let fixer: ((item: AttentionItem) => Promise<string>) | null = null;
+let busy: (chat: string) => boolean = () => false;
 let loaded: Promise<void> | null = null;
 let onChange: (items: AttentionItem[]) => void = () => {
   // Nobody listens until onAttention sets a listener.
@@ -213,21 +214,28 @@ export async function loadFixes(file = FIXES) {
   return new Map(Object.entries(await readJson<Record<string, string>>(file, {})));
 }
 
-// One fix chat per failing head commit; the commit to chat map is kept in autofix.json. The autofix key in attention.json
+// One fix chat per failing head commit, and one at a time for a pull request; the commit to chat map is kept in autofix.json. The autofix key in attention.json
 // lists repo names, an empty list means every repo, false or missing turns it off.
 export async function fixCi(
   list: AttentionItem[],
   repos: string[] | false,
   fix: (item: AttentionItem) => Promise<string>,
   started = fixes,
+  atWork: (chat: string) => boolean = () => false,
 ) {
   if (repos === false) return;
-  for (const it of list) {
-    if (it.kind !== 'ci' || !it.sha) continue;
-    if (!started.has(it.sha) && (!repos.length || repos.includes(it.repo)))
-      started.set(it.sha, await fix(it).catch(() => ''));
-    it.fixing = started.get(it.sha) || undefined;
-  }
+  const chatFor = async (it: AttentionItem, sha: string) => {
+    if (started.has(sha)) return started.get(sha);
+    // The chat of the commit before still works on it, or waits for you.
+    const before = started.get(it.id);
+    if (before && atWork(before)) return before;
+    if (repos.length && !repos.includes(it.repo)) return '';
+    const chat = await fix(it).catch(() => '');
+    started.set(sha, chat);
+    if (chat) started.set(it.id, chat);
+    return chat;
+  };
+  for (const it of list) if (it.kind === 'ci' && it.sha) it.fixing = (await chatFor(it, it.sha)) || undefined;
 }
 
 // Somebody asks for your review: a press opens the pull request, in a chat of its project.
@@ -293,7 +301,7 @@ async function poll(src: Sources) {
   const fresh = merge(found);
   if (fixer) {
     const before = fixes.size;
-    await fixCi(items, autofix, fixer);
+    await fixCi(items, autofix, fixer, fixes, busy);
     if (fixes.size !== before)
       await writeJson(FIXES, Object.fromEntries([...fixes].filter(([, chat]) => chat))).catch(() => {
         // The map stays in memory; the next poll that starts a fix writes it again.
@@ -308,8 +316,27 @@ async function poll(src: Sources) {
   return items;
 }
 
-export function startAttention(src: () => Sources, fix: (item: AttentionItem) => Promise<string>) {
+export async function fixesChecks() {
+  loaded ??= load();
+  await loaded;
+  return autofix !== false;
+}
+
+// The switch. On keeps the repos the file names, else it is for every one.
+export async function setFixesChecks(on: boolean) {
+  if ((await fixesChecks()) === on) return;
+  autofix = on ? [] : false;
+  await save();
+}
+
+// atWork: a fix chat that works or waits for you.
+export function startAttention(
+  src: () => Sources,
+  fix: (item: AttentionItem) => Promise<string>,
+  atWork: (chat: string) => boolean,
+) {
   fixer = fix;
+  busy = atWork;
   void refreshAttention(src());
   setInterval(() => void refreshAttention(src()), EVERY).unref();
 }

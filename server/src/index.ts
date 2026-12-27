@@ -205,9 +205,13 @@ function attentionSources(extra: string[] = []) {
   };
 }
 const fixChat = (item: AttentionItem) =>
-  host.req<string>({ op: 'ask', cwd: item.cwd, prompt: item.prompt, fresh: true });
+  host.req<string>({ op: 'ask', cwd: item.cwd, prompt: item.prompt, fresh: true, title: `Fix checks: ${item.title}` });
+const atWork = (chat: string) => {
+  const c = live.chats.get(chat);
+  return !!c && (c.running || c.pending > 0);
+};
 void startFollowing((session) => bySession(session));
-startAttention(attentionSources, fixChat);
+startAttention(attentionSources, fixChat, atWork);
 startHubBackup();
 // Also without a pull: the APK can be stale from an earlier run. Phones install a new build on app_update.
 const apk = apkShare({

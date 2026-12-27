@@ -62,6 +62,8 @@ pub struct Settings {
     pub accounts: Option<ClaudeAccounts>,
     pub router: Option<RouterView>,
     pub router_open: bool,
+    // Remove key was pressed, and asks first.
+    key_asks: bool,
     pub busy: bool,
     pub note: Option<String>,
     // The note says what was saved, not what went wrong.
@@ -143,6 +145,7 @@ impl Settings {
             accounts: None,
             router: None,
             router_open: false,
+            key_asks: false,
             busy: false,
             note: None,
             unread: None,
@@ -387,6 +390,7 @@ impl Settings {
         self.busy = true;
         self.note = None;
         let first = self.router.is_none();
+        let rekeyed = patch.as_ref().is_some_and(|p| p.get("key").is_some());
         let key = patch.as_ref().and_then(|p| p["key"].as_str().map(str::to_owned));
         self.fetch(
             move |api| {
@@ -406,6 +410,9 @@ impl Settings {
                     s.key.update(cx, |i, cx| i.set_value("", window, cx));
                 }
                 s.router = Some(v);
+                if rekeyed {
+                    s.load(window, cx);
+                }
             },
             window,
             cx,
@@ -416,12 +423,18 @@ impl Settings {
         self.model.read(cx).value().trim().to_string()
     }
 
+    fn ask_key(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.key_asks = on;
+        cx.notify();
+    }
+
     pub fn save_key(&mut self, remove: bool, window: &mut Window, cx: &mut Context<Self>) {
         let key = self.key.read(cx).value().trim().to_string();
         // While another save runs this one would be dropped, and the typed key with it.
         if self.busy || (!remove && key.is_empty()) {
             return;
         }
+        self.key_asks = false;
         let patch = if remove {
             json!({ "key": null })
         } else {

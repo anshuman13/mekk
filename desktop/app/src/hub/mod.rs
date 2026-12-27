@@ -24,6 +24,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use gpui_kit::prelude::*;
 use gpui_kit::{App, AppContext, Context, Div, Entity, div};
 use hubstore::sync::{Row, TABLES, num, text};
 use hubstore::{LocalStore, Synced};
@@ -31,6 +32,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::net::{Api, unreached};
+use crate::ops::mcp::CONNECTORS_URL;
 use crate::shell::wake::{self, Every, Scope};
 use crate::theme::{Colors, kit};
 use crate::time::now_ms;
@@ -83,6 +85,16 @@ pub struct Hub {
     // The app quits: a write is made at once, as nothing runs after it. The next start sends it to the hub.
     pub quitting: bool,
     _timer: Entity<Every>,
+}
+
+// A page whose source is not connected, with the way to connect it.
+pub fn connect_state(icon: &str, title: &'static str, text: &'static str, c: &Colors) -> Div {
+    let connect = kit::primary("connect", "Connect", "", c).on_click(|_, _, cx| cx.open_url(CONNECTORS_URL));
+    div()
+        .flex()
+        .flex_col()
+        .child(kit::empty_state(icon, title, text, c))
+        .child(div().flex().justify_center().child(connect))
 }
 
 impl Hub {
@@ -173,6 +185,13 @@ impl Hub {
     }
 
     // A page without rows. While the sync fails it may only look empty, and the shell's line above it says so.
+    // Mordin has never read any of these: they were not set up, or have failed from the start.
+    pub fn not_connected(&self, scan: &str) -> bool {
+        let of = |s: &&Value| s["scan"].as_str().is_some_and(|n| n.starts_with(scan));
+        let mut of = self.scans.iter().filter(of).peekable();
+        of.peek().is_some() && of.all(|s| s["missing"] == true || s["ok"].is_null())
+    }
+
     pub fn empty_state(&self, icon: &str, title: &'static str, text: &'static str, c: &Colors) -> Div {
         if self.unsynced.is_some() {
             return div();

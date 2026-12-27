@@ -144,7 +144,7 @@ export function autopilotState(db: Database, now = Date.now()) {
     )
     .all(PROFILE) as Logged[];
   const trying = new Set(failedReplies(db, config, now).flatMap((f) => (f.tries < MAX_TRIES ? [f.id] : [])));
-  const texts = config.away?.to ? { hold: holdNote(config.away), marker: marker(config.away) } : null;
+  const texts = config.away?.to ? { hold: holdNote(config.away, now), marker: marker(config.away, now) } : null;
   return {
     config,
     mode: modeOf(config, now),
@@ -189,13 +189,18 @@ export function awayStart(c: AutopilotInput, now = Date.now()) {
   return modeOf(c, now) === 'away' && c.away?.from ? new Date(`${c.away.from}T00:00:00`).getTime() : 0;
 }
 
-const pretty = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+// With the year when it is not this one.
+const pretty = (d: string, now: number) => {
+  const day = new Date(`${d}T12:00:00`);
+  const other = day.getFullYear() !== new Date(now).getFullYear();
+  return day.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...(other && { year: 'numeric' }) });
+};
 
-export const marker = (a: Away, owner = ownerName()) =>
-  `(auto-reply from ${owner}'s assistant: away until ${pretty(a.to)}${a.backup ? `, ${a.backup} covers meanwhile` : ''})`;
+export const marker = (a: Away, now: number, owner = ownerName()) =>
+  `(auto-reply from ${owner}'s assistant: away until ${pretty(a.to, now)}${a.backup ? `, ${a.backup} covers meanwhile` : ''})`;
 
-export const holdNote = (a: Away, owner = ownerName()) =>
-  `Hi, this is an auto-reply: ${owner} is away until ${pretty(a.to)} and will see this on return.${a.backup ? ` ${a.backup} covers meanwhile.` : ''}${a.note ? ` ${a.note}` : ''}`;
+export const holdNote = (a: Away, now: number, owner = ownerName()) =>
+  `Hi, this is an auto-reply: ${owner} is away until ${pretty(a.to, now)} and will see this on return.${a.backup ? ` ${a.backup} covers meanwhile.` : ''}${a.note ? ` ${a.note}` : ''}`;
 
 // What the scan prompt adds while I am away, so drafts stay factual and name the backup.
 export function awayLines(c: AutopilotInput, now = Date.now()) {
@@ -539,10 +544,10 @@ async function awayReply(
 ) {
   const sent = (r: Sent) => r.status === 'sent' || r.status === 'dry';
   if (tier === 'answer' && a.draft && (a.confidence ?? 0) >= (c.min_confidence ?? 0.8)) {
-    const r = await sendReply(db, c, a, 'answer', `${marker(away)} ${a.draft}`, now, post);
+    const r = await sendReply(db, c, a, 'answer', `${marker(away, now)} ${a.draft}`, now, post);
     (sent(r) ? out.answered : out.skipped).push(a.title);
   } else if (holdDue(db, a.from, now, c)) {
-    const r = await sendReply(db, c, a, 'hold', holdNote(away), now, post);
+    const r = await sendReply(db, c, a, 'hold', holdNote(away, now), now, post);
     (sent(r) ? out.held : out.skipped).push(a.title);
   } else skipFollowup(db, a, 'second ask within 3 days of a holding note', out);
 }

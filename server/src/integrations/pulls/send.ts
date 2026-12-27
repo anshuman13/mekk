@@ -1,14 +1,13 @@
 // What goes to GitHub: your review, and a merge. Both only for the commit you read, and a review only once.
-import type { MergedPull, PullEvent, PullRequestDetail, PullReview } from '../../../../shared/protocol.js';
+import type { MergedPull, MergeWay, PullEvent, PullRequestDetail, PullReview } from '../../../../shared/protocol.js';
 import { AWAY, GitHubAway, api } from '../deploy/gh.js';
 import { defaultBranch, gh, repoKey, signedOut } from '../github.js';
 import { changedPull, shownDetail, threadsOf } from './detail.js';
 import { type Draft, type KeptComment, nowSeen, readDraft, type Tried, updateDraft } from './draft.js';
+import { isWay } from './way.js';
 import { whereOf } from './words.js';
 
-const MERGE = { squash: '--squash', merge: '--merge', rebase: '--rebase' };
-type Method = keyof typeof MERGE;
-const isMethod = (m: unknown): m is Method => typeof m === 'string' && Object.hasOwn(MERGE, m);
+const MERGE: Record<MergeWay, string> = { squash: '--squash', merge: '--merge', rebase: '--rebase' };
 
 class NotRead extends Error {}
 
@@ -53,11 +52,22 @@ export async function merge(
   body: Record<string, unknown>,
   goesLive: (cwd: string) => Promise<boolean>,
 ): Promise<MergedPull> {
-  const how = isMethod(body.method) ? MERGE[body.method] : '--squash';
+  const how = MERGE[isWay(body.method) ? body.method : 'squash'];
   const sha = commitOf(body, 'merged');
   if (!isSeen(await readDraft(repoKey(cwd), n), sha)) refuse(cwd, n, 'merged');
   const base = await onRead(cwd, n, sha, 'merged', () => gh(cwd, 'pr', 'merge', n, how, '--match-head-commit', sha));
-  return { ok: true, base, live: base === (await defaultBranch(cwd)) && (await goesLive(cwd)) };
+  const [removed, main] = await Promise.all([removeBranch(cwd, n).catch(() => false), defaultBranch(cwd)]);
+  return { ok: true, base, live: base === main && (await goesLive(cwd)), removed };
+}
+
+// The branch on GitHub. One of a fork is not ours, and GitHub closes the pull requests that go into a branch that is removed.
+async function removeBranch(cwd: string, n: string) {
+  const pr = JSON.parse(await gh(cwd, 'pr', 'view', n, '--json', 'state,headRefName,isCrossRepository'));
+  if (pr.state !== 'MERGED' || pr.isCrossRepository || !pr.headRefName) return false;
+  const on = JSON.parse(await gh(cwd, 'pr', 'list', '--base', pr.headRefName, '--state', 'open', '--json', 'number'));
+  if (on.length) return false;
+  await gh(cwd, 'api', '-X', 'DELETE', `repos/{owner}/{repo}/git/refs/heads/${pr.headRefName}`);
+  return true;
 }
 
 const EVENT: Record<PullEvent, string> = {

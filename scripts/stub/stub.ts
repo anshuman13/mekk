@@ -1534,6 +1534,7 @@ const GET: Record<string, (u: URL) => unknown> = {
   },
   '/api/settings': () => ({
     deploy: true,
+    fixChecks: false,
     featureUse: true,
     accountLabels: { main: 'Account 1', alt: 'Account 2', alt2: 'Account 3' },
   }),

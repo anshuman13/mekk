@@ -207,7 +207,7 @@ async function handle(req: HostRequest): Promise<unknown> {
     case 'pins':
       return sendPins();
     case 'ask':
-      return prompt(req.cwd, req.prompt, req.from, req.fresh);
+      return prompt(req.cwd, req.prompt, req.from, req.fresh, undefined, undefined, req.title);
     case 'mcp_add':
       return addMcp(req.id, req.name);
     case 'mcp_login':

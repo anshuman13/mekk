@@ -40,12 +40,15 @@ const thread = () => ({
     ],
   },
 });
+let state = 'OPEN';
+let based: object[] = [];
 const view = () => ({
   title: 'Gift cards',
   author: { login: 'alan' },
-  state: 'OPEN',
+  state,
   headRefOid: head,
   baseRefName: 'main',
+  headRefName: 'b',
   body: 'b',
   reviews: [],
   comments: [],
@@ -71,6 +74,7 @@ function answer(args: string[]): unknown {
     onAct(args);
     return asked.includes('--jq .head.sha') ? head : {};
   }
+  if (args.includes('--base')) return based;
   if (args[1] === 'list') return args.includes('@me') ? [] : [pr];
   if (args[1] === 'view') return view();
   if (args[1] === 'merge') onAct(args);
@@ -136,6 +140,8 @@ beforeEach(() => {
   mine = [];
   replies = [];
   onAct = () => undefined;
+  state = 'OPEN';
+  based = [];
 });
 
 describe('what you read', () => {
@@ -282,7 +288,7 @@ describe('send', () => {
 
 describe('merge and the older review', () => {
   it('merges the commit that was read and says where it went', async () => {
-    expect<unknown>(await post('merge', { sha: READ })).toEqual({ ok: true, base: 'main', live: true });
+    expect<unknown>(await post('merge', { sha: READ })).toEqual({ ok: true, base: 'main', live: true, removed: false });
     expect(calls.find((c) => c.args[1] === 'merge')?.args).toEqual([
       'pr',
       'merge',
@@ -293,6 +299,29 @@ describe('merge and the older review', () => {
     ]);
     await post('review', { event: 'approve', body: 'ok', sha: READ });
     expect(sent('/reviews')).toEqual([{ event: 'APPROVE', commit_id: READ, body: 'ok' }]);
+  });
+
+  it('says what stands in the way, and keeps how the project is merged', async () => {
+    expect((await page()).review?.merge).toEqual({
+      stops: true,
+      text: 'The check failed. Nobody approved this. It goes into main, and its branch is removed.',
+      way: 'squash',
+    });
+    expect((await write('way', { method: 'rebase' })).merge?.way).toBe('rebase');
+    expect((await page()).review?.merge?.way).toBe('rebase');
+  });
+
+  it('removes the branch once it is merged, but not one that others go into', async () => {
+    const removals = () => calls.filter((c) => c.args.includes('DELETE')).map((c) => c.args.at(-1));
+    onAct = () => {
+      state = 'MERGED';
+    };
+    based = [{ number: 2 }];
+    expect<unknown>(await post('merge', { sha: READ })).toMatchObject({ removed: false });
+    expect(removals()).toEqual([]);
+    based = [];
+    expect<unknown>(await post('merge', { sha: READ })).toMatchObject({ removed: true });
+    expect(removals()).toEqual(['repos/{owner}/{repo}/git/refs/heads/b']);
   });
 
   it('refuses to merge commits that only just showed', async () => {

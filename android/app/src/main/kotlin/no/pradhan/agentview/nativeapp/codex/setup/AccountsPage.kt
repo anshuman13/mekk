@@ -50,7 +50,7 @@ fun AccountsPage(hub: Hub, onRouter: () -> Unit, modifier: Modifier = Modifier) 
     val (out, rest) = all.partition { it.state == "lost" }
     Column(modifier) {
         out.forEach { SignedOut(it, onSignIn = { signIn(it.id) }.takeIf { !hub.readOnly }) }
-        SectionHeader("Accounts")
+        if (out.isNotEmpty()) SectionHeader("Other accounts")
         when {
             got != null -> rest.forEach { a ->
                 AccountRow(

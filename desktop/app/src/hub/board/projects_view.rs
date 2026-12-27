@@ -196,6 +196,31 @@ impl Board {
                     .child(list)
                     .child(thin("projects-bar", self.projects.list.bar(), &c)),
             )
+            .children(self.fixes_el(&c, cx))
+    }
+
+    fn fixes_el(&self, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
+        let on = self.fixes?;
+        let toggle = kit::toggle("projects-fixes", "Fix my failing checks", on, c)
+            .on_click(cx.listener(move |b, _, _, cx| b.set_fixes(!on, cx)));
+        let words = kit::lines(
+            "Fix my failing checks",
+            Some("A chat starts for each check that fails".into()),
+            c,
+        );
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(tokens::SPACE_12)
+                .px(tokens::SPACE_8 + tokens::SPACE_12)
+                .py(tokens::SPACE_12)
+                .border_t_1()
+                .border_color(c.border)
+                .child(div().flex_1().min_w_0().child(words))
+                .child(toggle),
+        )
     }
 
     fn project_line(&self, p: &Project, at: usize, cx: &mut Context<Self>) -> AnyElement {

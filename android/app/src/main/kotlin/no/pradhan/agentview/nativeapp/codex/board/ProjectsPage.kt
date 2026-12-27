@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.EmptyState
@@ -18,8 +19,10 @@ import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.TextDialog
+import io.github.anshuman13.tilework.Toggle
 import io.github.anshuman13.tilework.Tokens
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.setFixChecks
 import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.neverSynced
 import no.pradhan.agentview.nativeapp.ui.ProjectMark
@@ -115,6 +118,7 @@ internal fun ProjectsPage(
                 )
                 ProjectLine(project, menu.takeUnless { hub.readOnly }) { onOpen(project.name) }
             }
+            item(key = "fixes") { FixChecksRow(hub) }
         }
     }
     if (sheets.naming) {
@@ -124,6 +128,16 @@ internal fun ProjectsPage(
         }, { sheets.naming = false })
     }
     renaming?.let { name -> RenameDialog(name, act, { renaming = null }) }
+}
+
+@Composable
+private fun FixChecksRow(hub: Hub) {
+    val on by hub.fixChecks.collectAsStateWithLifecycle()
+    ListRow(
+        "Fix my failing checks",
+        "A chat starts for each check that fails",
+        toggle = Toggle(on, enabled = !hub.readOnly, hub::setFixChecks)
+    )
 }
 
 @Composable

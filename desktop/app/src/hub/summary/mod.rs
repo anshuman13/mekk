@@ -10,7 +10,6 @@ use gpui_kit::*;
 use hubstore::sync::{Row, num, text};
 use serde_json::{Value, json};
 
-use super::Hub;
 use super::home::Go;
 use super::meetings::list::wrapped;
 use super::rows::deleted;
@@ -18,6 +17,7 @@ use super::search::Open;
 use super::search::rules::Kind;
 use super::tasks::parts::task_title;
 use super::wiki::index::ago;
+use super::{Hub, connect_state};
 use crate::page_text::{self, PageText};
 use crate::shell::history::{Spot, Top};
 use crate::theme::kit::Tip as _;
@@ -103,11 +103,13 @@ impl Summary {
         Some(kit::note(note, c.fg_strong, vec![close], &c))
     }
 
-    // The asks to review, newest first.
+    // What people asked for in Slack and is not done, and the older asks that wait for a yes, newest first.
     fn asks(&self, cx: &App) -> Vec<Row> {
         let rows = self.hub.read(cx).rows("items").iter();
         let mut out: Vec<Row> = rows
-            .filter(|r| !deleted(r) && text(r, "source") == "slack" && text(r, "status") == "suggested")
+            .filter(|r| {
+                !deleted(r) && text(r, "source") == "slack" && ["open", "suggested"].contains(&text(r, "status"))
+            })
             .cloned()
             .collect();
         out.sort_by_key(|r| std::cmp::Reverse(num(r, "updated_at")));
@@ -288,6 +290,11 @@ impl Summary {
         out
     }
 
+    // Mordin has no way to read Slack yet.
+    fn unconnected(&self, cx: &App) -> bool {
+        self.hub.read(cx).not_connected("slack")
+    }
+
     fn head_el(&self, brief: Option<&Row>, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
         let read = brief.map(|b| format!("Read {}", ago(num(b, "to_at"))));
@@ -303,11 +310,13 @@ impl Summary {
         });
         kit::title_bar("Slack summary", read, &c)
             .children(copy)
-            .child(if self.busy {
-                kit::primary_off("sm-summarize", "Summarizing", "sparkle", &c)
-            } else {
-                kit::primary("sm-summarize", "Summarize", "sparkle", &c)
-                    .on_click(cx.listener(|s, _, _, cx| s.summarize(cx)))
+            .when(!self.unconnected(cx), |d| {
+                d.child(if self.busy {
+                    kit::primary_off("sm-summarize", "Summarizing", "sparkle", &c)
+                } else {
+                    kit::primary("sm-summarize", "Summarize", "sparkle", &c)
+                        .on_click(cx.listener(|s, _, _, cx| s.summarize(cx)))
+                })
             })
     }
 }
@@ -334,6 +343,9 @@ impl Render for Summary {
             col = col.children(self.chats_el(cx));
         } else if !hub.tables.contains_key("chats") {
             col = col.child(kit::loading("sm-loading", 6));
+        } else if none && self.unconnected(cx) {
+            let text = "Mordin then shows what people ask you there, and sums up each channel.";
+            col = col.child(connect_state("comment-discussion", "Slack is not connected", text, &c));
         } else if none {
             let text = "Slack is read every 15 minutes on weekdays from 07 to 19.";
             col = col.child(hub.empty_state("comment-discussion", "Nothing read yet", text, &c));

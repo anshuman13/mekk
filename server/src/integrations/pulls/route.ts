@@ -6,6 +6,7 @@ import { detail, headOf, shownDetail } from './detail.js';
 import { changeDraft, type Draft, isDraftAct, readDraft, updateDraft } from './draft.js';
 import { fixPrompt, openPrompt, wishesOf } from './prompts.js';
 import { merge, review, send } from './send.js';
+import { keepWay, wayOf } from './way.js';
 import { inOrder, reviewOf } from './words.js';
 
 const PREFETCH = 5;
@@ -57,7 +58,8 @@ async function reviewNow(
   { findings, running }: Uses,
   pr = knownPr(cwd, Number(n)),
 ): Promise<PullReview> {
-  return reviewOf(d, draft, { pr, found: await findings(n), running, now: Date.now() });
+  const [found, way] = await Promise.all([findings(n), wayOf(repoKey(cwd))]);
+  return reviewOf(d, draft, { pr, found, running, now: Date.now(), way });
 }
 
 async function page(cwd: string, n: string, uses: Uses): Promise<PullRequestDetail> {
@@ -119,6 +121,10 @@ async function prAction(cwd: string, n: string, action = '', body: Record<string
   }
   if (action === 'send') return sent(cwd, n, body, uses);
   if (action === 'review') return review(cwd, n, body);
+  if (action === 'way') {
+    await keepWay(repoKey(cwd), body.method);
+    return change(cwd, n, uses, (draft) => draft);
+  }
   if (action === 'merge') return merge(cwd, n, body, uses.goesLive);
   if (action === 'fix') return fixChat(cwd, n, body, uses);
   if (action === 'open') return openChat(cwd, n, uses);

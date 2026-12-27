@@ -159,9 +159,17 @@ suspend fun Hub.pulls(fresh: Boolean): List<PullRequest> {
 
 suspend fun Hub.pullDetail(number: Int): PullRequestDetail = parsePullDetail(read("/api/gh/pr/$number"))
 
-// Hands over what it answered, or null when it did not go through.
-fun Hub.actOnPull(number: Int, action: String, body: String, failure: String, done: (ActedPull?) -> Unit) =
-    write("/api/gh/pr/$number/$action", body, failure, ::parseActedPull, done)
+// The page says why when GitHub refused.
+fun Hub.mergePull(number: Int, body: String, done: (Result<ActedPull>) -> Unit) {
+    viewModelScope.launch {
+        done(
+            attempt {
+                if (readOnly) throw ApiError(READ_ONLY_SENT)
+                parseActedPull(api.post("/api/gh/pr/$number/merge", body, pageChat, slow = true))
+            }
+        )
+    }
+}
 
 suspend fun Hub.pullHead(number: Int): PullHead = parsePullHead(read("/api/gh/pr/$number/head"))
 

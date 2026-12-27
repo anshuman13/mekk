@@ -12,14 +12,14 @@ pub fn setup_for(error: &str) -> Option<Setup> {
     let e = error.to_lowercase();
     if e.contains("not installed") {
         Some(Setup {
-            title: "GitHub CLI not installed",
-            text: "Install it, then refresh",
+            title: "GitHub is not connected",
+            text: "Pull requests show here once the GitHub CLI is installed and signed in",
             cmd: Some("brew install gh"),
         })
     } else if e.contains("not logged in") {
         Some(Setup {
-            title: "Not signed in to GitHub",
-            text: "Sign in with the GitHub CLI, then refresh",
+            title: "GitHub is not connected",
+            text: "The pull requests that wait for you show here once you are signed in",
             cmd: Some("gh auth login"),
         })
     } else if e.contains("no github remote") {
@@ -31,6 +31,12 @@ pub fn setup_for(error: &str) -> Option<Setup> {
     } else {
         None
     }
+}
+
+// GitHub did not merge because somebody has to approve it first.
+pub fn lacks_review(error: &str) -> bool {
+    let e = error.to_lowercase();
+    e.contains("approving review") || e.contains("review is required")
 }
 
 pub fn check_text(state: CheckState) -> &'static str {

@@ -1,8 +1,10 @@
 // The words of a pull request and of your review of it, so both apps say the same.
 import type {
+  MergeWay,
   PullButton,
   PullComment,
   PullEvent,
+  PullMerge,
   PullRequest,
   PullRequestDetail,
   PullReview,
@@ -17,6 +19,7 @@ export type About = {
   found: ReviewFindings | null;
   running: (chat: string, session: string | null) => boolean;
   now: number;
+  way?: MergeWay;
 };
 
 // A chat that was just asked is not at work yet.
@@ -76,6 +79,25 @@ function ownLine(d: PullRequestDetail, draft: boolean) {
   if (said) return `${said}${checks && ` and ${checks}`}.`;
   const first = draft ? 'This is a draft.' : 'Nobody has reviewed this yet.';
   return checks ? `${first} ${capital(checks)}.` : first;
+}
+
+// What the question before a merge says, and whether something stands in the way.
+function mergeOf(d: PullRequestDetail, { pr, way = 'squash' }: About): PullMerge | null {
+  if (d.state && d.state !== 'OPEN') return null;
+  const { against, approved } = verdicts(d);
+  const undone = d.checks.some((c) => c.state === 'failure' || c.state === 'pending');
+  const said = against.length
+    ? `${names(against)} ${against.length === 1 ? 'asks' : 'ask'} for changes.`
+    : approved.length
+      ? `${names(approved)} approved this.`
+      : 'Nobody approved this.';
+  const parts = [
+    pr?.draft && 'This is a draft.',
+    d.checks.length ? `${capital(checksOf(d).line)}.` : 'It has no checks.',
+    said,
+    `It goes into ${d.base || 'the main branch'}, and its branch is removed.`,
+  ];
+  return { stops: !!pr?.draft || undone || against.length > 0, text: parts.filter(Boolean).join(' '), way };
 }
 
 function lineOf(d: PullRequestDetail, draft: Draft, { pr, now }: About) {
@@ -148,9 +170,11 @@ function readButton(r: Reading, newer: boolean): PullButton {
   return seen.size ? { act: 'on', label: 'Read on' } : READ;
 }
 
-function buttonsOf(d: PullRequestDetail, draft: Draft, r: Reading, newer: boolean, mine: boolean) {
+function buttonsOf(d: PullRequestDetail, draft: Draft, r: Reading, newer: boolean, mine: boolean, stops: boolean) {
   if (d.state && d.state !== 'OPEN') return { button: null, also: READ };
   const read = readButton(r, newer);
+  // Merge anyway is in the menu then.
+  if (mine && stops) return { button: read, also: null };
   if (mine) return { button: { act: 'merge' as const, label: 'Merge' }, also: read };
   const over = draft.sent?.sha === d.sha && draft.sent.event !== 'comment' && !draft.comments.length && !newer;
   return { button: over ? null : read, also: null };
@@ -179,13 +203,15 @@ export function reviewOf(d: PullRequestDetail, draft: Draft, about: About): Pull
   const reading = readingOf(d, draft);
   const newer = newerOf(d, draft);
   const open = (d.threads ?? []).filter((t) => !t.solved).length;
+  const merge = mergeOf(d, about);
   const comments = open + d.reviews.filter((r) => r.body).length + draft.comments.length;
   return {
     sha: d.sha,
     changed: draft.changed,
     mine: about.pr?.mine ?? false,
     line: lineOf(d, draft, about),
-    ...buttonsOf(d, draft, reading, !!newer, about.pr?.mine ?? false),
+    ...buttonsOf(d, draft, reading, !!newer, about.pr?.mine ?? false, !!merge?.stops),
+    merge,
     read: reading.read,
     opened: reading.opened,
     newer,

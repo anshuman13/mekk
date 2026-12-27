@@ -4,6 +4,7 @@ import {
   escalated,
   channelAllowed,
   holdDue,
+  holdNote,
   modeOf,
   replyNow,
   sendReply,
@@ -106,6 +107,13 @@ describe('afterScan', () => {
     expect(posts).toEqual([]);
   });
 
+  test('the texts name the year only when it is another one', () => {
+    const until = (to: string) =>
+      holdNote({ from: '2026-12-20', to }, new Date('2026-12-27T10:00:00').getTime(), 'Sam');
+    expect(until('2027-01-04')).toContain('away until 4 January 2027 and');
+    expect(until('2026-12-30')).toContain('away until 30 December and');
+  });
+
   test('away: answers sure tier A asks with the marker, holds the rest once per person, skips escalated people and other channels', async () => {
     const now = at(22, 10);
     const asks = [
@@ -124,7 +132,7 @@ describe('afterScan', () => {
     expect(r.skipped).toEqual(['Answer u3', 'Answer u4', 'Answer u5']);
     expect(posts[0]).toBe(
       url('u1') +
-        ": (auto-reply from the owner's assistant: away until 5 January, Kim covers meanwhile) Use the guide.",
+        ": (auto-reply from the owner's assistant: away until 5 January 2027, Kim covers meanwhile) Use the guide.",
     );
     expect(posts[1]).toContain(`${url('u2')}: Hi, this is an auto-reply`);
     const item = (u: string) =>

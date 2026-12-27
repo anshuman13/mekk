@@ -248,6 +248,7 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
     val defaultProvider = MutableStateFlow("claude")
 
     val featureUse = MutableStateFlow(false)
+    val fixChecks = MutableStateFlow(false)
 
     val hiddenFeatures = MutableStateFlow<List<String>>(emptyList())
 

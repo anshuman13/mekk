@@ -412,7 +412,7 @@ impl Deploy {
             let page = page.fact("Open place", &title).fact("About it", &under);
             let Some(f) = &env.failed else { return page };
             let (failed, why) = words::failed(env, f, &s.envs, main, now);
-            return page.fact("Newest deploy", &format!("{failed}. {why}"));
+            return page.fact("Newest deploy", format!("{failed}. {why}"));
         }
         let page = match words::live_env(s) {
             Some((live, env)) => page

@@ -14,6 +14,7 @@ use super::modes::Mode;
 use super::rules::{display_name, fold_label, is_all_day, is_event, is_live_now, people_of, starts, time_span};
 use super::{ALL_APPROVE, ALL_WITH_TASKS, APPROVE, ListRow, Meetings, SearchMeetings, Section, View, topics};
 use crate::format::plural;
+use crate::hub::connect_state;
 use crate::hub::long::{card_row, in_column};
 use crate::hub::rows::{key, meeting_title};
 use crate::theme::Colors;
@@ -490,6 +491,13 @@ impl Meetings {
                 Item::Past(b) => p.card_label(&past[b], cx),
                 Item::PastLine(b, j) => div().child(p.card_line(&past[b], j, cx)),
                 Item::PastAll(b) => p.card_all(&past[b], cx),
+                Item::Nothing if p.hub.read(cx).not_connected("calendar:") => {
+                    let text = "The meetings of your day show here, with what was decided in them.";
+                    in_column(
+                        connect_state("calendar", "Your calendar is not connected", text, &c),
+                        gap,
+                    )
+                }
                 Item::Nothing => {
                     let text = "The meetings of your calendar show here, with what was decided in them.";
                     in_column(p.hub.read(cx).empty_state("calendar", "No meetings", text, &c), gap)

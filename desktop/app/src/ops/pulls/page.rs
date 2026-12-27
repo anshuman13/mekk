@@ -8,7 +8,7 @@ use tilework_gpui::{Banner, Breadcrumbs, Button, Tone};
 
 use super::one::{Loaded, READING, View};
 use super::read::{folder, name, words};
-use super::{OpenChat, Pulls};
+use super::{OpenChat, Pulls, github};
 use crate::ops::data::{PrFile, PullAct, PullButton};
 use crate::theme::menu::{self, Entry};
 use crate::theme::press::{found, on};
@@ -118,8 +118,11 @@ impl Pulls {
             })
             .disabled(r.newer.is_some() || self.one.sending)
         });
-        let merge = (!r.mine)
-            .then(|| entry("Merge", "source-control", Self::ask_merge).disabled(r.newer.is_some() || self.one.sending));
+        // The main button merges your own when nothing stands in the way.
+        let stops = r.merge.as_ref().is_some_and(|m| m.stops);
+        let label = if stops { "Merge anyway" } else { "Merge" };
+        let merge = (!r.mine || stops)
+            .then(|| entry(label, "source-control", Self::ask_merge).disabled(r.newer.is_some() || self.one.sending));
         let branch = entry("Open the branch in a new chat", "git-branch", Self::open_branch);
         [entry("Ask the agent to review", "sparkle", Self::ask_agent)]
             .into_iter()
@@ -127,6 +130,7 @@ impl Pulls {
             .chain(approve)
             .chain(merge)
             .chain([github])
+            .chain(self.way_entries(cx))
             .collect()
     }
 
@@ -156,7 +160,16 @@ impl Pulls {
     // Why the last press did nothing, and the chat that is made.
     fn banners(&self, cx: &Context<Self>) -> Vec<AnyElement> {
         let refused = self.one.refused.clone().map(|e| {
-            Banner::new("pull-refused", Tone::Err, e).on_close(cx.listener(|p, _, _, cx| {
+            let banner = Banner::new("pull-refused", Tone::Err, e.clone());
+            // GitHub's page has the people who can review it.
+            let url = self.one.loaded().map(|d| d.detail.url.clone());
+            let banner = match url.filter(|_| github::lacks_review(&e)) {
+                Some(url) => banner.button(
+                    Button::new("pull-ask-somebody", "Ask somebody").on_click(move |_, _, cx| cx.open_url(&url)),
+                ),
+                None => banner,
+            };
+            banner.on_close(cx.listener(|p, _, _, cx| {
                 p.one.refused = None;
                 cx.notify();
             }))

@@ -47,7 +47,7 @@ fn detail(sha: &str) -> Value {
         }],
         "review": {
             "sha": sha, "changed": 1, "mine": false, "line": "Alan asks for your review", "button": { "act": "read", "label": "Read the changes" },
-            "also": null, "read": [], "opened": [], "newer": null, "text": "", "comments": [], "summary": "",
+            "merge": { "stops": false, "text": "All checks passed.", "way": "squash" }, "also": null, "read": [], "opened": [], "newer": null, "text": "", "comments": [], "summary": "",
             "approve": { "title": "Approve without reading it?", "text": "You have opened none of the 2 files." },
             "failed": null, "sent": null, "rows": { "checks": "", "comments": "1", "agent": null },
         },

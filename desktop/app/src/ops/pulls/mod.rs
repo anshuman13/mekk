@@ -17,10 +17,11 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use serde_json::{Value, json};
 
+use super::OpenChat;
 use super::data::{CheckState, PullRequest};
-use super::{OpenChat, mono};
 use crate::net::Api;
 use crate::protocol::LiveChat;
+use crate::shell::RunInTerminal;
 use crate::shell::history::{PageScroll, Spot};
 use crate::shell::wake;
 use crate::sidebar::Page;
@@ -486,7 +487,12 @@ impl Pulls {
             return match github::setup_for(e) {
                 Some(s) => page
                     .child(kit::empty_state("github", s.title, s.text, &c))
-                    .children(s.cmd.map(|cmd| mono(cmd, &c))),
+                    .children(s.cmd.map(|cmd| {
+                        let connect = kit::primary("gh-connect", "Connect", "", &c).on_click(move |_, window, cx| {
+                            window.dispatch_action(Box::new(RunInTerminal { cmd: cmd.into() }), cx);
+                        });
+                        div().flex().justify_center().child(connect)
+                    })),
                 None => page.child(self.failed_el(e, cx)),
             };
         }

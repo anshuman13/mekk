@@ -91,6 +91,11 @@ class Api(
         call(url("/api/settings").post(buildJsonObject { put("defaultProvider", id) }.toString().toRequestBody(json)))
     }
 
+    suspend fun setFixChecks(on: Boolean) = protocolJson.decodeFromString(
+        AppSettings.serializer(),
+        post("/api/settings", buildJsonObject { put("fixChecks", on) }.toString())
+    ).fixChecks
+
     suspend fun setFeatureUse(on: Boolean) = protocolJson.decodeFromString(
         AppSettings.serializer(),
         call(

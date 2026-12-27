@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -15,16 +14,16 @@ import io.github.anshuman13.tilework.Banner
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ButtonVariant
-import io.github.anshuman13.tilework.ConfirmDialog
+import io.github.anshuman13.tilework.ChoiceRow
 import io.github.anshuman13.tilework.Dialog
 import io.github.anshuman13.tilework.FieldLabel
-import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.Sheet
 import io.github.anshuman13.tilework.Status
 import io.github.anshuman13.tilework.TextField
 import io.github.anshuman13.tilework.Tokens
 import no.pradhan.agentview.nativeapp.app.hub.Hub
-import no.pradhan.agentview.nativeapp.app.hub.actOnPull
+import no.pradhan.agentview.nativeapp.app.hub.keepPull
+import no.pradhan.agentview.nativeapp.app.hub.mergePull
 import no.pradhan.agentview.nativeapp.ui.openLink
 import no.pradhan.agentview.nativeapp.workspace.CommentSheet
 
@@ -128,30 +127,44 @@ internal fun PullQuestions(p: PullReading) {
     }
 }
 
-// The way to merge, then the question that names it. Only the commit that showed when it opened is merged.
+// What stands in the way and how it is merged. Only the commit that showed when it opened is merged.
 @Composable
 internal fun MergeQuestion(hub: Hub, p: PullReading, onMerge: (ActedPull) -> Unit, onDismiss: () -> Unit) {
     val sha = remember { p.sha }
-    var way by remember { mutableStateOf<MergeWay?>(null) }
-    val picked = way
-    if (picked == null) {
-        Sheet(onDismiss, "Merge #${p.number}", padded = false, full = false) {
-            MERGE_WAYS.forEach { ListRow(it.label, onClick = { way = it }) }
-        }
-        return
-    }
-    val base = p.shown?.d?.base.orEmpty()
-    ConfirmDialog(
-        "${picked.asks} #${p.number}?",
-        if (base.isEmpty()) "" else "It goes into $base.",
-        "Merge",
-        {
-            hub.actOnPull(p.number, "merge", mergeBody(picked.id, sha), "Could not merge it") { acted ->
-                // After a refusal there may be commits you have not read.
-                if (acted != null) onMerge(acted) else p.reload()
+    val asks = p.review.merge ?: return
+    val way = wayOf(asks.way)
+    val merge = {
+        onDismiss()
+        p.refused = null
+        hub.mergePull(p.number, mergeBody(way.id, sha)) { got ->
+            got.onSuccess(onMerge).onFailure {
+                p.refused = it.message ?: "Could not merge it"
+                // There may be commits you have not read.
+                p.reload()
             }
-        },
-        danger = false,
-        onDismiss = onDismiss
-    )
+        }
+    }
+    Dialog("${way.asks} #${p.number}?", onDismiss, detail = asks.text, actions = {
+        if (asks.stops) {
+            Button("Merge anyway", merge)
+            Button("Cancel", onDismiss, variant = ButtonVariant.Filled)
+        } else {
+            Button("Cancel", onDismiss)
+            Button("Merge", merge, variant = ButtonVariant.Filled)
+        }
+    })
+}
+
+// How the project is merged, which is kept for the next time.
+@Composable
+internal fun WaySheet(hub: Hub, p: PullReading, onDismiss: () -> Unit) {
+    val now = wayOf(p.review.merge?.way)
+    Sheet(onDismiss, "How to merge", padded = false, full = false) {
+        MERGE_WAYS.forEach { way ->
+            ChoiceRow(way.label, checked = way.id == now.id, onClick = {
+                onDismiss()
+                hub.keepPull(p.number, "way", wayBody(way.id)) { p.reload() }
+            })
+        }
+    }
 }

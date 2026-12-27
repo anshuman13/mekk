@@ -102,8 +102,9 @@ internal fun PullScreen(
     BackHandler(onBack = back)
     var merging by remember(p) { mutableStateOf(false) }
     val merge = { merging = true }
+    var picks by remember(p) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Pull request", onBack = back) { if (p.shown != null) PullMenu(p, merge) }
+        PageHeader("Pull request", onBack = back) { if (p.shown != null) PullMenu(p, merge) { picks = true } }
         Notes(p)
         Box(Modifier.weight(1f)) {
             PageBody {
@@ -124,6 +125,7 @@ internal fun PullScreen(
     }
     PullQuestions(p)
     if (merging) MergeQuestion(hub, p, onMerge) { merging = false }
+    if (picks) WaySheet(hub, p) { picks = false }
 }
 
 // Looks for new commits, hears what the agent found, and saves the text of your review a moment after the last key.
@@ -161,12 +163,27 @@ private fun PullBody(hub: Hub, p: PullReading) = when (val view = p.view) {
 @Composable
 private fun Notes(p: PullReading) {
     val pad = Edge.padding(vertical = Tokens.sp4)
-    p.refused?.let { Banner(it, pad, status = Status.Err, onDismiss = { p.refused = null }) }
+    val link = openLink()
+    p.refused?.let { why ->
+        // GitHub's page has the people who can review it.
+        val url = p.shown?.d?.url?.takeIf { it.isNotEmpty() && lacksReview(why) }
+        Banner(
+            why,
+            pad,
+            status = Status.Err,
+            action = url?.let { "Ask somebody" },
+            onAction = { url?.let(link) },
+            onDismiss = { p.refused = null }
+        )
+    }
     if (p.making.isNotEmpty()) Banner("${p.making}\u2026", pad)
 }
 
+private fun mergeLabel(r: PullReview) =
+    if (r.merge?.stops == true) "Merge anyway" else "Merge".takeIf { !r.mine }
+
 @Composable
-private fun PullMenu(p: PullReading, onMerge: () -> Unit) {
+private fun PullMenu(p: PullReading, onMerge: () -> Unit, onWay: () -> Unit) {
     val link = openLink()
     val url = p.shown?.d?.url.orEmpty()
     val r = p.review
@@ -184,7 +201,9 @@ private fun PullMenu(p: PullReading, onMerge: () -> Unit) {
             if (!r.mine && r.approve != null && r.sent?.sha != r.sha) {
                 item("Approve without reading", "check", free, p::approve)
             }
-            if (!r.mine) item("Merge", "git-merge", free, onMerge)
+            // The main button merges your own when nothing stands in the way.
+            mergeLabel(r)?.let { item(it, "git-merge", free, onMerge) }
+            item("How to merge", "git-branch", true, onWay)
         }
         item("Open on GitHub", "link-external", url.isNotEmpty()) { link(url) }
     }

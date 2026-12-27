@@ -229,6 +229,8 @@ export type PublicSettings = {
   hiddenFeatures?: string[];
   // The name this Mac shows instead of its hostname; empty uses the hostname.
   macLabel?: string;
+  // A chat starts by itself for each of your pull requests whose checks fail.
+  fixChecks?: boolean;
 };
 
 // GET /api/apk/version: the newest phone APK on this Mac or its peers (versionCode null when none is built) and whether
@@ -1617,7 +1619,8 @@ export type PullText = { title: string; body: string; branch: string; base: stri
 // POST /api/git/open-pull. `why` has no period; `signin` when it was refused because the Mac is not signed in to GitHub.
 export type OpenedPull = { state: 'open'; pr: number } | { state: 'refused'; why: string; signin?: true };
 // POST /api/gh/pr/:n/merge: the branch it went into, and whether that can go live from there.
-export type MergedPull = { ok: true; base: string; live: boolean };
+// removed: its branch is gone on GitHub.
+export type MergedPull = { ok: true; base: string; live: boolean; removed: boolean };
 export type UnpushedCommit = {
   hash: string;
   subject: string;
@@ -1788,6 +1791,11 @@ export type PullComment = {
 export type PullAct = 'read' | 'on' | 'new' | 'finish' | 'merge';
 export type PullButton = { act: PullAct; label: string };
 
+export type MergeWay = 'squash' | 'merge' | 'rebase';
+// The question before a merge. stops: a check, a reviewer or a draft stands in the way, so Cancel is its main button. way is
+// the one picked last for the project, with POST .../way { method }.
+export type PullMerge = { stops: boolean; text: string; way: MergeWay };
+
 // Your review of one pull request, in the words of both apps. It is the answer to each write.
 export type PullReview = {
   // The commit these words are about.
@@ -1799,6 +1807,8 @@ export type PullReview = {
   button: PullButton | null;
   // Beside the main one, on your own pull request.
   also: PullButton | null;
+  // Null once it is merged or closed.
+  merge: PullMerge | null;
   read: string[];
   opened: string[];
   newer: { text: string; files: string[] } | null;

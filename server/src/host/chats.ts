@@ -530,6 +530,7 @@ export async function prompt(
   fresh = false,
   choice: Provider = 'claude',
   model?: string,
+  title = '',
 ) {
   const inherited = from ? get(from)?.state.session : undefined;
   const runtime = resolveRoute(
@@ -554,7 +555,7 @@ export async function prompt(
     reuse ??
     (from
       ? await newChat(cwd, get(from), undefined, choice, undefined, runtime)
-      : await createChat(cwd, undefined, '', false, choice));
+      : await createChat(cwd, undefined, title, false, choice));
   if (!reuse) await startModel(chat, model);
   chat.prompt(text).catch((err) => chat.system(`Not sent: ${errText(err)}`, true));
   return chat.id;

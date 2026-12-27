@@ -36,6 +36,10 @@ import no.pradhan.agentview.nativeapp.codex.wiki.searchWiki
     val missing: Boolean = false
 )
 
+// Mordin has never read any of these: they were not set up, or have failed from the start.
+fun notConnected(scans: List<SyncScan>, scan: String) =
+    scans.filter { it.scan.startsWith(scan) }.let { of -> of.isNotEmpty() && of.all { it.missing || it.ok == null } }
+
 // The hub's scans and jobs held at a Claude usage limit from a sync reply (web Paused).
 @Serializable class SyncPaused(val scan: String = "", val until: Long = 0, val reason: String = "")
 

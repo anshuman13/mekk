@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.meetings.safeHref
+import no.pradhan.agentview.nativeapp.codex.setup.NotConnected
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.LocalAway
 import no.pradhan.agentview.nativeapp.ui.RowLead
@@ -104,6 +105,13 @@ private fun SlackSheet(
     val auto = remember { s.config.autoSend }
     val c = shown(s.config, slack.waits)
     Sheet(onDismiss, SLACK_TITLE, padded = false) {
+        if (s.scan?.ok == null) {
+            NotConnected(
+                "Slack is not connected",
+                "Mordin then shows what people ask you there, and drafts the replies."
+            )
+            return@Sheet
+        }
         Group {
             ListRow(
                 "Check Slack",

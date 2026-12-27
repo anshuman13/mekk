@@ -6,9 +6,9 @@ Repos come from the `roots` and `personalRoot` folders in `~/.mekk/settings.json
 Chats start only inside these folders or Paseo worktrees.
 
 - Chats keep running in the background. Ones that need you are marked and listed first
-- Failing CI on your pull request shows under Needs you, and once autofix is on a fix chat starts by itself, once per pushed
-  commit; the item then says "Fixing in" with the chat and opens it. `autofix` in `~/.mekk/attention.json`
-  limits that to the listed repo names, `false` or no key leaves it off. The commit to chat map is kept in
+- Failing CI on your pull request shows under Needs you. With the switch Fix my failing checks at the foot of Projects a fix chat starts by itself, once per pushed
+  commit and never two at once for a pull request; it asks before it pushes, and the item then says "Fixing in" with the chat and opens it. `autofix` in `~/.mekk/attention.json`
+  holds the switch: a list limits it to those repo names, an empty one is every repo, `false` or no key is off. The commit to chat map is kept in
   `~/.mekk/autofix.json`, so a restart does not start a second fix chat for a commit
 - A chat closes after 10 idle minutes with no one viewing it. Reopen it from Recent
 - `GET /api/worktrees` says what each worktree still `holds`: files not committed, commits only on this Mac, commits on no branch, a changed

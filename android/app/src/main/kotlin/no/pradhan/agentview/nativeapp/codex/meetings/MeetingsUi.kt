@@ -43,7 +43,9 @@ import no.pradhan.agentview.nativeapp.codex.meetings.after.lastToApprove
 import no.pradhan.agentview.nativeapp.codex.meetings.after.toApprove
 import no.pradhan.agentview.nativeapp.codex.neverSynced
 import no.pradhan.agentview.nativeapp.codex.overview.actionsOf
+import no.pradhan.agentview.nativeapp.codex.overview.notConnected
 import no.pradhan.agentview.nativeapp.codex.prepText
+import no.pradhan.agentview.nativeapp.codex.setup.NotConnected
 import no.pradhan.agentview.nativeapp.codex.tasks.matchesProfile
 import no.pradhan.agentview.nativeapp.codex.tasks.shiftsAt
 import no.pradhan.agentview.nativeapp.ui.RetryLoad
@@ -71,7 +73,11 @@ internal fun MeetingsListPage(
     val mine = remember(st.meetings, profile) { st.meetings.filter { matchesProfile(profile, it) } }
     val list = remember(mine, st.items, minute) { meetingList(mine, st.items, now) }
     val none: @Composable () -> Unit = {
-        if (list.empty && neverSynced(st)) NotLoaded(start.retry) else NoRows(view, list.empty, start.takeNotes)
+        if (list.empty && neverSynced(st)) {
+            NotLoaded(start.retry)
+        } else {
+            NoRows(view, list.empty, notConnected(st.scans, "calendar:"), start.takeNotes)
+        }
     }
     when (view) {
         MeetingShow.Coming -> {
@@ -186,8 +192,13 @@ private fun EntryRow(e: FoldEntry<Row>, line: (Row) -> String?, to: MeetingRoute
 }
 
 @Composable
-private fun NoRows(view: MeetingShow, noMeetings: Boolean, onNotes: () -> Unit) = when (view) {
-    MeetingShow.Coming -> if (noMeetings) {
+private fun NoRows(view: MeetingShow, noMeetings: Boolean, off: Boolean, onNotes: () -> Unit) = when (view) {
+    MeetingShow.Coming -> if (noMeetings && off) {
+        NotConnected(
+            "Your calendar is not connected",
+            "The meetings of your day show here, with what was decided in them."
+        )
+    } else if (noMeetings) {
         EmptyState("No meetings yet", hint = "Meetings from your calendar show here", small = false) {
             Button("Take notes", onNotes, variant = ButtonVariant.Filled)
         }

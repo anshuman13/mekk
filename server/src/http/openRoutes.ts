@@ -43,6 +43,7 @@ import { groupOf, listLinks, roundOf } from '../agent/subChats.js';
 import { wholeOutput } from '../agent/steps.js';
 import { readSummaries } from '../agent/summaryStore.js';
 import { assistantRoute } from '../integrations/assistant.js';
+import { fixesChecks, setFixesChecks } from '../integrations/attention.js';
 import { linkTitleRoute } from '../integrations/linkTitle.js';
 import { hubMac, macLabel, otherMacs, peerMacs, peerPhone, validMacLabel, whoIsAt } from './macs.js';
 import { loginOf, readClaudeAccounts, readSetup, signInTo } from './setup.js';
@@ -541,6 +542,12 @@ const connectorProvider = (url: URL) => {
   return chat ? providerOf(chat) : url.searchParams.get('provider');
 };
 
+const settingsNow = async () => ({
+  ...publicSettings(),
+  providers: await providerOptions(),
+  fixChecks: await fixesChecks(),
+});
+
 export function systemRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
   return {
     // The menu bar watchdog's probe: answers without touching the host or the disk.
@@ -607,9 +614,9 @@ export function systemRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
     'ANY /api/mcp/groups': entry(() => mcpGroups()),
     'POST /api/settings': entry(
       async ({ body }) => {
-        const { defaultProvider, featureUse, hiddenFeatures, macLabel } = body;
-        if ([defaultProvider, featureUse, hiddenFeatures, macLabel].every((v) => v === undefined))
-          return failed(400, 'defaultProvider, featureUse, hiddenFeatures or macLabel is required');
+        const { defaultProvider, featureUse, hiddenFeatures, macLabel, fixChecks } = body;
+        if ([defaultProvider, featureUse, hiddenFeatures, macLabel, fixChecks].every((v) => v === undefined))
+          return failed(400, 'defaultProvider, featureUse, hiddenFeatures, macLabel or fixChecks is required');
         if (defaultProvider !== undefined && !isProvider(defaultProvider))
           return failed(400, 'defaultProvider is not a provider');
         if (featureUse !== undefined && typeof featureUse !== 'boolean')
@@ -629,13 +636,15 @@ export function systemRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
           ...(macLabel !== undefined && { macLabel: macLabel.trim() }),
         });
         if (featureUse === false) await clearFeatureUse();
-        return { ...publicSettings(), providers: await providerOptions() };
+        if (fixChecks !== undefined) await setFixesChecks(fixChecks);
+        return settingsNow();
       },
       z.object({
         defaultProvider: z.unknown().optional(),
         featureUse: z.unknown().optional(),
         hiddenFeatures: z.unknown().optional(),
         macLabel: z.unknown().optional(),
+        fixChecks: z.boolean().optional(),
       }),
     ),
     'POST /api/feature-use': entry(
@@ -643,10 +652,12 @@ export function systemRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
       z.object({ id: z.unknown(), client: z.unknown() }),
     ),
     'ANY /api/feature-use': entry(async () => ({ on: loadSettings().featureUse, ...(await featureUse()) })),
-    'ANY /api/settings': entry(async () => ({ ...publicSettings(), providers: await providerOptions() })),
-    'GET /api/openrouter/native': entry(({ url }) =>
-      provider('openrouter').settings?.view(url.searchParams.get('refresh') === '1'),
-    ),
+    'ANY /api/settings': entry(settingsNow),
+    // chats: the open ones that stop without a key.
+    'GET /api/openrouter/native': entry(async ({ url }) => ({
+      ...((await provider('openrouter').settings?.view(url.searchParams.get('refresh') === '1')) as object),
+      chats: [...d.chats().values()].filter((c) => c.provider === 'openrouter').length,
+    })),
     'POST /api/openrouter/native': entry(async ({ body }) => {
       try {
         return await provider('openrouter').settings?.save(body);

@@ -366,8 +366,13 @@ the new `review`:
 
 A press on the notification that somebody asks for your review opens the pull request (`?chat=<id>&page=pull&pr=<n>`).
 
-After Merge the page says where the change is now, with the words of Source Control: See what can go live, when it can, and
-Back to the chat. Back leads to the list.
+Merge asks first. The question has the checks, who approved, where it goes and that the branch is removed (`mergeOf` in `pulls/words.ts`). With a check that
+failed or runs, a draft or somebody who asks for changes, Merge anyway is in the menu and Cancel is the main button of its question. How to merge is in the menu
+and is kept for each project (`~/.mekk/merge-ways.json`). A branch that other open pull requests go into, or one of a fork, stays. When GitHub refuses, its reason stands on
+the page, with Ask somebody when an approval is missing.
+
+After Merge the page says where the change is now, that its branch is gone, with the words of Source Control: See what can go live, when it can, and
+Back to the chat, and offers the next pull request. Back leads to the list.
 
 **MCP servers** lists the servers in two groups: Needs attention (a sign-in or a failure) and Working, seven until Show all.
 Servers that are turned off stand behind one line under them. The search and the filter for Show (all, connected, not
