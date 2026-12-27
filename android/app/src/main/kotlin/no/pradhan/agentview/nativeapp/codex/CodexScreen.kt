@@ -497,7 +497,8 @@ private fun opensOf(hub: Hub, nav: CodexNav, browse: (String) -> Unit) = object 
         Opens.Told -> nav.push(TOLD_ROUTE)
     }
 
-    override fun chat(id: String, mac: String?) {
+    override fun chat(id: String, mac: String?, run: String) {
+        hub.openRun.value = (id to run).takeIf { run.isNotEmpty() }
         if (mac != null) hub.useMac(mac)
         if (mac == null) hub.link.value = DeepLink(chat = id) else hub.follow(DeepLink(chat = id))
     }

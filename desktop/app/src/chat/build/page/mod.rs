@@ -168,6 +168,8 @@ pub struct BuildPage {
     view_failed: Option<String>,
     // Chosen in the `...` menu, until the chat has another build.
     pick: Option<Pick>,
+    // The chat and the build to show, until that chat is open and its builds are known.
+    wanted: Option<(String, String)>,
     // The id of the open feature of the build.
     part: Option<String>,
     // The place of the open task or step, over the page of its feature.
@@ -237,6 +239,7 @@ impl BuildPage {
             view: None,
             view_failed: None,
             pick: None,
+            wanted: None,
             part: None,
             task: None,
             unfolded: HashSet::new(),
@@ -326,7 +329,22 @@ impl BuildPage {
         if other || was.runs != self.key.runs || was.pending != self.key.pending {
             self.load_view(cx);
         }
+        self.show_wanted(cx);
         cx.notify();
+    }
+
+    pub fn open_run(&mut self, chat: &str, run: &str, cx: &mut Context<Self>) {
+        self.wanted = Some((chat.to_owned(), run.to_owned()));
+        self.show_wanted(cx);
+    }
+
+    fn show_wanted(&mut self, cx: &mut Context<Self>) {
+        let there =
+            |(chat, run): &mut (String, String)| *chat == self.key.chat && self.key.ids().contains(&run.as_str());
+        if let Some((_, run)) = self.wanted.take_if(there) {
+            self.choose(Pick::Build(run), cx);
+            self.leave_talk(cx);
+        }
     }
 
     // For another chat.

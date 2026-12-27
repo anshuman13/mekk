@@ -136,7 +136,7 @@ class MeetingCardsTest {
         val log = CardLog(kv)
         private val opens = object : CardOpens {
             override fun open(to: Opens) = Unit
-            override fun chat(id: String, mac: String?) = Unit
+            override fun chat(id: String, mac: String?, run: String) = Unit
             override fun page(route: String) = Unit
             override fun retry() = Unit
         }

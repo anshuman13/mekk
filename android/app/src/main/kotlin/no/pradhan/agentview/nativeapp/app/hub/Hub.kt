@@ -355,6 +355,9 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
 
     val showTurn = MutableStateFlow<String?>(null)
 
+    // A chat and its build to show, until the page of that chat has it.
+    val openRun = MutableStateFlow<Pair<String, String>?>(null)
+
     // The message Find opens the chat at, once the transcript has it.
     val goTo = MutableStateFlow<GoTo?>(null)
 

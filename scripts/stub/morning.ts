@@ -15,6 +15,8 @@ const NO_FILE = '/dev/null';
 const LAPTOP = 'http://laptop.example:7777';
 const PARTS = ['person', 'question', 'command', 'plan', 'failed', 'built'];
 const LIN = 'ask-lin';
+// The finished build of the engine (engine/chats.ts).
+const BUILT = { chat: 'b4', run: 'b4-build1' };
 
 const other = (mac: string, from: string): WaitingRow => ({
   chat: 'w-prices-1',
@@ -39,7 +41,7 @@ const LINES: Record<string, [key: string, title: string, why: string]> = {
   command: ['chat:w-prices-1', waitsHead('Winter prices', 'request'), 'Can it run this command?'],
   plan: ['chat:w-plan-1', waitsHead('Tidy the price rules', 'plan'), waitsText('plan', '')],
   failed: ['failed:c3', 'Stock import failed', 'It stopped at 02:14. The connection was lost.'],
-  built: ['built:r9', 'Online booking is built', 'Five screens to look at. One task was set aside.'],
+  built: [`built:${BUILT.run}`, 'Online booking is built', 'Five screens to look at. One task was set aside.'],
 };
 
 const lin = () =>
@@ -63,6 +65,9 @@ export class StubMorning {
   // `setWaits` makes chats of this Mac wait (waits.ts).
   constructor(private setWaits: (names: string[]) => boolean) {}
 
+  // Whether the build that ended is in this chat, which is then in the list of chats.
+  endedIn = (chat: string) => this.ended.built.some((b) => b.chat === chat);
+
   // `on`, `off`, `ring`, `22 7`, or `behind` for a device that still has the old hours.
   setQuiet(body: string) {
     const [word, to] = body.trim().split(/\s+/);
@@ -82,19 +87,19 @@ export class StubMorning {
   // Some of PARTS, all without a word, or `none`. The first word can be the address and the name of the other Mac.
   set(body: string) {
     const words = body.split(/\s+/).filter(Boolean);
-    const [from, mac] = words[0]?.startsWith('http') ? words.splice(0, 2) : [LAPTOP, 'Laptop'];
+    const there = words[0]?.startsWith('http') ? words.splice(0, 2) : undefined;
+    const [from, mac] = there ?? [LAPTOP, 'Laptop'];
     const named = words.length ? words.filter((w) => w !== 'none') : PARTS;
     if (named.some((n) => !PARTS.includes(n))) return false;
     this.setWaits(named.filter((n) => n === 'question' || n === 'plan'));
     this.rows = named.includes('command') ? [other(mac, from)] : [];
-    const chat = { mac: 'Studio', at: at(0, '02:14') };
+    // What ended is on this Mac, or on the other one when its address was given.
+    const chat = { ...(there ? { mac, from } : { mac: 'Studio' }), at: at(0, '02:14') };
     this.ended = {
       failed: named.includes('failed')
         ? [{ ...chat, chat: 'c3', title: 'Stock import', line: 'The connection was lost' }]
         : [],
-      built: named.includes('built')
-        ? [{ ...chat, chat: 'b4', run: 'r9', title: 'Online booking', line: LINES.built[2] }]
-        : [],
+      built: named.includes('built') ? [{ ...chat, ...BUILT, title: 'Online booking', line: LINES.built[2] }] : [],
     };
     const lines = PARTS.filter((n) => named.includes(n)).map((n, i) => {
       const [key, title, why] = LINES[n];

@@ -441,6 +441,11 @@ impl Transcript {
         self.page.update(cx, |p, cx| p.set_clear(clear, cx));
     }
 
+    // The page of a build shows once its chat is open.
+    pub fn open_build(&self, chat: &str, run: &str, cx: &mut App) {
+        self.page.update(cx, |p, cx| p.open_run(chat, run, cx));
+    }
+
     // What a build says in the conversation, None for any other line.
     fn said_by_build(&self, id: &str, text: &str, cx: &App) -> Option<lines::Said> {
         lines::said(id, text, &self.store.read(cx).chats.builds)

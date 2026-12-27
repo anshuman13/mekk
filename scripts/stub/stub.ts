@@ -181,14 +181,18 @@ let begun = Date.now() - 60_000;
 const runsMessage = () => ({ type: 'runs', runs: [...(IDLE ? [] : [buildRun(begun)]), ...engine.runList()] });
 // An idle stub has runs only for a window that opens one of the engine's chats, until those are listed.
 let buildsListed = !IDLE;
-const runsFor = (id: string | null) => (!buildsListed && !engine.has(id) ? { type: 'runs', runs: [] } : runsMessage());
+const runsFor = (id: string | null) =>
+  !buildsListed && !engine.has(id)
+    ? { type: 'runs', runs: engine.runList().filter((r) => morning.endedIn(r.chatId)) }
+    : runsMessage();
 const engineRows = () =>
-  !buildsListed || three
-    ? []
-    : engine.rows().map((c) => {
-        const { title: _, ...talk } = talkRow(c.id);
-        return talks.has(c.id) ? { ...c, ...talk } : c;
-      });
+  engine
+    .rows()
+    .filter((c) => (buildsListed && !three) || morning.endedIn(c.id))
+    .map((c) => {
+      const { title: _, ...talk } = talkRow(c.id);
+      return talks.has(c.id) ? { ...c, ...talk } : c;
+    });
 const largeOf = (id: string | null) => (LARGE_ON && id ? LARGE_CHATS[id] : undefined);
 
 function runs(id: string) {
@@ -1720,10 +1724,12 @@ const SCRIPTS: Record<string, (body: string, u: URL) => Response | Promise<Respo
       : json({ error: `body: ${WAITS.join(', ')}` }, 400),
   quiet: (body) =>
     morning.setQuiet(body) ? json({ ok: true }) : json({ error: 'body: on, off, ring, behind or two hours' }, 400),
-  morning: (body) =>
-    morning.set(body)
-      ? json({ ok: true })
-      : json({ error: 'body: person, question, command, plan, failed, built or none' }, 400),
+  morning: (body) => {
+    if (!morning.set(body)) return json({ error: 'body: person, question, command, plan, failed, built or none' }, 400);
+    send(runsFor(viewed));
+    sendLive();
+    return json({ ok: true });
+  },
   mark: putMark,
   lose: (body) => connect(body, false),
   restore: (body) => connect(body, true),

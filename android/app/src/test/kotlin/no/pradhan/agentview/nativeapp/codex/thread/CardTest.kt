@@ -317,7 +317,7 @@ class CardTest {
         val log = CardLog(FakeKv())
         private val opens = object : CardOpens {
             override fun open(to: Opens) { seen += "open" }
-            override fun chat(id: String, mac: String?) { seen += "chat:$id${mac.orEmpty()}" }
+            override fun chat(id: String, mac: String?, run: String) { seen += "chat:$id${mac.orEmpty()}$run" }
             override fun page(route: String) { seen += "page:$route" }
             override fun retry() { seen += "retry" }
         }
@@ -337,6 +337,14 @@ class CardTest {
         fun reply(r: Row) =
             ReplyEdit(HeldField(store, Unsaved(FakeKv()), r, "draft"), mutableStateOf(false), waits, r.key)
         fun row(r: Row) = store.state.value.items.single { it.id == r.id }
+    }
+
+    @Test fun aFinishedBuildOpensItsPageAndAFailedChatTheChat() = runTest {
+        val d = Desk(this)
+        val end = Ending("c", "Online booking", from = "@studio")
+        d.does.press(Press.Look, Card.Built(end.copy(run = "#r")))
+        d.does.press(Press.OpenChat, Card.Failed(end))
+        assertEquals(listOf("chat:c@studio#r", "chat:c@studio"), d.seen)
     }
 
     @Test fun whatYouDidLastStandsOverTheNextCard() = runTest {

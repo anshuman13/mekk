@@ -156,6 +156,12 @@ private fun Loaded<*>.isThere() = !busy && error.isEmpty()
 internal fun rememberBuildPage(hub: Hub, chat: String, plan: SessionPlan?, run: ChatRun?): BuildPage? {
     if (!hasBuildPage(plan, run)) return null
     val page = rememberSaveable(chat, saver = BuildPage.saver(hub, chat)) { BuildPage(hub, chat, PagePlace()) }
+    val wanted by hub.openRun.collectAsStateWithLifecycle()
+    LaunchedEffect(page, wanted) {
+        val run = wanted?.takeIf { it.first == chat }?.second ?: return@LaunchedEffect
+        page.pick(run)
+        hub.openRun.value = null
+    }
     LoadPage(page, plan)
     return page
 }

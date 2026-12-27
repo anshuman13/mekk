@@ -79,10 +79,11 @@ impl Elsewhere {
     }
 }
 
-// Asks for a chat on the Mac at this address.
+// Asks for a chat on the Mac at this address. run: the build whose page shows, empty for the chat alone.
 pub struct OpenElsewhere {
     pub mac: String,
     pub chat: String,
+    pub run: String,
 }
 
 #[derive(Default)]
@@ -197,16 +198,17 @@ impl Home {
             let now = now_ms();
             h.kept.away.insert(key.clone(), now + DAY);
             h.kept.save(now);
-            h.open_on(e.from.as_deref(), &e.chat, cx);
+            h.open_on(e.from.as_deref(), &e.chat, &e.run, cx);
         });
         Some(words(head, line, c).child(foot(later.into_iter().chain([open]))))
     }
 
-    fn open_on(&self, mac: Option<&str>, chat: &str, cx: &mut Context<Self>) {
+    fn open_on(&self, mac: Option<&str>, chat: &str, run: &str, cx: &mut Context<Self>) {
         let mac = mac.map_or_else(|| self.store.read(cx).api().base().to_owned(), str::to_owned);
         cx.emit(OpenElsewhere {
             mac,
             chat: chat.to_owned(),
+            run: run.to_owned(),
         });
     }
 
@@ -229,7 +231,7 @@ impl Home {
             let off = rests || (!b.open && wait.is_some());
             buttons.push(press(id, b.label.clone(), look, off, cx, move |h, _, cx| {
                 if button.open {
-                    h.open_on(Some(&row.from), &row.chat, cx);
+                    h.open_on(Some(&row.from), &row.chat, "", cx);
                 } else {
                     h.answer_on(&row, &button, cx);
                 }

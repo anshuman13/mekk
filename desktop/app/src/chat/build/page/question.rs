@@ -666,9 +666,14 @@ fn answer_row(i: usize, answer: &BuildAnswer, on: bool, c: &Colors) -> Stateful<
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use serde_json::json;
+
+    use super::super::rules::Pick;
     use super::*;
-    use crate::net::Api;
-    use crate::protocol::{BuildProblem, BuildStep, BuildTask, NotBuilt, PendingQuestion};
+    use crate::net::{Api, StreamEvent};
+    use crate::protocol::{BuildProblem, BuildStep, BuildTask, NotBuilt, PendingQuestion, parse_message};
     use crate::shell::wake;
     use crate::store::Store;
     use crate::theme::Theme;
@@ -854,6 +859,33 @@ mod tests {
     fn rested(cx: &mut VisualTestContext) {
         cx.executor().advance_clock(REST);
         cx.run_until_parked();
+    }
+
+    #[gpui_kit::test]
+    fn a_build_asked_for_shows_once_its_chat_and_builds_are_there(cx: &mut TestAppContext) {
+        let (store, page, cx) = page_in(cx);
+        let picked = |cx: &mut VisualTestContext| page.read_with(cx, |p, _| p.pick.clone());
+        let say = |msg: serde_json::Value, cx: &mut VisualTestContext| {
+            store.update(cx, |s, cx| {
+                let msg = parse_message(&msg.to_string()).unwrap();
+                s.take(StreamEvent::Message(Box::new(msg)), cx)
+            });
+            cx.executor().advance_clock(Duration::from_secs(1));
+            cx.run_until_parked();
+        };
+        page.update(cx, |p, cx| {
+            p.talk = true;
+            p.open_run("b", "old", cx);
+        });
+        say(
+            json!({ "type": "init", "seq": 1, "state": { "session": { "id": "b" }, "status": "", "pending": [], "events": [] } }),
+            cx,
+        );
+        assert_eq!(picked(cx), None);
+        let run = |id: &str| json!({ "id": id, "chatId": "b", "kind": "build", "state": "done", "engine": true, "spec": "booking.md", "title": "Online booking", "startedAt": 1 });
+        say(json!({ "type": "runs", "runs": [run("new"), run("old")] }), cx);
+        assert_eq!(picked(cx), Some(Pick::Build("old".into())));
+        assert!(!page.read_with(cx, |p, _| p.talk));
     }
 
     #[gpui_kit::test]

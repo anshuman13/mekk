@@ -94,7 +94,7 @@ taken out elsewhere is not saved back: the phone says so and offers Add again.
 - **Cards of the brief**: a task due today has Later, Open and Keep 14:00 for it, when the hub found time for it. Each
   chat that waits has its own card. One on another Mac says so and has its answers too (`home/others.rs`, `GET /api/waiting/others` and
   `POST /api/waiting/press`); the Mac in use keeps the answer while the other one is away. A chat that failed has Later and Open chat, a build
-  that ended Later and Look at the first, and opening either ends its card
+  that ended Later and Look at the first, which opens the page of that build. Opening either ends its card
 - **Go through it** on the message of the morning ([workspace.md](workspace.md#notifications)) skips that page and shows the first card at once, until
   "Nothing needs you now". While the brief is still being read there are loading bars
 - **Plan your day** (`home/plan.rs` and `plan_page.rs`, on the phone `codex/plan/`, `shared/fixtures/plan-day.json`), from All

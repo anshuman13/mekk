@@ -47,9 +47,16 @@ impl Root {
     fn visit(&mut self, chat: &OpenElsewhere, window: &mut Window, cx: &mut Context<Self>) {
         let settings = self.shell.read(cx).settings.clone();
         settings.update(cx, |s, cx| s.use_mac(&chat.mac, window, cx));
-        let id = chat.chat.clone();
+        let (id, run) = (chat.chat.clone(), chat.run.clone());
         cx.defer_in(window, move |r, _, cx| {
             let sidebar = r.shell.read(cx).sidebar.clone();
+            if !run.is_empty() {
+                r.shell
+                    .read(cx)
+                    .transcript
+                    .clone()
+                    .update(cx, |t, cx| t.open_build(&id, &run, cx));
+            }
             sidebar.update(cx, |b, cx| b.open_chat(&id, cx));
         });
     }

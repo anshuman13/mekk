@@ -43,8 +43,8 @@ import no.pradhan.agentview.nativeapp.sessions.rowAsk
 interface CardOpens {
     fun open(to: Opens)
 
-    // mac is the address of another Mac it is on.
-    fun chat(id: String, mac: String? = null)
+    // mac is the address of another Mac it is on, run the build whose page shows.
+    fun chat(id: String, mac: String? = null, run: String = "")
     fun page(route: String)
     fun retry()
 }
@@ -164,7 +164,7 @@ class CardDoes(
     // You have seen it, so its card does not come back.
     private fun openEnded(card: Card, end: Ending) {
         log.putOff(card.key, now() + DAY_MS, now())
-        opens.chat(end.chat, end.from)
+        opens.chat(end.chat, end.from, end.run)
     }
 
     private fun join(m: Row) {
