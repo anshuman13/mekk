@@ -28,13 +28,6 @@ class MeetingPartTest {
         }
     }
 
-    @Test fun summaryAndActionsComeFirstOnceItEnded() {
-        for (state in listOf(MState.Waiting, MState.Done, MState.Missing)) {
-            assertEquals(listOf(Summary, Actions, Decisions, Notes, More), parts(state, all))
-            assertEquals(listOf(More), parts(state, emptySet()))
-        }
-    }
-
     @Test fun ownNotesStartWithTheNotes() {
         assertEquals(listOf(Notes, More), parts(MState.Manual, emptySet()))
         assertEquals(listOf(Notes, Actions, More), parts(MState.Manual, setOf(Actions)))

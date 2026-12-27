@@ -477,6 +477,23 @@ class CodexStoreTest {
         assertEquals(listOf(false, false), s.state.value.items.map { it.deleted })
     }
 
+    @Test fun undoOfAddKeepsWhatYouChangedInATaskBefore() = runTest {
+        val pulled = reply(5, change("a", "one", "suggested", 100, 1), change("b", "two", "unassigned", 100, 1))
+        val s = store(this, Fake(mutableListOf(pulled)))
+        s.sync()
+        val snacks = mutableListOf<Pair<String, (() -> Unit)?>>()
+        val actions = TaskActions(s, { t, u -> snacks.add(t to u) }, { NOW })
+        actions.several(listOf(s.state.value.items[0] to mapOf("title" to "one more"))) { "Task changed" }
+        actions.approve(s.state.value.items)
+        assertEquals("2 tasks added", snacks.last().first)
+        assertEquals(listOf("open", "open"), s.state.value.items.map { it.status })
+        snacks.last().second!!()
+        assertEquals(
+            listOf("one more" to "suggested", "two" to "unassigned"),
+            s.state.value.items.map { it.title to it.status }
+        )
+    }
+
     @Test fun aMoveTakesTheRuleAlongAndOneUndoTakesItBack() = runTest {
         val pulled = reply(5, change("a", "one", "suggested", 100, 1), change("b", "two", "open", 100, 1))
         val s = store(this, Fake(mutableListOf(pulled)))

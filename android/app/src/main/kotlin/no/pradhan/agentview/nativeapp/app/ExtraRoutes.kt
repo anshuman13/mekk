@@ -32,6 +32,14 @@ import no.pradhan.agentview.nativeapp.codex.meetings.MeetingRoutes
 import no.pradhan.agentview.nativeapp.codex.meetings.PersonDoes
 import no.pradhan.agentview.nativeapp.codex.meetings.PersonPage
 import no.pradhan.agentview.nativeapp.codex.meetings.SeriesPage
+import no.pradhan.agentview.nativeapp.codex.meetings.TO_APPROVE
+import no.pradhan.agentview.nativeapp.codex.meetings.after.AfterPage
+import no.pradhan.agentview.nativeapp.codex.meetings.after.AfterPart
+import no.pradhan.agentview.nativeapp.codex.meetings.after.MeetingPartPage
+import no.pradhan.agentview.nativeapp.codex.meetings.after.hasSummary
+import no.pradhan.agentview.nativeapp.codex.meetings.after.isOver
+import no.pradhan.agentview.nativeapp.codex.meetings.after.partOf
+import no.pradhan.agentview.nativeapp.codex.meetings.after.partRoute
 import no.pradhan.agentview.nativeapp.codex.meetings.decidedOf
 import no.pradhan.agentview.nativeapp.codex.meetings.findTitle
 import no.pradhan.agentview.nativeapp.codex.overview.DAY_ROUTES
@@ -51,7 +59,8 @@ import no.pradhan.agentview.nativeapp.codex.wiki.proposalProfile
 
 // The pages the Mordin tab shows beyond Overview, Tasks and Board: Meetings, Wiki and Jobs with the pages under them.
 // Meetings, Wiki and Jobs are tab roots, passed as the page value. A pushed route is "meeting:<key>" (ending in #notes
-// to focus My notes, #said=<query> to open the transcript searched for it, or #decided=<n> to mark a decision),
+// to focus My notes, #part=<name> for a page behind it, #said=<query> to open the transcript searched for it, or
+// #decided=<n> to mark a decision),
 // "person:<name>", "wiki:<key>" (ending in #<claim id> to open a claim), "job:<key>", "series:<key>", "review" or a
 // page of meetings/FindPages.kt.
 
@@ -96,7 +105,8 @@ internal fun meetingRoutes(push: (String) -> Unit) = MeetingRoutes(
     { push("meeting:${it.key}") },
     { push("meeting:${it.key}#notes") },
     { push("person:$it") },
-    { push(ALL_MEETINGS) }
+    { push(ALL_MEETINGS) },
+    { push(TO_APPROVE) }
 )
 
 @Composable
@@ -116,7 +126,16 @@ fun ExtraContent(
     val wikiRoute = route.substringBefore('#')
     val anchor = route.substringAfter('#', "").ifEmpty { null }
     val openMeeting = { m: Row -> push("meeting:${m.key}") }
-    val to = MeetingMoves(pop, openMeeting, { push("person:$it") }, { push("series:$it") }, onTask)
+    val links = FindLinks(push, pop)
+    val to = MeetingMoves(
+        pop,
+        openMeeting,
+        { m, part -> push(partRoute(m, part)) },
+        { push("person:$it") },
+        { push("series:$it") },
+        links::ofSeries,
+        onTask
+    )
     val scope = rememberCoroutineScope()
     val openChat: (String) -> Unit = { id ->
         scope.launch {
@@ -124,23 +143,17 @@ fun ExtraContent(
         }
     }
     when {
-        route.startsWith(FIND_ROUTES) -> FindPages(route, hub, st, profile, now, FindLinks(push, pop))
+        route.startsWith(FIND_ROUTES) -> FindPages(route, hub, st, profile, now, links)
         route.startsWith("meeting:") -> {
             val m = st.meetings.firstOrNull { it.key == keyOf(wikiRoute) && !it.deleted }
             if (m == null) {
                 GoneMeeting(pop)
             } else {
-                val toNotes = { push(wikiRoute) }
-                MeetingPage(
-                    MeetingCtx(hub, st, m, now, actions, ops, to),
-                    toNotes.takeIf { anchor == "notes" },
-                    saidOf(route),
-                    decidedOf(anchor)
-                )
+                MeetingRoute(MeetingCtx(hub, st, m, now, actions, ops, to), route, anchor) { push(wikiRoute) }
             }
         }
         route.startsWith("series:") ->
-            SeriesPage(st, key, now, actions.takeUnless { hub.readOnly }, to, FindLinks(push, pop))
+            SeriesPage(st, key, now, actions.takeUnless { hub.readOnly }, to, links)
         route == "review" -> ReviewListPage(
             st,
             profile,
@@ -201,6 +214,19 @@ fun ExtraContent(
                 JobPageView(hub, st, j, now, actions, onTask)
             }
         }
+    }
+}
+
+// A meeting that is over has its own page and those behind it. Once it has a summary its notes are one of them.
+@Composable
+private fun MeetingRoute(c: MeetingCtx, route: String, anchor: String?, onPage: () -> Unit) {
+    val over = isOver(c.m, c.now)
+    val notes = anchor == "notes"
+    val part = partOf(route) ?: AfterPart.Notes.takeIf { notes && over && hasSummary(c.m) }
+    when {
+        part != null -> MeetingPartPage(c, part, saidOf(route))
+        over -> AfterPage(c, notes, decidedOf(anchor))
+        else -> MeetingPage(c, onPage.takeIf { notes }, decidedOf(anchor))
     }
 }
 

@@ -108,7 +108,8 @@ private class CodexLists(val st: CodexState, val profile: String?, val board: Bo
                 fact("Open project", key)
                 list("Cards", board.rows(st.items).tasksOf(key).map(::taskLine))
             }
-            route.startsWith("meeting:") -> opened("Meetings", "a meeting", st.meetings, key) { meeting(it) }
+            route.startsWith("meeting:") ->
+                opened("Meetings", "a meeting", st.meetings, key.substringBefore('#')) { meeting(it) }
             route.startsWith("wiki:") -> opened("Library", "a page", st.pages, key) { wikiPage(it) }
             route.startsWith("job:") -> opened("Routines", "a routine", st.jobs, key) { job(it) }
             route.startsWith(TASKS_ROUTE) -> viewOf(route).let { pageText(titleOf(it, now)) { taskParts(it) } }

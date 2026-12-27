@@ -94,10 +94,11 @@ private class Asked(val query: String, val filter: HeldFilter, val heard: Heard?
     val asking get() = words.isNotEmpty() && heard == null
 }
 
+// filter is the code of the one it opens with.
 @Composable
-internal fun AllMeetings(p: FindPage) {
+internal fun AllMeetings(p: FindPage, filter: String) {
     var query by rememberSaveable { mutableStateOf("") }
-    var code by rememberSaveable { mutableStateOf(HeldFilter.All.code) }
+    var code by rememberSaveable { mutableStateOf(filter) }
     val typed = query.trim()
     val words = remember(typed) { parseQuery(typed).words.joinToString(" ") }
     val heard = rememberHeard(p.hub, HeardAsk(words, p.profile, code), p.now)

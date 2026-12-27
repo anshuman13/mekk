@@ -9,14 +9,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonSize
-import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.Group
 import io.github.anshuman13.tilework.Hairline
 import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.MoreRow
 import io.github.anshuman13.tilework.SectionHeader
-import io.github.anshuman13.tilework.Sheet
-import no.pradhan.agentview.nativeapp.codex.meetings.summaryLines
 import no.pradhan.agentview.nativeapp.codex.wiki.ReviewOps
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.RowLead
@@ -52,34 +49,8 @@ fun PinList(pins: List<Row>, ops: CodexOps, onOpen: ((Row) -> Unit)? = null) {
                 pinText(r),
                 r.people?.trim()?.ifEmpty { null }?.takeIf { link },
                 onClick = if (link) { { onOpen?.invoke(r) } } else null,
-                trailing = {
-                    Button(
-                        "Unpin",
-                        { ops.pins.unpin(r) },
-                        size = ButtonSize.Sm
-                    )
-                }
+                trailing = { Button("Unpin", { ops.pins.unpin(r) }, size = ButtonSize.Sm) }
             )
-        }
-    }
-}
-
-@Composable
-fun PinSheet(m: Row, ops: CodexOps, onDismiss: () -> Unit) {
-    val lines = remember(m.str("summary")) { summaryLines(m.str("summary")) }
-    Sheet(onDismiss, "Pin from the summary", padded = false) {
-        if (lines.isEmpty()) EmptyState("No summary to pin from")
-        Group {
-            lines.forEachIndexed { i, l ->
-                if (i > 0) Hairline()
-                ListRow(
-                    l,
-                    onClick = {
-                        ops.pins.pin(l, m)
-                        onDismiss()
-                    }
-                )
-            }
         }
     }
 }

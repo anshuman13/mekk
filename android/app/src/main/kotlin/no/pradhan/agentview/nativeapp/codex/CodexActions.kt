@@ -186,13 +186,22 @@ class TaskActions(
     // To another due time, with the rule of a task that repeats. A task that was not confirmed yet is yours with it.
     fun reschedule(rows: List<Row>, at: Long?, said: String = movedWords(at, now())) {
         val t = now()
-        val moved = rows.mapNotNull { r ->
-            val patch = movePatch(r, at, t)
+        several(rows.map { it to movePatch(it, at, t) }) { movedMany(said, it) }
+    }
+
+    // A change to each of these tasks, with one Undo.
+    fun several(changes: List<Pair<Row, Map<String, Any?>>>, said: (Int) -> String) {
+        val saved = changes.mapNotNull { (r, patch) ->
             Applied(r, patch, patch.keys.associateWith { r.col(it) }, null).takeIf { store.update(r, patch) }
         }
-        if (moved.isEmpty()) return
-        snack(movedMany(said, moved.size)) { takeBack(moved) }
+        if (saved.isNotEmpty()) snack(said(saved.size)) { takeBack(saved) }
     }
+
+    // A meeting's tasks that wait for a yes.
+    fun approve(rows: List<Row>) = several(rows.map { it to acceptPatch(it) }) { "${plural(it, "task")} added" }
+
+    fun noneMine(rows: List<Row>) =
+        several(rows.map { it to mapOf("status" to "dismissed") }) { "None are yours" }
 
     fun later(r: Row, at: Long) = reschedule(listOf(r), at)
     fun snoozeLater(r: Row) = later(r, snoozeLaterAt(r.at, now(), r.profile))

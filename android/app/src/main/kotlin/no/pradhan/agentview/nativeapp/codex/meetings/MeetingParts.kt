@@ -44,11 +44,14 @@ import androidx.compose.foundation.layout.Row as LRow
 @Composable
 internal fun rememberNotes(hub: Hub, m: Row): HeldField {
     val notes = rememberHeld(hub, m, "notes")
-    LaunchedEffect(notes, notes.typed) {
-        delay(NOTES_SAVE_MS)
-        notes.save()
-    }
+    SaveSoon(notes)
     return notes
+}
+
+@Composable
+internal fun SaveSoon(field: HeldField) = LaunchedEffect(field, field.typed) {
+    delay(NOTES_SAVE_MS)
+    field.save()
 }
 
 // The headings to start from show while you are in the empty field.

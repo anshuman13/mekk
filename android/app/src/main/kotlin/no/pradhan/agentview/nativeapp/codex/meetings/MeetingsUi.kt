@@ -19,13 +19,16 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonVariant
+import io.github.anshuman13.tilework.Chevron
 import io.github.anshuman13.tilework.Chip
 import io.github.anshuman13.tilework.EmptyState
+import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.MenuSeparator
 import io.github.anshuman13.tilework.MoreRow
 import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Tokens
+import io.github.anshuman13.tilework.plural
 import io.github.anshuman13.tilework.rememberCopyText
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.askCodex
@@ -35,7 +38,11 @@ import no.pradhan.agentview.nativeapp.codex.MINUTE_MS
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.askIn
 import no.pradhan.agentview.nativeapp.codex.firstName
+import no.pradhan.agentview.nativeapp.codex.meetingTitle
+import no.pradhan.agentview.nativeapp.codex.meetings.after.lastToApprove
+import no.pradhan.agentview.nativeapp.codex.meetings.after.toApprove
 import no.pradhan.agentview.nativeapp.codex.neverSynced
+import no.pradhan.agentview.nativeapp.codex.overview.actionsOf
 import no.pradhan.agentview.nativeapp.codex.prepText
 import no.pradhan.agentview.nativeapp.codex.tasks.matchesProfile
 import no.pradhan.agentview.nativeapp.codex.tasks.shiftsAt
@@ -71,7 +78,9 @@ internal fun MeetingsListPage(
             val wait = remember(list, st.briefs) {
                 list.card?.takeUnless(::isSolo)?.let { cardWait(waitsOf(it, mine, st.items, st.briefs, now)) }
             }
-            ComingUp(list, to, none) { m ->
+            val approve = remember(mine, st.items, minute) { lastToApprove(mine, st.items, now) }
+            val waiting = approve.first.map { it to toApprove(actionsOf(st.items, it)).size }
+            ComingUp(list, to, none, { approveRows(waiting, approve.second, now, to) }) { m ->
                 val prepare: () -> Unit = { hub.askCodex(askIn(st, prepText(m, now), m.profile), m.profile) }
                 NextMeeting(m, now, wait, prepare) { to.open(m) }
             }
@@ -97,6 +106,7 @@ private fun ComingUp(
     list: MeetingList,
     to: MeetingRoutes,
     none: @Composable () -> Unit,
+    approve: LazyListScope.() -> Unit,
     card: @Composable (Row) -> Unit
 ) {
     var all by rememberSaveable { mutableStateOf(false) }
@@ -104,12 +114,32 @@ private fun ComingUp(
     val shown = shownRows(total, all, COMING_ROWS)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
         list.card?.let { m -> item(key = "card") { card(m) } }
+        approve()
         dayRows(list.days, shown, list::comingLine, to)
         if (shown < total) more("Show ${total - shown} more") { all = true }
         if (list.overToday > 0) {
             item(key = "over") { MoreRow("Show ${list.overToday} earlier today", to.all, start = Tokens.listPad) }
         }
         if (!list.coming) item(key = "none") { none() }
+    }
+}
+
+// The last meetings with tasks to approve, "3 tasks, yesterday", and the way to the others.
+private fun LazyListScope.approveRows(rows: List<Pair<Row, Int>>, more: Boolean, now: Long, to: MeetingRoutes) {
+    if (rows.isEmpty()) return
+    item(key = "approve") { SectionHeader("Tasks to approve") }
+    items(rows, key = { "approve-${it.first.key}" }) { (m, n) ->
+        ListRow(
+            meetingTitle(m),
+            "${plural(n, "task")}, ${dayInLine(m.startsAt ?: now, now)}",
+            trailing = { Chevron() },
+            onClick = { to.open(m) }
+        )
+    }
+    if (more) {
+        item(key = "approve-all") {
+            MoreRow("All with tasks to approve", to.approve, icon = "chevron-right", start = Tokens.listPad)
+        }
     }
 }
 

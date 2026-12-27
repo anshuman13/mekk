@@ -37,7 +37,7 @@ internal fun TaskChoices(
     val close = { onChoose(null) }
     when (choice) {
         TaskChoice.Menu -> MenuSheet(c, m, onChoose, onStep)
-        TaskChoice.Move -> MoveSheet(c.now, { at, said -> move(c, at, said) }, close)
+        TaskChoice.Move -> MoveSheet(c.now, { at, said -> move(c, at, said) }, onDismiss = close)
         TaskChoice.Length -> LengthSheet(c, close)
         TaskChoice.Repeat -> RepeatSheet(c, close)
     }

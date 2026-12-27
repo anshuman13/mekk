@@ -83,6 +83,7 @@ import no.pradhan.agentview.nativeapp.codex.SendWait
 import no.pradhan.agentview.nativeapp.codex.Unsaved
 import no.pradhan.agentview.nativeapp.codex.board.BoardPlace
 import no.pradhan.agentview.nativeapp.codex.board.SketchChanges
+import no.pradhan.agentview.nativeapp.codex.meetings.after.AfterState
 import no.pradhan.agentview.nativeapp.codex.meetings.parseResolved
 import no.pradhan.agentview.nativeapp.codex.overview.AskSend
 import no.pradhan.agentview.nativeapp.codex.plan.DayPlan
@@ -345,6 +346,8 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
         )
 
     init { viewModelScope.launch { codex.restore() } }
+
+    val after = AfterState(viewModelScope, codex, HubSummaries(api), { writes.allowed() }, { notify(it) })
 
     val setup = SetupState(viewModelScope, SetupApi(api))
 

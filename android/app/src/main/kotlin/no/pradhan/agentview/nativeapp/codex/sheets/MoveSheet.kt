@@ -31,21 +31,25 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 // Where a task moves to, for its page and for a selection. onPick gets when it is due and what the line after it says.
+// due is for a form, which moves nothing yet.
 @Composable
-internal fun MoveSheet(now: Long, onPick: (Long?, String) -> Unit, onDismiss: () -> Unit) {
+internal fun MoveSheet(now: Long, onPick: (Long?, String) -> Unit, due: Boolean = false, onDismiss: () -> Unit) {
     var dates by remember { mutableStateOf(false) }
     val pick = { at: Long?, said: String ->
         onDismiss()
         onPick(at, said)
     }
-    if (dates) return DatesSheet(now, { pick(it, movedWords(it, now)) }, onDismiss)
-    Sheet(onDismiss, "Move to", padded = false) {
+    if (dates) return DatesSheet(now, due, { pick(it, movedWords(it, now)) }, onDismiss)
+    Sheet(onDismiss, moveTitle(due), padded = false) {
+        if (due) ListRow("Today", onClick = { dueOn(localDay(now), null).let { pick(it, movedWords(it, now)) } })
         shiftsAt(now).forEach { shift ->
             if (shift == Shift.NoDate) ListRow("Pick a date and time", onClick = { dates = true })
             ListRow(shift.label, onClick = { pick(shift.at(now), shift.said(now)) })
         }
     }
 }
+
+private fun moveTitle(due: Boolean) = if (due) "Due" else "Move to"
 
 private const val NO_TIME = "No time"
 private val TIMES = listOf(null, "08:00", "10:00", "13:00", "15:00", "19:00")
@@ -54,7 +58,7 @@ private val TIMES = listOf(null, "08:00", "10:00", "13:00", "15:00", "19:00")
 private fun dueOn(day: LocalDate, time: String?) = atHour(day, time?.substringBefore(':')?.toInt() ?: MORNING)
 
 @Composable
-private fun DatesSheet(now: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit) {
+private fun DatesSheet(now: Long, due: Boolean, onPick: (Long) -> Unit, onDismiss: () -> Unit) {
     val today = localDay(now)
     var month by remember { mutableStateOf(YearMonth.from(today)) }
     var day by remember { mutableStateOf<LocalDate?>(null) }
@@ -72,7 +76,7 @@ private fun DatesSheet(now: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit)
         }
         return
     }
-    Sheet(onDismiss, "Move to") {
+    Sheet(onDismiss, moveTitle(due)) {
         MonthDays(month, { month = it }, day, today, past = false) { day = it }
         Row(Modifier.fillMaxWidth().padding(vertical = Tokens.sp6), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -86,7 +90,7 @@ private fun DatesSheet(now: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit)
         ButtonRow {
             Button("Cancel", onDismiss, Modifier.weight(1f))
             Button(
-                "Move",
+                if (due) "Choose" else "Move",
                 { day?.let { onPick(dueOn(it, time)) } },
                 Modifier.weight(1f),
                 ButtonVariant.Filled,

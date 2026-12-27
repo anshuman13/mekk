@@ -36,6 +36,9 @@ import no.pradhan.agentview.nativeapp.codex.tasks.matchesProfile
 
 const val FIND_ROUTES = "meetings:"
 const val ALL_MEETINGS = FIND_ROUTES + "all"
+
+// All meetings with only those that have tasks to approve.
+const val TO_APPROVE = "$ALL_MEETINGS#approve"
 const val ALL_DECISIONS = FIND_ROUTES + "decided"
 const val MEETING_PAGES = FIND_ROUTES + "page:"
 const val DECISIONS_ROUTE = MEETING_PAGES + "decisions"
@@ -44,7 +47,7 @@ private const val CHANGED_ROUTE = MEETING_PAGES + "changed:"
 private const val SERIES_ROUTE = MEETING_PAGES + "series:"
 
 fun findTitle(route: String) = when {
-    route == ALL_MEETINGS -> "All meetings"
+    route.startsWith(ALL_MEETINGS) -> "All meetings"
     route == ALL_DECISIONS -> "All decisions"
     route == DECISIONS_ROUTE -> "Decisions"
     route.startsWith(SERIES_ROUTE) -> "Its meetings"
@@ -89,7 +92,7 @@ internal fun FindPages(route: String, hub: Hub, st: CodexState, profile: String?
     val mine = remember(st.meetings, profile) { st.meetings.filter { matchesProfile(profile, it) } }
     val page = FindPage(hub, mine, st.items, profile, now, links)
     when {
-        route == ALL_MEETINGS -> AllMeetings(page)
+        route.startsWith(ALL_MEETINGS) -> AllMeetings(page, route.substringAfter('#', HeldFilter.All.code))
         route == ALL_DECISIONS -> AllDecisions(page)
         route == DECISIONS_ROUTE -> LatestDecisions(page)
         route.startsWith(SAID_ROUTE) ->

@@ -3,6 +3,7 @@ package no.pradhan.agentview.nativeapp.app
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import no.pradhan.agentview.nativeapp.app.menu.isListRoute
+import no.pradhan.agentview.nativeapp.codex.meetings.after.partOf
 import no.pradhan.agentview.nativeapp.net.protocolJson
 
 // Saved state has little room, and nobody goes back further.
@@ -28,9 +29,10 @@ data class Place(
     // What the screen keeps is saved under this. The two views of a build share it.
     val key get() = "$route/$id~$fresh"
 
-    // The # part only says where in the page to go.
-    fun same(p: Place) =
-        id == p.id && transcript == p.transcript && route.substringBefore('#') == p.route.substringBefore('#')
+    // The # part only says where in the page to go, but the pages behind a meeting are steps of their own.
+    private val page get() = route.substringBefore('#') to partOf(route)
+
+    fun same(p: Place) = id == p.id && transcript == p.transcript && page == p.page
 }
 
 val HOME = Place(Tab.Codex.route)

@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ButtonVariant
@@ -31,10 +32,12 @@ import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
-import no.pradhan.agentview.nativeapp.app.hub.readNow
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.bolded
 import no.pradhan.agentview.nativeapp.codex.meetingTitle
+import no.pradhan.agentview.nativeapp.codex.meetings.after.DECISIONS_OPEN
+import no.pradhan.agentview.nativeapp.codex.meetings.after.Look
+import no.pradhan.agentview.nativeapp.codex.meetings.after.TellOpen
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.RowLead
 
@@ -50,19 +53,15 @@ internal fun LatestDecisions(p: FindPage) {
     val log = remember(held) { loggedDecisions(held) }
     val first = remember(log) { log.filter { it.at == 0 }.associateBy { it.meeting.key } }
     val lines = remember(held, p.minute) { latestLines(held, p.now) }
-    // The meetings whose summary is made again.
-    var again by remember { mutableStateOf(emptySet<String>()) }
-    val retry = { m: Row ->
-        again += m.key
-        p.hub.readNow(m) { again -= m.key }
-    }
+    val looks by p.hub.after.looks.collectAsStateWithLifecycle()
+    TellOpen(p.hub.after, DECISIONS_OPEN)
     TitledPage("Decisions", "What was decided last, one line for each meeting.", p.links.pop) {
         items(lines, key = { it.meeting.key }) { l ->
             val d = first[l.meeting.key]
             when {
                 l.made == Made.Decided -> if (d != null) DecisionRow(d, p.now, p.links)
-                l.made == Made.Waiting || l.meeting.key in again -> UnmadeRow(l.meeting, p, null)
-                else -> UnmadeRow(l.meeting, p) { retry(l.meeting) }
+                l.made == Made.Waiting || l.meeting.key in looks.running -> UnmadeRow(l.meeting, p, null)
+                else -> UnmadeRow(l.meeting, p) { p.hub.after.look(l.meeting, Look.Recording) }
             }
         }
         if (log.isEmpty() && lines.isEmpty()) item(key = "none") { NoDecisions() }

@@ -1,5 +1,6 @@
 package no.pradhan.agentview.nativeapp.codex.meetings
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -96,5 +97,9 @@ internal fun OccurrencesPage(meetings: List<Row>, key: String, now: Long, links:
 
 // The muted line under the title of a page.
 @Composable
-internal fun HeadLine(text: String) =
-    Text(text, Modifier.padding(horizontal = Tokens.listPad), style = Type.subheadline, color = palette.fgMuted)
+internal fun HeadLine(text: String, modifier: Modifier = Modifier) = Text(
+    text,
+    modifier.fillMaxWidth().padding(horizontal = Tokens.listPad),
+    style = Type.subheadline,
+    color = palette.fgMuted
+)

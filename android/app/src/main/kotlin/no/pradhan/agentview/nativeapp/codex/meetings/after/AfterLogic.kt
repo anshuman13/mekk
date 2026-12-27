@@ -2,6 +2,9 @@ package no.pradhan.agentview.nativeapp.codex.meetings.after
 
 import no.pradhan.agentview.nativeapp.codex.DAY_MS
 import no.pradhan.agentview.nativeapp.codex.Row
+import no.pradhan.agentview.nativeapp.codex.clock
+import no.pradhan.agentview.nativeapp.codex.dayIn
+import no.pradhan.agentview.nativeapp.codex.daysFrom
 import no.pradhan.agentview.nativeapp.codex.firstName
 import no.pradhan.agentview.nativeapp.codex.liveRows
 import no.pradhan.agentview.nativeapp.codex.meetingTitle
@@ -17,8 +20,10 @@ import no.pradhan.agentview.nativeapp.codex.meetings.othersOf
 import no.pradhan.agentview.nativeapp.codex.meetings.peopleOf
 import no.pradhan.agentview.nativeapp.codex.meetings.roomLeftOpen
 import no.pradhan.agentview.nativeapp.codex.meetings.sameName
+import no.pradhan.agentview.nativeapp.codex.shownTitle
 import no.pradhan.agentview.nativeapp.codex.tasks.dayTimeWords
 import no.pradhan.agentview.nativeapp.codex.tasks.taskTitle
+import no.pradhan.agentview.nativeapp.codex.tasks.titleEdit
 
 // What the page of a meeting that is over says and offers: its parts, the tasks to approve, why there is no summary and
 // who a task can go to. Checked by shared/fixtures/after-meeting.json, which the Mac's meetings/after/rules.rs runs
@@ -50,11 +55,39 @@ enum class AfterPart(val label: String, val code: String) {
     Notes("Notes", "notes"),
     Others("What others do", "others"),
     Links("Links and pins", "links"),
-    Mine("Your tasks", "mine");
+    Mine("Your tasks", "mine"),
+
+    // Before the meeting, on the page the follow-up has after it.
+    Agenda("Agenda", "agenda");
 
     companion object {
         fun of(code: String) = entries.firstOrNull { it.code == code }
     }
+}
+
+private const val PART = "part="
+
+fun partRoute(m: Row, part: AfterPart) = "meeting:${m.key}#$PART${part.code}"
+
+// The page behind the meeting's own that a route leads to. A line that was said is on the page of the transcript.
+fun partOf(route: String): AfterPart? {
+    val anchor = route.substringAfter('#', "")
+    return when {
+        !route.startsWith("meeting:") -> null
+        anchor.startsWith("said=") -> AfterPart.Transcript
+        anchor.startsWith(PART) -> AfterPart.of(anchor.removePrefix(PART))
+        else -> null
+    }
+}
+
+// "Today 10:30 to 11:00", or "Ended at 11:00" while there is no summary.
+fun whenLine(m: Row, now: Long): String {
+    val from = m.startsAt ?: return ""
+    val to = m.endsAt
+    val today = daysFrom(from, now) == 0L
+    val day = if (today) "Today" else dayIn(from, now, "EEE d MMM")
+    val end = to?.takeIf { it > from }?.let { " to ${clock(it)}" }.orEmpty()
+    return if (today && !hasSummary(m)) "Ended at ${clock(to ?: from)}" else "$day ${clock(from)}$end"
 }
 
 private fun isYes(r: Row) = r.status == "open" || r.status == "done"
@@ -99,6 +132,15 @@ sealed class Approve(val label: String) {
             else -> Add(ticked)
         }
     }
+}
+
+// What was changed of a task to approve. It still waits for a yes after it.
+fun changePatch(r: Row, title: String, at: Long?): Map<String, Any?> = buildMap {
+    val typed = title.trim()
+    if (typed.isNotEmpty() && typed != taskTitle(r)) {
+        put("title", titleEdit(shownTitle(r)).copy(text = typed).title)
+    }
+    if (at != r.at) put("at", at)
 }
 
 // The muted line under a task to approve.

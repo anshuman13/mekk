@@ -29,7 +29,7 @@ is kept in `gpui-unsaved.json` in the data folder, also over a restart. The othe
 `text@phone` in `field_times`). After the choice "Kept the other text" has Undo, which swaps the two, until the page is left
 or another device changes the text again. Travel's notes and the Mac name in Settings follow the same rule.
 
-The phone has the same rule for a task's title and notes and for a meeting's notes (`codex/HeldText.kt`). A task saves when
+The phone has the same rule for a task's title and notes and for a meeting's notes and follow-up (`codex/HeldText.kt`). A task saves when
 its sheet closes, meeting notes 0.8 s after typing and on leaving the page. While the two texts wait under a field
 nothing is written: closing the task or leaving the meeting keeps the typed text on the phone, also over a restart, and the
 choice is there when it opens again.
@@ -424,21 +424,22 @@ Before a meeting and while it runs its page has Join, Prep and my notes with the
 text (`readable` in `assistant/src/meetings/transcripts.ts`). A meeting without a transcript is retried 8 times, or 4 when
 the previous meeting of the same title had none.
 
-**After a meeting** (`meetings/after/`, cases in `shared/fixtures/after-meeting.json`) the desktop's page has the summary, three
-decisions and the tasks to approve:
+**After a meeting** (`meetings/after/` in both apps, cases in `shared/fixtures/after-meeting.json`) the page has the summary,
+three decisions and the tasks to approve:
 
 - All tasks are ticked. One button adds the ticked ones, and with none ticked it says None are mine. More than three have a
   page of their own. A press on a task changes its words, its day or who does it. Undo brings the list back with the changes
 - Who does this? has at most six people: those of the meeting, then the ones of most meetings in the last 90 days. A search
   finds everybody of a meeting or a task, and a new name can be added. The task has the tag `not-told` until its message
   is copied
-- Transcript, Notes, What others do, Links and pins and Your tasks are pages behind their own words, Follow-up one behind
-  its button. Follow-up is a text to change, copy or open in mail. It follows the tasks until you change it, then it is saved
-  in `follow_up`. Copy agenda before a meeting opens the same page, saved in `agenda`
-- In the transcript Enter goes to the next match and ⇧Enter to the one before
+- Transcript, Notes, What others do, Links and pins and Your tasks are pages behind their own words, and so is Follow-up,
+  which on the desktop has a button. Follow-up is a text to change and copy, open in mail on the desktop and share on the
+  phone. It follows the tasks until you change it, then it is saved in `follow_up`. Copy agenda before a meeting opens the same page, saved in `agenda`
+- The transcript has a search with "3 of 10" and the way to the match before and the next. On the desktop Enter goes to the
+  next and ⇧Enter to the one before
 - A press on a sentence of the summary has Pin, Make a task and Copy. A pin stays when the summary is made again
 - Without a summary the page says why, over the notes, with Look again, Stop and Use my notes. Another kind of summary is in
-  the menu, and the old one stays until the new one is there
+  the menu, and the old one stays until the new one is there. A look goes on when you leave the page
 - For a week the page asks whether you were on the microphone of the room, then only the menu does
 
 **Prep** has my open actions, decisions and open questions from the related meetings. Copy agenda opens all of it as a
@@ -504,21 +505,21 @@ To review also has the actions nobody took. There is no Not mine list, and a per
   chip names the picked one of the last two, and a tap on it goes back to Coming up, where the app also starts. A
   question swipes right for Resolve and a person for Copy nudge
 - A long press on a meeting has Notes and Open calendar. The header's + takes notes for a meeting without a time
-- A meeting's page has its name as the title and opens with what fits its time (`meetings/MeetingPart.kt`). Before and
-  during it: Join, what others wait for from you, what you wait for (`meetings/MeetingWaits.kt`), then your notes. After it:
-  the summary, your actions and the decisions. A section without content does not show; after a meeting Write notes in the
-  More menu opens the notes. The headings to start from show while you are in the empty notes field
-- The page asks if you are on the room's microphone only from an hour before the start until the end, and only when the
-  meeting or an earlier one of its series was recorded in a room. After it the question is in the More menu
+- Tasks to approve stands under the card with the last two meetings that have any, and a line to all of them
+- Before and during a meeting its page (`meetings/MeetingPart.kt`) has Join, what others wait for from you, what you wait for
+  (`meetings/MeetingWaits.kt`), then your notes. A section without content does not show. The headings to start from show
+  while you are in the empty notes field
+- Then the page asks if you are on the room's microphone only from an hour before the start until the end, and only when
+  the meeting or an earlier one of its series was recorded in a room
+- Each page behind a meeting that is over is a route of its own, `meeting:<key>#part=<name>`, so Back returns to the meeting.
+  The menu also has Ask the agent, Ask about this meeting (`meeting-ask-text.json`), The whole series and Earlier meetings
 - An event without other people or a call link opens a short Event page
 - An open action swipes right for Done and left for Later, one to confirm right for Add and left for Not mine, an unassigned one left for Not mine; a long press
   on the heading confirms or dismisses all of them. A long press on an action has Not mine, Assign, Move, Copy as message, New
   Linear issue (opens Linear's form in the browser) and Delete with Undo; a tap opens its task
-- Show links, series and more on a meeting has what was decided and asked before it with related claims, the pinned texts, the links, Add an
-  action, Series and people, Unassigned, Others took, Not mine, the Transcript and Ask about this meeting
-  (`meeting-ask-text.json`). The More menu has Ask the agent, Open calendar, the copies (agenda, follow-up, Markdown), Pin
-  from the summary, Summary format, reading the transcript again and Delete notes
-- After a meeting of a series The whole series is at the bottom of its page; before it that is in Series and people
+- Until a meeting is over, Show links, series and more has what was decided and asked before it with related claims, the
+  pinned texts, the links, Add an action, Series and people, Unassigned, Others took, Not mine and Ask about this meeting.
+  The More menu has Ask the agent, Open calendar, Copy agenda, Copy as Markdown and Delete notes
 - The person page (`meetings/PersonUi.kt`) has their name in the header with Copy as Markdown. It starts with what waits
   for you, where the ring and a swipe right are Done, their Slack DM, unanswered mail and open tasks, and has the claims
   that name them. Groups show three rows, then Show N more

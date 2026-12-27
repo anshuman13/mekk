@@ -28,12 +28,12 @@ import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Tokens
 import kotlinx.coroutines.flow.first
 import no.pradhan.agentview.nativeapp.codex.MINUTE_MS
-import no.pradhan.agentview.nativeapp.codex.PinSheet
 import no.pradhan.agentview.nativeapp.codex.meetingTitle
 import no.pradhan.agentview.nativeapp.codex.overview.actionsOf
 
-// A meeting's page. Its name is the title. Before and during it: Join, who waits for what and your notes; after it the
-// summary, your actions and the decisions (MeetingPart.kt). The rest is under the last row and in the More menu.
+// A meeting's page before it ends, and the page of your own notes. Its name is the title. First Join, who waits for
+// what and your notes (MeetingPart.kt). The rest is under the last row and in the More menu. after/AfterPage.kt has one
+// that is over.
 
 @Composable
 private fun rememberPrep(c: MeetingCtx, ahead: Boolean): MeetingPrep? {
@@ -44,7 +44,7 @@ private fun rememberPrep(c: MeetingCtx, ahead: Boolean): MeetingPrep? {
     }
 }
 
-private fun prepOf(c: MeetingCtx, resolved: List<String>): MeetingPrep {
+internal fun prepOf(c: MeetingCtx, resolved: List<String>): MeetingPrep {
     val st = c.st
     val prior = priorWith(c.m, st.meetings, st.items)
     val waits = waitsOf(c.m, st.meetings, st.items, st.briefs, c.now)
@@ -58,12 +58,12 @@ private fun prepOf(c: MeetingCtx, resolved: List<String>): MeetingPrep {
 
 // onFocusNotes is set when the page was opened to write notes; it is told once the page takes over.
 @Composable
-internal fun MeetingPage(c: MeetingCtx, onFocusNotes: (() -> Unit)?, said: String? = null, decided: Int? = null) {
+internal fun MeetingPage(c: MeetingCtx, onFocusNotes: (() -> Unit)?, decided: Int? = null) {
     val m = c.m
     val state = meetingState(m, c.now)
     val ahead = state == MState.Upcoming || state == MState.Live
     val notes = rememberNotes(c.hub, m)
-    val folds = rememberMeetingFolds(m.key, said)
+    val folds = rememberMeetingFolds(m.key)
     var showNotes by rememberNotesShown(m, notes)
     val v = MeetingView(
         state,
@@ -71,8 +71,7 @@ internal fun MeetingPage(c: MeetingCtx, onFocusNotes: (() -> Unit)?, said: Strin
         rememberPrep(c, ahead),
         remember(m, c.st.meetings, c.now) { roomToAsk(m, c.st.meetings, c.now) }.takeUnless { c.hub.readOnly },
         notes,
-        folds,
-        rememberTranscript(c.hub, m, state == MState.Done)
+        folds
     )
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -88,13 +87,12 @@ internal fun MeetingPage(c: MeetingCtx, onFocusNotes: (() -> Unit)?, said: Strin
             toNotes()
         }
     }
-    LaunchedEffect(v.transcript.text) { showSaid(v, scroll, c.hub.readOnly) }
     var leads by rememberSaveable(m.key) { mutableStateOf(decided != null) }
     LaunchedEffect(m.key) {
         if (leads) {
             leads = false
             snapshotFlow { list.layoutInfo.totalItemsCount }.first { it > 0 }
-            scroll.toDecisions()
+            scroll.to(DECISIONS_KEY)
         }
     }
     Column(Modifier.fillMaxSize()) {
@@ -107,19 +105,6 @@ internal fun MeetingPage(c: MeetingCtx, onFocusNotes: (() -> Unit)?, said: Strin
         }
         if (!ahead && hasSeries(c)) PageFoot("The whole series") { c.to.series(seriesKeyOf(m)) }
     }
-    if (folds.isOpen(PIN)) PinSheet(m, c.ops) { folds.toggle(PIN) }
-}
-
-// Opened from a transcript search hit: once the transcript is in, marks the first match and scrolls to its line.
-private suspend fun showSaid(v: MeetingView, scroll: MeetingScroll, readOnly: Boolean) {
-    val text = v.transcript.text?.getOrNull().orEmpty()
-    if (text.isEmpty() || !v.folds.jump) return
-    v.folds.jump = false
-    val marked = markedTranscript(text, v.folds.query)
-    if (marked.count == 0) return
-    v.folds.match = 0
-    snapshotFlow { scroll.list.layoutInfo.totalItemsCount }.first { it > marked.lines.size }
-    scroll.fromEnd(marked.fromEnd(0) + if (readOnly) 0 else 1)
 }
 
 // Whether the series it is of was held more than once.
@@ -143,19 +128,19 @@ private fun LazyListScope.meetingPart(
         MeetingPart.Actions -> actionSection("Your actions", yourActions(v.all), c, folds)
         MeetingPart.Decisions -> decisionSection(c.m, decided)
         MeetingPart.Room -> item(key = "room") { v.room?.let { RoomQuestion(c, it) } }
-        MeetingPart.NewAction -> item(key = "new-action") { NewActionField(c, folds) }
+        MeetingPart.NewAction -> item(key = "new-action") { NewActionField(c) }
         MeetingPart.Links -> linkSection(linksOf(c.m))
-        MeetingPart.More -> moreSection(c, v, scroll)
+        MeetingPart.More -> moreSection(c, v)
     }
 }
 
-private fun LazyListScope.moreSection(c: MeetingCtx, v: MeetingView, scroll: MeetingScroll) {
+private fun LazyListScope.moreSection(c: MeetingCtx, v: MeetingView) {
     val open = v.folds.isOpen(MORE)
     item(key = MORE) {
         val label = if (open) "Show less" else "Show links, series and more"
         MoreRow(label, { v.folds.toggle(MORE) }, start = Tokens.listPad)
     }
-    if (open) meetingBelow(c, v, scroll)
+    if (open) meetingBelow(c, v)
 }
 
 private fun LazyListScope.notesSection(c: MeetingCtx, v: MeetingView, scroll: MeetingScroll) {

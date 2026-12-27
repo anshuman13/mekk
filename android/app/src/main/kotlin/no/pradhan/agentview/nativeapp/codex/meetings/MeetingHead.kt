@@ -6,12 +6,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonRow
-import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.Text
@@ -19,15 +17,9 @@ import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.rememberCopyText
-import no.pradhan.agentview.nativeapp.app.hub.readNow
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.TaskMenu
 import no.pradhan.agentview.nativeapp.codex.isLateRow
-import no.pradhan.agentview.nativeapp.codex.meetings.after.Look
-import no.pradhan.agentview.nativeapp.codex.meetings.after.LookPress
-import no.pradhan.agentview.nativeapp.codex.meetings.after.hasSummary
-import no.pradhan.agentview.nativeapp.codex.meetings.after.isOver
-import no.pradhan.agentview.nativeapp.codex.meetings.after.missingSummary
 import no.pradhan.agentview.nativeapp.codex.nextNine
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.RingState
@@ -35,7 +27,6 @@ import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.doneSwipe
 import no.pradhan.agentview.nativeapp.ui.itemGroup
 import no.pradhan.agentview.nativeapp.ui.laterSwipe
-import androidx.compose.foundation.layout.Row as LRow
 
 // The top of a meeting's page: when it is, Join, and who waits for what.
 
@@ -56,27 +47,6 @@ internal fun MeetingHead(c: MeetingCtx, v: MeetingView) = Column(
     if (link != null) {
         ButtonRow { Button("Join", { uri.openUri(link) }, Modifier.weight(1f), ButtonVariant.Filled) }
     }
-    if (isOver(m, c.now) && !hasSummary(m)) TranscriptState(c, v)
-}
-
-// Why there is no summary yet. The hub tries again by itself while it waits.
-@Composable
-private fun TranscriptState(c: MeetingCtx, v: MeetingView) = LRow(
-    Modifier.padding(horizontal = Tokens.listPad),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(Tokens.sp4)
-) {
-    val reads = v.folds.reading
-    val says = missingSummary(c.m, Look.Recording.takeIf { reads }, nothing = false, notes = false)
-    Text(says.line, Modifier.weight(1f), style = Type.body, color = palette.fg)
-    if (!reads && !c.hub.readOnly) {
-        Button(LookPress.Again.label, { readAgain(c, v.folds) }, size = ButtonSize.Sm)
-    }
-}
-
-internal fun readAgain(c: MeetingCtx, folds: MeetingFolds) {
-    folds.reading = true
-    c.hub.readNow(c.m) { folds.reading = false }
 }
 
 internal fun LazyListScope.waitSections(c: MeetingCtx, w: Waits, folds: MeetingFolds) {

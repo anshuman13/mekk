@@ -31,7 +31,7 @@ import no.pradhan.agentview.nativeapp.codex.tasks.taskTitle
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.RowLead
 
-// What a meeting's page has under Show links, series and more, from what the last meetings left to the transcript.
+// What the page of a meeting that is not over has under Show links, series and more.
 
 private const val PRIOR_DECISIONS = 3
 
@@ -60,7 +60,7 @@ internal fun prepGroups(
     ).filter { it.rows.isNotEmpty() }
 }
 
-internal fun LazyListScope.meetingBelow(c: MeetingCtx, v: MeetingView, scroll: MeetingScroll) {
+internal fun LazyListScope.meetingBelow(c: MeetingCtx, v: MeetingView) {
     val folds = v.folds
     v.prep?.let { prepSections(c, it) }
     val pins = pinsOf(c.st.items, listOf(c.m))
@@ -69,15 +69,13 @@ internal fun LazyListScope.meetingBelow(c: MeetingCtx, v: MeetingView, scroll: M
         item(key = "pins") { PinList(pins, c.ops) }
     }
     linkSection(linksOf(c.m))
-    item(key = "new-action") { NewActionField(c, folds) }
+    item(key = "new-action") { NewActionField(c) }
     meetingContext(c, v.state == MState.Upcoming || v.state == MState.Live, folds)
     foldedActions("Unassigned", UNASSIGNED, v.all.filter { it.status == "unassigned" }, c, folds)
     val others = othersOf(c.m)
     if (others.isNotEmpty()) bulletSection("Others took", others.map { "${displayName(it.who)}: ${it.what}" })
     foldedActions("Not mine", NOT_YOURS, v.all.filter { it.status == "dismissed" }, c, folds)
-    val ask = !c.hub.readOnly
-    if (v.state == MState.Done) meetingTranscript(v) { k -> scroll.fromEnd(if (ask) k + 1 else k) }
-    if (ask) item(key = "ask") { AskField(c, v.all) }
+    if (!c.hub.readOnly) item(key = "ask") { AskField(c, v.all) }
 }
 
 private fun LazyListScope.prepSections(c: MeetingCtx, prep: MeetingPrep) {
@@ -147,18 +145,21 @@ private fun LazyListScope.meetingContext(c: MeetingCtx, ahead: Boolean, folds: M
 }
 
 @Composable
-internal fun NewActionField(c: MeetingCtx, folds: MeetingFolds) = TextField(
-    folds.newAction,
-    { folds.newAction = it },
-    Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp4),
-    singleLine = true,
-    placeholder = "Add an action",
-    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-    keyboardActions = KeyboardActions(onDone = {
-        val t = folds.newAction.trim()
-        if (t.isNotEmpty() && makeAction(c, t) != null) folds.newAction = ""
-    })
-)
+internal fun NewActionField(c: MeetingCtx) {
+    var typed by rememberSaveable(c.m.key) { mutableStateOf("") }
+    TextField(
+        typed,
+        { typed = it },
+        Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp4),
+        singleLine = true,
+        placeholder = "Add an action",
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = {
+            val t = typed.trim()
+            if (t.isNotEmpty() && makeAction(c, t) != null) typed = ""
+        })
+    )
+}
 
 @Composable
 private fun AskField(c: MeetingCtx, all: List<Row>) {

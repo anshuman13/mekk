@@ -56,6 +56,35 @@ class HeldTextTest {
         return s
     }
 
+    private fun meetingRow(followUp: String?, t: Long) =
+        change("meetings", "m", """"follow_up":${followUp?.let { "\"$it\"" }}""", t)
+
+    // A follow-up nobody touched is the text from the tasks, and follows them.
+    @Test fun anUntouchedDraftFollowsItsTextAndIsNotSaved() = runTest {
+        remote = meetingRow(null, 100)
+        val s = open()
+        var text = "I will call Ada"
+        val f = HeldField(s, Unsaved(kv), s.state.value.meetings.first(), "follow_up") { text }
+        fun saved() = s.state.value.meetings.first().str("follow_up")
+        f.save()
+        assertEquals("I will call Ada" to null, f.typed to saved())
+        text = "Lin: call Ada"
+        f.follow()
+        f.save()
+        assertEquals("Lin: call Ada" to null, f.typed to saved())
+        f.type("")
+        f.save()
+        assertEquals(null, saved())
+        f.type("My own words")
+        f.save()
+        text = "Nobody calls"
+        f.follow()
+        assertEquals("My own words" to "My own words", f.typed to saved())
+        s.update(s.state.value.meetings.first(), mapOf("follow_up" to null))
+        f.follow()
+        assertEquals("Nobody calls" to false, f.typed to f.clash)
+    }
+
     private fun field(s: CodexStore, column: String = "text") =
         HeldField(s, Unsaved(kv), (s.state.value.items + s.state.value.meetings).first(), column)
 

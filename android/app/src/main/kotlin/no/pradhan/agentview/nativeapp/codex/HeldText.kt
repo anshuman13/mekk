@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
@@ -22,7 +23,7 @@ private fun same(a: String, b: String) = a.trim() == b.trim()
 // A field's text beside the row's texts it was filled from or wrote itself, newest last. There is more than one only
 // while a write has not reached the hub. The desktop has the same rule in held.rs.
 data class Held(val typed: String, val own: List<String> = listOf(typed)) {
-    private val untouched get() = same(typed, own.last())
+    val untouched get() = same(typed, own.last())
 
     fun step(row: String): HeldStep = when {
         same(typed, row) -> HeldStep.Rest
@@ -84,12 +85,14 @@ interface TwoTexts {
     val keepBoth: (() -> Unit)? get() = null
 }
 
-// One text column of a row while it is open for typing: a task's title or text, or a meeting's notes.
+// One text column of a row while it is open for typing: a task's title or text, or a meeting's notes. An empty column
+// shows what unset gives, which is only saved once it was changed.
 class HeldField(
     private val store: CodexStore,
     private val unsaved: Unsaved,
     private val row: Row,
-    private val column: String
+    private val column: String,
+    private val unset: (() -> String)? = null
 ) : TwoTexts {
     // The id without the profile, so the text is still there after the task moved to the other one.
     private val key = "${row.table}:${row.id}:$column"
@@ -105,7 +108,10 @@ class HeldField(
     override val typed get() = held.typed
     override val clash get() = held.step(other) == HeldStep.Clash
 
-    private fun now() = store.current(row).str(column) ?: ""
+    private fun now(): String {
+        val text = store.current(row).str(column)
+        return if (unset == null) text ?: "" else text?.ifBlank { null } ?: unset()
+    }
 
     // "On the Mac, 09:38" for what the row holds now.
     override fun otherFrom(at: Long) = writtenWhere(store.current(row), column, at)
@@ -116,11 +122,15 @@ class HeldField(
         other = now()
         // Undo never runs over a newer change.
         if (held.step(other) == HeldStep.Follow) passed = null
-        held = held.seen(other, !store.current(row).dirty)
+        val emptied = unset != null && store.current(row).str(column).isNullOrBlank()
+        // Written again: what was saved a moment ago does not stand against it.
+        held = if (emptied && held.untouched) Held(other) else held.seen(other, !store.current(row).dirty)
         unsaved.keep(key, held, other)
     }
 
     fun save() {
+        // An emptied text has nothing to keep where there is another for it.
+        if (unset != null && typed.isBlank()) return
         other = now()
         val value = if (column == "notes") typed else typed.trim().ifEmpty { null }
         val writable = held.step(other) == HeldStep.Write && (value != null || column != "title")
@@ -167,10 +177,14 @@ internal fun writtenWhere(row: Row, column: String, now: Long): String {
     return "$place, " + if (daysFrom(at, now) == 0L) clock(at) else "${dayIn(at, now)} ${clock(at)}"
 }
 
+// unset is the text of an empty column.
 @Composable
-fun rememberHeld(hub: Hub, row: Row, column: String): HeldField {
-    val field = remember(row.key, column) { HeldField(hub.codex, hub.unsaved, row, column) }
-    LaunchedEffect(row) { field.follow() }
+fun rememberHeld(hub: Hub, row: Row, column: String, unset: String? = null): HeldField {
+    val text by rememberUpdatedState(unset.orEmpty())
+    val field = remember(row.key, column) {
+        HeldField(hub.codex, hub.unsaved, row, column, if (unset == null) null else ({ text }))
+    }
+    LaunchedEffect(row, unset) { field.follow() }
     DisposableEffect(field) { onDispose { field.save() } }
     return field
 }

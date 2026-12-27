@@ -148,4 +148,13 @@ class HistoryTest {
         assertEquals(Tab.Sessions, start.go(a).go(Place(PIECE_ROUTE, "x")).tab)
         assertEquals(null, start.go(Place(listRoute("wiki"))).go(library).tab)
     }
+
+    @Test fun thePagesBehindAMeetingAreStepsOfTheirOwn() {
+        val tasks = Place("meeting:m#part=tasks")
+        val open = History().tap(Tab.Meetings).go(meeting).go(tasks)
+        assertEquals(listOf("meeting:m", "meetings", "assistant"), way(open))
+        assertEquals(open, open.go(tasks))
+        assertEquals(open.back(), open.back().go(Place("meeting:m#decided=1")).let { it.back().go(meeting) })
+        assertTrue(Place("meeting:m#said=vans").same(Place("meeting:m#part=transcript")))
+    }
 }

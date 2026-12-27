@@ -12,11 +12,13 @@ import no.pradhan.agentview.nativeapp.chat.composer.Attached
 import no.pradhan.agentview.nativeapp.chat.composer.attachMark
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.meetings.SUMMARY_TEMPLATES
+import no.pradhan.agentview.nativeapp.codex.meetings.after.Look
+import no.pradhan.agentview.nativeapp.codex.meetings.after.SummaryReads
+import no.pradhan.agentview.nativeapp.net.Api
 import no.pradhan.agentview.nativeapp.net.ApiError
 import no.pradhan.agentview.nativeapp.net.READ_ONLY_SENT
 import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.net.enc
-import no.pradhan.agentview.nativeapp.net.sendFailure
 import no.pradhan.agentview.nativeapp.ui.loadErrorText
 import java.io.File
 import java.util.UUID
@@ -101,40 +103,14 @@ fun <T> Hub.write(path: String, body: String, failure: String, parse: (String) -
     writes.run(failure, { out = parse(api.post(path, body, pageChat)) }) { done(if (it) out else null) }
 }
 
-private fun Hub.transcriptSync(
-    done: (Boolean) -> Unit,
-    failure: String = "Transcript sync failed",
-    block: suspend () -> Unit
-) {
-    writes.run(failure, {
-        try {
-            block()
-        } catch (e: Exception) {
-            throw ApiError("$failure: ${sendFailure(e).text}")
-        }
-    }, done)
-}
+// What the pages of the meetings that are over ask the hub for.
+internal class HubSummaries(private val api: Api) : SummaryReads {
+    override suspend fun read(m: Row, look: Look, format: String?): Int {
+        val instructions = format?.let { SUMMARY_TEMPLATES.getValue(it).instructions }
+        return api.readTranscript(m.profile, m.id, instructions, format, notes = look == Look.Notes)
+    }
 
-fun Hub.readWithRoomMic(m: Row, done: (Boolean) -> Unit) = transcriptSync(done) {
-    codex.update(m, mapOf("room_me" to 1))
-    codex.sync()
-    codex.state.value.error?.let { error("the room mic answer did not sync: $it") }
-    api.readTranscript(m.profile, m.id)
-    codex.sync()
-    notify("Read again with the room mic as you")
-}
-
-fun Hub.readNow(m: Row, done: (Boolean) -> Unit) = transcriptSync(done) {
-    val saved = api.readTranscript(m.profile, m.id)
-    codex.sync()
-    notify(if (saved > 0) "Read the transcript" else "No notes were found for this meeting")
-}
-
-fun Hub.rewriteSummary(m: Row, key: String, done: (Boolean) -> Unit) = transcriptSync(done, "Summary failed") {
-    val t = SUMMARY_TEMPLATES.getValue(key)
-    api.readTranscript(m.profile, m.id, t.instructions, key)
-    codex.sync()
-    notify("Summary rewritten as ${t.label}")
+    override suspend fun stop(m: Row) = api.stopReading(m.profile, m.id)
 }
 
 internal fun Hub.write(failure: String, block: suspend () -> Unit) {

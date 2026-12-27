@@ -281,18 +281,34 @@ class Api(
         return call(url("/api/assistant/draft/change").post(body.toString().toRequestBody(json)), slow).decodeToString()
     }
 
-    // format is the kind of summary, which the hub keeps with it.
-    suspend fun readTranscript(profile: String, id: String, instructions: String? = null, format: String? = null): Int {
+    // format is the kind of summary, which the hub keeps with it. notes makes it from your notes.
+    suspend fun readTranscript(
+        profile: String,
+        id: String,
+        instructions: String? = null,
+        format: String? = null,
+        notes: Boolean = false
+    ): Int {
         val body = buildJsonObject {
             put("profile", profile)
             put("id", id)
             if (instructions != null) put("instructions", instructions)
             if (format != null) put("format", format)
+            if (notes) put("notes", true)
         }.toString().toRequestBody(json)
         val saved = protocolJson.parseToJsonElement(
             call(url("/api/assistant/transcripts").post(body), long).decodeToString()
         ).jsonObject["saved"]
         return saved?.jsonPrimitive?.intOrNull ?: 0
+    }
+
+    // Ends the look that runs for this meeting.
+    suspend fun stopReading(profile: String, id: String) {
+        val body = buildJsonObject {
+            put("profile", profile)
+            put("id", id)
+        }.toString().toRequestBody(json)
+        call(url("/api/assistant/transcripts/stop").post(body))
     }
 
     suspend fun earlier(chat: String, before: String, limit: Int = ROW_WINDOW): Pair<List<ChatEvent>, Int> =

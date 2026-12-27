@@ -35,7 +35,7 @@ class PinActions(private val store: CodexStore, private val snack: (String, (() 
                 "text" to t
             )
         )
-        snack(if (row != null) "Pinned" else "Not pinned", null)
+        if (row == null) snack("Not pinned", null) else snack("Pinned") { store.update(row, mapOf("deleted" to true)) }
         return row != null
     }
 

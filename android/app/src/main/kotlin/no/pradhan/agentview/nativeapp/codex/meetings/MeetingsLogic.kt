@@ -354,11 +354,15 @@ fun isSolo(m: Row) = m.id.startsWith("cal:") && m.str("people") == "[]"
 
 private val CALL_HOSTS = listOf("meet.google.com", "zoom.us", "teams.microsoft.com", "teams.live.com", "whereby.com")
 
-fun isEvent(m: Row) = isSolo(m) && linksOf(m).none { l ->
-    runCatching {
-        java.net.URI(l.url).host?.lowercase()
-    }.getOrNull().orEmpty().let { h -> CALL_HOSTS.any { h == it || h.endsWith(".$it") } }
+private fun isCall(l: MeetingLink): Boolean {
+    val host = runCatching { java.net.URI(l.url).host?.lowercase() }.getOrNull().orEmpty()
+    return CALL_HOSTS.any { host == it || host.endsWith(".$it") }
 }
+
+fun isEvent(m: Row) = isSolo(m) && linksOf(m).none(::isCall)
+
+// The links of a meeting without its call.
+fun docLinks(m: Row) = linksOf(m).filterNot(::isCall)
 
 fun peopleOf(m: Row): List<String> {
     val s = m.str("people") ?: return emptyList()
