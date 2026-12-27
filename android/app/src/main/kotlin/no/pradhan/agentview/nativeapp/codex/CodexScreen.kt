@@ -19,7 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,7 +34,6 @@ import io.github.anshuman13.tilework.MoreButton
 import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.PageTitle
 import io.github.anshuman13.tilework.PullToRefresh
-import io.github.anshuman13.tilework.SNACK_MS
 import io.github.anshuman13.tilework.Status
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
@@ -59,7 +58,6 @@ import no.pradhan.agentview.nativeapp.app.away.refusedLine
 import no.pradhan.agentview.nativeapp.app.away.useMac
 import no.pradhan.agentview.nativeapp.app.codexPlace
 import no.pradhan.agentview.nativeapp.app.hub.Hub
-import no.pradhan.agentview.nativeapp.app.hub.Undoable
 import no.pradhan.agentview.nativeapp.app.hub.askCodex
 import no.pradhan.agentview.nativeapp.app.hub.cardDone
 import no.pradhan.agentview.nativeapp.app.hub.codexText
@@ -124,19 +122,14 @@ import no.pradhan.agentview.nativeapp.codex.search.SearchMemory
 import no.pradhan.agentview.nativeapp.codex.search.SearchPage
 import no.pradhan.agentview.nativeapp.codex.search.SearchShow
 import no.pradhan.agentview.nativeapp.codex.search.SearchWords
-import no.pradhan.agentview.nativeapp.codex.search.foundTask
 import no.pradhan.agentview.nativeapp.codex.sheets.EditorSheet
-import no.pradhan.agentview.nativeapp.codex.tasks.ALL_FIND
-import no.pradhan.agentview.nativeapp.codex.tasks.AddSheet
-import no.pradhan.agentview.nativeapp.codex.tasks.OLD_ROUTE
 import no.pradhan.agentview.nativeapp.codex.tasks.TASKS_ROUTE
 import no.pradhan.agentview.nativeapp.codex.tasks.TaskLinks
 import no.pradhan.agentview.nativeapp.codex.tasks.TaskPicks
+import no.pradhan.agentview.nativeapp.codex.tasks.TasksMenu
 import no.pradhan.agentview.nativeapp.codex.tasks.TasksPage
-import no.pradhan.agentview.nativeapp.codex.tasks.WAITING
 import no.pradhan.agentview.nativeapp.codex.tasks.meetingTitles
 import no.pradhan.agentview.nativeapp.codex.tasks.noteOf
-import no.pradhan.agentview.nativeapp.codex.tasks.routeOf
 import no.pradhan.agentview.nativeapp.codex.tasks.taskTitle
 import no.pradhan.agentview.nativeapp.codex.thread.Opens
 import no.pradhan.agentview.nativeapp.codex.thread.RowCardDoes
@@ -164,10 +157,6 @@ private class CodexNav(val page: CodexPage, val route: String?, val push: (Strin
     var onRefresh: () -> Unit = {}
 
     var editKey by mutableStateOf<String?>(null)
-    var adding by mutableStateOf(false)
-
-    // The day a new task is for, from the page of a day.
-    var addDay by mutableStateOf<Long?>(null)
     var picked by mutableStateOf<Set<String>?>(null)
 
     val board = BoardSheets()
@@ -183,26 +172,16 @@ private class CodexNav(val page: CodexPage, val route: String?, val push: (Strin
     // A task of the Board has its page there.
     fun openRow(r: Row) = if (r.status == CARD) push(CARD_ROUTE + r.key) else editKey = r.key
 
-    fun add(day: Long? = null) {
-        addDay = day
-        adding = true
-    }
+    fun saved() = editKey.orEmpty()
 
-    fun saved() = listOf(editKey.orEmpty(), "$adding", addDay?.toString().orEmpty())
-
-    fun restored(s: List<String>) = apply {
-        val next = s.iterator()::next
-        editKey = next().ifEmpty { null }
-        adding = next().toBoolean()
-        addDay = next().toLongOrNull()
-    }
+    fun restored(key: String) = apply { editKey = key.ifEmpty { null } }
 }
 
 @Composable
 private fun rememberCodexNav(hub: Hub, page: CodexPage, route: String?, onBack: () -> Unit): CodexNav {
     val back by rememberUpdatedState(onBack)
     val new = { CodexNav(page, route, { hub.go(codexPlace(it)) }, { back() }) }
-    return rememberSaveable(saver = listSaver({ it.saved() }, { new().restored(it) }), init = new)
+    return rememberSaveable(saver = Saver({ it.saved() }, { new().restored(it) }), init = new)
 }
 
 @Composable
@@ -296,16 +275,9 @@ private fun codexOps(hub: Hub): Pair<TaskActions, CodexOps> {
     return TaskActions(hub.codex, say) to CodexOps(PinActions(hub.codex, say), ReviewOps(hub.codex, say), replies)
 }
 
-// The Add task sheet a shortcut asks for, and what closes by itself or with Back. gone: the open task is not there.
+// The task a link opens, and what closes by itself or with Back. gone: the open task is not there.
 @Composable
 private fun OpenOnPage(hub: Hub, nav: CodexNav, filterKey: String, gone: Boolean) {
-    val addRequest by hub.shell.addTask.collectAsStateWithLifecycle()
-    LaunchedEffect(addRequest) {
-        if (addRequest && onToday(nav)) {
-            nav.add()
-            hub.shell.addTask.value = false
-        }
-    }
     val openTask by hub.shell.openTask.collectAsStateWithLifecycle()
     LaunchedEffect(openTask) {
         if (openTask != null && onTasks(nav)) {
@@ -352,7 +324,7 @@ private fun saysItself(nav: CodexNav, st: CodexState) = when {
 private fun PageLoading(nav: CodexNav, st: CodexState) = when {
     titledBelow(nav) -> Column(Modifier.fillMaxSize()) {
         PageHeader("", onBack = nav.pop)
-        PageTitle(if (nav.route == OLD_ROUTE) WAITING else routeTitle(nav.extra.orEmpty(), st))
+        PageTitle(routeTitle(nav.extra.orEmpty(), st))
         Loading("Loading…", small = false)
     }
     onThread(nav) || onTaskPages(nav) || onMeetingPages(nav) -> Loading("Loading…", small = false)
@@ -413,10 +385,9 @@ private fun pageMenu(
     }
     nav.page == Projects -> { close -> ProjectsMenu(hub, nav.board, close) }
     nav.page == Tasks -> { close ->
-        MenuItem("Find a task", "search", {
-            close()
-            nav.push(ALL_FIND)
-        })
+        val st by hub.codex.state.collectAsStateWithLifecycle()
+        val actions = remember(hub) { codexOps(hub).first }
+        TasksMenu(st, profile, now, actions, nav.push, close)
     }
     else -> null
 }
@@ -452,7 +423,7 @@ private fun LibraryAdd(onAsk: (PageAsk) -> Unit) = MoreButton(label = "Add", ico
 
 // Their title stands under the bar.
 private fun titledBelow(nav: CodexNav) =
-    nav.route == OLD_ROUTE || nav.route?.startsWith(MEETING_PAGES) == true
+    nav.route?.startsWith(MEETING_PAGES) == true
 
 // Meetings and the pages that find what was said and decided.
 private fun onMeetingPages(nav: CodexNav) = onMeetings(nav) || nav.route?.startsWith(FIND_ROUTES) == true
@@ -482,7 +453,7 @@ private fun CodexBody(
         extra?.startsWith(CARD_ROUTE) == true -> CardScreen(hub, st, extra, cardLinks(hub, nav))
         extra?.startsWith(PROJECT_ROUTE) == true -> ProjectScreen(hub, st, extra.removePrefix(PROJECT_ROUTE), nav)
         extra?.startsWith(SEARCH_ROUTE) == true -> SearchScreen(hub, st, nav, profile)
-        onTaskPages(nav) -> TasksScreen(hub, st, nav, profile, now, actions)
+        onTaskPages(nav) -> TasksScreen(st, nav, profile, now, actions)
         else -> ExtraPage(hub, st, nav, profile, now, actions, ops)
     }
 }
@@ -504,18 +475,24 @@ private fun SearchScreen(hub: Hub, st: CodexState, nav: CodexNav, profile: Strin
 
 @Composable
 private fun TasksScreen(
-    hub: Hub,
     st: CodexState,
     nav: CodexNav,
     profile: String?,
     now: Long,
     actions: TaskActions
 ) {
-    val found = { query: String, r: Row -> hub.setSearchRecent(foundTask(hub.searchRecent(), query, r.key)) }
     val picks = TaskPicks(nav.picked) { nav.picked = it }
     // Mordin reads what his Claude account is connected to.
     val browse = openLink()
-    TasksPage(st, profile, now, actions, nav.extra, picks, taskLinks(hub, nav, found) { browse(CONNECTORS_URL) })
+    TasksPage(
+        st,
+        profile,
+        now,
+        actions,
+        nav.extra,
+        picks,
+        TaskLinks(nav::openRow, nav.pop, { browse(CONNECTORS_URL) }, nav.onRefresh)
+    )
 }
 
 private fun todayLinks(hub: Hub, nav: CodexNav) = TodayLinks(
@@ -653,16 +630,6 @@ private fun ExtraPage(
     }
 }
 
-private fun taskLinks(hub: Hub, nav: CodexNav, found: (String, Row) -> Unit, reads: () -> Unit) = TaskLinks(
-    nav::openRow,
-    { view -> routeOf(view, "")?.let(nav.push) },
-    nav.pop,
-    { day: Long? -> nav.add(day) }.takeUnless { hub.readOnly },
-    reads,
-    found,
-    nav.onRefresh
-)
-
 @Composable
 private fun BoardScreen(hub: Hub, st: CodexState, nav: CodexNav) =
     BoardPage(hub, st, nav.board, BoardLinks(nav::openRow, { newTask(hub, nav) }, nav.onRefresh))
@@ -748,11 +715,5 @@ private fun CodexSheetsHost(
                 }
             }
         }) { nav.editKey = null }
-    }
-    if (nav.adding) {
-        val day = nav.addDay
-        AddSheet(hub, profile, st.meetings, now, day, { nav.adding = false }) {
-            hub.undoable.tryEmit(Undoable("Your words are kept", SNACK_MS, { nav.add(day) }, "Go on"))
-        }
     }
 }

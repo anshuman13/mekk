@@ -8,7 +8,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import no.pradhan.agentview.nativeapp.codex.codexZone
 import no.pradhan.agentview.nativeapp.codex.newCapture
-import no.pradhan.agentview.nativeapp.net.KeyValue
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -48,18 +47,5 @@ class NewTaskTest {
                     listOf(side, new.whenRead(now), new.added(now), listed(row, now))
             )
         }
-    }
-
-    @Test fun theWordsAreBackAfterTheAppWasClosedAndGoWithTheTask() {
-        val kept = HashMap<String, String?>()
-        val kv = object : KeyValue {
-            override fun get(key: String) = kept[key]
-            override fun put(key: String, value: String?) { kept[key] = value }
-        }
-        val typed = NewWords("Buy the pack at 10", "at 10", "personal")
-        KeptWords(kv).put(typed)
-        assertEquals(typed, KeptWords(kv).words)
-        KeptWords(kv).put(typed.copy(text = ""))
-        assertEquals(NewWords(), KeptWords(kv).words)
     }
 }

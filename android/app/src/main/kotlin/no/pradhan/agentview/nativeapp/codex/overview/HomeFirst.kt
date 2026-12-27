@@ -12,7 +12,7 @@ import no.pradhan.agentview.nativeapp.net.protocolJson
 import java.time.Instant
 
 // What needs you first, until when it can be put off, and the words of an ask. The desktop has the same in
-// hub/home/first.rs; both run shared/fixtures/home-first.json.
+// hub/home/first.rs.
 
 private const val HALF_HOUR_MS = 30 * MINUTE_MS
 

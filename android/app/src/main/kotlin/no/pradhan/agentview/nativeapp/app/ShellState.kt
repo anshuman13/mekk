@@ -37,7 +37,6 @@ class ShellState {
 
     // The chats the swipes on the title went through.
     var trail = ChatTrail()
-    val addTask = MutableStateFlow(false)
 
     // The task a link opens, taken by Tasks.
     val openTask = MutableStateFlow<String?>(null)

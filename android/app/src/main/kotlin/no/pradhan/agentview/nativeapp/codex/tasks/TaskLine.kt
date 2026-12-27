@@ -5,20 +5,16 @@ import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.board.CARD
 import no.pradhan.agentview.nativeapp.codex.checkItems
 import no.pradhan.agentview.nativeapp.codex.clock
-import no.pradhan.agentview.nativeapp.codex.closedByCodex
 import no.pradhan.agentview.nativeapp.codex.dayIn
 import no.pradhan.agentview.nativeapp.codex.daysFrom
 import no.pradhan.agentview.nativeapp.codex.overview.askWho
 import no.pradhan.agentview.nativeapp.codex.overview.asked
 import no.pradhan.agentview.nativeapp.codex.overview.hasTime
-import no.pradhan.agentview.nativeapp.codex.overview.lateFor
-import no.pradhan.agentview.nativeapp.codex.replyDrafts
 import no.pradhan.agentview.nativeapp.codex.search.cardWord
 import no.pradhan.agentview.nativeapp.codex.shownTitle
-import no.pradhan.agentview.nativeapp.codex.taskMetaParts
 import no.pradhan.agentview.nativeapp.ui.RingState
 
-// What a task's row says: its title, the one muted line under it and the short text at its end.
+// What a task's row says: its title and the short text at its end.
 
 // Open, or not confirmed yet: a task you can still act on.
 fun isLive(row: Row) = row.status == "open" || row.status == "suggested"
@@ -48,41 +44,9 @@ private fun pastDay(at: Long, now: Long) = when (daysFrom(at, now)) {
     else -> dayIn(at, now)
 }
 
-// Since when somebody else has it, in the middle of a line.
-private fun sinceWords(at: Long, now: Long) = when (-daysFrom(at, now)) {
-    0L -> "today"
-    1L -> "yesterday"
-    in 2 until DAYS_PER_WEEK -> dayIn(at, at, "EEEE")
-    else -> longDate(at, now)
-}
-
-private fun waitLine(row: Row, now: Long): String {
-    val since = waitsSince(row)?.let { "since ${sinceWords(it, now)}" }
-    return listOfNotNull(row.str("assignee")?.trim()?.ifEmpty { null }, since).joinToString(", ")
-        .replaceFirstChar { it.uppercase() }
-}
-
-// One thing about the task, the first that is there. titles gives a meeting's title for its profile:id.
-fun taskLine(row: Row, end: End, now: Long, titles: (String) -> String?): String {
-    val steps = checkItems(row.text)
-    val parts = taskMetaParts(row, titles)
-    val first = firstDue(row)
-    return when {
-        isClosed(row) -> closedByCodex(row.tags, row.text)?.label.orEmpty()
-        end == End.Waits -> waitLine(row, now)
-        end == End.First -> ""
-        first != null -> "First due ${longDate(first, now)}"
-        asked(row) -> askWho(row) + if (replyDrafts(row).isEmpty()) "" else ", the answer is ready to send"
-        steps.isNotEmpty() -> "${steps.count { it.done }} of ${steps.size} steps"
-        isRepeat(row.text) -> repeatWords(row.text.orEmpty())
-        parts.origin.isNotEmpty() -> parts.origin
-        else -> parts.preview
-    }
-}
-
-// "2 days" for a task whose day has passed.
-fun taskLate(row: Row, now: Long): String? =
-    row.at?.takeIf { row.status == "open" && daysFrom(it, now) < 0 }?.let { lateFor(it, now) }
+// A task that is open or kept sliding, on a day that has passed.
+fun taskLate(row: Row, now: Long) =
+    (row.status == "open" || waitsForAnswer(row)) && row.at?.let { daysFrom(it, now) < 0 } == true
 
 private fun dayAndTime(at: Long, now: Long): String {
     val name = dayName(at, now)
@@ -98,8 +62,8 @@ fun taskEnd(row: Row, end: End, now: Long): String? = when {
     isClosed(row) -> pastDay(row.statusTime, now)
     row.status == "note" -> "Note"
     row.status == CARD -> cardWord(row)
-    end == End.First -> oldDate(slidSince(row), now)
-    else -> taskLate(row, now) ?: whenOf(row, end, now)
+    taskLate(row, now) -> dayIn(row.at ?: now, now)
+    else -> whenOf(row, end, now) ?: about(row)
 }
 
 private fun whenOf(row: Row, end: End, now: Long): String? {
@@ -107,8 +71,17 @@ private fun whenOf(row: Row, end: End, now: Long): String? {
     return when (end) {
         End.Time -> due?.takeIf(::hasTime)?.let(::clock)
         End.Day -> due?.let { dayAndTime(it, now) }
-        End.Since -> madeOf(row)?.let { "Since ${dayIn(it, now)}" }
-        End.Asked -> madeOf(row)?.let { pastDay(it, now) }
-        End.Waits, End.First -> null
+        End.Since -> waitsSince(row)?.let { "Since ${dayIn(it, now)}" }
+    }
+}
+
+// Who asked for it, how far its steps are, or that it repeats.
+private fun about(row: Row): String? {
+    val steps = checkItems(row.text)
+    return when {
+        asked(row) -> askWho(row)
+        steps.isNotEmpty() -> "${steps.count { it.done }}/${steps.size}"
+        isRepeat(row.text) -> "Repeats"
+        else -> null
     }
 }

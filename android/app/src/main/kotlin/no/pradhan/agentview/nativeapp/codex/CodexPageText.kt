@@ -23,7 +23,6 @@ import no.pradhan.agentview.nativeapp.codex.meetings.peopleOf
 import no.pradhan.agentview.nativeapp.codex.tasks.TASKS_ROUTE
 import no.pradhan.agentview.nativeapp.codex.tasks.TaskView
 import no.pradhan.agentview.nativeapp.codex.tasks.taskPage
-import no.pradhan.agentview.nativeapp.codex.tasks.titleOf
 import no.pradhan.agentview.nativeapp.codex.tasks.viewOf
 import no.pradhan.agentview.nativeapp.codex.wiki.pageClaims
 import no.pradhan.agentview.nativeapp.codex.wiki.pageProposals
@@ -93,7 +92,7 @@ private class CodexLists(val st: CodexState, val profile: String?, val board: Bo
 
     private fun PageWriter.taskParts(view: TaskView) {
         val shown = taskPage(st.items, profile, view, now)
-        fact("Says", shown.note)
+        if (shown.blank) fact("Says", "No tasks yet")
         shown.parts.forEach { p -> list(p.label.ifEmpty { "Tasks" }, p.rows.map(::taskLine)) }
     }
 
@@ -126,7 +125,7 @@ private class CodexLists(val st: CodexState, val profile: String?, val board: Bo
                 opened("Meetings", "a meeting", st.meetings, key.substringBefore('#')) { meeting(it) }
             route.startsWith("wiki:") -> opened("Library", "a page", st.pages, key) { wikiPage(it) }
             route.startsWith("job:") -> opened("Routines", "a routine", st.jobs, key) { job(it) }
-            route.startsWith(TASKS_ROUTE) -> viewOf(route).let { pageText(titleOf(it, now)) { taskParts(it) } }
+            route.startsWith(TASKS_ROUTE) -> viewOf(route).let { pageText(it.title) { taskParts(it) } }
             route.startsWith("person:") -> pageText("Meetings", key) { fact("Open person", key) }
             else -> list(route)
         }

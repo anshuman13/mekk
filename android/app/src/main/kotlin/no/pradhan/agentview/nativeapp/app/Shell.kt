@@ -76,6 +76,7 @@ import no.pradhan.agentview.nativeapp.chat.allwork.AllWorkPage
 import no.pradhan.agentview.nativeapp.chat.allwork.PiecePage
 import no.pradhan.agentview.nativeapp.chat.allwork.SavedChatPage
 import no.pradhan.agentview.nativeapp.chat.changes.ChangesPage
+import no.pradhan.agentview.nativeapp.chat.composer.BoxAsk
 import no.pradhan.agentview.nativeapp.chat.design.DesignPage
 import no.pradhan.agentview.nativeapp.chat.findings.FindingsPage
 import no.pradhan.agentview.nativeapp.chat.start.NewSession
@@ -165,17 +166,12 @@ private fun FollowLinks(hub: Hub) {
         l.term?.let { hub.termId.value = it }
         if (l.action == Shortcut.NEW_CHAT) hub.openNew()
         taskOf(l)?.let { hub.shell.openTask.value = it }
-        openSheets(hub.shell, l)
+        if (l.action == Shortcut.ADD_TASK) hub.shell.boxAsk.value = BoxAsk.Type
         placeFor(l, hub.chatPlace(hub.store.wanted, l.transcript))?.let { to ->
             hub.move { if (l.starts) it.start(to) else it.go(to) }
         }
         hub.link.value = null
     }
-}
-
-// The sheet a link opens over its page.
-private fun openSheets(shell: ShellState, l: DeepLink) {
-    if (l.action == Shortcut.ADD_TASK) shell.addTask.value = true
 }
 
 // A row of the menu.

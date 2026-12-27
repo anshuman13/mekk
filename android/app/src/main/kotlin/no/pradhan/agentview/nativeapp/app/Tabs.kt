@@ -62,7 +62,7 @@ fun codexPlace(route: String) =
 fun placeFor(link: DeepLink, chat: Place): Place? = when {
     link.codexRoute != null -> codexPlace(link.codexRoute)
     link.row != null -> if (taskOf(link) != null) Place(Tab.Tasks.route) else Place(link.row)
-    link.action == Shortcut.ADD_TASK -> HOME
+    link.action == Shortcut.ADD_TASK -> Place(TALK_ROUTE)
     link.action == Shortcut.NEW_CHAT -> Place(NEW_ROUTE)
     link.chat != null || link.session != null -> chatPage(link, chat)
     link.page == PULL_PAGE -> pullPlace(link)

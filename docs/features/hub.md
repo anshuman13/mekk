@@ -188,16 +188,17 @@ The phone's bar also has a mic, with the same row as [a chat's](layout.md#phone)
 
 ### Tasks
 
-One list by day (`desktop/app/src/hub/tasks/pages.rs`, on the phone `codex/tasks/TaskPages.kt`) in groups that fold: Late, Today, This week,
+One list by day (`desktop/app/src/hub/tasks/pages.rs`, on the phone `codex/tasks/TaskPages.kt`) in groups, which fold on the desktop: Late, Today, This week,
 Later, Waiting on others and No date. In a day tasks with a time come first, then what people ask, then by rank.
 
-- **Week** has the next seven days, also empty ones, and **Finished** a month at a time. The desktop has them as tabs, the phone in its menu.
+- **Week** has the next seven days, also empty ones, and **Finished** a month at a time. The desktop has them as tabs, the phone in its menu, with Waiting on others by person.
   Nothing is ever deleted by itself, and a dropped task can be opened again from Finished
 - **Search** finds open and finished tasks. **Filter** shows only what people asked, with what is not confirmed yet, what waits on others,
   what repeats, work or personal. Display options group by person and hide the steps or who asked
-- The menu of **Late** moves all late tasks to today or tomorrow, or drops them, with one Undo
+- The menu of **Late**, on the phone that of the page, moves all late tasks to today or tomorrow, or drops them, with one Undo
 - **Waiting on others** holds a task with an `assignee` and an undated one that starts with "Waiting on" or "Waiting for"
 - A row is the ring, the title without its estimate, and at its end how far the steps are, that it repeats, who asked or does it, and one time.
+  On the phone the end has one of them, the time first.
   A late task has its day in red, and the day it was first due when it has moved
 - **A task that kept sliding**: after three moves the hub leaves a task where it is. It stands under Late, and [Needs you](#needs-you) asks
   about it: Do it today, Another day or Drop it. The first two make it a normal task again, with no earlier moves
@@ -205,12 +206,10 @@ Later, Waiting on others and No date. In a day tasks with a time come first, the
   person, Work or Personal, repeat and length; what is chosen there goes before the words. On the phone the message field adds it. It reads a day and a time, a repeat ("every monday 9"), a length (30m)
   and #tags, and Work or Personal by the words, unless the page shows only one of them (`parse-when.json`, `quick-add.json`,
   `guess-profile.json`). What it read stands under the line, and words that are no time can be taken as such
-- The words of a new task are kept until it is added or they are cleared, also when the app closes. Leaving in the middle
-  says "Your words are kept", with Go on
+- The words of a new task are kept until it is added or they are cleared, also when the app closes
 - Without a connection a new task is on the list at once, with "Only on this device so far", and no message about the sync or the connection stands over the page while it waits
 - With no tasks at all the page offers New task and Choose what Mordin reads, which opens the connectors of claude.ai.
 - An edit the phone cannot write to its storage says so, with Retry
-- A search that leads to a task is kept in the recent searches of [Search](#search)
 - "- [ ]" lines in the notes are the checklist (`task-checklist.json`)
 
 **A task's page**, the same on both apps (`tasks/task.rs` and `task_view.rs`, on the phone `codex/sheets/TaskPage.kt`):
@@ -263,7 +262,7 @@ It has no reminders, priority or tag fields, estimate suggestions, time log, foc
 
 - A row swipes right for Done and left for the next morning. A long press has Mine and Not mine where they apply, Move to
   today, Move to tomorrow, Select, Make it work or personal and Delete. A selection has Done, Move and Delete
-- Add task opens from New task at the top of the page and from the app's shortcut. Mordin's box adds one too (Ask bar)
+- A new task is typed in Mordin's box (Ask bar), which the app's shortcut Add task opens
 - A tap on the title or the note edits it in place. The length ("~30m") is not in the title's field and the repeat rule is not
   in the note, and an edit keeps both
 - Priority, tags, reminders and time spent are not shown. They still sync, and an edit leaves them as they are

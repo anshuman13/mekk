@@ -53,18 +53,12 @@ import no.pradhan.agentview.nativeapp.codex.board.CARD
 import no.pradhan.agentview.nativeapp.codex.overview.isAsk
 import no.pradhan.agentview.nativeapp.codex.search.checkLabel
 import no.pradhan.agentview.nativeapp.codex.search.matchHits
-import no.pradhan.agentview.nativeapp.codex.search.searchPlain
-import no.pradhan.agentview.nativeapp.codex.search.searchSnip
 import no.pradhan.agentview.nativeapp.codex.sheets.toConfirm
 import no.pradhan.agentview.nativeapp.codex.tasks.End
-import no.pradhan.agentview.nativeapp.codex.tasks.firstLine
 import no.pradhan.agentview.nativeapp.codex.tasks.isClosed
 import no.pradhan.agentview.nativeapp.codex.tasks.isLive
-import no.pradhan.agentview.nativeapp.codex.tasks.isRepeat
 import no.pradhan.agentview.nativeapp.codex.tasks.taskEnd
 import no.pradhan.agentview.nativeapp.codex.tasks.taskLate
-import no.pradhan.agentview.nativeapp.codex.tasks.taskLine
-import no.pradhan.agentview.nativeapp.codex.tasks.taskOrigin
 import no.pradhan.agentview.nativeapp.codex.tasks.taskRing
 import no.pradhan.agentview.nativeapp.codex.tasks.taskTitle
 import no.pradhan.agentview.nativeapp.ui.ItemRow
@@ -123,50 +117,15 @@ fun profileLabel(p: String) = if (p == WORK) "Work" else "Personal"
 // The account in a row's muted line, where rows of both show: Work is the usual one and is not named.
 fun rowProfile(p: String): String? = profileLabel(p).takeIf { p != WORK }
 
-data class TaskMetaParts(val extra: String, val preview: String, val origin: String = "")
-
-// Meeting titles by profile:id for the origin in task meta, provided by CodexScreen.
+// Meeting titles by profile:id for where a task came from, provided by CodexScreen.
 val LocalMeetingTitles = compositionLocalOf<(String) -> String?> { { null } }
 
-// What stands under a task on any page.
 @Composable
-fun taskUnder(row: Row, end: End, now: Long, store: CodexStore): String {
+private fun rowNote(row: Row, store: CodexStore): String? {
     // Made here, and the hub does not have it.
-    if (onlyHere(row)) {
-        val away by store.state.select { !it.reached }
-        if (away) return "Only on this device so far"
-    }
-    return taskLine(row, end, now, LocalMeetingTitles.current)
+    val away by store.state.select { !it.reached }
+    return "Only on this device so far".takeIf { away && onlyHere(row) }
 }
-
-// Repeats or the checklist count; and a
-// note's first line as its preview, when it has no checklist, no people and is not a bare URL.
-// origin: where an open task came from (taskOrigin), when titles is given.
-fun taskMetaParts(row: Row, titles: ((String) -> String?)? = null): TaskMetaParts {
-    val checks = checkItems(row.text)
-    val first = if (isRepeat(row.text)) "" else firstLine(row.text)
-    val extra = when {
-        isRepeat(row.text) -> "Repeats"
-        checks.isNotEmpty() -> "${checks.count { it.done }}/${checks.size}"
-        else -> ""
-    }
-    val plainNote = row.status == "note" && checks.isEmpty() && row.people.isNullOrBlank() && !BARE_URL.matches(first)
-    val preview = if (plainNote) first else ""
-    val origin = if (titles != null && (row.status == "open" || row.status == "suggested")) {
-        taskOrigin(
-            row.meetingId?.ifEmpty { null }?.let { "${row.profile}:$it" },
-            row.source,
-            row.people,
-            row.title.orEmpty(),
-            titles
-        )
-    } else {
-        ""
-    }
-    return TaskMetaParts(extra, preview, origin)
-}
-
-private val BARE_URL = Regex("^https?://\\S+$")
 
 // The text with every query match (matchHits) in bold.
 fun bolded(text: String, query: String): AnnotatedString {
@@ -188,9 +147,8 @@ fun bolded(text: String, query: String): AnnotatedString {
 // Selection on a row: picking is on once any row is chosen, toggle chooses or drops this row.
 class RowPick(val picking: Boolean, val selected: Boolean, val toggle: () -> Unit)
 
-// One task on any page: its ring, its title without the estimate, one thing about it and what end says. A swipe
-// right is Done and left Later, and a long press has the rest. mark is a search whose words stand out,
-// lined the row of a page that is a list of tasks.
+// One task on any page: its ring, its title without the estimate and what end says. A swipe right is Done and
+// left Later, and a long press has the rest.
 @Composable
 fun TaskRowView(
     row: Row,
@@ -198,8 +156,6 @@ fun TaskRowView(
     actions: TaskActions,
     end: End = End.Day,
     pick: RowPick? = null,
-    mark: String = "",
-    lined: Boolean = false,
     onOpen: () -> Unit
 ) {
     val picking = pick?.takeIf { it.picking }
@@ -214,14 +170,14 @@ fun TaskRowView(
         TaskMenu(row, isLateRow(row, now), dismiss, actions, pick?.toggle)
     }
     ItemRow(
-        rowTitle(row, mark),
+        rowTitle(row),
         picking?.toggle ?: onOpen,
         rowLead(row, picking),
-        line = rowLine(row, end, now, mark, actions.store),
+        line = rowNote(row, actions.store),
         time = endText(row, end, now),
         onRing = ring.takeIf { ticks(row) },
         ringLabel = checkLabel(row, isClosed(row), picking != null, picking?.selected == true),
-        lined = lined,
+        low = true,
         start = if (act) doneSwipe { actions.done(current) } else null,
         end = if (act) laterSwipe { actions.later(current, nextNine(now, current.profile)) } else null,
         menu = menu.takeIf { picking == null }
@@ -244,28 +200,17 @@ private fun rowLead(row: Row, picking: RowPick?) = when {
     else -> RowLead.Ring(taskRing(row))
 }
 
-// mark is a search query: its plain words are bold in the title, or in a snippet on the line when the title has none.
 @Composable
-private fun rowTitle(row: Row, mark: String): AnnotatedString {
-    val title = bolded(taskTitle(row), if (mark.isBlank()) "" else searchPlain(mark))
-    if (!isClosed(row)) return title
-    return buildAnnotatedString {
-        withStyle(SpanStyle(color = palette.fgMuted)) { append(title) }
-    }
+private fun rowTitle(row: Row): AnnotatedString {
+    val ink = if (isClosed(row)) palette.fgMuted else palette.fg
+    return AnnotatedString(taskTitle(row), SpanStyle(color = ink))
 }
 
-@Composable
-private fun rowLine(row: Row, end: End, now: Long, mark: String, store: CodexStore): CharSequence {
-    val snip = if (mark.isBlank()) "" else searchSnip(row, mark)
-    if (snip.isNotEmpty()) return bolded(snip, searchPlain(mark))
-    return taskUnder(row, end, now, store)
-}
-
-// The end of a task's row, red when it says how late the task is.
+// The end of a task's row, red when its day has passed.
 @Composable
 fun endText(row: Row, end: End, now: Long): CharSequence? {
     val text = taskEnd(row, end, now) ?: return null
-    return if (taskLate(row, now) == null) text else AnnotatedString(text, SpanStyle(color = palette.err))
+    return if (!taskLate(row, now)) text else AnnotatedString(text, SpanStyle(color = palette.err))
 }
 
 // The long press of a task. Its row opens it and its ring is Done, so neither is here.

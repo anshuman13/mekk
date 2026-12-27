@@ -1,5 +1,5 @@
 // The rows of today on Home, from the synced tasks and meetings. The phone has the same in
-// HomeDay.kt; both run `shared/fixtures/home-day.json`.
+// HomeDay.kt.
 use super::rules::has_time;
 use crate::time::{at_hour, day_end, day_start};
 

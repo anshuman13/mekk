@@ -71,7 +71,7 @@ class ExtrasLogicTest {
         assertEquals(Shortcut.NEW_CHAT, parseDeepLink("agentview://open?action=new-chat")?.action)
         assertEquals(Shortcut.ADD_TASK, parseDeepLink("agentview://open?action=add-task")?.action)
         assertNull(parseDeepLink("agentview://open?action=other"))
-        assertEquals(HOME, placeFor(DeepLink(action = Shortcut.ADD_TASK), HOME))
+        assertEquals(Place(TALK_ROUTE), placeFor(DeepLink(action = Shortcut.ADD_TASK), HOME))
     }
 
     @Test fun linkOnlyShareBecomesATaskWithTheUrl() {

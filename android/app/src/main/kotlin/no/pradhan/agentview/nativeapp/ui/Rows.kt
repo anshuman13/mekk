@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import io.github.anshuman13.tilework.Hairline
 import io.github.anshuman13.tilework.ListRow
@@ -114,10 +115,13 @@ fun ItemRow(
 private fun rowEnd(time: CharSequence?, trailing: (@Composable () -> Unit)?): (@Composable RowScope.() -> Unit)? {
     if (time == null && trailing == null) return null
     return {
-        if (time != null) RowTime(time.toString())
+        if (time != null) RowTime(time.toString(), color = inkOf(time) ?: palette.fgMuted)
         trailing?.invoke()
     }
 }
+
+// The colour the time was given, such as red for a day that has passed.
+private fun inkOf(time: CharSequence) = (time as? AnnotatedString)?.spanStyles?.firstOrNull()?.item?.color
 
 @Composable
 private fun Swiped(

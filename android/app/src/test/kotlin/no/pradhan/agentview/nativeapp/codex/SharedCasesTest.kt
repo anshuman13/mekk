@@ -1749,24 +1749,6 @@ class SharedCasesTest {
         }
     }
 
-    @Test fun taskMetaOrigin() {
-        val f = mapOf(
-            "status" to "open",
-            "source" to "slack",
-            "people" to "Ada · DM",
-            "meeting_id" to "m1"
-        ).mapValues { toJson(it.value) }
-        assertEquals(
-            "AI sync",
-            taskMetaParts(Row("items", "t", "work", f = f)) { if (it == "work:m1") "AI sync" else null }.origin
-        )
-        assertEquals("", taskMetaParts(Row("items", "t", "work", f = f)).origin)
-        assertEquals(
-            "",
-            taskMetaParts(Row("items", "t", "work", f = f + ("status" to toJson("done")))) { "AI sync" }.origin
-        )
-    }
-
     @Test fun jobSchedule() {
         for (c in cases("job-schedule")) {
             val p = parseSchedule(c.prim("schedule")?.content)

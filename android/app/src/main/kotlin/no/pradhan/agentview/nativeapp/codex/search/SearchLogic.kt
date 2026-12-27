@@ -399,11 +399,6 @@ fun rememberQuery(list: List<String>, q: String) = remember(list, q)
 fun rememberOpen(list: List<String>, key: String) = remember(list, key)
 
 // A task opened from the search on Tasks counts as a Search page open; key is "<profile>:<id>".
-fun foundTask(r: SearchRecent, query: String, key: String) = SearchRecent(
-    rememberQuery(r.queries, query),
-    rememberOpen(r.opened, "task:$key")
-)
-
 fun clearQueries(r: SearchRecent) = r.copy(queries = emptyList())
 
 fun parseRecent(json: String?): SearchRecent = runCatching {
