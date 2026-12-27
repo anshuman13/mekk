@@ -112,6 +112,15 @@ it". The routes clients use:
 - `push` with `start: true` answers at once with a `GitPush`, and the server carries it on for up to 30 minutes
   (`history/push.ts`); `next` says how it goes and `output/stop?id=` stops it. With `pull: true` it merges what others pushed first
   and pushes nothing when that stops. A second start joins the one that runs. `pushState` reads from git's text what stopped it
+- The last `push` in `next` says in `leads` what comes after it: `pr` (its open pull request), `open-pr`, `live` (Deploy is set
+  up and the project has a production place), `signin` or `chat`. `base` is the default branch, and `merged` says that `pr`
+  went into `base`. While `next` is asked, GitHub is looked at again every 30 seconds, and at once after a pull request was opened or
+  merged here or a sign-in. No answer keeps what was known
+- `pull-text` has the title and text for a pull request of the branch, `branch` and `base` (`history/pullRequest.ts`). The push starts
+  the writing, from the end of the chat, the commits and the project's `.github/pull_request_template.md`. Only the account of the
+  chat's folder reads them; when it can't, the commits are listed
+- `open-pull` (`title`, `body`) answers with `state` `open` and `pr`, or `refused`, `why` and `signin`. It asks GitHub for an open one
+  first, so a second try never opens two. The sign-in is `POST /api/signin` with the id `github`
 - `commit` and `commit-message` take `files`, which go in whole, and `parts`, which go in as they are staged; every other
   file of the folder is unstaged first (`history/picked.ts`). Without them they take what is staged. `parts` in `status`
   says how many changes of a file staged in part go in

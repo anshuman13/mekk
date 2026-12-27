@@ -64,6 +64,14 @@ describe('sign-in through the CLI', () => {
     expect(signInView('test')).toBeNull();
   });
 
+  it('finds the code of gh at the end of its line', () => {
+    const code = '! First copy your one-time code: ABCD-1234\n';
+    expect(readPrompt(code, false)).toBeNull();
+    expect(
+      readPrompt(`${code}Open this URL to continue in your web browser: https://github.com/login/device\n`, false),
+    ).toEqual({ url: 'https://github.com/login/device', userCode: 'ABCD-1234' });
+  });
+
   it('waits for the whole link', () => {
     expect(readPrompt('visit:\nhttps://claude.test/oa', true)).toBeNull();
     expect(readPrompt(DEVICE.slice(0, -8), false)).toBeNull();

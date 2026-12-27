@@ -1,4 +1,5 @@
-// The stub's pull requests: #6 has a failed check and a long review, #8 passes and #9 has no checks.
+// The stub's pull requests: #6 has a failed check and a long review, #8 passes and #9 has no checks. One you open is #12.
+// A merged one leaves the list, until POST /stub/git starts again.
 import { fixPrompt, openPrompt } from '../../server/src/integrations/github';
 import type { CheckState, PullRequest, PullRequestDetail } from '../../shared/protocol';
 
@@ -24,7 +25,23 @@ const pull = (number: number, title: string, branch: string, checks: CheckState,
   repo: '/repo',
 });
 
-export const pulls = (): PullRequest[] => [
+let opened: { pr: PullRequest; body: string } | undefined;
+const merged = new Set<number>();
+
+export function resetPulls(done?: number) {
+  opened = undefined;
+  merged.clear();
+  if (done) merged.add(done);
+}
+export function openPull(title: string, body: string, branch: string) {
+  opened = { pr: pull(12, title, branch, 'pending', 0), body };
+  return 12;
+}
+export const mergedPull = (branch: string) => all().find((p) => p.branch === branch && merged.has(p.number))?.number;
+export const pulls = () => all().filter((p) => !merged.has(p.number));
+
+const all = (): PullRequest[] => [
+  ...(opened ? [opened.pr] : []),
   { ...pull(6, 'Test PR', 'fix-login', 'failure', 26), draft: true, review: 'CHANGES_REQUESTED' },
   pull(8, 'Speed up the e2e suite', 'fast-e2e', 'success', 1),
   { ...pull(9, 'Fix a typo in the readme', 'readme-typo', 'none', 50), author: 'grace', mine: false },
@@ -127,17 +144,24 @@ const later = (d: PullRequestDetail): PullRequestDetail => ({
   diff: d.diff.replace('limit = 5000', 'limit = 10000'),
 });
 
-export const pullDetail = (n: number) => (n === 9 && pushed ? later(DETAILS[n]) : DETAILS[n]);
+export function pullDetail(n: number): PullRequestDetail | undefined {
+  if (n === 12) return opened && { ...DETAIL, body: opened.body, checks: [], reviews: [] };
+  return n === 9 && pushed ? later(DETAILS[n]) : DETAILS[n];
+}
 
 // Approve and Merge answer as the server does: only for the newest commit.
 export function pullAct(method: string, path: string, body: string) {
   const [, id, action] = /^\/api\/gh\/pr\/(\d+)\/(review|merge)$/.exec(path) ?? [];
   const n = Number(id);
-  if (method !== 'POST' || !DETAILS[n]) return null;
+  if (method !== 'POST' || !pullDetail(n)) return null;
   const { event, sha } = JSON.parse(body || '{}') as { event?: string; sha?: string };
   if (action === 'review' && event !== 'approve') return { body: { ok: true }, status: 200 };
   if (n === 9) pushed = true;
-  if (sha === pullDetail(n).sha) return { body: { ok: true }, status: 200 };
+  if (sha === pullDetail(n)?.sha) {
+    if (action !== 'merge') return { body: { ok: true }, status: 200 };
+    merged.add(n);
+    return { body: { ok: true, base: 'main', live: true }, status: 200 };
+  }
   const done = action === 'merge' ? 'merged' : 'approved';
   return { body: { error: `Nothing was ${done}: there are commits you have not read` }, status: 500 };
 }

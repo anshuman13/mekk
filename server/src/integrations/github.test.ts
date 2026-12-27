@@ -29,7 +29,8 @@ const realModule = { ...(await import('../../../shared/node/exec.js')) };
 afterAll(() => vi.mock('../../../shared/node/exec.js', () => realModule));
 vi.mock('../../../shared/node/exec.js', () => ({
   ...realExec,
-  exec: async (_cmd: string, args: string[]) => {
+  exec: async (cmd: string, args: string[]) => {
+    if (cmd === 'git') return { stdout: 'origin/main\n', stderr: '' };
     calls.push(args);
     if (args[0] === 'api' || args[1] === 'merge') onAct();
     const out =
@@ -38,7 +39,16 @@ vi.mock('../../../shared/node/exec.js', () => ({
           ? [listed[0]]
           : listed
         : args[1] === 'view'
-          ? { headRefOid: head, body: 'b', reviews: [], comments: [], files: [], commits: [], statusCheckRollup: [] }
+          ? {
+              headRefOid: head,
+              baseRefName: 'main',
+              body: 'b',
+              reviews: [],
+              comments: [],
+              files: [],
+              commits: [],
+              statusCheckRollup: [],
+            }
           : 'diff --git a/x b/x';
     return { stdout: typeof out === 'string' ? out : JSON.stringify(out), stderr: '' };
   },
@@ -46,7 +56,7 @@ vi.mock('../../../shared/node/exec.js', () => ({
 
 const { fixPrompt, github: route, listPrs, repoKey } = await import('./github.js');
 const github = (cwd: string, method: string, url: URL, body: () => Promise<string>) =>
-  route(cwd, method, url, body, async (_, n) => `/own/${n}`);
+  route(cwd, method, url, body, { folder: async (_, n) => `/own/${n}`, goesLive: async () => true });
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const listCalls = () => calls.filter((a) => a[1] === 'list').length;
 const viewCalls = () => calls.filter((a) => a[1] === 'view').length;
@@ -117,6 +127,10 @@ describe('approve and merge', () => {
     for (const [action, body] of both) await post(action, { ...body, sha: READ });
     expect(acted()[0]).toEqual(expect.arrayContaining(['event=APPROVE', `commit_id=${READ}`, 'body=ok']));
     expect(acted()[1]).toEqual(['pr', 'merge', '1', '--squash', '--match-head-commit', READ]);
+  });
+
+  it('says where a merged one went', async () => {
+    expect<unknown>(await post('merge', { sha: READ })).toEqual({ ok: true, base: 'main', live: true });
   });
 
   it.each(both)('refuses %s when a commit came after reading', async (action, body, done) => {

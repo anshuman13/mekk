@@ -1,3 +1,4 @@
+import type { ChatEvent } from '../../../shared/protocol.js';
 import type { MessageHit } from './types.js';
 
 export type Commit = { hash: string; subject: string };
@@ -45,3 +46,14 @@ const MARKS = /`+|\*\*|__|~~|(?<!\S)[*_](?=\S[^*_]*[*_])|(?<=\S)[*_](?=[\s.,;:!?
 // A found message without its Markdown marks, on one line.
 export const plainLine = (text: string) =>
   text.replace(LINK, '$1').replace(LEAD, '').replace(MARKS, '').replace(/\s+/g, ' ').trim();
+
+const EXCERPT = 4000;
+
+// The end of what was said in a chat.
+export function excerptOf(events: ChatEvent[]) {
+  const lines = events.flatMap((e) => {
+    if (e.kind === 'user') return [`User: ${e.text}`];
+    return e.kind === 'assistant' && !e.parent ? [`Assistant: ${e.text}`] : [];
+  });
+  return lines.join('\n').slice(-EXCERPT);
+}

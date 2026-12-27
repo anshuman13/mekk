@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { rememberAccount } from '../accounts.js';
-import { excerptOf, pickChats, withRoom } from './summaries.js';
+import { excerptOf } from '../../transcriptText.js';
+import { pickChats, withRoom } from './summaries.js';
 
 const H = 3600_000;
 const NOW = 100 * H;

@@ -1,6 +1,6 @@
-import type { ChatEvent } from '../../../../../shared/protocol.js';
 import { listAll } from '../../allChats.js';
 import { strategyOf } from '../../registry.js';
+import { excerptOf } from '../../transcriptText.js';
 import type { Account } from '../../../../../shared/protocol.js';
 import { errText } from '../../../../../shared/util.js';
 import { homeAccount, isLimited, savedAccounts, verifyLimit } from '../accounts.js';
@@ -12,7 +12,6 @@ import { readSummaries, saveSummaries, type Summaries } from '../../summaryStore
 const EVERY = 30 * 60_000;
 const IDLE = 2 * 3600_000;
 const PER_PASS = 5;
-const EXCERPT = 4000;
 const MAX_LINE = 120;
 const TIMEOUT = 60_000;
 
@@ -26,14 +25,6 @@ export function pickChats<T extends Chat>(chats: T[], summaries: Summaries, skip
     )
     .sort((a, b) => b.lastModified - a.lastModified)
     .slice(0, PER_PASS);
-}
-
-export function excerptOf(events: ChatEvent[]) {
-  const lines = events.flatMap((e) => {
-    if (e.kind === 'user') return [`User: ${e.text}`];
-    return e.kind === 'assistant' && !e.parent ? [`Assistant: ${e.text}`] : [];
-  });
-  return lines.join('\n').slice(-EXCERPT);
 }
 
 export const summaryPrompt = (firstPrompt: string, excerpt: string) =>

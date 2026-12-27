@@ -26,9 +26,9 @@
 // POST /stub/fail?path=/api/...&status=500 refuses that path with the body as the error text, for every method or only
 // for &method=POST; a path ending in * refuses all that start so, and the body
 // `hook` stands for 30 lines of a failing git hook. DELETE /stub/fail clears them all, or one with ?path.
-// POST /api/signin gives a sign-in that waits: Codex shows a code to type, any other login takes a pasted one. The code
+// POST /api/signin gives a sign-in that waits: Codex and GitHub show a code to type, any other login takes a pasted one. The code
 // "wrong" fails and any other signs in: a Claude slot then holds sam@<slot>.example, or Personal's account after the code
-// "same". Codex is done once POST /stub/signin says so.
+// "same". The two are done once POST /stub/signin says so.
 // POST /stub/build with a state of build.ts (working, permission, command, question, round, approval, limit, retry, blocked, paused,
 // check, done) as the body puts a build with a spec on the open chat. An answer or Resume there leads to working.
 // The states of design.ts (design-choose to design-done) put a build with a design there.
@@ -78,7 +78,7 @@ import { cardSketch, linkable, setSketch, sketchPage, sketchWrite, taskImage } f
 import { DESIGN_STATES, DesignBuild } from './design';
 import { EngineChats } from './engine/chats';
 import { financeGet, financeWrite, refreshed, setFinance } from './finance';
-import { DROPPED, failingPush, full, gitGet, gitWrite, HOOK, setGit } from './git';
+import { DROPPED, failingGit, full, gitGet, gitHubSignedIn, gitWrite, HOOK, setGit } from './git';
 import { hubSync, searchTranscripts, setHub, transcript } from './hub';
 import { ASK_ALAN, boardInfo } from './hubRows';
 import { largeGet } from './large';
@@ -1485,6 +1485,7 @@ const GET: Record<string, (u: URL) => unknown> = {
   '/api/gh/pr/6': () => pullDetail(6),
   '/api/gh/pr/8': () => pullDetail(8),
   '/api/gh/pr/9': () => pullDetail(9),
+  '/api/gh/pr/12': () => pullDetail(12),
   '/api/finance': financePage,
   '/api/finance/market': marketPage,
   '/api/finance/world': worldPage,
@@ -1769,7 +1770,7 @@ const SCRIPTS: Record<string, (body: string, u: URL) => Response | Promise<Respo
       : json(
           {
             error:
-              'body: first, new, behind, unfetched, conflict, conflict-outside, staged-outside, picked, half, offline, no-git, no-remote, slow-stage or failing-stage',
+              'body: first, new, behind, unfetched, conflict, conflict-outside, staged-outside, picked, half, offline, main, main-live, merged, signed-out, no-git, no-remote, slow-stage or failing-stage',
           },
           400,
         ),
@@ -1813,7 +1814,7 @@ function stubWord(req: Request, u: URL, body: string) {
 const acts = (method: string, u: URL, body: string) => pullAct(method, u.pathname, body) ?? deployAct(method, u, body);
 
 const refusal = (u: URL, body: string, fail: { error: string; status: number }) =>
-  failingPush(u.pathname, body, fail.error) ?? json({ error: fail.error }, fail.status);
+  failingGit(u.pathname, body, fail.error) ?? json({ error: fail.error }, fail.status);
 
 async function recorded(req: Request, app?: string) {
   const u = new URL(req.url);
@@ -1968,7 +1969,7 @@ function takeCode(code: string): SignIn | null {
   return { ...signIn, state: 'done' };
 }
 const newSignIn = (id: string): SignIn => {
-  const paste = id !== 'codex';
+  const paste = id !== 'codex' && id !== 'github';
   const page = { id, slot: SLOTS[id], state: 'waiting' as const, paste, url: 'https://example.com/sign-in' };
   return paste ? page : { ...page, userCode: 'ABCD-12345' };
 };
@@ -1978,7 +1979,10 @@ const SIGN_IN: Record<string, (sent: { id: string; code: string }) => SignIn | n
   'DELETE /api/signin': () => null,
   'POST /api/signin': ({ id }) => newSignIn(id),
   'POST /api/signin/code': ({ code }) => takeCode(code),
-  'POST /stub/signin': () => signIn && { ...signIn, state: 'done' },
+  'POST /stub/signin': () => {
+    if (signIn?.id === 'github') gitHubSignedIn();
+    return signIn && { ...signIn, state: 'done' };
+  },
 };
 function signInReply(req: Request, u: URL, body: string) {
   const next = SIGN_IN[`${req.method} ${u.pathname}`];

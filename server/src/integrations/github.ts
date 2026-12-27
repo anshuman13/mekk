@@ -1,9 +1,10 @@
 import { NotFound, parseObject } from '../../../shared/node/http.js';
-import type { BranchPr, CheckState, PullRequest, PullRequestDetail } from '../../../shared/protocol.js';
+import type { BranchPr, CheckState, MergedPull, PullRequest, PullRequestDetail } from '../../../shared/protocol.js';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { execText } from '../execText.js';
-import { MAX_BRANCH_DIFF, git } from '../workspace/git.js';
+import type { ProviderLogin } from '../agent/types.js';
+import { MAX_BRANCH_DIFF, defaultBase, git } from '../workspace/git.js';
 
 const LIST =
   'number,title,author,headRefName,isDraft,reviewDecision,statusCheckRollup,updatedAt,url,headRefOid,additions,deletions';
@@ -39,6 +40,9 @@ export function repoKey(cwd: string) {
 // biome-ignore lint/style/noProcessEnv: gh inherits the server's environment
 const ENV = { ...process.env, GH_NO_UPDATE_NOTIFIER: '1', GH_PROMPT_DISABLED: '1' };
 
+const SIGNED_OUT = 'The GitHub CLI is not logged in. Run: gh auth login';
+export const signedOut = (err: unknown) => (err as Error).message === SIGNED_OUT;
+
 export async function gh(cwd: string, ...args: string[]) {
   try {
     return await execText('gh', args, { cwd, maxBuffer: 64 * 1024 * 1024, env: ENV, timeout: 60_000 });
@@ -46,10 +50,10 @@ export async function gh(cwd: string, ...args: string[]) {
     const text = (err as Error).message;
     if (text === 'gh is not installed')
       throw new Error('The GitHub CLI is not installed. Install it with: brew install gh');
-    if (/gh auth login|not logged in/i.test(text))
-      throw new Error('The GitHub CLI is not logged in. Run: gh auth login');
+    // First, as gh names its login for a remote on another host too.
     if (/no git remotes|not a git repository|none of the git remotes/i.test(text))
       throw new Error('This folder has no GitHub remote');
+    if (/gh auth login|not logged in/i.test(text)) throw new Error(SIGNED_OUT);
     throw new Error(text);
   }
 }
@@ -162,6 +166,49 @@ export async function branchPrs(cwd: string): Promise<BranchPr[]> {
 }
 
 export const forgetPrs = changedHere;
+
+let logins = 0;
+// Another value once a pull request changed here or somebody signed in, so what GitHub said before is old.
+export const prsVersion = (cwd: string) => `${logins}:${generation.get(repoKey(cwd)) ?? 0}`;
+
+// GitHub's own sign-in. It gives a code to type on its page.
+export const githubLogin: ProviderLogin = {
+  id: 'github',
+  name: 'GitHub',
+  state: 'lost',
+  run: {
+    cmd: ['gh', 'auth', 'login', '-h', 'github.com', '-w', '--skip-ssh-key'],
+    paste: false,
+    done: () => {
+      logins += 1;
+    },
+  },
+};
+
+// The project's default branch, from GitHub when the clone does not say it.
+export async function defaultBranch(cwd: string) {
+  const known = await defaultBase(cwd, undefined, '');
+  if (known) return known.replace(/^origin\//, '');
+  const said = await gh(cwd, 'repo', 'view', '--json', 'defaultBranchRef').catch(() => '{}');
+  return (JSON.parse(said) as { defaultBranchRef?: { name?: string } }).defaultBranchRef?.name || 'main';
+}
+
+type BranchPull = {
+  number: number;
+  state: string;
+  baseRefName: string;
+  headRefOid: string;
+  isCrossRepository: boolean;
+};
+
+// The open pull request of a branch, else the one that was merged with `head` as its last commit.
+export async function pullOfBranch(cwd: string, branch: string, head: string) {
+  const fields = 'number,state,baseRefName,headRefOid,isCrossRepository';
+  const out = await gh(cwd, 'pr', 'list', '--head', branch, '--state', 'all', '--json', fields);
+  const own = (JSON.parse(out) as BranchPull[]).filter((p) => !p.isCrossRepository);
+  const hit = own.find((p) => p.state === 'OPEN') ?? own.find((p) => p.state === 'MERGED' && p.headRefOid === head);
+  return hit && { number: hit.number, base: hit.baseRefName, merged: hit.state === 'MERGED' };
+}
 
 const polled = new Map<string, number>();
 
@@ -282,7 +329,8 @@ async function act(cwd: string, n: string, verb: string, ...flags: string[]) {
   return { ok: true };
 }
 
-// Approves or merges the commit that was read, and nothing when the pull request has a newer one.
+// Approves or merges the commit that was read, and nothing when the pull request has a newer one. Gives the branch it
+// goes into.
 async function onRead(
   cwd: string,
   n: string,
@@ -293,7 +341,12 @@ async function onRead(
   const sha = String(body.sha ?? '');
   if (!/^[0-9a-f]{40}$/i.test(sha))
     throw new Error(`Nothing was ${done}: the app did not say which commit you read. Update the app.`);
-  const moved = async () => JSON.parse(await gh(cwd, 'pr', 'view', n, '--json', 'headRefOid')).headRefOid !== sha;
+  let base = '';
+  const moved = async () => {
+    const now = JSON.parse(await gh(cwd, 'pr', 'view', n, '--json', 'headRefOid,baseRefName'));
+    base = now.baseRefName ?? '';
+    return now.headRefOid !== sha;
+  };
   const refuse = () => {
     changedHere(cwd);
     details.delete(key(cwd, n));
@@ -308,7 +361,18 @@ async function onRead(
   }
   changedHere(cwd);
   details.delete(key(cwd, n));
-  return { ok: true };
+  return base;
+}
+
+async function merge(
+  cwd: string,
+  n: string,
+  body: Record<string, unknown>,
+  goesLive: Uses['goesLive'],
+): Promise<MergedPull> {
+  const how = isMethod(body.method) ? MERGE[body.method] : '--squash';
+  const base = await onRead(cwd, n, body, 'merged', (sha) => ['pr', 'merge', n, how, '--match-head-commit', sha]);
+  return { ok: true, base, live: base === (await defaultBranch(cwd)) && (await goesLive(cwd)) };
 }
 
 const FIX_LOG_LINES = 80;
@@ -340,6 +404,8 @@ async function checkoutOf(cwd: string, branch: string) {
 
 // Makes a folder of its own for a pull request (pullFolder.ts).
 type Folder = (cwd: string, number: number) => Promise<string>;
+// goesLive: whether what is on the main branch can go to customers (deploy.ts, which reads from this file).
+type Uses = { folder: Folder; goesLive: (cwd: string) => Promise<boolean> };
 
 async function fixChat(cwd: string, n: string, body: Record<string, unknown>, folder: Folder) {
   const pr = (await listPrs(cwd)).find((p) => p.number === Number(n));
@@ -365,7 +431,7 @@ export const openPrompt = (pr: { number: number; title: string; branch: string }
     'Say in one or two sentences that it is ready here, and offer to start the project so that I can try it. Do not start or change anything before I answer.',
   ].join('\n\n');
 
-export async function github(cwd: string, method: string, url: URL, readBody: () => Promise<string>, folder: Folder) {
+export async function github(cwd: string, method: string, url: URL, readBody: () => Promise<string>, uses: Uses) {
   const pathname = url.pathname;
   const [, , , what, n, action] = pathname.split('/');
   if (what === 'prs' && method === 'GET') return prList(cwd, url.searchParams.has('fresh'));
@@ -375,7 +441,7 @@ export async function github(cwd: string, method: string, url: URL, readBody: ()
     return pr ? detail(cwd, pr) : prDetail(cwd, n);
   }
   if (method !== 'POST') throw new NotFound(`Unknown GitHub route ${pathname}`);
-  return prAction(cwd, n, action, parseObject(await readBody()), folder);
+  return prAction(cwd, n, action, parseObject(await readBody()), uses);
 }
 
 async function prList(cwd: string, fresh: boolean) {
@@ -393,26 +459,25 @@ async function prAction(
   n: string,
   action: string | undefined,
   body: Record<string, unknown>,
-  folder: Folder,
+  { folder, goesLive }: Uses,
 ) {
   if (action === 'review') return review(cwd, n, body);
-  if (action === 'merge') {
-    const how = isMethod(body.method) ? MERGE[body.method] : '--squash';
-    return onRead(cwd, n, body, 'merged', (sha) => ['pr', 'merge', n, how, '--match-head-commit', sha]);
-  }
+  if (action === 'merge') return merge(cwd, n, body, goesLive);
   if (action === 'fix') return fixChat(cwd, n, body, folder);
   if (action === 'open') return openChat(cwd, n, folder);
   throw new NotFound(`Unknown GitHub route ${action}`);
 }
 
-function review(cwd: string, n: string, body: Record<string, unknown>) {
+async function review(cwd: string, n: string, body: Record<string, unknown>) {
   const text = String(body.body ?? '').trim();
   // gh pr review approves whatever is newest; the API names the commit.
-  if (body.event === 'approve')
-    return onRead(cwd, n, body, 'approved', (sha) => [
+  if (body.event === 'approve') {
+    await onRead(cwd, n, body, 'approved', (sha) => [
       ...['api', '--method', 'POST', `repos/{owner}/{repo}/pulls/${n}/reviews`],
       ...['-f', 'event=APPROVE', '-f', `commit_id=${sha}`, ...(text ? ['-f', `body=${text}`] : [])],
     ]);
+    return { ok: true };
+  }
   const flag = REVIEW[String(body.event)];
   if (!flag) throw new Error('Review event must be approve, comment or request_changes');
   if (!text) throw new Error('Write a comment first');
@@ -461,6 +526,6 @@ export async function prForBranch(cwd: string, branch: string): Promise<string |
 
 export async function openPr(cwd: string, branch: string, base: string, title: string, body: string) {
   const out = await gh(cwd, 'pr', 'create', '--head', branch, '--base', base, '--title', title, '--body', body);
-  lists.delete(repoKey(cwd));
+  changedHere(cwd);
   return out.trim().split('\n').pop() ?? '';
 }

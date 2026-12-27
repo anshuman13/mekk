@@ -6,7 +6,7 @@ import { waitFor } from '../../../../testing.js';
 import { startGit } from './next.js';
 import { pushState } from './push.js';
 import { historyRoute } from './route.js';
-import { post, remoteSetup, route, tempDir, type tempRepo, write } from './testRepo.js';
+import { CHAT, post, remoteSetup, route, tempDir, type tempRepo, write } from './testRepo.js';
 
 type Repo = ReturnType<typeof tempRepo>;
 
@@ -124,7 +124,7 @@ describe('a push the server runs', () => {
     const { push } = await start(me);
     await waitFor(async () => expect((await next(me)).push?.line).toBe('first passed'), { timeout: 5000 });
     expect((await start(me)).push.id).toBe(push.id);
-    await historyRoute(me.dir, 'output/stop', new URLSearchParams({ id: String(push.id) }), {});
+    await historyRoute(me.dir, 'output/stop', new URLSearchParams({ id: String(push.id) }), {}, CHAT);
     expect(await ended(me)).toMatchObject({ state: 'stopped' });
     expect(bare.sh(['rev-parse', 'main'])).not.toBe(me.sh(['rev-parse', 'HEAD']));
   });

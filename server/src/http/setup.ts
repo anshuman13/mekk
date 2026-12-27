@@ -6,6 +6,7 @@ import { neverStore } from '../../../shared/wiki/neverStore.js';
 import type { ClaudeAccounts, SetupAction, SetupRow } from '../../../shared/workspace/setup.js';
 import { provider, providerIds } from '../agent/registry.js';
 import type { ProviderLogin } from '../agent/types.js';
+import { githubLogin } from '../integrations/github.js';
 import { hubConfigured, hubRunsHere, hubScans } from '../integrations/assistant.js';
 import { notePhone, phoneSeen } from '../presence.js';
 import { homeRelative, shellPath } from '../settings.js';
@@ -165,7 +166,9 @@ async function readPhone(elsewhere: () => Promise<boolean>) {
 
 const readLogins = async () => (await Promise.all(providerIds().map((id) => provider(id).logins()))).flat();
 
-export const loginOf = async (id: string) => (await readLogins()).find((l) => l.id === id && l.run);
+// GitHub's is asked for after a push, so the setup list has no row for it.
+export const loginOf = async (id: string) =>
+  id === githubLogin.id ? githubLogin : (await readLogins()).find((l) => l.id === id && l.run);
 
 export const readClaudeAccounts = async (): Promise<ClaudeAccounts> => ({
   mac: macLabel(),

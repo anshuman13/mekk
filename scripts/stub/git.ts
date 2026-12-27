@@ -11,6 +11,9 @@
 //   picked     as first, with one of the files staged
 //   half       as first, with 1 of the 2 changes of src/login.ts staged
 //   offline    as first, and GitHub does not answer a push
+//   main       main, 2 commits to push; main-live can go to customers from there
+//   merged     as first, and its pull request is merged once it is pushed
+//   signed-out opening-hours with 2 commits to push, and the Mac is not signed in to GitHub until POST /stub/signin
 //   no-git     a folder without git; no-remote has its first commit and no remote
 //   blocked    3 commits to pull, and the change in src/login.ts is in the way until the pull sets it aside
 //   blocked-clash     the same, but the change does not fit the new text and stays in the stash until it is removed
@@ -19,11 +22,13 @@
 // Each starts with the first changed files again. `slow-stage` lets the next stage take one step of /stub/pace, and
 // `failing-stage` refuses it after that. A message, a fetch, a pull and a push take one step of /stub/pace.
 // On /stub/fail the body `hook` stands for 30 lines of a failing hook. For /api/git/push it lets a push that was started
-// end with that text, one with "Permission denied" as not signed in, and any other as refused.
-import type { GitNext, GitPush } from '../../shared/protocol';
+// end with that text, one with "Permission denied" as not signed in, and any other as refused. /api/git/open-pull gives the
+// body as the reason, and Sign in with "not signed in" in it.
+import type { GitNext, GitPush, OpenedPull, PullText } from '../../shared/protocol';
 import { plural } from '../../shared/util';
 import { commitFiles, discardFiles, projectChanges, refillProject, setText, textOf } from './project';
 import { paceMs } from './prompt';
+import { mergedPull, openPull, pulls, resetPulls } from './pulls';
 
 interface Ref {
   name: string;
@@ -58,6 +63,9 @@ interface Repo {
   // No repository yet, or one without a remote.
   lacks?: 'git' | 'remote';
   offline?: boolean;
+  // What is on main can go to customers.
+  live?: boolean;
+  signedOut?: boolean;
   // Of a file that is staged in part, how many changes go in.
   parts?: Record<string, { in: number; of: number }>;
   // What is in the way of a pull, and what the pull set aside until its merge ends.
@@ -180,6 +188,8 @@ const [MINE, MAIN, TIP] = [full('abc1234'), full('e1e1e1e'), full('c3c3c3c')];
 const STARTS: Record<string, Pick<Repo, 'branch' | 'head' | 'upstream' | 'remote'>> = {
   first: { branch: 'fix-login', head: MINE, upstream: MAIN, remote: MAIN },
   new: { branch: 'opening-hours', head: MAIN },
+  main: { branch: 'main', head: MINE, upstream: MAIN, remote: MAIN },
+  'signed-out': { branch: 'opening-hours', head: MINE, upstream: MAIN, remote: MAIN },
   behind: { branch: 'fix-login', head: MINE, upstream: TIP, remote: TIP },
   unfetched: { branch: 'fix-login', head: MINE, upstream: MINE, remote: TIP },
   conflict: { branch: 'fix-login', head: MINE, upstream: PARTED.hash, remote: PARTED.hash },
@@ -187,7 +197,7 @@ const STARTS: Record<string, Pick<Repo, 'branch' | 'head' | 'upstream' | 'remote
   'staged-outside-many': { branch: 'fix-login', head: MINE, upstream: MAIN, remote: MAIN },
   'conflict-outside': { branch: 'fix-login', head: MINE, upstream: PARTED.hash, remote: PARTED.hash },
 };
-const LIKE_FIRST = ['picked', 'half', 'offline'];
+const LIKE_FIRST = ['picked', 'half', 'offline', 'merged'];
 const STAGED_OUTSIDE: Record<string, string[] | undefined> = {
   'staged-outside': ['../a.ts'],
   'staged-outside-many': ['../a.ts', '../b.ts', '../docs/c.md'],
@@ -196,12 +206,15 @@ const PACKAGE: Change = { path: 'package.json', status: 'M', staged: false };
 const UNTRACKED = 'src/mail/reset.ts';
 const startLike = (state: string) => {
   if (LIKE_FIRST.includes(state)) return 'first';
+  if (state === 'main-live') return 'main';
   if (state === 'blocked-conflict') return 'conflict';
   return state.startsWith('blocked') ? 'behind' : state;
 };
 const start = (state: string): Repo => ({
   ...STARTS[startLike(state)],
   ...(state === 'offline' && { offline: true }),
+  ...(['main-live', 'merged'].includes(state) && { live: true }),
+  ...(state === 'signed-out' && { signedOut: true }),
   made: [],
   ...(state.startsWith('blocked') && {
     blocked: state === 'blocked-new' ? 'new' : state === 'blocked-clash' ? 'clash' : 'back',
@@ -234,11 +247,12 @@ export function setGit(state: string): boolean {
     return true;
   }
   const without = state === 'no-git' || state === 'no-remote';
-  const known = without || LIKE_FIRST.includes(state) || Object.hasOwn(STARTS, state);
+  const known = without || state === 'main-live' || LIKE_FIRST.includes(state) || Object.hasOwn(STARTS, state);
   if (!known && !/^blocked(-clash|-new|-conflict)?$/.test(state)) return false;
   job = undefined;
   repo = without ? empty(state === 'no-git' ? 'git' : 'remote') : start(state);
   refillProject();
+  resetPulls(state === 'merged' ? 6 : undefined);
   if (state.includes('conflict')) commitFiles(projectChanges().map((c) => c.path));
   FILLED[state]?.();
   return true;
@@ -296,7 +310,10 @@ function log(): Commit[] {
   const shown = new Set([...reach(head), ...reach(upstream), ...(branch === 'fix-login' ? [] : reach(MINE))]);
   return [...repo.made, ...THEIRS, PARTED, ...TOP, ...REST]
     .filter((c) => shown.has(c.hash))
-    .map((c) => ({ ...c, refs: [...at(c.hash), ...c.refs] }));
+    .map((c) => ({
+      ...c,
+      refs: [...at(c.hash), ...c.refs.filter((r) => ![branch, `origin/${branch}`].includes(r.name))],
+    }));
 }
 
 const paging = (u: URL) => [Number(u.searchParams.get('skip') ?? 0), Number(u.searchParams.get('limit') ?? 200)];
@@ -391,7 +408,9 @@ const fileLog = (u: URL) => {
 const gitRefs = () => ({
   branches: [
     { name: repo.branch, hash: repo.head, current: true, ...upstreamName(), ...counts() },
-    { name: 'main', hash: MAIN, current: false, upstream: 'origin/main', ahead: 0, behind: 0 },
+    ...(repo.branch === 'main'
+      ? []
+      : [{ name: 'main', hash: MAIN, current: false, upstream: 'origin/main', ahead: 0, behind: 0 }]),
     {
       name: 'feature/search',
       hash: full('b1b1b1b'),
@@ -408,7 +427,7 @@ const gitRefs = () => ({
       url: 'git@github.com:o/r.git',
       head: 'main',
       branches: [
-        { name: 'main', hash: MAIN },
+        ...(repo.branch === 'main' ? [] : [{ name: 'main', hash: MAIN }]),
         ...(repo.upstream ? [{ name: repo.branch, hash: repo.upstream }] : []),
         { name: 'release', hash: full('f0f0f0f') },
       ],
@@ -444,6 +463,11 @@ const graphStats = (u: URL) =>
       .map((h, i) => [h, { add: 3 + ((i * 7) % 40), del: (i * 3) % 12, files: 1 + (i % 4) }]),
   );
 
+const slow = async <T>(act: () => T) => {
+  await Bun.sleep(paceMs());
+  return act();
+};
+
 // The changed files, and what was saved or made since.
 const allChanged = () => [
   ...(repo.lacks === 'git' ? [] : repo.changed),
@@ -451,6 +475,37 @@ const allChanged = () => [
 ];
 
 let job: (GitPush & { halt?: boolean }) | undefined;
+
+// What comes after a push that went through, as it is now.
+function leads(): Partial<GitPush> {
+  const base = 'main';
+  const live = repo.live ? 'live' : 'chat';
+  if (repo.branch === base) return { leads: live, base };
+  if (repo.signedOut) return { leads: 'signin', base };
+  const merged = mergedPull(repo.branch);
+  if (merged) return { leads: live, pr: merged, merged: true, base };
+  const pr = pulls().find((p) => p.branch === repo.branch)?.number;
+  return pr ? { leads: 'pr', pr, base } : { leads: 'open-pr', base };
+}
+
+export const gitHubSignedIn = () => {
+  repo.signedOut = false;
+};
+
+const WRITTEN = {
+  title: 'Keep a session for an hour',
+  body: 'You stay signed in for an hour after the last click. Before, a session ended after a minute.',
+};
+const pullText = () => slow((): PullText => ({ ...WRITTEN, branch: repo.branch, base: 'main' }));
+
+function openNow({ title = '', body = '' }: Sent): OpenedPull {
+  if (!title.trim()) return { state: 'refused', why: 'It needs a title' };
+  if (repo.signedOut) return { state: 'refused', why: 'You are not signed in to GitHub', signin: true };
+  return {
+    state: 'open',
+    pr: pulls().find((p) => p.branch === repo.branch)?.number ?? openPull(title, body, repo.branch),
+  };
+}
 
 function gitNext(): GitNext {
   if (repo.lacks === 'git') return { git: false, remote: false, unpushed: 0, commits: [] };
@@ -470,7 +525,7 @@ function gitNext(): GitNext {
     ...(repo.stopped && { operation: 'merge' }),
     unpushed: local.length,
     commits,
-    ...(job && !old && { push: push as GitPush }),
+    ...(job && !old && { push: { ...push, ...(job.state === 'done' && leads()) } as GitPush }),
   };
 }
 
@@ -507,6 +562,8 @@ interface Sent {
   files?: string[];
   parts?: string[];
   start?: boolean;
+  title?: string;
+  body?: string;
   pull?: boolean;
 }
 
@@ -834,7 +891,7 @@ async function runPush(now: GitPush & { halt?: boolean }, pullFirst: boolean, re
     if (pullFirst) pull(true, true);
     push();
     now.head = repo.head;
-    end('done', repo.branch === 'fix-login' ? { leads: 'pr', pr: 6 } : { leads: 'open-pr' });
+    end('done');
   } catch {
     fetchRemote();
     end(repo.stopped ? 'conflict' : 'behind', { theirs: theirs.length, by });
@@ -855,8 +912,13 @@ function startPush({ pull: first }: Sent, refused?: string) {
   return { push: job };
 }
 
-// A push that is started answers at once, so what /stub/fail says of it comes at its end.
-export function failingPush(path: string, body: string, error: string) {
+// A push that is started answers at once, so what /stub/fail says of it comes at its end. A pull request that GitHub refuses
+// is an answer too.
+export function failingGit(path: string, body: string, error: string) {
+  if (path === '/api/git/open-pull') {
+    const signin = error.includes('not signed in') && { signin: true };
+    return Response.json({ state: 'refused', why: error, ...signin });
+  }
   if (path !== '/api/git/push' || !body.includes('"start"')) return null;
   return Response.json({ ok: true, ...startPush(JSON.parse(body) as Sent, error) });
 }
@@ -866,10 +928,6 @@ function startGit() {
   repo.lacks = 'remote';
 }
 
-const slow = async <T>(act: () => T) => {
-  await Bun.sleep(paceMs());
-  return act();
-};
 const ACTIONS: Record<string, (sent: Sent) => unknown> = {
   stage: ({ paths = [] }) => {
     const how = nextStage;
@@ -900,6 +958,7 @@ const ACTIONS: Record<string, (sent: Sent) => unknown> = {
     job.state = 'stopped';
   },
   init: startGit,
+  'open-pull': (sent) => slow(() => openNow(sent)),
   'stage-hunk': stageHunk,
   'unstage-hunk': stageHunk,
   'resolve-file': resolveFile,
@@ -908,8 +967,9 @@ const ACTIONS: Record<string, (sent: Sent) => unknown> = {
   'merge-continue': finishMerge,
 };
 
-// Answers a write of Source control; null for any other request.
+// Answers a write of Source control, and the text of a pull request, which takes its time too; null for any other request.
 export function gitWrite(method: string, path: string, body: string): Promise<Response> | null {
+  if (path === '/api/git/pull-text') return pullText().then((text) => Response.json(text));
   const route = path.startsWith('/api/git/') ? path.slice('/api/git/'.length) : '';
   if (method !== 'POST' || !Object.hasOwn(ACTIONS, route)) return null;
   return (async () => {

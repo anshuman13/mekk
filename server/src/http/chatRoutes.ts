@@ -19,7 +19,7 @@ import { github } from '../integrations/github.js';
 import { pullFolder } from '../integrations/pullFolder.js';
 import { attention, refreshAttention } from '../integrations/attention.js';
 import { findingsOf, getFindings } from '../session/build/findings.js';
-import { deployRoute } from '../integrations/deploy.js';
+import { deployRoute, goesLive } from '../integrations/deploy.js';
 import { deployUrl } from '../settings.js';
 import { gitRoute } from '../workspace/git.js';
 import { historyRoute } from '../workspace/history/route.js';
@@ -434,14 +434,16 @@ export const chatPrefixes: Prefix<ChatCtx>[] = [
       const b = body as Record<string, unknown> | null;
       const route = url.pathname.slice(9);
       return (
-        historyRoute(codeDir(chat), route, url.searchParams, b) ?? gitRoute(codeDir(chat), route, url.searchParams, b)
+        historyRoute(codeDir(chat), route, url.searchParams, b, chat) ??
+        gitRoute(codeDir(chat), route, url.searchParams, b)
       );
     },
     body: 'POST',
   },
   {
     prefix: '/api/gh/',
-    run: ({ req, method, url, chat }) => github(chat.cwd, method, url, () => readBody(req), pullFolder),
+    run: ({ req, method, url, chat }) =>
+      github(chat.cwd, method, url, () => readBody(req), { folder: pullFolder, goesLive }),
   },
   {
     prefix: '/api/deploy/',

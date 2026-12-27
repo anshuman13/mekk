@@ -29,7 +29,7 @@ export function readPrompt(output: string, paste: boolean): Pick<SignIn, 'url' |
   const url = /https:\/\/\S+(?=\s)/.exec(text)?.[0];
   if (!url) return null;
   if (paste) return { url };
-  const userCode = /^\s*([A-Z0-9]{4,}-[A-Z0-9]{4,})\s*\n/m.exec(text)?.[1];
+  const userCode = /(?:^|\s)([A-Z0-9]{4,}-[A-Z0-9]{4,})\s*\n/m.exec(text)?.[1];
   return userCode ? { url, userCode } : null;
 }
 

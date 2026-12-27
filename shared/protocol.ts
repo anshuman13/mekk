@@ -1558,10 +1558,19 @@ export type GitPush = {
   by?: string;
   // The stash entry with your changes, when they did not fit after the pull.
   kept?: string;
-  // What comes after it: its open pull request (`pr`), a new one, or the chat.
-  leads?: 'pr' | 'open-pr' | 'chat';
+  // What comes after it: its open pull request (`pr`), a new one, what can go live, a sign-in to GitHub, or the chat.
+  leads?: 'pr' | 'open-pr' | 'live' | 'signin' | 'chat';
   pr?: number;
+  // `pr` is merged, into `base`. Otherwise `base` is the default branch.
+  merged?: true;
+  base?: string;
 };
+// GET /api/git/pull-text: what the form of a new pull request starts with.
+export type PullText = { title: string; body: string; branch: string; base: string };
+// POST /api/git/open-pull. `why` has no period; `signin` when it was refused because the Mac is not signed in to GitHub.
+export type OpenedPull = { state: 'open'; pr: number } | { state: 'refused'; why: string; signin?: true };
+// POST /api/gh/pr/:n/merge: the branch it went into, and whether that can go live from there.
+export type MergedPull = { ok: true; base: string; live: boolean };
 export type UnpushedCommit = {
   hash: string;
   subject: string;

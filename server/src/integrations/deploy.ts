@@ -80,6 +80,13 @@ async function context(cwd: string, want: string | null) {
   return { apps, app, repo };
 }
 
+// Whether what is on the main branch can go to customers from the Deploy page. Reads only files of this Mac.
+export async function goesLive(cwd: string) {
+  if (!deployUrl()) return false;
+  const found = await context(cwd, null).catch(() => undefined);
+  return !!found?.apps.some((a) => a.envs.some((e) => isProduction(e.name.replace(`${a.project}/`, ''))));
+}
+
 const deploymentUrl = (repo: string, project: string, id: number) =>
   `${deployUrl()}/repo/${repo.split('/')[1]}/project/${project}/deployments/${id}`;
 

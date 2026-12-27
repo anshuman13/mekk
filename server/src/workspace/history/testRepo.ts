@@ -43,11 +43,14 @@ export function tempRepo(dir = tempDir(), init = ['init', '-q', '-b', 'main']) {
   return { dir, sh };
 }
 
+// The chat the routes are called from.
+export const CHAT = { sessionId: null, title: 'Open on Saturdays', cwd: '/none' };
+
 export const route = <T>(dir: string, r: string, q: Record<string, string> | string[][] = {}) =>
-  historyRoute(dir, r, new URLSearchParams(q), null) as Promise<T>;
+  historyRoute(dir, r, new URLSearchParams(q), null, CHAT) as Promise<T>;
 
 export const post = <T = { ok: true }>(dir: string, r: string, body: Record<string, unknown>) =>
-  historyRoute(dir, r, new URLSearchParams(), body) as Promise<T>;
+  historyRoute(dir, r, new URLSearchParams(), body, CHAT) as Promise<T>;
 
 export function remoteSetup() {
   const bare = tempRepo(tempDir(), ['init', '-q', '--bare', '-b', 'main']);

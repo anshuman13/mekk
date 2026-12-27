@@ -1,15 +1,17 @@
 import type { GitPush, GitPushState } from '../../../../shared/protocol.js';
-import { listPrs } from '../../integrations/github.js';
-import { defaultBase } from '../git.js';
+import { goesLive } from '../../integrations/deploy.js';
+import { defaultBranch, prsVersion, pullOfBranch, signedOut } from '../../integrations/github.js';
 import { pullMerge, push } from './actions.js';
 import { exists } from './actionArgs.js';
 import { type Follow, git, newRunId, stopGit } from './gitExec.js';
 import { guardedGit } from './guard.js';
+import { type FromChat, pullText } from './pullRequest.js';
 import { clearOriginTags } from './refs.js';
 
 // A push may wait for all checks of a project. Stop is there for one that hangs.
 const PUSH_LIMIT_MS = 30 * 60_000;
 const GITHUB_MS = 10_000;
+const LOOK_MS = 30_000;
 const TAIL_LINES = 40;
 const TAIL_CHARS = 16_000;
 
@@ -20,6 +22,9 @@ interface Job {
   run?: number;
   stopped?: boolean;
   said: string;
+  chat: FromChat;
+  // The last time GitHub was asked what comes next. `wait`: something changed here, so its answer is waited for.
+  look?: { at: number; version: string; done: Promise<void>; wait: boolean };
 }
 const jobs = new Map<string, Job>();
 
@@ -87,13 +92,62 @@ async function others(cwd: string, branch: string, from: string): Promise<Pick<G
   return { theirs: names.length, ...(by && { by }) };
 }
 
-async function leadsTo(cwd: string, branch: string): Promise<Pick<GitPush, 'leads' | 'pr'>> {
-  if (!branch || branch === (await defaultBase(cwd)).replace(/^origin\//, '')) return { leads: 'chat' };
+type Leads = Pick<GitPush, 'leads' | 'pr' | 'merged' | 'base'>;
+
+const isGitHub = async (cwd: string) =>
+  /github/i.test(await git(cwd, ['config', '--get', 'remote.origin.url'], [0, 1]).catch(() => ''));
+
+const afterMain = async (cwd: string, base: string): Promise<Leads> => ({
+  leads: (await goesLive(cwd)) ? 'live' : 'chat',
+  base,
+});
+
+// Undefined when GitHub does not say it.
+async function askGitHub(cwd: string, branch: string, head: string): Promise<Leads | undefined> {
+  const base = await defaultBranch(cwd);
+  if (!branch) return { leads: 'chat', base };
+  if (branch === base) return afterMain(cwd, base);
+  try {
+    const pull = await pullOfBranch(cwd, branch, head);
+    if (!pull) return { leads: 'open-pr', base };
+    if (!pull.merged) return { leads: 'pr', pr: pull.number, base };
+    const after = pull.base === base ? await afterMain(cwd, base) : { leads: 'chat' as const, base: pull.base };
+    return { ...after, pr: pull.number, merged: true };
+  } catch (err) {
+    return signedOut(err) && (await isGitHub(cwd)) ? { leads: 'signin', base } : undefined;
+  }
+}
+
+async function look(cwd: string, job: Job) {
+  const { push: p } = job;
   const late = Bun.sleep(GITHUB_MS).then(() => undefined);
-  const prs = await Promise.race([listPrs(cwd, true).catch(() => undefined), late]);
-  if (!prs) return { leads: 'chat' };
-  const pr = prs.find((p) => p.branch === branch)?.number;
-  return pr === undefined ? { leads: 'open-pr' } : { leads: 'pr', pr };
+  const mine = job.look;
+  const found = await Promise.race([askGitHub(cwd, p.branch, p.head).catch(() => undefined), late]);
+  // A later look knows more.
+  if (!found || job.look !== mine) return;
+  delete p.pr;
+  delete p.merged;
+  Object.assign(p, found);
+  if (p.leads === 'open-pr')
+    pullText(cwd, job.chat).catch(() => {
+      // The form asks for it again.
+    });
+}
+
+function startLook(cwd: string, job: Job, wait: boolean) {
+  const now = { at: Date.now(), version: prsVersion(cwd), done: Promise.resolve(), wait };
+  job.look = now;
+  now.done = look(cwd, job);
+  return now.done;
+}
+
+// A pull request can be opened or merged on github.com or by the chat, so GitHub is asked again while the page is open.
+async function lookAgain(cwd: string, job: Job) {
+  const { push: p, look: last } = job;
+  if (!p.branch || p.branch === p.base || p.merged) return;
+  if (last?.version !== prsVersion(cwd)) void startLook(cwd, job, true);
+  else if (Date.now() - last.at > LOOK_MS) void startLook(cwd, job, false);
+  if (job.look?.wait) await job.look.done;
 }
 
 // Merges what others pushed. False when the push cannot go on: the page then says which files clash.
@@ -150,7 +204,8 @@ async function carry(cwd: string, job: Job, pull: boolean) {
     if (pull && !(await pullFirst(cwd, job))) return;
     if (job.stopped) throw new Error('stopped');
     await push(cwd, follow);
-    Object.assign(p, await leadsTo(cwd, p.branch).catch(() => ({ leads: 'chat' as const })));
+    p.leads = 'chat';
+    await startLook(cwd, job, false);
     p.state = 'done';
   } catch (err) {
     await failed(cwd, job, err);
@@ -160,14 +215,14 @@ async function carry(cwd: string, job: Job, pull: boolean) {
 }
 
 // Starts the push and answers at once; `gitNext` says how it goes. A second start joins the one that runs.
-export async function startPush(cwd: string, pull: boolean): Promise<GitPush> {
+export async function startPush(cwd: string, pull: boolean, chat: FromChat): Promise<GitPush> {
   const now = jobs.get(cwd);
   if (now?.push.state === 'running') {
     await now.ready;
     return now.push;
   }
   const p: GitPush = { id: newRunId(), state: 'running', commits: 0, branch: '', head: '' };
-  const job: Job = { push: p, ready: Promise.resolve(), said: '' };
+  const job: Job = { push: p, ready: Promise.resolve(), said: '', chat };
   const fill = async () => {
     [p.commits, p.branch, p.head] = await Promise.all([
       unpushedCount(cwd),
@@ -204,9 +259,11 @@ export function stopPush(cwd: string, id: number) {
 
 // The last push, as long as it says something about how the folder is now.
 export async function lastPush(cwd: string, unpushed: number, stopped: boolean): Promise<GitPush | undefined> {
-  const p = jobs.get(cwd)?.push;
+  const job = jobs.get(cwd);
+  const p = job?.push;
   if (!p || p.state === 'running') return p;
   if (p.state === 'conflict') return stopped || (await git(cwd, ['ls-files', '-u'])).trim() ? p : undefined;
   if (p.head !== (await headOf(cwd))) return undefined;
+  if (p.state === 'done') await lookAgain(cwd, job);
   return p.state === 'done' || unpushed ? p : undefined;
 }

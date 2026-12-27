@@ -236,3 +236,5 @@ and each session reports its driver's capabilities, so another provider can be a
 **A push runs on the server, and the apps ask how it goes.** A push waits for the project's checks, which take longer than a request may. So you can leave the page, stop it, or see it on another device. After a restart only its outcome is forgotten, as git knows what is not pushed (27 Dec 2026).
 
 **Ticks are written to git only at the commit.** The app keeps them, so a file the chat changes after you took another one out still goes in, and a tick costs no git command. Leaving out a part of a file does write git's staging, as the other device has to see it (27 Dec 2026).
+
+**The server writes and opens a pull request, without the chat.** Asking the chat took a turn, and you saw the text only once it was on GitHub. Now you read and change it first, and a refusal keeps it. Another target or a draft still goes through the chat (27 Dec 2026).
