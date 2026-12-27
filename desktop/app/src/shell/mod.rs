@@ -608,6 +608,9 @@ impl Shell {
                 s.leave_settings(window, cx)
             }),
             cx.subscribe(&settings, |s, _, _: &LookAgain, cx| s.look_again(cx)),
+            cx.subscribe_in(&usage, window, |s, _, show: &ShowSettings, window, cx| {
+                s.show_settings(show.0, window, cx)
+            }),
             cx.subscribe_in(&setup, window, |s, _, show: &ShowSettings, window, cx| {
                 s.show_settings(show.0, window, cx)
             }),

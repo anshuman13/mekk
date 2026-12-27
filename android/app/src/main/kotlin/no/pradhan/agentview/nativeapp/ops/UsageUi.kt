@@ -1,13 +1,8 @@
 package no.pradhan.agentview.nativeapp.ops
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,126 +10,110 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import io.github.anshuman13.tilework.BarChart
-import io.github.anshuman13.tilework.BarRow
+import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ChartSeries
-import io.github.anshuman13.tilework.Chip
-import io.github.anshuman13.tilework.ChipRow
 import io.github.anshuman13.tilework.EmptyState
+import io.github.anshuman13.tilework.FloatingHeader
 import io.github.anshuman13.tilework.HintLine
-import io.github.anshuman13.tilework.IconBtn
-import io.github.anshuman13.tilework.KeyValueItem
-import io.github.anshuman13.tilework.KeyValueList
 import io.github.anshuman13.tilework.LineChart
-import io.github.anshuman13.tilework.Meter
-import io.github.anshuman13.tilework.PageHeader
-import io.github.anshuman13.tilework.SectionHeader
+import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.SettingsRow
-import io.github.anshuman13.tilework.Tokens
+import io.github.anshuman13.tilework.TabItem
 import io.github.anshuman13.tilework.chartColor
-import io.github.anshuman13.tilework.plural
+import no.pradhan.agentview.nativeapp.app.Place
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.hub.usage
+import no.pradhan.agentview.nativeapp.app.menu.SETTINGS_ROUTE
+import no.pradhan.agentview.nativeapp.app.menu.openMenu
+import no.pradhan.agentview.nativeapp.settings.RowGroup
+import no.pradhan.agentview.nativeapp.settings.ScrolledPage
+import no.pradhan.agentview.nativeapp.settings.SettingsPage
 import no.pradhan.agentview.nativeapp.ui.LoadState
-import no.pradhan.agentview.nativeapp.ui.PageBody
+import no.pradhan.agentview.nativeapp.ui.PageTabs
+import no.pradhan.agentview.nativeapp.ui.RoundMore
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 
 private const val USAGE_DAYS = 30
-private const val CHART_WEEK = 5
+private const val WEEK_DAYS = 7
 private const val ACCOUNT_KEY = "usageAccount"
 
-// Usage: one account at a time, picked in a chip row (remembered, the first by default; no row with one account), with
-// a Meter per limit, a 7-day line chart and a Tokens per day row to the page of the day bars.
+// Usage: one account at a time, picked in the tabs (remembered, the first by default; no tabs with one account), with a
+// bar for each limit, a chart of the last 7 days and the way to the tokens of each day.
 @Composable
-fun UsageScreen(hub: Hub, onBack: () -> Unit) {
+internal fun UsageScreen(hub: Hub) {
     val (load, reload) = rememberLoad("usage") { hub.usage(USAGE_DAYS) }
     val now = remember(load.data) { System.currentTimeMillis() }
     val accounts = load.data?.accounts.orEmpty()
     var pick by remember { mutableStateOf(hub.prefs.getString(ACCOUNT_KEY, null)) }
     val shown = accounts.firstOrNull { it.account == pick } ?: accounts.firstOrNull()
     var tokensOpen by rememberSaveable { mutableStateOf(false) }
-    if (tokensOpen && shown != null) return TokensPage(shown.days) { tokensOpen = false }
+    if (tokensOpen && shown != null) return TokensPage(shown) { tokensOpen = false }
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Usage", onBack = onBack) { IconBtn("refresh", "Refresh", reload) }
-        PageBody {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                LoadState("the usage", load, reload)
-                if (load.data?.accounts?.isEmpty() == true) EmptyState("No accounts are signed in", small = false)
-                if (accounts.size > 1) {
-                    AccountChips(accounts, shown) {
-                        pick = it
-                        hub.prefs.edit().putString(ACCOUNT_KEY, it).apply()
-                    }
+        FloatingHeader(onMenu = hub::openMenu, actions = {
+            RoundMore { close ->
+                MenuItem("Refresh", "refresh", {
+                    close()
+                    reload()
+                })
+            }
+        })
+        ScrolledPage("Usage") {
+            LoadState("the usage", load, reload)
+            if (load.data?.accounts?.isEmpty() == true) {
+                EmptyState("No account is signed in", small = false) {
+                    Button("Sign in", { hub.go(Place(SETTINGS_ROUTE, "accounts")) })
                 }
-                if (shown != null) AccountUsage(shown, now) { tokensOpen = true }
-                Spacer(Modifier.padding(bottom = Tokens.sp16))
+            }
+            if (accounts.size > 1) {
+                PageTabs(accounts.map { TabItem(it.account, it.name) }, shown?.account.orEmpty()) {
+                    pick = it
+                    hub.prefs.edit().putString(ACCOUNT_KEY, it).apply()
+                }
+            }
+            if (shown != null) {
+                Limits(limitRows(shown.latest, now).filter { it.text != OFF })
+                Week(dayPeaks(shown.series, now))
+                RowGroup(null, { SettingsRow("Tokens each day", value = "", onClick = { tokensOpen = true }) })
             }
         }
     }
 }
 
 @Composable
-private fun AccountChips(accounts: List<UsageAccount>, shown: UsageAccount?, onPick: (String) -> Unit) = ChipRow {
-    accounts.forEach { a -> Chip(a.name, { onPick(a.account) }, on = a == shown) }
-}
-
-@Composable
-private fun AccountUsage(a: UsageAccount, now: Long, onTokens: () -> Unit) = Column {
-    Limits(limitRows(a.latest, now).filter { it.text != OFF })
-    Week(dayPeaks(a.series, now))
-    SettingsRow("Tokens per day", onClick = onTokens)
-}
-
-@Composable
 private fun Limits(rows: List<LimitRow>) {
     if (rows.isEmpty()) return HintLine("No limits sampled yet")
-    Column(
-        Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp8),
-        verticalArrangement = Arrangement.spacedBy(Tokens.sp12)
-    ) {
-        rows.forEach { Meter(it.label, it.pct.toDouble(), meta = it.text.ifEmpty { null }) }
-    }
+    rows.forEach { LimitLine(it) }
 }
 
 @Composable
 private fun Week(peaks: UsagePeaks) {
     if (peaks.fiveHour.isEmpty() && peaks.week.isEmpty()) return
-    SectionHeader("Last 7 days")
-    Column(Modifier.padding(horizontal = Tokens.listPad)) {
+    ChartBox("Last 7 days") {
         LineChart(
             listOf(
-                ChartSeries("five", "5-hour", chartColor(0), peaks.fiveHour),
-                ChartSeries("week", "Weekly", chartColor(CHART_WEEK), peaks.week)
+                ChartSeries("five", "Highest 5 hours", chartColor(0), peaks.fiveHour),
+                ChartSeries("week", "Week", chartColor(1), peaks.week)
             ),
             format = { "${Math.round(it)}%" },
-            label = "Highest 5-hour and weekly use per day over the last 7 days",
+            label = "Highest use of the 5 hours and of the week on each of the last 7 days",
             baseline = 0.0
         )
     }
 }
 
 @Composable
-private fun TokensPage(days: List<UsageDay>, onBack: () -> Unit) {
+private fun TokensPage(account: UsageAccount, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
+    var span by rememberSaveable { mutableStateOf("$WEEK_DAYS") }
+    val days = remember(account, span) { account.days.takeLast(span.toInt()) }
     val totals = remember(days) { tokenTotals(days) }
-    Column(Modifier.fillMaxSize()) {
-        PageHeader("Tokens per day", onBack = onBack)
-        PageBody {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                SectionHeader("Last ${plural(days.size, "day")}")
-                KeyValueList(TOKEN_KINDS.map { KeyValueItem(TOKEN_LABEL[it].orEmpty(), tokens(totals[it] ?: 0)) })
-                Column(Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp8)) {
-                    BarChart(
-                        days.reversed().map { d ->
-                            BarRow(d.day, axisDay(d.day), TOKEN_KINDS.sumOf { k -> d.kind(k) }.toDouble())
-                        },
-                        format = { tokens(it.toLong()) },
-                        label = barsSummary(days),
-                        plain = true
-                    )
-                }
-                Spacer(Modifier.padding(bottom = Tokens.sp16))
-            }
+    SettingsPage("Tokens each day", onBack, where = "Usage") {
+        PageTabs(listOf(WEEK_DAYS, USAGE_DAYS).map { TabItem("$it", "$it days") }, span) { span = it }
+        DayBars(days, account.name)
+        val kinds = TOKEN_KINDS.map { k ->
+            @Composable { SettingsRow(TOKEN_LABEL[k].orEmpty(), value = tokenWords(totals[k] ?: 0)) }
         }
+        RowGroup("$span days", kinds)
     }
 }

@@ -9,27 +9,32 @@ const HOUR: i64 = 3_600_000;
 pub const FIVE_HOURS: i64 = 5 * HOUR;
 const WEEK: i64 = 7 * 24 * HOUR;
 pub const TOKEN_KINDS: [(&str, &str); 4] = [
-    ("input", "Input"),
-    ("output", "Output"),
-    ("cacheWrite", "Cache write"),
-    ("cacheRead", "Cache read"),
+    ("cacheRead", "Read again from cache"),
+    ("input", "Sent"),
+    ("output", "Written"),
+    ("cacheWrite", "Saved to cache"),
 ];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LimitRow {
     pub label: String,
     pub pct: f64,
+    // When it starts again, or when it runs out.
     pub text: String,
-    // When it is used up at the pace so far, if that is before the reset.
-    pub full: Option<i64>,
+    // It is used up, or will be before it starts again.
+    pub hot: bool,
+}
+
+impl LimitRow {
+    pub fn left(&self) -> f64 {
+        (100.0 - self.pct).max(0.0)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DayBar {
     pub day: String,
-    pub label: String,
     pub total: f64,
-    pub parts: Vec<f64>,
 }
 
 fn model_label(name: &str) -> &str {
@@ -41,26 +46,20 @@ fn model_label(name: &str) -> &str {
     }
 }
 
-fn time_left(resets_at: Option<i64>, now: i64) -> String {
-    let Some(at) = resets_at else { return String::new() };
-    let m = jround((at - now) as f64 / 60_000.0).max(0.0) as i64;
-    let (d, h, min) = (m / 1440, (m % 1440) / 60, m % 60);
-    if d > 0 {
-        format!("{d}d {h}h")
-    } else if h > 0 {
-        format!("{h}h {min}m")
+// "at 12:10", or "on Monday 09:00" when that is another day.
+fn moment(at: i64, now: i64, tz: &TimeZone) -> String {
+    let zoned = |ms: i64| {
+        Timestamp::from_millisecond(ms)
+            .unwrap_or(Timestamp::UNIX_EPOCH)
+            .to_zoned(tz.clone())
+    };
+    let (at, now) = (zoned(at), zoned(now));
+    let how = if at.date() == now.date() {
+        "at %H:%M"
     } else {
-        format!("{min}m")
-    }
-}
-
-pub fn reset_text(resets_at: Option<i64>, now: i64) -> String {
-    let left = time_left(resets_at, now);
-    if left.is_empty() {
-        left
-    } else {
-        format!("resets in {left}")
-    }
+        "on %A %H:%M"
+    };
+    at.strftime(how).to_string()
 }
 
 // When a window of the length `window` is used up if the use goes on as since it began. None when it lasts until the
@@ -76,12 +75,31 @@ pub fn full_at(pct: f64, resets_at: Option<i64>, window: i64, now: i64) -> Optio
     (full > now && full < reset).then_some(full)
 }
 
-fn window_row(label: &str, w: &UsageWindow, window: i64, now: i64) -> LimitRow {
+fn window_row(label: String, w: &UsageWindow, window: i64, now: i64, tz: &TimeZone) -> LimitRow {
+    let full = full_at(w.pct, w.resets_at, window, now);
+    let gone = w.pct >= 100.0;
+    let text = match (full, w.resets_at) {
+        (Some(full), _) => format!("At this pace full {}", moment(full, now, tz)),
+        (None, None) => String::new(),
+        (None, Some(at)) => {
+            let when = moment(at, now, tz);
+            if gone {
+                format!(
+                    "Full until {}",
+                    when.trim_start_matches("at ").trim_start_matches("on ")
+                )
+            } else if window == FIVE_HOURS {
+                format!("Full again {when}")
+            } else {
+                format!("Starts again {when}")
+            }
+        }
+    };
     LimitRow {
-        label: label.into(),
+        label,
         pct: jround(w.pct),
-        text: reset_text(w.resets_at, now),
-        full: full_at(w.pct, w.resets_at, window, now),
+        text,
+        hot: gone || full.is_some(),
     }
 }
 
@@ -93,17 +111,23 @@ fn num(n: f64) -> String {
     }
 }
 
-pub fn limit_rows(latest: Option<&UsageLatest>, now: i64) -> Vec<LimitRow> {
+pub fn limit_rows(latest: Option<&UsageLatest>, now: i64, tz: &TimeZone) -> Vec<LimitRow> {
     let Some(l) = latest else { return vec![] };
     let mut rows = vec![];
     if let Some(w) = &l.five_hour {
-        rows.push(window_row("5-hour", w, FIVE_HOURS, now));
+        rows.push(window_row("Next 5 hours".into(), w, FIVE_HOURS, now, tz));
     }
     if let Some(w) = &l.week {
-        rows.push(window_row("Weekly", w, WEEK, now));
+        rows.push(window_row("This week".into(), w, WEEK, now, tz));
     }
     for m in &l.models {
-        rows.push(window_row(model_label(&m.name), m, WEEK, now));
+        rows.push(window_row(
+            format!("{}, this week", model_label(&m.name)),
+            m,
+            WEEK,
+            now,
+            tz,
+        ));
     }
     if let Some(x) = &l.extra {
         let text = match (x.enabled, x.used, x.limit) {
@@ -118,7 +142,7 @@ pub fn limit_rows(latest: Option<&UsageLatest>, now: i64) -> Vec<LimitRow> {
             label: "Extra usage".into(),
             pct: jround(x.pct.unwrap_or(0.0)),
             text,
-            full: None,
+            hot: x.pct.is_some_and(|p| p >= 100.0),
         });
     }
     rows
@@ -165,29 +189,25 @@ fn day_total(d: &UsageDay) -> f64 {
 }
 
 pub fn day_bars(days: &[UsageDay]) -> Vec<DayBar> {
-    let max = days.iter().map(day_total).fold(0.0, f64::max);
-    days.iter()
-        .map(|d| DayBar {
-            day: d.day.clone(),
-            label: d
-                .day
-                .get(8..)
-                .and_then(|s| s.parse::<u32>().ok())
-                .unwrap_or(0)
-                .to_string(),
-            total: day_total(d),
-            parts: TOKEN_KINDS
-                .iter()
-                .map(|(k, _)| {
-                    if max > 0.0 {
-                        jround(kind_value(d, k) / max * 10000.0) / 10000.0
-                    } else {
-                        0.0
-                    }
-                })
-                .collect(),
-        })
-        .collect()
+    let bar = |d: &UsageDay| DayBar {
+        day: d.day.clone(),
+        total: day_total(d),
+    };
+    days.iter().map(bar).collect()
+}
+
+// The top of the scale of the bars: 1, 2, 2.5 or 5 and zeros, at least `most`.
+pub fn scale_top(most: f64) -> f64 {
+    if most <= 0.0 {
+        return 1.0;
+    }
+    let ten = 10f64.powf(most.log10().floor());
+    let steps = [1.0, 2.0, 2.5, 5.0, 10.0];
+    steps
+        .into_iter()
+        .map(|s| s * ten)
+        .find(|top| *top >= most)
+        .unwrap_or(most)
 }
 
 pub fn token_totals(days: &[UsageDay]) -> Vec<(&'static str, f64)> {
@@ -197,16 +217,27 @@ pub fn token_totals(days: &[UsageDay]) -> Vec<(&'static str, f64)> {
         .collect()
 }
 
+const UNITS: [(f64, &str); 3] = [(1e9, "billion"), (1e6, "million"), (1e3, "thousand")];
+
+// A number in its unit: whole from 10 on, else with one decimal.
+fn in_unit(n: f64, unit: f64) -> String {
+    let v = n / unit;
+    num(if v >= 10.0 { jround(v) } else { jround(v * 10.0) / 10.0 })
+}
+
+// "241 million".
 pub fn tokens(n: f64) -> String {
-    let short = |v: f64, unit: &str| format!("{}{unit}", num(jround(v * 10.0) / 10.0));
-    if n >= 1e9 {
-        short(n / 1e9, "B")
-    } else if n >= 1e6 {
-        short(n / 1e6, "M")
-    } else if n >= 1e3 {
-        short(n / 1e3, "k")
-    } else {
-        num(n)
+    match UNITS.iter().find(|(unit, _)| n >= *unit) {
+        Some((unit, name)) => format!("{} {name}", in_unit(n, *unit)),
+        None => num(n),
+    }
+}
+
+// "20m" at the top of the scale, and the half of it in the same unit without its letter.
+pub fn scale_texts(top: f64) -> (String, String) {
+    match UNITS.iter().find(|(unit, _)| top >= *unit) {
+        Some((unit, name)) => (format!("{}{}", num(top / unit), &name[..1]), num(top / unit / 2.0)),
+        None => (num(top), num(top / 2.0)),
     }
 }
 

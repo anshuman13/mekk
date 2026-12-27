@@ -25,6 +25,7 @@ import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.usage
+import no.pradhan.agentview.nativeapp.ops.LimitLine
 import no.pradhan.agentview.nativeapp.ops.UsageAccount
 import no.pradhan.agentview.nativeapp.ops.limitRows
 import no.pradhan.agentview.nativeapp.ui.NotLoaded
@@ -32,7 +33,6 @@ import no.pradhan.agentview.nativeapp.ui.WhileStarted
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 
 private const val OPENROUTER = "openrouter"
-private const val FULL = 100
 
 // Settings, Accounts: who the connected Mac is signed in as and which account has room. A signed out one stands first
 // with what waits for it; the rest of a signed in one is behind a tap.
@@ -136,13 +136,7 @@ private fun AccountSheet(
     account.email?.let { SettingsRow("Email", value = it) }
     account.org?.let { SettingsRow("Organisation", value = it) }
     val latest = usage?.latest?.copy(models = emptyList(), extra = null)
-    limitRows(latest, System.currentTimeMillis()).forEach { r ->
-        val left = "${(FULL - r.pct).coerceAtLeast(0)}% left"
-        SettingsRow(
-            if (r.label == "5-hour") "Next 5 hours" else "This week",
-            value = listOf(left, r.text).filter { it.isNotEmpty() }.joinToString(", ")
-        )
-    }
+    limitRows(latest, System.currentTimeMillis()).forEach { LimitLine(it) }
     account.same?.let { Text(it, style = Type.meta, color = palette.warn) }
     stayed?.let { Text("Not signed out: $it", style = Type.meta, color = palette.err) }
     if (onSignIn != null) {

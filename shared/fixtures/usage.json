@@ -176,24 +176,28 @@
       "account": "main",
       "limits": [
         {
-          "label": "5-hour",
-          "pct": 30,
-          "text": "resets in 2h 30m"
+          "label": "Next 5 hours",
+          "left": 70,
+          "text": "Full again at 14:30",
+          "hot": false
         },
         {
-          "label": "Weekly",
-          "pct": 55,
-          "text": "resets in 3d 20h"
+          "label": "This week",
+          "left": 45,
+          "text": "At this pace full on Sunday 02:10",
+          "hot": true
         },
         {
-          "label": "Opus",
-          "pct": 62,
-          "text": "resets in 3d 20h"
+          "label": "Opus, this week",
+          "left": 38,
+          "text": "At this pace full on Saturday 10:34",
+          "hot": true
         },
         {
-          "label": "Sonnet",
-          "pct": 12,
-          "text": ""
+          "label": "Sonnet, this week",
+          "left": 88,
+          "text": "",
+          "hot": false
         }
       ],
       "peaks": {
@@ -221,43 +225,22 @@
       "bars": [
         {
           "day": "2026-11-24",
-          "label": "24",
-          "total": 954600,
-          "parts": [
-            0.0013,
-            0.0036,
-            0.0524,
-            0.9428
-          ]
+          "total": 954600
         },
         {
           "day": "2026-11-25",
-          "label": "25",
-          "total": 0,
-          "parts": [
-            0,
-            0,
-            0,
-            0
-          ]
+          "total": 0
         },
         {
           "day": "2026-11-26",
-          "label": "26",
-          "total": 632900,
-          "parts": [
-            0.0008,
-            0.0022,
-            0.0314,
-            0.6285
-          ]
+          "total": 632900
         }
       ],
       "totals": {
-        "input": "2k",
-        "output": "5.5k",
-        "cacheWrite": "80k",
-        "cacheRead": "1.5M"
+        "input": "2 thousand",
+        "output": "5.5 thousand",
+        "cacheWrite": "80 thousand",
+        "cacheRead": "1.5 million"
       }
     },
     {
@@ -265,8 +248,9 @@
       "limits": [
         {
           "label": "Extra usage",
-          "pct": 25,
-          "text": "125 of 500 USD"
+          "left": 75,
+          "text": "125 of 500 USD",
+          "hot": false
         }
       ],
       "peaks": {
@@ -276,57 +260,38 @@
       "bars": [
         {
           "day": "2026-11-24",
-          "label": "24",
-          "total": 0,
-          "parts": [
-            0,
-            0,
-            0,
-            0
-          ]
+          "total": 0
         },
         {
           "day": "2026-11-25",
-          "label": "25",
-          "total": 161000,
-          "parts": [
-            0.0019,
-            0.0043,
-            0.0621,
-            0.9317
-          ]
+          "total": 161000
         },
         {
           "day": "2026-11-26",
-          "label": "26",
-          "total": 0,
-          "parts": [
-            0,
-            0,
-            0,
-            0
-          ]
+          "total": 0
         }
       ],
       "totals": {
         "input": "300",
         "output": "700",
-        "cacheWrite": "10k",
-        "cacheRead": "150k"
+        "cacheWrite": "10 thousand",
+        "cacheRead": "150 thousand"
       }
     },
     {
       "account": "codex",
       "limits": [
         {
-          "label": "5-hour",
-          "pct": 12,
-          "text": "resets in 2h 0m"
+          "label": "Next 5 hours",
+          "left": 88,
+          "text": "Full again at 14:00",
+          "hot": false
         },
         {
-          "label": "Weekly",
-          "pct": 34,
-          "text": "resets in 3d 0h"
+          "label": "This week",
+          "left": 66,
+          "text": "Starts again on Sunday 12:00",
+          "hot": false
         }
       ],
       "peaks": {
@@ -346,43 +311,22 @@
       "bars": [
         {
           "day": "2026-11-24",
-          "label": "24",
-          "total": 0,
-          "parts": [
-            0,
-            0,
-            0,
-            0
-          ]
+          "total": 0
         },
         {
           "day": "2026-11-25",
-          "label": "25",
-          "total": 94300,
-          "parts": [
-            0.0445,
-            0.0223,
-            0,
-            0.9332
-          ]
+          "total": 94300
         },
         {
           "day": "2026-11-26",
-          "label": "26",
-          "total": 13200,
-          "parts": [
-            0.0095,
-            0.0032,
-            0,
-            0.1273
-          ]
+          "total": 13200
         }
       ],
       "totals": {
-        "input": "5.1k",
-        "output": "2.4k",
+        "input": "5.1 thousand",
+        "output": "2.4 thousand",
         "cacheWrite": "0",
-        "cacheRead": "100k"
+        "cacheRead": "100 thousand"
       }
     }
   ]

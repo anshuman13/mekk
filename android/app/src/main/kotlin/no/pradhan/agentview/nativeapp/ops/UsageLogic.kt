@@ -8,13 +8,10 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.floor
+import kotlin.math.log10
+import kotlin.math.pow
 
-private const val ROUND4_SCALE = 10000
-private const val ROUND4_SCALE_D = 10000.0
-private const val MINUTE_MS_D = 60_000.0
-private const val MINUTES_PER_DAY = 1440
-private const val MINUTES_PER_HOUR = 60
-private const val DAY_OF_MONTH_INDEX = 8
 private const val TENTHS = 10
 private const val TENTHS_D = 10.0
 private const val BILLION = 1e9
@@ -65,22 +62,32 @@ private const val THOUSAND = 1e3
 fun parseUsage(body: String): UsageReport = protocolJson.decodeFromString(UsageReport.serializer(), body)
 
 private const val HOUR = 3_600_000L
+private const val FIVE_HOURS = 5 * HOUR
+private const val FULL = 100
+
+// Before a tenth of a window the use so far says nothing yet.
+private const val TOO_SOON = 10
 private const val WEEK = 7 * 24 * HOUR
-val TOKEN_KINDS = listOf("input", "output", "cacheWrite", "cacheRead")
-val TOKEN_LABEL =
-    mapOf("input" to "Input", "output" to "Output", "cacheWrite" to "Cache write", "cacheRead" to "Cache read")
+val TOKEN_KINDS = listOf("cacheRead", "input", "output", "cacheWrite")
+val TOKEN_LABEL = mapOf(
+    "cacheRead" to "Read again from cache",
+    "input" to "Sent",
+    "output" to "Written",
+    "cacheWrite" to "Saved to cache"
+)
 private val MODEL_LABEL =
     mapOf("seven_day_opus" to "Opus", "seven_day_sonnet" to "Sonnet", "seven_day_oauth_apps" to "OAuth apps")
 
-private fun round4(n: Double) = Math.round(n * ROUND4_SCALE) / ROUND4_SCALE_D
 private fun num(n: Double) = if (n == Math.floor(n) && !n.isInfinite()) n.toLong().toString() else n.toString()
 
 // What the extra usage row says while it is not turned on; the phone leaves that row out.
 internal const val OFF = "off"
 private const val EXTRA = "Extra usage"
 
-data class LimitRow(val label: String, val pct: Int, val text: String)
-data class DayBar(val day: String, val label: String, val total: Long, val parts: List<Double>)
+// text: when it starts again, or when it runs out. hot: it is used up, or will be before it starts again.
+data class LimitRow(val label: String, val pct: Int, val text: String, val hot: Boolean = false) {
+    val left get() = maxOf(0, FULL - pct)
+}
 data class UsagePeaks(val fiveHour: List<ChartPoint>, val week: List<ChartPoint>)
 
 fun UsageDay.kind(k: String): Long = when (k) { "input" -> input
@@ -88,30 +95,48 @@ fun UsageDay.kind(k: String): Long = when (k) { "input" -> input
     "cacheWrite" -> cacheWrite
     else -> cacheRead }
 
-private fun timeLeft(resetsAt: Long?, now: Long): String {
-    if (resetsAt == null) return ""
-    val m = maxOf(0L, Math.round((resetsAt - now) / MINUTE_MS_D))
-    val d = m / MINUTES_PER_DAY
-    val h = (m % MINUTES_PER_DAY) / MINUTES_PER_HOUR
-    val min = m % MINUTES_PER_HOUR
-    return if (d > 0) "${d}d ${h}h" else if (h > 0) "${h}h ${min}m" else "${min}m"
+// "at 12:10", or "on Monday 09:00" when that is another day.
+private fun moment(at: Long, now: Long, zone: ZoneId): String {
+    val day = { ms: Long -> Instant.ofEpochMilli(ms).atZone(zone) }
+    val how = if (day(at).toLocalDate() == day(now).toLocalDate()) "'at' HH:mm" else "'on' EEEE HH:mm"
+    return day(at).format(DateTimeFormatter.ofPattern(how, Locale.ENGLISH))
 }
 
-fun resetText(resetsAt: Long?, now: Long): String =
-    timeLeft(resetsAt, now).let { if (it.isEmpty()) it else "resets in $it" }
+// When a window of the length `window` is used up if the use goes on as since it began. Null when it lasts until the
+// reset, is used up already, or began too short ago to tell.
+private fun fullAt(pct: Double, resetsAt: Long?, window: Long, now: Long): Long? {
+    if (resetsAt == null || pct <= 0 || pct >= FULL) return null
+    val from = resetsAt - window
+    val passed = now - from
+    val full = from + (passed * FULL / pct).toLong()
+    return full.takeIf { passed >= window / TOO_SOON && it in (now + 1)..<resetsAt }
+}
 
-private fun windowRow(label: String, pct: Double, resetsAt: Long?, now: Long) = LimitRow(
-    label,
-    Math.round(pct).toInt(),
-    resetText(resetsAt, now)
-)
+private class Limits(val now: Long, val zone: ZoneId) {
+    fun row(label: String, pct: Double, resetsAt: Long?, window: Long): LimitRow {
+        val full = fullAt(pct, resetsAt, window, now)
+        val gone = pct >= FULL
+        val again = resetsAt?.let { moment(it, now, zone) }
+        val text = when {
+            full != null -> "At this pace full ${moment(full, now, zone)}"
+            again == null -> ""
+            gone -> "Full until ${again.substringAfter(' ')}"
+            window == FIVE_HOURS -> "Full again $again"
+            else -> "Starts again $again"
+        }
+        return LimitRow(label, Math.round(pct).toInt(), text, gone || full != null)
+    }
+}
 
-fun limitRows(latest: UsageLatest?, now: Long): List<LimitRow> {
+fun limitRows(latest: UsageLatest?, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<LimitRow> {
     if (latest == null) return emptyList()
+    val limits = Limits(now, zone)
     val rows = mutableListOf<LimitRow>()
-    latest.fiveHour?.let { rows += windowRow("5-hour", it.pct, it.resetsAt, now) }
-    latest.week?.let { rows += windowRow(WEEKLY, it.pct, it.resetsAt, now) }
-    for (m in latest.models) rows += windowRow(MODEL_LABEL[m.name] ?: m.name, m.pct, m.resetsAt, now)
+    latest.fiveHour?.let { rows += limits.row("Next 5 hours", it.pct, it.resetsAt, FIVE_HOURS) }
+    latest.week?.let { rows += limits.row("This week", it.pct, it.resetsAt, WEEK) }
+    for (m in latest.models) {
+        rows += limits.row("${MODEL_LABEL[m.name] ?: m.name}, this week", m.pct, m.resetsAt, WEEK)
+    }
     latest.extra?.let { x ->
         val text = if (!x.enabled) {
             OFF
@@ -124,12 +149,11 @@ fun limitRows(latest: UsageLatest?, now: Long): List<LimitRow> {
         } else {
             ""
         }
-        rows += LimitRow(EXTRA, Math.round(x.pct ?: 0.0).toInt(), text)
+        val pct = Math.round(x.pct ?: 0.0).toInt()
+        rows += LimitRow(EXTRA, pct, text, pct >= FULL)
     }
     return rows
 }
-
-private const val WEEKLY = "Weekly"
 
 // The 7-day line: each local day's highest 5-hour and weekly percent, oldest first; samples without the window are
 // skipped (web dayPeaks).
@@ -142,18 +166,32 @@ fun dayPeaks(series: List<UsagePoint>, now: Long, zone: ZoneId = ZoneId.systemDe
     return UsagePeaks(line { it.fiveHour }, line { it.week })
 }
 
-private fun dayTotal(d: UsageDay) = TOKEN_KINDS.sumOf { d.kind(it) }
+fun dayTotal(d: UsageDay) = TOKEN_KINDS.sumOf { d.kind(it) }
 
-fun dayBars(days: List<UsageDay>): List<DayBar> {
-    val max = days.maxOfOrNull(::dayTotal)?.coerceAtLeast(0) ?: 0
-    return days.map { d ->
-        DayBar(
-            d.day,
-            (d.day.drop(DAY_OF_MONTH_INDEX).toIntOrNull() ?: 0).toString(),
-            dayTotal(d),
-            TOKEN_KINDS.map { if (max > 0) round4(d.kind(it).toDouble() / max) else 0.0 }
-        )
-    }
+private const val QUARTER = 2.5
+private const val HALF = 5.0
+private val STEPS = listOf(1.0, 2.0, QUARTER, HALF, TENTHS_D)
+
+// The top of the scale of the bars: 1, 2, 2.5 or 5 and zeros, at least `most`.
+fun scaleTop(most: Long): Double {
+    if (most <= 0) return 1.0
+    val ten = 10.0.pow(floor(log10(most.toDouble())))
+    return STEPS.map { it * ten }.firstOrNull { it >= most } ?: most.toDouble()
+}
+
+private val UNITS = listOf(BILLION to "billion", MILLION to "million", THOUSAND to "thousand")
+
+// "241 million": whole from 10 on, else with one decimal.
+fun tokenWords(n: Long): String {
+    val (unit, name) = UNITS.firstOrNull { n >= it.first } ?: return "$n"
+    val v = n / unit
+    return "${num(if (v >= TENTHS) Math.round(v).toDouble() else Math.round(v * TENTHS) / TENTHS_D)} $name"
+}
+
+// "20m" at the top of the scale, and the half of it in the same unit without its letter.
+fun scaleTexts(top: Double): Pair<String, String> {
+    val (unit, name) = UNITS.firstOrNull { top >= it.first } ?: return num(top) to num(top / 2)
+    return "${num(top / unit)}${name.first()}" to num(top / unit / 2)
 }
 
 fun tokenTotals(days: List<UsageDay>): Map<String, Long> = TOKEN_KINDS.associateWith { k -> days.sumOf { it.kind(k) } }
@@ -177,6 +215,6 @@ fun axisDay(day: String?): String = day?.let {
 fun barsSummary(days: List<UsageDay>): String {
     val totals = tokenTotals(days)
     val period = if (days.isEmpty()) "" else " from ${axisDay(days.first().day)} to ${axisDay(days.last().day)}"
-    val kinds = TOKEN_KINDS.joinToString(", ") { "${TOKEN_LABEL[it]} ${tokens(totals[it] ?: 0)}" }
-    return "Tokens per day$period: $kinds"
+    val kinds = TOKEN_KINDS.joinToString(", ") { "${TOKEN_LABEL[it]} ${tokenWords(totals[it] ?: 0)}" }
+    return "Tokens each day$period: $kinds"
 }

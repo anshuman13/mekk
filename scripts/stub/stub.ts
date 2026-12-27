@@ -1240,10 +1240,10 @@ const usageDays = () =>
     const part = 1 + Math.sin(i / 2);
     return {
       day: ymd(Date.now() - (29 - i) * DAY),
-      input: 90_000 * part,
-      output: 60_000 * part,
-      cacheWrite: 400_000 * part,
-      cacheRead: 5_000_000 * part,
+      input: Math.round(90_000 * part),
+      output: Math.round(60_000 * part),
+      cacheWrite: Math.round(400_000 * part),
+      cacheRead: Math.round(5_000_000 * part),
     };
   });
 

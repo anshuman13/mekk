@@ -71,9 +71,9 @@ fn usage_fixture() {
     for (a, e) in report.accounts.iter().zip(expected) {
         let n = a.account.as_str();
         assert_eq!(n, e["account"]);
-        let limits: Vec<Value> = usage::limit_rows(a.latest.as_ref(), now)
+        let limits: Vec<Value> = usage::limit_rows(a.latest.as_ref(), now, &TimeZone::UTC)
             .into_iter()
-            .map(|r| json!({ "label": r.label, "pct": r.pct as i64, "text": r.text }))
+            .map(|r| json!({ "label": r.label, "left": r.left() as i64, "text": r.text, "hot": r.hot }))
             .collect();
         assert_eq!(Value::from(limits), e["limits"], "{n}");
         let (five, week) = usage::day_peaks(&a.series, now, &TimeZone::UTC);
@@ -90,11 +90,7 @@ fn usage_fixture() {
         assert_eq!(bars.len(), want.len());
         for (b, w) in bars.iter().zip(want) {
             assert_eq!(b.day, w["day"].as_str().unwrap());
-            assert_eq!(b.label, w["label"].as_str().unwrap());
             close(b.total, &w["total"], n);
-            for (p, wp) in b.parts.iter().zip(w["parts"].as_array().unwrap()) {
-                close(*p, wp, n);
-            }
         }
         for (k, v) in usage::token_totals(&a.days) {
             assert_eq!(usage::tokens(v), e["totals"][k].as_str().unwrap(), "{n} {k}");

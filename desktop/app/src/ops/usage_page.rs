@@ -1,31 +1,24 @@
-// The Usage page: per Claude account or Codex, the limit meters with the pace of each, the last 7 days' peaks, and the
-// tokens per day, which open in place.
+// The Usage page of Settings: one account at a time with what is left of each limit, the peaks of the last 7 days and the
+// tokens of each day (`usage_days.rs`).
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use jiff::tz::TimeZone;
 use serde_json::{Value, json};
-use tilework_gpui::{Progress, Tone};
+use tilework_gpui::{Button, Choices, Progress, Tone};
 
 use super::data::{UsageAccount, UsageReport};
-use super::usage::{self, TOKEN_KINDS};
+use super::usage::{self, LimitRow};
 use crate::finance::view::nb;
-use crate::format::plural;
+use crate::hub::setup::ShowSettings;
 use crate::net::Api;
 use crate::page_text::PageText;
+use crate::settings::parts;
 use crate::shell::history::{Spot, Top};
-use crate::theme::Colors;
 use crate::theme::chart::{self, Series};
-use crate::theme::{Theme, keys, kit, tokens};
-use crate::time::{clock, day_start, day_text, now_ms, week_day};
+use crate::theme::{Colors, Theme, again, keys, kit, reason, tokens};
+use crate::time::now_ms;
 
-// "At this pace full at 18:40", or "on Thu 24 Dec" when that is another day.
-fn pace_text(full: i64, now: i64) -> String {
-    if day_start(full) == day_start(now) {
-        format!("At this pace full at {}", clock(full))
-    } else {
-        format!("At this pace full on {}", week_day(full, now))
-    }
-}
+const METER_W: Pixels = px(96.);
 
 pub struct UsagePage {
     api: Api,
@@ -34,12 +27,44 @@ pub struct UsagePage {
     pub error: Option<String>,
     pub busy: bool,
     pub pick: String,
-    pub tokens_open: bool,
-    // All the days of the open tokens, not only the last ones.
-    all_days: bool,
+    // The tokens of 30 days and not of 7.
+    pub month: bool,
     scroll: ScrollHandle,
     // The day the 7 days' chart points at.
     chart: Entity<chart::Cursor>,
+}
+
+impl EventEmitter<ShowSettings> for UsagePage {}
+
+fn limits(a: &UsageAccount) -> Vec<LimitRow> {
+    usage::limit_rows(a.latest.as_ref(), now_ms(), &TimeZone::system())
+}
+
+// The frame of a chart, with its name and what stands beside it.
+fn chart_box(name: &'static str, end: Option<AnyElement>, chart: impl IntoElement, c: &Colors) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(tokens::SPACE_12)
+        .p(tokens::SPACE_16)
+        .rounded(tokens::R_CONTROL)
+        .border_1()
+        .border_color(c.border_strong)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .child(
+                    div()
+                        .flex_1()
+                        .text_size(tokens::TEXT_BODY)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(c.fg_strong)
+                        .child(name),
+                )
+                .children(end.map(|e| div().flex_none().child(e))),
+        )
+        .child(chart)
 }
 
 impl UsagePage {
@@ -51,8 +76,7 @@ impl UsagePage {
             error: None,
             busy: false,
             pick: String::new(),
-            tokens_open: false,
-            all_days: false,
+            month: false,
             scroll: ScrollHandle::new(),
             chart: chart::cursor(cx),
         }
@@ -101,99 +125,60 @@ impl UsagePage {
     pub fn page_text(&self) -> PageText {
         let page = PageText::new("Usage");
         let Some(a) = self.account() else { return page };
-        let limits = usage::limit_rows(a.latest.as_ref(), now_ms());
-        page.on(&a.name)
-            .list("Limits", limits.iter().map(|r| format!("{}: {}", r.label, r.text)))
+        let line = |r: LimitRow| format!("{}: {}% left. {}", r.label, r.left(), r.text);
+        page.on(&a.name).list("Limits", limits(a).into_iter().map(line))
     }
 
     pub fn bridge_state(&self) -> Value {
         json!({
             "accounts": self.report.as_ref().map(|r| r.accounts.iter().map(|a| &a.account).collect::<Vec<_>>()),
             "account": self.account().map(|a| &a.account),
-            "limits": self.account().map(|a| usage::limit_rows(a.latest.as_ref(), now_ms()).into_iter().map(|r| r.label).collect::<Vec<_>>()),
-            "tokens": self.tokens_open,
+            "limits": self.account().map(|a| limits(a).into_iter().map(|r| r.label).collect::<Vec<_>>()),
+            "month": self.month,
             "busy": self.busy,
             "error": self.error,
         })
     }
 
-    fn picker(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let c = Theme::of(cx).c;
+    fn picker(&self, cx: &mut Context<Self>) -> Option<Choices> {
         let accounts = &self.report.as_ref()?.accounts;
         if accounts.len() < 2 {
             return None;
         }
-        let current = self.account().map(|a| a.account.clone()).unwrap_or_default();
-        let items: Vec<_> = accounts
-            .iter()
-            .map(|a| {
-                let id = a.account.clone();
-                kit::seg_item(
-                    SharedString::from(format!("usage-pick-{id}")),
-                    a.name.clone(),
-                    id == current,
-                    &c,
-                )
-                .on_click(cx.listener(move |p, _, _, cx| {
-                    p.pick = id.clone();
-                    (p.tokens_open, p.all_days) = (false, false);
-                    cx.notify();
-                }))
-            })
-            .collect();
-        Some(div().flex().child(kit::segmented(items, &c)))
+        let ids: Vec<String> = accounts.iter().map(|a| a.account.clone()).collect();
+        let at = self
+            .account()
+            .and_then(|now| ids.iter().position(|id| *id == now.account));
+        let names = accounts.iter().map(|a| a.name.clone());
+        let pick = cx.listener(move |p, at: &usize, _, cx| {
+            p.pick.clone_from(&ids[*at]);
+            cx.notify();
+        });
+        Some(Choices::pills("usage-account", "Account", names, at).on_pick(pick))
     }
 
-    // Each limit as a card row: the label and the percent, a meter, then the pace when it is too fast and the reset.
+    // What is left of each limit, with a bar of what is used.
     fn limits_el(a: &UsageAccount, c: &Colors) -> Div {
-        let now = now_ms();
-        let rows = usage::limit_rows(a.latest.as_ref(), now);
+        let rows = limits(a);
         if rows.is_empty() {
             return kit::empty("No limits sampled yet", c);
         }
-        let rows = rows
-            .into_iter()
-            .map(|r| {
-                let tone = match r.pct {
-                    p if p >= 90.0 => Some(Tone::Err),
-                    p if p >= 70.0 => Some(Tone::Warn),
-                    _ => None,
-                };
-                let name = SharedString::from(format!("usage-{}", r.label));
-                let meter = Progress::new(name, r.label.clone()).done((r.pct / 100.0) as f32);
-                let pace = r.full.map(|at| pace_text(at, now));
-                let text: Vec<String> = pace.into_iter().chain([r.text]).filter(|t| !t.is_empty()).collect();
-                let text = text.join(" · ");
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(tokens::SPACE_6)
-                    .px(kit::ROW_PAD)
-                    .py(tokens::SPACE_12)
-                    .child(
-                        div()
-                            .flex()
-                            .items_baseline()
-                            .gap(tokens::SPACE_8)
-                            .child(div().flex_1().text_color(c.fg_strong).child(r.label))
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(c.fg_strong)
-                                    .child(format!("{}%", r.pct)),
-                            ),
-                    )
-                    .child(match tone {
-                        Some(tone) => meter.tone(tone),
-                        None => meter,
-                    })
-                    .when(!text.is_empty(), |d| {
-                        d.child(div().text_size(tokens::TEXT_SMALL).text_color(c.fg_muted).child(text))
-                    })
-                    .into_any_element()
-            })
-            .collect();
-        kit::list(rows, kit::ROW_PAD, c)
+        let rows = rows.into_iter().map(|r| {
+            let name = SharedString::from(format!("usage-{}", r.label));
+            let meter = Progress::new(name.clone(), r.label.clone()).done((r.pct / 100.0).min(1.0) as f32);
+            let meter = if r.hot { meter.tone(Tone::Err) } else { meter };
+            let id = SharedString::from(format!("{name}-row"));
+            let left = format!("{}% left", r.left());
+            let row = if r.hot {
+                parts::row_wrong(id, r.label, r.text, c)
+            } else {
+                parts::row(id, r.label, r.text, c)
+            };
+            row.child(div().flex_none().w(METER_W).child(meter))
+                .child(parts::value(left, c).min_w(px(64.)).text_right())
+                .into_any_element()
+        });
+        parts::card(rows.collect(), c)
     }
 
     fn week_el(&self, a: &UsageAccount, c: &Colors) -> Option<Div> {
@@ -202,114 +187,36 @@ impl UsagePage {
             return None;
         }
         // The limits above say what is used now, these the highest of a day.
-        let series = [("Highest 5-hour", c.chart1, five), ("Highest weekly", c.chart6, week)]
+        let series = [("Highest 5 hours", c.chart1, five), ("Week", c.chart2, week)]
             .into_iter()
             .filter(|(_, _, points)| !points.is_empty())
             // An overrun limit is full, not outside the chart.
             .map(|(name, color, points)| Series::new(name, color, points.into_iter().map(|(d, v)| (d, v.min(100.0)))))
             .collect();
-        Some(kit::group(
-            kit::section("Last 7 days", c),
-            chart::chart("usage-week", &self.chart, series, |n| format!("{}%", nb(n, 0, 0))).within(0.0, 100.0),
-        ))
+        let chart = chart::chart("usage-week", &self.chart, series, |n| format!("{}%", nb(n, 0, 0))).within(0.0, 100.0);
+        Some(chart_box("Last 7 days", None, chart, c))
     }
 
-    // The tokens as one row; open, the days and the sum per kind stand under it.
-    fn tokens_el(&self, a: &UsageAccount, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let open = self.tokens_open;
-        let total: f64 = usage::token_totals(&a.days).iter().map(|(_, v)| v).sum();
-        let sub = format!("{} in the last {}", usage::tokens(total), plural(a.days.len(), "day"));
-        let head = kit::stop(kit::row("usage-tokens", &c), &c, cx)
-            .child(kit::lines("Tokens per day", Some(sub), &c))
-            .child(kit::icon(
-                if open { "chevron-down" } else { "chevron-right" },
-                tokens::ICON,
-                c.fg_muted,
-            ))
-            .on_click(cx.listener(|p, _, _, cx| {
-                p.tokens_open = !p.tokens_open;
-                p.all_days = false;
-                cx.notify();
-            }));
-        let head = kit::round_ends(head, true, !open);
-        kit::card(&c)
-            .child(head)
-            .children(open.then(|| self.days_el(a, &c, cx)))
-            .children(open.then(|| Self::kinds_el(a, &c)))
+    fn days_el(&self, a: &UsageAccount, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
+        if a.days.is_empty() {
+            return None;
+        }
+        let n = if self.month { 30 } else { 7 };
+        let days = &a.days[a.days.len().saturating_sub(n)..];
+        let pick = cx.listener(|p, at: &usize, _, cx| {
+            p.month = *at == 1;
+            cx.notify();
+        });
+        let period = Choices::pills("usage-days", "Days", ["7 days", "30 days"], usize::from(self.month)).on_pick(pick);
+        let chart = super::usage_days::days(days, c);
+        Some(chart_box("Tokens each day", Some(period.into_any_element()), chart, c))
     }
 
-    // A bar per day, the newest first.
-    fn days_el(&self, a: &UsageAccount, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let now = now_ms();
-        let bars = usage::day_bars(&a.days);
-        let n = bars.len();
-        let shown = if self.all_days { n } else { n.min(kit::FOLD) };
-        let scale = chart::Scale::of(bars.iter().map(|b| b.total));
-        let lines = bars.into_iter().rev().take(shown).map(|b| {
-            div()
-                .flex()
-                .items_center()
-                .gap(tokens::SPACE_12)
-                .h(tokens::H_PILL)
-                .text_size(tokens::TEXT_SMALL)
-                .text_color(c.fg_muted)
-                .child(div().w(px(56.)).flex_none().child(day_text(&b.day, now)))
-                .child(chart::bar(b.total, scale, c.primary, c))
-                .child(
-                    div()
-                        .flex_none()
-                        .w(px(64.))
-                        .text_right()
-                        .text_color(c.fg)
-                        .child(usage::tokens(b.total)),
-                )
-        });
-        let more = (shown < n).then(|| {
-            kit::show_all("usage-all-days", n, c)
-                .pl(kit::ROW_PAD)
-                .on_click(cx.listener(|p, _, _, cx| {
-                    p.all_days = true;
-                    cx.notify();
-                }))
-        });
-        div()
-            .flex()
-            .flex_col()
-            .border_t_1()
-            .border_color(c.border)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(tokens::SPACE_4)
-                    .px(kit::ROW_PAD)
-                    .py(tokens::SPACE_12)
-                    .children(lines),
-            )
-            .children(more)
-    }
-
-    // The sum of all days per kind of token.
-    fn kinds_el(a: &UsageAccount, c: &Colors) -> Div {
-        let totals = usage::token_totals(&a.days);
-        let kinds = TOKEN_KINDS.iter().zip(totals).map(|((_, label), (_, v))| {
-            div()
-                .flex()
-                .items_center()
-                .h(tokens::H_CONTROL)
-                .child(div().flex_1().text_color(c.fg).child(*label))
-                .child(div().text_color(c.fg_muted).child(usage::tokens(v)))
-        });
-        div()
-            .flex()
-            .flex_col()
-            .px(kit::ROW_PAD)
-            .py(tokens::SPACE_8)
-            .border_t_1()
-            .border_color(c.border)
-            .text_size(tokens::TEXT_SMALL)
-            .children(kinds)
+    fn unread_el(&self, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
+        let why = reason(cx, self.error.clone()?);
+        let retry = kit::button("usage-retry", "Retry", c).on_click(cx.listener(|p, _, _, cx| p.load(cx)));
+        let row = parts::row("usage-unread", "Usage did not load", why, c).children(again(cx, retry));
+        Some(parts::card(vec![row.into_any_element()], c))
     }
 }
 
@@ -317,31 +224,31 @@ impl Render for UsagePage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = Theme::of(cx).c;
         let a = self.account().cloned();
-        let many = self.report.as_ref().is_some_and(|r| r.accounts.len() > 1);
-        // With more than one the picker says whose it is.
-        let sub = a.as_ref().filter(|_| !many).map(|a| a.name.clone());
-        let head = kit::title_bar("Usage", sub, &c).children(self.picker(cx));
-        let failed = self.error.clone().map(|e| {
-            let retry = kit::button("usage-retry", "Retry", &c).on_click(cx.listener(|p, _, _, cx| p.load(cx)));
-            let what = if self.report.is_some() { "refresh" } else { "load" };
-            crate::theme::failed(cx, format!("Could not {what} usage: {e}"), Some(retry), &c)
-        });
-        let waits = self.report.is_none() && failed.is_none();
-        let col = kit::body()
-            .children(failed)
+        let unread = self.unread_el(&c, cx);
+        let waits = self.report.is_none() && unread.is_none();
+        let page = parts::column()
+            .child(parts::title("Usage", "What is left on each account", &c))
+            .children(self.picker(cx).map(|p| div().flex().px(tokens::SPACE_16).child(p)))
+            .children(unread)
             .when(waits, |d| d.child(kit::loading("usage-loading", 4)));
-        let col = match &a {
-            Some(a) => col
-                .child(kit::group(kit::section("Limits", &c), Self::limits_el(a, &c)))
+        let page = match &a {
+            Some(a) => page
+                .child(Self::limits_el(a, &c))
                 .children(self.week_el(a, &c))
-                .when(!a.days.is_empty(), |d| d.child(self.tokens_el(a, cx))),
-            None if self.report.is_some() => col.child(kit::empty("No accounts are signed in", &c)),
-            None => col,
+                .children(self.days_el(a, &c, cx)),
+            None if self.report.is_some() => {
+                let sign_in = Button::new("usage-sign-in", "Sign in")
+                    .primary()
+                    .round()
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ShowSettings("Accounts"))));
+                let row = parts::row("usage-none", "No account is signed in", "", &c).child(sign_in);
+                page.child(parts::card(vec![row.into_any_element()], &c))
+            }
+            None => page,
         };
-        let page = kit::page("usage-scroll", col).track_scroll(&self.scroll);
         keys::over(div().id("usage-page"), "Usage", Some(&self.scroll))
             .track_focus(&self.focus)
             .size_full()
-            .child(kit::held(head, page))
+            .child(kit::page("usage-scroll", page).track_scroll(&self.scroll))
     }
 }

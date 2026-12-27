@@ -8,6 +8,7 @@ pub mod pulls;
 #[cfg(test)]
 mod tests;
 pub mod usage;
+mod usage_days;
 pub mod usage_page;
 
 use gpui_kit::prelude::*;
