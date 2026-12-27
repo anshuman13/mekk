@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { loggedIn } from './agent/claude/accounts.js';
 import { netbirdStatus } from '../../shared/node/access.js';
-import { detectDeployUrl } from './integrations/deploy.js';
+import { detectDeployUrl } from './integrations/deploy/deploy.js';
 import { EMPTY_SETTINGS, SETTINGS_FILE, saveSettings, type Settings } from './settings.js';
 import { exec } from '../../shared/node/exec.js';
 

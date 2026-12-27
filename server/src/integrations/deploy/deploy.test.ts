@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import type { DeployRecord } from '../../../shared/protocol.js';
+import type { DeployRecord } from '../../../../shared/protocol.js';
 import { summarize } from './deploy.js';
 
 describe('summarize', () => {
@@ -7,10 +7,13 @@ describe('summarize', () => {
     id,
     sha,
     ref: '',
+    branch: '',
     state,
     description: '',
     at: '',
+    changed: '',
     by: '',
+    mine: false,
     url: '',
   });
 

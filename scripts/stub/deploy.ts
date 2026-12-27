@@ -1,123 +1,253 @@
-// The stub's deploys: production runs the head of the stub's commit graph, staging is four changes behind it and test
-// is being deployed. main gets a change while the first question about it is open, so the first deploy is refused.
-import type { DeployChange, DeployJob, DeployRecord, DeployStatus, DeployVersion } from '../../shared/protocol';
-import { summarize } from '../../server/src/integrations/deploy';
+// The stub's deploys: production is three changes behind main, staging has main and test runs a branch. A deploy that is
+// started moves one step at a time and ends. POST /stub/deploy sets another start.
+import type { DeployChange, DeployEnv, DeployRecord, DeployStatus, DeployVersion } from '../../shared/protocol';
+import { summarize } from '../../server/src/integrations/deploy/deploy';
+import { goingTitle, liveOf, questionOf } from '../../server/src/integrations/deploy/page';
+import { checksOf } from '../../server/src/integrations/deploy/version';
 
 const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const STEP_MS = 6000;
+const STEPS = ['Database', 'App', 'Smoke tests'];
 const full = (hash: string) => hash.padEnd(40, '0');
-const HEAD = full('abc1234');
-const MOVED = full('fed9876');
-const STAGING = full('b2b2b2b');
-const OLDER = full('a0a0a0a');
+const [MAIN, MOVED, OLD, OLDER] = ['abc1234', 'fed9876', 'b2b2b2b', 'a0a0a0a'].map(full);
+export const DEPLOY_STATES = [
+  'out',
+  'going',
+  'failed',
+  'checks-failed',
+  'checks-running',
+  'no-checks',
+  'moved',
+  'offline',
+  'no-file',
+  'none',
+];
 
-const record = (id: number, sha: string, state: string, hours: number, by: string, description = ''): DeployRecord => ({
-  id,
-  sha,
-  ref: 'main',
-  state,
-  description,
-  at: new Date(Date.now() - hours * HOUR).toISOString(),
-  by,
-  url: `https://deploy.example.com/shop/${id}`,
-});
-
+type Going = { env: string; sha: string; branch: string; at: number; still: boolean };
+let state = 'start';
+let going: Going | null = null;
+let records: Record<string, DeployRecord[]> = {};
+let nextId = 40;
 let moved = false;
-const main = () => (moved ? MOVED : HEAD);
+const boot = Date.now();
+const iso = (ago: number) => new Date(Date.now() - ago).toISOString();
 
-// What main has and each deployed commit has not, newest first.
-function changesSince(sha: string): DeployChange[] {
-  const change = (title: string, by: string, hours: number) => ({
-    title,
+const record = (
+  sha: string,
+  branch: string,
+  ago: number,
+  by: string,
+  more: Partial<DeployRecord> = {},
+): DeployRecord => {
+  const id = nextId++;
+  return {
+    id,
+    sha,
+    ref: '',
+    branch,
+    state: 'success',
+    description: 'type:deploy',
+    at: iso(ago),
+    changed: iso(ago - 60_000),
     by,
-    at: new Date(Date.now() - hours * HOUR).toISOString(),
-  });
-  const later = moved ? [change('Wait twice as long for a slow page', 'grace', 0.01)] : [];
-  if (sha === HEAD) return later;
+    mine: false,
+    url: `https://deploy.example.com/shop/${id}`,
+    ...more,
+  };
+};
+const was = { state: 'inactive' };
+
+function start(to: string) {
+  [state, going, moved] = [to, null, false];
+  const prod = [record(OLD, 'main', 11 * DAY, 'Grace'), record(OLDER, 'main', 13 * DAY, 'Grace', was)];
+  records = {
+    'shop/prod': prod,
+    'shop/staging': [record(MAIN, 'main', 2 * HOUR, 'Ada'), record(OLD, 'main', 12 * DAY, 'Ada', was)],
+    'shop/test': [record(full('5a5a5a5'), 'open-saturdays', DAY, 'Ada', { mine: true })],
+  };
+  if (to === 'out') prod.unshift(record(MAIN, 'main', 5 * 60_000, 'Ada', { mine: true }));
+  if (to === 'out') Object.assign(prod[1], was);
+  if (to === 'failed') prod.unshift(record(MAIN, 'main', 4 * 60_000, 'Ada', { state: 'failure', mine: true }));
+  if (to === 'none') records['shop/test'] = [];
+  if (to === 'going') going = { env: 'shop/prod', sha: MAIN, branch: 'main', at: Date.now() - STEP_MS, still: true };
+}
+start('start');
+
+export function setDeploy(to: string) {
+  if (to !== 'start' && !DEPLOY_STATES.includes(to)) return false;
+  start(to);
+  return true;
+}
+
+const main = () => (moved ? MOVED : MAIN);
+const change = (title: string, by: string, ago: number) => ({ title, by, at: iso(ago) });
+
+// What main has and a deployed commit has not, newest first.
+function changesSince(sha: string): DeployChange[] {
+  if (sha === main()) return [];
+  const later = moved ? [change('Print a label for a repair', 'Lin', 20_000)] : [];
+  if (sha === MAIN) return later;
   return [
     ...later,
-    change('Keep the user signed in for an hour after login', 'ada', 1),
-    change('Add a test', 'grace', 2),
-    change('Merge branch feature/search into main', 'ada', 30),
-    change('Show the branch in the header', 'grace', 80),
+    change('Open the shop on Saturdays', 'Ada', 3 * 60_000),
+    change('Load photos faster', 'Alan', DAY),
+    change('Fix the price of a tube', 'Grace', 4 * DAY),
   ];
 }
 
-function env(name: string, production: boolean, history: DeployRecord[]) {
-  const deployed = history.find((d) => d.state === 'success') ?? null;
+const newsOf = (from: string | undefined, to: string) =>
+  from && from !== to && to === main()
+    ? { count: changesSince(from).length, lost: 0, changes: changesSince(from) }
+    : null;
+
+const check = (name: string, conclusion: string) => ({ name, conclusion });
+const rollup = (bad: string) => {
+  const [first, second] = ['Tests', 'Types'].map((n) => check(n, bad));
+  const rest = ['Lint', 'Build', 'Links'].map((n) => check(n, 'SUCCESS'));
+  const word = bad === 'SUCCESS' ? bad : bad ? 'FAILURE' : 'PENDING';
+  return { state: word, contexts: { totalCount: 5, nodes: [first, second, ...rest] } };
+};
+const checks = () => {
+  if (state === 'no-checks') return checksOf(null);
+  return checksOf(rollup(state === 'checks-failed' ? 'FAILURE' : state === 'checks-running' ? '' : 'SUCCESS'));
+};
+
+// Writes down the end of the one that runs, once its steps are over.
+function settle() {
+  if (!going || going.still || Date.now() - going.at < STEPS.length * STEP_MS) return;
+  const list = records[going.env];
+  for (const d of list) if (d.state === 'success') d.state = 'inactive';
+  const took = Date.now() - going.at;
+  list.unshift(
+    record(going.sha, going.branch, took, 'Ada', { mine: true, changed: iso(took - STEPS.length * STEP_MS) }),
+  );
+  going = null;
+}
+
+function runningIn(e: DeployEnv): DeployEnv['running'] {
+  if (going?.env !== e.name) return null;
+  const { sha, branch, at, still } = going;
+  const now = still ? 1 : Math.floor((Date.now() - at) / STEP_MS);
+  const [by, mine] = ['Ada', true];
+  const title = goingTitle({ ...record(sha, branch, 0, by), id: 0 }, 'main', e.words, newsOf(e.deployed?.sha, sha));
+  const stepState = (i: number) => (i < now ? 'done' : i === now ? 'running' : 'todo');
+  const steps = STEPS.map((name, i) => ({ name, state: stepState(i) as 'done' | 'running' | 'todo' }));
+  return { title, at: new Date(at).toISOString(), by, mine, steps };
+}
+
+function envOf(name: string): DeployEnv {
+  const all = Object.keys(records).map((n) => n.replace('shop/', ''));
+  const e = summarize(name, 'shop', name === 'shop/prod', records[name] ?? [], all);
+  const changes = e.deployed ? changesSince(e.deployed.sha) : [];
+  const { latest: d } = e;
   return {
-    ...summarize(`shop/${name}`, 'shop', production, history),
-    behind: deployed && changesSince(deployed.sha).length,
-    changes: deployed ? changesSince(deployed.sha) : [],
+    ...e,
+    behind: e.deployed && changes.length,
+    changes,
+    address: name === 'shop/test' && e.deployed ? 'https://test.shop.example.com' : '',
+    running: runningIn(e),
+    failed: d?.state === 'failure' ? { at: d.changed, step: 'Smoke tests', why: '', url: d.url, silent: false } : null,
   };
 }
 
-export const deployStatus = (): DeployStatus => ({
-  apps: ['shop'],
-  app: 'shop',
-  repo: 'o/r',
-  serviceUrl: 'https://deploy.example.com/shop',
-  head: { sha: main(), branch: 'main' },
-  envs: [
-    env('prod', true, [record(31, HEAD, 'success', 0.5, 'ada'), record(28, STAGING, 'inactive', 70, 'grace')]),
-    // The version of 60 hours ago was taken back.
-    env('staging', false, [
-      record(27, STAGING, 'success', 49, 'grace'),
-      record(25, full('d3d3d3d'), 'inactive', 60, 'ada'),
-      record(24, STAGING, 'inactive', 120, 'grace'),
-      record(22, OLDER, 'inactive', 190, 'ada'),
-    ]),
-    env('test', false, [
-      record(32, HEAD, 'in_progress', 0.03, 'grace', 'Starting the new version, 2 of 3'),
-      record(26, STAGING, 'success', 51, 'grace'),
-      record(21, OLDER, 'inactive', 200, 'ada'),
-    ]),
-  ],
-});
+function status(): DeployStatus {
+  const envs = Object.keys(records).map(envOf);
+  const head = { sha: main(), branch: 'main' };
+  const page: DeployStatus = {
+    apps: ['shop'],
+    app: 'shop',
+    repo: 'o/r',
+    serviceUrl: 'https://deploy.example.com/shop',
+    head,
+    envs,
+    live: liveOf(envs, head, checks()),
+  };
+  if (state !== 'offline' || !page.live) return page;
+  const live = { ...page.live, checks: { state: 'none' as const, text: '', failed: [] }, act: null, button: '' };
+  return { ...page, live, asOf: new Date(boot).toISOString() };
+}
 
 const refusal = (error: string) => ({ body: { error }, status: 500 });
-const envOf = (name?: string | null) => deployStatus().envs.find((e) => e.name === name);
-const BRANCH = full('c4c4c4c');
+const fine = (body: unknown) => ({ body, status: 200 });
+const BRANCHES = [
+  { name: 'online-booking', ago: 2 * HOUR },
+  { name: 'gift-cards', ago: 3 * HOUR },
+  { name: 'repair-labels', ago: 4 * DAY },
+  { name: 'main', ago: 3 * 60_000 },
+];
+const shaOf = (ref: string) => (ref === 'main' ? main() : full(Buffer.from(ref).toString('hex').slice(0, 7)));
 
-function version(name: string | null, ref: string) {
-  const e = envOf(name);
+function branches(q: string) {
+  const found = BRANCHES.filter((b) => b.name.includes(q));
+  return { branches: found.map((b) => ({ ref: b.name, title: b.name, at: iso(b.ago) })) };
+}
+
+// Why it may not go there now. In the state "moved", main gets one more change when a deploy is asked for.
+function refused(e: DeployEnv | null, ref: string, seen: string) {
   if (!e) return refusal('Unknown environment');
-  const isMain = ref === 'main';
-  if (!isMain && e.production) return refusal(`Nothing was sent. Only main goes to ${e.label}.`);
-  const news = isMain ? `${e.behind} changes` : ref;
-  const checks = isMain ? 'All 5 checks passed.' : '2 of 5 checks failed: Tests, Types.';
-  const body: DeployVersion = {
-    ref,
-    sha: isMain ? main() : BRANCH,
-    question: `Deploy ${news} to ${e.label}?`,
-    detail: `This puts ${news} on ${e.label}. It replaces "Merge the header". ${checks}`,
-  };
-  return { body, status: 200 };
+  if (e.running) return refusal(`Nothing was sent. Another deploy to ${e.words} is on its way.`);
+  if (e.production && ref !== 'main') return refusal('Nothing was sent. Only main goes to production.');
+  if (!BRANCHES.some((b) => b.name === ref)) return refusal(`GitHub has no branch or commit called ${ref}.`);
+  if (state === 'moved') moved = true;
+  return ref === 'main' && seen && seen !== main() ? refusal('Nothing was sent. A new change came in.') : null;
+}
+
+function version(name: string, ref: string, seen: string) {
+  const e = records[name] ? envOf(name) : null;
+  const no = refused(e, ref, seen);
+  if (no || !e) return no;
+  const [isMain, sha, went] = [ref === 'main', shaOf(ref), checks()];
+  const now = e.deployed && { branch: e.deployed.branch };
+  const [same, to, news] = [e.deployed?.sha === sha, e.words, isMain ? newsOf(e.deployed?.sha, sha) : null];
+  const words = questionOf({
+    what: ref,
+    isMain,
+    main: 'main',
+    to,
+    production: e.production,
+    same,
+    now,
+    news,
+    checks: went,
+  });
+  return fine({ ref, sha, ...words, checks: went.state } satisfies DeployVersion);
+}
+
+function go(env: string, sha: string, branch: string) {
+  going = { env, sha, branch, at: Date.now(), still: false };
+  return fine({ ok: true });
 }
 
 function run(body: string) {
-  const { env, ref, sha } = JSON.parse(body || '{}') as { env?: string; ref?: string; sha?: string };
-  if (ref !== 'main')
-    return envOf(env)?.production
-      ? refusal('Nothing was sent. Only main goes to prod.')
-      : { body: deployJob(), status: 200 };
-  moved = true;
-  return sha === main()
-    ? { body: deployJob(), status: 200 }
-    : refusal('Nothing was sent. main got 1 more change since you looked.');
+  const { env = '', ref = '', sha = '' } = JSON.parse(body || '{}') as { env?: string; ref?: string; sha?: string };
+  if (!sha) return refusal('Nothing was sent. Update Mekk to see what goes there first.');
+  return refused(records[env] ? envOf(env) : null, ref, sha) ?? go(env, sha, ref);
 }
 
-// `version` and `run` answer as the server does: only main goes to production, and only as the question showed it.
+function rollback(body: string) {
+  const { env = '' } = JSON.parse(body || '{}') as { env?: string };
+  const to = records[env] && envOf(env).rollbackTo;
+  return to ? go(env, to.sha, to.branch) : refusal('No earlier successful deploy to roll back to');
+}
+
+const FIX =
+  '2 checks failed on main: Tests, Types. This folder has its newest commit, on a branch of its own.\n\nFix what failed and run the checks. Do not push or deploy.';
+
+function read(route: string, asked: URLSearchParams) {
+  if (route === 'status')
+    return state === 'no-file' ? refusal('shop has no deploy app (no .deploy/app.yaml)') : fine(status());
+  if (route === 'version') return version(asked.get('env') ?? '', asked.get('ref') || 'main', asked.get('seen') ?? '');
+  return route === 'branches' ? fine(branches(asked.get('q') ?? '')) : null;
+}
+
+// Answers as the server does: only main goes to production, and only as the question showed it.
 export function deployAct(method: string, u: URL, body: string) {
-  const asked = u.searchParams;
-  if (u.pathname === '/api/deploy/version') return version(asked.get('env'), asked.get('ref') || 'main');
-  return method === 'POST' && u.pathname === '/api/deploy/run' ? run(body) : null;
+  if (!u.pathname.startsWith('/api/deploy/')) return null;
+  settle();
+  const route = u.pathname.slice('/api/deploy/'.length);
+  if (method !== 'POST') return read(route, u.searchParams);
+  if (route === 'run') return run(body);
+  if (route === 'rollback') return rollback(body);
+  return route === 'fix' ? fine({ cwd: '/repo-main', text: FIX }) : null;
 }
-
-// A deploy or rollback that was started runs until the stub stops.
-export const deployJob = (): DeployJob => ({
-  id: 'deploy-1',
-  lines: ['Building the image', 'Pushing the image', 'Starting the new version, 2 of 3'],
-  done: false,
-  ok: false,
-  url: 'https://deploy.example.com/shop/33',
-});

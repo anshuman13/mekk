@@ -47,15 +47,17 @@ export async function gh(cwd: string, ...args: string[]) {
   try {
     return await execText('gh', args, { cwd, maxBuffer: 64 * 1024 * 1024, env: ENV, timeout: 60_000 });
   } catch (err) {
-    const text = (err as Error).message;
-    if (text === 'gh is not installed')
-      throw new Error('The GitHub CLI is not installed. Install it with: brew install gh');
-    // First, as gh names its login for a remote on another host too.
-    if (/no git remotes|not a git repository|none of the git remotes/i.test(text))
-      throw new Error('This folder has no GitHub remote');
-    if (/gh auth login|not logged in/i.test(text)) throw new Error(SIGNED_OUT);
-    throw new Error(text);
+    throw new Error(ghProblem((err as Error).message));
   }
+}
+
+// What gh said, in words that name what to do.
+export function ghProblem(text: string) {
+  if (text === 'gh is not installed') return 'The GitHub CLI is not installed. Install it with: brew install gh';
+  // First, as gh names its login for a remote on another host too.
+  if (/no git remotes|not a git repository|none of the git remotes/i.test(text))
+    return 'This folder has no GitHub remote';
+  return /gh auth login|not logged in/i.test(text) ? SIGNED_OUT : text;
 }
 
 export type Check = {
@@ -377,19 +379,22 @@ async function merge(
 
 const FIX_LOG_LINES = 80;
 
-export const logTail = (log: string) =>
+const logTail = (log: string) =>
   log
     .split('\n')
     .filter((l) => l.trim())
     .slice(-FIX_LOG_LINES)
     .join('\n');
 
+export const logPart = (log: string) =>
+  log
+    ? `The last ${FIX_LOG_LINES} lines of its failed log:\n\n\`\`\`\n${logTail(log)}\n\`\`\``
+    : 'No log was available for this check.';
+
 export function fixPrompt(pr: { number: number; title: string; branch: string }, check: string, log: string) {
   return [
     `The check "${check}" failed on pull request #${pr.number} (${pr.title}, branch ${pr.branch}).`,
-    log
-      ? `The last ${FIX_LOG_LINES} lines of its failed log:\n\n\`\`\`\n${logTail(log)}\n\`\`\``
-      : 'No log was available for this check.',
+    logPart(log),
     'Fix the failure and run the checks. Do not push.',
   ]
     .filter(Boolean)
@@ -404,17 +409,21 @@ async function checkoutOf(cwd: string, branch: string) {
 
 // Makes a folder of its own for a pull request (pullFolder.ts).
 type Folder = (cwd: string, number: number) => Promise<string>;
-// goesLive: whether what is on the main branch can go to customers (deploy.ts, which reads from this file).
+// goesLive: whether what is on the main branch can go to customers (deploy/deploy.ts, which reads from this file).
 type Uses = { folder: Folder; goesLive: (cwd: string) => Promise<boolean> };
+
+// The log of a failed check that ran on GitHub, by the address of the check. Empty without one.
+export async function failedLog(cwd: string, url: string) {
+  const [, run, job] = /\/actions\/runs\/(\d+)(?:\/job\/(\d+))?/.exec(url) ?? [];
+  if (!run) return '';
+  return gh(cwd, 'run', 'view', ...(job ? ['--job', job] : [run]), '--log-failed').catch(() => '');
+}
 
 async function fixChat(cwd: string, n: string, body: Record<string, unknown>, folder: Folder) {
   const pr = (await listPrs(cwd)).find((p) => p.number === Number(n));
   if (!pr) throw new NotFound(`Pull request #${n} is not open`);
   const check = String(body.name ?? '');
-  const [, run, job] = /\/actions\/runs\/(\d+)(?:\/job\/(\d+))?/.exec(String(body.url ?? '')) ?? [];
-  const log = run
-    ? await gh(cwd, 'run', 'view', ...(job ? ['--job', job] : [run]), '--log-failed').catch(() => '')
-    : '';
+  const log = await failedLog(cwd, String(body.url ?? ''));
   const local = await checkoutOf(cwd, pr.branch).catch(() => undefined);
   return { cwd: local ?? (await folder(cwd, pr.number)), text: fixPrompt(pr, check, log) };
 }

@@ -1,5 +1,5 @@
 import type { GitPush, GitPushState } from '../../../../shared/protocol.js';
-import { goesLive } from '../../integrations/deploy.js';
+import { goesLive } from '../../integrations/deploy/deploy.js';
 import { defaultBranch, prsVersion, pullOfBranch, signedOut } from '../../integrations/github.js';
 import { pullMerge, push } from './actions.js';
 import { exists } from './actionArgs.js';

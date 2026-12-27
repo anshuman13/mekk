@@ -46,6 +46,11 @@
     "payload": { "v": 1, "sent": 1000, "origin": "http://100.64.0.1:7777", "title": "", "text": "", "url": "", "actions": [], "kind": "answered", "ask": "p1", "target": { "type": "chat", "id": "c1" } }
   },
   {
+    "name": "a deploy that is out opens its page",
+    "push": { "title": "Customers have your 3 changes", "text": "shop\nLoad photos faster", "url": "http://100.64.0.1:7777/?chat=c1&page=deploy", "actions": "", "extra": { "kind": "finished", "target": { "type": "chat", "id": "c1" }, "page": "deploy" } },
+    "payload": { "v": 1, "sent": 1000, "origin": "http://100.64.0.1:7777", "title": "Customers have your 3 changes", "text": "shop\nLoad photos faster", "url": "http://100.64.0.1:7777/?chat=c1&page=deploy", "actions": [], "kind": "finished", "target": { "type": "chat", "id": "c1" }, "page": "deploy" }
+  },
+  {
     "name": "new quiet hours",
     "push": { "title": "", "text": "", "url": "", "actions": "", "extra": { "kind": "quiet", "hours": { "on": true, "from": 23, "to": 8, "ring": true, "at": 900 } } },
     "payload": { "v": 1, "sent": 1000, "origin": "http://100.64.0.1:7777", "title": "", "text": "", "url": "", "actions": [], "kind": "quiet", "hours": { "on": true, "from": 23, "to": 8, "ring": true, "at": 900 } }

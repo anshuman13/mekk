@@ -1704,16 +1704,26 @@ export type DeployRecord = {
   id: number;
   sha: string;
   ref: string;
+  // The branch that was sent, empty when nothing says it.
+  branch: string;
   state: string;
   description: string;
   at: string;
+  // When its last status came.
+  changed: string;
   by: string;
+  mine: boolean;
   url: string;
 };
+
+export type DeployStep = { name: string; state: 'done' | 'running' | 'todo' };
 
 export type DeployEnv = {
   name: string;
   label: string;
+  // Its plain name, such as Production, and that name inside a sentence.
+  place: string;
+  words: string;
   // Customers use it, so only main goes there.
   production: boolean;
   defaultBranchOnly: boolean;
@@ -1726,13 +1736,42 @@ export type DeployEnv = {
   // How many changes main has that are not out here, and the newest 50 of them. Null when GitHub cannot say.
   behind: number | null;
   changes: DeployChange[];
+  // Where it answers, empty when GitHub does not know it.
+  address: string;
+  running: { title: string; at: string; by: string; mine: boolean; steps: DeployStep[] } | null;
+  // The newest deploy when it failed. silent: nothing was heard of it for an hour, so nobody knows how it ended.
+  failed: { at: string; step: string; why: string; url: string; silent: boolean } | null;
 };
 
 export type DeployChange = { title: string; by: string; at: string };
 
-// What a deploy would send, and what to ask before it. The run sends `ref` and `sha` back, and is refused once `ref`
-// names another commit.
-export type DeployVersion = { ref: string; sha: string; question: string; detail: string };
+// `failed` has the names of the failed ones.
+export type DeployChecks = { state: 'passed' | 'failed' | 'running' | 'none'; text: string; failed: string[] };
+
+// What a deploy would send, and what to ask before it. The run sends `ref`, `sha` and `checks` back, and is refused once
+// `ref` names another commit or a check failed since. careful: customers would get it with checks that did not pass, so
+// Cancel is the safe answer.
+export type DeployVersion = {
+  ref: string;
+  sha: string;
+  question: string;
+  detail: string;
+  action: string;
+  careful: boolean;
+  checks: DeployChecks['state'];
+};
+
+// What Going live says of the first production place that main is not out on. `button` has the words for `act`.
+export type DeployLive = {
+  env: string;
+  title: string;
+  checks: DeployChecks;
+  act: 'deploy' | 'fix' | null;
+  button: string;
+};
+
+// A branch that can go to a place, or the commit that was pasted. `ref` is what is sent.
+export type DeployBranch = { ref: string; title: string; at: string };
 
 export type DeployStatus = {
   apps: string[];
@@ -1742,9 +1781,11 @@ export type DeployStatus = {
   // The newest commit of main on GitHub.
   head: { sha: string; branch: string };
   envs: DeployEnv[];
+  // Null for a project without a production place.
+  live: DeployLive | null;
+  // Set when GitHub does not answer: when this was read.
+  asOf?: string;
 };
-
-export type DeployJob = { id: string; lines: string[]; done: boolean; ok: boolean; url: string };
 
 // Wire types the server sends and the clients read, one copy each.
 export type AppState = 'ready' | 'building' | 'current' | 'none';

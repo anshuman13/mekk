@@ -70,7 +70,7 @@ import {
 } from '../../shared/protocol';
 import { pageBefore } from '../../server/src/session/eventLog';
 import { BUILD_STATES, QUESTION, QUESTIONS, buildAfter, buildState, dropComments, takeComments } from './build';
-import { deployAct, deployJob, deployStatus } from './deploy';
+import { DEPLOY_STATES, deployAct, setDeploy } from './deploy';
 import { StubMorning } from './morning';
 import { ACCOUNT_STATES, AccountChats } from './account';
 import { WAITS, WaitingChats } from './waits';
@@ -1328,9 +1328,6 @@ const GET: Record<string, (u: URL) => unknown> = {
   '/api/board/designs': linkable,
   '/api/board/designs/file': (u) => new Response(sketchPage(u), html),
   '/api/board/image': taskImage,
-  '/api/deploy/status': deployStatus,
-  '/api/deploy/rollback': deployJob,
-  '/api/deploy/job/deploy-1': deployJob,
   '/api/assistant/autopilot': () => ({
     config: {
       enabled: false,
@@ -1757,6 +1754,8 @@ const SCRIPTS: Record<string, (body: string, u: URL) => Response | Promise<Respo
     sendLive();
     return json({ ok: true });
   },
+  deploy: (body) =>
+    setDeploy(body.trim()) ? json({ ok: true }) : json({ error: `body: ${DEPLOY_STATES.join(', ')} or start` }, 400),
   mark: putMark,
   lose: (body) => connect(body, false),
   restore: (body) => connect(body, true),

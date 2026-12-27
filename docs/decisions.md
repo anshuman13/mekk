@@ -238,3 +238,5 @@ and each session reports its driver's capabilities, so another provider can be a
 **Ticks are written to git only at the commit.** The app keeps them, so a file the chat changes after you took another one out still goes in, and a tick costs no git command. Leaving out a part of a file does write git's staging, as the other device has to see it (27 Dec 2026).
 
 **The server writes and opens a pull request, without the chat.** Asking the chat took a turn, and you saw the text only once it was on GitHub. Now you read and change it first, and a refusal keeps it. Another target or a draft still goes through the chat (27 Dec 2026).
+
+**The server follows a deploy and writes the words of Going live.** The app that started it can be closed, so the server asks GitHub until the deploy ends, keeps what it follows in a file and tells you once. The titles and questions come from the server too, so the question on both apps is about the same commit and says the same (27 Dec 2026).

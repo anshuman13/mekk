@@ -11,7 +11,8 @@ import {
 } from '../../../shared/protocol.js';
 import { listIssues, listPrs, type Issue } from './github.js';
 import { gitStatus } from '../workspace/git.js';
-import { deployWatch } from './deploy.js';
+import { deployWatch } from './deploy/deploy.js';
+import { followed } from './deploy/follow.js';
 import { notice, post } from './notify.js';
 import { readJson, writeJson } from '../../../shared/node/json.js';
 
@@ -137,6 +138,9 @@ export function deployItems(cwd: string, d: DeployStatus, now = Date.now()): Att
 
 export const pushKind = (kind: AttentionKind) =>
   kind === 'review' ? 'needs' : kind === 'ci' || kind === 'deploy' ? 'failed' : 'finished';
+
+// One started in Mekk is told by the server that follows it, so it is not told twice.
+const toldByFollow = (it: AttentionItem) => it.kind === 'deploy' && followed(Number(it.id.split(':').pop()));
 
 type Saved = { seen: Record<string, number>; autofix?: string[] | false };
 
@@ -274,7 +278,7 @@ async function poll(src: Sources) {
       });
   }
   if (seeded)
-    for (const it of fresh)
+    for (const it of fresh.filter((i) => !toldByFollow(i)))
       post(
         `${ATTENTION_LABEL[it.kind]} in ${it.repo}`,
         it.number ? `#${it.number}` : it.repo,

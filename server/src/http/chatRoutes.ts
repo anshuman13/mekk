@@ -19,7 +19,7 @@ import { github } from '../integrations/github.js';
 import { pullFolder } from '../integrations/pullFolder.js';
 import { attention, refreshAttention } from '../integrations/attention.js';
 import { findingsOf, getFindings } from '../session/build/findings.js';
-import { deployRoute, goesLive } from '../integrations/deploy.js';
+import { deployRoute, goesLive } from '../integrations/deploy/deploy.js';
 import { deployUrl } from '../settings.js';
 import { gitRoute } from '../workspace/git.js';
 import { historyRoute } from '../workspace/history/route.js';
@@ -448,6 +448,6 @@ export const chatPrefixes: Prefix<ChatCtx>[] = [
   {
     prefix: '/api/deploy/',
     run: ({ req, method, url, chat }) =>
-      deployUrl() ? deployRoute(chat.cwd, method, url, () => readBody(req)) : failed(404, 'Deploy is not set up'),
+      deployUrl() ? deployRoute(chat, method, url, () => readBody(req)) : failed(404, 'Deploy is not set up'),
   },
 ];

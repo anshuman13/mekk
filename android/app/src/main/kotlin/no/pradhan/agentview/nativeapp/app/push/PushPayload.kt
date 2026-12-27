@@ -50,6 +50,8 @@ data class PushPayload(
     val kind: String = "",
     val target: PushTarget? = null,
     val run: String = "",
+    // The page of the chat's project that a press opens, after the chat.
+    val page: String = "",
     val inRun: Boolean = false,
     val sessionId: String = "",
     // Only its id when the whole request did not fit.

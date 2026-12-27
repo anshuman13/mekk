@@ -325,8 +325,10 @@ three decisions that change an earlier one of their series, tasks, a Library, me
 chats. The stub keeps what a click writes, through Mordin's own merge, until it stops. `POST /stub/hub` with `empty` deletes every
 row and with `filled` brings them back. An open window follows at its next `settle`. Finance keeps its
 writes too (`scripts/stub/finance.ts`), and `POST /stub/finance` with `empty` leaves it without any data of yours, and with `stale`
-with two holdings, no trades and no sync that worked since yesterday 22:41; the page has to be opened again to show it. A search there for `slow` takes 8 seconds. Deploy shows production up to date, staging 4 changes
-behind and test being deployed. The first deploy of main is refused, because main gets one more change while the question is open. ⌘N (`keys cmd+n`) opens the page of a new chat (`newChat` in the state); `slow` in its words makes the start take 5 seconds, and `/stub/fail` fails it.
+with two holdings, no trades and no sync that worked since yesterday 22:41; the page has to be opened again to show it. A search there for `slow` takes 8 seconds. Going live shows production 3 changes behind,
+staging with main and test with a branch. A deploy moves one step every 6 seconds and ends. `POST /stub/deploy` starts it over as
+`start`, or with `out`, `going`, `failed`, `checks-failed`, `checks-running`, `no-checks`, `moved` (main gets one more change when
+you press Deploy), `offline`, `no-file` or `none` (nothing runs on test). ⌘N (`keys cmd+n`) opens the page of a new chat (`newChat` in the state); `slow` in its words makes the start take 5 seconds, and `/stub/fail` fails it.
 A prompt in the stub is answered (`scripts/stub/prompt.ts`): in Plan mode with a plan, and in Default mode the agent asks before each of
 `command`, `edit` (60 lines with `long`) and `new file` that the prompt names, until Always allow. For `three files` it asks
 once to edit one, make one and delete one, with 60 lines in the first for `long`.

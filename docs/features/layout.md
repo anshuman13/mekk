@@ -266,22 +266,31 @@ only raises the window.
 
 ## Deploy, Pull requests and MCP servers
 
-**Deploy** (only with `deployUrl` set in `~/.mekk/settings.json`) has a row per environment: what runs there, since
-when and by whom, and "4 changes behind" when main has more, which opens the list of them. Only such a row has a Deploy
-button. The row's menu has Deploy a branch or commit and Put back with the day of the version before ("Put back 6 Jan"). A
-version that was taken back is never offered, and the question says what was left out. With no earlier version left there
-is no Put back.
+**Going live** (only with `deployUrl` set in `~/.mekk/settings.json`) says which changes of main customers do not have yet:
+"3 changes are not out", how the checks went, the changes by title and the places with what runs there. It is about the
+first production place that main is not out on. An environment is production when its name has `prod` in it, except
+`preprod` and `nonprod`. A project without one shows only its places. With several apps in the project a switch shows.
 
-Deploy and a typed branch ask the same question first: what goes, where to, what it replaces and how its checks went. On
-the Mac Enter opens the question and never answers it. The server reads main and the branch from GitHub, so the chat's
-folder and its branch do not matter, and it sends the commit the question showed. When main or the branch moved since,
-nothing is sent and the page shows why, with the new list. Production, and an environment with `default_branch_only`,
-takes only main, also from an older app. An environment is production when its name has `prod` in it, except `preprod`
-and `nonprod`. The rule is in `server/src/integrations/deployVersion.ts`.
+- Deploy to production asks once, with the number of changes and the state of the checks. It reads GitHub again first: when
+  main has a change that is not in the list, nothing is asked and the new list shows
+- With failed checks Ask for a fix is the button. It opens a new chat in a folder of its own at main's newest commit, with the
+  logs of up to three failed checks in the box, not sent. While checks run there is no button. In both cases the menu has
+  Deploy anyway, where Cancel is the filled button
+- With everything out, or a deploy on its way, there is no button
+- While it goes out the page shows its steps, read every 10 seconds. The steps to come are those of the last deploy that
+  worked there. A deploy without a word for an hour is no longer shown as running
+- You are told how each deploy you started in Mekk ended, also after a restart; a press opens Going live
+- When GitHub does not answer, the last state shows with its time and nothing can be sent
 
-While a deploy runs the row shows its step and how long it has taken, read every 10 s, and the log of one started here
-stands below, polled every 3 s. An app switch shows when the repo has several. On the phone a tap on an environment opens a sheet with these actions and the link to its commit, and the log is behind Show the log. Desktop:
-`desktop/app/src/ops/deploy.rs`.
+Each place opens its own page: what runs there, since when and by whom, and in its menu Put back with the day of the version
+before. A version that was taken back is never offered, and the question says what was left out. A place that takes branches
+lists those you changed last, then those of others, and main; the search looks at all branches on GitHub and takes a pasted
+commit. Production, and an environment with `default_branch_only`, takes only main.
+
+The server reads main and the branches from GitHub, so the chat's folder and its branch do not matter, and it writes the words
+of both apps (`server/src/integrations/deploy/page.ts`). `POST /api/deploy/run` needs the commit and the state of the checks
+that the question showed. It sends nothing when either changed, or when another deploy to that place is on its way. What it
+follows is in `~/.mekk/deploys.json` (`deploy/follow.ts`).
 
 **Pull requests** lists the open ones in the sidebar: waiting for my review, mine, and Other open with those in neither. A group with none is left out. A row shows checks and review state, and a button for the
 chat that made the PR. The page beside the list opens on the first one waiting for my review, else my first with a failed

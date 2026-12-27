@@ -39,7 +39,8 @@ class PushPayloadTest {
         PushPayload(1, 1000, "T", HUB, actions = actions.toList(), target = target)
 
     @Test fun theSharedPayloadsBecomeNotices() {
-        assertEquals(10, cases.size)
+        assertEquals(11, cases.size)
+        assertEquals("deploy", shared("a deploy that is out opens its page").page)
         assertTrue(shared("the message of the morning").morning)
         val done = notice(shared("a finished chat"))
         val texts = done.run { listOf(title, body, sub) }
