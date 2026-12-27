@@ -184,6 +184,7 @@ Quiet nights is one setting for every device, on from 22:00 to 07:00 until you c
 
 - Each device keeps the hours itself and goes by its own clock. The newest change wins (`at`). The Macs tell each other over the stream of waiting chats (`waiting/hours.ts`), and `~/.mekk/quiet.json` holds them.
 - A change on a Mac goes to the phone as a push of kind `quiet` without words. The phone compares at each connect too, and sends its own when that is newer, so a change made without a connection arrives later.
+- On the phone an exact alarm (`NightAlarm.kt`, the permission `USE_EXACT_ALARM`) begins and ends the night, as Android can hold any other alarm back for an hour.
 - What a chat or build ended with in the night sends nothing of its own afterwards, also when its push comes late.
 
 When the night ends one message comes to the phone and to every Mac, with a sound, also while Needs you is off. It names the person or chat that waits first and says in a few words what else there is. Without anything there is none, and with Quiet nights off it comes at 08:00. Mordin makes it ([assistant.md](../assistant.md#morning-brief)); `waiting/morning.ts` on the Macs and `app/waiting/Morning.kt` on the phone show it.

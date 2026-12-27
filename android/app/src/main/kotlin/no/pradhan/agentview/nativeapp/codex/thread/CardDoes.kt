@@ -42,7 +42,9 @@ import no.pradhan.agentview.nativeapp.sessions.rowAsk
 // Where a card, or a line under it, leads.
 interface CardOpens {
     fun open(to: Opens)
-    fun chat(id: String)
+
+    // mac is the address of another Mac it is on.
+    fun chat(id: String, mac: String? = null)
     fun page(route: String)
     fun retry()
 }
@@ -56,6 +58,7 @@ class CardDoes(
     private val replies: ReplyOps,
     private val answer: (RowAsk, Boolean) -> Unit,
     private val pick: (LiveChat, String) -> Unit,
+    private val answerOther: (OtherChat, CardButton) -> Unit,
     private val now: () -> Long = System::currentTimeMillis
 ) {
     // reply is the draft of an ask's card, picked the actions chosen on a meeting's.
@@ -67,6 +70,7 @@ class CardDoes(
         is Card.Due -> if (press == Press.Keep) keep(card) else openCard(card)
         is Card.Unsure -> if (press == Press.Done) tasks.done(card.row) else tasks.notDone(card.row)
         is Card.Old -> onOld(press, card.ask)
+        is Card.OfBrief -> onBrief(press, card)
         is Card.Waits -> onNeed(press, card.need, reply)
     }
 
@@ -130,6 +134,7 @@ class CardDoes(
         is Card.Unsure -> opens.open(Opens.Task(card.row))
         is Card.Old -> openOld(card.ask)
         is Card.Due -> opens.open(Opens.Task(card.row))
+        is Card.OfBrief -> openChatOf(card)
         is Card.Waits -> openNeed(card.need)
     }
 
@@ -142,6 +147,24 @@ class CardDoes(
         is Need.Chat -> opens.chat(n.chat.id)
         is Need.Ask -> opens.open(Opens.Task(n.row))
         is Need.Confirm -> opens.open(Opens.Task(n.row))
+    }
+
+    private fun onBrief(press: Press, card: Card.OfBrief) {
+        val chat = (card as? Card.Other)?.chat
+        val button = chat?.presses(readOnly = false)?.get(press)
+        if (button == null || button.open) openCard(card) else answerOther(chat, button)
+    }
+
+    private fun openChatOf(card: Card.OfBrief) = when (card) {
+        is Card.Other -> opens.chat(card.chat.chat, card.chat.from)
+        is Card.Failed -> openEnded(card, card.end)
+        is Card.Built -> openEnded(card, card.end)
+    }
+
+    // You have seen it, so its card does not come back.
+    private fun openEnded(card: Card, end: Ending) {
+        log.putOff(card.key, now() + DAY_MS, now())
+        opens.chat(end.chat, end.from)
     }
 
     private fun join(m: Row) {
@@ -231,6 +254,9 @@ private fun rowOf(card: Card): Row? = when (card) {
 private fun awayName(card: Card): String = when (card) {
     is Card.Due -> taskTitle(card.row)
     is Card.Same -> card.rows.group.same.name
+    is Card.Other -> card.chat.title
+    is Card.Failed -> card.end.title
+    is Card.Built -> card.end.title
     is Card.Broken -> if (isCalendar(card.row.id)) "The calendar" else card.row.text.substringBefore(": ")
     is Card.Waits -> when (val n = card.need) {
         is Need.Chat -> chatName(n.chat)

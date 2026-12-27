@@ -22,6 +22,8 @@ private const val FITS_CHARS = 180
 private const val FITS_LINES = 4
 private const val PLAN = "ExitPlanMode"
 
+internal val LiveChat.hasPlan get() = (asked as? Pending.Permission)?.toolName == PLAN
+
 // Null for a question or a plan, which the chat answers. Allow is only for a permission a row can show in full and that
 // can be undone.
 fun LiveChat.rowAsk(readOnly: Boolean): RowAsk? {

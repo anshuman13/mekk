@@ -37,6 +37,7 @@ import no.pradhan.agentview.nativeapp.codex.tasks.matchesProfile
 import no.pradhan.agentview.nativeapp.codex.tasks.oldAsk
 import no.pradhan.agentview.nativeapp.codex.tasks.waitsForAnswer
 import no.pradhan.agentview.nativeapp.net.LiveChat
+import no.pradhan.agentview.nativeapp.sessions.hasPlan
 import no.pradhan.agentview.nativeapp.sessions.rowAsk
 
 // What Mordin says first: one card at a time under the stored messages, in what order, and the buttons of each.
@@ -89,6 +90,22 @@ sealed interface Card {
         override val key get() = taskKey(row.key)
     }
 
+    // About a chat, and only a card because the brief has it (Elsewhere.kt).
+    sealed interface OfBrief : Card
+
+    // A chat that waits on another Mac.
+    data class Other(val chat: OtherChat) : OfBrief {
+        override val key get() = "chat:${chat.chat}"
+    }
+
+    data class Failed(val end: Ending) : OfBrief {
+        override val key get() = "failed:${end.chat}"
+    }
+
+    data class Built(val end: Ending) : OfBrief {
+        override val key get() = "built:${end.run}"
+    }
+
     // A task that kept sliding from day to day, or the line about many of them. Tasks asks the same.
     data class Old(val ask: OldAsk) : Card {
         override val key get() = if (ask is OldAsk.One) taskKey(ask.row.key) else "old"
@@ -100,12 +117,13 @@ sealed interface Card {
     }
 }
 
-// The synced rows the cards are made from.
+// The synced rows the cards are made from. elsewhere is null until the Mac in use was asked.
 data class CardRows(
     val chats: List<LiveChat>,
     val items: List<Row>,
     val meetings: List<Row>,
-    val briefs: List<Row> = emptyList()
+    val briefs: List<Row> = emptyList(),
+    val elsewhere: Elsewhere? = Elsewhere()
 )
 
 // What is in the way of everything else, and what was put off, by the key of its card. chosen is what was tapped in the
@@ -179,7 +197,7 @@ private fun waitsNow(
     val after = afterCards(rows, profile, now, said)
     val old = oldAsk(rows.items, profile)?.let(Card::Old)?.let { it to Waiter(it.key, NeedKind.Old, 0L) }
     val waits = waitersOf(needs, after, unsureOf(rows.items, profile, now), same, writing) + listOfNotNull(old)
-    return byBrief(waits, briefToday(rows.briefs, profile, now).orEmpty(), rows.items, now)
+    return byBrief(waits, briefToday(rows.briefs, profile, now).orEmpty(), rows, away, now)
 }
 
 fun cardsNow(rows: CardRows, profile: String?, now: Long, said: Set<String>, away: Map<String, Long>): List<Card> =
@@ -255,6 +273,7 @@ enum class Press(val label: String) {
     Deny("Deny"),
     Allow("Allow"),
     OpenChat("Open chat"),
+    Look("Look at the first"),
     NotMine("Not mine"),
     Add("Add"),
     Choose("Choose"),
@@ -292,6 +311,7 @@ fun buttonsOf(
     is Card.Old -> oldButtons(card.ask)
     is Card.Same -> listOf(Press.Later, Press.ReadReply)
     is Card.Due -> listOfNotNull(Press.Later, Press.Open, Press.Keep.takeIf { card.slot != null })
+    is Card.OfBrief -> listOf(Press.Later) + pressesOf(card, readOnly)
     is Card.Waits -> waitsButtons(card.need, readOnly, editing, asks)
 }
 
@@ -316,8 +336,8 @@ private fun chatButtons(c: LiveChat, readOnly: Boolean): List<Press> {
     val pick = c.pickOf(readOnly)
     val ask = c.rowAsk(readOnly)
     return when {
-        pick != null -> listOfNotNull(Press.Other.takeIf { pick.options.size > 1 }, Press.Later, Press.Pick)
-        ask != null -> listOf(Press.Deny, Press.Later, if (ask.allow) Press.Allow else Press.Open)
+        pick != null -> listOfNotNull(Press.Later, Press.Other.takeIf { pick.options.size > 1 }, Press.Pick)
+        ask != null -> listOf(Press.Later, Press.Deny, if (ask.allow) Press.Allow else Press.Open)
         else -> listOf(Press.Later, Press.OpenChat)
     }
 }
@@ -329,6 +349,8 @@ fun labelsOf(card: Card, first: AskFirst? = null): Map<Press, String> = buildMap
         put(Press.Pick, o.first().label)
         o.getOrNull(1)?.let { put(Press.Other, it.label) }
     }
+    ((card as? Card.Waits)?.need as? Need.Chat)?.chat?.takeIf { it.hasPlan }?.let { put(Press.OpenChat, READ_PLAN) }
+    (card as? Card.Other)?.chat?.presses(readOnly = false)?.forEach { (press, b) -> put(press, b.label) }
     (card as? Card.Due)?.slot?.let { put(Press.Keep, "Keep ${clock(it.first)} for it") }
     (card as? Card.Broken)?.row?.button?.let { put(Press.Fix, fixLabel(it)) }
 }

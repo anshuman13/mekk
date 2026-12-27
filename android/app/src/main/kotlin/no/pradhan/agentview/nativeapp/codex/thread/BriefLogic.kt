@@ -37,15 +37,28 @@ private fun dueOf(line: BriefLine, items: List<Row>, now: Long): Card.Due? {
 private fun placed(waits: List<Pair<Card, Waiter>>, key: String, n: Int) =
     waits.map { (card, w) -> card to if (w.key == key) w.copy(brief = n) else w }
 
-// Gives what the brief names its place there. A task that is only due today is a card because the brief has it.
+// The card of a line that nothing else makes one: a task that is only due today, a chat on another Mac and what ended.
+private fun onlyHere(line: BriefLine, rows: CardRows, away: Map<String, Long>, now: Long): Pair<Card, Waiter>? {
+    val card = dueOf(line, rows.items, now) ?: rows.elsewhere?.card(line.key) ?: return null
+    val kind = when (card) {
+        is Card.Other -> NeedKind.Chat
+        is Card.Failed -> NeedKind.Failed
+        is Card.Built -> NeedKind.Built
+        else -> NeedKind.Due
+    }
+    return (card to Waiter(card.key, kind, 0L)).takeIf { (away[card.key] ?: 0L) <= now }
+}
+
+// Gives what the brief names its place there.
 internal fun byBrief(
     waits: List<Pair<Card, Waiter>>,
     lines: List<BriefLine>,
-    items: List<Row>,
+    rows: CardRows,
+    away: Map<String, Long>,
     now: Long
 ): List<Pair<Card, Waiter>> = lines.fold(waits) { all, line ->
-    val due = if (all.any { it.second.key == line.key }) null else dueOf(line, items, now)
-    placed(all + listOfNotNull(due?.let { it to Waiter(it.key, NeedKind.Due, 0L) }), line.key, line.n)
+    val more = if (all.any { it.second.key == line.key }) null else onlyHere(line, rows, away, now)
+    placed(all + listOfNotNull(more), line.key, line.n)
 }
 
 // What the sheet shows.
@@ -66,9 +79,12 @@ private fun quietBrief(meetings: List<Row>, profile: String?, now: Long): String
 
 // waits: the cards there are now. loading: the brief is fetched.
 fun briefView(rows: CardRows, waits: List<Card>, profile: String?, now: Long, loading: Boolean): BriefView {
-    val lines = briefToday(rows.briefs, profile, now) ?: return if (loading) BriefView.Loading else BriefView.Failed
-    val chats = waits.mapNotNull(::chatOf)
-    val left = briefLeft(lines, waits.map { it.key }.toSet(), chats.associate { it.id to chatName(it) })
+    val lines = briefToday(rows.briefs, profile, now)
+    val unread = lines == null || (rows.elsewhere == null && lines.any(::aboutChat))
+    if (lines == null || unread) return if (loading || lines != null) BriefView.Loading else BriefView.Failed
+    val others = waits.filterIsInstance<Card.Other>().associate { it.chat.chat to it.chat.title }
+    val chats = waits.mapNotNull(::chatOf).associate { it.id to chatName(it) } + others
+    val left = briefLeft(lines, waits.map { it.key }.toSet(), chats)
     return if (left.isEmpty()) BriefView.Quiet(quietBrief(rows.meetings, profile, now)) else BriefView.Things(left)
 }
 

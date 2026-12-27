@@ -18,7 +18,7 @@ export async function buildPhone(): Promise<string> {
 }
 
 const VIEWS: Record<string, string> = { home: 'assistant', chat: 'agents', files: 'explorer' };
-const SAME_VIEWS = 'sessions tasks meetings wiki jobs board projects changes github terminal tools'.split(' ');
+const SAME_VIEWS = 'go sessions tasks meetings wiki jobs board projects changes github terminal tools'.split(' ');
 const PAGES = 'sketches travel finance usage deploy mcp settings memory'.split(' ');
 
 // The Mac's names for the pages, as links the phone app opens (Tabs.kt, viewPlace). A chat's id has a digit, and any

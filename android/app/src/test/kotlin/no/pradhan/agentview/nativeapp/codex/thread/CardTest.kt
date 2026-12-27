@@ -136,7 +136,7 @@ class CardTest {
     @Test fun aQuestionWithTwoShortAnswersIsAnsweredHere() = runTest {
         assertEquals("Gift card checkout has a question. Should a gift card expire?", said(chat(pick)))
         val card = chat(pick)
-        assertEquals(listOf(Press.Other, Press.Later, Press.Pick), buttonsOf(card, readOnly = false))
+        assertEquals(listOf(Press.Later, Press.Other, Press.Pick), buttonsOf(card, readOnly = false))
         assertEquals(mapOf(Press.Pick to "After 2 years", Press.Other to "Never"), labelsOf(card))
         assertEquals(listOf("Later", "Open chat"), labels(card, readOnly = true))
         val d = Desk(this)
@@ -187,7 +187,7 @@ class CardTest {
         assertEquals("A chat waits for you.", said(chat(LiveChat("c", pending = 1))))
         assertEquals(listOf("Later", "Open chat"), labels(chat(checkout)))
         assertEquals(listOf("Later", "Open chat"), labels(chat(HomeFixture.login), readOnly = true))
-        assertEquals(listOf("Deny", "Later", "Allow"), labels(chat(permission)))
+        assertEquals(listOf("Later", "Deny", "Allow"), labels(chat(permission)))
     }
 
     @Test fun aTaskToConfirmSaysWhereItWasFound() {
@@ -317,7 +317,7 @@ class CardTest {
         val log = CardLog(FakeKv())
         private val opens = object : CardOpens {
             override fun open(to: Opens) { seen += "open" }
-            override fun chat(id: String) { seen += "chat:$id" }
+            override fun chat(id: String, mac: String?) { seen += "chat:$id${mac.orEmpty()}" }
             override fun page(route: String) { seen += "page:$route" }
             override fun retry() { seen += "retry" }
         }
@@ -328,6 +328,7 @@ class CardTest {
             ReplyOps(remote, Writes(scope, { false }, {}), store, { _, _ -> }),
             { ask: RowAsk, allow -> seen += "${ask.id}:$allow" },
             { chat, option -> seen += "${chat.id}:$option" },
+            { chat, button -> seen += "${chat.request}:${button.id}" },
             { now }
         )
 

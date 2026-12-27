@@ -312,6 +312,7 @@ final class Bar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let line = NSMenuItem(title: menuText(chat.title), action: #selector(openWaiting), keyEquivalent: "")
     line.target = self
     line.representedObject = URL(string: chat.url)
+    line.image = NSImage(systemSymbolName: "bubble.left.and.bubble.right", accessibilityDescription: nil)
     if #available(macOS 14.4, *), !chat.text.isEmpty { line.subtitle = menuText(chat.text) }
     return line
   }

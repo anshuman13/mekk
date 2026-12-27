@@ -45,6 +45,9 @@
 // sets the other Macs it lists, so a second stub can be one of them.
 // POST /stub/waits with `command`, `question`, `plan`, `files` or several makes such chats wait (waits.ts), without a
 // word none. An answer from an app ends the wait, and other Macs are told over /api/waiting.
+// POST /stub/morning makes the brief of the morning after a night (morning.ts) with some of `person`, `question`, `command` (on another
+// Mac), `plan`, `failed` and `built`, all without a word, or `none`. `http://0.0.0.0:7799 Laptop` before them names the other Mac.
+// POST /stub/quiet sets the quiet nights: `on`, `off`, `ring`, `22 7`, or `behind` for a device that has the old hours.
 import chat from './fixtures/chat.json';
 import diagram from './fixtures/diagram.json';
 import earlier from './fixtures/earlier.json';
@@ -60,6 +63,7 @@ import { ROW_WINDOW, type ChatEvent, type ClientMessage, type ServerState } from
 import { pageBefore } from '../../server/src/session/eventLog';
 import { BUILD_STATES, QUESTION, QUESTIONS, buildAfter, buildState, dropComments, takeComments } from './build';
 import { deployAct, deployJob, deployStatus } from './deploy';
+import { StubMorning } from './morning';
 import { WAITS, WaitingChats } from './waits';
 import { cardSketch, linkable, setSketch, sketchPage, sketchWrite, taskImage } from './boardSketches';
 import { DESIGN_STATES, DesignBuild } from './design';
@@ -171,6 +175,7 @@ const engine = new EngineChats({
 });
 // The chats that wait for you, for the notifications.
 const waitingChats = new WaitingChats(process.env.STUB_NAME ?? 'Studio', sendLive);
+const morning = new StubMorning((names) => waitingChats.set(names));
 // When the build of the open chat began, as its last init said.
 let begun = Date.now() - 60_000;
 const runsMessage = () => ({ type: 'runs', runs: [...(IDLE ? [] : [buildRun(begun)]), ...engine.runList()] });
@@ -1713,6 +1718,12 @@ const SCRIPTS: Record<string, (body: string, u: URL) => Response | Promise<Respo
     waitingChats.set(body.split(/\s+/).filter(Boolean))
       ? json({ ok: true })
       : json({ error: `body: ${WAITS.join(', ')}` }, 400),
+  quiet: (body) =>
+    morning.setQuiet(body) ? json({ ok: true }) : json({ error: 'body: on, off, ring, behind or two hours' }, 400),
+  morning: (body) =>
+    morning.set(body)
+      ? json({ ok: true })
+      : json({ error: 'body: person, question, command, plan, failed, built or none' }, 400),
   mark: putMark,
   lose: (body) => connect(body, false),
   restore: (body) => connect(body, true),
@@ -1797,6 +1808,7 @@ async function recorded(req: Request, app?: string) {
   await Bun.sleep(searchWait(u));
   return (
     waitingChats.reply(req, u) ??
+    morning.reply(req.method, u.pathname, body) ??
     terminals(req, u) ??
     signInReply(req, u, body) ??
     financeWrite(req.method, u, body, financePages(u)) ??

@@ -12,8 +12,8 @@ import no.pradhan.agentview.nativeapp.sessions.answerAsk
 // Answers a chat from its card. The next card comes up at once, and the line over it has the Undo.
 
 // More, or longer ones, do not fit beside Later.
-private const val CHOICES = 2
-private const val CHOICE_CHARS = 16
+internal const val CHOICES = 2
+internal const val CHOICE_CHARS = 16
 
 // The one question that a press on its answer settles.
 fun LiveChat.pickOf(readOnly: Boolean): Ask? = (asked as? Pending.Question)?.questions?.singleOrNull()?.takeIf { q ->
@@ -22,10 +22,10 @@ fun LiveChat.pickOf(readOnly: Boolean): Ask? = (asked as? Pending.Question)?.que
 }
 
 // "After 2 years" goes on in a sentence; "ISO dates" keeps its capitals.
-private fun lower(text: String) =
+internal fun lower(text: String) =
     if (text.getOrNull(1)?.isUpperCase() == true) text else text.replaceFirstChar(Char::lowercase)
 
-private fun Hub.sayHeld(id: String, line: String? = null) {
+internal fun Hub.sayHeld(id: String, line: String? = null) {
     val held = answers.of(id) ?: return
     replies.last.say(line ?: held.line, { answers.undo(id) }) { answers.of(id)?.sent == false }
 }

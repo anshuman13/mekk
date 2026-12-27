@@ -45,8 +45,8 @@ const CHATS: Record<string, { title: string; request: PendingRequest }> = {
     },
   },
   plan: {
-    title: 'Winter prices',
-    request: permission('w-plan', 'The plan is ready', 'ExitPlanMode', { plan: '# Winter prices' }),
+    title: 'Tidy the price rules',
+    request: permission('w-plan', 'The plan is ready', 'ExitPlanMode', { plan: '# Tidy the price rules' }),
   },
   files: {
     title: 'Online booking',

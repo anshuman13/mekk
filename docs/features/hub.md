@@ -87,12 +87,16 @@ taken out elsewhere is not saved back: the phone says so and offers Add again.
   without any there are six bars. Before you started the day it is "Good morning" over six bars
 - An event on both calendars shows once. One that lasts all day does not show
 - **Morning brief** (`home/brief.rs`, `home/rules.rs`, for the phone see [Thread](#thread), `shared/fixtures/morning-brief.json`):
-  Home shows it in place of the rest until you press Start or one of its things. It has at most three things, each with why it matters
-  today, and leaves out what was handled since. What could not be read stands over them with the button that mends it.
+  Home shows it in place of the rest until you press Start or one of its things. Each thing has why it matters
+  today, and what was handled since is left out. What could not be read stands over them with the button that mends it.
   A meeting that starts and
   the line about full accounts stand over it. After Start its things come first, in its order. On a quiet day it says so with the first meeting, until noon
-- **Cards of the brief**: a task due today has Later, Open and Keep 14:00 for it, when the hub found time for it. Several
-  chats that wait are one card with Later and Open the first
+- **Cards of the brief**: a task due today has Later, Open and Keep 14:00 for it, when the hub found time for it. Each
+  chat that waits has its own card. One on another Mac says so and has its answers too (`home/others.rs`, `GET /api/waiting/others` and
+  `POST /api/waiting/press`); the Mac in use keeps the answer while the other one is away. A chat that failed has Later and Open chat, a build
+  that ended Later and Look at the first, and opening either ends its card
+- **Go through it** on the message of the morning ([workspace.md](workspace.md#notifications)) skips that page and shows the first card at once, until
+  "Nothing needs you now". While the brief is still being read there are loading bars
 - **Plan your day** (`home/plan.rs` and `plan_page.rs`, on the phone `codex/plan/`, `shared/fixtures/plan-day.json`), from All
   of today while it has a task: the tasks of today get a time between the meetings, from 08:00 to 17:00. One that has a time keeps
   it, unless it has passed
@@ -160,7 +164,7 @@ messages come 50 at a time as you scroll up. Each day starts with its date and t
   - A task that kept sliding, or the line about more than ten of them, as on [Tasks](#tasks)
   - A drafted reply has Later, Edit and Send. When the ask needs your own decision the card says
     "Suggested reply, you decide", and Edit is the filled button. An ask without a draft has Write a reply, a chat the one or two short
-    answers of its question, Deny and Allow for a permission (Open instead of Allow when it can't be undone or is too long), else Open chat, and
+    answers of its question, Read the plan for a plan, Deny and Allow for a permission (Open instead of Allow when it can't be undone or is too long), else Open chat, and
     a task to confirm Not mine, Later and Add. A tap on the card opens what it is about
   - A reply that waits on a question to somebody has Ask Alan first in place of Edit, which is then on the task. It shows the
     question for 5 seconds with Undo. Once the question went out the reply says that you asked, with the time under it. When it could
@@ -178,8 +182,12 @@ messages come 50 at a time as you scroll up. Each day starts with its date and t
   - Without a card it says "Nothing needs you now.", with how many tasks are late, the next meeting and All of today
     (`codex/overview/DayPages.kt`). While a question waits for its answer the card is away
 - **The morning brief** is a sheet over nearly the whole thread, with its button at the bottom (`BriefLogic.kt`, `BriefSheet.kt`, `codex/overview/BriefRules.kt`), for work and
-  personal together when both show. It has what Home on the Mac has. Its notification opens it. Start closes it, and a row puts its
+  personal together when both show. It has what Home on the Mac has. Start closes it, and a row puts its
   card on top until that is handled
+  - Go through it on the message of the morning shows the first card without the sheet. When the brief is not there yet it is read first, for
+    at most 15 seconds
+  - The cards of a chat on another Mac, a chat that failed and a build that ended are in `Elsewhere.kt`, with the same rules as on the Mac.
+    Opening a chat on another Mac changes over to that Mac, with the line that leads back
 - **A question** gets its answer in the thread. Until then a spinner says what Mordin is doing, and Send is Stop, except
   while a task is typed. The phone syncs every 2 seconds while a question is open or a job runs, else every 30
 - **An answer** has up to three rows for what it rests on: a task, meeting or Library page opens in the app, a link in the

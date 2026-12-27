@@ -50,11 +50,13 @@ import no.pradhan.agentview.nativeapp.app.NEW_CARD
 import no.pradhan.agentview.nativeapp.app.PROJECT_ROUTE
 import no.pradhan.agentview.nativeapp.app.TellPage
 import no.pradhan.agentview.nativeapp.app.away.refusedLine
+import no.pradhan.agentview.nativeapp.app.away.useMac
 import no.pradhan.agentview.nativeapp.app.codexPlace
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.Undoable
 import no.pradhan.agentview.nativeapp.app.hub.askCodex
 import no.pradhan.agentview.nativeapp.app.hub.codexText
+import no.pradhan.agentview.nativeapp.app.hub.follow
 import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.hub.lookAgain
 import no.pradhan.agentview.nativeapp.app.hub.searchRecent
@@ -63,6 +65,7 @@ import no.pradhan.agentview.nativeapp.app.hub.setSearchRecent
 import no.pradhan.agentview.nativeapp.app.meetingRoutes
 import no.pradhan.agentview.nativeapp.app.menu.openMenu
 import no.pradhan.agentview.nativeapp.app.routeTitle
+import no.pradhan.agentview.nativeapp.app.waiting.morningOpened
 import no.pradhan.agentview.nativeapp.codex.CodexPage.Board
 import no.pradhan.agentview.nativeapp.codex.CodexPage.Extra
 import no.pradhan.agentview.nativeapp.codex.CodexPage.Overview
@@ -136,6 +139,7 @@ import no.pradhan.agentview.nativeapp.codex.thread.ThreadOps
 import no.pradhan.agentview.nativeapp.codex.thread.ThreadPage
 import no.pradhan.agentview.nativeapp.codex.thread.Trouble
 import no.pradhan.agentview.nativeapp.codex.thread.answerCard
+import no.pradhan.agentview.nativeapp.codex.thread.answerOther
 import no.pradhan.agentview.nativeapp.codex.thread.pickCard
 import no.pradhan.agentview.nativeapp.codex.thread.runningQuestion
 import no.pradhan.agentview.nativeapp.codex.thread.syncEvery
@@ -493,8 +497,9 @@ private fun opensOf(hub: Hub, nav: CodexNav, browse: (String) -> Unit) = object 
         Opens.Told -> nav.push(TOLD_ROUTE)
     }
 
-    override fun chat(id: String) {
-        hub.link.value = DeepLink(chat = id)
+    override fun chat(id: String, mac: String?) {
+        if (mac != null) hub.useMac(mac)
+        if (mac == null) hub.link.value = DeepLink(chat = id) else hub.follow(DeepLink(chat = id))
     }
 
     override fun page(route: String) = nav.push(route)
@@ -532,6 +537,8 @@ private fun MordinPage(
         brief = true
         hub.shell.openBrief.value = false
     }
+    val going by hub.shell.goThrough.collectAsStateWithLifecycle()
+    LaunchedEffect(going) { if (going) brief = false }
     // The form, result or session a job's or routine's card opened.
     var sheet by rememberSaveable { mutableStateOf<RowSheet?>(null) }
     val ops = remember(hub) { ThreadOps(hub.codex) }
@@ -553,13 +560,14 @@ private fun MordinPage(
     )
     val log = remember(hub) { CardLog(PrefsKeyValue(hub.prefs)) }
     val trouble = remember(hub) { Trouble() }
-    val cards = CardDoes(log, opens, tasks, replies, hub::answerCard, hub::pickCard)
+    val cards = CardDoes(log, opens, tasks, replies, hub::answerCard, hub::pickCard, hub::answerOther)
     ThreadPage(st, profile, now, does) { last -> MordinSays(hub, st, profile, now, last, cards, trouble) }
     sheet?.let { RowCardSheets(hub, st, now, it, rowCards, { to -> sheet = to }, opens::open) }
     if (!brief) return
     val start = { card: String? ->
         brief = false
         log.chosen = card
+        hub.morningOpened()
     }
     val today = {
         brief = false

@@ -35,6 +35,7 @@ import no.pradhan.agentview.nativeapp.net.Pending
 import no.pradhan.agentview.nativeapp.net.asked
 import no.pradhan.agentview.nativeapp.sessions.askText
 import no.pradhan.agentview.nativeapp.sessions.folderName
+import no.pradhan.agentview.nativeapp.sessions.hasPlan
 import no.pradhan.agentview.nativeapp.sessions.rowAsk
 import no.pradhan.agentview.nativeapp.ui.agoShort
 
@@ -53,6 +54,7 @@ fun sentenceOf(card: Card, now: Long, titles: (String) -> String?): String? = wh
     is Card.Old -> null
     is Card.Same -> sameSentence(card.rows)
     is Card.Due -> card.why.ifEmpty { null }
+    is Card.OfBrief -> sentenceOf(card)
     is Card.Waits -> needSentence(card.need, titles)
 }
 
@@ -82,10 +84,15 @@ private fun brokenSentence(card: Card.Broken, now: Long): String {
     return "$head Meetings are as they were ${day}at ${clock(card.checked)}. New ones are missing until then."
 }
 
+// The same as in shared/chat/waitingWords.ts.
+private const val READ_IT = "Read it before it starts."
+internal const val READ_PLAN = "Read the plan"
+
 fun chatName(c: LiveChat) = c.title.ifBlank { "A chat" }
 
 // What a permission wants to run is on its card.
 private fun chatSentence(c: LiveChat): String {
+    if (c.hasPlan) return "${chatName(c)} has a plan. $READ_IT"
     val says = if (c.asked is Pending.Question) "has a question." else "waits for you."
     val asks = c.askText().takeIf { it.isNotEmpty() && c.rowAsk(readOnly = false) == null }
     return listOfNotNull("${chatName(c)} $says", asks?.let(::sentence)).joinToString(" ")
@@ -156,6 +163,7 @@ data class CardWords(val title: String, val line: String, val text: String? = nu
 
 fun cardWords(card: Card, now: Long, readOnly: Boolean, titles: (String) -> String?): CardWords? = when (card) {
     is Card.Refused, is Card.Full, is Card.Broken -> null
+    is Card.OfBrief -> (card as? Card.Other)?.chat?.let(::otherWords)
     is Card.Meeting -> if (card.joined) null else CardWords(meetingTitle(card.row), meetingLine(card.row))
     is Card.After -> CardWords(afterTitle(card), "From the meeting notes")
     is Card.Unsure -> CardWords(

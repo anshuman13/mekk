@@ -411,6 +411,13 @@ class Api(
         protocolJson.parseToJsonElement(get("/api/waiting/desktop")).jsonObject["active"]?.jsonPrimitive?.booleanOrNull
     }.getOrNull() == true
 
+    // What waits on the other Macs and what ended on all, for the cards of the brief, and a press on such a card.
+    suspend fun waitsElsewhere(): String = get("/api/waiting/others")
+    suspend fun pressElsewhere(body: String) = post("/api/waiting/press", body)
+
+    // The message of the morning goes from your other devices.
+    suspend fun morningOpened() = post("/api/morning/opened", "")
+
     override suspend fun answered(id: String): String = get("/api/waiting/answered?id=${enc(id)}")
 
     // Whether Mekk answers at this address.

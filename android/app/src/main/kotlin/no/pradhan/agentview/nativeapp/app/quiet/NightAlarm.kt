@@ -6,6 +6,7 @@ import android.app.AlarmManager
 import android.app.Application
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Build
 import no.pradhan.agentview.nativeapp.NoticeReceiver
 import no.pradhan.agentview.nativeapp.app.NoticeOp
 import no.pradhan.agentview.nativeapp.app.Notifier
@@ -19,7 +20,12 @@ object NightAlarm {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val due = PendingIntent.getBroadcast(app, 0, intent, flags)
         val at = nextTurn(quietOf(app).now.value, System.currentTimeMillis()) ?: return alarms.cancel(due)
-        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, due)
+        // Any other alarm can come an hour late.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()) {
+            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, due)
+        } else {
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, due)
+        }
     }
 }
 

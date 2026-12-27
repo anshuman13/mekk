@@ -213,6 +213,8 @@ and each session reports its driver's capabilities, so another provider can be a
 
 **The morning has one notification, when the quiet night ends.** It stands for everything the night kept silent, so the chats and builds of all Macs are in it and send nothing of their own. A chat that waited yesterday is named again for the same reason. When Mordin sends nothing within 5 minutes the chats show by themselves, so a Mordin that is off hides nothing. It replaces the one at 08:00 (27 Dec 2026).
 
+**A card about a chat on another Mac is answered through the Mac in use.** That Mac knows the request and keeps the answer while the other one is away, so both apps send the same press and need no address or login of the other Mac (27 Dec 2026).
+
 **The hours of the quiet nights travel between the Macs, without Mordin.** Every device keeps them itself and the newest change wins, so a night is silent also when Mordin or a Mac is off. A device that was away takes them when it is back (27 Dec 2026).
 
 **Mordin closes a task by itself only once.** A task you open again after Mordin closed it is never closed by Mordin again; before, that ended after 14 days. A chat that works on a task leaves it open too (26 Dec 2026).

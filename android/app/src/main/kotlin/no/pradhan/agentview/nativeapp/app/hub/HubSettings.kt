@@ -80,6 +80,7 @@ fun Hub.saveOrigin(value: String) {
     store.reset()
     codex.reset()
     setup.reset()
+    elsewhere.reset()
     workspace.value = Workspace()
     chatsRead.value = false
     chatsFailed.value = false

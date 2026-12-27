@@ -29,6 +29,7 @@ import no.pradhan.agentview.nativeapp.net.BuildApi
 import no.pradhan.agentview.nativeapp.net.ChatRun
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.net.ServerMessage
+import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.net.parsePending
 import no.pradhan.agentview.nativeapp.sessions.mutedIds
 
@@ -70,6 +71,14 @@ internal fun Hub.watchWaits() {
             }.distinctUntilChanged().conflate().collect { tell(it) }
     }
     viewModelScope.launch(Dispatchers.IO) { origin.collect { waitingOf(app).moved(it) } }
+}
+
+// You started the day or went through the message of the morning, so it goes from all your devices.
+internal fun Hub.morningOpened() {
+    viewModelScope.launch(Dispatchers.IO) {
+        waitingOf(app).opened()
+        if (!readOnly) attempt { api.morningOpened() }
+    }
 }
 
 private suspend fun Hub.tell(look: Look) {

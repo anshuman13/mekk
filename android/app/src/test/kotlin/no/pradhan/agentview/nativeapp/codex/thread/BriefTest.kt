@@ -9,6 +9,7 @@ import no.pradhan.agentview.nativeapp.codex.overview.HomeFixture.at
 import no.pradhan.agentview.nativeapp.codex.overview.HomeFixture.item
 import no.pradhan.agentview.nativeapp.codex.setup.SetupRow
 import no.pradhan.agentview.nativeapp.codex.toJson
+import no.pradhan.agentview.nativeapp.net.protocolJson
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -78,6 +79,52 @@ class BriefTest {
         val left = rows.copy(items = emptyList())
         assertEquals("chat:c2", front(left)?.key)
         assertEquals("chat:c1", front(left.copy(chats = chats.take(1)))?.key)
+    }
+
+    // What GET /api/waiting/others answers (server/src/integrations/waiting/card.ts).
+    private val told = """{"rows":[{"chat":"w","title":"Winter prices","mac":"Studio","from":"http://studio:7777",
+        "row":"r","request":"p1","head":"Winter prices needs you","text":"On Studio. Can it run this command?",
+        "detail":"bun scripts/prices.ts --dry","code":true,
+        "buttons":[{"id":"deny","label":"Deny"},{"id":"allow","label":"Allow"}]}],
+        "failed":[{"chat":"s","title":"Stock import","mac":"Laptop","line":"The connection was lost","at":${at(
+        "02:14"
+    )}}],
+        "built":[{"chat":"b","run":"9","title":"Online booking","mac":"Studio","from":"http://studio:7777",
+        "line":"Five screens to look at.","at":${at("04:00")}}]}"""
+
+    @Test fun chatsOfOtherMacsAndWhatEndedAreCardsOfTheBrief() {
+        val lines = listOf("chat:w", "failed:s", "built:9").mapIndexed { i, key -> line(key, i) }.toTypedArray()
+        val elsewhere = protocolJson.decodeFromString(Elsewhere.serializer(), told)
+        val all = CardRows(emptyList(), emptyList(), emptyList(), listOf(brief(*lines)), elsewhere)
+        val (other, failed, built) = cards(all)
+        assertEquals(other, front(all))
+        assertEquals("Winter prices needs you.", sentenceOf(other, morning) { null })
+        val words = CardWords("Can it run this command?", "On Studio", "bun scripts/prices.ts --dry")
+        assertEquals(words, cardWords(other, morning, false) { null })
+        assertEquals(listOf("Later", "Deny", "Allow"), labels(other))
+        assertEquals(listOf(Press.Later, Press.OpenChat), buttonsOf(other, readOnly = true))
+        val why = "Stock import failed. It stopped at 02:14. The connection was lost."
+        assertEquals(why, sentenceOf(failed, morning) { null })
+        assertEquals("Online booking is built. Five screens to look at.", sentenceOf(built, morning) { null })
+        assertEquals(listOf("Later", "Look at the first"), labels(built))
+        assertEquals("failed:s", front(all, Around(away = mapOf("chat:w" to morning + 1)))?.key)
+        assertEquals(BriefView.Loading, briefView(all.copy(elsewhere = null), emptyList(), null, morning, false))
+    }
+
+    @Test fun aQuestionOnAnotherMacHasItsAnswersWhenTheyFit() {
+        fun asks(vararg picks: String) = Card.Other(
+            OtherChat(
+                "g", "Gift cards", "Studio", "http://studio:7777", "r", "q1", "Gift cards has a question",
+                "On Studio. Should a gift card expire?",
+                buttons = picks.mapIndexed { i, label -> CardButton("pick:$i", label) }.reversed()
+            )
+        )
+        val card = asks("After 2 years", "Never")
+        assertEquals("Gift cards has a question. On Studio. Should a gift card expire?", sentenceOf(card, 0) { null })
+        assertNull(cardWords(card, 0, false) { null })
+        assertEquals(listOf("Later", "Never", "After 2 years"), labels(card))
+        assertEquals("pick:0", card.chat.presses(false)[Press.Pick]?.id)
+        assertEquals(listOf("Later", "Open chat"), labels(asks("a", "b", "c")))
     }
 
     @Test fun whatWasTappedInTheBriefIsOnTop() {

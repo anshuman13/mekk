@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,14 +19,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonRow
+import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.ListRow
+import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.Panel
 import io.github.anshuman13.tilework.Rest
 import io.github.anshuman13.tilework.Sheet
@@ -37,9 +42,12 @@ import io.github.anshuman13.tilework.noTaps
 import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.rememberCopyText
 import io.github.anshuman13.tilework.resting
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import no.pradhan.agentview.nativeapp.app.away.AnswerWait
 import no.pradhan.agentview.nativeapp.app.away.rememberAnswerWait
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.waiting.morningOpened
 import no.pradhan.agentview.nativeapp.codex.AskFirst
 import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.LocalMeetingTitles
@@ -54,6 +62,7 @@ import no.pradhan.agentview.nativeapp.codex.clock
 import no.pradhan.agentview.nativeapp.codex.meetingTitle
 import no.pradhan.agentview.nativeapp.codex.overview.Need
 import no.pradhan.agentview.nativeapp.codex.overview.TODAY_ROUTE
+import no.pradhan.agentview.nativeapp.codex.overview.briefToday
 import no.pradhan.agentview.nativeapp.codex.overview.focusOf
 import no.pradhan.agentview.nativeapp.codex.overview.homeDayOf
 import no.pradhan.agentview.nativeapp.codex.overview.isCalendar
@@ -91,6 +100,7 @@ internal fun MordinSays(
 ) {
     val connected by hub.connected.collectAsStateWithLifecycle()
     WhileStarted(connected) { if (connected) hub.setup.look() }
+    val going = goesThrough(hub, st, profile, now, does.log)
     var writing by rememberSaveable { mutableStateOf<String?>(null) }
     val joined = does.log.joined
     val said = does.log.said
@@ -105,6 +115,7 @@ internal fun MordinSays(
     val card = front.takeIf { !waits || it is Card.Refused }
     if (askOf(card) == null) SideEffect { desk.change.open = null }
     if (waits && card == null) return
+    if (going) return Loading("Loading the brief…")
     val key = card?.key ?: QUIET
     val since = remember(key) { does.log.firstSeen(key, now) }
     Column(
@@ -122,6 +133,36 @@ internal fun MordinSays(
     }
 }
 
+// How long the brief is waited for.
+private const val BRIEF_WAIT_MS = 15_000L
+
+// Reads the chats the brief names, and the brief itself first after Go through it on the message of the morning, which
+// can come before it. True until that is read.
+@Composable
+private fun goesThrough(hub: Hub, st: CodexState, profile: String?, now: Long, log: CardLog): Boolean {
+    val lines = remember(st.briefs, profile, now / MINUTE_MS) { briefToday(st.briefs, profile, now) }
+    val names = lines.orEmpty().any(::aboutChat)
+    val mac by hub.origin.collectAsStateWithLifecycle()
+    WhileStarted(names, mac) {
+        while (names) {
+            hub.elsewhere.look()
+            delay(ELSEWHERE_MS)
+        }
+    }
+    val going by hub.shell.goThrough.collectAsStateWithLifecycle()
+    LaunchedEffect(going) {
+        if (!going) return@LaunchedEffect
+        log.chosen = null
+        hub.morningOpened()
+        withTimeoutOrNull(BRIEF_WAIT_MS) {
+            if (lines == null) hub.codex.sync()
+            hub.elsewhere.look()
+        }
+        hub.shell.goThrough.value = false
+    }
+    return going
+}
+
 @Composable
 internal fun rowsNow(hub: Hub, st: CodexState): CardRows {
     val live by hub.store.state.select { it.live }
@@ -130,7 +171,8 @@ internal fun rowsNow(hub: Hub, st: CodexState): CardRows {
     val items = st.items.filterNot { it.key in sends.leaving || sends.of(it.key) is Sending.Sent }
     // One you answered goes on once its Undo is over.
     val chats = live.filter { c -> c.asked?.id?.let(hub.answers::of) == null }
-    return CardRows(chats, items, st.meetings, st.briefs)
+    val elsewhere = hub.elsewhere.now?.let { e -> e.copy(rows = e.rows.filter { hub.answers.of(it.request) == null }) }
+    return CardRows(chats, items, st.meetings, st.briefs, elsewhere)
 }
 
 // What fails or needs a new sign-in, with when it last worked.
@@ -149,8 +191,11 @@ private fun isAnswering(last: Message?, st: CodexState, now: Long) =
 @Composable
 private fun Sentence(card: Card, now: Long, does: CardDoes, failed: String?) {
     val say = failed?.let(::failedLine) ?: sentenceOf(card, now, LocalMeetingTitles.current) ?: return
-    SayText(say, { does.openCard(card) }.takeIf { card is Card.Waits || card is Card.Meeting || card is Card.Same })
+    SayText(say, { does.openCard(card) }.takeIf { opensOnTap(card) })
 }
+
+private fun opensOnTap(card: Card) = card is Card.Waits || card is Card.Meeting || card is Card.Same ||
+    card is Card.OfBrief
 
 // What is in the way now; trouble remembers it, to say when it is over.
 @Composable
@@ -369,7 +414,8 @@ private fun LaterRows(times: List<Pair<String, Long>>, onDismiss: () -> Unit, on
 
 private fun askOf(card: Card?) = (card as? Card.Waits)?.need as? Need.Ask
 
-private fun askId(card: Card) = ((card as? Card.Waits)?.need as? Need.Chat)?.chat?.asked?.id
+private fun askId(card: Card) =
+    ((card as? Card.Waits)?.need as? Need.Chat)?.chat?.asked?.id ?: (card as? Card.Other)?.chat?.request
 
 @Composable
 internal fun CardHead(title: String, line: String) = Column {
@@ -377,12 +423,25 @@ internal fun CardHead(title: String, line: String) = Column {
     if (line.isNotEmpty()) Text(line, style = Type.meta, color = palette.fgMuted)
 }
 
+// code: it is what Allow would run.
+@Composable
+private fun MoreText(text: String, code: Boolean) {
+    if (code) CommandText(text) else Text(text, style = Type.body, color = palette.fg)
+}
+
+@Composable
+private fun CommandText(text: String) = Row(verticalAlignment = Alignment.CenterVertically) {
+    val copy = rememberCopyText()
+    Text(text, Modifier.weight(1f), style = Type.body.copy(fontFamily = FontFamily.Monospace), color = palette.fg)
+    IconBtn("copy", "Copy", { copy(text, "Command") })
+}
+
 // change is what became of the draft after a line in the box, in place of where it is from.
 @Composable
 private fun ColumnScope.CardBody(card: Card, words: CardWords, reply: ReplyEdit?, change: String?) {
     CardHead(words.title, change ?: words.line)
     if (card is Card.Meeting) card.before.forEach { Step(it) }
-    if (words.text != null) Text(words.text, style = Type.body, color = palette.fg)
+    if (words.text != null) MoreText(words.text, code = (card as? Card.Other)?.chat?.code == true)
     val ask = askOf(card) ?: return
     when {
         reply == null || !(ask.drafted || reply.editing) -> Unit
@@ -412,7 +471,7 @@ private val ANSWERS = setOf(Press.Deny, Press.Allow, Press.Pick, Press.Other, Pr
 @Composable
 private fun answerWaitOf(hub: Hub, card: Card, buttons: List<Press>): String? =
     rememberAnswerWait(hub, mordins = askOf(card) != null)
-        .takeIf { card is Card.Waits && buttons.any(ANSWERS::contains) }
+        .takeIf { (card is Card.Waits || card is Card.Other) && buttons.any(ANSWERS::contains) }
 
 private val RETRY_ALONE = listOf(Press.Retry)
 
