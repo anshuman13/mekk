@@ -364,7 +364,7 @@ class DraftReplyTest {
         assertEquals(listOf("ReplyLogic.kt"), callers(Regex("""\b(sendReply|sendMail)\b""")))
         assertEquals(listOf("ReplyEdit.kt", "SameSend.kt"), callers(Regex("""replies\.send\(""")))
         assertEquals(listOf("SamePage.kt"), callers(Regex("""\bSameSend\(""")) - "SameSend.kt")
-        assertEquals(listOf("CardDoes.kt", "DraftedReply.kt"), callers(Regex("""\.send\(replies""")))
+        assertEquals(listOf("CardDoes.kt", "TaskAsk.kt"), callers(Regex("""\.send\((c\.)?replies""")))
         val routes = Regex("""assistant/(slack|gmail)/reply""")
         assertEquals(listOf("Api.kt"), callers(routes))
     }

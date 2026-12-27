@@ -124,10 +124,6 @@ private fun finishedPage(items: List<Row>, more: Int, now: Long): TaskPageOf {
     return TaskPageOf(all.take(more + 1), next?.let { "${it.label} and before" })
 }
 
-// How many tasks today has, with those that are late.
-fun countToday(items: List<Row>, profile: String?, now: Long) =
-    ours(items, profile).count { r -> isOpen(r) && dueOf(r)?.let { it < dayEnd(now) } == true }
-
 private fun ours(items: List<Row>, profile: String?) = items.filter { !it.deleted && matchesProfile(profile, it) }
 
 // profile is what the whole app shows; more is how often the last line of the page was tapped.

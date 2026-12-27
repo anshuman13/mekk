@@ -294,10 +294,6 @@ class TaskActions(
     fun deleteNote(r: Row) = change(r, mapOf("deleted" to true), "Note deleted")
     fun undoable(text: String, undo: () -> Unit) = snack(text, undo)
     fun say(text: String) = snack(text, null)
-    fun snoozeAsk(
-        r: Row,
-        until: Long
-    ) = change(r, mapOf("snoozed_until" to until), "Snoozed to ${whenText(until, now())}")
 
     // Dismissing keeps the drafts and sends nothing; one undo restores each row whose status has not changed since.
     fun dismissAll(rows: List<Row>) {
@@ -311,27 +307,6 @@ class TaskActions(
         }
     }
 
-    fun notMineAll(rows: List<Row>) {
-        val done = rows.filter { store.update(it, mapOf("status" to "dismissed")) }
-        if (done.isEmpty()) return
-        snack(if (done.size == 1) "Moved to Not mine" else "Moved ${done.size} to Not mine") {
-            done.forEach { r ->
-                val cur = store.current(r)
-                if (cur.status == "dismissed") store.update(cur, mapOf("status" to "unassigned"))
-            }
-        }
-    }
-
-    fun restoreAll(rows: List<Row>) {
-        val done = rows.filter { store.update(it, reopenPatch(it.str("tags"), "suggested")) }
-        if (done.isEmpty()) return
-        snack(if (done.size == 1) "Back to unassigned" else "${done.size} back to unassigned") {
-            done.forEach { r ->
-                val cur = store.current(r)
-                if (cur.status == "unassigned") store.update(cur, mapOf("status" to r.status, "tags" to r.str("tags")))
-            }
-        }
-    }
     fun acceptAll(rows: List<Row>) {
         val done = rows.filter { store.update(it, acceptPatch(it)) }
         if (done.isEmpty()) return

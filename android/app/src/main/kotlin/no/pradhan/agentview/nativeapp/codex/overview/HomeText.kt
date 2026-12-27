@@ -3,14 +3,11 @@ package no.pradhan.agentview.nativeapp.codex.overview
 import no.pradhan.agentview.nativeapp.codex.MINUTE_MS
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.clock
-import no.pradhan.agentview.nativeapp.codex.profileLabel
 import no.pradhan.agentview.nativeapp.codex.setup.SetupRow
 import no.pradhan.agentview.nativeapp.codex.setup.button
 import no.pradhan.agentview.nativeapp.codex.shownTitle
 import no.pradhan.agentview.nativeapp.codex.tasks.taskOrigin
 import no.pradhan.agentview.nativeapp.codex.tasks.withoutEstimate
-import no.pradhan.agentview.nativeapp.net.LiveChat
-import no.pradhan.agentview.nativeapp.sessions.askText
 import no.pradhan.agentview.nativeapp.ui.UNTITLED
 
 // The words for what needs you.
@@ -20,9 +17,6 @@ fun needTitle(n: Need) = when (n) {
     is Need.Ask -> withoutEstimate(shownTitle(n.row))
     is Need.Confirm -> withoutEstimate(shownTitle(n.row))
 }
-
-// What the chat asks or why its run waits, on one line.
-fun chatAsk(c: LiveChat) = c.askText().lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: "Needs you"
 
 // Slack gives a full name, of which the first word is enough in a row.
 fun shortPerson(r: Row) = askPerson(r).let { if (r.source == "slack") it.substringBefore(' ') else it }
@@ -47,15 +41,3 @@ fun isCalendar(row: String) = row.startsWith(SCAN + CALENDAR)
 
 // A part that was never set up is only in Status, except the sign-in no chat starts without.
 fun isFault(r: SetupRow) = r.state != "missing" || r.button?.kind == "signin"
-
-// The one line for what is broken, "Work calendar is not syncing", and how many more there are; null when all is well.
-// A calendar comes from the hub's scans and from the setup rows, whichever is read first.
-fun faultLine(setup: List<SetupRow>, scans: List<SyncScan>): String? {
-    val faults = setup.filter(::isFault)
-    val calendars = (failedCalendars(scans).map { it.scan } + faults.map { it.id.removePrefix(SCAN) })
-        .filter { it.startsWith(CALENDAR) }.distinct()
-    val lines = calendars.map { "${profileLabel(it.removePrefix(CALENDAR))} calendar is not syncing" } +
-        faults.filterNot { isCalendar(it.id) }.map { it.text.substringBefore(": ") }
-    val first = lines.firstOrNull() ?: return null
-    return if (lines.size > 1) "$first, ${lines.size - 1} more" else first
-}

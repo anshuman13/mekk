@@ -153,27 +153,22 @@ private fun AfterBody(card: Card.After, left: Set<String>, onTick: (String) -> U
 
 // The reply, which Change opens as a field. Mordin can change it too.
 @Composable
-internal fun ReplyPart(hub: Hub, row: HubRow, reply: ReplyEdit) {
+internal fun ReplyPart(hub: Hub, row: HubRow, reply: ReplyEdit, foot: @Composable () -> Unit = {}) {
     val written = reply.picked(row) != null
     if (!written && !reply.editing && reply.sending == null) return
     val asked = reply.asking?.takeIf { reply.sending != null } ?: reply.askedInstead(row)
-    if (asked != null) {
-        return WordsBox("Your question to ${asked.who}", "") {
-            Text(asked.question, style = Type.body, color = palette.fg)
-            if (reply.error.isNotEmpty()) Text(reply.error, style = Type.subheadline, color = palette.err)
-        }
-    }
-    WordsBox("Reply", noteOf(hub, row, reply)) {
-        if (reply.sending != null) {
-            Text(
-                reply.text(row),
-                style = Type.body,
-                color = palette.fg
-            )
-        } else {
-            ReplyWords(reply, row)
+    val head = asked?.let { "Your question to ${it.who}" to "" } ?: ("Reply" to noteOf(hub, row, reply))
+    WordsBox(head.first, head.second) {
+        when {
+            asked != null -> {
+                Text(asked.question, style = Type.body, color = palette.fg)
+                if (reply.error.isNotEmpty()) Text(reply.error, style = Type.subheadline, color = palette.err)
+            }
+            reply.sending != null -> Text(reply.text(row), style = Type.body, color = palette.fg)
+            else -> ReplyWords(reply, row)
         }
         if (reply.editing && written) LetChange(hub, row, reply)
+        foot()
     }
 }
 

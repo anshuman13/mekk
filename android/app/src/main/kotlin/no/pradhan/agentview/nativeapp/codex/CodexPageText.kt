@@ -20,6 +20,8 @@ import no.pradhan.agentview.nativeapp.codex.board.projectLabel
 import no.pradhan.agentview.nativeapp.codex.jobs.jobsOf
 import no.pradhan.agentview.nativeapp.codex.meetings.jsonList
 import no.pradhan.agentview.nativeapp.codex.meetings.peopleOf
+import no.pradhan.agentview.nativeapp.codex.needs.NEED_ROUTE
+import no.pradhan.agentview.nativeapp.codex.sheets.TASK_ROUTE
 import no.pradhan.agentview.nativeapp.codex.tasks.TASKS_ROUTE
 import no.pradhan.agentview.nativeapp.codex.tasks.TaskView
 import no.pradhan.agentview.nativeapp.codex.tasks.taskPage
@@ -45,11 +47,11 @@ fun codexPageText(
     now: Long
 ): PageText {
     val lists = CodexLists(st, profile, board, now)
-    val task = shown.task?.let { k -> live(st.items, k) }
     // The conversation is about the tasks too.
-    val route = shown.route?.takeIf { it != TALK_ROUTE } ?: (shown.page as? CodexPage.Extra)?.root
+    val route = shown.route?.takeIf {
+        it != TALK_ROUTE && !it.startsWith(NEED_ROUTE)
+    } ?: (shown.page as? CodexPage.Extra)?.root
     return when {
-        task != null -> pageText("Tasks", "a task") { task(task) }
         route != null -> lists.route(route.substringBefore('#'))
         shown.page == CodexPage.Board -> lists.board()
         shown.page == CodexPage.Projects -> pageText("Projects") { list("Projects", board.rows(st.items).projects) }
@@ -125,6 +127,7 @@ private class CodexLists(val st: CodexState, val profile: String?, val board: Bo
                 opened("Meetings", "a meeting", st.meetings, key.substringBefore('#')) { meeting(it) }
             route.startsWith("wiki:") -> opened("Library", "a page", st.pages, key) { wikiPage(it) }
             route.startsWith("job:") -> opened("Routines", "a routine", st.jobs, key) { job(it) }
+            route.startsWith(TASK_ROUTE) -> opened("Tasks", "a task", st.items, key) { task(it) }
             route.startsWith(TASKS_ROUTE) -> viewOf(route).let { pageText(it.title) { taskParts(it) } }
             route.startsWith("person:") -> pageText("Meetings", key) { fact("Open person", key) }
             else -> list(route)

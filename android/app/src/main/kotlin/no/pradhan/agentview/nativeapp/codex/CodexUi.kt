@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -36,7 +34,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.dp
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ButtonVariant
@@ -44,6 +41,7 @@ import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.MenuEntries
 import io.github.anshuman13.tilework.MenuEntry
 import io.github.anshuman13.tilework.MoreButton
+import io.github.anshuman13.tilework.Panel
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
@@ -269,34 +267,20 @@ fun ChangedElsewhere(field: TwoTexts, modifier: Modifier = Modifier) {
         return
     }
     val (inMine, inOther) = remember(field.typed, field.other) { wordMarks(field.typed, field.other) }
-    Column(modifier, Arrangement.spacedBy(Tokens.sp8)) {
-        Text("This text was changed in two places.", style = Type.label, color = palette.fgMuted)
-        OneOfTwo("Here, now", field.typed, inMine)
-        OneOfTwo(field.otherFrom(System.currentTimeMillis()), field.other, inOther)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
-            field.keepBoth?.let { Button("Keep both", it, variant = ButtonVariant.Filled, size = ButtonSize.Sm) }
-            Button("Keep the other", { field.settle(mine = false) }, size = ButtonSize.Sm)
-            Button("Keep this one", { field.settle(mine = true) }, size = ButtonSize.Sm)
-        }
+    Column(modifier.padding(vertical = Tokens.sp4), Arrangement.spacedBy(Tokens.sp4)) {
+        OneOfTwo("Here, not saved", field.typed, inMine) { field.settle(mine = true) }
+        OneOfTwo(field.otherFrom(System.currentTimeMillis()), field.other, inOther) { field.settle(mine = false) }
+        field.keepBoth?.let { Button("Keep both", it, variant = ButtonVariant.Raised, size = ButtonSize.Sm) }
     }
 }
 
 @Composable
-private fun OneOfTwo(head: String, text: String, marks: List<IntRange>) {
-    val shape = RoundedCornerShape(Tokens.sp12)
-    Column(Modifier.fillMaxWidth().border(1.dp, palette.border, shape).padding(Tokens.sp12)) {
-        Text(head, style = Type.label, color = palette.fgMuted)
-        if (text.isBlank()) {
-            Text("No text", style = Type.callout, color = palette.fgMuted)
-        } else {
-            val mark = SpanStyle(background = palette.accentSoft)
-            Text(
-                AnnotatedString(text, marks.map { AnnotatedString.Range(mark, it.first, it.last + 1) }),
-                style = Type.callout,
-                color = palette.fg
-            )
-        }
-    }
+private fun OneOfTwo(head: String, text: String, marks: List<IntRange>, onKeep: () -> Unit) = Panel {
+    Text(head, style = Type.subheadline, color = palette.fgMuted)
+    val mark = SpanStyle(background = palette.accentSoft)
+    val words = AnnotatedString(text, marks.map { AnnotatedString.Range(mark, it.first, it.last + 1) })
+    Text(if (text.isBlank()) AnnotatedString("No text") else words, style = Type.body, color = palette.fg)
+    Button("Keep", onKeep, variant = ButtonVariant.Raised, size = ButtonSize.Sm)
 }
 
 @Composable

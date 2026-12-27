@@ -19,7 +19,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -122,15 +121,15 @@ import no.pradhan.agentview.nativeapp.codex.search.SearchMemory
 import no.pradhan.agentview.nativeapp.codex.search.SearchPage
 import no.pradhan.agentview.nativeapp.codex.search.SearchShow
 import no.pradhan.agentview.nativeapp.codex.search.SearchWords
-import no.pradhan.agentview.nativeapp.codex.sheets.EditorSheet
+import no.pradhan.agentview.nativeapp.codex.sheets.TASK_ROUTE
+import no.pradhan.agentview.nativeapp.codex.sheets.TaskScreen
+import no.pradhan.agentview.nativeapp.codex.sheets.TaskWays
 import no.pradhan.agentview.nativeapp.codex.tasks.TASKS_ROUTE
 import no.pradhan.agentview.nativeapp.codex.tasks.TaskLinks
 import no.pradhan.agentview.nativeapp.codex.tasks.TaskPicks
 import no.pradhan.agentview.nativeapp.codex.tasks.TasksMenu
 import no.pradhan.agentview.nativeapp.codex.tasks.TasksPage
 import no.pradhan.agentview.nativeapp.codex.tasks.meetingTitles
-import no.pradhan.agentview.nativeapp.codex.tasks.noteOf
-import no.pradhan.agentview.nativeapp.codex.tasks.taskTitle
 import no.pradhan.agentview.nativeapp.codex.thread.Opens
 import no.pradhan.agentview.nativeapp.codex.thread.RowCardDoes
 import no.pradhan.agentview.nativeapp.codex.thread.RowCardSheets
@@ -156,7 +155,6 @@ import no.pradhan.agentview.nativeapp.ui.openLink
 private class CodexNav(val page: CodexPage, val route: String?, val push: (String) -> Unit, val pop: () -> Unit) {
     var onRefresh: () -> Unit = {}
 
-    var editKey by mutableStateOf<String?>(null)
     var picked by mutableStateOf<Set<String>?>(null)
 
     val board = BoardSheets()
@@ -167,21 +165,16 @@ private class CodexNav(val page: CodexPage, val route: String?, val push: (Strin
     val tab get() = tabOf(page).takeIf { route == null }
 
     // A task or a project you type in has no pull: the scroll to the cursor as the keyboard opens counts as one.
-    val typed get() = route?.startsWith(CARD_ROUTE) == true || route?.startsWith(PROJECT_ROUTE) == true
+    val typed get() = listOf(CARD_ROUTE, PROJECT_ROUTE, TASK_ROUTE).any { route?.startsWith(it) == true }
 
     // A task of the Board has its page there.
-    fun openRow(r: Row) = if (r.status == CARD) push(CARD_ROUTE + r.key) else editKey = r.key
-
-    fun saved() = editKey.orEmpty()
-
-    fun restored(key: String) = apply { editKey = key.ifEmpty { null } }
+    fun openRow(r: Row) = push(if (r.status == CARD) CARD_ROUTE + r.key else TASK_ROUTE + r.key)
 }
 
 @Composable
 private fun rememberCodexNav(hub: Hub, page: CodexPage, route: String?, onBack: () -> Unit): CodexNav {
     val back by rememberUpdatedState(onBack)
-    val new = { CodexNav(page, route, { hub.go(codexPlace(it)) }, { back() }) }
-    return rememberSaveable(saver = Saver({ it.saved() }, { new().restored(it) }), init = new)
+    return remember(page, route) { CodexNav(page, route, { hub.go(codexPlace(it)) }, { back() }) }
 }
 
 @Composable
@@ -219,13 +212,13 @@ fun CodexScreen(hub: Hub, page: CodexPage = Overview, route: String? = null, onB
     val filterKey by hub.codexFilter.collectAsStateWithLifecycle()
     val profile = filterKey.takeIf { it != "all" }
     val nav = rememberCodexNav(hub, page, route, onBack)
-    TellPage { hub.codexText(CodexShown(page, route, nav.editKey)) }
+    TellPage { hub.codexText(CodexShown(page, route)) }
     var refreshing by remember { mutableStateOf(false) }
     val now = rememberCodexNow(hub, st)
     val scope = rememberCoroutineScope()
     val (actions, ops) = remember(hub) { codexOps(hub) }
-    val editing = nav.editKey?.let { k -> st.items.firstOrNull { it.key == k && !it.deleted } }
-    OpenOnPage(hub, nav, filterKey, gone = editing == null && st.loaded)
+    LaunchedEffect(filterKey, nav.route) { nav.picked = null }
+    BackHandler(nav.picked != null) { nav.picked = null }
     val refresh = {
         scope.launch {
             refreshing = true
@@ -245,7 +238,6 @@ fun CodexScreen(hub: Hub, page: CodexPage = Overview, route: String? = null, onB
                 }
             }
         }
-        CodexSheetsHost(hub, st, nav, profile, now, actions, ops, editing)
     }
 }
 
@@ -273,21 +265,6 @@ private fun codexOps(hub: Hub): Pair<TaskActions, CodexOps> {
     val say = { text: String, undo: (() -> Unit)? -> hub.notify(text, undo) }
     val replies = ReplyOps(hub.api, hub.writes, hub.codex, say, hub.replies.last)
     return TaskActions(hub.codex, say) to CodexOps(PinActions(hub.codex, say), ReviewOps(hub.codex, say), replies)
-}
-
-// The task a link opens, and what closes by itself or with Back. gone: the open task is not there.
-@Composable
-private fun OpenOnPage(hub: Hub, nav: CodexNav, filterKey: String, gone: Boolean) {
-    val openTask by hub.shell.openTask.collectAsStateWithLifecycle()
-    LaunchedEffect(openTask) {
-        if (openTask != null && onTasks(nav)) {
-            nav.editKey = openTask
-            hub.shell.openTask.value = null
-        }
-    }
-    LaunchedEffect(gone, nav.editKey) { if (gone) nav.editKey = null }
-    LaunchedEffect(filterKey, nav.route) { nav.picked = null }
-    BackHandler(nav.picked != null) { nav.picked = null }
 }
 
 @Composable
@@ -334,8 +311,8 @@ private fun PageLoading(nav: CodexNav, st: CodexState) = when {
 // The pages that have a name of their own.
 private val OWN_HEADER =
     listOf(
-        "meeting:", "series:", "person:", "wiki:", CARD_ROUTE, PROJECT_ROUTE, SAME_ROUTE, TOLD_ROUTE, TASKS_ROUTE,
-        SEARCH_ROUTE, NEED_ROUTE, PLAN_ROUTE
+        "meeting:", "series:", "person:", "wiki:", CARD_ROUTE, PROJECT_ROUTE, TASK_ROUTE, SAME_ROUTE, TOLD_ROUTE,
+        TASKS_ROUTE, SEARCH_ROUTE, NEED_ROUTE, PLAN_ROUTE
     )
 
 private fun ownHeader(nav: CodexNav, st: CodexState) = titledBelow(nav) ||
@@ -605,6 +582,10 @@ private fun ExtraPage(
     val extra = nav.extra ?: return
     when {
         extra.startsWith(SAME_ROUTE) -> SamePage(hub, st, extra, ops.replies, nav.pop)
+        extra.startsWith(TASK_ROUTE) -> {
+            val ways = TaskWays(nav.pop, { nav.push("meeting:${it.key}") }, nav::openRow)
+            TaskScreen(hub, st, extra.removePrefix(TASK_ROUTE), now, actions, ops.replies, ways)
+        }
         extra.startsWith(TOLD_ROUTE) -> ToldPage(hub, st, profile, extra, nav.push, nav.pop)
         extra.startsWith(PLAN_ROUTE) -> {
             val open = { r: Row -> if (r.table == "meetings") nav.push("meeting:${r.key}") else nav.openRow(r) }
@@ -684,36 +665,4 @@ private fun ProjectScreen(hub: Hub, st: CodexState, name: String, nav: CodexNav)
 private fun newTask(hub: Hub, nav: CodexNav) {
     hub.board.new.begin(hub.board.project)
     nav.push(NEW_CARD)
-}
-
-@Composable
-private fun CodexSheetsHost(
-    hub: Hub,
-    st: CodexState,
-    nav: CodexNav,
-    profile: String?,
-    now: Long,
-    actions: TaskActions,
-    ops: CodexOps,
-    editing: Row?
-) {
-    val scope = rememberCoroutineScope()
-    val give: (Row) -> Unit = { r ->
-        hub.askCodex(taskChatPrompt(r.id, taskTitle(r), noteOf(r.text.orEmpty()), r.sourceUrl), r.profile)
-    }
-    editing?.let { row ->
-        val from = taskMeeting(row, st.meetings)
-        EditorSheet(hub, row, now, actions, ops.replies, from, {
-            nav.push(
-                "meeting:${it.key}"
-            )
-        }, give, { id ->
-            scope.launch {
-                if (hub.openSaved(id)) {
-                    nav.editKey = null
-                    hub.link.value = DeepLink(view = "agents")
-                }
-            }
-        }) { nav.editKey = null }
-    }
 }

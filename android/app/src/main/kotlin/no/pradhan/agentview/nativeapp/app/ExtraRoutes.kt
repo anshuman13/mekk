@@ -47,6 +47,7 @@ import no.pradhan.agentview.nativeapp.codex.needs.NEED_ROUTE
 import no.pradhan.agentview.nativeapp.codex.overview.saidOf
 import no.pradhan.agentview.nativeapp.codex.plan.On
 import no.pradhan.agentview.nativeapp.codex.plan.PLAN_ROUTE
+import no.pradhan.agentview.nativeapp.codex.sheets.TASK_ROUTE
 import no.pradhan.agentview.nativeapp.codex.tasks.TASKS_ROUTE
 import no.pradhan.agentview.nativeapp.codex.wiki.LibraryNav
 import no.pradhan.agentview.nativeapp.codex.wiki.LibrarySheets
@@ -82,6 +83,7 @@ fun routeTitle(route: String, st: CodexState): String = when {
 private fun dayOrJob(route: String, st: CodexState) = when {
     route.startsWith(PLAN_ROUTE) -> On.Today.title
     route.startsWith(NEED_ROUTE) -> "Today"
+    route.startsWith(TASK_ROUTE) -> "Task"
     else -> jobTitle(route, st)
 }
 

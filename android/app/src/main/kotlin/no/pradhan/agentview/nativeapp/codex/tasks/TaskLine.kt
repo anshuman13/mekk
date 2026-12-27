@@ -11,6 +11,7 @@ import no.pradhan.agentview.nativeapp.codex.overview.askWho
 import no.pradhan.agentview.nativeapp.codex.overview.asked
 import no.pradhan.agentview.nativeapp.codex.overview.hasTime
 import no.pradhan.agentview.nativeapp.codex.search.cardWord
+import no.pradhan.agentview.nativeapp.codex.sheets.toConfirm
 import no.pradhan.agentview.nativeapp.codex.shownTitle
 import no.pradhan.agentview.nativeapp.ui.RingState
 
@@ -25,7 +26,7 @@ fun taskTitle(row: Row) = withoutEstimate(shownTitle(row))
 
 fun taskRing(row: Row) = when {
     isClosed(row) -> RingState.Done
-    fromPeople(row) -> RingState.NeedsYou
+    toConfirm(row) -> RingState.NeedsYou
     else -> RingState.Task
 }
 

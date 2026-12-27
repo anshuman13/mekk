@@ -38,9 +38,6 @@ class ShellState {
     // The chats the swipes on the title went through.
     var trail = ChatTrail()
 
-    // The task a link opens, taken by Tasks.
-    val openTask = MutableStateFlow<String?>(null)
-
     // What the last search of All meetings found in the transcripts.
     val heard = MutableStateFlow<Heard?>(null)
 

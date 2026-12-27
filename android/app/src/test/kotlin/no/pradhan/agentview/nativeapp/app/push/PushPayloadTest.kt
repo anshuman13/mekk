@@ -18,7 +18,6 @@ import no.pradhan.agentview.nativeapp.app.menu.PULLS_ROUTE
 import no.pradhan.agentview.nativeapp.app.parseDeepLink
 import no.pradhan.agentview.nativeapp.app.placeFor
 import no.pradhan.agentview.nativeapp.app.quiet.Quiet
-import no.pradhan.agentview.nativeapp.app.taskOf
 import no.pradhan.agentview.nativeapp.codex.CodexState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -91,7 +90,7 @@ class PushPayloadTest {
 
     @Test fun everyTargetOpensItsPlaceAndAGoneOneItsList() {
         val rows = mapOf(
-            "task" to listOf("tasks", "tasks"),
+            "task" to listOf("task:work:x", "tasks"),
             "meeting" to listOf("meeting:work:x", "meetings"),
             "routine" to listOf("job:work:x", "list/jobs")
         )
@@ -100,7 +99,7 @@ class PushPayloadTest {
             assertEquals(type, routes, listOf(route(link), route(listOfRow(link.row!!))))
             assertTrue(type, isGone(link.row!!, CodexState(loaded = true)))
         }
-        assertEquals("work:x", taskOf(opens(PushTarget("task", "x", "work"))))
+        assertEquals("task:work:x", route(opens(PushTarget("task", "x", "work"))))
         val thread = listOf("mordin", "new").associateWith { "talk" }
         val brief = listOf("brief", "go").associateWith { "need:brief" }
         val views = mapOf("tasks" to "tasks", "sessions" to "sessions") + thread + brief

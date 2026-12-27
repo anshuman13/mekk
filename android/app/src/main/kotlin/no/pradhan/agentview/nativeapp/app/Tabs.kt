@@ -61,7 +61,7 @@ fun codexPlace(route: String) =
 // Where a link goes, null for nowhere. `chat` is the open one.
 fun placeFor(link: DeepLink, chat: Place): Place? = when {
     link.codexRoute != null -> codexPlace(link.codexRoute)
-    link.row != null -> if (taskOf(link) != null) Place(Tab.Tasks.route) else Place(link.row)
+    link.row != null -> Place(link.row)
     link.action == Shortcut.ADD_TASK -> Place(TALK_ROUTE)
     link.action == Shortcut.NEW_CHAT -> Place(NEW_ROUTE)
     link.chat != null || link.session != null -> chatPage(link, chat)
@@ -80,9 +80,6 @@ private fun chatPage(link: DeepLink, chat: Place) = when (link.page) {
 }
 
 private fun pullPlace(link: DeepLink) = Place(PULLS_ROUTE, link.pr?.toString().orEmpty())
-
-// The task a link opens over Tasks.
-fun taskOf(link: DeepLink) = link.row?.takeIf { it.startsWith("task:") }?.substringAfter(':')
 
 private val MORDIN_VIEWS =
     mapOf("talk" to TALK_ROUTE, "brief" to NEED_ROUTE + BRIEF, "go" to NEED_ROUTE + BRIEF)

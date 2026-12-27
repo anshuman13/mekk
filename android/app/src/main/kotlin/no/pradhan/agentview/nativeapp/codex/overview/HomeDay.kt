@@ -1,6 +1,5 @@
 package no.pradhan.agentview.nativeapp.codex.overview
 
-import io.github.anshuman13.tilework.plural
 import no.pradhan.agentview.nativeapp.codex.MORNING
 import no.pradhan.agentview.nativeapp.codex.NOON
 import no.pradhan.agentview.nativeapp.codex.Row
@@ -8,7 +7,6 @@ import no.pradhan.agentview.nativeapp.codex.atHour
 import no.pradhan.agentview.nativeapp.codex.codexZone
 import no.pradhan.agentview.nativeapp.codex.dayEnd
 import no.pradhan.agentview.nativeapp.codex.dayStart
-import no.pradhan.agentview.nativeapp.codex.daysFrom
 import no.pradhan.agentview.nativeapp.codex.hourOf
 import no.pradhan.agentview.nativeapp.codex.minuteOf
 import no.pradhan.agentview.nativeapp.codex.tasks.matchesProfile
@@ -55,9 +53,6 @@ fun homeDay(tasks: List<Pair<String, Long>>, meetings: List<Triple<String, Long,
 }
 
 private const val ANY_PART = 3
-
-// "2 days", for a task that was due before today.
-fun lateFor(at: Long, now: Long) = plural(-daysFrom(at, now).toInt(), "day")
 
 fun homeDayOf(items: List<Row>, meetings: List<Row>, profile: String?, now: Long): HomeDay {
     val open = items.filter {

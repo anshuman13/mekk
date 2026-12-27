@@ -217,7 +217,8 @@ Later, Waiting on others and No date. In a day tasks with a time come first, the
 - It has the title and the note, edited in place, the steps, the message that asked for it with the reply, and what happened. Give it to Mordin
   and Done are at the head. The side column has the state, day, person, length, repeat and account, where it came from, and the first day it was due
   with each move. On the phone these are chips and the menu, and Move and Done are at the foot
-- The menu has Add a step, Copy link, Open in Slack and Delete. Add a step
+- The menu has Add a step, Copy link, Open in Slack and Delete. On the phone Add a step stands under the steps, and the menu has Give it to Mordin,
+  Repeat, Open in Slack and Delete, which asks first. Add a step
   opens an empty line that Enter adds, with the next one after it. A length is 15 or 30 minutes, 1 or 2 hours, or half a day
 - **Person**: somebody else than you puts the task under Waiting on others. Mordin starts a session with it
 - **Move** has Tonight 19:00 until then, Tomorrow, Next week, Pick a date and time, and No date. The calendar starts at this month, and
@@ -263,6 +264,7 @@ It has no reminders, priority or tag fields, estimate suggestions, time log, foc
 - A row swipes right for Done and left for the next morning. A long press has Mine and Not mine where they apply, Move to
   today, Move to tomorrow, Select, Make it work or personal and Delete. A selection has Done, Move and Delete
 - A new task is typed in Mordin's box (Ask bar), which the app's shortcut Add task opens
+- A task opens on a page of its own (`task:<key>`), from a notification or a link too. What is typed is saved when the page is left
 - A tap on the title or the note edits it in place. The length ("~30m") is not in the title's field and the repeat rule is not
   in the note, and an edit keeps both
 - Priority, tags, reminders and time spent are not shown. They still sync, and an edit leaves them as they are
