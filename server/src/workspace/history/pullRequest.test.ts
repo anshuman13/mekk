@@ -215,6 +215,14 @@ describe('the filled in text', () => {
     expect(prompts[0]).toContain('Change b.txt');
   });
 
+  it('is written again for a new branch at the same commit', async () => {
+    const r = branch();
+    await r.push();
+    expect((await route<PullText>(r.me.dir, 'pull-text')).branch).toBe('saturdays');
+    r.me.sh(['checkout', '-q', '-b', 'sundays']);
+    expect((await route<PullText>(r.me.dir, 'pull-text')).branch).toBe('sundays');
+  });
+
   it('lists the commits when it cannot be written', async () => {
     const r = branch();
     answer = async () => {

@@ -82,22 +82,22 @@ async function written(cwd: string, base: string, subjects: string[], chat: From
   return readPullText(await ask(pullPrompt(facts), chat.cwd));
 }
 
-const texts = new Map<string, { head: string; text: Promise<PullText> }>();
+const texts = new Map<string, { head: string; branch: string; text: Promise<PullText> }>();
 
 // The filled in title and text for a pull request of the branch. The push starts it, so a second ask shares that one. When
 // it can't be written the commits say it, and a later ask tries again.
 export async function pullText(cwd: string, chat: FromChat, ask = quickAnswer): Promise<PullText> {
-  const head = (await git(cwd, ['rev-parse', 'HEAD'])).trim();
+  const [head, branch] = await Promise.all([git(cwd, ['rev-parse', 'HEAD']).then((s) => s.trim()), branchOf(cwd)]);
   const hit = texts.get(cwd);
-  if (hit?.head === head) return hit.text;
+  if (hit?.head === head && hit.branch === branch) return hit.text;
   const write = async (): Promise<PullText> => {
-    const [branch, base] = await Promise.all([branchOf(cwd), defaultBranch(cwd)]);
+    const base = await defaultBranch(cwd);
     const subjects = await subjectsOf(cwd, base);
     const text = await written(cwd, base, subjects, chat, ask).catch(() => undefined);
     if (!text) forget();
     return { ...(text ?? plainText(subjects, chat.title)), branch, base };
   };
-  const entry = { head, text: Promise.resolve().then(write) };
+  const entry = { head, branch, text: Promise.resolve().then(write) };
   const forget = () => texts.get(cwd) === entry && texts.delete(cwd);
   texts.set(cwd, entry);
   entry.text.catch(forget);
