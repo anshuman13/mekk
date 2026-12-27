@@ -1,14 +1,9 @@
-// The Models and Macs rules: the model picker's selection and detail line, the New chats default and `thisComputer`.
+// The names the search finds, the provider new sessions start with, and the rows of the Macs.
 use std::collections::BTreeMap;
-use std::sync::LazyLock;
 
-use regex::Regex;
-
-use super::data::{ProviderOption, RouterModel, RouterView};
+use super::data::ProviderOption;
 use super::prefs::KnownMac;
 use crate::shell::away::words::not_answered_line;
-
-static MODEL_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\w~.-]+/[\w.-]+(?::[\w.-]+)*$").unwrap());
 
 // Every setting's group and name, as its row shows it, for the search. The Macs' rows have their own names.
 const NAMES: [(&str, &str); 28] = [
@@ -54,79 +49,7 @@ pub fn found(query: &str) -> Vec<(&'static str, &'static str)> {
     named.into_iter().chain(grouped).collect()
 }
 
-pub fn router_detail(billing: &str, tools: bool, context: Option<u64>) -> String {
-    let manual = billing == "unknown";
-    let kind = if manual {
-        "Unverified, charges possible"
-    } else if billing == "paid" {
-        "Paid"
-    } else {
-        "Free"
-    };
-    let tools = if !manual && tools { "Tools" } else { "Chat only" };
-    let context = context.map_or("unknown".to_string(), |c| c.to_string());
-    format!("{kind} · {tools} · Context {context}")
-}
-
-#[derive(Debug)]
-pub struct Choice<'a> {
-    pub model: Option<&'a RouterModel>,
-    pub billing: &'static str,
-    pub favorite: bool,
-    pub valid: bool,
-    pub blocked: bool,
-}
-
-// What setting `id` as the default would do: a model missing from the catalog bills as manual, and a manual free id
-// is refused, since a free model is always listed.
-pub fn choice<'a>(view: Option<&'a RouterView>, id: &str, busy: bool) -> Choice<'a> {
-    let model = view.and_then(|v| v.catalog.models.iter().find(|m| m.id == id));
-    let billing = match model.map(|m| m.billing.as_str()) {
-        Some("free") => "free",
-        Some("paid") => "paid",
-        _ => "manual",
-    };
-    let favorite = view.is_some_and(|v| v.favorites.iter().any(|f| f == id));
-    let valid = MODEL_ID.is_match(id) && id.chars().count() <= 200;
-    let blocked = view.is_none_or(|v| v.catalog.stale)
-        || !valid
-        || busy
-        || (billing == "manual" && (id == "openrouter/free" || id.ends_with(":free")));
-    Choice {
-        model,
-        billing,
-        favorite,
-        valid,
-        blocked,
-    }
-}
-
-// Favourites first, then the catalog, without repeats; those containing `query` and not equal to it, at most six.
-pub fn suggestions(view: &RouterView, query: &str) -> Vec<String> {
-    let q = query.to_lowercase();
-    let mut out: Vec<String> = vec![];
-    for id in view.favorites.iter().chain(view.catalog.models.iter().map(|m| &m.id)) {
-        if out.contains(id) || id == query || !id.to_lowercase().contains(&q) {
-            continue;
-        }
-        out.push(id.clone());
-        if out.len() == 6 {
-            break;
-        }
-    }
-    out
-}
-
-pub fn accept_label(billing: &str) -> String {
-    match billing {
-        "manual" => "Accept possible charges and set default",
-        "paid" => "Accept charges and set default",
-        _ => "Set default",
-    }
-    .to_string()
-}
-
-// The provider new chats use: the saved one while it is enabled, else the first enabled one.
+// The provider new sessions use: the saved one while it is enabled, else the first enabled one.
 pub fn current_provider<'a>(providers: &'a [ProviderOption], saved: Option<&str>) -> Option<&'a ProviderOption> {
     let enabled = || providers.iter().filter(|p| p.enabled);
     enabled()

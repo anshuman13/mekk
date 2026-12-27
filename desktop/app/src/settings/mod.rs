@@ -4,9 +4,11 @@
 mod accounts;
 pub mod data;
 mod general;
+mod models;
 mod notices;
 pub mod parts;
 pub mod prefs;
+mod router;
 pub mod rules;
 mod side;
 mod view;
@@ -59,7 +61,6 @@ pub struct Settings {
     answers: BTreeMap<String, bool>,
     pub accounts: Option<ClaudeAccounts>,
     pub router: Option<RouterView>,
-    pub router_open: bool,
     // The login whose page is open, by its id.
     account: Option<String>,
     // What the login that signs in now held up.
@@ -78,7 +79,10 @@ pub struct Settings {
     notices: notices::Notices,
     pub mac_label: Field<InputState>,
     pub key: Entity<InputState>,
+    // The field over the OpenRouter models, how many of them show, and the one that asks first.
     pub model: Entity<InputState>,
+    models_shown: usize,
+    model_asks: Option<data::RouterModel>,
     scroll: PageScroll,
     _subs: Vec<Subscription>,
 }
@@ -105,7 +109,7 @@ impl Settings {
     pub fn new(api: Api, setup: Entity<Setup>, dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mac_label = cx.new(|cx| InputState::new(window, cx).placeholder("Hostname"));
         let key = cx.new(|cx| InputState::new(window, cx).masked(true).placeholder("OpenRouter key"));
-        let model = cx.new(|cx| InputState::new(window, cx).placeholder("Search or enter a model ID"));
+        let model = cx.new(|cx| InputState::new(window, cx).placeholder("Filter by name or ID..."));
         let find = cx.new(|cx| InputState::new(window, cx).placeholder("Search..."));
         let subs = vec![
             cx.subscribe_in(&find, window, |s, _, ev: &InputEvent, window, cx| match ev {
@@ -152,7 +156,6 @@ impl Settings {
             answers: BTreeMap::new(),
             accounts: None,
             router: None,
-            router_open: false,
             account: None,
             held: None,
             key_edits: false,
@@ -166,6 +169,8 @@ impl Settings {
             mac_label: Field::new(mac_label),
             key,
             model,
+            models_shown: 0,
+            model_asks: None,
             scroll: PageScroll::default(),
             _subs: subs,
         }
@@ -219,6 +224,9 @@ impl Settings {
         if self.group == "Accounts" {
             self.load_logins(window, cx);
         }
+        if self.group == "Models" {
+            self.load_router(window, cx);
+        }
         if self.group == "Notifications" {
             self.load_notices(window, cx);
         }
@@ -226,6 +234,10 @@ impl Settings {
 
     fn load_logins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.load_accounts(window, cx);
+        self.load_router(window, cx);
+    }
+
+    fn load_router(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.router.is_none() {
             self.router_load(None, false, window, cx);
         }
@@ -309,6 +321,9 @@ impl Settings {
         if group == "Accounts" {
             self.load_logins(window, cx);
         }
+        if group == "Models" {
+            self.load_router(window, cx);
+        }
         if group == "Notifications" {
             self.load_notices(window, cx);
         }
@@ -391,14 +406,6 @@ impl Settings {
         );
     }
 
-    pub fn toggle_router(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.router_open = !self.router_open;
-        if self.router_open && self.router.is_none() {
-            self.router_load(None, false, window, cx);
-        }
-        cx.notify();
-    }
-
     // Saves `patch` when given, then reads the OpenRouter settings again (`refresh` asks OpenRouter for the catalog).
     pub fn router_load(&mut self, patch: Option<Value>, refresh: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.busy {
@@ -406,7 +413,6 @@ impl Settings {
         }
         self.busy = true;
         self.note = None;
-        let first = self.router.is_none();
         let rekeyed = patch.as_ref().is_some_and(|p| p.get("key").is_some());
         let key = patch.as_ref().and_then(|p| p["key"].as_str().map(str::to_owned));
         self.fetch(
@@ -418,10 +424,6 @@ impl Settings {
                     .map_err(|e| format!("Could not load the OpenRouter settings: {e}"))
             },
             move |s, v, window, cx| {
-                if first && let Some(sel) = &v.selection {
-                    let id = sel.id.clone();
-                    s.model.update(cx, |i, cx| i.set_value(id, window, cx));
-                }
                 // The typed key leaves its field once the server has it.
                 if key.is_some_and(|k| s.key.read(cx).value().trim() == k) {
                     s.key.update(cx, |i, cx| i.set_value("", window, cx));
@@ -437,7 +439,7 @@ impl Settings {
         );
     }
 
-    pub fn model_id(&self, cx: &App) -> String {
+    pub fn model_query(&self, cx: &App) -> String {
         self.model.read(cx).value().trim().to_string()
     }
 
@@ -654,7 +656,6 @@ impl Settings {
                 "slots": v.accounts.iter().map(|a| json!([a.slot, a.state, a.same])).collect::<Vec<_>>(),
             })),
             "notices": self.notices.facts(),
-            "routerOpen": self.router_open,
             "note": self.note,
             "unread": self.unread(),
             "typed": { "macName": self.mac_label.text(cx), "key": !self.key.read(cx).value().is_empty() },

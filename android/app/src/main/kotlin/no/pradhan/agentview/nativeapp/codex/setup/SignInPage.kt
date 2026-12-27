@@ -190,7 +190,7 @@ private fun SendCode(setup: SetupState, code: String, onCode: (String) -> Unit, 
 }
 
 @Composable
-private fun TypeCode(setup: SetupState, step: Step.Type, notYet: Boolean, onOpen: () -> Unit) {
+private fun TypeCode(setup: SetupState, step: Step.Type, notYet: Boolean, onOpen: () -> Unit) = Column {
     val copy = rememberCopyText()
     val copyCode = { copy(step.code, "Code") }
     WhileStarted { setup.check(pressed = false) }

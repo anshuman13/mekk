@@ -1,10 +1,11 @@
 package no.pradhan.agentview.nativeapp.chat.router
 
+import kotlinx.serialization.Serializable
 import no.pradhan.agentview.nativeapp.net.protocolJson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 private const val OPUS = "anthropic/claude-opus-5.6"
 
@@ -22,27 +23,22 @@ class RouterLogicTest {
         paid("small-lab/thing-1")
     )
 
-    @Test fun aModelHasAReadableName() {
-        val names = mapOf(
-            OPUS to "Claude Opus 5.6",
-            "openai/gpt-6" to "GPT-6",
-            "openai/gpt-4o-mini" to "GPT-4o Mini",
-            "openai/gpt-oss-120b" to "GPT OSS 120B",
-            "openai/o4-mini" to "o4 Mini",
-            "google/gemini-3.5-pro" to "Gemini 3.5 Pro",
-            "mistralai/devstral-3" to "Devstral 3",
-            "qwen/qwen4-coder:free" to "Qwen4 Coder",
-            "$OPUS:beta" to "Claude Opus 5.6 (beta)"
-        )
-        assertEquals(names, names.mapValues { modelName(it.key) })
-    }
+    @Serializable
+    private data class Case(
+        val model: RouterModel,
+        val name: String,
+        val maker: String,
+        val price: String,
+        val costs: String
+    )
 
-    @Test fun aRowSaysTheMakerAndThePrice() {
-        assertEquals("Anthropic · paid", modelLine(paid(OPUS), false))
-        assertEquals("Qwen · free", modelLine(models[4], false))
-        assertEquals("Small Lab · price not known", modelLine(RouterModel("small-lab/thing-1"), false))
-        assertEquals("Made for delayed jobs, pick another", modelLine(paid("$OPUS:batch"), true))
-        assertEquals("Anthropic · paid", modelLine(paid("$OPUS:batch"), false))
+    @Test fun aModelHasTheNameAndPriceTheDesktopGives() {
+        val text = File("../../shared/fixtures/router-models.json").readText()
+        val cases = protocolJson.decodeFromString<List<Case>>(text)
+        for (c in cases) {
+            val m = c.model
+            assertEquals(c, Case(m, modelName(m.id), makerName(m.id), shortPrice(m), costsText(m)))
+        }
     }
 
     @Test fun batchModelsShowOnlyWhenAskedFor() {
@@ -60,33 +56,12 @@ class RouterLogicTest {
     @Test fun aWholeIdThatIsNotListedHasAnUnknownPrice() {
         val typed = searched(models, " new-lab/model-1 ").single()
         assertEquals(RouterModel("new-lab/model-1"), typed)
-        assertTrue(asksFirst(typed))
         assertEquals("manual:new-lab/model-1", routeOf(typed))
     }
 
     @Test fun popularHasTheFirstModelOfEachKnownMaker() {
         assertEquals(listOf(OPUS, "openai/gpt-6"), popular(models, emptySet()).map { it.id })
         assertEquals(listOf("openai/gpt-6"), popular(models, setOf(OPUS)).map { it.id })
-    }
-
-    @Test fun thePriceIsForAMillionTokens() {
-        val line = "$4 for a million tokens in, $20 out, billed by OpenRouter to your key."
-        assertEquals(line, priceText(paid(OPUS)))
-        assertEquals("$4 in, $20 out", shortPrice(paid(OPUS)))
-        val more = """{"prompt":"0.00000025","completion":"0.0000005","request":"0.01","overrides":[{"prompt":"1"}]}"""
-        assertEquals(
-            "$0.25 for a million tokens in, $0.50 out, billed by OpenRouter to your key. " +
-                "Each request costs $0.01 more. Long prompts cost more.",
-            priceText(paid(OPUS, more))
-        )
-    }
-
-    @Test fun aPriceThatIsNotSureSaysSo() {
-        val unknown = "Price not known, it may cost money"
-        assertEquals(unknown, priceText(RouterModel("new-lab/model-1")))
-        assertEquals(unknown, priceText(paid(OPUS, """{"prompt":"-1"}""")))
-        assertEquals("Not known", shortPrice(paid(OPUS, "{}")))
-        assertEquals("Free", shortPrice(models[4]))
     }
 
     @Test fun contextIsShort() {

@@ -1,0 +1,88 @@
+[
+  {
+    "model": {
+      "id": "anthropic/claude-opus-5.6",
+      "billing": "paid",
+      "pricing": {
+        "prompt": "0.000004",
+        "completion": "0.00002"
+      }
+    },
+    "name": "Claude Opus 5.6",
+    "maker": "Anthropic",
+    "price": "$4.00 / $20.00",
+    "costs": "It costs $4.00 in and $20.00 out for a million tokens."
+  },
+  {
+    "model": {
+      "id": "openai/gpt-4o-mini",
+      "billing": "paid",
+      "pricing": {
+        "prompt": "0.00000015",
+        "completion": "0.0000006"
+      }
+    },
+    "name": "GPT-4o Mini",
+    "maker": "OpenAI",
+    "price": "$0.15 / $0.60",
+    "costs": "It costs $0.15 in and $0.60 out for a million tokens."
+  },
+  {
+    "model": {
+      "id": "openai/gpt-oss-120b",
+      "billing": "paid",
+      "pricing": {
+        "prompt": "0.0000000391",
+        "completion": "0.00000019",
+        "request": "0.01",
+        "overrides": [
+          {
+            "prompt": "1"
+          }
+        ]
+      }
+    },
+    "name": "GPT OSS 120B",
+    "maker": "OpenAI",
+    "price": "$0.0391 / $0.19",
+    "costs": "It costs $0.0391 in and $0.19 out for a million tokens. Each request costs $0.01 more. Long prompts cost more."
+  },
+  {
+    "model": {
+      "id": "qwen/qwen4-coder:free",
+      "billing": "free",
+      "pricing": {
+        "prompt": "0",
+        "completion": "0"
+      }
+    },
+    "name": "Qwen4 Coder",
+    "maker": "Qwen",
+    "price": "Free",
+    "costs": "It is free."
+  },
+  {
+    "model": {
+      "id": "small-lab/thing_1:beta",
+      "billing": "unknown",
+      "pricing": {}
+    },
+    "name": "Thing 1 (beta)",
+    "maker": "Small Lab",
+    "price": "Price not known",
+    "costs": "OpenRouter does not say what it costs."
+  },
+  {
+    "model": {
+      "id": "x-ai/o4-mini",
+      "billing": "paid",
+      "pricing": {
+        "prompt": "-1"
+      }
+    },
+    "name": "o4 Mini",
+    "maker": "xAI",
+    "price": "Price not known",
+    "costs": "OpenRouter does not say what it costs."
+  }
+]

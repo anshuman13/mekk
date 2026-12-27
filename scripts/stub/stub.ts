@@ -56,6 +56,7 @@
 import chat from './fixtures/chat.json';
 import diagram from './fixtures/diagram.json';
 import earlier from './fixtures/earlier.json';
+import { hasRouterKey, patchRouter, router, setRouter } from './router';
 import { HOSTILE_DIAGRAMS } from './fixtures/hostileDiagrams';
 import { TS_PROJECT } from './fixtures/tsProject';
 import { PY_PROJECT } from './fixtures/pyProject';
@@ -1541,12 +1542,30 @@ const GET: Record<string, (u: URL) => unknown> = {
     if (address === '192.0.2.77') return { who: 'mac', name: 'Laptop', url: 'http://laptop.example:7777' };
     return { who: address === '192.0.2.78' ? 'nobody' : 'stranger' };
   },
+  '/api/openrouter/native': router,
   '/api/settings': () => ({
+    providers: providers(),
+    defaultProvider,
     deploy: true,
     featureUse: true,
     accountLabels: { main: 'Account 1', alt: 'Account 2', alt2: 'Account 3' },
   }),
 };
+
+let defaultProvider = 'claude';
+const providers = () => [
+  { id: 'claude', label: 'Claude', modelSet: 'claude', enabled: true },
+  { id: 'codex', label: 'ChatGPT', modelSet: 'codex', enabled: true },
+  { id: 'openrouter', label: 'OpenRouter', modelSet: 'openrouter', enabled: hasRouterKey() },
+];
+// What Settings saves.
+function settingsReply(req: Request, u: URL, body: string) {
+  if (req.method !== 'POST') return null;
+  if (u.pathname === '/api/openrouter/native') return json(patchRouter(JSON.parse(body)));
+  if (u.pathname !== '/api/settings') return null;
+  defaultProvider = JSON.parse(body).defaultProvider ?? defaultProvider;
+  return json(GET['/api/settings'](u));
+}
 
 const LONG: Record<string, (u: URL) => unknown> = {
   '/api/sessions': () => longChats().map((c) => ({ ...c, lastModified: Date.now() - 3_600_000 })),
@@ -1792,6 +1811,10 @@ const SCRIPTS: Record<string, (body: string, u: URL) => Response | Promise<Respo
   },
   deploy: (body) =>
     setDeploy(body.trim()) ? json({ ok: true }) : json({ error: `body: ${DEPLOY_STATES.join(', ')} or start` }, 400),
+  router: (body) => {
+    setRouter(body.trim());
+    return json({ ok: true });
+  },
   pulls: (body) => {
     const error = setPulls(body);
     return error ? json({ error }, 400) : json({ ok: true });
@@ -1903,6 +1926,7 @@ async function recorded(req: Request, app?: string) {
     waitingChats.reply(req, u) ??
     morning.reply(req.method, u.pathname, body) ??
     terminals(req, u) ??
+    settingsReply(req, u, body) ??
     signInReply(req, u, body) ??
     mcpReply(req, u, body) ??
     financeWrite(req.method, u, body, financePages(u)) ??

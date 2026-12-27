@@ -1,5 +1,7 @@
 // The pieces every group of Settings is built from: the page in its column, its name, the way back to a list, the name of
 // a group and the rows of a card.
+use gpui_kit::component::Sizable;
+use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -157,4 +159,21 @@ pub fn footnote(text: impl Into<SharedString>, c: &Colors) -> Div {
         .text_size(tokens::TEXT_META)
         .text_color(c.fg_muted)
         .child(text.into())
+}
+
+// A quiet field over a list that narrows it, without a box.
+pub fn filter(input: &Entity<InputState>, c: &Colors) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(tokens::SPACE_4)
+        .h(tokens::H_CONTROL)
+        .pl(INSET)
+        .child(kit::icon("search", tokens::ICON, c.fg_muted))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(Input::new(input).appearance(false).small()),
+        )
 }

@@ -74,7 +74,7 @@ class SecretsNotSavedTest {
 
     @Test fun theKeyIsNeverSaved() {
         open("accounts/openrouter")
-        waitFor("OpenRouter key")
+        waitFor("Key")
         rule.onNode(hasSetTextAction()).performTextInput(KEY)
         rule.waitForIdle()
         assertNotKept(KEY)

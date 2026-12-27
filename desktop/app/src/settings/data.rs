@@ -1,5 +1,6 @@
 // The settings routes' replies: `/api/settings`, `/api/connect`, `/api/openrouter/native`, `/api/setup/accounts` and `/api/quiet`.
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -54,11 +55,15 @@ pub struct RouterModel {
     pub billing: String,
     pub context: Option<u64>,
     pub tools: bool,
+    // Dollars for one token, as text.
+    pub pricing: Value,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct RouterCatalog {
+    #[serde(rename = "fetchedAt")]
+    pub fetched_at: Option<i64>,
     pub stale: bool,
     pub models: Vec<RouterModel>,
 }

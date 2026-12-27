@@ -1,14 +1,12 @@
 package no.pradhan.agentview.nativeapp.chat.router
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,9 +20,6 @@ import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.ConfirmDialog
 import io.github.anshuman13.tilework.HintLine
 import io.github.anshuman13.tilework.MenuItem
-import io.github.anshuman13.tilework.MoreButton
-import io.github.anshuman13.tilework.PageHeader
-import io.github.anshuman13.tilework.PullToRefresh
 import io.github.anshuman13.tilework.Sheet
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.TextField
@@ -32,74 +27,73 @@ import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.settings.SettingsPage
+import no.pradhan.agentview.nativeapp.settings.usedMac
+import no.pradhan.agentview.nativeapp.ui.PageLine
+import no.pradhan.agentview.nativeapp.ui.RoundMore
 
-// Settings, OpenRouter: the key while there is none, then only the model new chats use. The key itself is changed from
-// the menu.
+private val FOR_NEW = UseWords("New sessions use it", "Use it for new sessions")
+
+// Settings, OpenRouter: the key while there is none, then the models with their price and the one new sessions use. The
+// key itself is changed from the menu.
 @Composable
-fun RouterPage(hub: Hub, onBack: () -> Unit, modifier: Modifier = Modifier) {
+internal fun RouterPage(hub: Hub, onBack: () -> Unit) {
     val router = rememberRouter(hub, fresh = true)
     val view = router.view
+    val mac = usedMac(hub)
     var replace by remember { mutableStateOf(false) }
     var remove by remember { mutableStateOf(false) }
-    Column(modifier.fillMaxSize().background(palette.bg)) {
-        PageHeader("OpenRouter", onBack = onBack) {
-            if (view?.hasKey == true && !hub.readOnly) {
-                MoreButton { close ->
-                    MenuItem("Replace key", "key", {
-                        close()
-                        replace = true
-                    })
-                    MenuItem("Remove key", "trash", {
-                        close()
-                        remove = true
-                    }, danger = true)
+    val menu: @Composable ColumnScope.(() -> Unit) -> Unit = { close ->
+        MenuItem("Refresh", "refresh", {
+            close()
+            router.read(true)
+        })
+        MenuItem("Replace key", "key", {
+            close()
+            replace = true
+        })
+        MenuItem("Remove key", "trash", {
+            close()
+            remove = true
+        }, danger = true)
+    }
+    val dots: @Composable RowScope.() -> Unit = { RoundMore(menu) }
+    SettingsPage("OpenRouter", onBack, actions = dots.takeIf { view?.hasKey == true && !hub.readOnly }) {
+        when {
+            view == null -> NoModels(router)
+            view.hasKey -> {
+                PageLine("Dollars for a million tokens, in / out.")
+                router.failed?.let { HintLine(it, error = true) }
+                RouterModels(router, view, view.selection?.id, FOR_NEW, enabled = !hub.readOnly) {
+                    router.use(it)
+                    hub.notify("New sessions use ${modelName(it.id)}")
                 }
             }
-        }
-        PullToRefresh(router.busy && view != null, { router.read(true) }, Modifier.weight(1f)) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = Tokens.sp16)) {
-                RouterBody(hub, router)
-            }
+            hub.readOnly -> HintLine("No key is saved on the Mac")
+            else -> KeyForm(router, "Save", mac, {}, Modifier.padding(horizontal = Tokens.listPad))
         }
     }
-    if (replace) ReplaceKeySheet(router) { replace = false }
+    if (replace) ReplaceKeySheet(router, mac) { replace = false }
     if (remove) {
         ConfirmDialog(
             "Remove the OpenRouter key?",
-            "Chats with OpenRouter's models stop until you add a key again.",
-            "Remove key",
+            "Sessions that run on OpenRouter stop.",
+            "Remove",
             router::removeKey,
             onDismiss = { remove = false }
         )
     }
 }
 
-@Composable
-private fun RouterBody(hub: Hub, router: RouterState) {
-    val view = router.view
-    Column {
-        when {
-            view == null -> NoModels(router)
-            view.hasKey -> {
-                router.failed?.let { HintLine(it, error = true) }
-                RouterModels(
-                    router,
-                    view,
-                    view.selection?.id,
-                    "Used for new chats",
-                    enabled = !hub.readOnly,
-                    onUse = router::use
-                )
-            }
-            hub.readOnly -> HintLine("No key is saved on the Mac")
-            else -> KeyForm(router, "Save", {}, Modifier.padding(Tokens.listPad))
-        }
-    }
-}
-
 // The key stays in plain remember, so Android does not save it with the page, and it goes when the Mac has it.
 @Composable
-private fun KeyForm(router: RouterState, action: String, onDone: () -> Unit, modifier: Modifier = Modifier) {
+private fun KeyForm(
+    router: RouterState,
+    action: String,
+    mac: String,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     var key by remember { mutableStateOf("") }
     val save = {
         if (key.isNotBlank() && !router.busy) {
@@ -110,15 +104,10 @@ private fun KeyForm(router: RouterState, action: String, onDone: () -> Unit, mod
         }
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Tokens.sp6)) {
-        Text(
-            "Pay per use for models from many makers. The key is kept on your Mac.",
-            style = Type.body,
-            color = palette.fg
-        )
         TextField(
             key,
             { key = it },
-            placeholder = "OpenRouter key",
+            label = "Key",
             singleLine = true,
             keyboardOptions = KeyboardOptions(
                 autoCorrectEnabled = false,
@@ -127,6 +116,7 @@ private fun KeyForm(router: RouterState, action: String, onDone: () -> Unit, mod
             ),
             keyboardActions = KeyboardActions(onDone = { save() })
         )
+        Text("You pay OpenRouter per use. The key is kept on $mac.", style = Type.meta, color = palette.fgMuted)
         router.failed?.let { Text(it, style = Type.subheadline, color = palette.err) }
         Button(
             action,
@@ -139,8 +129,8 @@ private fun KeyForm(router: RouterState, action: String, onDone: () -> Unit, mod
 }
 
 @Composable
-private fun ReplaceKeySheet(router: RouterState, onDismiss: () -> Unit) =
+private fun ReplaceKeySheet(router: RouterState, mac: String, onDismiss: () -> Unit) =
     Sheet(onDismiss, "Replace the key?", full = false) {
-        KeyForm(router, "Replace", onDismiss)
+        KeyForm(router, "Replace", mac, onDismiss)
         Button("Cancel", onDismiss, Modifier.padding(top = Tokens.sp4), fill = true)
     }

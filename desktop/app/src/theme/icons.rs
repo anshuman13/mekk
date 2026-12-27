@@ -15,7 +15,11 @@ const FOLD_DOWN: &str = r##"<svg width="16" height="16" viewBox="0 0 16 16" xmln
 const PULL: &str = r##"<svg width="16" height="16" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="3.8" cy="3.5" r="1.8"/><circle cx="3.8" cy="12.5" r="1.8"/><circle cx="12.2" cy="12.5" r="1.8"/><path d="M3.8 5.3v5.4M12.2 10.7V6.5a2 2 0 0 0-2-2H7.6M9.4 2.6L7.5 4.5l1.9 1.9"/></svg>"##;
 const MERGED: &str = r##"<svg width="16" height="16" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="3.5" r="1.8" fill="currentColor"/><circle cx="4" cy="12.5" r="1.8" fill="currentColor"/><circle cx="12" cy="9" r="1.8" fill="currentColor"/><path d="M4 5.3v5.4M4.2 5.3c.6 2.4 2.7 3.7 6 3.7"/></svg>"##;
 const LINK: &str = r##"<svg width="16" height="16" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2A2.6 2.6 0 0 0 9 3.3L8.2 4.1M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.3 9A2.6 2.6 0 0 0 7 12.7l.8-.8"/></svg>"##;
-const OWN: [(&str, &str); 6] = [
+const STAR: &str = r##"<svg width="16" height="16" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M8 1.9l1.9 3.9 4.3.6-3.1 3 .7 4.2L8 11.6l-3.8 2 .7-4.2-3.1-3 4.3-.6z"/></svg>"##;
+const STAR_FULL: &str = r##"<svg width="16" height="16" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" fill="currentColor"><path d="M8 1.9l1.9 3.9 4.3.6-3.1 3 .7 4.2L8 11.6l-3.8 2 .7-4.2-3.1-3 4.3-.6z"/></svg>"##;
+const OWN: [(&str, &str); 8] = [
+    ("codicons/star.svg", STAR),
+    ("codicons/star-full.svg", STAR_FULL),
     ("codicons/pull-request.svg", PULL),
     ("codicons/pull-merged.svg", MERGED),
     ("codicons/link.svg", LINK),

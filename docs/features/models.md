@@ -17,14 +17,15 @@ the call is refused with a hint to poll the real condition or use `run_in_backgr
 **Effort** in the same menu sets how hard the model thinks, from low to max, per chat. New chats start at medium. The composer
 shows the current level next to the model.
 
-**OpenRouter** runs new interactive chats in Mekk once you save a key and default under Settings > Models.
-On the desktop: search by ID, refresh the catalog, enter a manual ID or save favorites.
-On the phone, Settings > OpenRouter asks for the key and nothing else until one is saved. Then it lists models by name with
-their maker and "paid" or "free": the one new chats use, the starred ones and the first model in OpenRouter's list of each of
-five well-known makers (`chat/router/RouterLogic.kt`). A tap uses a model. One that is not free first shows its price for a million
-tokens, or that the price is not known, and waits for Use it. A long press opens the model's sheet with its ID, context, price
-and Star. Models for delayed jobs (`:batch`) show only when the search text has "batch". Replace key and Remove key are in the
-page's menu. The Chat settings of an OpenRouter chat have the same lists for that chat only.
+**OpenRouter** runs new interactive sessions in Mekk once you save a key under Settings > Accounts (on the phone Settings >
+OpenRouter) and pick a model. Settings > Models on the desktop and Settings > OpenRouter on the phone list the starred models, the one new
+sessions use, the newest of well-known makers and then the rest, each by name with its maker and the price for a million tokens in and
+out (`settings/router.rs`, `chat/router/RouterLogic.kt`, `router-models.json`). The search takes a name, a maker or a whole model ID that
+is not in the list. On the desktop a row has a star and Use, and one that costs money or whose price is not known asks first and
+says what it costs; pointing at a row shows its ID, longest session and tools. On the phone a press opens a sheet with these, Star and Use.
+Models for delayed jobs (`:batch`) show only when the search text has "batch". When OpenRouter does not answer the page says so and no model
+can be picked. Replace key and Remove key are beside the key on the desktop and in the page's menu on the phone. The Chat settings of an
+OpenRouter session have the same list for that session only.
 Messages during a turn queue. Attachments, rewind, MCP management and unattended jobs are unavailable.
 Builds run on tool-capable models: each task edits files, ticks its box and commits tracked changes after your
 approval. The agent cannot run checks or create files. A model without tools is refused before the build starts.
@@ -46,8 +47,7 @@ on the Mac, Install runs OpenAI's own installer first (`curl -fsSL https://chatg
 and goes on with the sign-in; Read the docs opens OpenAI's page. Switch account signs in beside the login there is, which stays until the new one
 is good (`agent/codex/signIn.ts`); with the login in the keychain it is replaced directly. A Codex chat that is open keeps the account of before until it is opened again.
 Device code sign-in may first have to be turned on in ChatGPT's security settings. A login that
-was lost also has its row on Home (see [hub.md](hub.md)). Start one by making Codex the provider for new chats. The
-"New chats" choice in Settings > Models sets the provider a chat starts on
+was lost also has its row on Home (see [hub.md](hub.md)). Start one by making Codex the provider for new chats. "Start with" in Settings > Models (New sessions use on the phone) sets the provider a session starts on
 (`defaultProvider` in settings.json); Fork chat keeps the parent's provider. The
 model menu lists Codex's models and the effort menu only the levels the chosen model lists. The permission menu
 offers the provider's own modes: Ask me (asks before every edit and command, network off), Auto (never asks, network on) and

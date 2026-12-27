@@ -91,11 +91,10 @@ fun modelName(id: String): String {
 
 fun isBatch(id: String) = id.substringAfter(':', "").split(':').any { it == BATCH }
 
-// The muted line of a row. A model for delayed jobs that is already the default says so there.
-fun modelLine(model: RouterModel, current: Boolean): String = when {
-    current && isBatch(model.id) -> "Made for delayed jobs, pick another"
-    model.billing == UNKNOWN -> "${makerName(model.id)} · price not known"
-    else -> "${makerName(model.id)} · ${model.billing}"
+// The muted line of a row: the maker, and `use` on the one in use. A model for delayed jobs that is in use says so.
+fun modelLine(model: RouterModel, use: String?): String = when {
+    use != null && isBatch(model.id) -> "Made for delayed jobs, pick another"
+    else -> listOfNotNull(makerName(model.id), use).joinToString(" · ")
 }
 
 // The server refuses a free id whose price it could not check.
@@ -130,6 +129,12 @@ fun popular(models: List<RouterModel>, shown: Set<String>): List<RouterModel> {
         .take(POPULAR)
 }
 
+// Every other model of the list: the one in use first, then the popular ones.
+fun others(models: List<RouterModel>, starred: Set<String>, current: String?): List<RouterModel> {
+    val first = listOfNotNull(current?.let { modelOf(models, it) }) + popular(models, starred)
+    return (first + listed(models)).filter { it.id !in starred }.distinctBy { it.id }
+}
+
 private const val MILLION = 1_000_000L
 private const val THOUSAND = 1_000
 private const val PRICE_DIGITS = 4
@@ -140,37 +145,37 @@ private fun JsonElement?.dollars(): BigDecimal? = (this as? JsonPrimitive)?.cont
 // Rounded up, so a price never reads as less than it is.
 private fun money(n: BigDecimal): String {
     val rounded = n.setScale(PRICE_DIGITS, RoundingMode.CEILING).stripTrailingZeros()
-    val digits = if (rounded.scale() in 1..CENTS) CENTS else maxOf(rounded.scale(), 0)
+    val digits = maxOf(rounded.scale(), CENTS)
     return "$" + rounded.setScale(digits).toPlainString()
 }
 
 private fun RouterModel.perMillion(kind: String): String? =
-    pricing[kind].dollars()?.let { money(it * BigDecimal.valueOf(MILLION)) }
+    pricing[kind].dollars()?.takeIf { it.signum() >= 0 }?.let { money(it * BigDecimal.valueOf(MILLION)) }
 
-// What the sheet asks before a model that can cost money is used.
-fun priceText(model: RouterModel): String {
-    val input = model.perMillion("prompt")
-    val output = model.perMillion("completion")
-    if (model.billing != "paid" || input == null || output == null) return "Price not known, it may cost money"
+// In and out for a million tokens, null when the price is not sure.
+private fun RouterModel.prices(): Pair<String, String>? {
+    val input = perMillion("prompt")
+    val output = perMillion("completion")
+    return if (billing != "paid" || input == null || output == null) null else input to output
+}
+
+// What using it costs, as sentences.
+fun costsText(model: RouterModel): String {
+    if (model.billing == "free") return "It is free."
+    val known = model.prices()?.let { (input, output) -> "It costs $input in and $output out for a million tokens." }
+    return known?.plus(extraCosts(model)) ?: "OpenRouter does not say what it costs."
+}
+
+private fun extraCosts(model: RouterModel): String {
     val request = model.pricing["request"].dollars()?.takeIf { it.signum() > 0 }
     val more = (model.pricing["overrides"] as? JsonArray)?.isNotEmpty() == true
-    return listOfNotNull(
-        "$input for a million tokens in, $output out, billed by OpenRouter to your key.",
-        request?.let { "Each request costs ${money(it)} more." },
-        "Long prompts cost more.".takeIf { more }
-    ).joinToString(" ")
+    val each = request?.let { " Each request costs ${money(it)} more." }.orEmpty()
+    return each + if (more) " Long prompts cost more." else ""
 }
 
-// The price as a fact of the model's sheet.
-fun shortPrice(model: RouterModel): String {
-    val input = model.perMillion("prompt")
-    val output = model.perMillion("completion")
-    return when {
-        model.billing == "free" -> "Free"
-        model.billing != "paid" || input == null || output == null -> "Not known"
-        else -> "$input in, $output out"
-    }
-}
+// "$0.40 / $1.60".
+fun shortPrice(model: RouterModel): String =
+    if (model.billing == "free") "Free" else model.prices()?.let { (a, b) -> "$a / $b" } ?: "Price not known"
 
 fun contextText(tokens: Int?): String = when {
     tokens == null -> "Not known"
@@ -180,8 +185,6 @@ fun contextText(tokens: Int?): String = when {
 }
 
 private fun BigDecimal.plain() = stripTrailingZeros().toPlainString()
-
-fun asksFirst(model: RouterModel) = model.billing != "free"
 
 // What the server takes as the user's consent to a price.
 fun consentOf(model: RouterModel) = if (model.billing == UNKNOWN) MANUAL else model.billing
