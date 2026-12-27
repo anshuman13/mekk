@@ -58,14 +58,14 @@ A file without unsaved text takes a new text on disk by itself. With unsaved tex
 - **Text**: tree-sitter highlighting, ⌘F find and ⌥⌘F replace, ⌃G Go to Line, and completions and hover for TypeScript
   and Python
 - **Diff**: the Diff button at the end of a group's tab strip, or ⌥⌘D, steps the file through the editor, an inline diff
-  and a split diff against HEAD (read-only, `desktop/app/src/diff/`). It is coloured as code, starts at the first change, and folds unchanged lines behind a line that opens them. F7 and ⇧F7 jump between changes, also right after a click in Source Control, and Stage, Unstage
+  and a split diff against HEAD (read-only, `desktop/app/src/diff/`). It is coloured as code, starts at the first change, and folds unchanged lines behind a line that opens them. F7 and ⇧F7 jump between changes, also right after a click in Source Control, and Put in, Leave out
   and Undo act on the block F7 last moved to, the first before that; an accent bar at its left edge marks it. Undo edits the text as one undo step
   (`editor/blocks.rs`). An image or binary file has no diff
 - **Markdown** opens rendered or as source, a **CSV** file as a table or text (`editor/csv.rs`), and a spec with its
   Tasks header ([layout.md](layout.md#specs)). A new empty file, and one opened at a line, shows as text. Images show as
   pictures
 - **Change bars** in the gutter mark added lines green, changed ones amber and deleted ones red (`gutter.rs`). A click on
-  a bar opens a peek under the change with its lines at HEAD and Stage, Unstage, Undo, previous and next; Escape or an
+  a bar opens a peek under the change with its lines at HEAD and Put in, Leave out, Undo, previous and next; Escape or an
   edit closes it. ⌥F5 and ⇧⌥F5 go to the next and previous change from the caret, and move an open peek along (`peek.rs`)
 - **Blame**: a strip under each group shows who last changed the caret's line ("you, 3d · subject", or "Not committed
   yet")

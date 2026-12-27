@@ -1,5 +1,5 @@
 {
-  "about": "Which files go into a commit. files and parts are from the git status and outside is how many are staged outside the folder. does is what happens then: flip presses the tick of a file, all the tick of the heading, part leaves out or puts in a change of a file, and files is a later status. tick is true, false or half; sends is what the commit gets; line stands over the list; button is the Mac's.",
+  "about": "Which files go into a commit. files and parts are from the git status and outside is how many are staged outside the folder. does is what happens then: flip presses the tick of a file, all the tick of the heading, part leaves out or puts in a change of a file, and files is a later status. tick is true, false or half; sends is what the commit gets; line stands over the list; button is the Mac's. ends is what a row says at its end, with the lines gained and lost, and amends the button while the last commit is changed.",
   "cases": [
     {"name": "untouched", "files": [{"path": "a.ts", "status": "M", "staged": false}, {"path": "b.ts", "status": "M", "staged": false}, {"path": "c.ts", "status": "?", "staged": false}], "does": [], "rows": [{"path": "a.ts", "status": "M", "tick": true}, {"path": "b.ts", "status": "M", "tick": true}, {"path": "c.ts", "status": "?", "tick": true}], "all": true, "button": "Commit 3 files", "sends": {"files": ["a.ts", "b.ts", "c.ts"], "parts": []}, "line": null},
     {"name": "one file", "files": [{"path": "a.ts", "status": "M", "staged": false}], "does": [], "rows": [{"path": "a.ts", "status": "M", "tick": true}], "all": true, "button": "Commit 1 file", "sends": {"files": ["a.ts"], "parts": []}, "line": null},
@@ -24,5 +24,20 @@
     {"name": "in a stopped merge a tick is what git has", "files": [{"path": "a.ts", "status": "M", "staged": true}, {"path": "b.ts", "status": "M", "staged": false, "conflict": true}], "stopped": true, "does": [], "rows": [{"path": "a.ts", "status": "M", "tick": true}, {"path": "b.ts", "status": "M", "tick": false}], "all": "half", "button": "Commit 1 file", "sends": {"files": ["a.ts"], "parts": []}, "line": null},
     {"name": "in a stopped merge with nothing solved", "files": [{"path": "b.ts", "status": "M", "staged": false, "conflict": true}], "stopped": true, "does": [], "rows": [{"path": "b.ts", "status": "M", "tick": false}], "all": false, "button": "Choose files", "sends": {"files": [], "parts": []}, "line": null},
     {"name": "no files", "files": [], "does": [], "rows": [], "all": false, "button": "Choose files", "sends": {"files": [], "parts": []}, "line": null}
+  ],
+  "ends": [
+    {"file": {"path": "a.ts", "status": "M", "staged": false}, "lines": [38, 12], "end": "+38 −12"},
+    {"file": {"path": "a.ts", "status": "M", "staged": false}, "lines": [0, 3], "end": "−3"},
+    {"file": {"path": "a.ts", "status": "M", "staged": false}, "lines": null, "end": ""},
+    {"file": {"path": "a.ts", "status": "?", "staged": false}, "lines": [64, 0], "end": "New, +64"},
+    {"file": {"path": "a.png", "status": "A", "staged": true}, "lines": [0, 0], "end": "New"},
+    {"file": {"path": "a.ts", "status": "D", "staged": false}, "lines": [0, 48], "end": "Deleted, −48"},
+    {"file": {"path": "a.ts", "status": "R", "staged": true}, "lines": [1, 1], "end": "Renamed, +1 −1"},
+    {"file": {"path": "a.ts", "status": "M", "staged": false, "conflict": true}, "lines": [9, 1], "end": "Clash"}
+  ],
+  "amends": [
+    {"ticks": 0, "outside": 0, "button": "Change the message"},
+    {"ticks": 1, "outside": 0, "button": "Change it and add 1 file"},
+    {"ticks": 2, "outside": 1, "button": "Change it and add 3 files"}
   ]
 }

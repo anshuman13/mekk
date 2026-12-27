@@ -2,7 +2,7 @@
 // shared: commit-ticks.json, Android's `CommitLogic.kt`.
 use std::collections::BTreeSet;
 
-use crate::net::{GitFile, GitStatus};
+use crate::net::{GitFile, GitStatus, Picked};
 
 // What the user chose. None until the first choice: then all go in, or only what was staged before.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -30,7 +30,7 @@ pub enum Tick {
 pub struct Row {
     pub file: GitFile,
     // Something of it is staged and something is not.
-    half: bool,
+    pub half: bool,
 }
 
 pub fn rows(files: &[GitFile]) -> Vec<Row> {
@@ -147,12 +147,15 @@ pub fn count(all: &[Tick]) -> usize {
 }
 
 // The files that go in whole, and those that go in as they are staged.
-pub fn sent(rows: &[Row], all: &[Tick]) -> (Vec<String>, Vec<String>) {
+pub fn sent(rows: &[Row], all: &[Tick]) -> Picked {
     let of = |tick: Tick| {
         let on = rows.iter().zip(all).filter(|(_, t)| **t == tick);
         on.map(|(r, _)| r.file.path.clone()).collect()
     };
-    (of(Tick::On), of(Tick::Half))
+    Picked {
+        files: of(Tick::On),
+        parts: of(Tick::Half),
+    }
 }
 
 // `outside` files are staged outside the folder and go in too.
@@ -161,6 +164,39 @@ pub fn commit_label(all: &[Tick], outside: usize) -> String {
         0 => "Choose files".into(),
         n if n + outside == 1 => "Commit 1 file".into(),
         n => format!("Commit {} files", n + outside),
+    }
+}
+
+// While the last commit is changed, which may be its message only.
+pub fn amend_label(all: &[Tick], outside: usize) -> String {
+    match count(all) + outside {
+        0 => "Change the message".into(),
+        1 => "Change it and add 1 file".into(),
+        n => format!("Change it and add {n} files"),
+    }
+}
+
+// What a row says of its file at the end. `lines` are the ones gained and lost, where they are known.
+pub fn row_end(f: &GitFile, lines: Option<(usize, usize)>) -> String {
+    if f.conflict {
+        return "Clash".into();
+    }
+    let word = match f.status.as_str() {
+        "?" | "A" => Some("New"),
+        "D" => Some("Deleted"),
+        "R" => Some("Renamed"),
+        _ => None,
+    };
+    let (add, del) = lines.unwrap_or_default();
+    let counts = match (add, del) {
+        (0, 0) => None,
+        (_, 0) => Some(format!("+{add}")),
+        (0, _) => Some(format!("−{del}")),
+        _ => Some(format!("+{add} −{del}")),
+    };
+    match (word, counts) {
+        (Some(word), Some(counts)) => format!("{word}, {counts}"),
+        (word, counts) => word.map(str::to_owned).or(counts).unwrap_or_default(),
     }
 }
 
@@ -239,9 +275,19 @@ mod tests {
             assert_eq!(json!(shown), case["rows"], "{name}");
             assert_eq!(tick(heading(&on)), case["all"], "{name}");
             assert_eq!(json!(commit_label(&on, outside)), case["button"], "{name}");
-            let (files, parts) = sent(&list, &on);
+            let Picked { files, parts } = sent(&list, &on);
             assert_eq!(json!({ "files": files, "parts": parts }), case["sends"], "{name}");
             assert_eq!(json!(picked_before(&ticks, &on, halted)), case["line"], "{name}");
+        }
+        for case in all["ends"].as_array().unwrap() {
+            let file: GitFile = serde_json::from_value(case["file"].clone()).unwrap();
+            let lines = serde_json::from_value(case["lines"].clone()).unwrap();
+            assert_eq!(json!(row_end(&file, lines)), case["end"]);
+        }
+        for case in all["amends"].as_array().unwrap() {
+            let ticks = vec![Tick::On; case["ticks"].as_u64().unwrap() as usize];
+            let outside = case["outside"].as_u64().unwrap() as usize;
+            assert_eq!(json!(amend_label(&ticks, outside)), case["button"]);
         }
     }
 }

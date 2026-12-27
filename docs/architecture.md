@@ -206,8 +206,8 @@ inline and split diff views), `workspace/files/`
 tree-sitter grammars per language, tabs, ⌘\ split sharing one buffer, ⌘S save with the read's mtime
 and What differs when a chat wrote in the same file, ⌘F and ⌥⌘F find and replace, ⌃G go to line, hot exit of tabs and unsaved text in
 `gpui-editor.json`, TypeScript and Python language features over `/api/ts` attached as gpui-component providers in
-`language.rs`, change markers and caret-line blame in `gutter.rs` and `marks.rs`, and the diff modes with block Stage,
-Unstage and Revert in `blocks.rs`), `workspace/changes/` (the Source Control page and the history graph with compare,
+`language.rs`, change markers and caret-line blame in `gutter.rs` and `marks.rs`, and the diff modes with block Put in,
+Leave out and Revert in `blocks.rs`), `workspace/changes/` (the Source Control page and the history graph with compare,
 lanes in `lanes.rs`), `workspace/terminal/` (the ⌘J panel: an `alacritty_terminal` grid per
 `/api/terms` terminal painted on a canvas, plus run-in-terminal), `hub/` (the local Mordin copy as a GPUI entity: opens
 `assistant.db` in the app data folder, keeps the shown rows per synced table and syncs through

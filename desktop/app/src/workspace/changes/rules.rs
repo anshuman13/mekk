@@ -204,10 +204,8 @@ pub fn hit_conflicts(e: &str) -> bool {
 // The step a note offers.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Next {
-    Pull,
-    // With the changes that are in the way set aside and put back.
+    // Pull with the changes that are in the way set aside and put back.
     PullKeeping,
-    Push,
     // The undo that was refused, once more.
     Undo,
     BringBack,
@@ -248,9 +246,6 @@ pub fn refused(what: &str, e: &str) -> Refusal {
         next,
         marks: marks_in(e),
     };
-    if what == "push" && e.contains("[rejected]") && (e.contains("fetch first") || e.contains("non-fast-forward")) {
-        return note("Not pushed. Others pushed to this branch first.", Some(Next::Pull));
-    }
     if what == "pull" && e.contains("stopped on conflicts") {
         return note("Pull stopped on conflicts.", None);
     }
@@ -269,11 +264,12 @@ pub fn refused(what: &str, e: &str) -> Refusal {
         "commit" => "Not committed".to_owned(),
         "push" => "Not pushed".to_owned(),
         "pull" => "Not pulled".to_owned(),
-        "message" => "No message written".to_owned(),
         "amend" => "Not amended".to_owned(),
         "continue" => "Not finished".to_owned(),
         "abort" => "Not aborted".to_owned(),
         "remove" => "Not removed".to_owned(),
+        "stop" => "Not stopped".to_owned(),
+        "init" => "Git was not started".to_owned(),
         _ => {
             let (first, rest) = what.split_at(1);
             format!("{}{rest} failed", first.to_uppercase())
@@ -351,14 +347,6 @@ pub fn unsent(step: &str, e: &str) -> Refusal {
     }
 }
 
-// The files were not staged, so the commit that waited for them was not made either.
-pub fn uncommitted(r: Refusal) -> Refusal {
-    Refusal {
-        line: format!("Not committed. {}", r.line),
-        ..r
-    }
-}
-
 // Why the last commit cannot be amended, as the server would refuse it, or None when it can or the app cannot tell.
 // `parents` is how many the commit has, where that is known.
 pub fn no_amend(g: &GraphPage, parents: Option<usize>) -> Option<&'static str> {
@@ -385,16 +373,12 @@ pub fn together(a: &str, b: &str) -> String {
 // A write that went through, for the line that says so.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Done {
-    Committed,
-    CommittedAndPushed,
     // With how many commits came in, where the server says it.
     Pulled(Option<i64>),
     // The changes that were in the way are back.
     PulledKeeping(Option<i64>),
     // The same pull stopped on conflicts, and git holds the changes until the merge ends.
     SetAside,
-    // With how many commits there were to send.
-    Pushed(i64),
     // With the operation's name.
     Continued(&'static str),
     Aborted(&'static str),
@@ -402,22 +386,15 @@ pub enum Done {
     Removed,
 }
 
-// What the line says, and whether Push is the step after it.
-pub fn done_text(done: Done, unpushed: i64) -> (String, bool) {
+pub fn done_text(done: Done) -> String {
     match done {
-        Done::Committed if unpushed > 0 => ("Committed, not pushed".into(), true),
-        Done::Committed => ("Committed".into(), false),
-        Done::CommittedAndPushed => ("Committed and pushed".into(), false),
-        Done::Pulled(n) if unpushed > 0 => (format!("{}, your commits are not pushed", pulled(n)), true),
-        Done::Pulled(n) => (pulled(n), false),
-        Done::PulledKeeping(n) => (format!("{}. Your changes are back.", pulled(n)), unpushed > 0),
-        Done::SetAside => ("Your other changes come back when the merge ends.".into(), false),
-        Done::Continued("Merge") if unpushed > 0 => ("Merged, not pushed".into(), true),
-        Done::Continued(name) => (format!("{name} continued"), false),
-        Done::Aborted(name) => (format!("{name} aborted"), false),
-        Done::Removed => ("The kept copy is removed.".into(), unpushed > 0),
-        Done::Pushed(0) => ("Pushed".into(), false),
-        Done::Pushed(n) => (format!("Pushed {}", commits(n)), false),
+        Done::Pulled(n) => pulled(n),
+        Done::PulledKeeping(n) => format!("{}. Your changes are back.", pulled(n)),
+        Done::SetAside => "Your other changes come back when the merge ends.".into(),
+        Done::Continued("Merge") => "Merged".into(),
+        Done::Continued(name) => format!("{name} continued"),
+        Done::Aborted(name) => format!("{name} aborted"),
+        Done::Removed => "The kept copy is removed.".into(),
     }
 }
 
@@ -430,25 +407,13 @@ fn pulled(count: Option<i64>) -> String {
 }
 
 // The line while a write that can take long runs: a hook, or the network.
-pub fn doing(what: &str, publishes: bool) -> Option<&'static str> {
+pub fn doing(what: &str) -> Option<&'static str> {
     match what {
-        "commit" if publishes => Some("Committing and pushing"),
         "commit" => Some("Committing"),
-        "push" => Some("Pushing"),
         "pull" => Some("Pulling"),
         "continue" => Some("Continuing"),
         "abort" => Some("Aborting"),
         _ => None,
-    }
-}
-
-// The tooltip of Fetch, Pull and Push in the bar, with the key.
-pub fn sync_tip(route: &str, count: i64, unpushed: i64) -> String {
-    match route {
-        "pull" if unpushed > 0 => format!("Pull {} and merge (U)", commits(count)),
-        "pull" => format!("Pull {} (U)", commits(count)),
-        "push" => format!("Push {} (P)", commits(count)),
-        _ => "Fetching".into(),
     }
 }
 
@@ -471,11 +436,6 @@ pub fn fetched_text(last: Option<f64>, now: f64) -> String {
         _ => format!("{}d", m / 1440),
     };
     format!("Fetched {age} ago")
-}
-
-pub fn placeholder(amend: bool) -> String {
-    let verb = if amend { "amend" } else { "commit" };
-    format!("Message (⌘Enter to {verb})")
 }
 
 pub fn subject_len(message: &str) -> usize {
@@ -601,11 +561,7 @@ mod tests {
     }
 
     #[test]
-    fn a_refusal_says_what_was_done_and_the_way_out() {
-        let first = "To example.com:o/r.git\n ! [rejected] a -> a (fetch first)\nerror: failed to push some refs";
-        let r = unsent("push", first);
-        assert_eq!(r.line, "Committed. Not pushed. Others pushed to this branch first.");
-        assert_eq!((r.raw, r.next), (None, Some(Next::Pull)));
+    fn a_refusal_says_what_was_done() {
         let hook = refused("commit", "FAIL a.test.ts\n1 test failed\n");
         assert_eq!(hook.line, "Not committed");
         assert_eq!(hook.raw.as_deref(), Some("FAIL a.test.ts\n1 test failed"));
@@ -636,19 +592,14 @@ mod tests {
 
     #[test]
     fn a_pull_says_how_many_commits_came_in() {
-        let line = |done, unpushed| done_text(done, unpushed).0;
-        assert_eq!(line(Done::Pulled(Some(0)), 0), "Already up to date");
-        assert_eq!(line(Done::Pulled(Some(1)), 0), "Pulled 1 commit");
+        assert_eq!(done_text(Done::Pulled(Some(0))), "Already up to date");
+        assert_eq!(done_text(Done::Pulled(Some(1))), "Pulled 1 commit");
         assert_eq!(
-            line(Done::Pulled(Some(3)), 2),
-            "Pulled 3 commits, your commits are not pushed"
-        );
-        assert_eq!(
-            line(Done::PulledKeeping(Some(3)), 0),
+            done_text(Done::PulledKeeping(Some(3))),
             "Pulled 3 commits. Your changes are back."
         );
         // An older server does not say.
-        assert_eq!(line(Done::Pulled(None), 0), "Pulled");
+        assert_eq!(done_text(Done::Pulled(None)), "Pulled");
     }
 
     #[test]

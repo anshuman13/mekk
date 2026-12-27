@@ -45,6 +45,7 @@ use crate::diff::{DiffMode, DiffPane, block_starts, inline_changed, inline_rows,
 use crate::net::{Api, GitBlame, has_language};
 use crate::shell::FindInFiles;
 use crate::theme::Theme;
+use crate::workspace::changes::Tick;
 use drafts::{ChatEditor, Draft, HotExit};
 use meanwhile::{Meanwhile, Pick};
 
@@ -191,6 +192,8 @@ impl Doc {
     }
 }
 
+type TickOf = Box<dyn Fn(&str, &App) -> Option<Tick>>;
+
 pub struct Editor {
     api: Api,
     dir: PathBuf,
@@ -214,8 +217,10 @@ pub struct Editor {
     diff_panes: [DiffPane; 2],
     // The change block row each group's diff last moved to with F7.
     diff_at: [Option<usize>; 2],
-    // The last block stage, unstage or format outcome, shown beside the view toggles.
+    // How the last block action or format went, shown beside the view toggles.
     git_note: Option<String>,
+    // Whether Source control has the file in the next commit.
+    pub tick_of: TickOf,
     nav: nav::Nav,
     peek: Option<peek::Peek>,
     assist: assist::Assist,
@@ -260,6 +265,7 @@ impl Editor {
             diff_panes: Default::default(),
             diff_at: [None; 2],
             git_note: None,
+            tick_of: Box::new(|_, _| None),
             nav: Default::default(),
             peek: None,
             assist: Default::default(),

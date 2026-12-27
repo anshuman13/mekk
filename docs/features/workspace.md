@@ -17,51 +17,58 @@ Chats start only inside these folders or Paseo worktrees.
 
 ## Source Control
 
-The desktop page (`desktop/app/src/workspace/changes/`) has the staged and unstaged lists, the commit box and the history.
+The desktop page (`desktop/app/src/workspace/changes/`) has one box that says what comes next, the commit and one list of files.
 The phone's page is in [layout.md](layout.md#source-control-on-the-phone).
 
-- **Lists**: a changed file opens as an inline diff with Stage, Unstage and Revert per block ([editor.md](editor.md)). The page
-  opens with the keys on the list: ↑ and ↓ move, Enter shows the diff, Space stages, `c` goes to the commit message, `g` has
-  it written and `p` pushes ([keyboard.md](keyboard.md)). A row
-  and its group have Stage, Unstage and Undo, and the row menu has Open Changes, Open File, the copy
-  items and, for untracked files, Add to .gitignore
+- **The box** (`step.rs`, `step_view.rs`, words in `shared/fixtures/commit-step.json`) shows the first of these that is true: git
+  has stopped on a conflict, a push runs, the last push did not go through, commits are not pushed, the last push arrived. It has
+  one filled button. With files to commit the commit takes its place, and commits that are not pushed are a quiet line with
+  Push. The ··· menu has Get the newest, Change the last commit, Commits, Refresh and Undo all
+- **The list** has each changed file once, and a tick means that it goes into the commit (`ticks.rs`,
+  `shared/fixtures/commit-ticks.json`). All are ticked at the start, or only what was staged before, and then a line says so. The app keeps
+  the ticks per chat until the commit, and git's staging is written then. The heading has a tick for all. A file opens as
+  an inline diff where one change is left out or put in ([editor.md](editor.md)); that is git's staging of the file, its
+  tick is then half and the row says "1 of 2 changes goes in". The keys are in [keyboard.md](keyboard.md)
 - **Undo** puts files back to what is staged or committed and removes new ones. The server keeps a copy first
   (`server/src/workspace/undone.ts`), and without one nothing is undone and the page says why, with Retry. A line under the files then
   offers to bring them back until the next write, and that can be undone too. Undo All asks first, one file does not. A file that
   changed since is named before its text is replaced, and that text is kept as well (`shared/fixtures/undo-text.json`). Copies are in
   `~/.mekk/undone/` for 7 days, also after a restart, but no page lists them yet. An undo of one block in the editor is an edit there, and ⌘Z takes it back
-- **A row** has the file's icon, name, folder and state letter. The folder is short, as in `src/…/session`; files of one
+- **A row** has a tick, the file's icon, name, folder, and the lines gained and lost or New, Deleted or Clash. The folder is short, as in `src/…/session`; files of one
   name show where their paths part, as in `…/web/…/session`. The tip has the whole path, and the row's buttons lie over
   the folder while the pointer is on it
-- **Commit box**, shown while there is something to commit: the message, Commit, Commit & Push and Commit & Sync. The sparkle button writes a message and puts the caret in it: the
-  server reads the staged diff, or with nothing staged in the chat's folder that folder's changes plus what is staged outside it, and asks Haiku in one turn for a subject of at most
-  50 characters in the style of the last 10 (`history/commitMessage.ts`). ⌘Enter while files are being staged commits once
-  they are, and not at all when the stage fails. Files staged outside the chat's folder go into the commit too, and a line
-  under the button says so with the file's name, or with their number and the names in its tooltip. The question before
-  staging everything says it as well (`shared/fixtures/also-commits.json`). Each chat keeps its own message until the app
-  quits
-- **Amend** (`amend.rs`): `a` or Amend Last Commit in the ··· menu puts the last commit's whole message in the box, with the
-  commit named above it and Cancel. Cancel, Escape and a switch to another chat bring back what stood in the box before; a
-  message you had changed returns with the next Amend of that commit. The entry is off for a pushed commit and for a merge,
-  and its tooltip says why. An amend is refused when another commit came on top meanwhile
-- **Sync**: Pull shows when the branch is behind. Push shows when there are commits to send, also on a branch that was never
-  pushed, where it makes the branch on `origin`; Fetch and Amend Last Commit are in the ··· menu. Pull only moves the branch forward
-  while all your commits are pushed. With commits of your own it merges (`pull-merge`), and so does Commit & Sync. Push never
-  forces
+- **Commit**: the field "What you changed" and a button with the number of files, "Commit 5 files", or "Choose files", which is off. With an
+  empty field a press writes the message (`history/commitMessage.ts`, one turn of Haiku: at most 50 characters in the style
+  of the last 10) and the next press commits, so nothing is committed with a message you have not seen. The sparkle and `g`
+  write one too. It describes only what is ticked, and text typed meanwhile stays. When it cannot be written the field
+  stays empty and says so. ⇧⌘Enter commits and pushes. Files staged outside the chat's folder go in too: they count in the
+  number, and a line names them (`shared/fixtures/also-commits.json`). Each chat keeps its own message until the app quits
+- **Change the last commit** (`amend.rs`): `a` or the ··· menu puts the last commit's whole message in the field, with a line above
+  it and Cancel. The button says whether files go in as well. Cancel, Escape and a switch to another chat bring back what
+  stood in the field before; a message you had changed returns the next time for that commit. The entry is off for a pushed
+  commit and for a merge, and its tooltip says why. It is refused when another commit came on top meanwhile
+- **Push** runs on the server (`history/push.ts`), and the page asks each second how it goes (`push.rs`), so you can leave it. It
+  shows the last line the checks printed and Stop. A failed check shows its last lines, with Ask for a fix, which goes to the
+  chat, and Push again. When others pushed first, Pull, then push merges their work. When GitHub does not answer the
+  commits stay and Retry is there. After it the box says what is on GitHub and leads on to the pull request or the chat.
+  Push makes a new branch on `origin` and never forces
+- **Get the newest** (`u`) pulls: it only moves the branch forward while all your commits are pushed, else it merges
+- **Without git** the page has Start using git, which also writes a `.gitignore` when there is none. A folder without a remote has
+  Ask the chat to put it there in place of Push
 - **Stopped on conflicts**: while git has stopped in a merge, rebase, cherry-pick or revert, also one started in a terminal,
-  a line over the files says so with the number of files left and Abort, which asks first. It takes the place of the commit
-  box, and Pull and Push wait. A file in conflict (`!`) opens in the editor at its first marker. In a merge its menu has
-  Keep mine and Take theirs; a file you edited by hand is asked about first. The other operations swap the two sides, so
-  they do not offer them. Staging a file tells git it is solved, and asks when a marker is still in it. With none left, Finish
-  Merge, or Continue with the operation's name, goes on. Conflicts outside the chat's folder count as files left too, and a
-  line names the first one: they are solved in a chat in the repository's root
+  the box says how many files are left, with Ask the chat to solve them and Abort, or Take the pull back after a pull; both
+  ask first. There is no commit or push until it ends. A file in conflict (Clash) opens in the editor at its first marker. In a
+  merge its menu has Keep mine and Take theirs; a file you edited by hand is asked about first. The other operations swap
+  the two sides, so they do not offer them. A tick is git's own staging then and tells git that the file is solved; it asks
+  when a marker is still in it. With none left, Finish Merge, or Continue with the operation's name, goes on. Conflicts
+  outside the chat's folder count as files left too, and a line names the first one: they are solved in a chat in the
+  repository's root
 - **Marks of a conflict** in what is staged stop a commit, an amend and the end of a merge or rebase. The line under the files names
   the file and the line, with Go to line and Commit anyway, which asks first: a manual can have text that only looks like such marks
-- **How it went** stands under the files until the next write: "Committed, not pushed" with Push beside it, "Pushed 2 commits",
-  "Pulled 3 commits", "Already up to date" when a pull brought nothing, or what was refused. A refused commit keeps its message.
-  A write that ends while another chat is shown changes nothing there: its commit empties its own chat's message, a refusal
-  shows when you come back, and a question it would ask is dropped.
-  A push refused because others pushed first has Pull & Merge beside it; the text of a hook opens at its end, where the reason is
+- **How it went** stands under the files until the next write: "Pulled 3 commits", "Already up to date" when a pull brought
+  nothing, or what was refused. A refused commit keeps its message, and the text of a hook opens at its end, where the reason
+  is. A write that ends while another chat is shown changes nothing there: its commit empties its own chat's message, a refusal
+  shows when you come back, and a question it would ask is dropped
 - **A pull your own changes block** says so with the files' names and has Pull & keep my changes beside it, and `u` again does
   the same: git sets the changes aside, pulls and puts them back in one command. A changed file that was staged is then no
   longer staged; a new one still is. When the changes clash with the pull the line says that they are safe in the stash, and
@@ -69,7 +76,7 @@ The phone's page is in [layout.md](layout.md#source-control-on-the-phone).
   drops the entry this pull made, found by its hash, and says so when that is gone. The app forgets which entry it was when it
   quits; then it is dropped in a terminal. When the merge stops on conflicts they come back once it is finished or aborted. A file in the way
   that is not in git has to be moved or deleted
-- **History** (`history.rs`): `h`, a click on the branch or View History puts the graph in the main area, 200 commits a page,
+- **History** (`history.rs`): `h`, a click on the branch or Commits in the ··· menu puts the graph in the main area, 200 commits a page,
   each with its author and day. A page under 720 px shows two branches or tags of a commit and keeps the rest, and the hash,
   in the row's tooltip. The search field finds words in the messages, and takes `author:`, `file:` and `sha:`.
   `file:` takes part of a name, with `*` and `?` as wildcards and brackets as they are

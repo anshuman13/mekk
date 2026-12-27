@@ -134,9 +134,9 @@ token or part copies its name.
 
 ### Worked example: Source Control
 
-The page is the reference for the workbench look: a 35px header with the branch and actions, the commit box, then Staged
-Changes and Changes as section labels over 22px rows. A row shows the name, the folder dimmed after it and its status letter;
-Stage, Unstage and Undo show on hover in the same place, so nothing moves.
+The page is the reference for the workbench look: a 35px header with the menu, the branch, one box with one filled
+button, then the files as a section label over 22px rows. A row shows a tick, the name, the folder dimmed after it and the
+lines gained and lost; Open File and Undo show on hover in the same place, so nothing moves.
 
 ## Charts
 

@@ -169,7 +169,7 @@ impl Editor {
         }
         self.load_blame(path, cx);
         self.mark(path, cx);
-        cx.emit(GitChanged);
+        cx.emit(GitChanged(None));
         if close && !self.docs[path].dirty {
             self.drop_tab(path, cx);
         }

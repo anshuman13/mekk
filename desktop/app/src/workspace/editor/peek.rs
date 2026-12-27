@@ -1,4 +1,4 @@
-// The change peek: the lines at HEAD under a changed block, with Stage, Unstage and Revert. A click on a change bar
+// The change peek: the lines at HEAD under a changed block, with Put in, Leave out and Revert. A click on a change bar
 // opens it, ⌥F5 and ⇧⌥F5 go to the next and previous change. The editor leaves blank rows for it, and it is drawn there.
 use crate::theme::kit::Tip as _;
 use std::ops::Range;
@@ -223,12 +223,17 @@ impl Editor {
                             .text_color(c.fg_muted)
                             .child(format!("{label}, {} of {count}", peek.block + 1)),
                     )
-                    .child(action("peek-stage", "add", "Stage this change", BlockAction::Stage))
+                    .child(action(
+                        "peek-stage",
+                        "add",
+                        "Put this change in the commit",
+                        BlockAction::PutIn,
+                    ))
                     .child(action(
                         "peek-unstage",
                         "remove",
-                        "Unstage this change",
-                        BlockAction::Unstage,
+                        "Leave this change out of the commit",
+                        BlockAction::LeaveOut,
                     ))
                     .child(action(
                         "peek-revert",

@@ -1,11 +1,15 @@
 // The `/api/git/` routes: blame for the editor, and status, stage, commit, the graph and compare for Source Control.
 use std::collections::HashMap;
+use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::api::{reply_text, wrote};
 use super::{Api, NetResult};
+
+// A message and a commit take longer than other requests: a model writes the one, and hooks run in the other.
+const SLOW: Duration = Duration::from_secs(300);
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct BlameHunk {
@@ -67,8 +71,6 @@ pub struct GitPart {
 // A push the server runs: `running`, `done`, `stopped`, or why nothing was sent.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
-// The page reads all of it once it shows the box.
-#[allow(dead_code)]
 pub struct GitPush {
     pub id: u64,
     pub state: String,
@@ -89,8 +91,6 @@ pub struct GitPush {
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
-// The page reads all of it once it shows the box.
-#[allow(dead_code)]
 pub struct UnpushedCommit {
     pub hash: String,
     pub subject: String,
@@ -111,6 +111,13 @@ pub struct GitNext {
     // The newest of them.
     pub commits: Vec<UnpushedCommit>,
     pub push: Option<GitPush>,
+}
+
+// What goes into a commit: `files` whole, and `parts` as they are staged.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Picked {
+    pub files: Vec<String>,
+    pub parts: Vec<String>,
 }
 
 // Files outside the chat's folder that are staged or in conflict, named from the folder (`../a.ts`).
@@ -263,12 +270,16 @@ impl Api {
     }
 
     fn git_post_value(&self, chat: &str, route: &str, body: Value) -> NetResult<Value> {
+        self.git_post_for(None, chat, route, body)
+    }
+
+    fn git_post_for(&self, wait: Option<Duration>, chat: &str, route: &str, body: Value) -> NetResult<Value> {
         let url = self.url(&format!("/api/git/{route}"), &[("chat", chat)]);
-        let sent = self
-            .agent
-            .post(&url)
-            .config()
-            .http_status_as_error(false)
+        let mut config = self.agent.post(&url).config().http_status_as_error(false);
+        if wait.is_some() {
+            config = config.timeout_global(wait);
+        }
+        let sent = config
             .build()
             .header("content-type", "application/json")
             .send(body.to_string());
@@ -289,6 +300,23 @@ impl Api {
 
     pub fn git_status(&self, chat: &str) -> NetResult<GitStatus> {
         self.git_get(chat, "status", &[])
+    }
+
+    pub fn git_next(&self, chat: &str) -> NetResult<GitNext> {
+        self.git_get(chat, "next", &[])
+    }
+
+    // Starts a push, which the server runs by itself. With `pull` what others pushed comes in first.
+    pub fn start_push(&self, chat: &str, pull: bool) -> NetResult<()> {
+        self.git_post(chat, "push", json!({ "start": true, "pull": pull }))
+    }
+
+    pub fn stop_push(&self, chat: &str, id: u64) -> NetResult<()> {
+        self.git_post(chat, &format!("output/stop?id={id}"), json!({}))
+    }
+
+    pub fn start_git(&self, chat: &str) -> NetResult<()> {
+        self.git_post(chat, "init", json!({}))
     }
 
     // Drops the stash entry with this hash, and never another one.
@@ -342,15 +370,17 @@ impl Api {
         )
     }
 
-    pub fn commit(&self, chat: &str, message: &str, amend: bool, force: bool) -> NetResult<()> {
-        let body = json!({ "message": message, "amend": amend, "force": force });
-        self.git_post(chat, "commit", body)
+    pub fn commit(&self, chat: &str, message: &str, picked: &Picked, amend: bool, force: bool) -> NetResult<()> {
+        let body = json!({
+            "message": message, "files": picked.files, "parts": picked.parts, "amend": amend, "force": force,
+        });
+        self.git_post_for(Some(SLOW), chat, "commit", body).map(|_| ())
     }
 
-    // A commit message the server writes for the staged changes, or for the last commit with `amend`.
-    pub fn commit_message(&self, chat: &str, amend: bool) -> NetResult<String> {
-        let body = if amend { json!({ "amend": true }) } else { json!({}) };
-        let v = self.git_post_value(chat, "commit-message", body)?;
+    // A commit message the server writes for what is picked, with `amend` for the last commit together with it.
+    pub fn commit_message(&self, chat: &str, picked: &Picked, amend: bool) -> NetResult<String> {
+        let body = json!({ "files": picked.files, "parts": picked.parts, "amend": amend });
+        let v = self.git_post_for(Some(SLOW), chat, "commit-message", body)?;
         Ok(v["message"].as_str().unwrap_or_default().to_owned())
     }
 

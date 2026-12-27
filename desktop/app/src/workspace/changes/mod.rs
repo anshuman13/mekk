@@ -1,21 +1,20 @@
-// Source Control: the chat folder's branch with Fetch, Pull and Push, the commit box, and the staged and unstaged
-// files with stage, unstage and undo in the side pane, and the history graph with compare between refs in the
-// main area. A file opens as an inline diff against HEAD, where the editor stages, unstages or reverts one block.
-// With the keys on the list ↑ and ↓ move over the files, Enter shows the diff, F7 steps through it, Space stages
-// and c goes to the message, where Escape returns to the list. ← folds the list the row is in and → opens it again. g has
-// the message written, Delete undoes the file's changes, p pushes, u pulls and h shows the history.
-// While git has stopped on conflicts a line with Abort (a) stands over the files in place of the commit box, and a file in
+// Source Control: a box that says what comes next, the commit's message, and the changed files with a tick on each that
+// goes into the commit, in the side pane. The history graph with compare between refs is in the main area. A file opens
+// as an inline diff against HEAD, where the editor leaves one change out of the commit, puts it in or reverts it.
+// With the keys on the list ↑ and ↓ move over the files, Enter shows the diff, F7 steps through it, Space ticks and c goes
+// to the message, where Escape returns to the list. ← folds the list and → opens it again. g has the message written,
+// Delete undoes the file's changes, p pushes, u pulls and h shows the history.
+// While git has stopped on conflicts the box says so, a takes it back, a tick means that the file is solved, and a file in
 // conflict opens at its first marker. In a merge m keeps my side of it and t takes theirs. With none left ⌘Enter finishes.
-// Otherwise a amends the last commit, and Escape gives that up. x removes the copy a pull left in the stash.
+// Otherwise a changes the last commit, and Escape gives that up. x removes the copy a pull left in the stash.
 mod amend;
 mod commit;
 pub mod history;
 mod lanes;
+mod push;
 mod rules;
-// Read by its tests until the page shows it.
-#[cfg_attr(not(test), allow(dead_code))]
 mod step;
-#[cfg_attr(not(test), allow(dead_code))]
+mod step_view;
 mod ticks;
 mod view;
 
@@ -24,6 +23,8 @@ mod view;
 mod chat_tests;
 
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::*;
@@ -31,11 +32,15 @@ use serde_json::json;
 
 use super::editor::{NextChange, PreviousChange};
 use super::files::{OpenFile, fetch};
-use crate::net::{Api, Clash, GitFile, GitStatus, NetResult, Undone};
+use crate::net::{Api, Clash, GitNext, GitStatus, NetResult, Picked, Undone};
 use crate::page_text::PageText;
+use crate::shell::wake::Every;
 use crate::theme::in_view::Reveal;
 use amend::{Amending, LastCommit};
-use rules::{Done, Marks, Next, Refusal, Stopped};
+pub use push::Leads;
+use rules::{Done, Marks, Refusal, Stopped};
+pub use ticks::Tick;
+use ticks::{Row, Ticks};
 
 actions!(
     source_control,
@@ -45,7 +50,7 @@ actions!(
         FoldList,
         OpenList,
         ShowDiff,
-        StageFile,
+        TickFile,
         UndoFile,
         WriteMessage,
         GenerateMessage,
@@ -75,7 +80,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("left", FoldList, Some(LIST_ONLY)),
         KeyBinding::new("right", OpenList, Some(LIST_ONLY)),
         KeyBinding::new("enter", ShowDiff, Some(LIST_ONLY)),
-        KeyBinding::new("space", StageFile, Some(LIST_ONLY)),
+        KeyBinding::new("space", TickFile, Some(LIST_ONLY)),
         KeyBinding::new("c", WriteMessage, Some(LIST_ONLY)),
         KeyBinding::new("g", GenerateMessage, Some(LIST_ONLY)),
         KeyBinding::new("p", PushBranch, Some(LIST_ONLY)),
@@ -125,7 +130,6 @@ enum AskRun {
     Undo(Vec<String>),
     // Brings the last undo back over files that changed since.
     BringBack,
-    StageAllAndCommit,
     // Takes one side of the file, over what was edited by hand.
     Take(String, &'static str),
     // Stages files with a conflict still in their text.
@@ -143,6 +147,20 @@ struct Ask {
     text: SharedString,
     action: &'static str,
     run: AskRun,
+}
+
+// The files and what comes next, read together. `at` counts the reads, so that an older one does not replace a newer.
+struct Read {
+    at: u64,
+    status: GitStatus,
+    next: GitNext,
+}
+
+fn read(api: &Api, chat: &str, reads: &AtomicU64) -> Result<Read, String> {
+    let at = reads.fetch_add(1, Ordering::Relaxed) + 1;
+    let next = api.git_next(chat).map_err(|e| e.to_string())?;
+    let status = api.git_status(chat).map_err(|e| e.to_string())?;
+    Ok(Read { at, status, next })
 }
 
 // Text the next render puts in the message box, and where the keys go with it.
@@ -170,17 +188,26 @@ pub struct Changes {
     api: Api,
     chat: String,
     pub status: Option<GitStatus>,
-    upstream: Option<String>,
-    // What a branch without an upstream would push: its commits that are on no remote, once there is a remote.
-    unsent: i64,
-    has_remote: bool,
+    next: Option<GitNext>,
+    reads: Arc<AtomicU64>,
+    read_at: u64,
+    // The lines each file gained and lost.
+    lines: HashMap<String, (usize, usize)>,
+    // By chat, which files go into the next commit, once the user chose any.
+    ticks: HashMap<String, Ticks>,
+    // The name of the Mac the files are on.
+    pub mac: Box<dyn Fn(&App) -> String>,
+    // Asks how a running push goes, and whether an answer is on its way.
+    poll: Option<Entity<Every>>,
+    asks: bool,
     last_fetch: Option<f64>,
     message: Entity<TextareaState>,
     // The last refused write, shown until the next one.
     error: Option<Refusal>,
     // Git's text in it, which opens at its end: there it says why.
     error_scroll: ScrollHandle,
-    // The last commit, push or pull that went through, shown until the next write.
+    tail_scroll: ScrollHandle,
+    // The last pull or other write that went through, shown until the next one.
     done: Option<Done>,
     // Why the status could not be read, until it can be.
     unread: Option<String>,
@@ -203,30 +230,24 @@ pub struct Changes {
     last: LastCommit,
     // Messages of an amend that was cancelled, by the commit's hash.
     edits: HashMap<String, String>,
-    // ⌘Enter came while files were being staged: the commit follows, with what `publish` holds.
-    queued: Option<Option<bool>>,
+    // Why the message could not be written, until the box has a text.
+    unwritten: Option<String>,
     // The message of the running commit, and the hash it amends.
     sending: Option<(String, Option<String>)>,
-    // Staged Changes and Changes folds, and how many rows each shows.
-    open: [bool; 2],
+    // The list is not folded.
+    open: bool,
     ask: Option<Ask>,
-    // The row the keys act on, also the one whose diff was opened last, as (staged, path).
-    selected: Option<(bool, String)>,
+    // The path of the row the keys act on, also the one whose diff was opened last. Empty is the folded list's heading.
+    selected: Option<String>,
     // A commit went through, so the next render takes the keys out of the message.
     committed: bool,
-    // The message box's placeholder, which names the branch.
-    placeholder: String,
     drafted: Option<Draft>,
     // By chat, the message that stood in the box when another chat was shown.
     texts: HashMap<String, String>,
     // By chat, why its write was refused while another chat was shown.
     refusals: HashMap<String, Refusal>,
-    // After the commit: None, or push (false) or pull then push (true).
-    publish: Option<bool>,
-    // What `publish` held for the commit made last, for when it is made again after a refusal.
-    sent_publish: Option<bool>,
-    // The running commit is followed by a push.
-    publishes: bool,
+    // Whether a push followed the commit made last, for when it is made again after a refusal.
+    sent_push: bool,
     _sub: Subscription,
 }
 
@@ -238,14 +259,15 @@ impl EventEmitter<OpenFile> for Changes {}
 
 impl Changes {
     pub fn new(api: Api, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let message = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .auto_grow(1, 10)
-                .placeholder("Message (⌘Enter to commit)")
-        });
+        let message = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 10));
         let sub = cx.subscribe(&message, |c, _, ev: &InputEvent, cx| match ev {
             InputEvent::PressEnter { secondary: true, .. } => c.commit(cx),
-            InputEvent::Change => cx.notify(),
+            InputEvent::Change => {
+                if !c.message.read(cx).value().is_empty() {
+                    c.unwritten = None;
+                }
+                cx.notify();
+            }
             _ => {}
         });
         Self {
@@ -254,13 +276,19 @@ impl Changes {
             api,
             chat: String::new(),
             status: None,
-            upstream: None,
-            unsent: 0,
-            has_remote: false,
+            next: None,
+            reads: Arc::default(),
+            read_at: 0,
+            lines: HashMap::new(),
+            ticks: HashMap::new(),
+            mac: Box::new(|_| "this Mac".into()),
+            poll: None,
+            asks: false,
             last_fetch: None,
             message,
             error: None,
             error_scroll: ScrollHandle::new(),
+            tail_scroll: ScrollHandle::new(),
             done: None,
             unread: None,
             stopped: None,
@@ -273,19 +301,16 @@ impl Changes {
             amend: None,
             last: LastCommit::default(),
             edits: HashMap::new(),
-            queued: None,
+            unwritten: None,
             sending: None,
-            open: [true; 2],
+            open: true,
             ask: None,
             selected: None,
             committed: false,
-            placeholder: String::new(),
             drafted: None,
             texts: HashMap::new(),
             refusals: HashMap::new(),
-            publish: None,
-            sent_publish: None,
-            publishes: false,
+            sent_push: false,
             _sub: sub,
         }
     }
@@ -298,13 +323,13 @@ impl Changes {
             text: self.texts.remove(chat).unwrap_or_default(),
             keys: Keys::Stay,
         });
-        self.queued = None;
-        self.sent_publish = None;
+        self.unwritten = None;
+        self.sent_push = false;
         self.last = LastCommit::default();
         self.status = None;
-        self.upstream = None;
-        self.unsent = 0;
-        self.has_remote = false;
+        self.next = None;
+        self.lines.clear();
+        self.poll = None;
         self.last_fetch = None;
         let refusal = self.refusals.remove(chat);
         self.refuse(refusal);
@@ -320,24 +345,55 @@ impl Changes {
         if self.chat.is_empty() {
             return;
         }
+        let (api, chat, reads) = (self.api.clone(), self.chat.clone(), self.reads.clone());
+        let asked = chat.clone();
+        fetch(
+            cx,
+            move || read(&api, &chat, &reads),
+            move |c, r, cx| {
+                if c.chat == asked {
+                    c.take_read(r, cx);
+                }
+            },
+        );
+        self.refresh_rest(cx);
+    }
+
+    fn take_read(&mut self, r: Result<Read, String>, cx: &mut Context<Self>) {
+        match r {
+            Ok(r) if r.at < self.read_at => return,
+            Ok(r) => {
+                self.read_at = r.at;
+                let ran = self.pushing().is_some();
+                self.stopped = r.next.operation.as_deref().and_then(rules::stopped);
+                (self.status, self.next) = (Some(r.status), Some(r.next));
+                self.unread = None;
+                if ran && self.pushing().is_none() {
+                    self.push_ended(cx);
+                }
+                self.tail_scroll.scroll_to_bottom();
+                self.follow_conflicts();
+                self.follow_push(cx);
+            }
+            Err(e) => self.unread = Some(e),
+        }
+        cx.notify();
+    }
+
+    // The lines of each file, and whether the last commit can be changed.
+    fn refresh_rest(&mut self, cx: &mut Context<Self>) {
         let (api, chat) = (self.api.clone(), self.chat.clone());
         let asked = chat.clone();
         fetch(
             cx,
-            move || api.git_status(&chat),
+            // Before the first commit there is nothing to compare with.
+            move || api.compare(&chat, "HEAD", "WORKTREE", false).unwrap_or_default(),
             move |c, r, cx| {
-                if c.chat != asked {
-                    return;
+                if c.chat == asked {
+                    let lines = |f: crate::net::DiffFile| (f.path, (f.additions, f.deletions));
+                    c.lines = r.files.into_iter().map(lines).collect();
+                    cx.notify();
                 }
-                match r {
-                    Ok(s) => {
-                        c.status = Some(s);
-                        c.unread = None;
-                        c.follow_conflicts();
-                    }
-                    Err(e) => c.unread = Some(e.to_string()),
-                }
-                cx.notify();
             },
         );
         let (api, chat) = (self.api.clone(), self.chat.clone());
@@ -358,11 +414,7 @@ impl Changes {
                     .map(|(g, parents)| LastCommit::new(g, *parents))
                     .unwrap_or_default();
                 if let Some((g, _)) = r {
-                    c.has_remote = g.origin.is_some();
-                    c.unsent = if c.has_remote { g.local.len() as i64 } else { 0 };
-                    c.upstream = g.upstream;
                     c.last_fetch = g.last_fetch;
-                    c.stopped = g.operation.as_deref().and_then(rules::stopped);
                     cx.notify();
                 }
             },
@@ -382,20 +434,23 @@ impl Changes {
         if self.busy.is_some() || self.chat.is_empty() {
             return;
         }
-        let (api, chat) = (self.api.clone(), self.chat.clone());
+        let (api, chat, reads) = (self.api.clone(), self.chat.clone(), self.reads.clone());
         let asked = chat.clone();
         self.busy = Some(what);
         self.error = None;
         self.done = None;
         self.ask = None;
-        if !matches!(what, "bring back" | "fetch") {
+        if !matches!(what, "bring back" | "push" | "stop") {
             self.undone.remove(&chat);
         }
         cx.notify();
         fetch(
             cx,
-            move || work(&api, &chat).map_err(|e| e.to_string()),
-            move |c, r, cx| {
+            move || {
+                let done = work(&api, &chat).map_err(|e| e.to_string());
+                (done, read(&api, &chat, &reads))
+            },
+            move |c, (r, now), cx| {
                 c.busy = None;
                 // The one asked about is the last, as no other write ran meanwhile.
                 let gone = r.as_ref().map_or_else(|e| rules::is_gone(e), |_| true);
@@ -408,19 +463,18 @@ impl Changes {
                 if let Ok(Some(After::Undone(copy, back))) = &r {
                     c.undone.insert(asked.clone(), (copy.clone(), *back));
                 }
+                if matches!(what, "commit" | "continue" | "abort") && r.is_ok() {
+                    c.ticks.remove(&asked);
+                }
                 if c.chat != asked {
                     return c.end_elsewhere(what, asked, r, or_ask.is_some(), cx);
                 }
                 let error = match r {
                     Ok(after) => {
                         if what == "commit" {
-                            c.count_commit();
                             c.committed = true;
                             c.clear_sent(&asked, cx);
                             c.last = LastCommit::default();
-                        }
-                        if what == "continue" || what == "abort" {
-                            c.stopped = None;
                         }
                         c.just_stopped = match &after {
                             Some(After::Clash(_)) => true,
@@ -453,25 +507,18 @@ impl Changes {
                     }
                     Err(e) if rules::hit_conflicts(&e) => {
                         c.just_stopped = true;
-                        c.busy = None;
                         c.done = matches!(done, Some(Done::PulledKeeping(_))).then_some(Done::SetAside);
                         cx.emit(Wrote);
-                        return c.refresh(cx);
+                        c.take_read(now, cx);
+                        return c.refresh_rest(cx);
                     }
                     Err(e) => Some(rules::refused(what, &e)),
-                };
-                if c.queued.is_some() && error.is_none() && c.ask.is_none() {
-                    cx.emit(Wrote);
-                    return c.commit_queued(what, cx);
-                }
-                let error = match c.queued.take() {
-                    Some(_) => error.map(rules::uncommitted),
-                    None => error,
                 };
                 c.done = done.filter(|_| error.is_none() && c.ask.is_none());
                 c.refuse(error);
                 cx.emit(Wrote);
-                c.refresh(cx);
+                c.take_read(now, cx);
+                c.refresh_rest(cx);
             },
         );
     }
@@ -501,26 +548,12 @@ impl Changes {
             self.refusals.insert(chat, refusal);
         }
         cx.emit(Wrote);
-        // ⌘Enter in the chat that is shown waited for it.
-        if self.queued.is_some() {
-            return self.commit_queued(what, cx);
-        }
         self.refresh(cx);
     }
 
     fn refuse(&mut self, error: Option<Refusal>) {
         self.error = error;
         self.error_scroll.scroll_to_bottom();
-    }
-
-    // Counts the commit just made until git's own counts are read, so that "not pushed" does not come a moment later.
-    fn count_commit(&mut self) {
-        let new = i64::from(!matches!(self.sending, Some((_, Some(_)))));
-        match &mut self.status {
-            Some(s) if self.upstream.is_some() => s.ahead += new,
-            _ if self.has_remote => self.unsent += new,
-            _ => {}
-        }
     }
 
     fn post(&mut self, route: &'static str, paths: Vec<String>, cx: &mut Context<Self>) {
@@ -543,11 +576,11 @@ impl Changes {
         }
         self.or_ask = Some(Ask {
             title: match torn.as_slice() {
-                [one] => format!("Stage {one} with a conflict in it?"),
-                _ => "Stage files with a conflict in them?".to_owned(),
+                [one] => format!("Is {one} solved?"),
+                _ => "Are the files solved?".to_owned(),
             },
             text: "The lines git put in, such as <<<<<<<, are still there.".into(),
-            action: "Stage Anyway",
+            action: "Mark as solved",
             run: AskRun::StageMarked(paths.clone()),
         });
         self.write(
@@ -591,19 +624,14 @@ impl Changes {
         self.conflicts().any(|p| p == path)
     }
 
-    // What git stopped in, once the files that belong to it are read.
-    fn halted(&self) -> Option<Stopped> {
-        self.stopped.filter(|_| !self.just_stopped)
-    }
-
     // Puts the keys on a file in conflict when git has just stopped, or when the row they were on is solved.
     fn follow_conflicts(&mut self) {
         let stops = std::mem::take(&mut self.just_stopped);
         if stops {
-            self.open[1] = true;
+            self.open = true;
         }
         if stops || (self.stopped.is_some() && self.selected.is_some() && self.picked().is_none()) {
-            let next = self.conflicts().next().map(|p| (false, p.clone()));
+            let next = self.conflicts().next().cloned();
             self.selected = next.or_else(|| self.rows().into_iter().next());
             self.reveal.ask();
         }
@@ -624,7 +652,7 @@ impl Changes {
 
     // Takes one side of a file in a stopped merge. The server refuses it over edits made by hand until `force`.
     fn take(&mut self, path: String, side: &'static str, force: bool, cx: &mut Context<Self>) {
-        if !self.halted().is_some_and(|s| s.sides) || !self.is_torn(&path) {
+        if !self.stopped.is_some_and(|s| s.sides) || !self.is_torn(&path) {
             return;
         }
         let (word, action) = if side == "ours" {
@@ -647,19 +675,25 @@ impl Changes {
     }
 
     fn take_picked(&mut self, side: &'static str, cx: &mut Context<Self>) {
-        if let Some((false, path)) = self.picked() {
+        if let Some(path) = self.picked() {
             self.take(path, side, false, cx);
         }
     }
 
     fn ask_abort(&mut self, cx: &mut Context<Self>) {
-        let Some(s) = self.halted().filter(|_| self.busy.is_none()) else {
+        let Some(s) = self.stopped.filter(|_| self.busy.is_none()) else {
             return;
         };
+        let push = self.next.as_ref().and_then(|n| n.push.as_ref());
+        let (title, action) = if push.is_some_and(|p| p.state == "conflict") {
+            ("Take the pull back?".to_owned(), "Take the pull back")
+        } else {
+            (format!("Abort the {}?", s.name.to_lowercase()), s.abort)
+        };
         self.ask = Some(Ask {
-            title: format!("Abort the {}?", s.name.to_lowercase()),
+            title,
             text: "The files go back to how they were before it. What you did to solve the conflicts is lost.".into(),
-            action: s.abort,
+            action,
             run: AskRun::Abort,
         });
         cx.notify();
@@ -689,7 +723,7 @@ impl Changes {
     // Ends the stopped operation: `abort` takes it back, `continue` goes on with it once no conflict is left. `force` is
     // the yes to a text with the marks of a conflict in it.
     fn end(&mut self, how: &'static str, force: bool, cx: &mut Context<Self>) {
-        let Some(s) = self.halted() else { return };
+        let Some(s) = self.stopped else { return };
         let goes_on = how == "continue";
         if goes_on && self.left() > 0 {
             return;
@@ -729,83 +763,37 @@ impl Changes {
         cx.notify();
     }
 
-    // The commits Push would send.
-    fn unpushed(&self) -> i64 {
-        let Some(s) = &self.status else { return 0 };
-        if self.upstream.is_some() || s.branch == "(detached)" {
-            return s.ahead;
-        }
-        s.ahead.max(self.unsent)
-    }
-
-    // A second pull, while the line says that changes are in the way, sets them aside and puts them back.
-    fn pull(&mut self, cx: &mut Context<Self>) {
-        if self.stopped.is_some() {
-            return;
-        }
-        let keeps = self.error.as_ref().is_some_and(|e| e.next == Some(Next::PullKeeping));
-        let done = if keeps { Done::PulledKeeping } else { Done::Pulled };
-        let body = if keeps { json!({ "autostash": true }) } else { json!({}) };
-        let route = rules::pull_route(self.unpushed());
-        self.write(
-            "pull",
-            Some(done(None)),
-            move |api, chat| {
-                let (clash, count) = api.pull(chat, route, body)?;
-                Ok(Some(clash.map_or_else(|| After::Done(done(count)), After::Clash)))
-            },
-            cx,
-        );
-    }
-
-    fn push(&mut self, cx: &mut Context<Self>) {
-        self.write(
-            "push",
-            Some(Done::Pushed(self.unpushed())),
-            |api, chat| api.git_post(chat, "push", json!({})).map(|()| None),
-            cx,
-        );
-    }
-
-    // By key only when there is something to send, as the button shows.
-    fn push_branch(&mut self, _: &PushBranch, _: &mut Window, cx: &mut Context<Self>) {
-        if self.unpushed() > 0 && self.stopped.is_none() {
-            self.push(cx);
-        }
-    }
-
-    fn fetch_remote(&mut self, cx: &mut Context<Self>) {
-        self.write(
-            "fetch",
-            None,
-            |api, chat| api.git_post(chat, "fetch", json!({})).map(|()| None),
-            cx,
-        );
-    }
-
-    // Git goes back on nothing in a file with a conflict.
-    fn can_undo(&self) -> Vec<&GitFile> {
-        self.files(false).into_iter().filter(|f| !f.conflict).collect()
+    // The files whose changes can be undone, and which of them git has to let go of first, as they are staged whole. Git
+    // goes back on nothing in a file with a conflict, and what a stopped merge staged is not the user's.
+    fn can_undo(&self) -> (Vec<Row>, Vec<String>) {
+        let halts = self.halts();
+        let whole = |r: &Row| r.file.staged && !r.half;
+        let can = |r: &Row| !r.file.conflict && (!whole(r) || (!halts && r.file.status != "R"));
+        let rows: Vec<Row> = self.list().into_iter().filter(can).collect();
+        let staged = rows.iter().filter(|r| whole(r)).map(|r| r.file.path.clone()).collect();
+        (rows, staged)
     }
 
     fn ask_undo_all(&mut self, cx: &mut Context<Self>) {
-        let files = self.can_undo();
-        if files.is_empty() || self.busy.is_some() {
+        let (rows, _) = self.can_undo();
+        if rows.is_empty() || self.busy.is_some() {
             return;
         }
-        let (title, text) = rules::undo_all_ask(files.len(), files.iter().any(|f| f.status == "?"));
+        let new = rows.iter().any(|r| matches!(r.file.status.as_str(), "?" | "A"));
+        let (title, text) = rules::undo_all_ask(rows.len(), new);
         self.ask = Some(Ask {
             title,
             text: text.into(),
             action: "Undo All",
-            run: AskRun::Undo(files.iter().map(|f| f.path.clone()).collect()),
+            run: AskRun::Undo(rows.into_iter().map(|r| r.file.path).collect()),
         });
         cx.notify();
     }
 
     fn undo(&mut self, mut paths: Vec<String>, cx: &mut Context<Self>) {
-        let can: Vec<&String> = self.can_undo().into_iter().map(|f| &f.path).collect();
-        paths.retain(|p| can.contains(&p));
+        let (rows, mut staged) = self.can_undo();
+        paths.retain(|p| rows.iter().any(|r| r.file.path == *p));
+        staged.retain(|p| paths.contains(p));
         if paths.is_empty() || self.busy.is_some() {
             return;
         }
@@ -814,6 +802,9 @@ impl Changes {
             "undo",
             None,
             move |api, chat| {
+                if !staged.is_empty() {
+                    api.stage(chat, &staged, false)?;
+                }
                 let said = api.undo_changes(chat, &paths)?;
                 Ok(said.undone.map(|copy| After::Undone(copy, false)))
             },
@@ -845,15 +836,11 @@ impl Changes {
         match ask.run {
             AskRun::Undo(paths) => self.undo(paths, cx),
             AskRun::BringBack => self.bring_back(true, cx),
-            AskRun::StageAllAndCommit => self.commit_now(true, false, cx),
             AskRun::Take(path, side) => self.take(path, side, true, cx),
             AskRun::StageMarked(paths) => self.post("stage", paths, cx),
             AskRun::Abort => self.end("abort", false, cx),
             AskRun::CommitMarked if self.stopped.is_some() => self.end("continue", true, cx),
-            AskRun::CommitMarked => {
-                self.publish = self.sent_publish;
-                self.commit_now(false, true, cx);
-            }
+            AskRun::CommitMarked => self.commit_now(self.sent_push, true, cx),
             AskRun::RemoveKept(hash) => self.write(
                 "remove",
                 Some(Done::Removed),
@@ -863,35 +850,40 @@ impl Changes {
         }
     }
 
+    // Whether there is something to write a message for: a file with a tick, or the last commit.
+    fn can_write(&self) -> bool {
+        let git = self.next.as_ref().is_some_and(|n| n.git);
+        git && self.busy.is_none() && !self.halts() && (self.amend.is_some() || !self.ticked().is_empty())
+    }
+
+    // Puts a message in the box, unless something was typed there meanwhile.
     fn generate(&mut self, cx: &mut Context<Self>) {
-        if self.busy.is_some() || self.chat.is_empty() || !self.has_changes() || self.stopped.is_some() {
+        if !self.can_write() {
             return;
         }
-        let (api, chat) = (self.api.clone(), self.chat.clone());
-        let (asked, amends) = (chat.clone(), self.amends());
+        let (api, chat, picked) = (self.api.clone(), self.chat.clone(), self.sends());
+        let (asked, amends, before) = (chat.clone(), self.amends(), self.text(cx));
         let amend = amends.is_some();
         self.busy = Some("message");
         self.error = None;
         self.done = None;
+        self.unwritten = None;
         cx.notify();
         fetch(
             cx,
-            move || api.commit_message(&chat, amend).map_err(|e| e.to_string()),
+            move || api.commit_message(&chat, &picked, amend).map_err(|e| e.to_string()),
             move |c, r, cx| {
                 c.busy = None;
                 match r {
                     // Written for a box that is gone.
                     _ if c.chat != asked || c.amends() != amends => {}
+                    _ if c.text(cx) != before => {}
                     Ok(text) => c.drafted = Some(Draft { text, keys: Keys::End }),
-                    Err(e) => c.refuse(Some(rules::refused("message", &e))),
+                    Err(e) => c.unwritten = Some(e),
                 }
                 cx.notify();
             },
         );
-    }
-
-    fn has_changes(&self) -> bool {
-        self.status.as_ref().is_some_and(|s| !s.files.is_empty())
     }
 
     fn text(&self, cx: &App) -> String {
@@ -906,163 +898,140 @@ impl Changes {
         self.amend.as_ref().map(|a| a.hash.clone())
     }
 
-    // With nothing staged, Commit asks to stage every change first.
     fn commit(&mut self, cx: &mut Context<Self>) {
-        self.commit_then(None, cx);
+        self.commit_then(false, cx);
     }
 
-    fn commit_then(&mut self, publish: Option<bool>, cx: &mut Context<Self>) {
-        if self.text(cx).trim().is_empty() || self.stopped.is_some() {
+    // Without a message it is written first, and the next press commits.
+    fn commit_then(&mut self, push: bool, cx: &mut Context<Self>) {
+        if !self.can_write() {
             return;
         }
-        if matches!(self.busy, Some("stage" | "unstage")) {
-            self.queued = Some(publish);
-            return cx.notify();
+        if self.text(cx).trim().is_empty() {
+            return self.generate(cx);
         }
-        if self.busy.is_some() {
-            return;
-        }
-        self.publish = publish;
-        let unstaged = self.files(false).len();
-        if self.amend.is_some() || !self.files(true).is_empty() {
-            return self.commit_now(false, false, cx);
-        }
-        if unstaged == 0 {
-            return;
-        }
-        let text: SharedString = match self.also_commits() {
-            None => "Nothing is staged yet, so every change goes into the commit.".into(),
-            Some(also) => {
-                format!("Nothing in this folder is staged yet, so every change in it goes into the commit. {also}.")
-                    .into()
-            }
-        };
-        self.ask = Some(Ask {
-            title: format!(
-                "Stage all {unstaged} {} and commit?",
-                if unstaged == 1 { "change" } else { "changes" }
-            ),
-            text,
-            action: "Stage All & Commit",
-            run: AskRun::StageAllAndCommit,
-        });
-        cx.notify();
-    }
-
-    // The commit that waited for the files to be staged. It reads the lists first, as they say what goes into it.
-    fn commit_queued(&mut self, what: &'static str, cx: &mut Context<Self>) {
-        self.busy = Some(what);
-        cx.notify();
-        let (api, chat) = (self.api.clone(), self.chat.clone());
-        let asked = chat.clone();
-        fetch(
-            cx,
-            move || api.git_status(&chat).map_err(|e| e.to_string()),
-            move |c, r, cx| {
-                c.busy = None;
-                cx.notify();
-                // Queued in the chat that is shown by now, whose files are not read yet.
-                if c.chat != asked && c.queued.is_some() {
-                    return c.commit_queued(what, cx);
-                }
-                // None after a switch to another chat or a cancelled amend.
-                match (c.queued.take(), r) {
-                    (Some(publish), Ok(s)) => {
-                        c.status = Some(s);
-                        c.commit_then(publish, cx);
-                    }
-                    (Some(_), Err(e)) => c.refuse(Some(rules::refused("commit", &e))),
-                    (None, _) => {}
-                }
-                c.refresh(cx);
-            },
-        );
+        self.commit_now(push, false, cx);
     }
 
     // `force` is the yes to a text with the marks of a conflict in it.
-    fn commit_now(&mut self, stage_all: bool, force: bool, cx: &mut Context<Self>) {
-        if self.busy.is_some() {
+    fn commit_now(&mut self, push: bool, force: bool, cx: &mut Context<Self>) {
+        if !self.can_write() {
             return;
         }
-        let (text, amend) = (self.text(cx), self.amends());
+        let (text, amend, picked) = (self.text(cx), self.amends(), self.sends());
         let sending = (text.clone(), amend.clone());
-        let all: Vec<String> = self.files(false).iter().map(|f| f.path.clone()).collect();
-        let (publish, upstream) = (self.publish.take(), self.upstream.is_some());
-        self.sent_publish = publish;
-        self.publishes = publish.is_some();
-        let done = if self.publishes {
-            Done::CommittedAndPushed
-        } else {
-            Done::Committed
-        };
+        let push = push && self.next.as_ref().is_some_and(|n| n.remote);
+        self.sent_push = push;
         self.write(
             "commit",
-            Some(done),
+            None,
             move |api, chat| {
-                if stage_all {
-                    api.stage(chat, &all, true)?;
-                }
                 if let Some(hash) = &amend {
                     amend::still_last(api, chat, hash)?;
                 }
-                api.commit(chat, &text, amend.is_some(), force)?;
-                let step = |name: &'static str, route: &str| {
-                    let sent = api.git_post(chat, route, json!({}));
-                    sent.err().map(|e| After::Refused(name, e.to_string()))
-                };
-                // The commit itself is not on the remote yet.
-                let pulls = publish == Some(true) && upstream;
-                let refused = pulls.then(|| step("pull", rules::pull_route(1))).flatten();
-                Ok(refused.or_else(|| publish.and_then(|_| step("push", "push"))))
+                api.commit(chat, &text, &picked, amend.is_some(), force)?;
+                let refused = push.then(|| api.start_push(chat, false).err()).flatten();
+                Ok(refused.map(|e| After::Refused("push", e.to_string())))
             },
             cx,
         );
         self.sending = Some(sending);
     }
 
-    fn files(&self, staged: bool) -> Vec<&GitFile> {
-        self.status
-            .iter()
-            .flat_map(|s| &s.files)
-            .filter(|f| f.staged == staged)
-            .collect()
+    // The changed files, each once, with those in conflict first.
+    fn list(&self) -> Vec<Row> {
+        let mut rows = self.status.as_ref().map_or(vec![], |s| ticks::rows(&s.files));
+        rows.sort_by_key(|r| !r.file.conflict);
+        rows
+    }
+
+    fn ticks_of(&self, rows: &[Row]) -> Vec<Tick> {
+        let untouched = Ticks::default();
+        self.ticks.get(&self.chat).unwrap_or(&untouched).all(rows, self.halts())
+    }
+
+    fn sends(&self) -> Picked {
+        let rows = self.list();
+        ticks::sent(&rows, &self.ticks_of(&rows))
+    }
+
+    // The paths that go into the commit.
+    fn ticked(&self) -> Vec<String> {
+        let Picked { files, parts } = self.sends();
+        files.into_iter().chain(parts).collect()
+    }
+
+    // The tick of a changed file. While git waits for conflicts it is git's own staging, so a part of one counts.
+    pub fn tick_of(&self, path: &str) -> Option<Tick> {
+        if self.halts() {
+            return Some(Tick::Half);
+        }
+        let rows = self.list();
+        let at = rows.iter().position(|r| r.file.path == path)?;
+        self.ticks_of(&rows).get(at).copied()
+    }
+
+    // A change of the file was left out or put in, so git's staging says what goes in. Called before that is read.
+    pub fn part_changed(&mut self, path: &str) {
+        if !self.halts() {
+            let rows = self.list();
+            self.ticks.entry(self.chat.clone()).or_default().part(path, &rows);
+        }
+    }
+
+    // While git waits for conflicts a tick tells it that the file is solved.
+    fn tick(&mut self, path: String, cx: &mut Context<Self>) {
+        let rows = self.list();
+        if self.halts() {
+            let on = rows.iter().any(|r| r.file.path == path && r.file.staged && !r.half);
+            return self.stage(vec![path], !on, cx);
+        }
+        self.ticks.entry(self.chat.clone()).or_default().flip(&path, &rows);
+        cx.notify();
+    }
+
+    fn tick_all(&mut self, cx: &mut Context<Self>) {
+        let rows = self.list();
+        if self.halts() {
+            let on = ticks::heading(&self.ticks_of(&rows)) == Tick::On;
+            return self.stage(rows.into_iter().map(|r| r.file.path).collect(), !on, cx);
+        }
+        self.ticks.entry(self.chat.clone()).or_default().flip_all(&rows);
+        cx.notify();
     }
 
     // The rows in screen order. A folded list is one row, its heading, which has no path.
-    fn rows(&self) -> Vec<(bool, String)> {
-        let list = |staged: bool| {
-            let mut paths: Vec<String> = self.files(staged).iter().map(|f| f.path.clone()).collect();
-            if !self.open[usize::from(!staged)] && !paths.is_empty() {
-                paths = vec![String::new()];
-            }
-            paths.into_iter().map(move |p| (staged, p))
-        };
-        list(true).chain(list(false)).collect()
+    fn rows(&self) -> Vec<String> {
+        let paths: Vec<String> = self.list().into_iter().map(|r| r.file.path).collect();
+        if self.open || paths.is_empty() {
+            paths
+        } else {
+            vec![String::new()]
+        }
     }
 
-    // Folds or opens a list; the row the keys act on stays in it.
-    fn fold(&mut self, staged: bool, open: bool, cx: &mut Context<Self>) {
-        self.open[usize::from(!staged)] = open;
-        if self.selected.as_ref().is_some_and(|s| s.0 == staged) {
-            self.selected = self.rows().into_iter().find(|r| r.0 == staged);
+    fn fold(&mut self, open: bool, cx: &mut Context<Self>) {
+        self.open = open;
+        if self.selected.is_some() {
+            self.selected = self.rows().into_iter().next();
             self.reveal.ask();
         }
         cx.notify();
     }
 
     fn fold_list(&mut self, _: &FoldList, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some((staged, _)) = self.picked().filter(|r| !r.1.is_empty()) {
-            self.fold(staged, false, cx);
+        if self.open && self.picked().is_some() {
+            self.fold(false, cx);
         }
     }
 
     fn open_list(&mut self, _: &OpenList, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some((staged, _)) = self.picked().filter(|r| r.1.is_empty()) {
-            self.fold(staged, true, cx);
+        if !self.open && self.picked().is_some() {
+            self.fold(true, cx);
         }
     }
 
-    fn step(&mut self, by: isize, cx: &mut Context<Self>) {
+    fn step_row(&mut self, by: isize, cx: &mut Context<Self>) {
         let rows = self.rows();
         let at = self.selected.as_ref().and_then(|s| rows.iter().position(|r| r == s));
         let Some(next) = rules::step_to(rows.len(), at, by) else {
@@ -1074,41 +1043,36 @@ impl Changes {
     }
 
     // The row the keys act on, while it is still in the list.
-    fn picked(&self) -> Option<(bool, String)> {
+    fn picked(&self) -> Option<String> {
         self.selected.clone().filter(|s| self.rows().contains(s))
     }
 
     fn show_diff(&mut self, _: &ShowDiff, _: &mut Window, cx: &mut Context<Self>) {
         match self.picked() {
-            Some((staged, path)) if path.is_empty() => self.fold(staged, true, cx),
-            Some((_, path)) if self.is_torn(&path) => self.open_torn(path, cx),
-            Some((_, path)) => cx.emit(OpenDiff { path, stay: true }),
+            Some(path) if path.is_empty() => self.fold(true, cx),
+            Some(path) if self.is_torn(&path) => self.open_torn(path, cx),
+            Some(path) => cx.emit(OpenDiff { path, stay: true }),
             None => {}
         }
     }
 
-    // Stages or unstages the row and goes on to the next one of its list.
-    fn stage_file(&mut self, _: &StageFile, _: &mut Window, cx: &mut Context<Self>) {
-        let Some((staged, path)) = self.picked().filter(|r| self.busy.is_none() && !r.1.is_empty()) else {
+    // Ticks the row, or takes the tick away, and goes on to the next one.
+    fn tick_file(&mut self, _: &TickFile, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = self.picked().filter(|_| self.busy.is_none()) else {
             return;
         };
-        // The keys stay on it while a question may come.
-        if self.is_torn(&path) {
-            return self.stage(vec![path], true, cx);
+        if path.is_empty() {
+            return self.tick_all(cx);
         }
-        let list = self.files(staged);
-        let at = list.iter().position(|f| f.path == path).unwrap_or(0);
-        let next = list.get(at + 1).or_else(|| list.get(at.checked_sub(1)?));
-        self.selected = Some(next.map_or((!staged, path.clone()), |f| (staged, f.path.clone())));
-        self.reveal.ask();
-        self.stage(vec![path], !staged, cx);
+        // The keys stay on it while a question may come.
+        if !self.is_torn(&path) {
+            self.step_row(1, cx);
+        }
+        self.tick(path, cx);
     }
 
     fn undo_file(&mut self, _: &UndoFile, _: &mut Window, cx: &mut Context<Self>) {
-        if self.busy.is_some() {
-            return;
-        }
-        if let Some((_, path)) = self.picked().filter(|(staged, path)| !staged && !path.is_empty()) {
+        if let Some(path) = self.picked() {
             self.undo(vec![path], cx);
         }
     }
@@ -1149,40 +1113,66 @@ impl Changes {
         self.message.clone()
     }
 
+    #[cfg(test)]
+    pub fn put_change(&mut self, path: &str, cx: &mut Context<Self>) {
+        let file = json!({ "path": path, "status": "M", "staged": false });
+        self.status = serde_json::from_value(json!({ "branch": "main", "files": [file] })).ok();
+        self.next = serde_json::from_value(json!({ "git": true })).ok();
+        cx.notify();
+    }
+
     // What a chat reads of it.
     pub fn page_text(&self, cx: &App) -> String {
-        let paths = |staged| self.files(staged).iter().map(|f| f.path.clone()).collect::<Vec<_>>();
-        let selected = self.selected.as_ref().map_or("", |(_, path)| path);
+        let ticked = self.ticked();
+        let mut left = self.rows_paths();
+        left.retain(|p| !ticked.contains(p));
+        let step = self.step(cx);
+        let said = step.map_or(String::new(), |s| {
+            [Some(s.title), s.under]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(". ")
+        });
         PageText::new("Source control")
             .fact("Branch", self.status.as_ref().map_or("", |s| &s.branch))
-            .fact("Selected file", selected)
+            .fact("Next step", said)
+            .fact("Selected file", self.selected.as_deref().unwrap_or_default())
             .fact("Commit message", self.text(cx))
-            .list("Staged", paths(true))
-            .list("Changes", paths(false))
+            .list("Goes into the commit", ticked)
+            .list("Left out", left)
             .text
     }
 
+    fn rows_paths(&self) -> Vec<String> {
+        self.list().into_iter().map(|r| r.file.path).collect()
+    }
+
     pub fn bridge_state(&self, cx: &App) -> serde_json::Value {
-        let paths = |staged| self.files(staged).iter().map(|f| f.path.clone()).collect::<Vec<_>>();
-        serde_json::json!({
+        let sends = self.sends();
+        let step = self.step(cx);
+        json!({
             "branch": self.status.as_ref().map(|s| &s.branch),
-            "staged": paths(true),
-            "unstaged": paths(false),
+            "files": self.rows_paths(),
+            "ticked": sends.files,
+            "half": sends.parts,
+            "box": step.as_ref().map(|s| &s.title),
+            "under": step.as_ref().and_then(|s| s.under.as_ref()),
+            "buttons": step.map(|s| [s.main, s.second].into_iter().flatten().map(|p| p.0).collect::<Vec<_>>()),
             "selected": self.selected,
             "open": self.open,
             "error": self.error.as_ref().map(|e| e.line.clone()).or_else(|| self.unread()),
             "errorText": self.error.as_ref().and_then(|e| e.raw.as_deref()),
-            "done": self.done.map(|d| rules::done_text(d, self.unpushed()).0),
+            "done": self.done.map(rules::done_text),
             "busy": self.busy,
             "amend": self.amend.as_ref().map(|a| &a.title),
             "noAmend": self.last.blocked,
             "message": self.text(cx),
-            "queued": self.queued.is_some(),
-            "stopped": self.halted().map(|s| rules::stopped_text(s, self.left())),
+            "unwritten": self.unwritten,
             "kept": self.left_over(),
             "alsoCommits": self.also_commits(),
             "ask": self.ask.as_ref().map(|a| &a.title),
-            "unpushed": self.unpushed(),
+            "unpushed": self.next.as_ref().map(|n| n.unpushed),
             "lastFetch": self.last_fetch,
         })
     }

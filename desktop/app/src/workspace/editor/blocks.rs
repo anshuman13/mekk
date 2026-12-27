@@ -1,22 +1,47 @@
-// The diff's block actions: stage, unstage or revert the change block F7 last moved to (the first one before that).
-// Stage and unstage write the file's index text through the server; revert puts the block back as at HEAD in the
-// editor text as one undoable edit, to save like any other edit.
+// The diff's block actions: put the change block F7 last moved to (the first one before that) in the commit, leave it out,
+// or revert it. The first two write the file's index text through the server; revert puts the block back as at HEAD in
+// the editor text as one undoable edit, to save like any other edit.
 use gpui_kit::component::input::RopeExt;
 use gpui_kit::*;
 
 use super::{Editor, changed_span};
 use crate::diff::{DiffMode, acting_block, index_block, revert_block, stage_block, staged_block};
+use crate::workspace::changes::Tick;
 
-// The index changed, so Source Control reads the status again.
-pub struct GitChanged;
+// The index changed, so Source Control reads the status again. With the file of which a change was put in or left out.
+pub struct GitChanged(pub Option<String>);
 
 impl EventEmitter<GitChanged> for Editor {}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum BlockAction {
-    Stage,
-    Unstage,
+    PutIn,
+    LeaveOut,
     Revert,
+}
+
+// The staged text after the k-th change against HEAD is put in or left out. Only of a half tick, or of a file Source
+// control does not list, does git's staging say what goes in now: else that is all of the file, or nothing.
+fn staged_text(
+    head: &str,
+    index: &str,
+    work: &str,
+    k: usize,
+    puts: bool,
+    tick: Option<Tick>,
+) -> Result<String, String> {
+    let index = match tick {
+        Some(Tick::On) => work,
+        Some(Tick::Off) => head,
+        Some(Tick::Half) | None => index,
+    };
+    if puts {
+        let kk = index_block(head, index, work, k).ok_or("This change goes in already")?;
+        Ok(stage_block(index, work, kk))
+    } else {
+        let kk = staged_block(head, index, work, k).ok_or("This change is left out already")?;
+        Ok(revert_block(head, index, kk))
+    }
 }
 
 impl Editor {
@@ -40,7 +65,7 @@ impl Editor {
         self.act_on_block(self.block_index(cx), action, window, cx);
     }
 
-    // Stages, unstages or reverts the shown file's k-th change against HEAD.
+    // Puts in, leaves out or reverts the shown file's k-th change against HEAD.
     pub(super) fn act_on_block(&mut self, k: usize, action: BlockAction, window: &mut Window, cx: &mut Context<Self>) {
         let Some(path) = self.shown().map(str::to_owned) else {
             return;
@@ -64,31 +89,53 @@ impl Editor {
             return;
         }
         let (api, chat) = (self.api.clone(), self.chat.clone());
-        let stage = action == BlockAction::Stage;
+        let puts = action == BlockAction::PutIn;
+        let tick = (self.tick_of)(&path, cx);
+        let name = path.clone();
         let task = cx.background_spawn(async move {
             let index = api.rev_file(&chat, "INDEX", &path).map_err(|e| e.to_string())?;
             if !index.exists || index.binary {
-                return Err(format!("{path} is not tracked: stage the whole file"));
+                return Err("A new file goes in whole or not at all".to_owned());
             }
-            let content = if stage {
-                let kk = index_block(&head, &index.content, &work, k).ok_or("This change is already staged")?;
-                stage_block(&index.content, &work, kk)
-            } else {
-                let kk = staged_block(&head, &index.content, &work, k).ok_or("This change is not staged")?;
-                revert_block(&head, &index.content, kk)
-            };
-            api.stage_hunk(&chat, &path, &content, stage)
+            let content = staged_text(&head, &index.content, &work, k, puts, tick)?;
+            api.stage_hunk(&chat, &path, &content, puts)
                 .map_err(|e| e.to_string())?;
-            Ok(if stage { "Change staged" } else { "Change unstaged" })
+            Ok(if puts {
+                "This change goes in"
+            } else {
+                "This change is left out"
+            })
         });
         cx.spawn(async move |this, cx| {
             let r = task.await;
             let _ = this.update(cx, |e, cx| {
+                cx.emit(GitChanged(r.is_ok().then_some(name)));
                 e.git_note = Some(r.map_or_else(|err| err, str::to_owned));
-                cx.emit(GitChanged);
                 cx.notify();
             });
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Tick, staged_text};
+
+    // The first and the last line are changed.
+    #[test]
+    fn a_change_is_left_out_of_what_the_tick_says_goes_in() {
+        let (head, work) = ("a\nb\nc\nd", "A\nb\nc\nD");
+        let text = |index, k, puts, tick| staged_text(head, index, work, k, puts, tick).ok();
+        // Ticked whole while nothing is staged yet, or an older part.
+        for index in [head, "A\nb\nc\nd", work] {
+            assert_eq!(text(index, 0, false, Some(Tick::On)).as_deref(), Some("a\nb\nc\nD"));
+            assert_eq!(text(index, 0, true, Some(Tick::On)), None);
+            assert_eq!(text(index, 1, true, Some(Tick::Off)).as_deref(), Some("a\nb\nc\nD"));
+        }
+        let half = "A\nb\nc\nd";
+        assert_eq!(text(half, 1, true, Some(Tick::Half)).as_deref(), Some(work));
+        assert_eq!(text(half, 0, false, Some(Tick::Half)).as_deref(), Some(head));
+        assert_eq!(text(half, 1, false, Some(Tick::Half)), None);
     }
 }

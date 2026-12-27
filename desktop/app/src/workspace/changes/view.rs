@@ -1,16 +1,17 @@
-// The Source Control pane as the web draws it: the title row, the sync bar (branch, last fetch, Fetch, Pull, Push),
-// the commit box, then Staged Changes and Changes with hover actions and the status letter on each row.
+// The Source Control pane: the title with its menu, the branch, the box that says what comes next, the commit's message
+// with its button, then the changed files with a tick on each that goes in.
 use std::rc::Rc;
 
 use crate::theme::kit::Tip as _;
 use gpui_kit::component::input::{Escape, Textarea};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use tilework_gpui::Button;
+use tilework_gpui::{Button, Checkbox};
 
-use super::rules::{self, Next, SUBJECT_MAX, Stopped};
+use super::rules::{self, Next, SUBJECT_MAX};
+use super::step::{self, CommitBox};
+use super::ticks::{self, Row, Tick};
 use super::{AskRun, CONTEXT, Changes, Draft, Keys, NextChange, OpenDiff, PreviousChange, ShowHistory, StepDiff};
-use crate::net::GitFile;
 use crate::sidebar::parts;
 use crate::theme::Colors;
 use crate::theme::dialog::Dialog;
@@ -32,13 +33,12 @@ fn act(id: impl Into<ElementId>, name: &str, on: bool, c: &Colors) -> Stateful<D
     }
 }
 
-fn tone(letter: &str, c: &Colors) -> Hsla {
-    match letter {
-        "M" => c.modified,
-        "A" | "U" => c.ok,
-        "D" | "!" => c.err,
-        "R" => c.hue_teal,
-        _ => c.fg,
+// What a checkbox shows for it.
+fn mark_of(tick: Tick) -> Option<bool> {
+    match tick {
+        Tick::On => Some(true),
+        Tick::Off => Some(false),
+        Tick::Half => None,
     }
 }
 
@@ -46,132 +46,112 @@ impl Changes {
     fn title_row(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
         let me = cx.entity().downgrade();
         let idle = self.busy.is_none();
-        let halted = self.stopped.is_some();
+        let halted = self.halts();
         let amend = self.amend.is_some();
         let why = self.last.blocked.filter(|_| !amend);
-        let has_head = self.status.as_ref().is_some_and(|s| !s.branch.is_empty());
+        let git = self.next.as_ref().is_some_and(|n| n.git);
+        let remote = self.next.as_ref().is_some_and(|n| n.remote);
+        let pushing = self.pushing().is_some();
+        let undoes = !self.can_undo().0.is_empty();
         parts::title("Source control", c)
             .child(div().flex_1())
-            .child(
-                parts::act("scm-refresh", "refresh", c)
-                    .tip("Refresh")
-                    .on_click(cx.listener(|ch, _, _, cx| ch.refresh(cx))),
-            )
             .child(menu::more_small("scm-more", {
-                let entry =
-                    |label: &'static str, key: &'static str, on: bool, act: fn(&mut Changes, &mut Context<Changes>)| {
-                        let me = me.clone();
-                        Entry::new(label, "", move |_, cx| {
-                            let _ = me.update(cx, act);
-                        })
-                        .note(key)
-                        .disabled(!on)
-                    };
-                let amends = idle && has_head && !halted && why.is_none();
+                type Run = fn(&mut Changes, &mut Context<Changes>);
+                let entry = |label: &'static str, icon: &'static str, key: &'static str, on: bool, act: Run| {
+                    let me = me.clone();
+                    Entry::new(label, icon, move |_, cx| {
+                        let _ = me.update(cx, act);
+                    })
+                    .note(key)
+                    .disabled(!on)
+                };
+                let amends = idle && git && !halted && why.is_none();
+                let pulls = idle && remote && !halted && !pushing;
                 vec![
-                    entry("View History", "H", idle, |_, cx| cx.emit(ShowHistory)),
-                    entry("Fetch", "", idle, Changes::fetch_remote).apart(),
-                    entry("Pull", "U", idle && !halted, Changes::pull),
-                    entry("Push", "P", idle && !halted, Changes::push),
-                    entry("Amend Last Commit", "A", amends, |ch, cx| {
+                    entry("Get the newest", "repo-pull", "U", pulls, Changes::pull),
+                    entry("Change the last commit", "edit", "A", amends, |ch, cx| {
                         if ch.amend.is_some() {
                             ch.end_amend(cx);
                         } else {
                             ch.start_amend(cx);
                         }
                     })
-                    .apart()
                     .on(amend)
                     .about(why.unwrap_or_default()),
+                    entry("Commits", "history", "H", git, |_, cx| cx.emit(ShowHistory)),
+                    entry("Refresh", "refresh", "", true, Changes::refresh),
+                    entry("Undo all", "discard", "", idle && undoes, Changes::ask_undo_all).apart(),
                 ]
             }))
     }
 
-    fn sync_bar(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let status = self.status.as_ref();
-        let branch = status.map_or(String::new(), |s| s.branch.clone());
-        // A stopped merge is ended first.
-        let (unpushed, behind) = if self.stopped.is_some() {
-            (0, 0)
-        } else {
-            (self.unpushed(), status.map_or(0, |s| s.behind))
-        };
-        let idle = self.busy.is_none();
-        type Run = fn(&mut Changes, &mut Context<Changes>);
-        let sync = |route: &'static str, count: i64, run: Run, cx: &mut Context<Self>| {
-            let (id, name) = match route {
-                "fetch" => ("scm-fetch", "repo-fetch"),
-                "pull" => ("scm-pull", "repo-pull"),
-                _ => ("scm-push", "repo-push"),
-            };
-            let running = self.busy == Some(route);
-            let tip = rules::sync_tip(route, count, unpushed);
+    // The branch, which opens the history.
+    fn branch_row(&self, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
+        let branch = self.status.as_ref().map(|s| s.branch.clone())?;
+        self.next.as_ref().filter(|n| n.git)?;
+        Some(
             div()
                 .flex()
                 .flex_none()
                 .items_center()
+                .h(tokens::H_CONTROL)
+                .pl(tokens::SPACE_12 - tokens::SPACE_2)
+                .pr(tokens::SPACE_8)
                 .child(
-                    act(id, if running { "loading" } else { name }, idle, c)
-                        .size(tokens::H_CONTROL)
-                        .tip(tip)
-                        .when(idle, |d| d.on_click(cx.listener(move |ch, _, _, cx| run(ch, cx)))),
-                )
-                .when(count > 0, |d| {
-                    d.child(
-                        div()
-                            .pr(tokens::SPACE_4)
-                            .text_size(tokens::TEXT_SMALL)
-                            .text_color(c.fg)
-                            .child(count.to_string()),
-                    )
-                })
-        };
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .h(tokens::H_CONTROL)
-            .pl(tokens::SPACE_12 - tokens::SPACE_2)
-            .pr(tokens::SPACE_8)
-            .gap(tokens::SPACE_2)
-            .child(
-                div()
-                    .id("scm-branch")
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(tokens::SPACE_4)
-                    .h(tokens::H_PILL)
-                    .px(tokens::SPACE_2)
-                    .rounded(tokens::R_CONTROL)
-                    .cursor_pointer()
-                    .hover(|d| d.bg(c.list_hover))
-                    .child(icon("source-control", c.fg))
-                    .child(
-                        div()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(c.fg_strong)
-                            .child(if branch.is_empty() { "No branch".into() } else { branch }),
-                    )
-                    .tip(rules::fetched_text(self.last_fetch, crate::time::now_ms() as f64))
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ShowHistory))),
-            )
-            .child(div().flex_1())
-            .children((self.busy == Some("fetch")).then(|| sync("fetch", 0, Changes::fetch_remote, cx)))
-            .children((behind > 0).then(|| sync("pull", behind, Changes::pull, cx)))
-            .children((unpushed > 0).then(|| sync("push", unpushed, Changes::push, cx)))
+                    div()
+                        .id("scm-branch")
+                        .flex()
+                        .min_w_0()
+                        .items_center()
+                        .gap(tokens::SPACE_4)
+                        .h(tokens::H_PILL)
+                        .px(tokens::SPACE_2)
+                        .rounded(tokens::R_CONTROL)
+                        .cursor_pointer()
+                        .hover(|d| d.bg(c.list_hover))
+                        .child(icon("source-control", c.fg_muted))
+                        .child(div().truncate().text_color(c.fg).child(if branch.is_empty() {
+                            "No branch".into()
+                        } else {
+                            branch
+                        }))
+                        .tip(rules::fetched_text(self.last_fetch, crate::time::now_ms() as f64))
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(ShowHistory))),
+                ),
+        )
     }
 
-    fn commit_box(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let me = cx.entity().downgrade();
+    // The message and its button, which is the filled one unless another box stands over it.
+    fn commit_box(&self, main: bool, c: &Colors, cx: &mut Context<Self>) -> Div {
         let text = self.text(cx);
-        let changed = self.has_changes();
-        let can_commit =
-            self.busy.is_none() && self.ask.is_none() && !text.trim().is_empty() && (changed || self.amend.is_some());
+        let rows = self.list();
+        let ticks = self.ticks_of(&rows);
+        let can = self.can_write() && self.ask.is_none();
         let count = rules::subject_len(&text);
         let amend = self.amend.is_some();
-        let verb = if amend { "Amend" } else { "Commit" };
         let writing = self.busy == Some("message");
+        let outside = self.staged_outside().len();
+        let label = if amend {
+            ticks::amend_label(&ticks, outside)
+        } else {
+            ticks::commit_label(&ticks, outside)
+        };
+        // Any failure has the same way out, so git's or the model's own text is in the tooltip.
+        let failed = self.unwritten.clone().map(|e| {
+            div()
+                .id("scm-unwritten")
+                .text_size(tokens::TEXT_SMALL)
+                .text_color(c.err)
+                .child("The message could not be written. Write it yourself, or try again.")
+                .tip(e)
+                .into_any_element()
+        });
+        let help = if writing {
+            let line = div().text_size(tokens::TEXT_SMALL).text_color(c.fg_muted);
+            Some(line.child("Writing it from your changes…").into_any_element())
+        } else {
+            failed
+        };
         let message = div()
             .relative()
             .rounded(tokens::R_CONTROL)
@@ -188,16 +168,9 @@ impl Changes {
             )
             .child(
                 div().absolute().top(tokens::SPACE_2).right(tokens::SPACE_2).child(
-                    act(
-                        "scm-generate",
-                        if writing { "loading" } else { "sparkle" },
-                        self.busy.is_none() && changed,
-                        c,
-                    )
-                    .tip("Write the message (G)")
-                    .when(self.busy.is_none() && changed, |d| {
-                        d.on_click(cx.listener(|ch, _, _, cx| ch.generate(cx)))
-                    }),
+                    act("scm-generate", if writing { "loading" } else { "sparkle" }, can, c)
+                        .tip("Write the message (G)")
+                        .when(can, |d| d.on_click(cx.listener(|ch, _, _, cx| ch.generate(cx)))),
                 ),
             )
             .when(count > SUBJECT_MAX, |d| {
@@ -211,28 +184,15 @@ impl Changes {
                         .child(format!("{count}/{SUBJECT_MAX}")),
                 )
             });
-        let (push, sync) = if amend {
-            ("Amend & Push", "Amend & Sync")
-        } else {
-            ("Commit & Push", "Commit & Sync")
-        };
-        let then = |label: &'static str, icon: &'static str, sync: bool| {
-            let me = me.clone();
-            Entry::new(label, icon, move |_, cx| {
-                let _ = me.update(cx, |ch, cx| ch.commit_then(Some(sync), cx));
-            })
-        };
-        let button = Button::new("scm-commit", verb)
-            .primary()
-            .wide()
-            .icon("check")
-            .tip(if amend { "Amend (⌘Enter)" } else { "Commit (⌘Enter)" })
-            .disabled(!can_commit)
-            .on_click(cx.listener(|ch, _, _, cx| ch.commit(cx)))
-            .others(vec![
-                then(push, "repo-push", false).keys("secondary-shift-enter"),
-                then(sync, "refresh", true),
-            ]);
+        let mut button = Button::new("scm-commit", label)
+            .tip("Commit (⌘Enter), commit and push (⇧⌘Enter)")
+            .disabled(!can)
+            .on_click(cx.listener(|ch, _, _, cx| ch.commit(cx)));
+        if main && !writing {
+            button = button.primary();
+        }
+        let picked = self.ticks.get(&self.chat).cloned().unwrap_or_default();
+        let picked = ticks::picked_before(&picked, &ticks, self.halts());
         div()
             .flex()
             .flex_none()
@@ -242,9 +202,18 @@ impl Changes {
             .pt(tokens::SPACE_4)
             .pb(tokens::SPACE_8)
             .children(self.amend_line(c, cx))
+            .child(
+                div()
+                    .text_size(tokens::TEXT_SMALL)
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(c.fg)
+                    .child("What you changed"),
+            )
             .child(message)
-            .child(button)
-            .children(self.also_line(c).filter(|_| changed || amend))
+            .children(help)
+            .child(div().flex().pt(tokens::SPACE_2).child(button))
+            .children(self.also_line(c))
+            .children(picked.map(|line| div().text_size(tokens::TEXT_SMALL).text_color(c.fg_muted).child(line)))
     }
 
     // The files staged outside the chat's folder that the commit takes too, by name in the tooltip.
@@ -278,7 +247,7 @@ impl Changes {
                         .min_w_0()
                         .truncate()
                         .text_color(c.fg)
-                        .child(format!("Amending “{}”", a.title))
+                        .child("Changing the last commit")
                         .tip(format!("{hash} • {}", a.title)),
                 )
                 .child(
@@ -289,72 +258,9 @@ impl Changes {
         )
     }
 
-    // What git stopped in and how many files are left, with the way back, and the button that goes on once none is.
-    fn stopped_box(&self, s: Stopped, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let left = self.left();
-        let outside = self
-            .status
-            .as_ref()
-            .and_then(|s| rules::outside_text(&s.outside.conflicts));
-        let idle = self.busy.is_none();
-        let finish = |d: Div| {
-            d.child(
-                div()
-                    .id("scm-finish")
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .h(tokens::H_CONTROL)
-                    .gap(tokens::SPACE_4)
-                    .rounded(tokens::R_CONTROL)
-                    .bg(if idle { c.primary } else { c.list_selected })
-                    .text_color(if idle { c.on_primary } else { c.fg_muted })
-                    .child(icon("check", if idle { c.on_primary } else { c.fg_muted }))
-                    .child(s.finish)
-                    .tip(format!("{} (⌘Enter)", s.finish))
-                    .when(idle, |d| {
-                        d.cursor_pointer()
-                            .hover(|d| d.opacity(0.9))
-                            .on_click(cx.listener(|ch, _, _, cx| ch.end("continue", false, cx)))
-                    }),
-            )
-        };
-        div()
-            .flex()
-            .flex_none()
-            .flex_col()
-            .gap(tokens::SPACE_6)
-            .px(tokens::SPACE_12)
-            .pt(tokens::SPACE_4)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(tokens::SPACE_8)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .text_color(c.fg)
-                            .child(rules::stopped_text(s, left)),
-                    )
-                    .child(
-                        kit::button("scm-abort", "Abort", c)
-                            .tip(format!("{} (A)", s.abort))
-                            .on_click(cx.listener(|ch, _, _, cx| ch.ask_abort(cx))),
-                    ),
-            )
-            .children(outside.map(|line| div().text_size(tokens::TEXT_SMALL).text_color(c.fg_muted).child(line)))
-            .when(left == 0, finish)
-    }
-
-    // How the last commit, push or pull went, or what runs now, with the step that comes after it.
+    // How the last write went, or what runs now, with the step that comes after it. The box tells of a push.
     fn note(&self, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
-        let doing = if self.queued.is_some() {
-            Some("Commits when staging is done")
-        } else {
-            self.busy.and_then(|what| rules::doing(what, self.publishes))
-        };
+        let doing = self.busy.and_then(rules::doing);
         let (line, ink, next) = if let Some(e) = &self.error {
             (e.line.clone(), c.err, e.next)
         } else if let Some(doing) = doing {
@@ -363,19 +269,16 @@ impl Changes {
             let (line, _) = rules::undone_text(&copy.files, *back);
             (line, c.fg, Some(Next::BringBack))
         } else {
-            let (line, push) = rules::done_text(self.done?, self.unpushed());
-            (line, c.fg, push.then_some(Next::Push))
+            (rules::done_text(self.done?), c.fg, None)
         };
         // A label this long would leave the line a narrow column, so it goes under the file names.
         let below = next == Some(Next::PullKeeping);
         let next = next.and_then(|next| {
             let (label, tip) = match next {
-                Next::Pull => ("Pull & Merge", "Merge their commits with yours (U)"),
                 Next::PullKeeping => (
                     "Pull & keep my changes",
                     "Set your changes aside, pull and put them back (U)",
                 ),
-                Next::Push => ("Push", "Push (P)"),
                 Next::Undo => ("Retry", "Try to undo the changes again"),
                 Next::BringBack => {
                     let (copy, back) = self.undone.get(&self.chat)?;
@@ -391,8 +294,7 @@ impl Changes {
                 kit::button("scm-next", label, c)
                     .tip(tip)
                     .on_click(cx.listener(move |ch, _, _, cx| match next {
-                        Next::Pull | Next::PullKeeping => ch.pull(cx),
-                        Next::Push => ch.push(cx),
+                        Next::PullKeeping => ch.pull(cx),
                         Next::Undo => ch.undo(ch.undoing.get(&ch.chat).cloned().unwrap_or_default(), cx),
                         Next::BringBack => ch.bring_back(false, cx),
                     })),
@@ -486,74 +388,38 @@ impl Changes {
         Some(if discards { dialog.deletes() } else { dialog })
     }
 
-    fn section(&self, staged: bool, keys: bool, c: &Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let files = self.files(staged);
-        if files.is_empty() {
+    fn section(&self, keys: bool, c: &Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let rows = self.list();
+        if rows.is_empty() {
             return vec![];
         }
-        let i = staged as usize;
         let idle = self.busy.is_none();
-        let open = self.open[1 - i];
-        let all: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
-        let (id, label) = if staged {
-            ("scm-staged", "Staged Changes")
-        } else {
-            ("scm-changes", "Changes")
-        };
-        let group: SharedString = format!("{id}-head").into();
-        let mut out = vec![];
-        let stage_all = all.clone();
-        let mut header = parts::section(id, label, Some(open), c)
-            .group(group.clone())
-            .on_click(cx.listener(move |ch, _, _, cx| ch.fold(staged, !open, cx)));
+        let open = self.open;
+        let ticks = self.ticks_of(&rows);
+        let me = cx.entity().downgrade();
+        let all = Checkbox::new("scm-tick-all", "", mark_of(ticks::heading(&ticks)))
+            .disabled(!idle)
+            .on_change(move |_, window, cx| {
+                cx.stop_propagation();
+                let _ = me.update(cx, |ch, cx| {
+                    ch.focus.focus(window, cx);
+                    ch.tick_all(cx);
+                });
+            });
+        let mut header = parts::section("scm-files-head", "Files", Some(open), c)
+            .on_click(cx.listener(move |ch, _, _, cx| ch.fold(!open, cx)))
+            .child(parts::count_pill(rows.len(), c))
+            .child(all);
         // Folded, it is the row the keys stop at.
-        if self
-            .selected
-            .as_ref()
-            .is_some_and(|(s, p)| *s == staged && p.is_empty())
-        {
+        if self.selected.as_ref().is_some_and(|p| p.is_empty()) {
             header = self.reveal.mark(kit::picked(header, keys, c));
         }
-        let acts = div()
-            .flex()
-            .items_center()
-            .invisible()
-            .group_hover(group, |s| s.visible());
-        let acts = if staged {
-            acts.child(
-                act("scm-unstage-all", "remove", idle, c)
-                    .tip("Unstage All Changes")
-                    .on_click(cx.listener(move |ch, _, _, cx| {
-                        cx.stop_propagation();
-                        ch.stage(stage_all.clone(), false, cx)
-                    })),
-            )
-        } else {
-            acts.when(files.iter().any(|f| !f.conflict), |d| {
-                d.child(
-                    act("scm-undo-all", "discard", idle, c)
-                        .tip("Undo All Changes")
-                        .on_click(cx.listener(|ch, _, _, cx| {
-                            cx.stop_propagation();
-                            ch.ask_undo_all(cx)
-                        })),
-                )
-            })
-            .child(
-                act("scm-stage-all", "add", idle, c)
-                    .tip("Stage All Changes")
-                    .on_click(cx.listener(move |ch, _, _, cx| {
-                        cx.stop_propagation();
-                        ch.stage(stage_all.clone(), true, cx)
-                    })),
-            )
-        };
-        header = header.child(acts).child(parts::count_pill(files.len(), c));
-        out.push(header.into_any_element());
+        let mut out = vec![header.into_any_element()];
         if !open {
             return out;
         }
-        if !staged && let Some(folder) = rules::crowded_folder(&files) {
+        let files: Vec<_> = rows.iter().map(|r| &r.file).collect();
+        if let Some(folder) = rules::crowded_folder(&files) {
             let ignore = folder.clone();
             out.push(
                 div()
@@ -581,49 +447,65 @@ impl Changes {
                     .into_any_element(),
             );
         }
-        let rows: Vec<GitFile> = files.into_iter().cloned().collect();
+        let count = rows.len();
         let row = cx.processor(move |ch, n: usize, window, cx| {
             let c = Theme::of(cx).c;
             let keys = ch.focus.is_focused(window);
-            ch.row(staged, n, &rows[n], keys, &c, cx).into_any_element()
+            ch.row(n, &rows[n], ticks[n], keys, &c, cx).into_any_element()
         });
-        out.push(rows_in_view(all.len(), tokens::H_TREE, row).into_any_element());
+        out.push(rows_in_view(count, tokens::H_TREE, row).into_any_element());
         out
     }
 
     fn row(
         &self,
-        staged: bool,
         n: usize,
-        f: &GitFile,
+        r: &Row,
+        tick: Tick,
         keys: bool,
         c: &Colors,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> impl IntoElement + use<> {
+        let f = &r.file;
         let idle = self.busy.is_none();
-        let letter = rules::letter(f);
-        let tint = tone(&letter, c);
         let name = f.path.rsplit('/').next().unwrap_or(&f.path);
         let all = self.status.iter().flat_map(|s| &s.files).map(|f| f.path.as_str());
         let (folder, twin) = rules::short_folder(&f.path, all);
-        let key = if staged { "scm-s" } else { "scm-w" };
-        let group: SharedString = format!("{key}-{n}").into();
-        let on = self
-            .selected
-            .as_ref()
-            .is_some_and(|(s, p)| *s == staged && *p == f.path);
+        let torn = f.conflict;
+        // What a half tick means takes the folder's place.
+        let half = (tick == Tick::Half).then(|| self.status.as_ref().map(|s| ticks::half_text(&f.path, s)));
+        let (beside, twin) = match half.flatten() {
+            Some(text) => (text, false),
+            None => (folder, twin),
+        };
+        let group: SharedString = format!("scm-row-{n}").into();
+        let on = self.selected.as_ref() == Some(&f.path);
         let mark = if keys { c.list_focus_selected } else { c.list_selected };
         let path = f.path.clone();
-        let deleted = letter == "D";
-        let torn = f.conflict;
-        let sides = torn && self.halted().is_some_and(|s| s.sides);
+        let deleted = f.status == "D";
+        let sides = torn && self.stopped.is_some_and(|s| s.sides);
+        let undoes = idle && self.can_undo().0.iter().any(|u| u.file.path == f.path);
+        let me = cx.entity().downgrade();
+        let ticks = {
+            let (me, path) = (me.clone(), path.clone());
+            Checkbox::new(("scm-tick", n), "", mark_of(tick))
+                .disabled(!idle)
+                .on_change(move |_, window, cx| {
+                    cx.stop_propagation();
+                    let _ = me.update(cx, |ch, cx| {
+                        ch.focus.focus(window, cx);
+                        ch.selected = Some(path.clone());
+                        ch.tick(path.clone(), cx);
+                    });
+                })
+        };
         let hover_acts = {
-            let (open, flip, gone) = (path.clone(), path.clone(), path.clone());
-            // Over the end of the folder, which has the room until the pointer comes.
+            let (open, gone) = (path.clone(), path.clone());
+            // Over the end of the row, which has the room until the pointer comes.
             div()
                 .absolute()
                 .top_0()
-                .right(tokens::SPACE_8 + tokens::SPACE_16)
+                .right(tokens::SPACE_8)
                 .h_full()
                 .flex()
                 .items_center()
@@ -632,7 +514,7 @@ impl Changes {
                 .group_hover(group.clone(), |s| s.visible())
                 .when(!deleted, |d| {
                     d.child(
-                        act((key, n * 3), "go-to-file", true, c)
+                        act(("scm-open", n), "go-to-file", true, c)
                             .tip("Open File")
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 cx.stop_propagation();
@@ -643,9 +525,9 @@ impl Changes {
                             })),
                     )
                 })
-                .when(!staged && !torn, |d| {
+                .when(undoes, |d| {
                     d.child(
-                        act((key, n * 3 + 1), "discard", idle, c)
+                        act(("scm-undo", n), "discard", idle, c)
                             .tip("Undo Changes (Delete)")
                             .on_click(cx.listener(move |ch, _, _, cx| {
                                 cx.stop_propagation();
@@ -653,35 +535,23 @@ impl Changes {
                             })),
                     )
                 })
-                .child(
-                    act((key, n * 3 + 2), if staged { "remove" } else { "add" }, idle, c)
-                        .tip(if staged {
-                            "Unstage Changes (Space)"
-                        } else {
-                            "Stage Changes (Space)"
-                        })
-                        .on_click(cx.listener(move |ch, _, _, cx| {
-                            cx.stop_propagation();
-                            ch.stage(vec![flip.clone()], !staged, cx)
-                        })),
-                )
         };
-        let me = cx.entity().downgrade();
         let menu_path = path.clone();
         let row = div()
-            .id((key, n))
+            .id(("scm-row", n))
             .group(group)
             .relative()
             .flex()
             .flex_none()
             .items_center()
             .h(tokens::H_TREE)
-            .pl(tokens::SPACE_12 + tokens::SPACE_16)
-            .pr(tokens::SPACE_8)
+            .pl(tokens::SPACE_12)
+            .pr(tokens::SPACE_12)
             .whitespace_nowrap()
             .cursor_pointer()
             .when(on, |d| self.reveal.mark(kit::picked(d, keys, c)))
             .when(!on, |d| d.hover(|d| d.bg(c.list_hover)))
+            .child(ticks)
             .child(file_icon::icon(name, false, false))
             .child(
                 div()
@@ -690,7 +560,7 @@ impl Changes {
                     .min_w_0()
                     .items_baseline()
                     .gap(tokens::SPACE_6)
-                    .pl(tokens::SPACE_6)
+                    .px(tokens::SPACE_6)
                     .overflow_hidden()
                     .child(
                         div()
@@ -715,23 +585,20 @@ impl Changes {
                             .text_ellipsis_middle()
                             .text_size(tokens::TEXT_SMALL)
                             .text_color(c.fg_muted)
-                            .child(folder),
+                            .child(beside),
                     ),
             )
-            .child(hover_acts)
             .child(
                 div()
                     .flex_none()
-                    .w(tokens::SPACE_16)
-                    .flex()
-                    .justify_center()
                     .text_size(tokens::TEXT_SMALL)
-                    .text_color(tint)
-                    .child(letter.clone()),
+                    .text_color(if torn { c.err } else { c.fg_muted })
+                    .child(ticks::row_end(f, self.lines.get(&f.path).copied())),
             )
-            .tip(format!("{} • {}", f.path, rules::status_name(&letter)))
+            .child(hover_acts)
+            .tip(format!("{} • {}", f.path, rules::status_name(&rules::letter(f))))
             .on_click(cx.listener(move |ch, _, _, cx| {
-                ch.selected = Some((staged, path.clone()));
+                ch.selected = Some(path.clone());
                 cx.notify();
                 if torn {
                     return ch.open_torn(path.clone(), cx);
@@ -741,20 +608,20 @@ impl Changes {
                     stay: false,
                 });
             }));
-        type Act = fn(&mut Changes, bool, String, &mut Context<Changes>);
+        type Act = fn(&mut Changes, String, &mut Context<Changes>);
         let entry = |label: &'static str, on: bool, run: Act| {
             let (me, p) = (me.clone(), menu_path.clone());
             Entry::new(label, "", move |_, cx| {
-                let _ = me.update(cx, |ch, cx| run(ch, staged, p.clone(), cx));
+                let _ = me.update(cx, |ch, cx| run(ch, p.clone(), cx));
             })
             .disabled(!on)
         };
         let mut entries = vec![
-            entry("Open Changes", true, |ch, staged, p, cx| {
-                ch.selected = Some((staged, p.clone()));
+            entry("Open Changes", true, |ch, p, cx| {
+                ch.selected = Some(p.clone());
                 cx.emit(OpenDiff { path: p, stay: false });
             }),
-            entry("Open File", true, |ch, _, p, cx| {
+            entry("Open File", true, |ch, p, cx| {
                 if ch.is_torn(&p) {
                     return ch.open_torn(p, cx);
                 }
@@ -762,23 +629,17 @@ impl Changes {
             }),
         ];
         if sides {
-            let mine = entry("Keep mine", idle, |ch, _, p, cx| ch.take(p, "ours", false, cx));
-            let theirs = entry("Take theirs", idle, |ch, _, p, cx| ch.take(p, "theirs", false, cx));
+            let mine = entry("Keep mine", idle, |ch, p, cx| ch.take(p, "ours", false, cx));
+            let theirs = entry("Take theirs", idle, |ch, p, cx| ch.take(p, "theirs", false, cx));
             entries.extend([mine.note("M").apart(), theirs.note("T")]);
         }
-        let stage = if staged {
-            entry("Unstage Changes", idle, |ch, _, p, cx| ch.stage(vec![p], false, cx))
-        } else {
-            entry("Stage Changes", idle, |ch, _, p, cx| ch.stage(vec![p], true, cx))
-        };
-        entries.push(if sides { stage } else { stage.apart() });
-        entries.push(entry("Copy Relative Path", idle, |_, _, p, cx| {
+        entries.push(entry("Copy Relative Path", idle, |_, p, cx| {
             cx.write_to_clipboard(ClipboardItem::new_string(p));
         }));
-        if !staged && !torn {
-            entries.push(entry("Undo Changes", idle, |ch, _, p, cx| ch.undo(vec![p], cx)).apart());
+        if undoes {
+            entries.push(entry("Undo Changes", idle, |ch, p, cx| ch.undo(vec![p], cx)).apart());
         }
-        menu::on_right_click(&format!("{key}-{n}"), row, Rc::new(entries))
+        menu::on_right_click(&format!("scm-row-{n}"), row, Rc::new(entries))
     }
 }
 
@@ -806,41 +667,41 @@ impl Render for Changes {
                 }
             });
         }
-        let placeholder = rules::placeholder(self.amend.is_some());
-        if self.placeholder != placeholder {
-            self.placeholder = placeholder.clone();
-            self.message
-                .update(cx, |m, cx| m.set_placeholder(placeholder, window, cx));
-        }
         let c = Theme::of(cx).c;
         let keys = self.focus.is_focused(window);
-        let staged = self.section(true, keys, &c, cx);
-        let changes = self.section(false, keys, &c, cx);
-        // Nothing to commit has no commit box, unless a message was typed or the last commit is amended.
-        let halted = self.halted();
-        let commits =
-            halted.is_none() && (self.amend.is_some() || !self.text(cx).trim().is_empty() || self.has_changes());
-        let empty = self.status.as_ref().filter(|s| s.files.is_empty()).map(|s| {
-            if s.outside.conflicts.is_empty() {
-                "No changes"
-            } else {
-                "No changes in this folder"
-            }
-        });
+        let files = self.section(keys, &c, cx);
+        let step = self.step(cx);
+        let shown = match &self.next {
+            Some(next) => step::commit_box(next, self.list().len(), self.left(), step.is_some()),
+            None => CommitBox::Hidden,
+        };
+        // The last commit can be changed without a changed file.
+        let shown = match shown {
+            CommitBox::Hidden if self.amend.is_some() && !self.halts() => CommitBox::Main,
+            shown => shown,
+        };
+        // Its button is the one that goes on while the last commit is changed.
+        let step = step.filter(|_| self.amend.is_none());
+        let also = self
+            .next
+            .as_ref()
+            .and_then(|n| step::also_push(n, shown))
+            .filter(|_| self.amend.is_none());
+        let empty = files.is_empty() && step.is_none() && shown == CommitBox::Hidden && self.next.is_some();
         div()
             .key_context(CONTEXT)
             .track_focus(&self.focus)
-            .on_action(cx.listener(|ch, _: &super::NextFile, _, cx| ch.step(1, cx)))
-            .on_action(cx.listener(|ch, _: &super::PrevFile, _, cx| ch.step(-1, cx)))
+            .on_action(cx.listener(|ch, _: &super::NextFile, _, cx| ch.step_row(1, cx)))
+            .on_action(cx.listener(|ch, _: &super::PrevFile, _, cx| ch.step_row(-1, cx)))
             .on_action(cx.listener(Self::fold_list))
             .on_action(cx.listener(Self::open_list))
             .on_action(cx.listener(Self::show_diff))
-            .on_action(cx.listener(Self::stage_file))
+            .on_action(cx.listener(Self::tick_file))
             .on_action(cx.listener(Self::undo_file))
             .on_action(cx.listener(Self::write_message))
             .on_action(cx.listener(|ch, _: &super::GenerateMessage, _, cx| ch.generate(cx)))
-            .on_action(cx.listener(|ch, _: &super::CommitAndPush, _, cx| ch.commit_then(Some(false), cx)))
-            .on_action(cx.listener(Self::push_branch))
+            .on_action(cx.listener(|ch, _: &super::CommitAndPush, _, cx| ch.commit_then(true, cx)))
+            .on_action(cx.listener(|ch, _: &super::PushBranch, _, cx| ch.push(false, cx)))
             .on_action(cx.listener(|ch, _: &super::PullBranch, _, cx| ch.pull(cx)))
             .on_action(cx.listener(|_, _: &super::ViewHistory, _, cx| cx.emit(ShowHistory)))
             .on_action(cx.listener(|ch, _: &super::KeepMine, _, cx| ch.take_picked("ours", cx)))
@@ -857,15 +718,16 @@ impl Render for Changes {
             .size_full()
             .text_size(tokens::TEXT_BODY)
             .child(self.title_row(&c, cx))
-            .children((self.status.is_some() || self.unread.is_none()).then(|| self.sync_bar(&c, cx)))
+            .children(self.branch_row(&c, cx))
             .children(self.unread().map(|e| {
                 let retry = kit::button("scm-retry", "Retry", &c).on_click(cx.listener(|s, _, _, cx| s.refresh(cx)));
                 crate::theme::failed(cx, e, Some(retry), &c)
                     .flex_none()
                     .m(tokens::SPACE_8)
             }))
-            .children(commits.then(|| self.commit_box(&c, cx)))
-            .children(halted.map(|s| self.stopped_box(s, &c, cx)))
+            .children(step.map(|s| self.step_box(&s, &c, cx)))
+            .children((shown != CommitBox::Hidden).then(|| self.commit_box(shown == CommitBox::Main, &c, cx)))
+            .children(also.map(|text| self.push_line(text, &c, cx)))
             .children(self.question(cx))
             .child(
                 div()
@@ -879,18 +741,14 @@ impl Render for Changes {
                     .overflow_y_scroll()
                     .track_scroll(&self.reveal.scroll)
                     .restrict_scroll_to_axis()
-                    .children(staged)
-                    .children(changes)
-                    .when_some(empty, |d, text| {
-                        d.child(
-                            div()
-                                .px(tokens::SPACE_12)
-                                .h(tokens::H_TREE)
-                                .flex()
-                                .items_center()
-                                .text_color(c.fg_muted)
-                                .child(text),
-                        )
+                    .children(files)
+                    .when(empty, |d| {
+                        d.child(kit::empty_state(
+                            "check",
+                            "No changes",
+                            "What a chat changes shows up here.",
+                            &c,
+                        ))
                     }),
             )
             // Under the files, so a note does not move the buttons the pointer is on.

@@ -175,6 +175,12 @@ impl Pulls {
         }
     }
 
+    // Another page leads to this one, which its own list may not know yet.
+    pub fn show_pull(&mut self, number: u64, window: &mut Window, cx: &mut Context<Self>) {
+        self.load(true, cx);
+        self.read(number, window, cx);
+    }
+
     // What has the keys, with the list in the sidebar or without.
     pub fn takes_keys(&self, listed: bool) -> FocusHandle {
         if listed && !self.reading {

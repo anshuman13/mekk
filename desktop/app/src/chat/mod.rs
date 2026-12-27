@@ -5,7 +5,7 @@ pub mod account;
 mod archived;
 mod build;
 pub(crate) mod changes;
-mod composer;
+pub mod composer;
 mod find;
 pub(crate) mod findings;
 mod fitted;

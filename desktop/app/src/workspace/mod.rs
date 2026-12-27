@@ -12,7 +12,7 @@ use crate::page_text::PageText;
 use crate::shell::history::Spot;
 use crate::store::{Changed, ShowFile, ShowRange, Store};
 use changes::history::{CloseHistory, History};
-use changes::{Changes, OpenDiff, ShowHistory, StepDiff, Wrote};
+use changes::{Changes, Leads, OpenDiff, ShowHistory, StepDiff, Wrote};
 use editor::{Editor, GitChanged};
 use files::{Explorer, Moved, OpenFile, PreviewFile, Search, ShowCommit, Switcher, search::FilesChanged};
 use std::path::PathBuf;
@@ -62,6 +62,10 @@ impl Workspace {
         let texts = editor.clone();
         search.update(cx, |s, _| {
             s.unsaved = Box::new(move |chat, path, cx| texts.read(cx).has_unsaved(chat, path));
+        });
+        let ticks = changes.clone();
+        editor.update(cx, |e, _| {
+            e.tick_of = Box::new(move |path, cx| ticks.read(cx).tick_of(path));
         });
         let typed = terminal.read(cx).body.clone();
         let subs = vec![
@@ -113,6 +117,18 @@ impl Workspace {
                 w.history.update(cx, |h, cx| h.open(window, cx));
                 cx.notify();
             }),
+            cx.subscribe_in(&changes, window, |w, _, ev: &Leads, window, cx| {
+                if let Leads::Commit(commit) = ev {
+                    let opens = !std::mem::replace(&mut w.show_history, true);
+                    w.history.update(cx, |h, cx| {
+                        if opens {
+                            h.reload(cx);
+                        }
+                        h.show_commit(commit, None, window, cx);
+                    });
+                    cx.notify();
+                }
+            }),
             cx.subscribe_in(&changes, window, |w, _, _: &Wrote, window, cx| {
                 w.editor.update(cx, |e, cx| e.reload_changed(window, cx));
                 w.explorer.update(cx, |e, cx| e.refresh(cx));
@@ -151,8 +167,13 @@ impl Workspace {
                 w.see_empty(cx);
             }),
             cx.observe(&terminal, |w, _, cx| w.see_empty(cx)),
-            cx.subscribe_in(&editor, window, |w, _, _: &GitChanged, window, cx| {
-                w.changes.update(cx, |c, cx| c.refresh(cx));
+            cx.subscribe_in(&editor, window, |w, _, ev: &GitChanged, window, cx| {
+                w.changes.update(cx, |c, cx| {
+                    if let Some(path) = &ev.0 {
+                        c.part_changed(path);
+                    }
+                    c.refresh(cx);
+                });
                 w.explorer.update(cx, |e, cx| e.load_git(cx));
                 w.editor.update(cx, |e, cx| e.reload_changed(window, cx));
             }),

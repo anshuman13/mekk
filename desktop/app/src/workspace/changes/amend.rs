@@ -77,7 +77,7 @@ pub fn still_last(api: &Api, chat: &str, hash: &str) -> NetResult<()> {
 impl Changes {
     // The box stays as it is until the message is read, so nothing typed meanwhile is lost, nor when it cannot be read.
     pub(super) fn start_amend(&mut self, cx: &mut Context<Self>) {
-        if self.amend.is_some() || self.busy.is_some() || self.stopped.is_some() || self.chat.is_empty() {
+        if self.amend.is_some() || self.busy.is_some() || self.halts() || self.chat.is_empty() {
             return;
         }
         let (api, chat) = (self.api.clone(), self.chat.clone());
@@ -118,7 +118,7 @@ impl Changes {
     pub(super) fn end_amend(&mut self, cx: &mut Context<Self>) {
         let text = self.text(cx);
         let Some(a) = self.amend.take() else { return };
-        self.queued = None;
+        self.unwritten = None;
         let edited = !text.trim().is_empty() && text != a.original;
         // Amend cannot come back to a commit that is no longer the last, so its text stays in the box.
         let gone = self.last.hash.as_ref().is_some_and(|h| h.as_ref() != Some(&a.hash));

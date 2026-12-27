@@ -266,14 +266,14 @@ impl Editor {
                         d.child(block(
                             "stage-block",
                             "add",
-                            "Stage this change block",
-                            BlockAction::Stage,
+                            "Put this change in the commit",
+                            BlockAction::PutIn,
                         ))
                         .child(block(
                             "unstage-block",
                             "remove",
-                            "Unstage this change block",
-                            BlockAction::Unstage,
+                            "Leave this change out of the commit",
+                            BlockAction::LeaveOut,
                         ))
                         .child(block(
                             "revert-block",

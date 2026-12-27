@@ -788,8 +788,10 @@ fn a_held_enter_adds_lines_to_the_commit_message(cx: &mut TestAppContext) {
     let (shell, cx) = window(cx);
     cx.update(|_, cx| cx.bind_keys(bindings()));
     go(&shell, Page::Changes, cx);
-    let message = shell.read_with(cx, |s, cx| s.workspace.read(cx).changes.read(cx).message_box());
-    // The box shows once it has a text.
+    let changes = shell.read_with(cx, |s, cx| s.workspace.read(cx).changes.clone());
+    // The box shows once a file has changed.
+    changes.update(cx, |c, cx| c.put_change("a.ts", cx));
+    let message = changes.read_with(cx, |c, _| c.message_box());
     cx.update(|window, cx| message.update(cx, |m, cx| m.set_value("Fix", window, cx)));
     cx.run_until_parked();
     cx.update(|window, cx| message.update(cx, |m, cx| m.focus(window, cx)));

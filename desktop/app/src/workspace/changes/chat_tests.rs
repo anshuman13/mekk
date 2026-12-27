@@ -1,4 +1,5 @@
-// What stays with the chat it belongs to when another one is shown, against a small server.
+// What stays with the chat it belongs to when another one is shown, and what the keys and buttons send, against a small
+// server.
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
@@ -13,7 +14,7 @@ use crate::theme::Theme;
 // The writes that came in, as "commit c1".
 type Writes = Arc<Mutex<Vec<String>>>;
 
-// Refuses a commit whose message has "hook" in it. Every chat has a staged file and one in conflict.
+// Refuses a commit whose message has "hook" in it. Every chat has a staged file, and one that c3 has in conflict.
 fn answer(stream: TcpStream, writes: &Writes) {
     let mut from = BufReader::new(stream);
     let (mut head, mut line) = (String::new(), String::new());
@@ -26,20 +27,35 @@ fn answer(stream: TcpStream, writes: &Writes) {
     from.read_exact(&mut body).unwrap();
     let url = head.split(' ').nth(1).unwrap();
     let route = url.split('?').next().unwrap().rsplit('/').next().unwrap();
+    let chat = url.split("chat=").nth(1).unwrap().split('&').next().unwrap();
+    let body = String::from_utf8(body).unwrap();
     if head.starts_with("post") {
-        let chat = url.split("chat=").nth(1).unwrap();
-        writes.lock().unwrap().push(format!("{route} {chat}"));
+        writes.lock().unwrap().push(format!(
+            "{route} {chat}{}",
+            if body.contains("\"pull\":true") { " pull" } else { "" }
+        ));
     }
-    let refused = String::from_utf8(body).unwrap().contains("hook");
+    let refused = body.contains("hook");
     let last = json!({ "hash": "abc1", "parents": ["abc0"], "author": "A", "at": 0, "subject": "Last", "refs": [] });
     let reply = match route {
         "status" => json!({ "branch": "main", "files": [
             { "path": "a.ts", "status": "M", "staged": true },
-            { "path": "b.ts", "status": "U", "staged": false, "conflict": true },
+            { "path": "b.ts", "status": "M", "staged": false, "conflict": chat == "c3" },
         ] }),
         "graph" => json!({ "commits": [last], "local": ["abc1"] }),
         "details" => json!({ "hash": "abc1", "parents": ["abc0"], "message": "Last", "files": [] }),
-        "commit" | "stage" => Value::Null,
+        // The push of c4 has ended by the third time it is asked.
+        "next" if chat == "c4" => {
+            let mut seen = writes.lock().unwrap();
+            seen.push("next c4".into());
+            let state = if seen.len() < 3 { "running" } else { "check" };
+            let push = json!({ "id": 1, "state": state, "commits": 1, "branch": "main", "tail": "1 failed" });
+            json!({ "git": true, "remote": true, "unpushed": 1, "commits": [], "push": push })
+        }
+        "next" => json!({ "git": true, "remote": true, "unpushed": 1, "commits": [] }),
+        "compare" => json!({ "files": [{ "path": "a.ts", "additions": 2, "deletions": 1 }] }),
+        "commit-message" => json!({ "message": "Written for you" }),
+        "commit" | "stage" | "push" | "pull-merge" => Value::Null,
         _ => json!({ "content": "<<<<<<< HEAD\n=======\n>>>>>>> b\n", "mtime": 1 }),
     };
     let (status, reply) = if refused {
@@ -76,6 +92,7 @@ impl Pane<'_> {
         cx.update(|cx| {
             gpui_kit::init(cx);
             Theme::follow(WindowAppearance::Dark, cx);
+            super::init(cx);
         });
         let (changes, cx) = cx.add_window_view(|window, cx| Changes::new(api, window, cx));
         let mut pane = Pane { writes, changes, cx };
@@ -113,6 +130,18 @@ impl Pane<'_> {
 
     fn commit(&mut self) {
         self.changes.update(self.cx, |c, cx| c.commit(cx));
+    }
+
+    fn press(&mut self, keys: &str) {
+        self.cx
+            .update(|window, cx| self.changes.update(cx, |c, cx| c.focus.focus(window, cx)));
+        self.cx.run_until_parked();
+        self.cx.simulate_keystrokes(keys);
+        self.cx.run_until_parked();
+    }
+
+    fn sent(&mut self) -> Vec<String> {
+        std::mem::take(&mut *self.writes.lock().unwrap())
     }
 
     fn state(&mut self, key: &str) -> Value {
@@ -201,32 +230,92 @@ fn a_commit_refused_after_a_switch_says_so_in_its_own_chat(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn a_question_that_comes_after_a_switch_is_dropped(cx: &mut TestAppContext) {
     let mut pane = Pane::new(cx);
-    let stage = |pane: &mut Pane| {
-        pane.changes
-            .update(pane.cx, |c, cx| c.stage(vec!["b.ts".into()], true, cx))
-    };
-    stage(&mut pane);
+    pane.go("c3");
+    let solve = |pane: &mut Pane| pane.changes.update(pane.cx, |c, cx| c.tick("b.ts".into(), cx));
+    solve(&mut pane);
     pane.cx.run_until_parked();
-    assert_eq!(pane.state("ask"), "Stage b.ts with a conflict in it?");
-    stage(&mut pane);
+    assert_eq!(pane.state("ask"), "Is b.ts solved?");
+    solve(&mut pane);
     pane.go("c2");
     assert_eq!(pane.state("ask"), Value::Null);
-    pane.go("c1");
+    pane.go("c3");
     assert_eq!([pane.state("ask"), pane.state("error")], [Value::Null, Value::Null]);
-    assert!(pane.writes.lock().unwrap().is_empty());
+    assert!(pane.sent().is_empty());
 }
 
 #[gpui_kit::test]
-fn a_commit_waits_for_the_write_of_another_chat(cx: &mut TestAppContext) {
+fn an_empty_message_is_written_and_not_committed(cx: &mut TestAppContext) {
+    for keys in ["cmd-enter", "shift-cmd-enter"] {
+        let mut pane = Pane::new(cx);
+        if keys == "cmd-enter" {
+            pane.commit();
+            pane.cx.run_until_parked();
+        } else {
+            pane.press(keys);
+        }
+        assert_eq!(pane.sent(), ["commit-message c1"], "{keys}");
+        assert_eq!(pane.message(), "Written for you");
+        // Read, and pressed once more.
+        pane.press("c");
+        pane.cx.simulate_keystrokes(keys);
+        pane.cx.run_until_parked();
+        let sent: &[&str] = if keys == "cmd-enter" {
+            &["commit c1"]
+        } else {
+            &["commit c1", "push c1"]
+        };
+        assert_eq!(pane.sent(), sent, "{keys}");
+        assert_eq!(pane.message(), "");
+    }
+}
+
+#[gpui_kit::test]
+fn a_written_message_leaves_what_was_typed_and_other_chats_alone(cx: &mut TestAppContext) {
     let mut pane = Pane::new(cx);
-    pane.go("c2");
-    pane.write("Add a page");
-    pane.go("c1");
-    pane.changes
-        .update(pane.cx, |c, cx| c.stage(vec!["a.ts".into()], true, cx));
-    pane.show("c2");
     pane.commit();
-    pane.cx.run_until_parked();
-    assert_eq!(*pane.writes.lock().unwrap(), ["stage c1", "commit c2"]);
+    pane.write("Mine");
+    assert_eq!(pane.message(), "Mine");
+    pane.write("");
+    pane.commit();
+    pane.go("c2");
     assert_eq!(pane.message(), "");
+}
+
+#[gpui_kit::test]
+fn the_keys_push_pull_and_tick(cx: &mut TestAppContext) {
+    let mut pane = Pane::new(cx);
+    pane.press("p");
+    assert_eq!(pane.sent(), ["push c1"]);
+    pane.press("u");
+    assert_eq!(pane.sent(), ["pull-merge c1"]);
+    // One was picked before. The keys go on to the next file, and git hears nothing of a tick.
+    assert_eq!(pane.state("ticked"), json!(["a.ts"]));
+    pane.press("down space");
+    assert_eq!(
+        (pane.state("ticked"), pane.state("selected")),
+        (json!([]), json!("b.ts"))
+    );
+    pane.press("space");
+    assert_eq!(pane.state("ticked"), json!(["b.ts"]));
+    assert!(pane.sent().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_push_is_asked_about_until_it_has_ended(cx: &mut TestAppContext) {
+    let mut pane = Pane::new(cx);
+    pane.cx.update(|_, cx| {
+        crate::shell::wake::stand(true, true, cx);
+        crate::shell::wake::showing(crate::sidebar::Page::Changes, None, cx);
+    });
+    pane.go("c4");
+    assert_eq!(pane.state("box"), "Pushing 1 commit");
+    for _ in 0..3 {
+        pane.cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        pane.cx.run_until_parked();
+    }
+    assert_eq!(pane.state("box"), "Nothing was pushed");
+    let asked = pane.sent().len();
+    pane.cx.executor().advance_clock(std::time::Duration::from_secs(5));
+    pane.cx.run_until_parked();
+    assert_eq!(pane.sent().len(), 0, "after {asked}");
 }

@@ -67,6 +67,7 @@ use crate::sketches::{self, Sketches, rules::is_sketch_path};
 use crate::store::{Changed, Drafts, LookAtPage, ShowFile, ShowRange, Store, UNDO};
 use crate::theme::{Colors, Theme, keys, kit, tokens};
 use crate::travel::{self, Travel};
+use crate::workspace::changes::Leads;
 use crate::workspace::editor::Placed;
 use crate::workspace::files::Moved;
 use crate::workspace::terminal::Folded;
@@ -446,10 +447,17 @@ impl Shell {
         let beside_chat = transcript.read(cx).design.clone();
         let focus = sidebar.read(cx).focus.clone();
         focus.focus(window, cx);
-        let (editor, explorer, terminal) = {
+        let (editor, explorer, terminal, changes) = {
             let w = workspace.read(cx);
-            (w.editor.clone(), w.explorer.clone(), w.terminal.clone())
+            (
+                w.editor.clone(),
+                w.explorer.clone(),
+                w.terminal.clone(),
+                w.changes.clone(),
+            )
         };
+        let named = settings.clone();
+        changes.update(cx, |c, _| c.mac = Box::new(move |cx| named.read(cx).mac_name(cx)));
         // The Mac before this one may have been away.
         cx.set_global(away::Away::No);
         let frames = Frames::default();
@@ -518,6 +526,9 @@ impl Shell {
                 if !matches!(s.page, Page::Files | Page::Search | Page::Changes) {
                     s.sidebar.update(cx, |b, cx| b.open_page(Page::Files, cx));
                 }
+            }),
+            cx.subscribe_in(&changes, window, |s, _, leads: &Leads, window, cx| {
+                s.leave_changes(leads, window, cx)
             }),
             cx.subscribe(&home, |s, _, go: &Go, cx| {
                 let page = go.0;
@@ -1016,6 +1027,26 @@ impl Shell {
             });
         })
         .detach();
+    }
+
+    // What a button of Source control's box leads to.
+    fn leave_changes(&mut self, leads: &Leads, window: &mut Window, cx: &mut Context<Self>) {
+        match leads {
+            Leads::Say(text) => {
+                let id = uuid::Uuid::new_v4().to_string();
+                let running = self.store.read(cx).chats.session.running == Some(true);
+                if let Some(msg) = crate::chat::composer::message(text, running, false, id.clone()) {
+                    self.store.update(cx, |s, cx| s.say(&id, text, msg, cx)).detach();
+                }
+            }
+            Leads::Chat => self.sidebar.update(cx, |b, cx| b.open_page(Page::Chat, cx)),
+            Leads::Pull(number) => {
+                self.pulls.update(cx, |p, cx| p.show_pull(*number, window, cx));
+                self.sidebar.update(cx, |b, cx| b.open_page(Page::GitHub, cx));
+            }
+            // The workspace shows it.
+            Leads::Commit(_) => {}
+        }
     }
 
     // Shows a memory by its row key, or the page for none.
