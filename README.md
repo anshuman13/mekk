@@ -36,14 +36,15 @@ you can start work at your desk and answer the agent from anywhere. Mordin, the 
 - **Made for the night.** A build retries after a lost connection, can work out ideas for the Board in the time that is left, and ends with a check, a review and a recap.
 
 ### Workspace
-- **Code.** An editor with diffs, Source Control, a terminal and GitHub pull requests with review findings.
+- **Code.** An editor with diffs, Source Control and a terminal. Commit, push, review pull requests and send changes to customers, on the Mac and the phone.
+- **Undo keeps a copy.** What you undo stays in Kept copies for 7 days, so you can bring it back.
 - **Your colours.** Light and dark in black and white, or in one of the other looks of the [Tilework](https://github.com/anshuman13/tilework) design system.
 - **Your tools.** Your own Chrome, MCP servers, deploys, usage, sketches, finance and travel.
 
 ### Mordin
 - **Your day.** Home, Tasks, Meetings, Library, Board, Projects and Routines, filled from Slack, Gmail, the calendar and meeting transcripts.
 - **In context.** Person pages, and related notes and meetings while you write.
-- **Quiet.** Urgent pushes wait during a meeting and arrive as one when it ends.
+- **Quiet.** Nothing rings at night, and one message in the morning says what waits. Urgent pushes wait during a meeting.
 
 ## Getting started
 
