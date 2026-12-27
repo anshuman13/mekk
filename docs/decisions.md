@@ -232,3 +232,7 @@ and each session reports its driver's capabilities, so another provider can be a
 **The phone asks for a network that is not a VPN.** NetBird is a VPN and can look connected in flight mode, so Android's default network would put the blame on the Mac. The app counts the networks with internet besides the VPN, and with none it says "No network" (26 Dec 2026).
 
 **A chat never changes account by itself, and Mordin does so without the other account's connectors.** A chat that waits is better than work text on the personal account without your choice. Mordin's questions are short and mostly about what Mekk has stored, so he goes on with the other account, reads only that, and names what is missing (27 Dec 2026).
+
+**A push runs on the server, and the apps ask how it goes.** A push waits for the project's checks, which take longer than a request may. So you can leave the page, stop it, or see it on another device. After a restart only its outcome is forgotten, as git knows what is not pushed (27 Dec 2026).
+
+**Ticks are written to git only at the commit.** The app keeps them, so a file the chat changes after you took another one out still goes in, and a tick costs no git command. Leaving out a part of a file does write git's staging, as the other device has to see it (27 Dec 2026).

@@ -8,13 +8,19 @@
 //   conflict   fix-login, 2 commits to push and 1 to pull that changed the same two files, so the pull stops
 //   conflict-outside  a merge that has stopped on a file outside the chat's folder, and nothing changed in it
 //   staged-outside  as first, with a file staged outside the chat's folder; staged-outside-many has three
+//   picked     as first, with one of the files staged
+//   half       as first, with 1 of the 2 changes of src/login.ts staged
+//   offline    as first, and GitHub does not answer a push
+//   no-git     a folder without git; no-remote has its first commit and no remote
 //   blocked    3 commits to pull, and the change in src/login.ts is in the way until the pull sets it aside
 //   blocked-clash     the same, but the change does not fit the new text and stays in the stash until it is removed
 //   blocked-new       the same, but the file in the way is not in git
 //   blocked-conflict  a change to package.json is in the way, and the pull then stops as in `conflict`
 // Each starts with the first changed files again. `slow-stage` lets the next stage take one step of /stub/pace, and
 // `failing-stage` refuses it after that. A message, a fetch, a pull and a push take one step of /stub/pace.
-// On /stub/fail the body `hook` stands for 30 lines of a failing hook.
+// On /stub/fail the body `hook` stands for 30 lines of a failing hook. For /api/git/push it lets a push that was started
+// end with that text, one with "Permission denied" as not signed in, and any other as refused.
+import type { GitNext, GitPush } from '../../shared/protocol';
 import { plural } from '../../shared/util';
 import { commitFiles, discardFiles, projectChanges, refillProject, setText, textOf } from './project';
 import { paceMs } from './prompt';
@@ -49,6 +55,11 @@ interface Clash {
   left: string;
 }
 interface Repo {
+  // No repository yet, or one without a remote.
+  lacks?: 'git' | 'remote';
+  offline?: boolean;
+  // Of a file that is staged in part, how many changes go in.
+  parts?: Record<string, { in: number; of: number }>;
   // What is in the way of a pull, and what the pull set aside until its merge ends.
   blocked?: 'back' | 'clash' | 'new';
   aside?: Change[];
@@ -158,9 +169,10 @@ const PARTED = commit('c4c4c4c', ['e1e1e1e'], 1, 0.5, 'End a session after half 
 
 const TEN =
   'src/routes.ts src/session.ts src/mail/reset.ts src/login.test.ts src/pages/SignIn.tsx docs/login.md package.json bun.lock';
+const STORE = 'src/session/a-rather-long-folder-name/store.ts';
 const firstChanges = (): Change[] => [
   { path: 'src/login.ts', status: 'M', staged: false },
-  { path: 'src/session/a-rather-long-folder-name/store.ts', status: 'A', staged: true },
+  { path: STORE, status: '?', staged: false },
   ...(process.env.STUB_LARGE === '1' ? TEN.split(' ') : []).map((path) => ({ path, status: 'M', staged: false })),
 ];
 
@@ -175,14 +187,21 @@ const STARTS: Record<string, Pick<Repo, 'branch' | 'head' | 'upstream' | 'remote
   'staged-outside-many': { branch: 'fix-login', head: MINE, upstream: MAIN, remote: MAIN },
   'conflict-outside': { branch: 'fix-login', head: MINE, upstream: PARTED.hash, remote: PARTED.hash },
 };
+const LIKE_FIRST = ['picked', 'half', 'offline'];
 const STAGED_OUTSIDE: Record<string, string[] | undefined> = {
   'staged-outside': ['../a.ts'],
   'staged-outside-many': ['../a.ts', '../b.ts', '../docs/c.md'],
 };
 const PACKAGE: Change = { path: 'package.json', status: 'M', staged: false };
 const UNTRACKED = 'src/mail/reset.ts';
+const startLike = (state: string) => {
+  if (LIKE_FIRST.includes(state)) return 'first';
+  if (state === 'blocked-conflict') return 'conflict';
+  return state.startsWith('blocked') ? 'behind' : state;
+};
 const start = (state: string): Repo => ({
-  ...STARTS[state.startsWith('blocked') ? (state === 'blocked-conflict' ? 'conflict' : 'behind') : state],
+  ...STARTS[startLike(state)],
+  ...(state === 'offline' && { offline: true }),
   made: [],
   ...(state.startsWith('blocked') && {
     blocked: state === 'blocked-new' ? 'new' : state === 'blocked-clash' ? 'clash' : 'back',
@@ -196,6 +215,15 @@ const start = (state: string): Repo => ({
       : [...firstChanges(), ...(state === 'blocked-new' ? [{ path: UNTRACKED, status: '?', staged: false }] : [])],
   lastFetch: Date.now() - 300_000,
 });
+const FIRST_FILES = ['.gitignore', 'README.md', 'package.json', 'src/index.ts', 'src/login.ts', STORE];
+const empty = (lacks: Repo['lacks']): Repo => ({
+  lacks,
+  branch: 'main',
+  head: '',
+  made: [],
+  changed: FIRST_FILES.map((path) => ({ path, status: '?', staged: false })),
+  lastFetch: 0,
+});
 let repo = start('first');
 // How the next stage goes when it is not done at once.
 let nextStage: 'slow-stage' | 'failing-stage' | undefined;
@@ -205,12 +233,21 @@ export function setGit(state: string): boolean {
     nextStage = state;
     return true;
   }
-  if (!Object.hasOwn(STARTS, state) && !/^blocked(-clash|-new|-conflict)?$/.test(state)) return false;
-  repo = start(state);
+  const without = state === 'no-git' || state === 'no-remote';
+  const known = without || LIKE_FIRST.includes(state) || Object.hasOwn(STARTS, state);
+  if (!known && !/^blocked(-clash|-new|-conflict)?$/.test(state)) return false;
+  job = undefined;
+  repo = without ? empty(state === 'no-git' ? 'git' : 'remote') : start(state);
   refillProject();
   if (state.includes('conflict')) commitFiles(projectChanges().map((c) => c.path));
+  FILLED[state]?.();
   return true;
 }
+const FILLED: Record<string, (() => void) | undefined> = {
+  picked: () => stage([STORE], true),
+  half: () => stageHunk({ path: LOGIN }),
+  'no-remote': () => makeCommit({ message: 'Start the web shop', files: allChanged().map((f) => f.path) }),
+};
 
 export const HOOK = [
   'Checks before the commit or push',
@@ -245,6 +282,8 @@ const counts = () =>
     ? { ahead: only(repo.head, repo.upstream).length, behind: only(repo.upstream, repo.head).length }
     : { ahead: 0, behind: 0 };
 const upstreamName = () => (repo.upstream ? { upstream: `origin/${repo.branch}` } : {});
+
+const unpushed = () => only(repo.head, repo.upstream ?? (repo.lacks ? undefined : MAIN));
 
 // The commits a ref leads to, newest first, with the refs where they point now.
 function log(): Commit[] {
@@ -281,7 +320,7 @@ const graphPage = (u: URL) => {
     ...counts(),
     lastFetch: repo.lastFetch,
     origin: 'git@github.com:o/r.git',
-    local: only(repo.head, repo.upstream ?? MAIN),
+    local: unpushed(),
     ...(repo.stopped && { operation: 'merge', branch: repo.branch }),
     more: skip + limit < all.length,
   };
@@ -407,13 +446,39 @@ const graphStats = (u: URL) =>
 
 // The changed files, and what was saved or made since.
 const allChanged = () => [
-  ...repo.changed,
-  ...projectChanges().filter((c) => !repo.changed.some((f) => f.path === c.path)),
+  ...(repo.lacks === 'git' ? [] : repo.changed),
+  ...(repo.lacks ? [] : projectChanges()).filter((c) => !repo.changed.some((f) => f.path === c.path)),
 ];
 
+let job: (GitPush & { halt?: boolean }) | undefined;
+
+function gitNext(): GitNext {
+  if (repo.lacks === 'git') return { git: false, remote: false, unpushed: 0, commits: [] };
+  const all = byHash();
+  const local = unpushed();
+  const commits = local.slice(0, 20).flatMap((h) => {
+    const c = all.get(h);
+    if (!c) return [];
+    const { hash, subject, at, author } = c;
+    return [{ hash, subject, at, author, mine: author === people[0][0], files: c.files?.length ?? 3 }];
+  });
+  const old = job && job.state !== 'running' && (job.state === 'conflict' ? !repo.stopped : job.head !== repo.head);
+  const { halt, ...push } = job ?? {};
+  return {
+    git: true,
+    remote: !repo.lacks,
+    ...(repo.stopped && { operation: 'merge' }),
+    unpushed: local.length,
+    commits,
+    ...(job && !old && { push: push as GitPush }),
+  };
+}
+
 export const gitGet: Record<string, (u: URL) => unknown> = {
+  '/api/git/next': gitNext,
   '/api/git/status': () => ({
-    branch: repo.branch,
+    branch: repo.lacks === 'git' ? '' : repo.branch,
+    ...(repo.parts && { parts: repo.parts }),
     ...counts(),
     hashes: { 'w:src/login.ts': 'a1', 's:src/session/a-rather-long-folder-name/store.ts': 'b2' },
     files: allChanged(),
@@ -439,6 +504,10 @@ interface Sent {
   force?: boolean;
   autostash?: boolean;
   hash?: string;
+  files?: string[];
+  parts?: string[];
+  start?: boolean;
+  pull?: boolean;
 }
 
 // A new file is untracked until it is staged.
@@ -450,6 +519,26 @@ function stage(paths: string[], staged: boolean) {
       : { ...f, ...(conflict && { conflict }) },
   );
 }
+
+// One of two changes, whichever it is.
+function stageHunk({ path = '' }: Sent) {
+  repo.changed = allChanged().filter((f) => f.path !== path);
+  repo.changed.push({ path, status: 'M', staged: true }, { path, status: 'M', staged: false });
+  repo.parts = { ...repo.parts, [path]: { in: 1, of: 2 } };
+}
+
+// Stages what is ticked and nothing else.
+function pick({ files = [], parts = [], amend }: Sent) {
+  if (!files.length && !parts.length && !amend) throw new Error('Choose files');
+  repo.changed = allChanged().filter((f) => !f.staged || parts.includes(f.path) || !hasBoth(f.path));
+  const rest = repo.changed.filter((f) => !parts.includes(f.path)).map((f) => f.path);
+  stage(
+    rest.filter((p) => !files.includes(p)),
+    false,
+  );
+  stage(files, true);
+}
+const hasBoth = (path: string) => repo.changed.filter((f) => f.path === path).length > 1;
 
 function discard(paths: string[]) {
   const torn = repo.changed.find((f) => f.conflict && paths.includes(f.path));
@@ -511,29 +600,38 @@ function refuseMarks(force?: boolean) {
     );
 }
 
-function makeCommit({ message = '', amend, force }: Sent) {
-  if (!message.trim()) throw new Error('Commit message is empty');
-  const staged = allChanged().filter((f) => f.staged);
+// The commit an amend replaces.
+function lastCommit() {
   const last = byHash().get(repo.head);
-  if (amend && (last?.parents.length ?? 0) > 1) throw new Error('A merge commit cannot be amended');
-  if (amend && reach(repo.upstream ?? MAIN).has(repo.head)) throw new Error('This commit is already pushed');
+  if ((last?.parents.length ?? 0) > 1) throw new Error('A merge commit cannot be amended');
+  if (reach(repo.upstream ?? MAIN).has(repo.head)) throw new Error('This commit is already pushed');
+  return last;
+}
+
+function makeCommit(sent: Sent) {
+  const { message = '', amend, force } = sent;
+  if (!message.trim()) throw new Error('Commit message is empty');
+  if (sent.files || sent.parts) pick(sent);
+  const staged = allChanged().filter((f) => f.staged);
+  const last = amend ? lastCommit() : undefined;
   if (!amend && !staged.length) throw new Error('Command failed: git commit -q -m ...');
   refuseMarks(force);
   const files = staged.map((f) => ({ path: f.path, status: f.status, add: 6, del: f.status === 'A' ? 0 : 2 }));
   repo.changed = allChanged().filter((f) => !f.staged);
   repo.stagedOutside = undefined;
-  commitFiles(staged.map((f) => f.path));
+  repo.parts = undefined;
+  commitFiles(staged.map((f) => f.path).filter((p) => !repo.changed.some((f) => f.path === p)));
   addCommit({
-    parents: amend ? (last?.parents ?? []) : [repo.head],
+    parents: last?.parents ?? [repo.head].filter(Boolean),
     subject: message.trim().split('\n')[0],
     message: message.trim(),
-    files: [...(amend ? (last?.files ?? []) : []), ...files],
+    files: [...(last?.files ?? []), ...files],
   });
 }
 
-function describe({ amend }: Sent) {
+function describe({ amend, files: ticked, parts = [] }: Sent) {
   const all = allChanged();
-  const staged = all.filter((f) => f.staged);
+  const staged = all.filter((f) => (ticked ? [...ticked, ...parts].includes(f.path) : f.staged));
   const files = staged.length || amend ? staged : all;
   if (!files.length && !amend) throw new Error('Nothing to describe');
   const names = files.map((f) => f.path);
@@ -714,6 +812,60 @@ hint: ${seen ? "use 'git pull' before pushing again." : "the same ref. If you wa
 hint: See the 'Note about fast-forwards' in 'git push --help' for details.`);
 }
 
+const OFFLINE = `ssh: Could not resolve hostname github.com: nodename nor servname provided, or not known
+fatal: Could not read from remote repository.`;
+
+// Two steps: the checks print a line, then the push goes through or says why not.
+async function runPush(now: GitPush & { halt?: boolean }, pullFirst: boolean, refused?: string) {
+  await Bun.sleep(paceMs() / 2);
+  now.line = 'src/login.test.ts passed';
+  await Bun.sleep(paceMs() / 2);
+  now.line = undefined;
+  const end = (state: GitPush['state'], more: Partial<GitPush> = {}) => void Object.assign(now, more, { state });
+  if (now.halt) return;
+  if (refused !== undefined)
+    return end(refused === HOOK ? 'check' : refused.includes('Permission denied') ? 'signin' : 'refused', {
+      tail: refused,
+    });
+  if (repo.offline) return end('offline', { tail: OFFLINE });
+  const theirs = only(repo.remote, repo.head).map((h) => byHash().get(h)?.author.split(' ')[0]);
+  const by = new Set(theirs).size === 1 ? theirs[0] : undefined;
+  try {
+    if (pullFirst) pull(true, true);
+    push();
+    now.head = repo.head;
+    end('done', repo.branch === 'fix-login' ? { leads: 'pr', pr: 6 } : { leads: 'open-pr' });
+  } catch {
+    fetchRemote();
+    end(repo.stopped ? 'conflict' : 'behind', { theirs: theirs.length, by });
+  }
+}
+
+function startPush({ pull: first }: Sent, refused?: string) {
+  if (job?.state !== 'running') {
+    job = {
+      id: 900 + made + Math.floor(Math.random() * 90),
+      state: 'running',
+      commits: unpushed().length,
+      branch: repo.branch,
+      head: repo.head,
+    };
+    void runPush(job, first === true, refused);
+  }
+  return { push: job };
+}
+
+// A push that is started answers at once, so what /stub/fail says of it comes at its end.
+export function failingPush(path: string, body: string, error: string) {
+  if (path !== '/api/git/push' || !body.includes('"start"')) return null;
+  return Response.json({ ok: true, ...startPush(JSON.parse(body) as Sent, error) });
+}
+
+function startGit() {
+  if (repo.lacks !== 'git') throw new Error('This folder is in git already');
+  repo.lacks = 'remote';
+}
+
 const slow = async <T>(act: () => T) => {
   await Bun.sleep(paceMs());
   return act();
@@ -741,7 +893,15 @@ const ACTIONS: Record<string, (sent: Sent) => unknown> = {
   fetch: () => slow(fetchRemote),
   pull: ({ autostash }) => slow(() => pull(false, autostash)),
   'pull-merge': ({ autostash }) => slow(() => pull(true, autostash)),
-  push: () => slow(push),
+  push: (sent) => (sent.start ? startPush(sent) : slow(push)),
+  'output/stop': () => {
+    if (job?.state !== 'running') throw new Error('That git command is not running');
+    job.halt = true;
+    job.state = 'stopped';
+  },
+  init: startGit,
+  'stage-hunk': stageHunk,
+  'unstage-hunk': stageHunk,
   'resolve-file': resolveFile,
   'stash-drop': dropStash,
   'merge-abort': abortMerge,

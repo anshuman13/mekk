@@ -347,7 +347,9 @@ Source control in the stub is a repository in memory (`scripts/stub/git.ts`), an
 fetch, a pull and a push change the lists, the counts and the history. `POST /stub/git` starts it again as `first` (2 commits to
 push), `new` (a branch that was never pushed), `behind` (3 commits to pull; commit first, and the push is refused), `unfetched`
 (the same, before a fetch saw them) or `conflict` (1 commit to pull, and that merge stops with two files in conflict). `blocked` has a change in the way of the pull,
-`blocked-clash` one that does not fit afterwards, `blocked-new` a file that is not in git, and `blocked-conflict` one before a merge that stops. `slow-stage` or `failing-stage` holds the next stage for a step of `/stub/pace`. With `--large` ten files are changed. A written message, a fetch, a pull and a push take one
+`blocked-clash` one that does not fit afterwards, `blocked-new` a file that is not in git, and `blocked-conflict` one before a merge that stops.
+`picked` has one file staged before, `half` one with 1 of 2 changes staged, `offline` a push that gets no answer, `no-git` a folder
+without git and `no-remote` one with its first commit. `slow-stage` or `failing-stage` holds the next stage for a step of `/stub/pace`. With `--large` ten files are changed. A written message, a fetch, a pull and a push take one
 step of `/stub/pace`. For a failing hook send `hook` to `/stub/fail?path=/api/git/commit` or `.../push`: it stands for 30 lines of text.
 To try Source control on real git, start `scripts/desktop-test.sh --hidden` without `--stub`. The file `sandbox` in the folder it
 prints names the sandbox, and the open chat works in its `workspace/demo`, which is empty. Make that a repository, with a bare

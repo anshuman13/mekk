@@ -78,7 +78,7 @@ import { cardSketch, linkable, setSketch, sketchPage, sketchWrite, taskImage } f
 import { DESIGN_STATES, DesignBuild } from './design';
 import { EngineChats } from './engine/chats';
 import { financeGet, financeWrite, refreshed, setFinance } from './finance';
-import { DROPPED, full, gitGet, gitWrite, HOOK, setGit } from './git';
+import { DROPPED, failingPush, full, gitGet, gitWrite, HOOK, setGit } from './git';
 import { hubSync, searchTranscripts, setHub, transcript } from './hub';
 import { ASK_ALAN, boardInfo } from './hubRows';
 import { largeGet } from './large';
@@ -1768,7 +1768,7 @@ const SCRIPTS: Record<string, (body: string, u: URL) => Response | Promise<Respo
       : json(
           {
             error:
-              'body: first, new, behind, unfetched, conflict, conflict-outside, staged-outside, slow-stage or failing-stage',
+              'body: first, new, behind, unfetched, conflict, conflict-outside, staged-outside, picked, half, offline, no-git, no-remote, slow-stage or failing-stage',
           },
           400,
         ),
@@ -1811,6 +1811,9 @@ function stubWord(req: Request, u: URL, body: string) {
 // What is refused when something new landed since it was shown.
 const acts = (method: string, u: URL, body: string) => pullAct(method, u.pathname, body) ?? deployAct(method, u, body);
 
+const refusal = (u: URL, body: string, fail: { error: string; status: number }) =>
+  failingPush(u.pathname, body, fail.error) ?? json({ error: fail.error }, fail.status);
+
 async function recorded(req: Request, app?: string) {
   const u = new URL(req.url);
   if (u.pathname === '/stub/writes') return json(req.method === 'DELETE' ? writes.splice(0) : writes);
@@ -1819,7 +1822,7 @@ async function recorded(req: Request, app?: string) {
   if (said) return said;
   const fail = failFor(req.method, u.pathname);
   const row = record(req, u, body, fail?.status, app);
-  if (fail) return json({ error: fail.error }, fail.status);
+  if (fail) return refusal(u, body, fail);
   await Bun.sleep(startWait(u, body));
   acted(u, body);
   if (canned.has(u.pathname)) return json(canned.get(u.pathname));

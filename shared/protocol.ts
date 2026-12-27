@@ -1476,6 +1476,8 @@ export type GitStatus = {
   prepared?: string;
   // Files outside the chat's folder that a commit takes or a merge waits for, named from the folder (`../a.ts`).
   outside?: { staged: string[]; conflicts: string[] };
+  // How many changes of a file that is staged in part go into a commit, and how many it has.
+  parts?: Record<string, { in: number; of: number }>;
 };
 
 export type GitCommit = { hash: string; subject: string; at: number };
@@ -1528,6 +1530,56 @@ export type GitReflogEntry = { hash: string; selector: string; action: string; a
 export type GitReflog = { entries: GitReflogEntry[]; more: boolean };
 // A copy the server kept before an undo, for 7 days, and the files in it. `/api/git/bring-back` takes its id.
 export type Undone = { id: string; files: string[] };
+
+// A push the server runs by itself; one per folder, gone after a restart. `check` is a failed pre-push hook, `behind` a
+// remote with commits of others, `conflict` a pull before the push that stopped, and `refused` anything else git said.
+export type GitPushState =
+  | 'running'
+  | 'done'
+  | 'stopped'
+  | 'check'
+  | 'behind'
+  | 'conflict'
+  | 'offline'
+  | 'signin'
+  | 'refused';
+export type GitPush = {
+  id: number;
+  state: GitPushState;
+  // The commits it sends, the branch, and the commit it was at.
+  commits: number;
+  branch: string;
+  head: string;
+  // What was printed: the last line while it runs, and the last 40 lines once it failed.
+  line?: string;
+  tail?: string;
+  // Others' commits that are in the way: how many, and the first name when all are from one person.
+  theirs?: number;
+  by?: string;
+  // The stash entry with your changes, when they did not fit after the pull.
+  kept?: string;
+  // What comes after it: its open pull request (`pr`), a new one, or the chat.
+  leads?: 'pr' | 'open-pr' | 'chat';
+  pr?: number;
+};
+export type UnpushedCommit = {
+  hash: string;
+  subject: string;
+  at: number;
+  author: string;
+  mine: boolean;
+  files: number;
+};
+// What Source control's box needs to say what comes next. `git` is false in a folder without git.
+export type GitNext = {
+  git: boolean;
+  remote: boolean;
+  operation?: GitOperation;
+  unpushed: number;
+  // The newest 20 of them.
+  commits: UnpushedCommit[];
+  push?: GitPush;
+};
 
 // One git run in a repo, kept in memory by the server; output is the last 4 KB. `write` marks a command that changes the repo.
 export type GitRun = {

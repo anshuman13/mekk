@@ -23,7 +23,7 @@ describe('commitMessage', () => {
       prompts.push(prompt);
       return '  "Change a.txt."\n\nA body that is dropped';
     };
-    expect(await commitMessage(r.dir, false, ask)).toEqual({ message: 'Change a.txt' });
+    expect(await commitMessage(r.dir, {}, ask)).toEqual({ message: 'Change a.txt' });
     expect(prompts[0]).toContain('+staged line');
     expect(prompts[0]).not.toContain('unstaged line');
     expect(prompts[0]).toContain('Add a.txt');
@@ -33,7 +33,7 @@ describe('commitMessage', () => {
     const r = repo();
     writeFileSync(path.join(r.dir, 'a.txt'), 'unstaged line\n');
     let prompt = '';
-    await commitMessage(r.dir, false, async (p) => {
+    await commitMessage(r.dir, {}, async (p) => {
       prompt = p;
       return 'Edit a.txt';
     });
@@ -52,8 +52,8 @@ describe('commitMessage', () => {
       prompts.push(p);
       return 'Edit files';
     };
-    await commitMessage(r.dir, true, ask);
-    await commitMessage(r.dir, false, ask);
+    await commitMessage(r.dir, { amend: true }, ask);
+    await commitMessage(r.dir, {}, ask);
     expect(prompts[0]).toContain('+head line');
     expect(prompts[0]).toContain('+staged line');
     expect(prompts[0]).not.toContain('Add b.txt');
@@ -63,9 +63,9 @@ describe('commitMessage', () => {
 
   it('refuses an empty diff and an empty answer', async () => {
     const r = repo();
-    await expect(commitMessage(r.dir, false, async () => 'x')).rejects.toThrow('Nothing to describe');
+    await expect(commitMessage(r.dir, {}, async () => 'x')).rejects.toThrow('Nothing to describe');
     writeFileSync(path.join(r.dir, 'a.txt'), 'two\n');
-    await expect(commitMessage(r.dir, false, async () => '  \n')).rejects.toThrow('No message came back');
+    await expect(commitMessage(r.dir, {}, async () => '  \n')).rejects.toThrow('No message came back');
   });
 });
 
@@ -80,7 +80,7 @@ describe('commitMessage in a subfolder', () => {
     r.sh(['commit', '-q', '-m', 'Add files']);
     const prompt = async () => {
       let sent = '';
-      await commitMessage(sub, false, async (p) => {
+      await commitMessage(sub, {}, async (p) => {
         sent = p;
         return 'Edit files';
       });

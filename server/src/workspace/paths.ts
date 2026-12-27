@@ -20,3 +20,8 @@ export async function insideReal(cwd: string, abs: string) {
   const at = path.join(await real(dir), path.relative(dir, abs));
   return at.startsWith(`${root}${path.sep}`);
 }
+
+export function relPaths(cwd: string, paths: unknown) {
+  if (!Array.isArray(paths) || !paths.length) throw new Error('No paths given');
+  return paths.map((p) => path.relative(cwd, safeResolve(cwd, String(p))) || '.');
+}

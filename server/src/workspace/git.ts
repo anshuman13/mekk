@@ -1,16 +1,17 @@
 import { copyFile, lstat, mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { safeResolve } from './paths.js';
+import { relPaths } from './paths.js';
 import type { GitCommit, GitFile, GitStatus } from '../../../shared/protocol.js';
 import { exec } from '../../../shared/node/exec.js';
 import { NotFound } from '../../../shared/node/http.js';
 import { guardedGit } from './history/guard.js';
 import { refuseMarks } from './history/marks.js';
+import { halfStaged, picks, renamedFrom, stagePicked } from './history/picked.js';
 import { bringBack, keepingCopy } from './undone.js';
 
-export { git } from './history/gitExec.js';
-import { git, LITERAL } from './history/gitExec.js';
+export { EMPTY_TREE, git } from './history/gitExec.js';
+import { EMPTY_TREE, git, LITERAL } from './history/gitExec.js';
 
 // For a folder an agent wrote in: no hooks and no fsmonitor command from its config.
 export const SAFE_GIT = [
@@ -70,17 +71,27 @@ export function parseStatus(out: string, prefix = ''): GitStatus & { hashes: Rec
   return outside.staged.length || outside.conflicts.length ? { ...status, outside } : status;
 }
 
+// The folder is in no repository, and nothing else is wrong.
+export const noGit = (err: unknown) => /not a git repository/.test(String(err));
+
 // Staged rows carry their index blob from git status; worktree rows get the blob of the file on disk, so Mark as viewed clears after an edit.
-async function readStatus(cwd: string) {
-  const [out, paths] = await Promise.all([
+async function readStatus(cwd: string): Promise<GitStatus> {
+  const read = await Promise.all([
     git(cwd, ['status', '--porcelain=v2', '-b', '-z', '-uall']),
     git(cwd, ['rev-parse', '--show-prefix', '--git-path', 'SQUASH_MSG']),
-  ]);
+  ]).catch((err) => {
+    if (noGit(err)) return undefined;
+    throw err;
+  });
+  if (!read) return { branch: '', ahead: 0, behind: 0, files: [] };
+  const [out, paths] = read;
   const [prefix, squashFile] = paths.split('\n');
   const status = parseStatus(out, prefix.trim());
   // A squash merge leaves its changes staged and git's prepared message for the commit box.
   const squash = await readFile(path.resolve(cwd, squashFile.trim()), 'utf8').catch(() => '');
   if (squash) status.prepared = squash.replace(/^#.*\n?/gm, '').trim();
+  const parts = await halfStaged(cwd, status.files);
+  if (parts) status.parts = parts;
   const disk = status.files.filter((f) => !f.staged && f.status !== 'D').map((f) => f.path);
   if (disk.length && disk.length <= 1000) {
     const blobs = (await git(cwd, ['hash-object', '--', ...disk]).catch(() => '')).split('\n');
@@ -113,11 +124,6 @@ export function gitStatus(cwd: string): Promise<GitStatus> {
     queued.set(cwd, next);
   }
   return next;
-}
-
-function relPaths(cwd: string, paths: unknown) {
-  if (!Array.isArray(paths) || !paths.length) throw new Error('No paths given');
-  return paths.map((p) => path.relative(cwd, safeResolve(cwd, String(p))) || '.');
 }
 
 const untracked = async (cwd: string, paths: string[]) =>
@@ -165,24 +171,6 @@ async function revert(cwd: string, paths: string[]) {
     if (added.length) await guardedFiles(cwd, ['rm', '-f', '-q', '--ignore-unmatch', '--', ...added]);
     if (tracked.length || olds.length) await guardedFiles(cwd, ['checkout', '-q', 'HEAD', '--', ...tracked, ...olds]);
   });
-}
-
-// The old paths of staged renames to `paths`, from cwd; one outside it starts with `../`.
-async function renamedFrom(cwd: string, paths: string[]) {
-  const [out, top] = await Promise.all([
-    git(cwd, ['diff', '--cached', '-M', '--name-status', '-z', '--no-relative', 'HEAD'], [0, 128]),
-    git(cwd, ['rev-parse', '--show-prefix']),
-  ]);
-  const prefix = top.replace(/\n$/, '');
-  const parts = out.split('\0');
-  const olds: string[] = [];
-  for (let i = 0; i < parts.length - 1; i += 2) {
-    if (!/^[RC]/.test(parts[i])) continue;
-    const [from, to] = [parts[i + 1], parts[i + 2]];
-    if (parts[i][0] === 'R' && paths.some((p) => prefix + p === to)) olds.push(path.posix.relative(prefix, from));
-    i++;
-  }
-  return olds;
 }
 
 // Reads `git diff --numstat -z`: a rename has an empty path and its old and new paths as the next two fields.
@@ -292,7 +280,6 @@ async function branchDiff(cwd: string, picked: string | null = null, ws = true, 
 }
 
 const MAX_BRANCH_COMMITS = 50;
-export const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 
 async function commitDiff(cwd: string, hash: string, ws = true) {
   if (!/^[0-9a-f]{4,40}$/i.test(hash)) throw new Error('hash must be a commit hash');
@@ -446,6 +433,7 @@ async function gitWrite(cwd: string, route: string, body: Record<string, unknown
   if (route === 'commit') {
     const message = String(body.message ?? '');
     if (!message.trim()) throw new Error('Commit message is empty');
+    if (picks(body)) await stagePicked(cwd, body);
     await refuseMarks(cwd, body);
     await guardedGit(cwd, ['commit', '-q', '-m', message]);
     return { ok: true };

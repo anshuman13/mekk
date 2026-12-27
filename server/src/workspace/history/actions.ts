@@ -8,9 +8,10 @@ import { arg, type Body, commitHashes, exists, isAncestor, newRefName, pushed, t
 import { CONFLICT_ACTIONS } from './conflicts.js';
 import { operation } from './graph.js';
 import { guardedGit, guardedRun } from './guard.js';
-import { LITERAL, writing } from './gitExec.js';
+import { type Follow, LITERAL, writing } from './gitExec.js';
 import { refuseMarks } from './marks.js';
 import { applyPatch } from './patch.js';
+import { picks, stagePicked } from './picked.js';
 import { clearOriginTags } from './refs.js';
 import { REWRITE_ACTIONS } from './rewrite.js';
 import { STASH_ACTIONS } from './stash.js';
@@ -139,6 +140,9 @@ async function pulling(cwd: string, body: Body, flags: string[]) {
   return { ...left, ...(await cameIn(cwd, before)) };
 }
 
+export const pullMerge = (cwd: string, body: Body) =>
+  unblocked('pull', merging(cwd, pulling(cwd, body, ['--no-rebase', '--no-edit']), 'Pull with merge'));
+
 async function ignore(cwd: string, body: Body) {
   const paths = Array.isArray(body.paths) ? body.paths.filter((p): p is string => typeof p === 'string' && !!p) : [];
   if (!paths.length) throw new Error('Pick a file');
@@ -178,6 +182,7 @@ async function amendCommit(cwd: string, body: Body) {
   const parents = (await git(cwd, ['rev-list', '--parents', '-n', '1', 'HEAD'])).trim().split(' ').length - 1;
   if (parents > 1) throw new Error('A merge commit cannot be amended');
   if ((await git(cwd, ['branch', '-r', '--contains', 'HEAD'])).trim()) throw new Error('This commit is already pushed');
+  if (picks(body)) await stagePicked(cwd, body);
   await refuseMarks(cwd, body);
   return guardedGit(cwd, ['commit', '--amend', '-q', '-m', message]);
 }
@@ -305,9 +310,10 @@ async function remoteRemove(cwd: string, body: Body) {
   return guardedGit(cwd, ['remote', 'remove', name]);
 }
 
-async function push(cwd: string) {
+export async function push(cwd: string, follow?: Follow) {
   const upstream = await git(cwd, ['rev-parse', '--abbrev-ref', '@{u}'], [0, 128]);
-  return upstream.trim() ? guardedGit(cwd, ['push']) : guardedGit(cwd, ['push', '-u', 'origin', 'HEAD']);
+  const args = upstream.trim() ? ['push'] : ['push', '-u', 'origin', 'HEAD'];
+  return guardedRun(cwd, args, undefined, { GIT_TERMINAL_PROMPT: '0' }, undefined, follow);
 }
 
 const branchConfig = async (cwd: string, name: string) => ({
@@ -402,9 +408,8 @@ const ACTIONS: Record<string, (cwd: string, body: Body) => Promise<unknown>> = {
     guardedGit(cwd, text(body, 'remote') ? ['fetch', '--prune', arg(body, 'remote')] : ['fetch', '--all', '--prune']),
   pull: (cwd, body) => unblocked('pull', pulling(cwd, body, ['--ff-only'])),
   'pull-rebase': (cwd) => rebasing(cwd, ['pull', '--rebase'], 'Pull with rebase'),
-  'pull-merge': (cwd, body) =>
-    unblocked('pull', merging(cwd, pulling(cwd, body, ['--no-rebase', '--no-edit']), 'Pull with merge')),
-  push,
+  'pull-merge': pullMerge,
+  push: async (cwd) => void (await push(cwd)),
   'push-to': pushTo,
   'push-branch': pushBranch,
   'ff-branch': ffBranch,

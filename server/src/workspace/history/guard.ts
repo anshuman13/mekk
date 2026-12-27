@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { git, writeGit } from './gitExec.js';
+import { type Follow, git, writeGit } from './gitExec.js';
 
 // The `Bash(git ...)` deny patterns from the repo's .claude/settings.json and settings.local.json, and the user's .claude/settings.json.
 export function denyPatterns(repo: string, home = os.homedir()) {
@@ -55,9 +55,10 @@ export async function guardedRun(
   home?: string,
   env?: Record<string, string>,
   input?: string,
+  follow?: Follow,
 ) {
   await refuseDenied(cwd, args, home);
-  return writeGit(cwd, args, env, input);
+  return writeGit(cwd, args, env, input, follow);
 }
 
 export const guardedGit = async (...sent: Parameters<typeof guardedRun>) => (await guardedRun(...sent)).stdout;

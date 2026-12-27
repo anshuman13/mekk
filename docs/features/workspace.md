@@ -100,6 +100,15 @@ it". The routes clients use:
   `commit-message`, `fetch`, `pull`, `pull-merge` and `push`. The two pulls answer with the number of
   commits that came in, without the merge itself, in `pulled`, and take `autostash: true`; they, `merge-continue` and
   `merge-abort` answer with git's text in `clash` when the changes set aside did not fit and are still in the stash
+- `next`: what Source control's box shows. `git` is false in a folder without git, then `remote`, `operation`, how many
+  commits are `unpushed` with the newest 20, and the last `push`. A push that failed is left out once another commit came
+- `push` with `start: true` answers at once with a `GitPush`, and the server carries it on for up to 30 minutes
+  (`history/push.ts`); `next` says how it goes and `output/stop?id=` stops it. With `pull: true` it merges what others pushed first
+  and pushes nothing when that stops. A second start joins the one that runs. `pushState` reads from git's text what stopped it
+- `commit` and `commit-message` take `files`, which go in whole, and `parts`, which go in as they are staged; every other
+  file of the folder is unstaged first (`history/picked.ts`). Without them they take what is staged. `parts` in `status`
+  says how many changes of a file staged in part go in
+- `init` starts git in the folder, with a `.gitignore` when there is none. It refuses your home folder
 - `resolve-file` (`path`, `side` `ours` or `theirs`; `force` over a file with edits beyond the conflict markers), and
   `<operation>-continue` and `<operation>-abort` for a stopped `merge`, `rebase`, `cherry-pick` or `revert`
 - `graph?skip=&limit=&scope=`: commits over all refs in date order with parents, refs and stashes, the current branch with its

@@ -5,7 +5,9 @@ import { commitMessage } from './commitMessage.js';
 import { blobAt, commitStats, compareRefs, fileAt, graphPage, searchCommits } from './graph.js';
 import { branchPrs } from '../../integrations/github.js';
 import { gitOutput, stopGit } from './gitExec.js';
+import { gitNext, startGit } from './next.js';
 import { patchOf } from './patch.js';
+import { startPush, stopPush } from './push.js';
 import { gitRefs, reflog } from './refs.js';
 
 const READS: Record<string, (cwd: string, query: URLSearchParams) => Promise<unknown>> = {
@@ -22,15 +24,21 @@ const READS: Record<string, (cwd: string, query: URLSearchParams) => Promise<unk
   tree: revTree,
   patch: patchOf,
   prs: branchPrs,
+  next: gitNext,
   output: async (cwd) => gitOutput(cwd),
 };
 
 // The Source Control history routes under /api/git/; undefined for a route this folder does not serve.
 // `log` with a path is file or line history; without one it stays `gitRoute`'s commits-since list.
 export function historyRoute(cwd: string, route: string, query: URLSearchParams, body: Record<string, unknown> | null) {
-  if (body && route === 'output/stop') return Promise.resolve(stopGit(cwd, Number(query.get('id'))));
-  if (body)
-    return route === 'commit-message' ? commitMessage(cwd, body.amend === true) : historyAction(cwd, route, body);
+  if (body && route === 'output/stop') {
+    const id = Number(query.get('id'));
+    return Promise.resolve(stopPush(cwd, id) ?? stopGit(cwd, id));
+  }
+  if (body && route === 'push' && body.start === true)
+    return startPush(cwd, body.pull === true).then((push) => ({ ok: true, push }));
+  if (body && route === 'init') return startGit(cwd);
+  if (body) return route === 'commit-message' ? commitMessage(cwd, body) : historyAction(cwd, route, body);
   if (route === 'log') return query.get('path') ? fileLog(cwd, query) : undefined;
   return Object.hasOwn(READS, route) ? READS[route](cwd, query) : undefined;
 }

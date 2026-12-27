@@ -1,5 +1,7 @@
 import { quickAnswer } from '../../agent/quickAnswer.js';
 import { EMPTY_TREE, git } from '../git.js';
+import type { Body } from './actionArgs.js';
+import { pickedDiff, picks } from './picked.js';
 
 const MAX_DIFF = 12_000;
 const MAX_SUBJECT = 50;
@@ -52,13 +54,15 @@ async function commitDiff(cwd: string) {
   return (await unstagedDiff(cwd)) + staged;
 }
 
-async function amendDiff(cwd: string) {
+async function amendDiff(cwd: string, body: Body) {
   const base = await git(cwd, ['rev-parse', '--verify', '-q', 'HEAD~1']).catch(() => EMPTY_TREE);
-  return git(cwd, ['diff', '--cached', base.trim()]);
+  if (!picks(body)) return git(cwd, ['diff', '--cached', base.trim()]);
+  return (await git(cwd, ['diff', base.trim(), 'HEAD'])) + (await pickedDiff(cwd, body, MAX_DIFF));
 }
 
-export async function commitMessage(cwd: string, amend = false, ask = quickAnswer) {
-  const diff = amend ? await amendDiff(cwd) : await commitDiff(cwd);
+export async function commitMessage(cwd: string, body: Body = {}, ask = quickAnswer) {
+  const amend = body.amend === true;
+  const diff = await (amend ? amendDiff(cwd, body) : picks(body) ? pickedDiff(cwd, body, MAX_DIFF) : commitDiff(cwd));
   if (!diff.trim()) throw new Error('Nothing to describe');
   const subjects = await git(cwd, ['log', '-10', ...(amend ? ['--skip=1'] : []), '--format=%s']).catch(() => '');
   const message = subjectLine(await ask(commitPrompt(diff, subjects), cwd));
