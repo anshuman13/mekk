@@ -52,6 +52,8 @@ data class PushPayload(
     val run: String = "",
     // The page of the chat's project that a press opens, after the chat.
     val page: String = "",
+    // The pull request of the page "pull".
+    val pr: Int = 0,
     val inRun: Boolean = false,
     val sessionId: String = "",
     // Only its id when the whole request did not fit.
@@ -108,7 +110,7 @@ fun pushNotice(p: PushPayload, state: PushState, known: List<KnownMac> = emptyLi
         runId = p.run,
         requestId = (request?.get("id") as? JsonPrimitive)?.contentOrNull.orEmpty(),
         at = p.sent,
-        link = pushedChatLink(chat, p.sessionId, mac.orEmpty(), p.page),
+        link = pushedChatLink(chat, p.sessionId, mac.orEmpty(), p.page, p.pr),
         origin = mac.orEmpty(),
         mac = mac?.let { macName(known, it) }.orEmpty(),
         chat = lines[0],

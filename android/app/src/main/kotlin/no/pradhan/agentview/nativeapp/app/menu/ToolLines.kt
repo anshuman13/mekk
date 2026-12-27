@@ -1,8 +1,8 @@
 package no.pradhan.agentview.nativeapp.app.menu
 
 import no.pradhan.agentview.nativeapp.ops.McpRow
-import no.pradhan.agentview.nativeapp.ops.PullRequest
 import no.pradhan.agentview.nativeapp.ops.mcpShortName
+import no.pradhan.agentview.nativeapp.ops.pulls.PullRequest
 import no.pradhan.agentview.nativeapp.workspace.GitFile
 
 const val RESTART_WAITS = "Server restart waiting"

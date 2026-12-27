@@ -1,0 +1,28 @@
+[
+  {
+    "name": "a line counts on, from where its part starts",
+    "patch": "@@ -8,3 +8,4 @@\n const used = 1;\n-old();\n+take();\n+give();\n }\n",
+    "rows": [[" ", 8, 8, "const used = 1;"], ["-", 9, null, "old();"], ["+", null, 9, "take();"], ["+", null, 10, "give();"], [" ", 10, 11, "}"]]
+  },
+  {
+    "name": "a gap stands between two parts, and not before the first",
+    "patch": "@@ -1 +1 @@\n-a\n+b\n@@ -40,2 +41,2 @@ function pay() {\n x\n-y\n",
+    "rows": [["-", 1, null, "a"], ["+", null, 1, "b"], null, [" ", 40, 41, "x"], ["-", 41, null, "y"]]
+  },
+  {
+    "name": "a new file, with an empty line",
+    "patch": "@@ -0,0 +1,3 @@\n+one\n+\n+three\n",
+    "rows": [["+", null, 1, "one"], ["+", null, 2, ""], ["+", null, 3, "three"]]
+  },
+  {
+    "name": "the note of a missing newline is no line",
+    "patch": "@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+a\n",
+    "rows": [["-", 1, null, "a"], ["+", null, 1, "a"]]
+  },
+  {
+    "name": "a comment that looks like the head of a file",
+    "patch": "@@ -40 +40,2 @@\n--- a comment\n+x\n+\n",
+    "rows": [["-", 40, null, "-- a comment"], ["+", null, 40, "x"], ["+", null, 41, ""]]
+  },
+  { "name": "a file without lines", "patch": "", "rows": [] }
+]

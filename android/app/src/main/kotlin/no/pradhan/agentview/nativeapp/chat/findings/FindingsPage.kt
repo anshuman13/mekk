@@ -100,7 +100,7 @@ private class Steps(val hub: Hub, val chat: String) {
         if (going) return
         going = true
         val next = nextFinding(review.findings, findingKey(f))
-        hub.leaveFinding(chat, review, f, { onGo(f) }) { ok ->
+        hub.leaveFinding(chat, review, f, onBack = { onGo(f) }) { ok ->
             going = false
             if (ok) next?.let(onGo) ?: onLast()
         }
@@ -151,14 +151,19 @@ private fun OneFinding(
 
 @Composable
 private fun Lines(f: Finding) {
-    val code = f.code ?: return
-    val lang = langOf(f.file)
+    f.code?.let { code -> FoundLines(code.lines.map { DiffLine(' ', it) }, f.file) }
+}
+
+// The lines around a finding.
+@Composable
+internal fun FoundLines(lines: List<DiffLine>, path: String) {
+    val lang = langOf(path)
     val wide = rememberScrollState()
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Tokens.radiusLg)).background(palette.sunken)
             .padding(vertical = Tokens.sp4)
     ) {
-        code.lines.forEach { DiffCodeLine(DiffLine(' ', it), lang, wrap = true, scroll = wide, gutter = Tokens.sp8) }
+        lines.forEach { DiffCodeLine(it, lang, wrap = true, scroll = wide, gutter = Tokens.sp8) }
     }
 }
 

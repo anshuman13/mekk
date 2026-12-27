@@ -328,14 +328,19 @@ text (six lines, then Show all), one main button, a row each for Checks, Comment
 Open the branch in a new chat puts it in a new worktree (`server/src/integrations/pullFolder.ts`) with a
 chat that offers to start the project. No other folder changes its branch.
 
-Approve and Merge send the commit you read (`sha`), and the server refuses both when there is a newer one. The page keeps
-the version you read, says how many commits were added and how many files are different, and its button is Read the new
-changes. After that the files that changed come first, marked Changed since you read it (`ops/PullReading.kt`).
+Every review and Merge send the commit you read (`sha`), and the server refuses them when there is a newer one. The files
+that changed with it come first then.
 
-On the phone a pull request is in one group only, and a row says the one state that matters most (`prState` in
-`PullsLogic.kt`). At the bottom of its page are Comment, and Approve or, on my own, Merge; a comment that is written goes with
-the approval. Failed checks are first, and a long press or a swipe right on one asks the agent to fix it. Its menu has the
-agent's review, Fix in chat, Open the branch in a new chat, Open on GitHub and, on another's, Merge.
+On the phone (`ops/pulls/`: `PullsUi.kt` the list, `PullPage.kt`, `PullRead.kt`, `PullReview.kt`, `PullParts.kt`, and
+`PullReading.kt` for what is kept and written) a pull request is in one group only, and a row says the one state that
+matters most (`prState` in `PullsLogic.kt`). Its page is the one of the Mac, with these differences:
+
+- The main button, Next file and the ways to send the review stand at the foot
+- A swipe left or a long press on a file marks it as read or not read
+- A press on a line opens a sheet with the two choices, and a comment is written in a sheet
+- Back goes from a file to the page, and from Your review to the file you came from
+- What the agent found on my own pull request opens the pages of Review findings
+- After a review the button is Back to the list
 
 The server (`server/src/integrations/pulls/`) keeps your review and writes the words of the page for both apps (`words.ts`).
 `GET /api/gh/pr/:n` has the pull request with its `threads` (the comments on lines) and `review`, and each write answers with
@@ -347,7 +352,8 @@ the new `review`:
 - `send` (`event` `approve`, `request_changes` or `comment`, `sha`, `text`) posts one review with its comments and then the
   replies (`send.ts`). When it does not get through, `failed` says why and all that did not go out stays. Before a second
   try it looks on GitHub for the first
-- `GET /api/gh/pr/:n/head` has only the newest commit, for a page that is open
+- `GET /api/gh/pr/:n/head` has only the newest commit and when your review changed last (`changed`), for a page that is
+  open. It reads again when either is newer, so what you do on the phone shows on the Mac
 - `fix` has the prompt for a failed check (`name`, `url`), or without one for all that failed, with what reviewers ask for
 - A change over 20,000 lines or 300 files is read with git, as GitHub's command gives nothing. The first 40,000 lines or
   2 MB are in `diff`, and a file that is cut has `lines` and `shown` (`patch.ts`)

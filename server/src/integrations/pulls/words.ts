@@ -182,6 +182,7 @@ export function reviewOf(d: PullRequestDetail, draft: Draft, about: About): Pull
   const comments = open + d.reviews.filter((r) => r.body).length + draft.comments.length;
   return {
     sha: d.sha,
+    changed: draft.changed,
     mine: about.pr?.mine ?? false,
     line: lineOf(d, draft, about),
     ...buttonsOf(d, draft, reading, !!newer, about.pr?.mine ?? false),

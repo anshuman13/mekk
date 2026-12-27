@@ -5,12 +5,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import no.pradhan.agentview.nativeapp.app.CHAT_ROUTE
+import no.pradhan.agentview.nativeapp.app.DEPLOY_PAGE
 import no.pradhan.agentview.nativeapp.app.DeepLink
 import no.pradhan.agentview.nativeapp.app.HOME
-import no.pradhan.agentview.nativeapp.app.Place
+import no.pradhan.agentview.nativeapp.app.PULL_PAGE
 import no.pradhan.agentview.nativeapp.app.away.useMac
 import no.pradhan.agentview.nativeapp.app.listOfRow
-import no.pradhan.agentview.nativeapp.app.menu.DEPLOY_ROUTE
 import no.pradhan.agentview.nativeapp.app.placeFor
 import no.pradhan.agentview.nativeapp.app.push.sameAddress
 import no.pradhan.agentview.nativeapp.codex.CodexState
@@ -65,7 +65,8 @@ private suspend fun Hub.followChat(l: DeepLink, chat: String) {
 
 // Whether the page the link opened still shows.
 private fun Hub.stands(l: DeepLink, chat: String) = history.value.top.let {
-    if (l.page == "deploy") it == Place(DEPLOY_ROUTE) else it.route == CHAT_ROUTE && it.id == chat
+    val page = l.page == DEPLOY_PAGE || l.page == PULL_PAGE
+    if (page) it == placeFor(l, HOME) else it.route == CHAT_ROUTE && it.id == chat
 }
 
 // False while the Mac has not answered. Its list can be from before the chat started, so it gets a moment.

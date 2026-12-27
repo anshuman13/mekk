@@ -295,6 +295,8 @@ pub struct PullRows {
 pub struct PullReview {
     // The commit these words are about.
     pub sha: String,
+    // When you changed it last, on any device.
+    pub changed: u64,
     pub mine: bool,
     pub line: String,
     pub button: Option<PullButton>,

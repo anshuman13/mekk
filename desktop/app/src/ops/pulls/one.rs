@@ -330,7 +330,7 @@ impl Pulls {
         cx.notify();
     }
 
-    // Looks for new commits, and for the answer of the chat that reads it.
+    // Looks for new commits, for what you did on the phone, and for the answer of the chat that reads it.
     pub(super) fn watch(&mut self, cx: &mut Context<Self>) {
         let Some((chat, number, era)) = self.about() else {
             return;
@@ -348,7 +348,9 @@ impl Pulls {
                     let agent = p.one.review.rows.agent.as_ref();
                     let waits = agent.is_some_and(|a| a.text == READING);
                     let known = p.one.coming.as_ref().or(p.one.loaded()).map(|d| d.detail.sha.clone());
-                    if waits || head.is_ok_and(|sha| known.is_some_and(|k| k != sha)) {
+                    let changed = p.one.review.changed;
+                    let news = |(sha, at): (String, u64)| at > changed || known.is_some_and(|k| k != sha);
+                    if waits || head.is_ok_and(news) {
                         p.read_one(cx);
                     }
                     true

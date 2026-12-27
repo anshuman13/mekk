@@ -1,7 +1,8 @@
-package no.pradhan.agentview.nativeapp.ops
+package no.pradhan.agentview.nativeapp.ops.pulls
 
 import io.github.anshuman13.tilework.DotState
 import io.github.anshuman13.tilework.Status
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.buildJsonObject
@@ -10,7 +11,7 @@ import no.pradhan.agentview.nativeapp.net.protocolJson
 import no.pradhan.agentview.nativeapp.sessions.metaLine
 import no.pradhan.agentview.nativeapp.workspace.PrFile
 
-// shared/protocol.ts PullRequest and PullRequestDetail.
+// shared/protocol.ts PullRequest, PullRequestDetail and what they hold.
 @Serializable
 data class PullRequest(
     val number: Int,
@@ -38,17 +39,132 @@ data class PullRequest(
     val at: String = ""
 )
 
-@Serializable data class PrCommit(val oid: String, val message: String = "", val author: String = "")
+@Serializable data class PrCommit(
+    val oid: String,
+    val message: String = "",
+    val author: String = "",
+    val at: String = ""
+)
+
+@Serializable enum class PullSide { LEFT, RIGHT }
+
+@Serializable data class ThreadComment(
+    val author: String = "",
+    val text: String = "",
+    val at: String = "",
+    val mine: Boolean = false
+)
+
+// Comments on a line on GitHub. `line` is 0 when the line is no longer in the change.
+@Serializable
+data class PullThread(
+    val id: String,
+    val path: String = "",
+    val line: Int = 0,
+    val side: PullSide = PullSide.RIGHT,
+    val solved: Boolean = false,
+    val comments: List<ThreadComment> = emptyList(),
+)
+
+// What you wrote and did not send yet. where: "checkout.ts, line 13", note: "Not sent yet".
+@Serializable
+data class PullComment(
+    val id: String,
+    val path: String = "",
+    val line: Int = 0,
+    val side: PullSide = PullSide.RIGHT,
+    val quote: String = "",
+    val text: String = "",
+    val reply: String? = null,
+    val gone: Boolean = false,
+    val where: String = "",
+    val note: String = "",
+)
+
+@Serializable enum class PullEvent(val wire: String) {
+    @SerialName("approve")
+    APPROVE("approve"),
+
+    @SerialName("request_changes")
+    REQUEST_CHANGES("request_changes"),
+
+    @SerialName("comment")
+    COMMENT("comment"),
+}
+
+@Serializable enum class PullAct {
+    @SerialName("read")
+    READ,
+
+    @SerialName("on")
+    ON,
+
+    @SerialName("new")
+    NEW,
+
+    @SerialName("finish")
+    FINISH,
+
+    @SerialName("merge")
+    MERGE,
+}
+
+@Serializable data class PullButton(val act: PullAct, val label: String)
+
+@Serializable data class NewerPull(val text: String = "")
+
+@Serializable data class PullQuestion(val title: String, val text: String = "")
+
+@Serializable data class PullFailed(val why: String = "", val text: String = "", val event: PullEvent)
+
+@Serializable data class PullSent(val sha: String = "")
+
+@Serializable data class AgentRow(val text: String, val chat: String = "")
+
+@Serializable data class PullRows(
+    val checks: String = "",
+    val comments: String = "",
+    val agent: AgentRow? = null
+)
+
+// Your review, in the words the server writes for both apps (shared/protocol.ts PullReview).
+@Serializable
+data class PullReview(
+    val sha: String = "",
+    // When you changed it last, on any device.
+    val changed: Long = 0,
+    val mine: Boolean = false,
+    val line: String = "",
+    val button: PullButton? = null,
+    val also: PullButton? = null,
+    val read: List<String> = emptyList(),
+    val opened: List<String> = emptyList(),
+    val newer: NewerPull? = null,
+    val text: String = "",
+    val comments: List<PullComment> = emptyList(),
+    val summary: String = "",
+    val approve: PullQuestion? = null,
+    val failed: PullFailed? = null,
+    val sent: PullSent? = null,
+    val rows: PullRows = PullRows(),
+)
 
 @Serializable
 data class PullRequestDetail(
     val sha: String = "",
+    val title: String = "",
+    val author: String = "",
+    val url: String = "",
+    val base: String = "",
+    val state: String = "",
     val body: String = "",
     val checks: List<PrCheck> = emptyList(),
     val reviews: List<PrReview> = emptyList(),
     val files: List<PrFile> = emptyList(),
     val commits: List<PrCommit> = emptyList(),
     val diff: String = "",
+    val threads: List<PullThread> = emptyList(),
+    val review: PullReview = PullReview(),
 )
 
 fun parsePulls(body: String): List<PullRequest> = protocolJson.decodeFromString(
@@ -59,6 +175,13 @@ fun parsePullDetail(body: String): PullRequestDetail = protocolJson.decodeFromSt
     PullRequestDetail.serializer(),
     body
 )
+
+fun parsePullReview(body: String): PullReview = protocolJson.decodeFromString(PullReview.serializer(), body)
+
+// What an open page looks for: the newest commit, and when your review changed last.
+@Serializable data class PullHead(val sha: String = "", val changed: Long = 0)
+
+fun parsePullHead(body: String): PullHead = protocolJson.decodeFromString(PullHead.serializer(), body)
 
 data class PrGroup(val title: String, val prs: List<PullRequest>)
 
@@ -123,22 +246,13 @@ fun ghProblem(error: String): GhProblem? = when {
     else -> null
 }
 
-// sha: the commit that was read, for an approval. The server approves and merges no other.
-fun reviewBody(event: String, text: String, sha: String? = null) = buildJsonObject {
-    put("event", event)
-    put("body", text)
-    if (sha != null) put("sha", sha)
-}.toString()
+// sha: the commit that was read. The server merges no other.
 fun mergeBody(method: String, sha: String) = buildJsonObject {
     put("method", method)
     put("sha", sha)
 }.toString()
-fun fixBody(check: PrCheck) = buildJsonObject {
-    put("name", check.name)
-    put("url", check.url)
-}.toString()
 
-// What a review or a merge answers: after a merge the branch it went into, and whether that can go live from there
+// What a merge answers: the branch it went into, and whether that can go live from there
 // (shared/protocol.ts MergedPull).
 @Serializable data class ActedPull(val base: String? = null, val live: Boolean = false)
 
@@ -149,7 +263,14 @@ fun parseActedPull(body: String): ActedPull = protocolJson.decodeFromString(Acte
 
 fun parsePullChat(body: String): PullChat = protocolJson.decodeFromString(PullChat.serializer(), body)
 
-val MERGE_METHODS = listOf("squash" to "Squash", "merge" to "Merge commit", "rebase" to "Rebase")
+// A way to merge as the server knows it, as a choice, and in the question.
+class MergeWay(val id: String, val label: String, val asks: String)
+
+val MERGE_WAYS = listOf(
+    MergeWay("squash", "Squash", "Squash and merge"),
+    MergeWay("merge", "Merge commit", "Merge with a merge commit"),
+    MergeWay("rebase", "Rebase", "Rebase and merge"),
+)
 
 fun branchPr(prs: List<PullRequest>, branch: String, number: Int? = null) =
     prs.firstOrNull { it.number == number } ?: prs.firstOrNull { branch.isNotEmpty() && it.branch == branch }
@@ -179,16 +300,3 @@ fun prStripMeta(pr: PullRequest) = listOfNotNull(
     checksLabel(pr.checks),
     reviewLabel(pr.review)?.first
 ).joinToString(" · ")
-
-fun fixPrPrompt(number: Int, d: PullRequestDetail): String? {
-    val failed = d.checks.filter { it.state == "failure" }.map { it.name }.distinct()
-    val asked = d.reviews.filter { it.state == "CHANGES_REQUESTED" }.map { it.author }.distinct()
-    if (failed.isEmpty() && asked.isEmpty()) return null
-    val parts = listOfNotNull(
-        failed.takeIf { it.isNotEmpty() }?.let { "the failing checks (${it.joinToString(", ")})" },
-        asked.takeIf { it.isNotEmpty() }?.let { "the changes ${it.joinToString(", ")} requested" },
-    )
-    return "PR #$number: fix ${parts.joinToString(
-        " and "
-    )}. Read the logs and review comments with gh, push the fix, and tell me what changed."
-}

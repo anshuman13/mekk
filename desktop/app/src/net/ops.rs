@@ -93,11 +93,12 @@ impl Api {
         parse(self.json_call("GET", &path, &[("chat", chat)], &Value::Null, SLOW)?)
     }
 
-    // GET /api/gh/pr/:n/head: the newest commit in it.
-    pub fn gh_head(&self, chat: &str, number: u64) -> Result<String, String> {
+    // GET /api/gh/pr/:n/head: the newest commit in it, and when your review changed last.
+    pub fn gh_head(&self, chat: &str, number: u64) -> Result<(String, u64), String> {
         let path = format!("/api/gh/pr/{number}/head");
         let v = self.json_call("GET", &path, &[("chat", chat)], &Value::Null, SLOW)?;
-        Ok(v["sha"].as_str().unwrap_or_default().to_owned())
+        let sha = v["sha"].as_str().unwrap_or_default().to_owned();
+        Ok((sha, v["changed"].as_u64().unwrap_or_default()))
     }
 
     // Changes one thing in the review that the server keeps: mark, seen, text, comment, uncomment or asked.

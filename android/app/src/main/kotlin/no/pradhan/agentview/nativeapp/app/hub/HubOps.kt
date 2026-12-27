@@ -3,40 +3,45 @@ package no.pradhan.agentview.nativeapp.app.hub
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import no.pradhan.agentview.nativeapp.net.ApiError
 import no.pradhan.agentview.nativeapp.net.ConnectorGroup
 import no.pradhan.agentview.nativeapp.net.Finding
 import no.pradhan.agentview.nativeapp.net.McpServer
+import no.pradhan.agentview.nativeapp.net.READ_ONLY_SENT
 import no.pradhan.agentview.nativeapp.net.ReviewFindings
 import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.net.enc
-import no.pradhan.agentview.nativeapp.ops.ActedPull
 import no.pradhan.agentview.nativeapp.ops.DeployBranch
 import no.pradhan.agentview.nativeapp.ops.DeployStatus
 import no.pradhan.agentview.nativeapp.ops.DeployVersion
-import no.pradhan.agentview.nativeapp.ops.PrCheck
-import no.pradhan.agentview.nativeapp.ops.PullChat
-import no.pradhan.agentview.nativeapp.ops.PullRequest
-import no.pradhan.agentview.nativeapp.ops.PullRequestDetail
 import no.pradhan.agentview.nativeapp.ops.UsageReport
 import no.pradhan.agentview.nativeapp.ops.connectorToggleBody
 import no.pradhan.agentview.nativeapp.ops.connectorToggled
 import no.pradhan.agentview.nativeapp.ops.deployBody
-import no.pradhan.agentview.nativeapp.ops.fixBody
 import no.pradhan.agentview.nativeapp.ops.fixMainBody
 import no.pradhan.agentview.nativeapp.ops.mcpAuthUrl
 import no.pradhan.agentview.nativeapp.ops.mcpGroupBody
 import no.pradhan.agentview.nativeapp.ops.mcpStatusCmd
 import no.pradhan.agentview.nativeapp.ops.openConnectorsBody
-import no.pradhan.agentview.nativeapp.ops.parseActedPull
 import no.pradhan.agentview.nativeapp.ops.parseBranches
 import no.pradhan.agentview.nativeapp.ops.parseConnectorGroups
 import no.pradhan.agentview.nativeapp.ops.parseDeploy
 import no.pradhan.agentview.nativeapp.ops.parseDeployVersion
 import no.pradhan.agentview.nativeapp.ops.parseMcp
-import no.pradhan.agentview.nativeapp.ops.parsePullChat
-import no.pradhan.agentview.nativeapp.ops.parsePullDetail
-import no.pradhan.agentview.nativeapp.ops.parsePulls
 import no.pradhan.agentview.nativeapp.ops.parseUsage
+import no.pradhan.agentview.nativeapp.ops.pulls.ActedPull
+import no.pradhan.agentview.nativeapp.ops.pulls.PullChat
+import no.pradhan.agentview.nativeapp.ops.pulls.PullHead
+import no.pradhan.agentview.nativeapp.ops.pulls.PullRequest
+import no.pradhan.agentview.nativeapp.ops.pulls.PullRequestDetail
+import no.pradhan.agentview.nativeapp.ops.pulls.PullReview
+import no.pradhan.agentview.nativeapp.ops.pulls.parseActedPull
+import no.pradhan.agentview.nativeapp.ops.pulls.parsePullChat
+import no.pradhan.agentview.nativeapp.ops.pulls.parsePullDetail
+import no.pradhan.agentview.nativeapp.ops.pulls.parsePullHead
+import no.pradhan.agentview.nativeapp.ops.pulls.parsePullReview
+import no.pradhan.agentview.nativeapp.ops.pulls.parsePulls
 import no.pradhan.agentview.nativeapp.ops.rollbackBody
 import no.pradhan.agentview.nativeapp.ui.loadErrorText
 import no.pradhan.agentview.nativeapp.workspace.findingBody
@@ -104,17 +109,19 @@ private fun Hub.answerFinding(
     if (now != null) setFindings(review.repo, review.target, now)
 }, done)
 
-// Leaves a finding as it is, with Undo, which works from any page: it goes to the chat the finding was left in.
+// Leaves a finding as it is, with Undo, which works from any page: it goes to the chat the finding was left in. One
+// that is `kept` is a comment of your review now, so it only does not wait any more.
 fun Hub.leaveFinding(
     chat: String,
     review: ReviewFindings,
     f: Finding,
+    kept: Boolean = false,
     onBack: () -> Unit = {
     },
     done: (Boolean) -> Unit = {
     }
 ) = answerFinding(chat, review, f, "dismiss", "The finding could not be left") { ok ->
-    if (ok) {
+    if (ok && !kept) {
         notify("Left as it is") {
             answerFinding(chat, review, f, "restore", "The finding could not be brought back") { if (it) onBack() }
         }
@@ -156,8 +163,23 @@ suspend fun Hub.pullDetail(number: Int): PullRequestDetail = parsePullDetail(rea
 fun Hub.actOnPull(number: Int, action: String, body: String, failure: String, done: (ActedPull?) -> Unit) =
     write("/api/gh/pr/$number/$action", body, failure, ::parseActedPull, done)
 
-fun Hub.fixPull(number: Int, check: PrCheck, done: (PullChat?) -> Unit) =
-    pullChat("/api/gh/pr/$number/fix", fixBody(check), "Could not start the fix", done)
+suspend fun Hub.pullHead(number: Int): PullHead = parsePullHead(read("/api/gh/pr/$number/head"))
+
+// Changes one thing in your review, which the server keeps, or sends it, and hands over the review as it is then. The
+// page says why when it did not go through.
+fun Hub.keepPull(number: Int, act: String, body: String, done: (Result<PullReview>) -> Unit) {
+    viewModelScope.launch {
+        val got = attempt {
+            if (readOnly) throw ApiError(READ_ONLY_SENT)
+            parsePullReview(api.post("/api/gh/pr/$number/$act", body, pageChat, slow = act == "send"))
+        }
+        done(got)
+    }
+}
+
+// A chat for the checks that failed and for what reviewers ask for.
+fun Hub.fixPull(number: Int, done: (PullChat?) -> Unit) =
+    pullChat("/api/gh/pr/$number/fix", "{}", "Could not start the chat", done)
 
 fun Hub.openPull(number: Int, done: (PullChat?) -> Unit) =
     pullChat("/api/gh/pr/$number/open", "{}", "Could not open the branch", done)

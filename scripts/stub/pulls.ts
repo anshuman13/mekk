@@ -5,7 +5,7 @@ import { withPatch } from '../../server/src/integrations/pulls/detail';
 import { fixPrompt, openPrompt, wishesOf } from '../../server/src/integrations/pulls/prompts';
 import type { CheckState, PullRequest, PullRequestDetail } from '../../shared/protocol';
 import { giftDetail, giftPull, resetGift, setGift } from './giftCards';
-import { askedBefore, forgetReviews, reviewed, reviewWrite, setOffline } from './pullReviews';
+import { askedBefore, changedAt, forgetReviews, reviewed, reviewWrite, setOffline } from './pullReviews';
 
 const HOUR = 3_600_000;
 const oid = (hash: string) => hash.padEnd(40, '0');
@@ -228,3 +228,5 @@ export function pullFix(method: string, path: string, body: string) {
   const checks = failed.map((c) => ({ name: c.name, log: LOG }));
   return { cwd: `/repo-${pr.branch}`, text: fixPrompt(pr, checks, d ? wishesOf(d) : []) };
 }
+
+export const pullHead = (n: number) => ({ sha: pullDetail(n)?.sha, changed: changedAt(n) });

@@ -1763,6 +1763,8 @@ export type PullButton = { act: PullAct; label: string };
 export type PullReview = {
   // The commit these words are about.
   sha: string;
+  // When you changed it last, on any device. GET .../head has it too, so an open page knows when to read again.
+  changed: number;
   mine: boolean;
   line: string;
   button: PullButton | null;

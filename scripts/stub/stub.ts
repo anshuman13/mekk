@@ -88,7 +88,7 @@ import { largeGet } from './large';
 import { LARGE_CHATS } from './longChat';
 import { changeOnDisk, fillProject, projectChanges, projectGet, projectWrite, textOf } from './project';
 import { setPace, Talk } from './prompt';
-import { pullAct, pullDetail, pullFix, pulls, setPulls } from './pulls';
+import { pullAct, pullDetail, pullHead, pullFix, pulls, setPulls } from './pulls';
 import { foundIn, leaveFinding } from './pullReviews';
 import { scriptTerm, termSocket, termsReply, type TermSocket } from './term';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
@@ -1486,6 +1486,7 @@ const GET: Record<string, (u: URL) => unknown> = {
   '/api/gh/prs': pulls,
   '/api/gh/pr/6': () => pullDetail(6),
   '/api/gh/pr/7': () => pullDetail(7),
+  '/api/gh/pr/7/head': () => pullHead(7),
   '/api/gh/pr/8': () => pullDetail(8),
   '/api/gh/pr/9': () => pullDetail(9),
   '/api/gh/pr/12': () => pullDetail(12),

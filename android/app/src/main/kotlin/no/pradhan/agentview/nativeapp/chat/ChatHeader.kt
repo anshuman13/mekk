@@ -52,7 +52,7 @@ import no.pradhan.agentview.nativeapp.chat.work.buildStand
 import no.pradhan.agentview.nativeapp.chat.work.rememberMinutes
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.net.SessionInfo
-import no.pradhan.agentview.nativeapp.ops.prStripMeta
+import no.pradhan.agentview.nativeapp.ops.pulls.prStripMeta
 import no.pradhan.agentview.nativeapp.sessions.folderKey
 import no.pradhan.agentview.nativeapp.sessions.folderName
 import no.pradhan.agentview.nativeapp.ui.UNTITLED

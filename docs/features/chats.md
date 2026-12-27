@@ -540,8 +540,9 @@ under the target `spec:<slug>`.
   one. "Left as it is" has Undo, which puts the finding back in its place.
 - **All findings** lists those that wait, with file, weight and a search field. On the phone a swipe left leaves one.
 - When you kept all changes of a turn, the line offers a review of them.
-- **The pull request's page and Source control** on the phone show the first three, with the way to all of them and Fix all. A
-  tap opens the whole finding with Open file and Fix.
+- **Source control** on the phone shows the first three, with the way to all of them and Fix all. A tap opens the whole
+  finding with Open file and Fix.
+- **A pull request** has them behind the row What the agent found, once the agent was asked ([layout.md](layout.md)).
 - When the findings can't be loaded, the page says so with Retry. "The review found nothing" and "No findings are left" are the
   two empty lists. Code that was never reviewed shows neither.
 

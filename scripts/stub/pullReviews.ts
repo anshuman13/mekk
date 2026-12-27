@@ -17,6 +17,7 @@ export function forgetReviews() {
 export const setOffline = (on: boolean) => {
   offline = on;
 };
+export const changedAt = (n: number) => draftOf(n).changed;
 const draftOf = (n: number) => drafts.get(n) ?? noDraft();
 export const askedBefore = (n: number) =>
   drafts.set(n, { ...draftOf(n), asked: { at: Date.now() - READS_FOR, chat: 'c1', session: null } });
@@ -78,5 +79,6 @@ export function reviewWrite(n: number, action: string, body: string, d: PullRequ
   } catch (err) {
     return { body: { error: (err as Error).message }, status: 500 };
   }
+  drafts.set(n, { ...draftOf(n), changed: Date.now() });
   return { body: review(n, d, pr), status: 200 };
 }

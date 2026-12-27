@@ -27,10 +27,16 @@ export async function github(cwd: string, method: string, url: URL, readBody: ()
   const [, , , what, n, action] = pathname.split('/');
   if (what === 'prs' && method === 'GET') return prList(cwd, url.searchParams.has('fresh'));
   if (what !== 'pr' || !/^\d+$/.test(n ?? '')) throw new NotFound(`Unknown GitHub route ${pathname}`);
-  if (method === 'GET' && action === 'head') return headOf(cwd, Number(n));
+  if (method === 'GET' && action === 'head') return look(cwd, n);
   if (method === 'GET' && !action) return page(cwd, n, uses);
   if (method !== 'POST') throw new NotFound(`Unknown GitHub route ${pathname}`);
   return prAction(cwd, n, action, parseObject(await readBody()), uses);
+}
+
+// What an open page looks for: newer commits, and what you did to your review on another device.
+async function look(cwd: string, n: string) {
+  const [head, { changed }] = await Promise.all([headOf(cwd, Number(n)), readDraft(repoKey(cwd), n)]);
+  return { ...head, changed };
 }
 
 async function prList(cwd: string, fresh: boolean) {

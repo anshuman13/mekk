@@ -57,9 +57,9 @@ import no.pradhan.agentview.nativeapp.chat.work.rememberBuildHead
 import no.pradhan.agentview.nativeapp.chat.work.rememberParent
 import no.pradhan.agentview.nativeapp.codex.autopilot.activeRun
 import no.pradhan.agentview.nativeapp.net.LiveChat
-import no.pradhan.agentview.nativeapp.ops.PullRequest
-import no.pradhan.agentview.nativeapp.ops.PullsScreen
-import no.pradhan.agentview.nativeapp.ops.branchPr
+import no.pradhan.agentview.nativeapp.ops.pulls.PullRequest
+import no.pradhan.agentview.nativeapp.ops.pulls.PullsScreen
+import no.pradhan.agentview.nativeapp.ops.pulls.branchPr
 import no.pradhan.agentview.nativeapp.sessions.rowId
 import no.pradhan.agentview.nativeapp.sessions.rowsById
 import no.pradhan.agentview.nativeapp.ui.FilePath

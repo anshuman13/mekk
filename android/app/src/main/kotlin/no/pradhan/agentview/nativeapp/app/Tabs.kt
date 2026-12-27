@@ -3,6 +3,7 @@
 package no.pradhan.agentview.nativeapp.app
 
 import no.pradhan.agentview.nativeapp.app.menu.DEPLOY_ROUTE
+import no.pradhan.agentview.nativeapp.app.menu.PULLS_ROUTE
 import no.pradhan.agentview.nativeapp.app.menu.listRoute
 
 enum class Tab(val route: String, val label: String) {
@@ -42,14 +43,21 @@ fun placeFor(link: DeepLink, chat: Place): Place? = when {
     link.action == Shortcut.ADD_TASK -> HOME
     link.action == Shortcut.NEW_CHAT -> Place(NEW_ROUTE)
     link.chat != null || link.session != null -> chatPage(link, chat)
+    link.page == PULL_PAGE -> pullPlace(link)
     link.page == "sketches" -> Place("more/sketches", link.sketch.orEmpty())
     link.page == "settings" -> Place("more/settings", settingsGroup(link.slug).orEmpty())
     link.page != null -> Place("more/${link.page}")
     else -> viewPlace(link.view, chat)
 }
 
-// The chat, or Going live of its project.
-private fun chatPage(link: DeepLink, chat: Place) = if (link.page == "deploy") Place(DEPLOY_ROUTE) else chat
+// The chat, or Going live or a pull request of its project.
+private fun chatPage(link: DeepLink, chat: Place) = when (link.page) {
+    DEPLOY_PAGE -> Place(DEPLOY_ROUTE)
+    PULL_PAGE -> pullPlace(link)
+    else -> chat
+}
+
+private fun pullPlace(link: DeepLink) = Place(PULLS_ROUTE, link.pr?.toString().orEmpty())
 
 // The task a link opens over Tasks.
 fun taskOf(link: DeepLink) = link.row?.takeIf { it.startsWith("task:") }?.substringAfter(':')

@@ -112,8 +112,8 @@ import no.pradhan.agentview.nativeapp.codex.rootOf
 import no.pradhan.agentview.nativeapp.finance.FinanceScreen
 import no.pradhan.agentview.nativeapp.ops.DeployScreen
 import no.pradhan.agentview.nativeapp.ops.McpScreen
-import no.pradhan.agentview.nativeapp.ops.PullsScreen
 import no.pradhan.agentview.nativeapp.ops.UsageScreen
+import no.pradhan.agentview.nativeapp.ops.pulls.PullsScreen
 import no.pradhan.agentview.nativeapp.sessions.SessionsScreen
 import no.pradhan.agentview.nativeapp.travel.TravelScreen
 import no.pradhan.agentview.nativeapp.ui.LocalAway

@@ -14,6 +14,7 @@ import no.pradhan.agentview.nativeapp.app.Place
 import no.pradhan.agentview.nativeapp.app.hub.isGone
 import no.pradhan.agentview.nativeapp.app.listOfRow
 import no.pradhan.agentview.nativeapp.app.menu.DEPLOY_ROUTE
+import no.pradhan.agentview.nativeapp.app.menu.PULLS_ROUTE
 import no.pradhan.agentview.nativeapp.app.parseDeepLink
 import no.pradhan.agentview.nativeapp.app.placeFor
 import no.pradhan.agentview.nativeapp.app.quiet.Quiet
@@ -45,6 +46,9 @@ class PushPayloadTest {
         val out = parseDeepLink(notice(shared("a deploy that is out opens its page")).link)!!
         assertEquals(DeepLink(chat = "c1", page = "deploy", mac = MAC), out)
         assertEquals(Place(DEPLOY_ROUTE), placeFor(out, HOME))
+        val pull = parseDeepLink(notice(shared("a review somebody asks for opens the pull request")).link)!!
+        assertEquals(DeepLink(chat = "c1", page = "pull", mac = MAC, pr = 7), pull)
+        assertEquals(Place(PULLS_ROUTE, "7"), placeFor(pull, HOME))
         assertTrue(shared("the message of the morning").morning)
         val done = notice(shared("a finished chat"))
         val texts = done.run { listOf(title, body, sub) }

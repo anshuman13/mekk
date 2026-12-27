@@ -1,4 +1,4 @@
-package no.pradhan.agentview.nativeapp.ops
+package no.pradhan.agentview.nativeapp.ops.pulls
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasAnyAncestor
@@ -28,7 +28,8 @@ class MergedPullTest {
     private val fx = ChatFixture(
         mapOf(
             "/api/gh/prs" to """[{"number":12,"title":"Open on Saturdays","mine":true,"sha":"a1"}]""",
-            "/api/gh/pr/12" to """{"sha":"a1"}""",
+            "/api/gh/pr/12" to """{"sha":"a1","title":"Open on Saturdays","base":"main","state":"OPEN",
+                "review":{"sha":"a1","mine":true,"button":{"act":"merge","label":"Merge"}}}""",
             "/api/gh/pr/12/merge" to """{"ok":true,"base":"main","live":true}"""
         ),
         readOnly = false

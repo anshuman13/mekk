@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -476,7 +477,7 @@ fun CodeView(
                             pick = i..i
                         }
                         },
-                        onClick = { anchor?.let { a -> pick = minOf(a, i)..maxOf(a, i) } }
+                        onClick = onQuote?.let { { anchor?.let { a -> pick = minOf(a, i)..maxOf(a, i) } } }
                     )
                 }
             }
@@ -530,35 +531,54 @@ fun DiffLinesView(lines: List<DiffLine>, lang: Lang, wrap: Boolean) {
     }
 }
 
+// The parts around the lines of a NumberedDiffView: one item over them, one after them, and what stands under a line.
+class DiffAround(
+    val head: @Composable () -> Unit,
+    val foot: @Composable () -> Unit,
+    val under: @Composable (DiffRow) -> Unit
+)
+
+// A long press on a line is `onComment`, a short one `onPress`.
 @Composable
-fun NumberedDiffView(rows: List<DiffRow>, lang: Lang, wrap: Boolean, onComment: ((DiffRow) -> Unit)? = null) {
+fun NumberedDiffView(
+    rows: List<DiffRow>,
+    lang: Lang,
+    wrap: Boolean,
+    list: LazyListState = rememberLazyListState(),
+    around: DiffAround? = null,
+    onPress: ((DiffRow) -> Unit)? = null,
+    onComment: ((DiffRow) -> Unit)? = null
+) {
     val scroll = rememberScrollState()
     val haptic = LocalHapticFeedback.current
-    if (rows.isEmpty()) {
+    if (rows.isEmpty() && around == null) {
         EmptyState("No changes", small = false)
         return
     }
-    val digits = (rows.maxOfOrNull { it.no } ?: 0).toString().length
-    LazyColumn(Modifier.fillMaxSize().padding(vertical = Tokens.sp4)) {
+    val digits = remember(rows) { (rows.maxOfOrNull { it.no } ?: 0).toString().length }
+    LazyColumn(Modifier.fillMaxSize().padding(vertical = Tokens.sp4), list) {
+        around?.let { item(key = "head") { it.head() } }
         itemsIndexed(rows, key = { i, _ -> i }, contentType = { _, _ -> "row" }) { _, r ->
-            val long = if (r.line.mark == '@' || onComment == null) {
-                null
-            } else {
+            val line = r.line.mark != '@'
+            val long = onComment?.takeIf { line }?.let {
                 {
-                    haptic.performHapticFeedback(
-                        HapticFeedbackType.LongPress
-                    )
-                    onComment(r)
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    it(r)
                 }
             }
-            DiffCodeLine(
-                r.line,
-                lang,
-                wrap,
-                scroll,
-                onLongClick = long,
-                number = if (r.line.mark == '@') "" else "${r.no.toString().padStart(digits)} ${r.line.mark}"
-            )
+            Column {
+                DiffCodeLine(
+                    r.line,
+                    lang,
+                    wrap,
+                    scroll,
+                    onLongClick = long,
+                    number = if (line) "${r.no.toString().padStart(digits)} ${r.line.mark}" else "",
+                    onClick = onPress?.takeIf { line }?.let { { it(r) } }
+                )
+                around?.under?.invoke(r)
+            }
         }
+        around?.let { item(key = "foot") { it.foot() } }
     }
 }

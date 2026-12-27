@@ -214,22 +214,24 @@ fn unchanged_lines_fold_away_from_the_changes() {
 
 #[test]
 fn a_patch_keeps_the_numbers_of_its_lines() {
-    let patch = "@@ -3,2 +3,2 @@ fn a() {\n same\n-old\n+new\n@@ -40 +40,2 @@\n--- a comment\n+x\n+\n\\ No newline at end of file\n";
-    let rows: Vec<_> = patch_rows(patch)
-        .into_iter()
-        .map(|r| r.map(|r| (r.mark, r.old, r.new, r.text)))
-        .collect();
-    let row = |mark, old, new, text: &str| Some((mark, old, new, text.to_owned()));
-    let expected = vec![
-        row(Mark::Same, Some(3), Some(3), "same"),
-        row(Mark::Del, Some(4), None, "old"),
-        row(Mark::Add, None, Some(4), "new"),
-        None,
-        row(Mark::Del, Some(40), None, "-- a comment"),
-        row(Mark::Add, None, Some(40), "x"),
-        row(Mark::Add, None, Some(41), ""),
-    ];
-    assert_eq!(rows, expected);
+    #[derive(Deserialize)]
+    struct Case {
+        name: String,
+        patch: String,
+        rows: Vec<Option<(String, Option<usize>, Option<usize>, String)>>,
+    }
+    for c in fixture::<Vec<Case>>("patch-rows") {
+        let mark = |m| match m {
+            Mark::Add => "+",
+            Mark::Del => "-",
+            _ => " ",
+        };
+        let rows = patch_rows(&c.patch).into_iter();
+        let rows: Vec<_> = rows
+            .map(|r| r.map(|r| (mark(r.mark).to_owned(), r.old, r.new, r.text)))
+            .collect();
+        assert_eq!(rows, c.rows, "{}", c.name);
+    }
 }
 
 #[test]

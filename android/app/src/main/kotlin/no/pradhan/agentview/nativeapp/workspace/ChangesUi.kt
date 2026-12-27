@@ -491,7 +491,8 @@ fun CommentSheet(
     sendLabel: String = "Send to composer",
     onRevert: (() -> Unit)? = null,
     part: NamedPress? = null,
-    onRemove: (() -> Unit)? = null
+    onRemove: (() -> Unit)? = null,
+    onText: (String) -> Unit = {}
 ) {
     var text by rememberSaveable { mutableStateOf(initial) }
     Sheet(onDismiss, title, padded = false) {
@@ -499,8 +500,12 @@ fun CommentSheet(
             Modifier.padding(horizontal = Tokens.listPad),
             verticalArrangement = Arrangement.spacedBy(Tokens.sp8)
         ) {
-            Text(quote, style = Mono, color = palette.fgMuted)
-            TextField(text, { text = it }, placeholder = "Comment", minLines = 2, maxLines = 6)
+            if (quote.isNotEmpty()) Text(quote, style = Mono, color = palette.fgMuted)
+            val typed = { t: String ->
+                text = t
+                onText(t)
+            }
+            TextField(text, typed, placeholder = "Comment", minLines = 2, maxLines = 6)
         }
         if (part != null) {
             Button(part.label, {

@@ -191,7 +191,15 @@ fun changesOnly(lines: List<DiffLine>, context: Int = 3): List<DiffLine> {
     return out
 }
 
-@Serializable data class PrFile(val path: String, val additions: Int = 0, val deletions: Int = 0)
+// hash, lines and shown are only there in a pull request (shared/protocol.ts PullFile).
+@Serializable data class PrFile(
+    val path: String,
+    val additions: Int = 0,
+    val deletions: Int = 0,
+    val hash: String? = null,
+    val lines: Int? = null,
+    val shown: Int? = null
+)
 
 fun splitDiff(diff: String): Map<String, String> = diffParts(diff).mapValues { (_, part) ->
     val at = part.indexOf("\n@@")
@@ -222,8 +230,36 @@ fun diffMark(line: String) = when {
 }
 
 // A diff line with its line number: in the new file for kept and added lines, in the old file for removed ones, 0 for a
-// fold.
-data class DiffRow(val line: DiffLine, val no: Int)
+// fold. `old` is its number in the old file, 0 for an added line, and known only for the rows of a patch.
+data class DiffRow(val line: DiffLine, val no: Int, val old: Int = 0)
+
+private val HUNK = Regex("""^@@ -(\d+)(?:,\d+)? \+(\d+)""")
+
+// One file's patch from its first `@@` on, as splitDiff cuts it, with each line's own numbers. A fold stands between
+// two hunks. Cases in shared/fixtures/patch-rows.json; the desktop has the same in diff/rules.rs.
+fun patchRows(patch: String): List<DiffRow> {
+    var old = 1
+    var new = 1
+    val out = ArrayList<DiffRow>()
+    // "\\ No newline at end of file" is no line.
+    val lines = patch.removeSuffix("\n").split('\n').filterNot { it.startsWith('\\') }
+    for (l in lines.takeIf { patch.isNotEmpty() }.orEmpty()) {
+        val start = HUNK.find(l)
+        if (start != null) {
+            old = start.groupValues[1].toInt()
+            new = start.groupValues[2].toInt()
+            if (out.isNotEmpty()) out += DiffRow(DiffLine('@', "\u22ef"), 0)
+            continue
+        }
+        val line = DiffLine(diffMark(l), l.drop(1))
+        out += when (line.mark) {
+            '-' -> DiffRow(line, old, old++)
+            '+' -> DiffRow(line, new++)
+            else -> DiffRow(line, new++, old++)
+        }
+    }
+    return out
+}
 
 fun diffRows(lines: List<DiffLine>, onlyChanges: Boolean, context: Int = 3): List<DiffRow> {
     var old = 0

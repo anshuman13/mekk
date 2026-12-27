@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,10 +23,10 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import io.github.anshuman13.tilework.HintLine
 import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.Mono
 import io.github.anshuman13.tilework.MoreRow
+import io.github.anshuman13.tilework.SwipeAction
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.palette
@@ -40,6 +38,7 @@ import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.codeWrap
 import no.pradhan.agentview.nativeapp.ui.select
+import no.pradhan.agentview.nativeapp.ui.swipeMenu
 
 @Composable
 fun pageRepo(hub: Hub): String {
@@ -108,7 +107,7 @@ fun CodeLine(
         else -> Color.Transparent }
     Row(
         Modifier.fillMaxWidth().background(bg).then(
-            if (onLongClick != null) {
+            if (onLongClick != null || onClick != null) {
                 Modifier.combinedClickable(
                     onLongClickLabel = longLabel,
                     onLongClick = onLongClick,
@@ -138,7 +137,8 @@ fun DiffCodeLine(
     scroll: ScrollState,
     gutter: Dp = Tokens.sp24,
     onLongClick: (() -> Unit)? = null,
-    number: String? = null
+    number: String? = null,
+    onClick: (() -> Unit)? = null
 ) {
     val text = if (l.mark == '@') {
         AnnotatedString(l.text)
@@ -151,7 +151,7 @@ fun DiffCodeLine(
         )
     }
     val shown = number ?: if (l.mark == '@') "" else l.mark.toString()
-    CodeLine(shown, text, l.mark, wrap, scroll, gutter, "Comment", onLongClick)
+    CodeLine(shown, text, l.mark, wrap, scroll, gutter, "Comment", onLongClick, onClick)
 }
 
 private const val PATCH_LINES = 400
@@ -183,14 +183,24 @@ fun rememberDiffs(diff: String?): Map<String, String>? =
         value = diff?.let { withContext(Dispatchers.Default) { splitDiff(it) } }
     }.value
 
-// A changed file: its name, its folder and its lines at the right. A tap shows or hides its diff under it.
+// A changed file: its name, its folder and its lines at the right. A tap shows or hides its diff under it, or opens it
+// when it `leads` on. One you have read is grey, and `mark` changes that.
 @Composable
-fun DiffFileRow(f: PrFile, changed: Boolean = false, onClick: () -> Unit) = ItemRow(
-    f.path.substringAfterLast('/'),
+fun DiffFileRow(
+    f: PrFile,
+    read: Boolean = false,
+    leads: Boolean = false,
+    mark: SwipeAction? = null,
+    onClick: () -> Unit
+) = ItemRow(
+    AnnotatedString(f.path.substringAfterLast('/'), SpanStyle(color = if (read) palette.fgMuted else palette.fg)),
     onClick,
     RowLead.None,
-    line = if (changed) "Changed since you read it" else parentOf(f.path),
-    time = lineCounts(f.additions, f.deletions)
+    line = parentOf(f.path).let { if (!read) it else if (it.isEmpty()) "Read" else "$it, read" },
+    time = lineCounts(f.additions, f.deletions),
+    end = mark,
+    trailing = if (leads) ({ Chevron() }) else null,
+    menu = swipeMenu(listOfNotNull(mark))
 )
 
 @Composable
@@ -199,45 +209,6 @@ private fun HiddenFileRow(f: PrFile) = ListRow(
     listOfNotNull(parentOf(f.path).ifEmpty { null }, "Can\u2019t be shown").joinToString(" \u00b7 "),
     stateSlot = false
 )
-
-// The rows of a lazy DiffFiles: each file, with the open file's patch lines under it.
-sealed interface PatchRow {
-    class File(val file: PrFile, val changed: Boolean) : PatchRow
-    class Line(val line: DiffLine) : PatchRow
-    class More(val n: Int) : PatchRow
-}
-
-fun patchRows(
-    files: List<PrFile>,
-    diffs: Map<String, String>?,
-    openFile: String?,
-    changed: Set<String> = emptySet()
-): List<PatchRow> = buildList {
-    for (f in files) {
-        add(PatchRow.File(f, f.path in changed))
-        if (f.path != openFile || diffs == null) continue
-        val lines = patchLines(diffs[f.path] ?: "No diff")
-        lines.take(PATCH_LINES).forEach { add(PatchRow.Line(it)) }
-        if (lines.size > PATCH_LINES) add(PatchRow.More(lines.size - PATCH_LINES))
-    }
-}
-
-// DiffFiles as lazy items, so a long patch composes only the lines on screen.
-fun LazyListScope.lazyDiffFiles(
-    rows: List<PatchRow>,
-    openFile: String?,
-    scroll: ScrollState,
-    onOpenFile: (String?) -> Unit
-) {
-    val lang = langOf(openFile.orEmpty())
-    items(rows, contentType = { it::class.simpleName }) { r ->
-        when (r) {
-            is PatchRow.File -> DiffFileRow(r.file, r.changed) { onOpenFile(r.file.path.takeIf { it != openFile }) }
-            is PatchRow.Line -> DiffCodeLine(r.line, lang, wrap = codeWrap, scroll = scroll)
-            is PatchRow.More -> HintLine("${r.n} more lines")
-        }
-    }
-}
 
 @Composable
 fun PatchView(patch: String, path: String) {

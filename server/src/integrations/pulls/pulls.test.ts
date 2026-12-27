@@ -162,6 +162,15 @@ describe('what you read', () => {
   });
 });
 
+it('tells an open page that you changed your review on another device', async () => {
+  const look = () => github(cwd, 'GET', new URL('http://x/api/gh/pr/1/head'), async () => '', uses);
+  const before = (await page()).review?.changed;
+  expect(await look()).toMatchObject({ changed: before });
+  const { changed } = await write('text', { text: 'From the phone', sha: READ });
+  expect(changed).toBeGreaterThan(before ?? 0);
+  expect(await look()).toMatchObject({ changed });
+});
+
 it('reads a change that is too large for GitHub with git', async () => {
   tooLarge = true;
   expect(await page()).toMatchObject({ diff, files: [{ path: 'src/pay.ts', additions: 1 }] });

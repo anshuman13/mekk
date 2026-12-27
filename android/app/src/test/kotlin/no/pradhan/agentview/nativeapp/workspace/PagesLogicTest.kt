@@ -22,9 +22,6 @@ import no.pradhan.agentview.nativeapp.net.Writes
 import no.pradhan.agentview.nativeapp.net.parseMessage
 import no.pradhan.agentview.nativeapp.ops.McpLogin
 import no.pradhan.agentview.nativeapp.ops.McpRow
-import no.pradhan.agentview.nativeapp.ops.PullRequest
-import no.pradhan.agentview.nativeapp.ops.checkDot
-import no.pradhan.agentview.nativeapp.ops.ghProblem
 import no.pradhan.agentview.nativeapp.ops.mcpAuthUrl
 import no.pradhan.agentview.nativeapp.ops.mcpCalls
 import no.pradhan.agentview.nativeapp.ops.mcpCanManage
@@ -43,10 +40,12 @@ import no.pradhan.agentview.nativeapp.ops.mcpUsage
 import no.pradhan.agentview.nativeapp.ops.mergeMcp
 import no.pradhan.agentview.nativeapp.ops.openConnectorsBody
 import no.pradhan.agentview.nativeapp.ops.parseMcp
-import no.pradhan.agentview.nativeapp.ops.parsePulls
-import no.pradhan.agentview.nativeapp.ops.prGroups
-import no.pradhan.agentview.nativeapp.ops.reviewBody
-import no.pradhan.agentview.nativeapp.ops.reviewLabel
+import no.pradhan.agentview.nativeapp.ops.pulls.PullRequest
+import no.pradhan.agentview.nativeapp.ops.pulls.checkDot
+import no.pradhan.agentview.nativeapp.ops.pulls.ghProblem
+import no.pradhan.agentview.nativeapp.ops.pulls.parsePulls
+import no.pradhan.agentview.nativeapp.ops.pulls.prGroups
+import no.pradhan.agentview.nativeapp.ops.pulls.reviewLabel
 import no.pradhan.agentview.nativeapp.ui.DiffLine
 import no.pradhan.agentview.nativeapp.ui.agoShort
 import no.pradhan.agentview.nativeapp.ui.isoMillis
@@ -115,7 +114,6 @@ class PagesLogicTest {
             patchLines("@@ -1 +1 @@\n-a\n+b\n\n c\n\n")
         )
         assertEquals("Not signed in to GitHub", ghProblem("gh: not logged in to any hosts")?.title)
-        assertEquals("""{"event":"approve","body":"ok","sha":"abc"}""", reviewBody("approve", "ok", "abc"))
         val t = isoMillis("2026-11-07T10:00:00Z")
         assertEquals("now", agoShort(t, t + 30_000))
         assertEquals("5m", agoShort(t, t + 5 * 60_000))

@@ -46,7 +46,7 @@ fn detail(sha: &str) -> Value {
             "comments": [{ "author": "Grace", "text": "Why?", "at": "" }],
         }],
         "review": {
-            "sha": sha, "mine": false, "line": "Alan asks for your review", "button": { "act": "read", "label": "Read the changes" },
+            "sha": sha, "changed": 1, "mine": false, "line": "Alan asks for your review", "button": { "act": "read", "label": "Read the changes" },
             "also": null, "read": [], "opened": [], "newer": null, "text": "", "comments": [], "summary": "",
             "approve": { "title": "Approve without reading it?", "text": "You have opened none of the 2 files." },
             "failed": null, "sent": null, "rows": { "checks": "", "comments": "1", "agent": null },
@@ -111,7 +111,7 @@ fn answer(stream: TcpStream, repo: &Shared) {
             "checks": "none", "updatedAt": "", "url": "", "reviewRequested": true,
         }]),
         "" => repo.detail.clone(),
-        "/head" => json!({ "sha": repo.detail["sha"] }),
+        "/head" => json!({ "sha": repo.detail["sha"], "changed": repo.detail["review"]["changed"] }),
         act => {
             let act = act.trim_start_matches('/').to_owned();
             let body: Value = serde_json::from_slice(&body).unwrap_or_default();
@@ -311,6 +311,20 @@ fn new_commits_change_nothing_until_the_button(cx: &mut TestAppContext) {
         (sha(&mut desk), desk.state("view")),
         ("two".into(), json!("file src/long.ts"))
     );
+}
+
+#[gpui_kit::test]
+fn an_open_page_shows_what_you_did_on_the_phone(cx: &mut TestAppContext) {
+    let mut desk = Desk::new(cx);
+    {
+        let mut repo = desk.repo.lock().unwrap();
+        repo.detail["review"]["read"] = json!(["src/pay.ts"]);
+        repo.detail["review"]["changed"] = json!(2);
+    }
+    assert_eq!(desk.state("read"), json!([]));
+    desk.cx.executor().advance_clock(Duration::from_secs(31));
+    desk.cx.run_until_parked();
+    assert_eq!(desk.state("read"), json!(["src/pay.ts"]));
 }
 
 #[gpui_kit::test]
