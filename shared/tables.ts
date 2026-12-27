@@ -73,6 +73,11 @@ export const TABLES: Record<string, string[]> = {
     'organizer_me',
     'others',
     'links',
+    // Why there is no summary, the kind of summary, and the follow-up and agenda as you changed them.
+    'why',
+    'format',
+    'follow_up',
+    'agenda',
   ],
   actions: ['meeting_id', 'kind', 'target', 'title', 'body', 'fields', 'status', 'result_url'],
   people: ['name', 'slack_id', 'emails', 'calendar_names'],

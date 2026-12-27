@@ -112,9 +112,11 @@ describe('transcripts', () => {
     ]);
     const due = dueMeetings(db, 'work', now);
     expect(due.map((m) => m.id)).toEqual(['cal:hours', 'cal:early', 'cal:just']);
-    markTried(db, 'work', due, now, true);
+    markTried(db, 'work', due, now, { why: 'Work is full until 14:00', full: true });
     expect(dueMeetings(db, 'work', now + 5 * MIN)).toEqual([]);
-    expect(db.prepare("SELECT transcript FROM meetings WHERE id = 'cal:just'").get()).toEqual({ transcript: null });
+    expect(db.prepare("SELECT transcript FROM meetings WHERE id = 'cal:just'").get()).toEqual({
+      transcript: 'waiting',
+    });
     let at = now;
     for (let i = 1; i <= TRIES; i++) {
       at += Math.min(15 * 2 ** Math.max(i - 2, 0), 12 * 60) * MIN;

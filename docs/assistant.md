@@ -62,7 +62,7 @@ usage the same way chats do (see [features/models.md](features/models.md#persona
 | items | Tasks, notes, captures, meeting notes, Slack and mail snippets: title, text, source link, people, time, status |
 | facts | Memory and wiki claims: one-sentence statements with their sources, page and heading; a contradicting fact supersedes the old one, and a claim can be contested |
 | pages | Wiki pages grouped in sections |
-| meetings | Calendar meetings with my notes, the summary and decisions |
+| meetings | Calendar meetings with my notes, the summary and decisions, `why` there is no summary, the kind of summary (`format`), and the follow-up and agenda as I changed them |
 | slack_decisions | Decisions the Slack scan saw in watched channels, with channel, permalink and time; Mordin only, kept 14 days, read by the wiki update pass |
 | transcripts | The Gemini transcript text of each summarized meeting, kept by Mordin only (not synced; the apps search it and read it through Mordin) |
 | actions | Proposed Slack messages and Linear issues from a meeting; synced but unused, since meeting actions are items with `meeting_id` |
@@ -252,6 +252,26 @@ not added, and `add_task` answers "Already tracked: <title>". The check is per p
 import skips the personal copy and saving notes for it adds no personal actions. Once at Mordin start (meta
 `twin-actions-dropped`), unassigned personal actions saved earlier for such a meeting are deleted through sync, so the
 apps drop them; open, done and dismissed ones stay.
+
+### Meeting summaries
+
+Every 5 minutes each profile looks for the recording of up to 5 calendar meetings that ended in the last 3 days
+(`meetings/transcripts.ts`): at most 8 tries, 4 when the meeting before it in the series had none, each wait twice the one before
+up to 12 hours. `transcript` says how it stands, and `why` is a short sentence for the page:
+
+| `transcript` | Meaning |
+| --- | --- |
+| `waiting` | Nothing found yet. With `why` the account is full; that counts no try, and Mordin looks again within 15 minutes of the reset |
+| `failed` | A read threw. `why` says what: signed out, full, Google did not answer, else "Something went wrong"; the raw error is in the log. Mordin still tries again, within the same tries |
+| `missing` | The last try worked and found nothing |
+| `done` | Read, or dismissed |
+| `notes` | The summary is from my notes. Mordin stops looking |
+
+`POST /transcripts` with `profile` and `id` looks now, whatever the tries (`meetings/looks.ts`). `format` is a kind of summary, saved
+with it, and `instructions` its brief. `notes: true` writes the summary from my notes, without connectors, and answers 400 when there
+are none; another kind of such a summary comes from the notes too. It answers `saved` (0: nothing found), or 502 with `why`. A meeting
+that has a summary keeps it until a new one is saved. `POST /transcripts/stop` ends the look, also one that waits for the background run,
+and nothing of it is written.
 
 ### Done check
 

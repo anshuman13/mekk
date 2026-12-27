@@ -1,28 +1,48 @@
 import { isProfile } from '../core/db.js';
-import { NotFound, searchTranscripts, syncTranscript, transcriptText } from '../meetings/transcripts.js';
+import { LookFailed, NoNotes, NotFound, Stopped, isKind, stopLook, syncTranscript } from '../meetings/looks.js';
+import { searchTranscripts, transcriptText } from '../meetings/transcripts.js';
 import { errText } from '../../../shared/util.js';
 import { body, send, type Routes } from './http.js';
 
+type Asked = { profile?: unknown; id?: unknown; instructions?: unknown; format?: unknown; notes?: unknown };
+
+const statusOf = (err: unknown) => (err instanceof NotFound ? 404 : err instanceof NoNotes ? 400 : 502);
+
 export const transcriptRoutes: Routes = {
+  // Answers when the look is over. A look that failed answers why, in the words of the page.
   'POST /transcripts': async (c) => {
-    const data = await body<{ profile?: unknown; id?: unknown; instructions?: unknown }>(c, 10_000);
+    const data = await body<Asked>(c, 10_000);
+    if (!data) return;
+    const { profile, id, instructions, format } = data;
+    if (!isProfile(profile) || typeof id !== 'string') {
+      send(c.res, 400, { error: 'Missing profile or id' });
+      return;
+    }
+    if (format !== undefined && !isKind(format)) {
+      send(c.res, 400, { error: 'No such kind of summary' });
+      return;
+    }
+    try {
+      const wish = {
+        format,
+        notes: data.notes === true,
+        instructions: typeof instructions === 'string' ? instructions : '',
+      };
+      send(c.res, 200, { saved: await syncTranscript(c.getDb(), profile, id, wish) });
+    } catch (err) {
+      if (err instanceof Stopped) send(c.res, 200, { saved: 0, stopped: true });
+      else send(c.res, statusOf(err), { error: errText(err), ...(err instanceof LookFailed && { why: errText(err) }) });
+    }
+  },
+
+  'POST /transcripts/stop': async (c) => {
+    const data = await body<Asked>(c, 10_000);
     if (!data) return;
     if (!isProfile(data.profile) || typeof data.id !== 'string') {
       send(c.res, 400, { error: 'Missing profile or id' });
       return;
     }
-    try {
-      const saved = await syncTranscript(
-        c.getDb(),
-        data.profile,
-        data.id,
-        Date.now(),
-        typeof data.instructions === 'string' ? data.instructions : '',
-      );
-      send(c.res, 200, { saved });
-    } catch (err) {
-      send(c.res, err instanceof NotFound ? 404 : 502, { error: errText(err) });
-    }
+    send(c.res, 200, { stopped: stopLook(data.profile, data.id) });
   },
 
   'GET /transcripts/search': ({ res, url, getDb }) => {

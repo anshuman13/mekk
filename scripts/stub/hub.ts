@@ -30,6 +30,9 @@ export function hubSync(body: string) {
 // Rows a state of the stub adds, for the next sync.
 export const putRows = (rows: Change[]) => applyChanges(db, rows);
 
+export const meetingRow = (id: string) =>
+  db.prepare('SELECT * FROM meetings WHERE id = ? AND deleted = 0').get(id) as Record<string, string | null> | null;
+
 // Deletes every row, or brings them all back, as a change that the next sync of an open window gets.
 export function setHub(state: string): boolean {
   if (state !== 'empty' && state !== 'filled') return false;

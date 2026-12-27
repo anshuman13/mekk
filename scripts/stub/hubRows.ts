@@ -50,11 +50,11 @@ export function row(table: string, id: string, updated: number, fields: Fields, 
   };
 }
 
-const ADA = 'Ada Lovelace';
-const GRACE = 'Grace Hopper';
-const ALAN = 'Alan Turing';
-const BARBARA = 'Barbara Liskov';
-const EDSGER = 'Edsger Dijkstra';
+export const ADA = 'Ada Lovelace';
+export const GRACE = 'Grace Hopper';
+export const ALAN = 'Alan Turing';
+export const BARBARA = 'Barbara Liskov';
+export const EDSGER = 'Edsger Dijkstra';
 export const PEOPLE = [ADA, GRACE, ALAN, BARBARA, EDSGER, 'Donald Knuth'];
 
 type Held = {

@@ -77,7 +77,11 @@
     "room_me",
     "organizer_me",
     "others",
-    "links"
+    "links",
+    "why",
+    "format",
+    "follow_up",
+    "agenda"
   ],
   "actions": [
     "meeting_id",

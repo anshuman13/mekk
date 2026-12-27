@@ -50,6 +50,8 @@
 // POST /stub/morning makes the brief of the morning after a night (morning.ts) with some of `person`, `question`, `command` (on another
 // Mac), `plan`, `failed` and `built`, all without a word, or `none`. `http://0.0.0.0:7799 Laptop` before them names the other Mac.
 // POST /stub/quiet sets the quiet nights: `on`, `off`, `ring`, `22 7`, or `behind` for a device that has the old hours.
+// POST /stub/meeting puts the meeting Rollout review in a state (meeting.ts): `filled`, `fifteen`, `handled`, `looking`, `missing`,
+// `failed`, `full` or `room`. A look for its recording then ends as the state says, after a step of /stub/pace.
 import chat from './fixtures/chat.json';
 import diagram from './fixtures/diagram.json';
 import earlier from './fixtures/earlier.json';
@@ -91,6 +93,7 @@ import { scriptTerm, termSocket, termsReply, type TermSocket } from './term';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { MEETING_STATES, meetingWrite, setMeeting } from './meeting';
 import { tsRequest } from '../../server/src/workspace/language/tsserver';
 import { PyServer, pyQuery } from '../../server/src/workspace/language/pyright';
 import type { PendingRequest } from '../../shared/protocol';
@@ -1757,6 +1760,10 @@ const SCRIPTS: Record<string, (body: string, u: URL) => Response | Promise<Respo
   },
   deploy: (body) =>
     setDeploy(body.trim()) ? json({ ok: true }) : json({ error: `body: ${DEPLOY_STATES.join(', ')} or start` }, 400),
+  meeting: (body) =>
+    setMeeting(body.trim())
+      ? json({ ok: true })
+      : json({ error: `body: ${Object.keys(MEETING_STATES).join(', ')}` }, 400),
   mark: putMark,
   lose: (body) => connect(body, false),
   restore: (body) => connect(body, true),
@@ -1786,8 +1793,10 @@ const SCRIPTS: Record<string, (body: string, u: URL) => Response | Promise<Respo
 };
 const terminals = (req: Request, u: URL) =>
   u.pathname === '/api/terms' && !isLong(req) ? json(termsReply(req.method, u)) : null;
-const fileWrite = (method: string, u: URL, body: string) =>
-  projectWrite(method, u, body) ?? sketchWrite(method, u.pathname, body, send);
+const ownWrite = async (method: string, u: URL, body: string) =>
+  projectWrite(method, u, body) ??
+  sketchWrite(method, u.pathname, body, send) ??
+  (await meetingWrite(method, u.pathname, body));
 async function repoWrite(req: Request, u: URL, body: string, row?: Write) {
   const res = await gitWrite(req.method, u.pathname, body);
   if (row && res && !res.ok) row.refused = res.status;
@@ -1837,7 +1846,7 @@ async function recorded(req: Request, app?: string) {
   if (u.pathname === SYNC) return json(hubSync(body));
   const git = await repoWrite(req, u, body, row);
   if (git) return git;
-  const wrote = fileWrite(req.method, u, body);
+  const wrote = await ownWrite(req.method, u, body);
   if (wrote) return json(wrote.body, wrote.status);
   const fix = pullFix(req.method, u.pathname, body);
   if (fix) return json(fix);

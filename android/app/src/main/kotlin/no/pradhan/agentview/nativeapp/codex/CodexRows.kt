@@ -54,7 +54,11 @@ val ITEM_FIELDS = listOf(
 )
 val SYNCED_FIELDS = mapOf(
     "items" to ITEM_FIELDS,
-    "meetings" to listOf("title", "starts_at", "ends_at", "people", "calendar_url", "recorded_ms", "notes", "summary", "decisions", "transcript", "tries", "room", "room_me", "organizer_me", "others", "links"),
+    "meetings" to listOf(
+        "title", "starts_at", "ends_at", "people", "calendar_url", "recorded_ms", "notes", "summary", "decisions",
+        "transcript", "tries", "room", "room_me", "organizer_me", "others", "links", "why", "format", "follow_up",
+        "agenda"
+    ),
     "chats" to listOf("name", "kind", "url", "summary", "last_at"),
     "pages" to listOf("title", "section", "summary", "sort", "state"),
     "facts" to listOf(
