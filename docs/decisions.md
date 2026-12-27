@@ -39,6 +39,8 @@ and each session reports its driver's capabilities, so another provider can be a
 
 **Colour on the Board only shows state.** Grey is not started, yellow is in progress, and green, in the Mac's Linear theme violet, is done. The coloured project dots are gone, since their colour meant nothing (24 Dec 2026).
 
+**The phone's Board and Projects follow Linear's phone app.** What Linear has there and Mekk has data for is in the same place and size, and nothing else (27 Dec 2026).
+
 **A sketch in a task is a picture, and Larger is the page itself.** A web view is native and paints over everything in its bounds, so it cannot scroll with a description or stand under a menu. The picture is taken of the same page, and Larger, which has the page to itself, shows it live (24 Dec 2026).
 
 **The Mac with the hub has a copy of every design.** Tasks are on that Mac, and it is always on, so a task shows its sketch on every device. Each project keeps its own files, because the chat that draws works there (24 Dec 2026).
@@ -252,7 +254,7 @@ and each session reports its driver's capabilities, so another provider can be a
 **The menu bar app lies inside the desktop app.** macOS ties a permission to the signature of the app that started the server. In `dist/` that was a new one with each
 build, so Screen Recording and Accessibility were lost. It stays a process of its own, because the server must run while the window is closed (27 Dec 2026).
 
-**The server says what waits on the Board, with its words.** Both apps show its first row, so the Mac and the phone always agree, also about a build on another Mac. Only builds and plans made from tasks of the Board count, because a question of any other chat is not about a task here and stands on Home (27 Dec 2026).
+**The server says what waits on the Board, with its words.** The Mac shows its first row, also about a build on another Mac. The phone shows none, as Linear has none there. Only builds and plans made from tasks of the Board count, because a question of any other chat is not about a task here and stands on Home (27 Dec 2026).
 
 **Tests are for core logic only.** Agents had written over 4,000, many of screens, wording and list order, which slowed every push and caught little. What costs data, money or trust when it breaks keeps its tests, the rest has none (27 Dec 2026).
 

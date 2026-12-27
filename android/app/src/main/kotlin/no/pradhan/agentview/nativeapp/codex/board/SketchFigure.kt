@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
@@ -77,21 +75,6 @@ internal fun Modifier.figure(): Modifier {
     val shape = RoundedCornerShape(Tokens.radiusSheet)
     return padding(vertical = Tokens.sp8).fillMaxWidth().clip(shape).background(palette.groupCard)
         .border(Tokens.hairline, palette.borderCard, shape)
-}
-
-// A sketch in the description, link i of its text: its top in a square, as it is in the newest version.
-@Composable
-internal fun SketchFigure(work: TaskWork, i: Int, part: TextPart.Sketch) = Column(Modifier.figure()) {
-    SketchBar(work, i, part) {
-        if (work.sketches[part.key].shown != null) {
-            IconBtn("screen-full", "Larger", { work.larger = part.key }, iconSize = Tokens.iconSm)
-        }
-    }
-    Divider()
-    Box(Modifier.fillMaxWidth().aspectRatio(1f).clipToBounds(), contentAlignment = Alignment.Center) {
-        SketchStage(work, part.key)
-    }
-    ChangeBox(work, part.key, rememberSketchNotes(work, part.key))
 }
 
 // One sketch over the whole page. A pinch zooms it, a drag moves it and a tap pins a note.
@@ -166,10 +149,9 @@ private fun entriesOf(work: TaskWork, i: Int, key: SketchKey, shown: Shown?): Li
     )
 }
 
-// The page itself, or what stands there without one. With a book it takes a pinch, a drag and a tap for a note; else
-// the page around it scrolls.
+// The page itself, or what stands there without one.
 @Composable
-private fun SketchStage(work: TaskWork, key: SketchKey, book: NoteBook? = null) {
+private fun SketchStage(work: TaskWork, key: SketchKey, book: NoteBook) {
     val state = work.sketches[key]
     val shown = state.shown
     when (val got = state.got) {
@@ -197,7 +179,7 @@ private fun SketchGone(work: TaskWork, key: SketchKey) = EmptyState(
 )
 
 @Composable
-private fun SketchPage(work: TaskWork, shown: Shown, book: NoteBook?) {
+private fun SketchPage(work: TaskWork, shown: Shown, book: NoteBook) {
     val (s, v) = shown.sketch to shown.version
     val name = "${s.slug}/${s.screen}/${v.version}"
     val (load, reload) = rememberLoad(name, v.at) { work.sketches.page(shown) }
@@ -206,16 +188,10 @@ private fun SketchPage(work: TaskWork, shown: Shown, book: NoteBook?) {
         html != null -> {
             val look = remember(name) { FrameLook() }
             val doc = rememberSketchDoc(name, html, s.app == PHONE_APP, isDarkApp(work.hub))
-            // A phone page has the shape of a phone: whole when larger, and with its foot below the edge of the square.
             val phone = Modifier.aspectRatio(PHONE_WIDE / PHONE_TALL)
-            val place = when {
-                s.app != PHONE_APP -> Modifier.fillMaxSize()
-                book != null -> phone
-                else -> Modifier.wrapContentHeight(Alignment.Top, unbounded = true).fillMaxWidth().then(phone)
-            }
-            Box(place) {
-                WebFrame.Show(doc, look, book?.let { it::tap }, Modifier.fillMaxSize())
-                if (book != null) Pins(book.pins, look, Modifier.matchParentSize())
+            Box(if (s.app == PHONE_APP) phone else Modifier.fillMaxSize()) {
+                WebFrame.Show(doc, look, book::tap, Modifier.fillMaxSize())
+                Pins(book.pins, look, Modifier.matchParentSize())
             }
         }
         load.error.isEmpty() -> Loading("Loading the sketch")

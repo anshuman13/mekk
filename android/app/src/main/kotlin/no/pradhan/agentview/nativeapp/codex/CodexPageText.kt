@@ -11,6 +11,7 @@ import no.pradhan.agentview.nativeapp.app.menu.LIST_PAGES
 import no.pradhan.agentview.nativeapp.app.pageText
 import no.pradhan.agentview.nativeapp.app.routeTitle
 import no.pradhan.agentview.nativeapp.codex.board.BoardPlace
+import no.pradhan.agentview.nativeapp.codex.board.Column
 import no.pradhan.agentview.nativeapp.codex.board.column
 import no.pradhan.agentview.nativeapp.codex.board.projectLabel
 import no.pradhan.agentview.nativeapp.codex.jobs.jobsOf
@@ -92,17 +93,15 @@ private class CodexLists(val st: CodexState, val profile: String?, val board: Bo
     }
 
     fun board(): PageText {
-        val rows = board.rows(st.items)
-        if (!board.tabs) {
-            return pageText("Board") {
-                list("In progress", rows.going.map(::taskLine))
-                list("Projects", rows.first.map { "${it.label}: ${it.progress.state.label}" })
-            }
-        }
+        val look = board.look
+        val project = look.projects.copy(values = look.projects.values.map(::projectLabel))
+        val status = look.status.copy(values = look.status.values.mapNotNull { Column.of(it)?.label })
         return pageText("Board") {
-            fact("Shows the project", rows.project ?: "all")
-            fact("Open column", board.tab.label)
-            list("Cards", rows.columns[board.tab].orEmpty().map(::taskLine))
+            fact("Open view", look.tab.label)
+            for ((name, pass) in listOf("project" to project, "status" to status)) {
+                if (pass.on) fact("Only shows tasks whose $name", "${pass.how} ${pass.values.joinToString(", ")}")
+            }
+            board.rows(st.items).groups(look, now).forEach { list(it.label ?: "Tasks", it.rows.map(::taskLine)) }
         }
     }
 

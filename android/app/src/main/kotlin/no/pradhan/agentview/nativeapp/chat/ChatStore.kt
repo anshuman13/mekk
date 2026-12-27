@@ -186,7 +186,7 @@ class ChatStore(
             is ServerMessage.Error, is ServerMessage.Findings, is ServerMessage.FileChanged,
             is ServerMessage.PhoneAlarm, is ServerMessage.LookAtPage, is ServerMessage.Restarting,
             is ServerMessage.RestartCancelled, is ServerMessage.AppUpdate, is ServerMessage.Seen, is ServerMessage.Pins,
-            is ServerMessage.CommandEnded, is ServerMessage.Waits, is ServerMessage.Sketch, is ServerMessage.Other -> {
+            is ServerMessage.CommandEnded, is ServerMessage.Sketch, is ServerMessage.Other -> {
             }
         }
     }

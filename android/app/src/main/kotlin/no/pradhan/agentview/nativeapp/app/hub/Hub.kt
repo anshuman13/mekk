@@ -82,7 +82,6 @@ import no.pradhan.agentview.nativeapp.codex.ReplyDesk
 import no.pradhan.agentview.nativeapp.codex.SendWait
 import no.pradhan.agentview.nativeapp.codex.Unsaved
 import no.pradhan.agentview.nativeapp.codex.board.BoardPlace
-import no.pradhan.agentview.nativeapp.codex.board.BoardWaits
 import no.pradhan.agentview.nativeapp.codex.board.SketchChanges
 import no.pradhan.agentview.nativeapp.codex.meetings.after.AfterState
 import no.pradhan.agentview.nativeapp.codex.meetings.parseResolved
@@ -225,9 +224,6 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
     // A command or the turn of the open chat ended.
     val commandEnded = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
 
-    // What waits on the Board changed.
-    val waitsChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
-
     val sketchDrawn = MutableSharedFlow<ServerMessage.Sketch>(extraBufferCapacity = 8)
 
     val draftChanged = MutableSharedFlow<String>(extraBufferCapacity = 1)
@@ -360,9 +356,6 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
     val setup = SetupState(viewModelScope, SetupApi(api))
 
     val elsewhere = ElsewhereNow({ origin.value }) { api.waitsElsewhere() }
-
-    // What of the tasks of the Board waits for you.
-    val boardWaits = BoardWaits({ origin.value }) { api.boardWaits() }
 
     // The notification kinds that are on, read from Android's channels; notifyOn is any of them.
     val noticesOn = MutableStateFlow(notifier.kindsOn())
@@ -660,7 +653,6 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
         if (m is ServerMessage.Findings) setFindings(m.review.repo, m.review.target, m.review)
         if (m is ServerMessage.FileChanged) fileChanged.tryEmit(m.path)
         if (m is ServerMessage.CommandEnded) commandEnded.tryEmit(Unit)
-        if (m is ServerMessage.Waits) waitsChanged.tryEmit(Unit)
         if (m is ServerMessage.Sketch) sketchDrawn.tryEmit(m)
         if (m is ServerMessage.Restarting) restart.value = m
         if (m is ServerMessage.Seen) setMark(m)

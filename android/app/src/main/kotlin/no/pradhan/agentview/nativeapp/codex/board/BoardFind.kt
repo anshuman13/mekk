@@ -1,7 +1,6 @@
 package no.pradhan.agentview.nativeapp.codex.board
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,22 +23,22 @@ import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.SearchField
 import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Tokens
+import androidx.compose.foundation.layout.Column as Stack
 import no.pradhan.agentview.nativeapp.codex.Row as ItemRow
 
 // Finds a task of the Board by its words. They, the open rows and the scroll place are kept while a task is open over
 // it, and the field has the keyboard only when the page opens.
 @Composable
-internal fun FindPage(rows: BoardRows, now: Long, onMove: ((ItemRow, Column) -> Unit)?, links: FindLinks) {
+internal fun FindPage(rows: BoardRows, now: Long, links: FindLinks) {
     var words by rememberSaveable { mutableStateOf("") }
     // Whether the done ones are open, once you pressed their row. They are when only they match.
     var done by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var opened by rememberSaveable { mutableStateOf(false) }
     val focus = remember { !opened }
     LaunchedEffect(Unit) { opened = true }
-    var moving by remember { mutableStateOf<String?>(null) }
     val list = rememberLazyListState()
     val found = remember(rows, words, dayOf(now)) { rows.find(words, now) }
-    Column(Modifier.fillMaxSize()) {
+    Stack(Modifier.fillMaxSize()) {
         PageHeader("Find a task", onBack = links.back)
         SearchField(words, {
             words = it
@@ -52,15 +51,12 @@ internal fun FindPage(rows: BoardRows, now: Long, onMove: ((ItemRow, Column) -> 
             else -> LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = Tokens.sp16)) {
                 val open = done ?: found.open.isEmpty()
                 val row = @Composable { card: ItemRow ->
-                    val move = { moving = card.key }
-                    FoundRow(rows, card, move.takeIf { onMove != null }) { links.open(card) }
+                    val under = placeOf(rows.projectOf(card), rows.parentOf(card)?.shownTitle).ifEmpty { null }
+                    TaskRow(card, { links.open(card) }, under = under)
                 }
                 hits(found, open, { done = !open }, row)
             }
         }
-    }
-    rows.all.firstOrNull { it.key == moving }?.let { card ->
-        StatusSheet(card.column, { onMove?.invoke(card, it) }) { moving = null }
     }
 }
 
@@ -76,20 +72,12 @@ private fun LazyListScope.hits(
 ) {
     items(found.open, key = { it.key }) { row(it) }
     if (found.done.isEmpty()) return
-    item(key = "done") { DoneRow(open, onToggle) }
+    item(key = "done") { SectionHeader(Column.Done.label, open = open, onToggle = onToggle) }
     if (!open) return
     found.done.forEach { (month, cards) ->
         item(key = "month:$month") { SectionHeader(month) }
         items(cards, key = { it.key }) { row(it) }
     }
-}
-
-@Composable
-private fun FoundRow(rows: BoardRows, card: ItemRow, onMove: (() -> Unit)?, onOpen: () -> Unit) {
-    val column = card.column ?: Column.Unrefined
-    val under = placeOf(rows.projectOf(card), rows.parentOf(card)?.shownTitle).ifEmpty { null }
-    // Done ones stand under their month.
-    BoardRow(card, column, under, onMove, onOpen, end = column.label.takeIf { column != Column.Done }, opens = true)
 }
 
 @Composable
@@ -99,7 +87,7 @@ private fun Nothing(words: String, links: FindLinks) = EmptyState(
     icon = "search",
     small = false
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(Tokens.sp4), horizontalAlignment = Alignment.CenterHorizontally) {
+    Stack(verticalArrangement = Arrangement.spacedBy(Tokens.sp4), horizontalAlignment = Alignment.CenterHorizontally) {
         links.make?.let { make -> Button("Make it a new task", { make(words) }, variant = ButtonVariant.Filled) }
         Button("Search everything", { links.everything(words) }, variant = ButtonVariant.Outlined)
     }

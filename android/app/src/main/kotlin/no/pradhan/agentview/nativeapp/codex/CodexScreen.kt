@@ -156,7 +156,6 @@ import no.pradhan.agentview.nativeapp.net.PrefsKeyValue
 import no.pradhan.agentview.nativeapp.ops.CONNECTORS_URL
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
 import no.pradhan.agentview.nativeapp.ui.openLink
-import no.pradhan.agentview.nativeapp.codex.board.Column as BoardColumn
 
 // What a Mordin screen shows and has open: a page, or a route of ExtraRoutes.kt.
 private class CodexNav(val page: CodexPage, val route: String?, val push: (String) -> Unit, val pop: () -> Unit) {
@@ -369,11 +368,9 @@ private fun CodexHeader(
 ) {
     val page = nav.page
     if (onBoard(nav)) {
-        val add = { newTask(hub, st, nav) }
-        val find = { nav.push(FIND_CARD) }
-        return BoardHeader(st.items, hub.board, nav.board, find, add.takeUnless { hub.readOnly }, hub::openMenu)
+        return BoardHeader(hub, nav.board, { nav.push(FIND_CARD) }) { newTask(hub, nav) }
     }
-    if (onProjects(nav)) return ProjectsHeader(st.items, hub, nav.board, hub::openMenu)
+    if (onProjects(nav)) return ProjectsHeader(hub, nav.board)
     val extra = nav.extra
     CodexTopBar(
         title = when {
@@ -639,19 +636,8 @@ private fun taskLinks(hub: Hub, nav: CodexNav, found: (String, Row) -> Unit, rea
 )
 
 @Composable
-private fun BoardScreen(hub: Hub, st: CodexState, nav: CodexNav) {
-    val act = remember(hub) { BoardActions(hub.codex, hub::notify) }
-    val opens = opensOf(hub, nav, openLink())
-    val links = BoardLinks(
-        nav::openRow,
-        { newTask(hub, st, nav) },
-        nav.onRefresh,
-        find = { nav.push(FIND_CARD) },
-        project = { nav.push(PROJECT_ROUTE + it) },
-        wait = { opens.chat(it.chat, it.from, it.run) }
-    )
-    BoardPage(hub, st, act, nav.board, links)
-}
+private fun BoardScreen(hub: Hub, st: CodexState, nav: CodexNav) =
+    BoardPage(hub, st, nav.board, BoardLinks(nav::openRow, { newTask(hub, nav) }, nav.onRefresh))
 
 private fun cardLinks(hub: Hub, nav: CodexNav) = CardLinks(
     nav.pop,
@@ -672,12 +658,8 @@ private fun FindScreen(hub: Hub, st: CodexState, nav: CodexNav, profile: String?
         act.addFound(words, profile ?: WORK, undone)?.let(nav::openRow)
         Unit
     }
-    val move = { card: Row, to: BoardColumn ->
-        act.move(card, to)
-        Unit
-    }
     val links = FindLinks(nav.pop, nav::openRow, make.takeUnless { hub.readOnly }) { nav.push("search#$it") }
-    FindPage(hub.board.rows(st.items), now, move.takeUnless { hub.readOnly }, links)
+    FindPage(hub.board.rows(st.items), now, links)
 }
 
 @Composable
@@ -696,17 +678,16 @@ private fun ProjectScreen(hub: Hub, st: CodexState, name: String, nav: CodexNav)
         },
         open = { nav.push(CARD_ROUTE + it.key) },
         add = {
-            val project = it.ifEmpty { null }
-            hub.board.new.begin(project)
-            hub.board.new.project(project)
+            hub.board.new.begin(it)
+            hub.board.new.project(it)
             nav.push(NEW_CARD)
         }
     )
     ProjectPage(hub, st, name, links)
 }
 
-private fun newTask(hub: Hub, st: CodexState, nav: CodexNav) {
-    hub.board.new.begin(hub.board.rows(st.items).project)
+private fun newTask(hub: Hub, nav: CodexNav) {
+    hub.board.new.begin(hub.board.project)
     nav.push(NEW_CARD)
 }
 

@@ -1,14 +1,10 @@
 package no.pradhan.agentview.nativeapp.codex.board
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -23,17 +19,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import io.github.anshuman13.tilework.CloseHeader
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.IconBtn
+import io.github.anshuman13.tilework.HeaderFade
 import io.github.anshuman13.tilework.MenuItem
-import io.github.anshuman13.tilework.MoreButton
-import io.github.anshuman13.tilework.PageHeader
+import io.github.anshuman13.tilework.MenuSeparator
 import io.github.anshuman13.tilework.Tokens
-import io.github.anshuman13.tilework.palette
+import io.github.anshuman13.tilework.rememberCopyText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
@@ -42,6 +35,7 @@ import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.CARD_ROUTE
 import no.pradhan.agentview.nativeapp.app.NEW_CARD
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.rowLink
 import no.pradhan.agentview.nativeapp.codex.ChangedElsewhere
 import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.HeldField
@@ -123,7 +117,7 @@ internal fun CardScreen(
     val card = rows.all.firstOrNull { it.key == key }
     if (card != null) return TaskPage(hub, api, act, card, rows, to)
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Task", onBack = to.onBack)
+        ItemHeader(to.onBack)
         EmptyState("This task is gone", small = false)
     }
 }
@@ -175,110 +169,79 @@ private fun TaskPage(
         work.drawFirst()
     }
     val parent = rows.parentOf(card)
+    val scroll = rememberScrollState()
+    val (head, body) = remember { FocusRequester() to FocusRequester() }
     TaskOver(work, work::drawFirst) {
-        val delete = {
-            act.remove(card)
-            to.onBack()
+        ItemHeader(to.onBack, scroll::value, { SmallTitle(card.shownTitle) }) {
+            TaskMore(work, card, { head.requestFocus() }) {
+                act.remove(card)
+                to.onBack()
+            }
         }
-        val menu: @Composable (() -> Unit) -> Unit = { close -> DeleteItem(close, delete) }
-        ItemHeader(to.onBack, menu.takeUnless { hub.readOnly })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = Tokens.sp20)) {
-            Column(Modifier.padding(horizontal = Tokens.listPad)) {
-                val body = remember { FocusRequester() }
-                TitleField(title.typed, title::type, hub.readOnly, onNext = { body.requestFocus() })
-                ChangedElsewhere(title)
-                val column = card.column ?: Column.Unrefined
+        Box(Modifier.weight(1f)) {
+            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = Tokens.sp20)) {
+                val pad = Modifier.padding(horizontal = Tokens.headPad)
+                Column(pad) {
+                    TitleField(title.typed, title::type, hub.readOnly, { body.requestFocus() }, head)
+                    ChangedElsewhere(title)
+                }
                 val onMove = { column: Column -> act.close(card, column) { to.onDone(parent) } }
                 val onProject = { to: String? -> act.toProject(card, to) }
-                // A subtask goes with the project of its task.
-                val own = if (parent == null) {
-                    Choice(project, onProject.takeUnless { hub.readOnly })
-                } else {
-                    Choice<String?>(null, null)
-                }
-                TaskChips(
-                    Choice(column, onMove.takeUnless { hub.readOnly }),
-                    own,
+                TaskProps(
+                    Choice(card.column ?: Column.Unrefined, onMove.takeUnless { hub.readOnly }),
+                    // A subtask goes with the project of its task.
+                    Choice(project, onProject.takeUnless { hub.readOnly }).takeIf { parent == null },
                     rows.projects,
-                    Modifier.padding(top = Tokens.sp2, bottom = Tokens.sp6)
+                    Modifier.padding(top = Tokens.sp2)
                 )
-                TaskBody(work, body)
-                ChangedElsewhere(text)
-                // A task with a sketch has the rest in the sketch's own menu.
-                if (!hub.readOnly && work.text.sketches.isEmpty()) AddRow(work)
+                Column(pad) {
+                    TaskBody(work, body)
+                    ChangedElsewhere(text)
+                }
+                if (parent == null) Subtasks(hub, card, rows, act, to.onSubtask)
+                Resources(work)
             }
-            if (parent == null) Subtasks(hub, card, rows, act, to.onSubtask)
+            HeaderFade(fadeShown(scroll::value))
         }
     }
 }
 
-// The row of buttons over a task or a project, whose title is on the page itself.
 @Composable
-internal fun ItemHeader(onBack: () -> Unit, menu: (@Composable (close: () -> Unit) -> Unit)?) = Row(
-    Modifier.fillMaxWidth().heightIn(min = Tokens.tabbarH).padding(horizontal = Tokens.sp2),
-    verticalAlignment = Alignment.CenterVertically
-) {
-    IconBtn("arrow-left", "Back", onBack, tint = palette.fg)
-    Box(Modifier.weight(1f))
-    if (menu != null) MoreButton(icon = "ellipsis") { close -> menu(close) }
+private fun TaskMore(work: TaskWork, card: ItemRow, onEdit: () -> Unit, onDelete: () -> Unit) {
+    val copy = rememberCopyText()
+    val images = rememberTaskImages(work)
+    var copying by remember { mutableStateOf(false) }
+    RoundMore { close ->
+        DisposableEffect(Unit) { onDispose { copying = false } }
+        val line = @Composable { text: String, icon: String, act: () -> Unit ->
+            MenuItem(text, icon, {
+                close()
+                act()
+            })
+        }
+        if (copying) {
+            line("Copy link", "chain") { copy(rowLink("card", card.key), "Link") }
+            line("Copy title", "copy") { copy(card.shownTitle, "Title") }
+            card.text?.ifBlank { null }?.let { text -> line("Copy description", "copy") { copy(text, "Description") } }
+            return@RoundMore
+        }
+        MenuItem("Copy", "copy", { copying = true }, opens = true)
+        if (work.readOnly) return@RoundMore
+        MenuSeparator()
+        line("Edit task", "pen", onEdit)
+        line("Link a sketch", "chain") { work.linking = Linking() }
+        line("Draw a sketch", "sketch", work.first::show)
+        line("Add image", "picture", images.choosePhoto)
+        MenuSeparator()
+        DeleteItem("Delete task", close, onDelete)
+    }
 }
 
 @Composable
-internal fun DeleteItem(close: () -> Unit, onDelete: () -> Unit) = MenuItem("Delete", "trash", {
+internal fun DeleteItem(text: String, close: () -> Unit, onDelete: () -> Unit) = MenuItem(text, "bin", {
     close()
     onDelete()
 }, danger = true)
-
-// The same page, empty. What sets the task and Create task stay at the bottom, also over the keyboard.
-@Composable
-private fun NewTaskPage(
-    hub: Hub,
-    api: BoardApi,
-    act: BoardActions,
-    projects: List<String>,
-    onBack: () -> Unit,
-    onOpen: (ItemRow) -> Unit
-) {
-    val task = hub.board.new
-    val work = remember(task) {
-        val sketches = TaskSketches(api, { null }, { task.project })
-        TaskWork(hub, api, TaskText({ task.text }, task::text), sketches, null, task.uploads) {}
-    }
-    val make = {
-        val column = task.column
-        val profile = hub.codexFilter.value.takeIf { it != "all" } ?: "work"
-        act.add(task, profile)?.also {
-            task.clear()
-            hub.board.open(column)
-            hub.board.lists.getValue(column).requestScrollToItem(0)
-        }
-    }
-    val create = { if (make() != null) onBack() }
-    // The task's own chat draws, so the task is made first.
-    val draw: () -> Unit = {
-        val asked = work.first.text.trim()
-        work.first.refused = task.waitsFor
-        if (task.waitsFor == null) {
-            make()?.let { row ->
-                hub.board.drawIn(row.id, asked)
-                onOpen(row)
-            }
-        }
-    }
-    TaskOver(work, draw) {
-        CloseHeader("New task", onBack, title = true)
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState())
-                .padding(start = Tokens.listPad, end = Tokens.listPad, bottom = Tokens.sp8),
-            verticalArrangement = Arrangement.spacedBy(Tokens.sp4)
-        ) {
-            val body = remember { FocusRequester() }
-            TitleField(task.title, task::title, readOnly = false, onNext = { body.requestFocus() }, focus = true)
-            TaskBody(work, body)
-        }
-        NewTaskFoot(work, task, projects, create)
-    }
-}
 
 // Reads a sketch again when the server says that its next version began, ended or failed, and all of them when the
 // connection is back, since what was said meanwhile is lost.
@@ -298,7 +261,7 @@ private fun HearDrawings(work: TaskWork) {
 // The page with what opens over it: one sketch at its full size, the list a sketch is linked from, or the line for a
 // new one, which onDraw has drawn.
 @Composable
-private fun TaskOver(work: TaskWork, onDraw: () -> Unit, page: @Composable ColumnScope.() -> Unit) {
+internal fun TaskOver(work: TaskWork, onDraw: () -> Unit, page: @Composable ColumnScope.() -> Unit) {
     HearDrawings(work)
     work.text.sketches.forEach { key ->
         val tries = work.sketches[key].tries

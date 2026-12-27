@@ -81,7 +81,6 @@ fun Hub.saveOrigin(value: String) {
     codex.reset()
     setup.reset()
     elsewhere.reset()
-    boardWaits.reset()
     workspace.value = Workspace()
     chatsRead.value = false
     chatsFailed.value = false

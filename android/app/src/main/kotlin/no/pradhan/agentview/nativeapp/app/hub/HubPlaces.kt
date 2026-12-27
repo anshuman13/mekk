@@ -2,7 +2,9 @@ package no.pradhan.agentview.nativeapp.app.hub
 
 import no.pradhan.agentview.nativeapp.app.CARD_ROUTE
 import no.pradhan.agentview.nativeapp.app.CHAT_ROUTE
+import no.pradhan.agentview.nativeapp.app.FIND_CARD
 import no.pradhan.agentview.nativeapp.app.History
+import no.pradhan.agentview.nativeapp.app.NEW_CARD
 import no.pradhan.agentview.nativeapp.app.PROJECT_ROUTE
 import no.pradhan.agentview.nativeapp.app.Place
 import no.pradhan.agentview.nativeapp.app.Tab
@@ -59,15 +61,17 @@ private fun Hub.isGone(p: Place) = when (p.route) {
 }
 
 internal fun isGone(route: String, st: CodexState): Boolean {
+    if (route == NEW_CARD || route == FIND_CARD) return false
     val rows = when (route.substringBefore(':', "")) {
         "task" -> st.items
+        "card" -> st.items
         "meeting" -> st.meetings
         "wiki" -> st.pages
         "job" -> st.jobs
-        else -> return false
+        else -> null
     }
     val key = route.substringAfter(':').substringBefore('#')
-    return st.loaded && rows.none { it.key == key && !it.deleted }
+    return rows != null && st.loaded && rows.none { it.key == key && !it.deleted }
 }
 
 private val BOARD = Place(listRoute("board"))

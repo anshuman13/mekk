@@ -651,33 +651,38 @@ cards at the side, which the button at the right hides, say its status and how m
   a paste or a drop; a right click on one takes it out. Each goes under the line with the caret and the links already there, and
   typing goes on where it was (`shared/fixtures/task-line.json`)
 
-**Phone** (`codex/board/`): the list is `BoardFirst.kt`, with the search, New task and the menu in the header. The search
-(`BoardFind.kt`) is a page of its own, whose words and place stay while a task is open over it.
+**Phone** (`codex/board/`): the Board is laid out as in Linear's phone app. A round Back, the pill with New task and More, and
+the large title stand over the list; the title gets small in the header as the list scrolls, and the tabs stay under it
+(`BoardFrame.kt`). "Tasks" beside the title opens a menu with Tasks and Projects.
 
-Show by status brings four tabs under the title (Unrefined, Backlog, In progress, Done) and one list of the chosen one, with
-only the rows in view drawn. The filter icon opens the projects in a sheet. The chosen one stands beside the title, and rows then
-leave their project out. A tap on a row's status mark, or a long press on the row, opens the four statuses; a pick moves the task to the end of
-that status, with Undo. The tab is remembered on the phone, and each tab keeps its scroll place while the app runs. Read-only mode only opens tasks.
+- The tabs are All tasks, Active (In progress) and Backlog (Backlog and Unrefined). The icon in the chosen tab opens the filters
+  (`look/LookFilter.kt`): project and status, each with one value or more. A tap on "is" turns a filter around
+- More has Find in view, Display options and Copy link. Display options (`look/DisplaySheet.kt`) are the grouping, the order, which
+  done tasks show, the sub-tasks, the lines of a title and what a row shows. `look/Look.kt` has the rules, the same as the desktop's
+  `looks.rs`. This phone remembers all of it, and each list keeps its scroll place while the app runs
+- A tap on a row opens the task; the status changes there. Find in view (`BoardFind.kt`) is a page of its own, whose words and place
+  stay while a task is open over it
 
-A tap on the row opens the task as a page without the bottom bar (`TaskPage.kt`): title, Status and Project as chips that open a
-sheet, and the description. New project is on top of the Project sheet. Delete is in the menu, with Undo. Both texts are saved while you type, with the same question as on the
-desktop when another device changed them. The plus opens New task: the same page, empty, in the filtered project, with the chips,
-Link a sketch, Draw one, Add image and Create task above the keyboard. Create task and Draw one wait while an image uploads. What was
-typed there waits on this phone until the task is made, which then shows on top of its tab.
+A task (`TaskPage.kt`) has no bottom bar: its title, a panel with Status and Project, the description, Sub-tasks and Resources, which
+are its sketches and the chats that drew them (`TaskParts.kt`). A tap in the panel opens a picker over the page. More has Copy, Edit
+task, Link a sketch, Draw a sketch, Add image and Delete task, with Undo. Both texts are saved while you type, with the same question
+as on the desktop when another device changed them.
 
-Under the description are the subtasks (`Subtasks.kt`): a tap opens one, a tap on its mark has the statuses, and the plus asks for
-a name.
+New task (`NewTaskPage.kt`) starts in the project that the Board is filtered to, and has the panel and the icons for a sketch and an
+image above the keyboard. The arrow makes the task, and waits while an image uploads. What was typed there waits on this phone until
+the task is made, which then shows on top of its group.
 
-Projects (`ProjectsPage.kt`) is in the menu under Board: the same groups as on the desktop. A long press has Move up, Move
-down, Rename and Delete. A tap opens the project (`ProjectPage.kt`): its name, what it is for, New task, its open tasks with the done ones folded under Done, and Build,
-which opens a new chat with the open tasks in its box, not sent. Rename and Delete are in its menu.
+Projects (`ProjectsPage.kt`) lists them with what they are for and how much is done, under In progress, Not started and Done, with its
+own Display options. A project (`ProjectPage.kt`) has two tabs. Overview is what it is for, to type in, and its state. Tasks is the
+list of the Board with only its tasks. More has Copy link, Build, which opens a new chat with the open tasks in its box, not sent,
+Edit project for its name, and Delete project.
 
-- A sketch shows its top in a square, live in the web view that a design has there (`SketchFigure.kt`), with the same versions,
-  menu and gone state as on the desktop. Larger shows all of it over the page: a pinch zooms, a drag moves, and Back closes it
-- Under the sketch and in Larger stands the same field as on the desktop (`ChangeBox.kt`, `SketchAsk.kt`), with "Drawing version 4",
-  "Next: ..." and Retry over it. A tap in Larger pins a note as in the design step, and "2 notes to send" lists them. Typed words
+- A sketch opens from Resources over the whole page (`SketchFigure.kt`), live in the web view that a design has there, with the same
+  versions, menu and gone state as on the desktop: a pinch zooms, a drag moves, and Back closes it
+- Under it stands the same field as on the desktop (`ChangeBox.kt`, `SketchAsk.kt`), with "Drawing version 4",
+  "Next: ..." and Retry over it. A tap on it pins a note as in the design step, and "2 notes to send" lists them. Typed words
   stay until they are sent, also when the app closes; notes stay until it closes
-- Draw one opens a sheet for the line of text. In New task it needs a title, makes the task and opens it
+- Draw a sketch opens a sheet for the line of text. In New task it needs a title, makes the task and opens it
 - Link a sketch is a list as high as the window, with small pictures and a search (`LinkSheet.kt`). Images come from Add image or the
   keyboard; a long press on one takes it out
 

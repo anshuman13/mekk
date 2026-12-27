@@ -5,42 +5,39 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import no.pradhan.agentview.nativeapp.codex.Row
+import no.pradhan.agentview.nativeapp.codex.board.look.Listing
+import no.pradhan.agentview.nativeapp.codex.board.look.Look
 import no.pradhan.agentview.nativeapp.net.KeyValue
+import no.pradhan.agentview.nativeapp.net.decodeOrKeep
+import no.pradhan.agentview.nativeapp.net.protocolJson
 
-const val BOARD_VIEW_PREF = "board.view"
-const val BOARD_TAB_PREF = "board.tab"
+const val BOARD_LOOK_PREF = "board.look"
+const val BOARD_LISTING_PREF = "board.listing"
 
 // The open tasks of a project, the ones that are worked on first.
 private val WORK_FIRST = listOf(Column.InProgress, Column.Backlog, Column.Unrefined)
 
-// What the Board shows of its tasks: the project its tabs are filtered by, all they can be filtered by, each tab's
-// rows, and what its list has.
-class BoardRows(
-    val all: List<Row>,
-    val projectRows: List<Row>,
-    val project: String?,
-    val columns: Map<Column, List<Row>>,
-) {
+class RowGroup(val key: String, val label: String?, val rows: List<Row>)
+
+// The tasks of the Board with the task and the project each is in.
+class BoardRows(val all: List<Row>, val projectRows: List<Row>) {
     private val cards = linkParents(all.map { it.toCard() })
     private val byId = all.associateBy { it.id }
     private val linked = cards.associateBy { it.id }
     private val under = sortCards(cards).filter { it.parent != null }.groupBy { it.parent }
-        .mapValues { (_, cards) -> cards.mapNotNull { byId[it.id] } }
-
-    private val whole = viewCards(cards, BoardView())
+        .mapValues { (_, cards) -> rowsOf(cards) }
 
     val list = projectList(projectRows.map { ProjectRow(it.id, it.title, it.boardOrder, it.madeAt) }, cards)
     val projects = projects(cards, projectRows.mapNotNull { it.title })
 
-    // The projects and the tasks in progress of the list, and the new idea that waits longest.
-    val first = firstProjects(list, cards)
-    val going = whole.getValue(Column.InProgress).mapNotNull { byId[it.id] }
-    val idea = firstIdea(cards)?.let { byId[it.id] }
+    private fun rowsOf(cards: List<BoardCard>) = cards.mapNotNull { byId[it.id] }
+
+    fun groups(look: Look, now: Long): List<RowGroup> =
+        look.groups(cards, projects, now).map { RowGroup(it.key, it.label, rowsOf(it.cards)) }
 
     fun find(words: String, now: Long): FoundRows {
         val found = findCards(cards, words, now)
-        val rows = { hits: List<BoardCard> -> hits.mapNotNull { byId[it.id] } }
-        return FoundRows(rows(found.open), found.done.map { (month, hits) -> month to rows(hits) })
+        return FoundRows(rowsOf(found.open), found.done.map { (month, hits) -> month to rowsOf(hits) })
     }
 
     fun parentOf(card: Row): Row? = linked[card.id]?.parent?.let(byId::get)
@@ -51,8 +48,11 @@ class BoardRows(
     fun subtasks(card: Row): List<Row> = under[card.id].orEmpty()
 
     // Those of the project "" have none.
-    private fun inProject(project: String, column: Column) =
-        whole.getValue(column).filter { projectOf(it.project).orEmpty() == project }.mapNotNull { byId[it.id] }
+    private fun inProject(project: String, column: Column) = rowsOf(
+        sortCards(cards).filter {
+            it.parent == null && Column.of(it.board) == column && projectOf(it.project).orEmpty() == project
+        }
+    )
 
     fun tasksOf(project: String): List<Row> = WORK_FIRST.flatMap { inProject(project, it) }
 
@@ -68,15 +68,17 @@ class FoundRows(val open: List<Row>, val done: List<Pair<String, List<Row>>>) {
 
 fun progressOf(cards: List<Row>) = Progress.of(cards.mapNotNull { it.column })
 
-// Where you are on the Board. This phone remembers the project and the tab, and each tab keeps its own scroll place
-// while the app runs.
+// Where you are on the Board. This phone remembers how it shows the tasks and the projects, and each list keeps its
+// scroll place while the app runs.
 class BoardPlace(private val kv: KeyValue) {
-    private var view by mutableStateOf(readView(kv.get(BOARD_VIEW_PREF)))
-
-    var tab by mutableStateOf(Column.of(kv.get(BOARD_TAB_PREF)) ?: Column.Unrefined)
+    var look by mutableStateOf(kv.decodeOrKeep(BOARD_LOOK_PREF, Look.serializer(), Look()))
+        private set
+    var listing by mutableStateOf(kv.decodeOrKeep(BOARD_LISTING_PREF, Listing.serializer(), Listing()))
         private set
 
     val new = NewTask(kv)
+    val tasks = LazyListState()
+    val projects = LazyListState()
 
     // A task just made, of which a sketch is drawn as soon as its page opens, and what that shows.
     private var draws: Pair<String, String>? = null
@@ -87,54 +89,37 @@ class BoardPlace(private val kv: KeyValue) {
 
     fun takeDraw(card: String): String? = draws?.takeIf { it.first == card }?.second?.also { draws = null }
 
-    // The tabs show in place of the list.
-    val tabs get() = view.columns
-
-    fun showTabs(on: Boolean) = keep(view.copy(columns = on))
-
-    // The list and the list of projects keep their place too.
-    val first = LazyListState()
-    val projects = LazyListState()
-
-    val lists = Column.entries.associateWith { LazyListState() }
-
-    private var last: Pair<BoardView, BoardRows>? = null
-
-    fun open(to: Column) {
-        kv.put(BOARD_TAB_PREF, to.key)
-        tab = to
+    fun show(to: Look) {
+        look = to
+        kv.put(BOARD_LOOK_PREF, protocolJson.encodeToString(Look.serializer(), to))
     }
 
-    fun filter(project: String?) {
-        keep(view.copy(project = project))
-        lists.values.forEach { it.requestScrollToItem(0) }
+    fun show(to: Listing) {
+        listing = to
+        kv.put(BOARD_LISTING_PREF, protocolJson.encodeToString(Listing.serializer(), to))
     }
 
-    private fun keep(to: BoardView) {
-        view = to
-        kv.put(BOARD_VIEW_PREF, viewJson(to))
-    }
+    // The project a new task gets: the one that the Board shows alone.
+    val project get() = look.projects.takeIf { !it.not }?.values?.singleOrNull()?.ifEmpty { null }
 
-    // Grouped again only when a task or the project changed. The header and the page both ask.
+    private var last: BoardRows? = null
+
+    // Read again only when a task or a project changed. The header and the page both ask.
     fun rows(items: List<Row>): BoardRows {
-        val all = boardCards(items)
-        val own = projectRows(items)
-        last?.let { (by, rows) -> if (by == view && rows.all == all && rows.projectRows == own) return rows }
-        val cards = all.map { it.toCard() }
-        val names = own.mapNotNull { it.title }
-        val byId = all.associateBy { it.id }
-        // The list has all projects.
-        val by = if (view.columns) view else BoardView()
-        val columns = viewCards(cards, by, names).mapValues { (_, column) -> column.mapNotNull { byId[it.id] } }
-        return BoardRows(all, own, shownProject(cards, by, names), columns).also { last = view to it }
+        val (all, own) = boardCards(items) to projectRows(items)
+        last?.let { if (it.all == all && it.projectRows == own) return it }
+        return BoardRows(all, own).also { last = it }
     }
 }
 
-// The open sheets of the Board. Tasks are named by their key.
+// What is open over the Board and the Projects page.
 class BoardSheets {
     var filter by mutableStateOf(false)
-    var moving by mutableStateOf<String?>(null)
+    var display by mutableStateOf(false)
 
     // The name of a new project is asked.
     var naming by mutableStateOf(false)
+
+    // The words the projects are searched by, null while they are not.
+    var words by mutableStateOf<String?>(null)
 }

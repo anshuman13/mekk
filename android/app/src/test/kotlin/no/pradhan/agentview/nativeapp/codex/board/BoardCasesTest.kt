@@ -62,16 +62,6 @@ class BoardCasesTest {
         }
     }
 
-    @Test fun read() {
-        for (c in fixture("board-view").list("read")) {
-            val v = readView(c.optStr("text"))
-            val want = c.getValue("expected").jsonObject
-            assertEquals(c.str("name"), want.optStr("project"), v.project)
-            assertEquals(c.str("name"), want.getValue("columns").jsonPrimitive.content, "${v.columns}")
-            assertEquals("${c.str("name")} round trip", v, readView(viewJson(v)))
-        }
-    }
-
     private fun JsonObject.rows() = if ("rows" in this) strings("rows") else emptyList()
 
     @Test fun projects() {
@@ -83,23 +73,6 @@ class BoardCasesTest {
     private fun JsonObject.projectRows() = list("rows").map {
         val order = it.opt("board_order")?.jsonPrimitive?.double
         ProjectRow(it.str("id"), it.optStr("title"), order, it.optLong("made") ?: 0)
-    }
-
-    @Test fun first() {
-        for (c in fixture("board-view").list("first")) {
-            val cards = c.list("cards").map(::card)
-            val got = firstProjects(projectList(c.projectRows(), cards), cards).map {
-                listOf(it.name, it.progress.state.label)
-            }
-            val want = c.getValue("expected").jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.content } }
-            assertEquals(c.str("name"), want, got)
-        }
-    }
-
-    @Test fun idea() {
-        for (c in fixture("board-view").list("idea")) {
-            assertEquals(c.str("name"), c.optStr("expected"), firstIdea(c.list("cards").map(::card))?.id)
-        }
     }
 
     @Test fun find() {
@@ -129,15 +102,6 @@ class BoardCasesTest {
                 listOf(it.str("name"), it.optStr("row")) + counts + listOf(it.str("state"), it.int("percent"))
             }
             assertEquals(c.str("name"), want, got)
-        }
-    }
-
-    @Test fun cards() {
-        for (c in fixture("board-view").list("cards")) {
-            val got = viewCards(c.list("cards").map(::card), BoardView(c.optStr("project")), c.rows())
-            val columns = c.getValue("columns").jsonObject
-            val want = columns.keys.associateWith { columns.strings(it) }
-            assertEquals(c.str("name"), want, got.entries.associate { it.key.key to it.value.map { x -> x.id } })
         }
     }
 

@@ -23,18 +23,22 @@ data class DeepLink(
     val transcript: Boolean = false,
     // The Mac a chat is on.
     val mac: String? = null,
-    // A task, meeting or routine as a route: "task:<key>", "meeting:<key>" or "job:<key>".
+    // A row as a route: "task:<key>", "meeting:<key>", "job:<key>", a task of the Board as "card:<key>", or a project
+    // as "project:<name>".
     val row: String? = null,
     // The pull request that "page=pull" opens.
     val pr: Int? = null
 )
 
-private val ROW_PARAMS = mapOf("task" to "task", "meeting" to "meeting", "routine" to "job")
+private val ROW_PARAMS =
+    mapOf("task" to "task", "meeting" to "meeting", "routine" to "job", "card" to "card", "project" to "project")
 
 fun listOfRow(row: String) = DeepLink(
     view = when (row.substringBefore(':')) {
         "task" -> "tasks"
         "meeting" -> "meetings"
+        "card" -> "board"
+        "project" -> "projects"
         else -> "routines"
     }
 )

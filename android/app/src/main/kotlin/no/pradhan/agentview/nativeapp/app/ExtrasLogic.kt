@@ -193,7 +193,7 @@ fun pushedChatLink(id: String, session: String, mac: String, page: String = "", 
         .joinToString("") { (name, value) -> "&$name=${part(value)}" }
 }
 
-// `type` is task, meeting or routine.
+// `type` is task, meeting, routine, or card or project for the Board.
 fun rowLink(type: String, key: String) = "agentview://open?$type=${part(key)}"
 
 fun viewLink(view: String) = "agentview://open?view=$view"
