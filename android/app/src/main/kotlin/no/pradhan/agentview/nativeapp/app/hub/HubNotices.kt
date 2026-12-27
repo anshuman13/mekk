@@ -148,6 +148,8 @@ fun Hub.refreshNotices() {
     viewModelScope.launch(Dispatchers.IO) { waitingOf(app).show() }
 }
 
+internal fun Hub.blockedNotices() = notifier.kindsBlocked()
+
 // False when only Android's page for the kind can turn it on. Without the permission Android asks for that first.
 fun Hub.setNotice(kind: NoticeKind, on: Boolean): Boolean {
     val done = notifier.turn(kind, on)

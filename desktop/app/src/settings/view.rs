@@ -33,7 +33,7 @@ fn seg(id: &str, options: Vec<(String, String)>, current: &str, pick: Pick, cx: 
 }
 
 // A row of a settings card: the label over its muted hint, the control at the end.
-pub(super) fn setting(id: &str, label: &str, hint: &str, trailing: AnyElement, c: &Colors) -> AnyElement {
+fn setting(id: &str, label: &str, hint: &str, trailing: AnyElement, c: &Colors) -> AnyElement {
     div()
         .id(SharedString::from(format!("st-{id}")))
         .flex()
@@ -52,15 +52,6 @@ pub(super) fn setting(id: &str, label: &str, hint: &str, trailing: AnyElement, c
         )
         .child(trailing)
         .into_any_element()
-}
-
-// A muted line under a card.
-pub(super) fn footnote(text: impl Into<SharedString>, c: &Colors) -> Div {
-    div()
-        .px(kit::ROW_PAD)
-        .text_size(tokens::TEXT_SMALL)
-        .text_color(c.fg_muted)
-        .child(text.into())
 }
 
 impl Settings {
@@ -297,7 +288,7 @@ impl Settings {
 
     fn macs_notes(&self, c: &Colors) -> Vec<Div> {
         let problem = self.connect.as_ref().and_then(|x| x.netbird.clone());
-        problem.into_iter().map(|t| footnote(t, c)).collect()
+        problem.into_iter().map(|t| parts::footnote(t, c)).collect()
     }
 
     // The open group's page.
@@ -309,9 +300,7 @@ impl Settings {
             crate::theme::failed(cx, format!("Could not load these settings: {e}"), Some(retry), &c)
         });
         let page = match self.group {
-            "Notifications" => parts::column()
-                .child(parts::title("Notifications", "What makes a sound on this Mac", &c))
-                .child(self.notices_el(window, cx)),
+            "Notifications" => self.notices_el(window, cx),
             "Accounts" => parts::column()
                 .child(parts::title("Accounts", "The logins your sessions run on", &c))
                 .child(self.accounts_card(cx)),

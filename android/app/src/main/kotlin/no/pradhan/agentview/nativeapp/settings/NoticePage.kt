@@ -3,29 +3,24 @@ package no.pradhan.agentview.nativeapp.settings
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Banner
 import io.github.anshuman13.tilework.ListRow
-import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.SettingsRow
 import io.github.anshuman13.tilework.Status
-import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Toggle
 import io.github.anshuman13.tilework.Tokens
-import io.github.anshuman13.tilework.Type
-import io.github.anshuman13.tilework.palette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import no.pradhan.agentview.nativeapp.app.NoticeKind
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.blockedNotices
 import no.pradhan.agentview.nativeapp.app.hub.setNotice
 import no.pradhan.agentview.nativeapp.app.quiet.HOURS
 import no.pradhan.agentview.nativeapp.app.quiet.hourText
@@ -39,7 +34,7 @@ private const val LOOK_AGAIN_MS = 4_000L
 
 private val ABOUT = mapOf(
     NoticeKind.Approval to "A question, a plan or a request",
-    NoticeKind.Finished to "A chat or a build is done",
+    NoticeKind.Finished to "A session or a build is done",
     NoticeKind.Failed to "Something stopped by itself"
 )
 
@@ -49,33 +44,28 @@ private val ABOUT = mapOf(
 internal fun NoticeSettings(hub: Hub) {
     val on by hub.noticesSet.collectAsStateWithLifecycle()
     val granted by hub.granted.collectAsStateWithLifecycle()
+    val blocked = remember(on) { hub.blockedNotices() }
     val ctx = LocalContext.current
-    Column {
-        if (!granted) {
-            Banner(
-                "Notifications are turned off in Android",
-                Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp4),
-                status = Status.Warn,
-                action = "Allow",
-                onAction = { hub.wantsPermission.tryEmit(Unit) }
-            )
-        }
-        SectionHeader("On this phone")
-        NoticeKind.entries.forEach { k ->
+    if (!granted) {
+        Banner(
+            "Notifications are turned off in Android",
+            Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp4),
+            status = Status.Warn,
+            action = "Allow",
+            onAction = { hub.wantsPermission.tryEmit(Unit) }
+        )
+    }
+    val kinds = NoticeKind.entries.map { k ->
+        @Composable {
             ListRow(k.label, ABOUT[k], toggle = Toggle(k in on) { if (!hub.setNotice(k, it)) ctx.openChannel(k) })
         }
-        SettingsRow(
-            "Sound and vibration",
-            value = "In Android",
-            onClick = {
-                ctx.startActivity(
-                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
-                )
-            }
-        )
-        NightRows(hub)
     }
+    val sound = @Composable { SettingsRow("Sound and vibration", value = "In Android", onClick = ctx::openNotices) }
+    RowGroup(null, kinds + sound)
+    NoticeKind.entries.filter { it in blocked }.forEach {
+        GroupHint("${it.label} is blocked in Android. Turning it on opens Android’s page for it.")
+    }
+    NightRows(hub)
 }
 
 @Composable
@@ -91,30 +81,24 @@ private fun NightRows(hub: Hub) {
             store.waits.first { it.isNotEmpty() }
         }
     }
-    SectionHeader("Night")
-    ListRow(
-        "Quiet nights",
-        "On your phone and your Macs",
-        toggle = Toggle(quiet.on) { on -> hub.setQuiet { it.copy(on = on) } }
-    )
-    if (quiet.on) {
-        HourSetting("From", quiet.from, quiet.to) { h -> hub.setQuiet { it.copy(from = h) } }
-        HourSetting("To", quiet.to, quiet.from, "One message then says what waits for you") { h ->
-            hub.setQuiet { it.copy(to = h) }
+    val nights = @Composable {
+        val toggle = Toggle(quiet.on) { on -> hub.setQuiet { it.copy(on = on) } }
+        ListRow("Quiet nights", "On your phone and your Macs", toggle = toggle)
+    }
+    val hours = listOf<@Composable () -> Unit>(
+        { HourSetting("From", quiet.from, quiet.to) { h -> hub.setQuiet { it.copy(from = h) } } },
+        {
+            HourSetting("To", quiet.to, quiet.from, "One message then says what waits for you") { h ->
+                hub.setQuiet { it.copy(to = h) }
+            }
+        },
+        {
+            val toggle = Toggle(quiet.ring) { on -> hub.setQuiet { it.copy(ring = on) } }
+            ListRow("Ring when a session needs you or fails", toggle = toggle)
         }
-        ListRow(
-            "Ring when a chat needs you or fails",
-            toggle = Toggle(quiet.ring) { on -> hub.setQuiet { it.copy(ring = on) } }
-        )
-    }
-    if (waits.isNotEmpty()) {
-        Text(
-            waits,
-            Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp4),
-            style = Type.meta,
-            color = palette.fgMuted
-        )
-    }
+    )
+    RowGroup("Night", if (quiet.on) listOf(nights) + hours else listOf(nights))
+    if (waits.isNotEmpty()) GroupHint(waits)
 }
 
 // The night can't end at the hour it begins.
@@ -128,4 +112,8 @@ private fun Context.openChannel(k: NoticeKind) = startActivity(
     Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
         .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
         .putExtra(Settings.EXTRA_CHANNEL_ID, k.channel)
+)
+
+private fun Context.openNotices() = startActivity(
+    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
 )

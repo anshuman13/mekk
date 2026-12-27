@@ -1,17 +1,16 @@
 // Settings > Notifications. What shows on this computer is asked of its own server, as its notifications come from
 // there. The hours of the night hold on every device and go to the Mac in use, which tells the others.
-use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::*;
 use serde_json::{Value, json};
 
 use super::data::{NoticeKinds, NoticePage, Quiet};
-use super::view::{footnote, setting};
+use super::parts::{self, footnote};
 use super::{Settings, not_saved};
 use crate::net::{Api, local};
 use crate::theme::menu::{self, Entry};
-use crate::theme::{Colors, Theme, kit, tokens};
+use crate::theme::{Colors, Theme, kit};
 
 // How often the page is read again while a device still has the old hours.
 const LOOK_AGAIN: Duration = Duration::from_secs(4);
@@ -193,26 +192,28 @@ impl Settings {
                 .disabled(h == other)
             })
             .collect();
-        menu::select(id, hour(chosen), Rc::new(entries)).into_any_element()
+        menu::choose(id, entries).into_any_element()
     }
 
     pub(super) fn notices_el(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         self.look_again(window, cx);
         let c = Theme::of(cx).c;
-        let kinds = self.notices.kinds.now.clone().map(|k| self.kinds_card(&k, &c, cx));
-        let night = self.notices.quiet.now.clone().map(|q| self.night_card(&q, &c, cx));
+        let kinds = self.notices.kinds.now.clone().map(|k| self.kind_rows(&k, &c, cx));
+        let night = self.notices.quiet.now.clone().map(|q| self.night_rows(&q, &c, cx));
         let loads = (kinds.is_none() || night.is_none()) && self.notices.unread().is_none();
-        div()
-            .flex()
-            .flex_col()
-            .gap(tokens::SPACE_24)
-            .children(kinds)
-            .children(night)
+        let waits = self.notices.waits.clone();
+        let mut page = parts::column().child(parts::title("Notifications", "What makes a sound on this Mac", &c));
+        for (name, rows) in [("On this Mac", kinds), ("Night", night)] {
+            if let Some(rows) = rows {
+                page = page.child(parts::head(name, &c)).child(parts::card(rows, &c));
+            }
+        }
+        page.children((!waits.is_empty()).then(|| footnote(waits, &c)))
             .children(loads.then(|| kit::loading("st-notices-loading", 3)))
     }
 
-    fn kinds_card(&self, k: &NoticeKinds, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let kinds: [(&str, &'static str, &str, bool, FlipKind); 3] = [
+    fn kind_rows(&self, k: &NoticeKinds, c: &Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let kinds: [(&str, &'static str, &'static str, bool, FlipKind); 3] = [
             (
                 "needs",
                 "Needs you",
@@ -223,7 +224,7 @@ impl Settings {
             (
                 "finished",
                 "Finished",
-                "A chat or a build is done",
+                "A session or a build is done",
                 k.finished,
                 |k, on| k.finished = on,
             ),
@@ -234,43 +235,32 @@ impl Settings {
         let rows = kinds.map(|(id, label, hint, on, flip)| {
             let switch = kit::toggle(SharedString::from(format!("st-notice-{id}")), label, on, c)
                 .on_click(cx.listener(move |s, _, window, cx| s.set_kind(flip, !on, window, cx)));
-            setting(id, label, hint, switch.into_any_element(), c)
+            parts::row(SharedString::from(format!("st-{id}")), label, hint, c)
+                .child(switch)
+                .into_any_element()
         });
-        kit::group(kit::section("On this Mac", c), kit::list(rows.into(), kit::ROW_PAD, c))
+        rows.into()
     }
 
-    fn night_card(&self, q: &Quiet, c: &Colors, cx: &mut Context<Self>) -> Div {
+    fn night_rows(&self, q: &Quiet, c: &Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let switch = |id: &'static str, label: &'static str, on: bool, flip: FlipQuiet, cx: &mut Context<Self>| {
             kit::toggle(id, label, on, c)
                 .on_click(cx.listener(move |s, _, window, cx| s.set_quiet(|q| flip(q, !on), window, cx)))
-                .into_any_element()
         };
         let nights = switch("st-quiet", "Quiet nights", q.on, |q, on| q.on = on, cx);
-        let mut rows = vec![setting(
-            "quiet",
-            "Quiet nights",
-            "On your phone and your Macs",
-            nights,
-            c,
-        )];
+        let row = |id: &'static str, name: &'static str, under: &'static str| parts::row(id, name, under, c);
+        let mut rows = vec![row("st-nights", "Quiet nights", "On your phone and your Macs").child(nights)];
         if q.on {
-            let ring = "Ring when a chat needs you or fails";
+            let ring = "Ring when a session needs you or fails";
             let rings = switch("st-quiet-ring", ring, q.ring, |q, on| q.ring = on, cx);
             rows.extend([
-                setting("quiet-from", "From", "", self.hour_choice("st-from", q, true, cx), c),
-                setting(
-                    "quiet-to",
-                    "To",
-                    "One message then says what waits for you",
-                    self.hour_choice("st-to", q, false, cx),
-                    c,
-                ),
-                setting("quiet-rings", ring, "", rings, c),
+                row("st-quiet-from", "From", "").child(self.hour_choice("st-from", q, true, cx)),
+                row("st-quiet-to", "To", "One message then says what waits for you")
+                    .child(self.hour_choice("st-to", q, false, cx)),
+                row("st-quiet-rings", ring, "").child(rings),
             ]);
         }
-        let waits = &self.notices.waits;
-        kit::group(kit::section("Night", c), kit::list(rows, kit::ROW_PAD, c))
-            .children((!waits.is_empty()).then(|| footnote(waits.clone(), c)))
+        rows.into_iter().map(IntoElement::into_any_element).collect()
     }
 }
 

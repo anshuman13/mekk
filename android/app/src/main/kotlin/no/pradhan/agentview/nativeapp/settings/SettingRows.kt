@@ -66,7 +66,10 @@ internal fun ColumnScope.ScrolledPage(title: String, content: @Composable Column
 
 // Rows in one card, with a line between them. One that is null is left out.
 @Composable
-internal fun RowGroup(label: String?, vararg rows: (@Composable () -> Unit)?) {
+internal fun RowGroup(label: String?, vararg rows: (@Composable () -> Unit)?) = RowGroup(label, rows.toList())
+
+@Composable
+internal fun RowGroup(label: String?, rows: List<(@Composable () -> Unit)?>) {
     if (label != null) GroupName(label, first = true)
     Group(Modifier.padding(top = Tokens.sp4)) {
         rows.filterNotNull().forEachIndexed { i, row ->

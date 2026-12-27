@@ -138,6 +138,10 @@ class Notifier(private val app: Application) {
         return channel.importance != NotificationManager.IMPORTANCE_NONE
     }
 
+    // The kinds only Android's own page can turn on.
+    fun kindsBlocked(): Set<NoticeKind> =
+        NoticeKind.entries.filter { manager.getNotificationChannel(it.channel) != null && !channelOn(it) }.toSet()
+
     // Off removes the channel, on brings it back with the sound the user gave it. False when the user blocked it in
     // Android's settings: only they can turn it on again, there.
     fun turn(k: NoticeKind, on: Boolean): Boolean {

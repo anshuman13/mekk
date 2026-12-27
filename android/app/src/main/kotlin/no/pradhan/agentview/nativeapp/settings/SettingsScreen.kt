@@ -30,7 +30,8 @@ import no.pradhan.agentview.nativeapp.app.hub.setTheme
 import no.pradhan.agentview.nativeapp.app.menu.MCP_ROUTE
 import no.pradhan.agentview.nativeapp.app.menu.openMenu
 import no.pradhan.agentview.nativeapp.app.pageText
-import no.pradhan.agentview.nativeapp.app.push.PushSetting
+import no.pradhan.agentview.nativeapp.app.push.PushSettings
+import no.pradhan.agentview.nativeapp.app.push.rememberPushRow
 import no.pradhan.agentview.nativeapp.app.quiet.quietOf
 import no.pradhan.agentview.nativeapp.chat.router.RouterPage
 import no.pradhan.agentview.nativeapp.codex.setup.AccountsPage
@@ -44,6 +45,7 @@ private const val ACCOUNTS = "accounts"
 private const val OPENROUTER = "openrouter"
 private const val TEXT = "text"
 private const val NOTICES = "notices"
+private const val CLOSED = "closed"
 private const val FEATURES = "features"
 
 private val THEMES = listOf("" to "System", "light" to "Light", "dark" to "Dark")
@@ -76,6 +78,7 @@ internal fun SettingsScreen(hub: Hub, onBack: () -> Unit, onOrigin: () -> Unit, 
             OPENROUTER -> RouterPage(hub, up)
             TEXT -> SettingsPage("Text and code", up) { TextSettings(hub) }
             NOTICES -> SettingsPage("Notifications", up) { NoticeSettings(hub) }
+            CLOSED -> SettingsPage("When Mekk is closed", up) { PushSettings(hub, usedMac(hub)) }
             FEATURES -> SettingsPage("Feature use", up) { FeatureUse(hub) }
             else -> Column(Modifier.fillMaxSize()) {
                 FloatingHeader(onMenu = hub::openMenu)
@@ -117,13 +120,14 @@ private fun PhoneRows(hub: Hub, onPage: (String) -> Unit) {
     val quiet by quietOf(hub.app).now.collectAsStateWithLifecycle()
     val dark = theme == "dark" || (theme.isEmpty() && isSystemInDarkTheme())
     val looks = LOOKS.map { SettingChoice(it.id, it.name, (if (dark) it.dark else it.light).primary) }
+    val closed = rememberPushRow(hub, usedMac(hub)).value
     RowGroup(
         "This phone",
         { ChoiceSetting("Theme", THEMES, theme, onPick = hub::setTheme) },
         { ColourSetting("Colours", looks, themeOf(look).id, onPick = hub::setLook) },
         { SettingsRow("Text and code", value = "", onClick = { onPage(TEXT) }) },
         { SettingsRow("Notifications", value = noticesText(notices, quiet), onClick = { onPage(NOTICES) }) },
-        { PushSetting(hub, usedMac(hub)) }
+        { SettingsRow("When Mekk is closed", value = closed, onClick = { onPage(CLOSED) }) }
     )
 }
 

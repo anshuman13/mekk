@@ -41,21 +41,21 @@ data class PushState(
     fun registeredAt(url: String) = place(url).let { on && keys != null && it.sent == keys && it.refused.isEmpty() }
 }
 
-enum class PushTap { Install, TurnOn, Nothing, Renew, Send, Menu }
+enum class PushTap { Install, TurnOn, Nothing, OtherServer, Renew, Send, TurnOff }
 
 data class PushRow(val value: String, val line: String?, val tap: PushTap)
 
 private fun notSetUp(line: String, tap: PushTap) = PushRow("Not set up", line, tap)
 
-// The row "When Mekk is closed". When several lines apply, the first one here shows.
+// What "When Mekk is closed" says. When several lines apply, the first one here shows.
 fun pushRow(state: PushState, installed: Boolean, mac: String, macName: String, phoneReaches: Boolean): PushRow = when {
     !installed -> notSetUp("Install ntfy from F-Droid and set your server in it", PushTap.Install)
     state.failure.isNotEmpty() -> notSetUp(state.failure, PushTap.TurnOn)
-    !state.on -> PushRow("Off", "Set your own server as default in ntfy, then tap here", PushTap.TurnOn)
+    !state.on -> PushRow("Off", "Set your own server as default in ntfy, then turn it on", PushTap.TurnOn)
     state.keys == null -> PushRow("Setting up", null, PushTap.Nothing)
     else -> {
         val places = listOf(macName to state.place(mac), "Mordin" to state.place(MORDIN))
-        refusedRow(places) ?: PushRow("On", onLine(places, state.keys, phoneReaches), PushTap.Menu)
+        refusedRow(places) ?: PushRow("On", onLine(places, state.keys, phoneReaches), PushTap.TurnOff)
     }
 }
 
@@ -65,7 +65,7 @@ private fun refusedRow(places: List<Pair<String, PushPlace>>): PushRow? {
     return when {
         refused.isEmpty() -> null
         refused.any { it.second.refused == OTHER_SERVER } ->
-            notSetUp("Set ntfy to your own server first", PushTap.Renew)
+            notSetUp("Set ntfy to your own server first", PushTap.OtherServer)
         noServer != null -> {
             val where = if (noServer.url == MORDIN) "Mordin's Mac" else "this Mac"
             notSetUp("No ntfy server is set on $where", PushTap.Send)
