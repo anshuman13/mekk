@@ -195,7 +195,7 @@ and each session reports its driver's capabilities, so another provider can be a
 
 **A build tests each finished feature once.** In a Claude build Mekk checks and commits each finished piece itself, so the agent needs no rules for it. The build agent opens the app once, when its feature is done, and compares its screens with the sketches, because a wrong layout that came back from the review cost a whole extra round. The review does the rest. The rule is `TEST_RULE` in `shared/build/build.ts` (26 Dec 2026).
 
-**A build is made from tasks in Backlog.** What you agreed on stands on the task, so no agent has to read the chat. A build at night may only work out ideas and leave them in Unrefined backlog, since nobody has agreed to them yet (26 Dec 2026).
+**A build is made from tasks in Backlog.** What you agreed on stands on the task, so no agent has to read the chat. A build at night may only work out ideas and leave them in Unrefined, since nobody has agreed to them yet (26 Dec 2026).
 
 **One agent builds a whole feature, from one file.** An agent for each task read the same code and spec again every time: the first feature of one build wrote about 815,000 tokens over four tasks. The feature's file has what you agreed on, what was decided, the sketches and the tasks with their ticks, in place of a spec, notes and a file per task (26 Dec 2026).
 
@@ -246,3 +246,5 @@ and each session reports its driver's capabilities, so another provider can be a
 **A summary from your notes ends the search for a recording.** Mordin would otherwise find the recording later and write over a summary you had read and worked with. Look again in the menu still reads the recording when you ask for it (27 Dec 2026).
 
 **Your review of a pull request is kept on the server until it is sent.** GitHub can hold a review that is not sent, but it shows nothing of what you read, blocks a second one, and drops comments when a line is gone. Kept in `~/.mekk/pull-reviews.json`, you can begin on the phone and finish on the Mac, and a review that did not get through is still there. A second try first looks on GitHub, as a timeout does not say whether the first one landed (27 Dec 2026).
+
+**The server says what waits on the Board, with its words.** Both apps show its first row, so the Mac and the phone always agree, also about a build on another Mac. Only builds and plans made from tasks of the Board count, because a question of any other chat is not about a task here and stands on Home (27 Dec 2026).

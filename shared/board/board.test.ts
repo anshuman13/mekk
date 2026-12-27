@@ -2,23 +2,19 @@ import { each } from '../testEach';
 import { describe, expect, it } from 'bun:test';
 import moves from '../fixtures/board-moves.json';
 import sketches from '../fixtures/board-sketch.json';
-import tokens from '../fixtures/board-tokens.json';
 import view from '../fixtures/board-view.json';
 import {
   type BoardCard,
   type ProjectRow,
   columnOf,
   dropOrder,
-  formatTokens,
   linkBuildToCard,
   linkChat,
-  parseTokens,
   percentOf,
   projectList,
   projects,
   readView,
   sortCards,
-  tokenChip,
   viewCards,
 } from './board';
 import { imageLine, readParts, sketchLine, writeParts } from './sketch';
@@ -30,14 +26,6 @@ const card = (o: Partial<BoardCard> & { id: string }): BoardCard => ({
   group_name: null,
   made: 0,
   ...o,
-});
-
-describe('board tokens', () => {
-  each('parse ""', tokens.parse, (c) =>
-    expect(parseTokens(c.text)).toBe(c.value === 'invalid' ? undefined : (c.value as number | null)),
-  );
-  each('format', tokens.format, (c) => expect(formatTokens(c.n)).toBe(c.text));
-  each('chip', tokens.chip, (c) => expect(tokenChip(c.used, c.est)).toEqual(c.chip));
 });
 
 describe('board moves', () => {

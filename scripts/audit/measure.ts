@@ -29,7 +29,6 @@ const ROUTES = [
   '/api/dir?path=',
   '/api/mcp/config',
   '/api/usage',
-  '/api/board/specs',
   '/api/sketches',
   '/api/dev-servers',
 ];

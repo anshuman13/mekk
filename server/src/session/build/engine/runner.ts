@@ -80,7 +80,7 @@ export type RunnerDeps = {
   room?(b: EngineBuild): number | undefined;
   // The weekly usage in percent.
   week?(b: EngineBuild): number | undefined;
-  // Puts what a review found, and the feature works without, in Unrefined backlog.
+  // Puts what a review found, and the feature works without, in Unrefined.
   toBoard?(b: EngineBuild, feature: string, items: { title: string; text: string }[]): void;
   checkMs?: number;
 };

@@ -69,7 +69,7 @@ feature run side by side. A feature that only waits for an answer lets the next 
 - A task waits for those on its "After: task N" line (`schedule.ts`). They have to stand above it in the spec.
 - With `until` no task starts after that time, and what runs is finished. What you ask for later (Send back, a problem to fix, an answer, Start over, a new task or feature) is still built, with the tasks it comes after (`afterStop`). The rest waits for Build the rest or a new stop time. When all is built earlier the build ends, unless it was started with Find more work.
 - Find more work comes with a prompt (`more`): what to look for. The plan suggests one from its features and what stays as it is (`morePrompt`), and you can change it. `/build until HH:MM find more work` uses the suggested one.
-- The search starts when your own features are built or wait for you, and work you answer goes on beside it. A fresh agent takes the task in Unrefined backlog that helps you most, or a problem it saw in the app, works it out with its questions and a sketch, and saves it on the Board (`look_done`). It changes no code, and nothing is built from it before you have looked.
+- The search starts when your own features are built or wait for you, and work you answer goes on beside it. A fresh agent takes the task in Unrefined that helps you most, or a problem it saw in the app, works it out with its questions and a sketch, and saves it on the Board (`look_done`). It changes no code, and nothing is built from it before you have looked.
 - The build looks again and again until the stop time or the weekly limit, also after a search that found nothing. The next search is told where the earlier ones looked. After a search that failed it waits 15 minutes (`SEARCH_AGAIN_MS`). A search that runs at the stop time finishes.
 - A build with a stop time keeps what happened by the clock, in `night` of the `BuildView` (`engine/night.ts`). `look` marks the lines about the search.
 - `why` in the `BuildView` says in one line why such a build ended, is paused or waits: everything was built, nothing more was found, the 5-hour or weekly limit, a restart, a failed check, nothing was finished, your pause or your answer. After the stop time it names what is still built, such as "Goes on until Mute a chat is built". Without `why` the build simply runs until its stop time.
@@ -104,7 +104,7 @@ What the review finds goes one of four ways (`review_done`):
 | --- | --- |
 | Something small and local, where the file or sketch shows what is right | It fixes it itself. Mekk runs the check and commits it, and the recap lists it, since no one else has looked. |
 | Something agreed on that does not work, broke, can lose data or is unsafe, or a fix that changes saved data or how the apps talk to the server | It goes back to the Builder, in the same chat. |
-| Something real that the feature works without | It becomes a task in Unrefined backlog. |
+| Something real that the feature works without | It becomes a task in Unrefined. |
 | Something the feature's file does not settle | You find it in the recap, and the build goes on. |
 
 A failed check goes back to the Builder too. When its chat is gone, or was in another folder, the fix starts in a new one. Then the check and the review run again, and that review tests only what was fixed and what it may have broken. A difference in looks alone never starts another round.

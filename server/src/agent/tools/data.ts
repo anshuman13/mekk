@@ -13,7 +13,7 @@ import { defineTool, type ToolCtx } from './tool.js';
 export const DATA_RULES =
   "For the Board, the user's tasks and notes, meetings and scheduled jobs in Mekk, use mcp__mekk__board, tasks, meetings and jobs.";
 
-type Ctx = Pick<ToolCtx, 'cwd' | 'chatId'>;
+type Ctx = Pick<ToolCtx, 'cwd' | 'chatId'> & Partial<Pick<ToolCtx, 'host'>>;
 type Fields = Record<string, string | number | null | undefined>;
 // What a tool shows of a row, in the names it takes.
 type Shown = Record<string, unknown>;
@@ -96,7 +96,7 @@ type Card = HubRow & { board: string | null; group_name: string | null };
 export const boardTool = defineTool({
   name: 'board',
   description:
-    'The tasks of the Board. Add one only when the user wants it there. A new one lands in Unrefined backlog. Move it to Backlog only when the user has said yes to it. Read a task before you change its text.',
+    'The tasks of the Board. Add one only when the user wants it there. A new one lands in Unrefined. Move it to Backlog only when the user has said yes to it. Read a task before you change its text.',
   schema: {
     do: does,
     query,
@@ -105,7 +105,7 @@ export const boardTool = defineTool({
     column: z
       .enum(COLUMNS)
       .optional()
-      .describe('ideas (Unrefined backlog), planned (Backlog), building (In progress) or done.'),
+      .describe('ideas (Unrefined), planned (Backlog), building (In progress) or done.'),
     title: z.string().min(1).optional(),
     text,
     parent: z.string().nullable().optional().describe('The id of the task this is a part of.'),
@@ -132,7 +132,9 @@ export const boardTool = defineTool({
     if (a.do === 'add') {
       if (!a.title) return NO_TITLE;
       const group = a.project ?? parent?.group_name;
-      return addItem(ctx, { ...fields, group_name: group, status: CARD, board: FIRST_COLUMN });
+      // A build that adds one worked it out by itself.
+      const idea = ctx.host?.task ? { idea: 1 } : {};
+      return addItem(ctx, { ...fields, group_name: group, status: CARD, board: FIRST_COLUMN, ...idea });
     }
     if (!cards.some((r) => r.id === a.id)) return `Nothing on the Board has the id ${a.id}.`;
     await push(ctx.cwd, 'items', a.id as string, { ...fields, board: a.column });

@@ -106,7 +106,7 @@ export const addFound = (cwd: string, card: string | undefined, items: { title: 
       fresh.map(({ title, text }) => ({
         id: randomUUID(),
         profile: profileOf(cwd),
-        fields: { status: CARD, board: FIRST_COLUMN, title, text, group_name: project, repo: cwd },
+        fields: { status: CARD, board: FIRST_COLUMN, idea: 1, title, text, group_name: project, repo: cwd },
       })),
     );
   });

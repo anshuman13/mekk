@@ -325,12 +325,13 @@ export function viewOf(
     ...(why && { why }),
     ...(limits.full && { full: limits.full }),
     parts: featuresOf(b).map((f) => {
-      const { id, name, text, tasks, found } = f;
+      const { id, card, name, text, tasks, found } = f;
       const notBuilt = featureNotBuilt(build, f, limits);
       const done = build.tasks.filter((t) => tasks.includes(t.n) && t.step === 'done');
       const screens = (build.screens ?? []).filter((s) => featureOfScreen(build, s)?.id === id).map((s) => s.id);
       return {
         id,
+        ...(card && { card }),
         name,
         ...(text && { text }),
         ...(f.spec && { whole: true as const }),

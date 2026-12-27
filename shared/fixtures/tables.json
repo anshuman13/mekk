@@ -32,7 +32,8 @@
     "group_name",
     "parent",
     "focus",
-    "same_ask"
+    "same_ask",
+    "idea"
   ],
   "facts": [
     "text",

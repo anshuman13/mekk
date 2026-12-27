@@ -144,9 +144,9 @@ function lookBrief(b: EngineBuild) {
   const outs = b.build.steps?.flatMap((t) => (t.kind === 'look' && t.out) || []) ?? [];
   const list = (title: string, lines: string[]) => (lines.length ? ['', title, ...lines.map((l) => `- ${l}`)] : []);
   return [
-    `Every task of a build is built${until ? `, and there is time until ${hhmm(until)}` : ''}. Take the task in Unrefined backlog that helps the user most, or a problem you saw yourself in the app. Read the code and work it out: what it does, what happens when something goes wrong, what is left out, and a sketch if it has a screen. Add the questions only the user can answer, each with your suggestion. Save it on the task and leave it in Unrefined backlog. Change no code. Call look_done, and Mekk starts the next one while there is time.`,
+    `Every task of a build is built${until ? `, and there is time until ${hhmm(until)}` : ''}. Take the task in Unrefined that helps the user most, or a problem you saw yourself in the app. Read the code and work it out: what it does, what happens when something goes wrong, what is left out, and a sketch if it has a screen. Add the questions only the user can answer, each with your suggestion. Save it on the task and leave it in Unrefined. Change no code. Call look_done, and Mekk starts the next one while there is time.`,
     '',
-    `The project is ${b.home}. Find its tasks and save yours with the board tool: the column "ideas" is Unrefined backlog. ${READ_SKETCH_GUIDE}`,
+    `The project is ${b.home}. Find its tasks and save yours with the board tool: the column "ideas" is Unrefined. ${READ_SKETCH_GUIDE}`,
     ...list('The user said what to look for:', more ? [more] : []),
     ...list(
       'Worked out already, so leave these alone:',

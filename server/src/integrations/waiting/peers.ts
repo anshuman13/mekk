@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { type Quiet, quietShape } from '../../../../shared/quiet.js';
+import type { BoardWait } from '../../../../shared/protocol.js';
 import { type Ended, NOTHING_ENDED } from './ended.js';
 import { saidShape, type Said } from './morning.js';
 import type { WaitingRow } from './rows.js';
@@ -35,6 +36,16 @@ const row = z.object({
   build: z.object({ run: text, task: z.number().optional(), line: text.optional() }).optional(),
   ofTask: z.literal(true).optional(),
 });
+const boardWait = z.object({
+  kind: z.enum(['question', 'failed', 'built', 'plan']),
+  cards: z.array(text).max(500),
+  head: text,
+  text,
+  button: text,
+  chat: text,
+  run: text.optional(),
+  at: z.number(),
+});
 const end = z.object({ chat: text, title: text, mac: text, line: text, at: z.number() });
 // An older Mac sends only its rows and what is seen there.
 const list = z.object({
@@ -45,11 +56,13 @@ const list = z.object({
   phone: z.number().optional(),
   ended: z.object({ failed: z.array(end).max(500), built: z.array(end.extend({ run: text })).max(500) }).optional(),
   said: saidShape.optional(),
+  board: z.array(boardWait).max(500).optional(),
 });
 
 // What a Mac tells the others: its chats that wait, and the requests you look at there, which ring nowhere.
 // quiet: the hours of the quiet nights it has. phone: the `at` of those the phone has.
 // ended: what ended there since the evening before. said: the message of the morning it has.
+// board: what waits there of the tasks of the Board.
 export type OwnRows = {
   rows: WaitingRow[];
   seen: string[];
@@ -58,9 +71,10 @@ export type OwnRows = {
   phone?: number;
   ended?: Ended;
   said?: Said;
+  board?: BoardWait[];
 };
 
-type Peer = { rows: WaitingRow[]; seen: string[]; ended: Ended; up: boolean };
+type Peer = { rows: WaitingRow[]; seen: string[]; ended: Ended; board: BoardWait[]; up: boolean };
 type Deps = {
   find: () => Promise<string[]>;
   changed: () => void;
@@ -86,13 +100,14 @@ export class Peers {
   rows = () => [...this.all.values()].flatMap((p) => p.rows);
   seen = () => [...this.all.values()].flatMap((p) => p.seen);
   ended = () => [...this.all.values()].map((p) => p.ended);
+  board = () => [...this.all.values()].flatMap((p) => (p.up ? p.board : []));
   up = (url: string) => this.all.get(url)?.up === true;
   urls = () => [...this.all.keys()];
 
   private async look() {
     for (const url of await this.d.find().catch(() => [])) {
       if (this.all.has(url)) continue;
-      const peer: Peer = { rows: [], seen: [], ended: NOTHING_ENDED, up: false };
+      const peer: Peer = { rows: [], seen: [], ended: NOTHING_ENDED, board: [], up: false };
       this.all.set(url, peer);
       void this.follow(url, peer);
     }
@@ -119,6 +134,7 @@ export class Peers {
     const { failed, built } = got.data.ended ?? NOTHING_ENDED;
     const from = <E extends object>(e: E) => ({ ...e, from: url });
     peer.ended = { failed: failed.map(from), built: built.map(from) };
+    peer.board = (got.data.board ?? []).map(from);
     this.d.heard(url, got.data);
     const back = !peer.up;
     peer.up = true;

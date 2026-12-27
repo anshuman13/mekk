@@ -36,6 +36,8 @@ export function waitingRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
     }, press),
     // The chats that wait on the other Macs and what ended on all, for the cards of the apps, and a press on such a card.
     'GET /api/waiting/others': entry(() => d.waiting.others()),
+    // What waits of the tasks of the Board, on all Macs.
+    'GET /api/board/waits': entry(() => ({ rows: d.waiting.boardWaits() })),
     'POST /api/waiting/press': entry(
       ({ body }) => (d.waiting.press(body) ? { ok: true } : failed(410, 'This request is gone')),
       cardPress,

@@ -51,6 +51,7 @@ val ITEM_FIELDS = listOf(
     "parent",
     "focus",
     "same_ask",
+    "idea",
 )
 val SYNCED_FIELDS = mapOf(
     "items" to ITEM_FIELDS,

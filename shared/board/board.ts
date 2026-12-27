@@ -1,7 +1,7 @@
 // The planning board's rules, also in Android (codex/board/BoardLogic.kt) and the desktop app (hub/board/rules.rs).
-// Cases in shared/fixtures/board-moves.json and board-view.json run on all sides, board-tokens.json here and on Android.
+// Cases in shared/fixtures/board-moves.json and board-view.json run on all sides.
 
-// The stored values, in order: Unrefined backlog, Backlog, In progress, Done.
+// The stored values, in order: Unrefined, Backlog, In progress, Done.
 export const COLUMNS = ['ideas', 'planned', 'building', 'done'] as const;
 export type Column = (typeof COLUMNS)[number];
 
@@ -17,29 +17,6 @@ export function columnOf(board: string | null | undefined): Column | null {
   if (board === 'dropped') return null;
   if (board === 'check') return 'building';
   return COLUMNS.find((c) => c === board) ?? FIRST_COLUMN;
-}
-
-export function parseTokens(text: string): number | null | undefined {
-  const t = text.trim();
-  if (!t) return null;
-  const m = /^(\d+(?:\.\d+)?)\s*([kKmM]?)$/.exec(t);
-  if (!m) return undefined;
-  const scale = { '': 1, k: 1e3, m: 1e6 }[m[2].toLowerCase() as '' | 'k' | 'm'];
-  return Math.round(Number(m[1]) * scale);
-}
-
-const short = (n: number) => (n < 10 ? String(Math.round(n * 10) / 10) : String(Math.round(n)));
-
-export function formatTokens(n: number): string {
-  if (n < 1000) return String(Math.round(n));
-  if (n < 999_500) return `${short(n / 1e3)}k`;
-  return `${short(n / 1e6)}M`;
-}
-
-export function tokenChip(used: number | null, est: number | null): { text: string; over: boolean } | null {
-  if (!used && !est) return null;
-  const u = formatTokens(used ?? 0);
-  return est ? { text: `${u} / ${formatTokens(est)}`, over: (used ?? 0) > est } : { text: u, over: false };
 }
 
 // What a card needs for its place: made is its creation time, group_name its project.
@@ -146,12 +123,6 @@ export function viewCards<C extends BoardCard>(cards: C[], view: BoardView, rows
 }
 
 export const cardChats = (chats: string | null | undefined) => (chats ?? '').split(/\s+/).filter(Boolean);
-
-// What the server answers for a card (POST /api/board): its linked chats' tokens and its spec's task boxes.
-export type CardTokens = { input: number; output: number; cacheWrite: number; cacheRead: number };
-export type CardSpec = { done: number; total: number } | { missing: true };
-export type CardInfo = { tokens: CardTokens; spec?: CardSpec };
-export type CardAsk = { id: string; chats: string[]; repo?: string | null; spec?: string | null };
 
 export function linkChat(chats: string | null | undefined, chat: string): string | null {
   const ids = cardChats(chats);

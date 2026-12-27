@@ -343,6 +343,8 @@ clears them. The build is the one of `b4`. An address and a name before the word
 `POST /stub/meeting` puts the meeting Rollout review of today in a state (`scripts/stub/meeting.ts`): `filled` (three tasks to approve, more in two
 other meetings, six decisions, a pin, a link and a transcript of 90 minutes), `fifteen` (15 tasks), `handled`, `room` (the question about the microphone),
 or without a summary `looking`, `missing`, `failed` and `full`. Look again, another kind and Use my notes take a step of `/stub/pace` and end as the state says.
+`POST /stub/board` puts what waits on top of the Board (`scripts/stub/board.ts`): some of `question`, `failed`, `built`, `plan` and `idea`, or `none`. Its
+button opens a chat of the list below, and an opened build no longer waits.
 The chats `b1` to `b7` have builds on the engine: a plan, a running build, a question, a finished one, one at night, the morning after and one that is being designed. `POST /stub/engine` with `asks`
 makes a task of `b2` ask, and `check` ends its feature with a check that waits for you.
 Pull requests in the stub (`scripts/stub/pulls.ts`) are #6 with a failed check and a long review, #8 that passes and #9 without checks.

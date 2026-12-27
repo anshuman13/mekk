@@ -108,7 +108,7 @@ function foundOf(b: EngineBuild, parts: BuildResult['parts']): BuildResult['foun
 // What it worked out with the time that was left.
 const ideasOf = (b: EngineBuild) =>
   (b.build.steps ?? []).flatMap(({ out }) =>
-    out?.idea ? [{ title: out.idea, detail: 'An idea it worked out. It is in Unrefined backlog.' }] : [],
+    out?.idea ? [{ title: out.idea, detail: 'An idea it worked out. It is in Unrefined.' }] : [],
   );
 
 export function resultOf(b: EngineBuild): BuildResult {

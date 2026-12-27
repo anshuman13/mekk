@@ -227,21 +227,6 @@ export function tokensByDay(account: UsageKey, since: number): UsageDay[] {
     .all(account, since) as UsageDay[];
 }
 
-export function tokensByChat(chats: string[]): Map<string, Omit<UsageDay, 'day'>> {
-  const out = new Map<string, Omit<UsageDay, 'day'>>();
-  for (let i = 0; i < chats.length; i += 500) {
-    const part = chats.slice(i, i + 500);
-    const rows = store()
-      .query(
-        `SELECT chat, SUM(input) AS input, SUM(output) AS output, SUM(cache_write) AS cacheWrite, SUM(cache_read) AS cacheRead
-         FROM calls WHERE chat IN (${part.map(() => '?').join(', ')}) GROUP BY chat`,
-      )
-      .all(...part) as (Omit<UsageDay, 'day'> & { chat: string })[];
-    for (const { chat, ...t } of rows) out.set(chat, t);
-  }
-  return out;
-}
-
 export function getMeta(key: string) {
   return (store().query('SELECT value FROM meta WHERE key = ?').get(key) as { value: string } | null)?.value ?? null;
 }

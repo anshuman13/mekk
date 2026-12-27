@@ -424,22 +424,15 @@ const cards = () => [
     parent: 'card-offline',
     project: 'Till',
   }),
+  card('card-lamp', 'Change the lamp in the window', 'planned', 5, {}),
+  card('card-tags', 'Print the price tags on one page', 'done', 2, { project: 'Price tags', moved: 3 }),
+  card('card-tag-size', 'Two sizes of price tags', 'done', 3, { project: 'Price tags', moved: 34 }),
+  project('project-tags', 'Price tags', 0, 'Price tags that fit the shelves.'),
   project('project-till', 'Till', 1, 'The till keeps working when the shop has no network.'),
   project('project-app', 'Shop app', 2),
   project('project-hours', 'Opening hours', 3),
   card('card-sheet', 'Read the opening hours from the sheet', 'dropped', 1, { repo: 1, moved: 5 }),
 ];
-
-// What `/api/board` answers for the cards with a chat or a spec.
-export const boardInfo = () => {
-  const used = (n: number) => ({ input: n * 0.02, output: n * 0.03, cacheWrite: n * 0.15, cacheRead: n * 0.8 });
-  return {
-    'card-hours': { tokens: used(0), spec: { done: 0, total: 9 } },
-    'card-search': { tokens: used(640_000), spec: { done: 5, total: 12 } },
-    'card-import': { tokens: used(260_000) },
-    'card-links': { tokens: used(90_000), spec: { done: 4, total: 4 } },
-  };
-};
 
 export const page = (id: string, section: string, title: string, sort: number, summary: string, days = 3) =>
   row('pages', `page-${id}`, back(days), { title, section, sort, summary });

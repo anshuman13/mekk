@@ -527,20 +527,25 @@ To review also has the actions nobody took. There is no Not mine list, and a per
 
 ### Board
 
-A planning board of tasks in Unrefined backlog, Backlog, In progress and Done. You move them by hand, and a
+A planning board of tasks in Unrefined, Backlog, In progress and Done. You move them by hand, and a
 build moves its own: to In progress when it starts and to Done when it is built (`server/src/board/builds.ts`). The rules are in
 `shared/board/board.ts` and `shared/board/sketch.ts` with `shared/fixtures/board-*.json`.
 
 - A card is an `items` row with status `card`, so it syncs and shows in Search but not in Tasks or Today
-- The stored columns are `ideas`, `planned`, `building` and `done`. A missing or unknown value is Unrefined backlog, `check` from
+- The stored columns are `ideas`, `planned`, `building` and `done`. A missing or unknown value is Unrefined, `check` from
   before is In progress, and a card stored as `dropped` is not on the board
-- A new card lands in Unrefined backlog, also when an agent makes it with the `board` tool; the plus of a column makes it there
+- A new card lands in Unrefined, also when an agent makes it with the `board` tool; the plus of a column makes it there
 - The board has every card, work and personal; Show does not apply to it
 - A project is the card's `group_name`. It can have a row of its own, an `items` row with status `project`: `title` is its name,
   `text` what it is for and `board_order` its place. One that only cards name comes after those, by name, and gets its row when its
   summary or place is changed. A rename writes the new name to all its cards, and Delete leaves them on the board without a project
+- What waits for you comes from `GET /api/board/waits` (`server/src/integrations/waiting/board.ts`): the builds and plans made from
+  tasks of the Board, on all Macs that answer. A question comes first, then what was not built, what is built and a plan, and of two
+  of a kind the one that waits longest. A build that ended goes once its chat was opened. A question of a build for the night is
+  there at once, and a muted chat counts too
+- A task that a build put in Unrefined by itself has `idea` 1, until you open or move it
 - A card with `parent` is a subtask of that card and has its project. There is one level: a card whose parent is gone or is a
-  subtask itself stands alone. Subtasks are on the page of their task and not on the board. They start in Unrefined backlog
+  subtask itself stands alone. Subtasks are on the page of their task and not on the board. They start in Unrefined
 - A project is as far as its tasks, and a task as its subtasks: the share that is done, rounded down. Its mark is grey before
   anything started, then yellow, and green when all are done. Nothing moves a task to Done by itself
 - The filter shows one project or all, and a new card gets the filtered project. The desktop keeps it on the Mac in

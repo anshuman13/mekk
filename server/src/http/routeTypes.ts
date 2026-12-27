@@ -25,7 +25,7 @@ export type RouteDeps = {
   PORT: number;
   waiting: Pick<
     Waiting,
-    'follow' | 'press' | 'desktop' | 'list' | 'hours' | 'forMorning' | 'others' | 'say' | 'opened'
+    'follow' | 'press' | 'desktop' | 'list' | 'hours' | 'forMorning' | 'others' | 'boardWaits' | 'say' | 'opened'
   >;
   apk: Pick<ReturnType<typeof apkShare>, 'version' | 'file' | 'peerBuilt'>;
 };

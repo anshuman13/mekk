@@ -33,6 +33,8 @@ export const TABLES: Record<string, string[]> = {
     'parent',
     'focus',
     'same_ask',
+    // 1 on a task of the Board that a build made by itself, until you open or move it.
+    'idea',
   ],
   facts: [
     'text',

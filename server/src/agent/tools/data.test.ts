@@ -52,7 +52,7 @@ test('a task that is there already is not added again', async () => {
   expect(pushed().map((p) => p.fields.status)).toEqual(['open', 'note']);
 });
 
-test('a new task of the Board lands in Unrefined backlog, and a moved one where it goes', async () => {
+test('a new task of the Board lands in Unrefined, and a moved one where it goes', async () => {
   holds({ items: [{ id: 'c', status: 'card', title: 'Print labels', board: 'planned', group_name: 'Shop' }] });
   await boardTool.handler({ do: 'add', title: 'Search by voice', column: 'building', parent: 'c' }, ctx);
   await boardTool.handler({ do: 'change', id: 'c', column: 'building' }, ctx);
@@ -64,6 +64,12 @@ test('a new task of the Board lands in Unrefined backlog, and a moved one where 
     board: 'ideas',
   });
   expect(pushed()[1]).toMatchObject({ id: 'c', fields: { board: 'building' } });
+});
+
+test('a task that a build adds by itself is marked as an idea', async () => {
+  holds({ items: [] });
+  await boardTool.handler({ do: 'add', title: 'Search by voice' }, { cwd, host: { task: {} } } as never);
+  expect(pushed()[0].fields).toMatchObject({ board: 'ideas', idea: 1 });
 });
 
 test('each tool finds and changes only what is its own', async () => {

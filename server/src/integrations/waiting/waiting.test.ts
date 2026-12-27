@@ -83,7 +83,7 @@ beforeEach(() => {
   atMac = false;
   screen = new Set();
   live.runs = [];
-  view = { questions: [] };
+  view = { parts: [], steps: [], questions: [] };
   set();
 });
 
@@ -207,6 +207,8 @@ describe('the morning after a quiet night', () => {
 
   it('shows one message and nothing else, also after a restart', async () => {
     view = {
+      parts: [],
+      steps: [],
       screens: [{ real: {} }, { real: {} }, { real: {}, accepted: true }, {}] as BuildView['screens'],
       tasks: [{ state: 'aside' }, { state: 'done' }] as BuildView['tasks'],
     };
@@ -312,7 +314,7 @@ describe('a build', () => {
 
   it('shows its question', async () => {
     live.runs = [run];
-    view = { questions: [{ kind: 'task', task: 2, needs: { text: 'Which colour?' } }] };
+    view = { parts: [], steps: [], questions: [{ kind: 'task', task: 2, needs: { text: 'Which colour?' } }] };
     set(building);
     await look(server());
     expect(sent[0]).toMatchObject({ title: 'Chat 1, on Studio', subtitle: 'Which colour?' });

@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { gitEnv } from '../../../testing.js';
-import { specCounts, listSpecs } from '../board/board.js';
 import { newLists } from '../session/build/design/designFiles.js';
 import { listSketches, readFileWithOriginal, writeFileText } from './files.js';
 import { moveProject, onDisk, promptOnDisk } from './mekk.js';
@@ -70,8 +69,6 @@ test('a project with a running build stays and is read and written in the old fo
   let asked = 0;
   await moveProject(cwd, () => asked++ > 0);
   expect(existsSync(`${cwd}/.mekk`)).toBe(false);
-  expect(await specCounts(cwd, '.mekk/specs/a.md')).toEqual({ done: 1, total: 2 });
-  expect(await listSpecs(cwd)).toEqual(['.agentview/specs/a.md']);
   expect((await listSketches(cwd)).map((s) => s.path)).toEqual(['.agentview/sketches/s.html']);
   expect(newLists(cwd, 0).map((l) => l.slug)).toEqual(['a']);
   expect(onDisk(`${cwd}/.mekk/specs/new.md`)).toBe(`${cwd}/.agentview/specs/new.md`);
@@ -89,7 +86,6 @@ test('a path stored before the move opens after it', async () => {
       stored.startsWith('/') ? `Build ${stored}.` : 'Build .mekk/specs/a.md.',
     );
   }
-  expect(await specCounts(cwd, '.agentview/specs/a.md')).toEqual({ done: 1, total: 2 });
   await writeFileText(cwd, '.agentview/specs/a.md', 'edited');
   expect(readFileSync(`${cwd}/.mekk/specs/a.md`, 'utf8')).toBe('edited');
   expect(existsSync(`${cwd}/.agentview`)).toBe(false);

@@ -33,13 +33,11 @@ import {
   searchAll,
 } from '../agent/allChats.js';
 import { readMarks, rowMark, seenRoute } from '../agent/claude/sessions/seen.js';
-import { continuations, firstUserAfter, listSides, listSpawned, rowOf, spawnedOf } from '../agent/spawned.js';
-import { boardInfo, listSpecs } from '../board/board.js';
+import { continuations, firstUserAfter, listSides, listSpawned, rowOf } from '../agent/spawned.js';
 import { cardImage, madeSketch, sketchFile, TASK_IMAGES, type SketchAsk } from '../board/sketch.js';
 import { heldBody, hold, holdFile, type Held } from '../board/held.js';
 import { bringIn, heldDesign, sharedDesigns, sharedFile, sharedPicture, sharedSketch } from '../board/share.js';
 import { fileReply, sketchBody } from './designRoutes.js';
-import { tokensByChat } from '../usage/store.js';
 import { rootOf } from '../../../shared/chat/subChats.js';
 import { groupOf, listLinks, roundOf } from '../agent/subChats.js';
 import { wholeOutput } from '../agent/steps.js';
@@ -273,22 +271,6 @@ export function sessionRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
         }),
       );
     }),
-    // The planning board's cards: the tokens of their linked chats (with sub-chats and builds) and their spec's boxes.
-    'POST /api/board': entry(
-      ({ body }) => boardInfo(body.cards, { groupOf, spawnedOf, tokensByChat }),
-      z.object({
-        cards: z
-          .array(
-            z.object({
-              id: z.string(),
-              chats: z.array(z.string()).max(100),
-              repo: z.string().nullish(),
-              spec: z.string().nullish(),
-            }),
-          )
-          .max(1000),
-      }),
-    ),
     'GET /api/board/sketch': entry(
       async ({ url }) => (await sharedSketch(sketchAsk(url))) ?? failed(404, 'This task has no such sketch'),
     ),
@@ -332,7 +314,6 @@ export function sessionRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
     'POST /api/board/image': entry(async ({ req, url }) => ({
       path: await savePaste(req, url.searchParams.get('name') ?? '', TASK_IMAGES, true),
     })),
-    'GET /api/board/specs': entry(({ url }) => listSpecs(url.searchParams.get('cwd') ?? '')),
     // The builds a chat started, for the build card: each with its run state, ticked tasks of its spec and last round.
     'ANY /api/chat/spawned': entry(async ({ url }) => {
       const ids = await groupOf(url.searchParams.get('session') ?? '');

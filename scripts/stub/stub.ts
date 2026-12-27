@@ -52,6 +52,7 @@
 // POST /stub/quiet sets the quiet nights: `on`, `off`, `ring`, `22 7`, or `behind` for a device that has the old hours.
 // POST /stub/meeting puts the meeting Rollout review in a state (meeting.ts): `filled`, `fifteen`, `handled`, `looking`, `missing`,
 // `failed`, `full` or `room`. A look for its recording then ends as the state says, after a step of /stub/pace.
+// POST /stub/board puts what waits on the Board (board.ts): some of `question`, `failed`, `built`, `plan` and `idea`, or `none`.
 import chat from './fixtures/chat.json';
 import diagram from './fixtures/diagram.json';
 import earlier from './fixtures/earlier.json';
@@ -83,7 +84,8 @@ import { financeGet, financeWrite, refreshed, setFinance } from './finance';
 import { setCopies } from './copies';
 import { DROPPED, failingGit, full, gitGet, gitHubSignedIn, gitWrite, HOOK, setGit } from './git';
 import { hubSync, searchTranscripts, setHub, transcript } from './hub';
-import { ASK_ALAN, boardInfo } from './hubRows';
+import { BOARD_STATES, boardOpened, boardWaits, setBoard } from './board';
+import { ASK_ALAN } from './hubRows';
 import { largeGet } from './large';
 import { LARGE_CHATS } from './longChat';
 import { changeOnDisk, fillProject, projectChanges, projectGet, projectWrite, textOf } from './project';
@@ -1327,7 +1329,7 @@ const GET: Record<string, (u: URL) => unknown> = {
   '/api/assistant/photo': () => ({ name: '00000000-0000-4000-8000-000000000001.jpg' }),
   '/api/assistant/transcripts/search': searchTranscripts,
   '/api/assistant/transcript': (u) => transcript(u) ?? json({ error: 'No transcript' }, 404),
-  '/api/board': boardInfo,
+  '/api/board/waits': boardWaits,
   '/api/board/sketch': (u) => cardSketch(u) ?? json({ error: 'This task has no such sketch' }, 404),
   '/api/board/sketch/file': (u) => new Response(sketchPage(u), html),
   '/api/board/designs': linkable,
@@ -1583,6 +1585,7 @@ function view(body: string) {
   const asked = /^\{"type":"view","id":"([\w-]+)"\}$/.exec(body)?.[1];
   if (!asked) return;
   viewed = asked;
+  boardOpened(asked);
   send(initMessages(asked)[0]);
   // The init is c1 as it was before any state was put on it.
   if (asked === 'c1') sendStates();
@@ -1767,6 +1770,7 @@ const SCRIPTS: Record<string, (body: string, u: URL) => Response | Promise<Respo
     const error = setPulls(body);
     return error ? json({ error }, 400) : json({ ok: true });
   },
+  board: (body) => (setBoard(body) ? json({ ok: true }) : json({ error: `body: ${BOARD_STATES.join(', ')}` }, 400)),
   meeting: (body) =>
     setMeeting(body.trim())
       ? json({ ok: true })

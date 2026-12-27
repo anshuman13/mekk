@@ -270,7 +270,7 @@ async function toTheEnd(session: string, before: BuildView) {
   await until('the tasks to be done', () => Object.values(CARDS).every((id) => columnOf(id) === 'done'));
   check(true, 'the tasks on the Board are Done');
   const idea = [...board.values()].find((r) => r.fields.title === IDEA);
-  check(idea?.fields.board === 'ideas', 'what the review found besides is in Unrefined backlog');
+  check(idea?.fields.board === 'ideas', 'what the review found besides is in Unrefined');
 
   await act(session, { op: 'send_back', screen: 'order', text: 'Make it smaller' });
   const again = await until('the end after the screen went back', async () => {

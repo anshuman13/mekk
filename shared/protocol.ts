@@ -676,6 +676,8 @@ export type FeatureState = 'waiting' | 'running' | 'paused' | 'done';
 // One feature of a build, which comes from a part of its plan. They are built one after the other, in this order.
 export type BuildFeature = {
   id: string;
+  // The task of the Board it is made from.
+  card?: string;
   // Empty for the only one of a build from a spec without a plan.
   name: string;
   // What it does.
@@ -765,6 +767,21 @@ export type BuildView = BuildSummary & {
   // Everything that waits for you, in the order to show it: the check command, then the tasks and steps by their place.
   // Also what was left open when the build ended. One of kind `task` without answers failed, and has `notBuilt` too.
   questions: BuildQuestion[];
+};
+
+// GET /api/board/waits answers { rows: BoardWait[] }: what of the tasks of the Board waits for you on all Macs, the first
+// one first. cards: the tasks it is about. from: the address of the Mac it is on; the one that answers without it.
+// at: since when. A new idea is not among them, because the task itself says so (`idea`).
+export type BoardWait = {
+  kind: 'question' | 'failed' | 'built' | 'plan';
+  cards: string[];
+  head: string;
+  text: string;
+  button: string;
+  chat: string;
+  run?: string;
+  at: number;
+  from?: string;
 };
 
 // GET /api/build/run/history?chat=&run= answers BuildDecision[], oldest first.

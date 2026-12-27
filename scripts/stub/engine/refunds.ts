@@ -245,7 +245,7 @@ export const recapOf = (ids: string[], email: boolean): StepOut => ({
   unchecked: ['A refund to a real card'],
 });
 
-// What the build worked out at night, once all was built. Each is on the Board in Unrefined backlog.
+// What the build worked out at night, once all was built. Each is on the Board in Unrefined.
 export const LOOK_FOR = 'Try the refunds as a customer and as staff, and work out what is awkward.';
 export const IDEAS = ['Show the day in the refund list', 'Reasons in one report'];
 

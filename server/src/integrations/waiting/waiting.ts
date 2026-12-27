@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { BuildView, ChatRun, LiveChat, PendingRequest } from '../../../../shared/protocol.js';
+import type { BoardWait, BuildView, ChatRun, LiveChat, PendingRequest } from '../../../../shared/protocol.js';
 import type { BannerLine } from '../../../../shared/node/banner.js';
 import type { pushNtfy } from '../../../../shared/node/ntfy.js';
 import { errText } from '../../../../shared/util.js';
@@ -9,6 +9,7 @@ import { log } from '../../log.js';
 import { phoneSeen } from '../../presence.js';
 import { type NoticeKinds, noticeKinds } from '../../settings.js';
 import { Answers } from './answers.js';
+import { BoardWaits, inOrder } from './board.js';
 import { cardOf, type OtherCard } from './card.js';
 import { askKind } from './asks.js';
 import { wasCut } from './cutInput.js';
@@ -80,6 +81,7 @@ export class Waiting {
   private answers: Answers;
   private morning: Morning;
   private endings: Endings;
+  private board: BoardWaits;
   readonly hours: Hours;
   // Whether it was night at the last look.
   private night = false;
@@ -102,6 +104,7 @@ export class Waiting {
     });
     this.morning = new Morning(dir);
     this.endings = new Endings(d.host, d.muted);
+    this.board = new BoardWaits(d.host);
     this.peers = new Peers({
       find: d.peers ?? (async () => []),
       changed: this.changed,
@@ -171,6 +174,11 @@ export class Waiting {
     const { chats, runs } = this.d.live;
     const ended = await this.endings.since(lastMorning(quiet, now).from, chats, runs, this.d.mac(), now);
     this.ended = ended;
+    // The notifications must come also when the Board cannot be read.
+    const board = await this.board.read(chats, runs).catch((err) => {
+      log('waiting', 'could not read what waits on the Board', err);
+      return [];
+    });
     const { said } = this.morning;
     this.tell({
       rows,
@@ -179,6 +187,7 @@ export class Waiting {
       quiet,
       ...(phone !== undefined && { phone }),
       ended,
+      board,
       ...(said && { said }),
     });
     // One you looked at comes back without a sound.
@@ -283,6 +292,9 @@ export class Waiting {
       built: all.flatMap((e) => e.built),
     };
   };
+
+  // What waits of the tasks of the Board. The button of one on a Mac that is away could not open anything.
+  boardWaits = (): BoardWait[] => inOrder([...(this.own?.board ?? []), ...this.peers.board()]);
 
   private tell(own: OwnRows) {
     if (JSON.stringify(own) === JSON.stringify(this.own)) return;
