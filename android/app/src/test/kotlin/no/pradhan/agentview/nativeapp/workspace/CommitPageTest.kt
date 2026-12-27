@@ -51,7 +51,7 @@ class CommitPageTest {
 
     private fun show() {
         fx.show(emptyList())
-        rule.setContent { AgentViewTheme("light") { if (open) ChangesScreen(fx.hub) {} } }
+        rule.setContent { AgentViewTheme("light") { if (open) ChangesScreen(fx.hub, {}) } }
     }
 
     private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text), WAIT_MS)

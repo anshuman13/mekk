@@ -263,8 +263,7 @@ fun MemoryScreen(hub: Hub, asked: String, onBack: () -> Unit, modifier: Modifier
     BackHandler(page.place != MemoryPlace.Ask, back)
     Column(modifier.fillMaxSize()) {
         when (page.place) {
-            // Opened from the menu it is a page as the others there; a link leads back.
-            MemoryPlace.Ask -> AskPage(view, folders, onBack.takeIf { asked.isNotEmpty() })
+            MemoryPlace.Ask -> AskPage(view, folders, onBack)
             MemoryPlace.All -> AllMemories(view, folders, load, listed)
             MemoryPlace.One -> OnePage(view, back)
             else -> WordsPage(view)

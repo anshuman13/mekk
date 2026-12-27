@@ -11,8 +11,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.EmptyState
+import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.PropChip
-import io.github.anshuman13.tilework.RoundAction
 import io.github.anshuman13.tilework.SearchField
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.TextDialog
@@ -25,6 +25,7 @@ import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.board.look.Listing
 import no.pradhan.agentview.nativeapp.codex.board.look.ListingSheet
 import no.pradhan.agentview.nativeapp.codex.neverSynced
+import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.RetryLoad
 
 internal val ProgressState.mark get() = when (this) {
@@ -41,11 +42,15 @@ internal fun ProgressState.tint() = when (this) {
 }
 
 @Composable
-internal fun ProjectsHeader(hub: Hub, sheets: BoardSheets) =
-    SideHeader(hub, BoardSide.Projects, hub.board.projects) {
-        if (!hub.readOnly) RoundAction("add", "New project", { sheets.naming = true })
-        SideMore(BoardSide.Projects, sheets) { sheets.words = "" }
+internal fun ProjectsMenu(hub: Hub, sheets: BoardSheets, close: () -> Unit) {
+    if (!hub.readOnly) {
+        MenuItem("New project", "add", {
+            close()
+            sheets.naming = true
+        })
     }
+    ViewItems("projects", sheets, { sheets.words = "" }, close)
+}
 
 @Composable
 private fun ProjectItem(project: Project, about: String?, listing: Listing, onOpen: () -> Unit) {
@@ -74,7 +79,7 @@ private fun ProjectList(hub: Hub, st: CodexState, sheets: BoardSheets, onOpen: (
     val abouts = remember(rows) {
         rows.projectRows.associate { it.id to it.text?.trim()?.lineSequence()?.first()?.ifEmpty { null } }
     }
-    TitledList(place.projects, { SideTitle(hub, BoardSide.Projects) }) {
+    TitledList(place.projects) {
         if (words != null) {
             item(key = "find") {
                 SearchField(words, { sheets.words = it }, "Find a project", focus = true, raised = true)

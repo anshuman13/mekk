@@ -5,7 +5,7 @@
 - The strip, the sidebar and the footer share the chrome surface. The page is a panel on the page surface with rounded corners, a border and 8px
   beside it. The terminal and tool output are on the panel surface.
 - The chat lies over the page as a panel, 457 by at most 686px, on the card surface. As a page of its own it has the whole panel.
-- The phone has one column with a tab bar of pills (the tabs share one, Sessions has its own), a rail from 600dp, and pages in a centred column of at most 760dp.
+- The phone has one column with a switch between Mordin and Code at the bottom, a rail from 600dp, and pages in a centred column of at most 760dp. The box to write in stands over the switch.
 
 ## Narrow pages
 - Text wraps by default. When a row or header runs out of room its text wraps and it grows; icons, counts and buttons
@@ -40,11 +40,11 @@ example: boxed-groups
 - Phone rows are 56dp with a title and 72dp with meta, or 56dp with meta too in task lists.
 
 ## Screen space on the phone
-- The content gets the screen: at most one fixed bar at the top and one at the bottom, and no banner, tip or empty section
+- The content gets the screen: the header with its tabs at the top, the box and the switch at the bottom, and no banner, tip or empty section
   with a permanent row. Search and the one row of chips scroll away with the list.
-- Tasks and Sessions show at least 8 rows on the first screen when they have them. Mordin shows one
-  card at a time, with one line to the rest.
-- While you read down a chat its header is one low line and the Running line hides. A chat has no tab bar.
+- Tasks and Sessions show at least 8 rows on the first screen when they have them. Mordin's conversation shows one
+  card at a time, and Today lists them.
+- While you read down a chat its header is one low line and the Running line hides. What opens over a tab has no switch.
 - Side margins are 16dp, and a card never sits inside another card.
 
 ## Folding

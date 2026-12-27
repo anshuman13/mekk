@@ -3,6 +3,7 @@ package no.pradhan.agentview.nativeapp.workspace
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,6 +56,8 @@ import no.pradhan.agentview.nativeapp.app.hub.readFile
 import no.pradhan.agentview.nativeapp.app.hub.stagedFile
 import no.pradhan.agentview.nativeapp.app.hub.undoChange
 import no.pradhan.agentview.nativeapp.app.hub.undoFiles
+import no.pradhan.agentview.nativeapp.app.nav.Framed
+import no.pradhan.agentview.nativeapp.app.nav.PageFrame
 import no.pradhan.agentview.nativeapp.app.pageText
 import no.pradhan.agentview.nativeapp.codex.setup.GITHUB
 import no.pradhan.agentview.nativeapp.codex.setup.SignInPage
@@ -124,7 +127,7 @@ private fun rememberPlace(chat: String) = ChangesPlace(
 // Source control: a box that says what comes next, the commit's message, and the files that go in on a page of their
 // own. A file opens as its diff.
 @Composable
-fun ChangesScreen(hub: Hub, onBack: () -> Unit) {
+fun ChangesScreen(hub: Hub, onBack: () -> Unit, frame: PageFrame? = null) {
     val chat by hub.store.state.select { it.shownId }
     val cwd by hub.store.state.select { s -> s.session?.cwd ?: s.live.firstOrNull { it.id == s.shownId }?.cwd ?: "" }
     val place = rememberPlace(chat)
@@ -159,7 +162,7 @@ fun ChangesScreen(hub: Hub, onBack: () -> Unit) {
         )
         else -> {
             KeepFresh(hub, chat, reload)
-            CommitPages(commit, load, place, reload, onBack)
+            CommitPages(commit, load, place, reload, frame ?: changesFrame(onBack))
         }
     }
 }
@@ -266,20 +269,29 @@ private fun CommitPages(
     load: Loaded<ChangesRead>,
     place: ChangesPlace,
     reload: () -> Unit,
-    onBack: () -> Unit
+    frame: PageFrame
 ) {
     var asksAll by remember { mutableStateOf(false) }
-    val menu = @Composable {
-        if (commit != null) ChangesMenu(commit, place) { asksAll = true }
+    // Read before the menu opens, as it says whether the last commit can change.
+    val hash = commit?.next?.commits?.firstOrNull()?.hash
+    val (last, _) = rememberLoad(hash) { hash?.let { commit.hub.commitDetails(it) } }
+    val menu: @Composable ColumnScope.(() -> Unit) -> Unit = { close ->
+        if (commit != null) ChangesMenu(commit, last.data, place, { asksAll = true }, close)
     }
-    if (commit == null) return CommitPage(menu, onBack) { item { LoadState("the changes", load, reload) } }
+    if (commit == null) return CommitPage(null, frame) { item { LoadState("the changes", load, reload) } }
     if (commit.draft.pull.words.open) {
-        CommitPage(menu, commit.draft.pull::close) { item { PullForm(commit) } }
+        CommitPage(menu, changesFrame(commit.draft.pull::close)) { item { PullForm(commit) } }
     } else if (place.files.value && commit.rows.isNotEmpty()) {
         val lines = rememberLines(commit)
-        ChangedFilesPage(commit, lines, { place.review(commit.rows, it) }, menu, { place.files.value = false })
+        ChangedFilesPage(
+            commit,
+            lines,
+            { place.review(commit.rows, it) },
+            { MoreButton(content = menu) },
+            { place.files.value = false }
+        )
     } else {
-        CommitPage(menu, onBack) {
+        CommitPage(menu, frame) {
             item { LoadState("the changes", load, reload) }
             item { NextUp(commit, place) }
         }
@@ -288,17 +300,22 @@ private fun CommitPages(
     if (asksAll) UndoAllDialog(commit) { asksAll = false }
 }
 
+private fun changesFrame(onBack: () -> Unit) =
+    PageFrame({ menu -> PageHeader("Source control", onBack = onBack) { menu?.let { MoreButton(content = it) } } }, {})
+
 @Composable
-private fun CommitPage(menu: @Composable () -> Unit, onBack: () -> Unit, content: LazyListScope.() -> Unit) =
-    Column(Modifier.fillMaxSize()) {
-        PageHeader("Source control", onBack = onBack) { menu() }
-        PageBody {
-            LazyColumn(Modifier.fillMaxSize()) {
-                content()
-                item { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
-            }
+private fun CommitPage(
+    menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)?,
+    frame: PageFrame,
+    content: LazyListScope.() -> Unit
+) = Framed(frame, menu) {
+    PageBody {
+        LazyColumn(Modifier.fillMaxSize()) {
+            content()
+            item { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
         }
     }
+}
 
 @Composable
 private fun NextUp(c: Committing, place: ChangesPlace) = Column {
@@ -353,30 +370,32 @@ private fun noAmend(next: GitNext, last: LastCommit?) = when {
 }
 
 @Composable
-private fun ChangesMenu(c: Committing, place: ChangesPlace, onUndoAll: () -> Unit) {
-    val hash = c.next.commits.firstOrNull()?.hash
-    val (last, _) = rememberLoad(hash) { hash?.let { c.hub.commitDetails(it) } }
-    MoreButton { close ->
-        val item = @Composable { text: String, icon: String, on: Boolean, run: () -> Unit ->
-            MenuItem(text, icon, {
-                close()
-                run()
-            }, enabled = on)
-        }
-        item("Get the newest", "repo-pull", c.canPull) { c.pull() }
-        val why = noAmend(c.next, last.data)
-        MenuItem("Change the last commit", "edit", {
+private fun ChangesMenu(
+    c: Committing,
+    last: LastCommit?,
+    place: ChangesPlace,
+    onUndoAll: () -> Unit,
+    close: () -> Unit
+) {
+    val item = @Composable { text: String, icon: String, on: Boolean, run: () -> Unit ->
+        MenuItem(text, icon, {
             close()
-            if (c.amends) c.draft.endAmend() else last.data?.let(c.draft::amend)
-        }, enabled = c.next.git && c.idle && !c.halted && why == null, checked = c.amends, value = why.orEmpty())
-        item("Commits", "history", c.next.git) { place.commits.value = "" }
-        item("Kept copies", "archive", true) { place.copies.show("") }
-        if (c.rows.isNotEmpty()) item("Review the changes", "sparkle", true) { c.hub.askChat(REVIEW_LOCAL) }
-        item("Refresh", "refresh", true, c.reload)
-        if (c.canUndo.isNotEmpty()) {
-            MenuSeparator()
-            item("Undo all", "discard", c.idle, onUndoAll)
-        }
+            run()
+        }, enabled = on)
+    }
+    item("Get the newest", "repo-pull", c.canPull) { c.pull() }
+    val why = noAmend(c.next, last)
+    MenuItem("Change the last commit", "edit", {
+        close()
+        if (c.amends) c.draft.endAmend() else last?.let(c.draft::amend)
+    }, enabled = c.next.git && c.idle && !c.halted && why == null, checked = c.amends, value = why.orEmpty())
+    item("Commits", "history", c.next.git) { place.commits.value = "" }
+    item("Kept copies", "archive", true) { place.copies.show("") }
+    if (c.rows.isNotEmpty()) item("Review the changes", "sparkle", true) { c.hub.askChat(REVIEW_LOCAL) }
+    item("Refresh", "refresh", true, c.reload)
+    if (c.canUndo.isNotEmpty()) {
+        MenuSeparator()
+        item("Undo all", "discard", c.idle, onUndoAll)
     }
 }
 

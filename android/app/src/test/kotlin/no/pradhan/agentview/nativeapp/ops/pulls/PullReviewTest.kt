@@ -78,7 +78,7 @@ class PullReviewTest {
 
     @Before fun show() {
         fx.show(emptyList())
-        rule.setContent { AgentViewTheme("light") { PullsScreen(fx.hub, {}, initial = 7) } }
+        rule.setContent { AgentViewTheme("light") { PullsScreen(fx.hub, {}, 7) } }
         waitFor("Alan asks for your review")
     }
 

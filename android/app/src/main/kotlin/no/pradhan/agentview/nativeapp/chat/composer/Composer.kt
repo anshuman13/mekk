@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -44,7 +43,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -60,7 +58,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Constraints
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Chip
 import io.github.anshuman13.tilework.Divider
@@ -163,7 +160,6 @@ internal fun Composer(
         return
     }
     val open = typing || s.text.text.isNotEmpty()
-    val shape = RoundedCornerShape(if (open || files.isNotEmpty()) Tokens.radiusLg else Tokens.radiusPill)
     Column(
         Modifier.aboveSnacks(hub.shell.snackFloor).fillMaxWidth().background(
             c.bg
@@ -182,11 +178,7 @@ internal fun Composer(
             }
         }
         StaleNote(hub)
-        Column(
-            Modifier.fillMaxWidth().clip(
-                shape
-            ).background(c.raised).border(BorderStroke(Tokens.hairline, c.border), shape)
-        ) {
+        BoxFrame(open || files.isNotEmpty()) {
             val dirs = session?.dirs.orEmpty()
             if (files.isNotEmpty()) {
                 FileList(hub.boxFiles, chatId, files, Modifier.padding(start = Tokens.sp6))
@@ -377,36 +369,6 @@ private fun SuggestionList(suggestions: List<Suggestion>, onPick: (Suggestion) -
     }
 }
 
-// One row with the controls beside the text, or, when open, the text at full width over them. The field keeps its place
-// in the composition, so it keeps the focus when the box opens.
-@Composable
-private fun ComposerBox(
-    open: Boolean,
-    add: @Composable () -> Unit,
-    field: @Composable () -> Unit,
-    actions: @Composable RowScope.() -> Unit
-) {
-    Layout({
-        Box { add() }
-        Box { field() }
-        Row(verticalAlignment = Alignment.CenterVertically) { actions() }
-    }, Modifier.fillMaxWidth()) { (addBox, fieldBox, actionsBox), limits ->
-        val width = limits.maxWidth
-        val left = addBox.measure(Constraints())
-        val right = actionsBox.measure(Constraints(maxWidth = (width - left.width).coerceAtLeast(0)))
-        val controls = maxOf(left.height, right.height)
-        val (start, end) = Tokens.sp6.roundToPx().let { if (open) it to it else left.width to right.width }
-        val text = fieldBox.measure(Constraints.fixedWidth((width - start - end).coerceAtLeast(0)))
-        val top = if (open) text.height else 0
-        val height = maxOf(text.height, top + controls)
-        layout(width, height) {
-            text.placeRelative(start, 0)
-            left.placeRelative(0, height - controls)
-            right.placeRelative(width - right.width, height - controls)
-        }
-    }
-}
-
 @Composable
 private fun ComposerInput(
     s: ComposerState,
@@ -447,7 +409,6 @@ private fun ComposerActions(
     open: Boolean,
     onDictate: (() -> Unit)?
 ) {
-    val c = palette
     val typed = s.full.isNotBlank()
     val haptic = LocalHapticFeedback.current
     val stops = running && !typed
@@ -468,14 +429,16 @@ private fun ComposerActions(
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 s.submit(true)
             }.takeIf { running && hub.store.state.value.session?.capabilities?.steering != false }
-        ) { TileworkIcon("arrow-up", null, Tokens.iconLg, tint = if (canSend) c.bg else c.fgFaint) }
+        ) { TileworkIcon("arrow-up", null, Tokens.iconLg, tint = if (canSend) palette.bg else palette.fgFaint) }
     }
 }
 
 @Composable
-internal fun StopCircle(hub: Hub) = SendCircle("Stop", !hub.readOnly, hub::interrupt) {
+internal fun StopCircle(hub: Hub) = SendCircle("Stop", !hub.readOnly, hub::interrupt) { StopGlyph() }
+
+@Composable
+internal fun StopGlyph() =
     Box(Modifier.size(Tokens.sp6).background(palette.bg, RoundedCornerShape(STOP_CORNER_PERCENT)))
-}
 
 @Composable
 internal fun SendCircle(

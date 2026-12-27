@@ -112,7 +112,8 @@ internal fun MordinSays(
         frontOf(rows, profile, now, joined, kept, said, around)
     }
     val waits = isAnswering(last, st, now)
-    val card = front.takeIf { !waits || it is Card.Refused }
+    // One you tapped on the page of today shows all the same.
+    val card = front.takeIf { !waits || it is Card.Refused || it?.key == does.log.chosen && it != null }
     if (askOf(card) == null) SideEffect { desk.change.open = null }
     if (waits && card == null) return
     if (going) return Loading("Loading the brief…")

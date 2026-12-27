@@ -44,11 +44,11 @@ import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import kotlinx.coroutines.delay
-import no.pradhan.agentview.nativeapp.app.NoTabBar
 import no.pradhan.agentview.nativeapp.app.hub.loadBin
 import no.pradhan.agentview.nativeapp.app.hub.openNew
 import no.pradhan.agentview.nativeapp.app.hub.refreshWorkspace
 import no.pradhan.agentview.nativeapp.app.hub.searchMessages
+import no.pradhan.agentview.nativeapp.app.nav.NoParts
 import no.pradhan.agentview.nativeapp.chat.FindRequest
 import no.pradhan.agentview.nativeapp.chat.MessageHit
 import no.pradhan.agentview.nativeapp.chat.boldMatches
@@ -57,6 +57,7 @@ import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.sessions.SessionRows
 import no.pradhan.agentview.nativeapp.sessions.sessionGroups
 import no.pradhan.agentview.nativeapp.sessions.sign
+import no.pradhan.agentview.nativeapp.ui.ChatSign
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.RetryLoad
 import no.pradhan.agentview.nativeapp.ui.RowLead
@@ -66,14 +67,14 @@ import no.pradhan.agentview.nativeapp.ui.isoMillis
 private const val TYPED_MS = 300L
 
 // Where the search in what was said is.
-private enum class Said { Rest, Asking, Failed }
+internal enum class Said { Rest, Asking, Failed }
 
-private class Look(val hits: List<MessageHit> = emptyList(), val said: Said = Said.Rest, val retry: () -> Unit = {})
+internal class Look(val hits: List<MessageHit> = emptyList(), val said: Said = Said.Rest, val retry: () -> Unit = {})
 
 // All chats: one page that finds any chat by its name or by what was said in it, also an archived one. It deletes those
-// at rest and restores archived ones, one or several at once. With focus you type at once.
+// at rest and restores archived ones, one or several at once.
 @Composable
-internal fun AllChats(rows: SessionRows, onBack: () -> Unit, focus: Boolean = false) {
+internal fun AllChats(rows: SessionRows, onBack: () -> Unit) {
     val hub = rows.hub
     val deeds = hub.archived
     var query by rememberSaveable { mutableStateOf("") }
@@ -87,7 +88,7 @@ internal fun AllChats(rows: SessionRows, onBack: () -> Unit, focus: Boolean = fa
         hub.refreshWorkspace()
         hub.loadBin()
     }
-    NoTabBar(hub)
+    NoParts(hub)
     val read = rememberRead(rows, filter == Filter.Archived, query.isNotBlank())
     val picking = deeds.picked != null
     BackHandler(picking) { deeds.picked = null }
@@ -101,7 +102,7 @@ internal fun AllChats(rows: SessionRows, onBack: () -> Unit, focus: Boolean = fa
                 }
             }
             if (toolsShown(every, read, query, filter)) {
-                Tools(query, { query = it }, filter, focus && filter == Filter.All) { choosing = true }
+                Tools(query, { query = it }, filter) { choosing = true }
             }
         }
         Column(Modifier.weight(1f)) { Body(rows, read, shown, look, query, filter) { query = "" } }
@@ -116,9 +117,9 @@ private fun toolsShown(every: List<AnyChat>, read: Read, query: String, filter: 
     query.isNotBlank() || filter != Filter.All || read == Read.Yes && every.isNotEmpty()
 
 @Composable
-private fun Tools(query: String, onQuery: (String) -> Unit, filter: Filter, focus: Boolean, onFilter: () -> Unit) =
+private fun Tools(query: String, onQuery: (String) -> Unit, filter: Filter, onFilter: () -> Unit) =
     Row(Modifier.padding(end = Tokens.listPad), verticalAlignment = Alignment.CenterVertically) {
-        SearchField(query, onQuery, "Search chats", Modifier.weight(1f), focus)
+        SearchField(query, onQuery, "Search chats", Modifier.weight(1f))
         Button(filter.label, onFilter, opens = true)
     }
 
@@ -154,7 +155,7 @@ private fun rememberRead(rows: SessionRows, archived: Boolean, searching: Boolea
 
 // Asks the server which chats have the words, once you stop typing. The names show at once.
 @Composable
-private fun rememberLook(rows: SessionRows, query: String): Look {
+internal fun rememberLook(rows: SessionRows, query: String): Look {
     var look by remember { mutableStateOf(Look()) }
     var turn by remember { mutableIntStateOf(0) }
     val words = messageQuery(query)
@@ -195,7 +196,7 @@ private fun Body(
 @Composable
 private fun NoChats(rows: SessionRows, filter: Filter) = EmptyState(filter.nothing, small = false) {
     if (filter == Filter.All && !rows.hub.readOnly) {
-        Button("New chat", { rows.hub.openNew() })
+        Button("New session", { rows.hub.openNew() })
     }
 }
 
@@ -253,12 +254,12 @@ private fun Results(
 }
 
 @Composable
-private fun ChatRow(rows: SessionRows, chat: AnyChat, filter: Filter, query: String) {
+internal fun ChatRow(rows: SessionRows, chat: AnyChat, filter: Filter, query: String, picks: Boolean = true) {
     val deeds = rows.hub.archived
-    val picked = deeds.picked
+    val picked = deeds.picked.takeIf { picks }
     val archived = "Archived".takeIf { chat.archived && filter == Filter.All }
     val line = listOfNotNull(archived, chat.hit?.let { hitLine(it.text, query) }).joinToString(" · ")
-    val canPick = chat.rests && !rows.hub.readOnly
+    val canPick = picks && chat.rests && !rows.hub.readOnly
     ItemRow(
         chat.title.ifBlank { UNTITLED },
         { if (picked == null) rows.open(chat, query) else if (canPick && deeds.busy == null) deeds.pick(chat.id) },
@@ -269,7 +270,7 @@ private fun ChatRow(rows: SessionRows, chat: AnyChat, filter: Filter, query: Str
     )
 }
 
-private fun AnyChat.lead() = state?.sign()?.let { RowLead.Sign(it) } ?: RowLead.Blank
+private fun AnyChat.lead() = RowLead.Sign(state?.sign() ?: ChatSign.Quiet)
 
 private fun SessionRows.open(chat: AnyChat, query: String) = when {
     chat.hit != null -> openSaved(chat.id, chat.hit.request(chat.id, query))

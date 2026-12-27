@@ -294,7 +294,7 @@ and findings the reply marks "Finding (serious): ..." become at most 3 new tasks
 command runs once more, without a review or new tasks. Then a build with a design has [Compare](#compare-in-the-loop). The recap always has the parts Done, Skipped, Check, Open findings, Uncommitted files
 and Time, filled in by the server (`recapText`) and copied by the agent, which adds what was built and what is left to you. Its first line,
 "15 of 17 done, 2 skipped, checks passed", is why the run ended and so the push. A check or recap turn that fails on a lost connection goes again like a task.
- Build all on a spec's Tasks header, Starts: Build on the phone's New chat page and the
+ Build all on a spec's Tasks header, Starts: Build on the menu of the model in the phone's box for a new session and the
 MCP tool `start_build` (it opens a new chat in the project, linked under the calling chat) start one. `start_build` with a
 spec answers "Build not started" and opens no chat when the weekly usage of the build chat's account is at the cap.
 Each task brief gives the 5-hour usage, its reset and the points per minute per agent (`burnRate` over the last 15

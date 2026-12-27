@@ -101,10 +101,10 @@ class PushPayloadTest {
             assertTrue(type, isGone(link.row!!, CodexState(loaded = true)))
         }
         assertEquals("work:x", taskOf(opens(PushTarget("task", "x", "work"))))
-        val thread = listOf("mordin", "brief", "go", "new").associateWith { "assistant" }
+        val thread = listOf("mordin", "brief", "go", "new").associateWith { "talk" }
         val views = mapOf("tasks" to "tasks", "sessions" to "sessions") + thread
         for ((id, to) in views) assertEquals(id, to, route(opens(PushTarget("view", id))))
-        assertEquals("assistant", route(opens(null)))
+        assertEquals("talk", route(opens(null)))
     }
 
     @Test fun onlyMordinsOwnAddressIsCalled() {

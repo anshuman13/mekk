@@ -191,7 +191,9 @@ private fun AnyRows(any: List<DayEntry>, st: CodexState, now: Long, does: DayRow
 class DayRowDoes(
     val open: (Row) -> Unit,
     val tasks: TaskActions,
-    val unsaved: Set<String> = emptySet()
+    val unsaved: Set<String> = emptySet(),
+    // On the page of today a meeting has the icon of one, and a row its title and time alone.
+    val plain: Boolean = false
 )
 
 @Composable
@@ -204,7 +206,10 @@ internal fun DayEntries(entries: List<DayEntry>, st: CodexState, now: Long, does
 @Composable
 private fun DayRow(e: DayEntry, row: Row, now: Long, does: DayRowDoes) {
     val open = { does.open(row) }
-    if (e.meeting) return ItemRow(meetingTitle(row), open, RowLead.Blank, time = clock(e.at), lined = true)
+    if (e.meeting) {
+        val lead = if (does.plain) RowLead.Icon("calendar") else RowLead.Blank
+        return ItemRow(meetingTitle(row), open, lead, time = clock(e.at), lined = !does.plain)
+    }
     val time: CharSequence? = when {
         e.key in does.unsaved -> "Not saved"
         e.at < dayStart(now) -> AnnotatedString(lateFor(e.at, now), SpanStyle(color = palette.err))
@@ -212,7 +217,7 @@ private fun DayRow(e: DayEntry, row: Row, now: Long, does: DayRowDoes) {
         else -> null
     }
     val done = { does.tasks.done(row, "${taskTitle(row)} is done") }
-    val line = taskUnder(row, End.Time, now, does.tasks.store)
+    val line = if (does.plain) null else taskUnder(row, End.Time, now, does.tasks.store)
     val start = doneSwipe(done)
     ItemRow(
         taskTitle(row),
@@ -221,7 +226,7 @@ private fun DayRow(e: DayEntry, row: Row, now: Long, does: DayRowDoes) {
         line = line,
         time = time,
         onRing = done,
-        lined = true,
+        lined = !does.plain,
         start = start
     )
 }

@@ -42,8 +42,8 @@ import io.github.anshuman13.tilework.palette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.DeepLink
-import no.pradhan.agentview.nativeapp.app.NoTabBar
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.nav.NoParts
 import no.pradhan.agentview.nativeapp.chat.chats.Answer
 import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.DraftedReply
@@ -128,7 +128,7 @@ fun GoThroughPage(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    NoTabBar(hub)
+    NoParts(hub)
     val live by hub.store.state.select { it.live }
     val needs = remember(live, st.items, profile, now / MINUTE_MS) { homeNeeds(live, st.items, profile, now) }
     val steps = rememberSteps(needs)

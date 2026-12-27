@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Banner
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonRow
@@ -31,9 +32,7 @@ import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.HintLine
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.MenuItem
-import io.github.anshuman13.tilework.MoreButton
 import io.github.anshuman13.tilework.MoreRow
-import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Status
 import io.github.anshuman13.tilework.SwipeAction
@@ -49,11 +48,16 @@ import no.pradhan.agentview.nativeapp.app.TellPage
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.pageText
 import no.pradhan.agentview.nativeapp.chat.findings.openFindings
+import no.pradhan.agentview.nativeapp.folders.folderOf
+import no.pradhan.agentview.nativeapp.sessions.folderName
+import no.pradhan.agentview.nativeapp.ui.FolderHeader
 import no.pradhan.agentview.nativeapp.ui.ItemRow
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
 import no.pradhan.agentview.nativeapp.ui.LocalAway
 import no.pradhan.agentview.nativeapp.ui.Markdown
 import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.PageBody
+import no.pradhan.agentview.nativeapp.ui.RoundMore
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
 import no.pradhan.agentview.nativeapp.ui.openLink
@@ -63,6 +67,7 @@ import no.pradhan.agentview.nativeapp.workspace.Chevron
 import no.pradhan.agentview.nativeapp.workspace.DiffFileRow
 import no.pradhan.agentview.nativeapp.workspace.PrFile
 import no.pradhan.agentview.nativeapp.workspace.parentOf
+import no.pradhan.agentview.nativeapp.workspace.shownCwd
 
 private const val LOOK_MS = 30_000L
 private const val SAVE_MS = 800L
@@ -104,7 +109,12 @@ internal fun PullScreen(
     val merge = { merging = true }
     var picks by remember(p) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Pull request", onBack = back) { if (p.shown != null) PullMenu(p, merge) { picks = true } }
+        val folder by hub.store.state.select { st -> shownCwd(st).orEmpty() }
+        val ws by hub.workspace.collectAsStateWithLifecycle()
+        val menu: @Composable RowScope.() -> Unit = {
+            RoundMore { close -> PullMenu(p, merge, { picks = true }, close) }
+        }
+        FolderHeader(folderName(ws.folderOf(folder)), back, menu.takeIf { p.shown != null })
         Notes(p)
         Box(Modifier.weight(1f)) {
             PageBody {
@@ -183,30 +193,28 @@ private fun mergeLabel(r: PullReview) =
     if (r.merge?.stops == true) "Merge anyway" else "Merge".takeIf { !r.mine }
 
 @Composable
-private fun PullMenu(p: PullReading, onMerge: () -> Unit, onWay: () -> Unit) {
+private fun PullMenu(p: PullReading, onMerge: () -> Unit, onWay: () -> Unit, close: () -> Unit) {
     val link = openLink()
     val url = p.shown?.d?.url.orEmpty()
     val r = p.review
     val free = r.newer == null && !p.sending
-    MoreButton { close ->
-        val item = @Composable { text: String, icon: String, on: Boolean, run: () -> Unit ->
-            MenuItem(text, icon, {
-                close()
-                run()
-            }, enabled = on)
-        }
-        if (p.open) {
-            item("Ask the agent to review", "sparkle", true, p::askAgent)
-            item("Open the branch in a new chat", "git-branch", p.making.isEmpty(), p::openBranch)
-            if (!r.mine && r.approve != null && r.sent?.sha != r.sha) {
-                item("Approve without reading", "check", free, p::approve)
-            }
-            // The main button merges your own when nothing stands in the way.
-            mergeLabel(r)?.let { item(it, "git-merge", free, onMerge) }
-            item("How to merge", "git-branch", true, onWay)
-        }
-        item("Open on GitHub", "link-external", url.isNotEmpty()) { link(url) }
+    val item = @Composable { text: String, icon: String, on: Boolean, run: () -> Unit ->
+        MenuItem(text, icon, {
+            close()
+            run()
+        }, enabled = on)
     }
+    if (p.open) {
+        item("Ask the agent to review", "sparkle", true, p::askAgent)
+        item("Open the branch in a new chat", "git-branch", p.making.isEmpty(), p::openBranch)
+        if (!r.mine && r.approve != null && r.sent?.sha != r.sha) {
+            item("Approve without reading", "check", free, p::approve)
+        }
+        // The main button merges your own when nothing stands in the way.
+        mergeLabel(r)?.let { item(it, "git-merge", free, onMerge) }
+        item("How to merge", "git-branch", true, onWay)
+    }
+    item("Open on GitHub", "link-external", url.isNotEmpty()) { link(url) }
 }
 
 // What a chat reads of it.
@@ -255,7 +263,10 @@ private fun TopPage(hub: Hub, p: PullReading) {
     // Once you are done with it the text says nothing new.
     val text = d.body.trim().takeIf { it.isNotEmpty() && r.newer == null && (r.button ?: r.also) != null }
     LazyColumn(Modifier.fillMaxSize(), p.list("")) {
-        item { PageTitle(d.title, r.line) }
+        item {
+            LargeTitle(d.title, lines = Int.MAX_VALUE)
+            if (r.line.isNotEmpty()) HintLine(r.line)
+        }
         item { NewerNote(p, button = false) }
         if (text != null) item { PullText(text) }
         pullRows(hub, p, d)

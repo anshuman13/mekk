@@ -1,16 +1,23 @@
 package no.pradhan.agentview.nativeapp.codex.search
 
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import io.github.anshuman13.tilework.Chip
 import io.github.anshuman13.tilework.ChoiceRow
+import io.github.anshuman13.tilework.RoundBtn
 import io.github.anshuman13.tilework.SearchField
 import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Sheet
+import io.github.anshuman13.tilework.Tokens
 import no.pradhan.agentview.nativeapp.codex.PERSONAL
 import no.pradhan.agentview.nativeapp.codex.WORK
 import no.pradhan.agentview.nativeapp.codex.profileLabel
@@ -38,20 +45,26 @@ private fun filtersOn(show: SearchShow, words: SearchWords): List<Pair<String, (
 
 internal fun filtered(show: SearchShow, words: SearchWords) = filtersOn(show, words).isNotEmpty()
 
-// The search field and the sheet with every filter behind its icon.
+// The search field, the sheet with every filter behind its icon, and the way out.
 @Composable
-internal fun SearchTop(show: SearchShow, words: SearchWords) {
+internal fun SearchTop(show: SearchShow, words: SearchWords, onClose: () -> Unit) {
     var filtering by remember { mutableStateOf(false) }
-    SearchField(
-        words.query,
-        words::ask,
-        "Search tasks, meetings and more",
-        focus = true,
-        filtered = filtered(show, words),
-        onFilter = {
-            filtering = true
-        }
-    )
+    Row(
+        Modifier.fillMaxWidth().padding(end = Tokens.headPad, top = Tokens.sp2),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SearchField(
+            words.query,
+            words::ask,
+            "Search Mekk",
+            Modifier.weight(1f),
+            focus = true,
+            filtered = filtered(show, words),
+            onFilter = { filtering = true },
+            raised = true
+        )
+        RoundBtn("close", "Close search", onClose)
+    }
     if (filtering) SearchFilterSheet(show, words) { filtering = false }
 }
 

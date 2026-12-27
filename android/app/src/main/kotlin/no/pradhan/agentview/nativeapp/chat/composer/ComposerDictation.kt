@@ -1,21 +1,14 @@
 package no.pradhan.agentview.nativeapp.chat.composer
 
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import io.github.anshuman13.tilework.IconBtn
-import io.github.anshuman13.tilework.LevelLine
-import io.github.anshuman13.tilework.TileworkIcon
-import io.github.anshuman13.tilework.Tokens
-import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.chat.voice.Dictation
 import no.pradhan.agentview.nativeapp.chat.voice.VoiceControl
@@ -71,10 +64,5 @@ internal fun rememberComposerDictation(hub: Hub, s: ComposerState): ComposerDict
 }
 
 @Composable
-internal fun RowScope.DictationControls(d: ComposerDictation, ready: Boolean) {
-    LevelLine({ d.voice.levels }, Modifier.weight(1f).padding(horizontal = Tokens.sp4))
-    if (!d.talking) IconBtn("debug-stop", "Stop dictation", d::stop)
-    SendCircle("Send", ready, d::send) {
-        TileworkIcon("arrow-up", null, Tokens.iconLg, tint = if (ready) palette.bg else palette.fgFaint)
-    }
-}
+internal fun RowScope.DictationControls(d: ComposerDictation, ready: Boolean) =
+    ListeningControls(d.voice, ready, d::stop.takeIf { !d.talking }, d::send)

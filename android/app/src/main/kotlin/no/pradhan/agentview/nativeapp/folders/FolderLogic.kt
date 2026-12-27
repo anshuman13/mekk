@@ -1,0 +1,53 @@
+package no.pradhan.agentview.nativeapp.folders
+
+import io.github.anshuman13.tilework.plural
+import no.pradhan.agentview.nativeapp.app.FOLDER_ROUTE
+import no.pradhan.agentview.nativeapp.app.Place
+import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.net.LiveChat
+import no.pradhan.agentview.nativeapp.sessions.ChatState
+import no.pradhan.agentview.nativeapp.sessions.SessionEntry
+import no.pradhan.agentview.nativeapp.sessions.Workspace
+import no.pradhan.agentview.nativeapp.sessions.folderKey
+import no.pradhan.agentview.nativeapp.sessions.mark
+
+fun folderPlace(cwd: String) = Place(FOLDER_ROUTE, cwd)
+
+// "3 changed files", null when nothing is.
+fun changedFiles(n: Int) = if (n == 0) null else plural(n, "changed file")
+
+fun Workspace.folderOf(cwd: String) = folderKey(cwd, repos, trees)
+
+// The chat whose folder the pages of files and changes read: one in the folder itself goes before one in a copy of it,
+// then the last used.
+internal fun liveIn(folder: String, live: List<LiveChat>, ws: Workspace): LiveChat? =
+    live.filter { !it.archived && ws.folderOf(it.cwd) == folder }
+        .maxWithOrNull(compareBy({ it.cwd == folder }, { it.lastActive }))
+
+internal fun savedIn(folder: String, ws: Workspace): String? =
+    ws.saved.filter { ws.folderOf(it.cwd) == folder }
+        .maxWithOrNull(compareBy({ it.cwd == folder }, { it.lastModified }))?.sessionId
+
+// Opens the chat of the folder, as its files and changes are read there. False when it has none.
+internal suspend fun Hub.openIn(folder: String): Boolean {
+    val ws = workspace.value
+    liveIn(folder, store.state.value.live, ws)?.let {
+        open(it.id)
+        return true
+    }
+    return savedIn(folder, ws)?.let { openSaved(it) } == true
+}
+
+// Every chat of the folder, by what it does.
+internal fun folderList(chats: List<SessionEntry>): List<Pair<String, List<SessionEntry>>> {
+    val by = chats.groupBy { e ->
+        val mark = e.mark()
+        when {
+            mark == ChatState.Needs -> "Needs you"
+            e.pinned -> "Pinned"
+            mark == ChatState.Running -> "Working"
+            else -> "Earlier"
+        }
+    }
+    return listOf("Needs you", "Pinned", "Working", "Earlier").map { it to by[it].orEmpty() }
+}

@@ -52,8 +52,8 @@ sealed interface RowLead {
 
     data class Time(val text: String) : RowLead
 
-    // What kind of thing the row opens, such as a source under an answer. A fault is red.
-    data class Icon(val name: String, val fault: Boolean = false) : RowLead
+    // What kind of thing the row opens, such as a source under an answer. A fault is red, and what is ready is green.
+    data class Icon(val name: String, val fault: Boolean = false, val ready: Boolean = false) : RowLead
 
     // The square of a row you pick; the row takes the tap. Null is half, when only a part of it is picked.
     data class Tick(val on: Boolean?) : RowLead
@@ -134,14 +134,20 @@ private fun Lead(lead: RowLead, onRing: (() -> Unit)?, ringLabel: String) {
         when (lead) {
             RowLead.Blank, RowLead.None -> Spacer(Modifier)
             is RowLead.Time -> RowTime(lead.text)
-            is RowLead.Icon ->
-                TileworkIcon(lead.name, null, Tokens.icon, tint = if (lead.fault) palette.err else palette.fgMuted)
+            is RowLead.Icon -> TileworkIcon(lead.name, null, Tokens.icon, tint = lead.ink())
             is RowLead.Tick -> if (lead.on == null) HalfMark() else TickMark(lead.on)
             is RowLead.Ring -> StateRing(lead.state)
             is RowLead.Sign -> SignIcon(lead.sign, label = lead.label)
         }
     }
     if (onRing == null) mark() else MarkButton(ringLabel, onRing) { mark() }
+}
+
+@Composable
+private fun RowLead.Icon.ink() = when {
+    fault -> palette.err
+    ready -> palette.ok
+    else -> palette.fgMuted
 }
 
 // TickMark with a bar in place of its tick.

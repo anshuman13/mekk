@@ -2,13 +2,14 @@ package no.pradhan.agentview.nativeapp.ops.pulls
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -19,27 +20,29 @@ import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonRow
 import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.PageHeader
+import io.github.anshuman13.tilework.PullToRefresh
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.color
 import io.github.anshuman13.tilework.stateLine
 import no.pradhan.agentview.nativeapp.app.Place
+import no.pradhan.agentview.nativeapp.app.Tab
 import no.pradhan.agentview.nativeapp.app.TellPage
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.hub.pulls
 import no.pradhan.agentview.nativeapp.app.menu.DEPLOY_ROUTE
 import no.pradhan.agentview.nativeapp.app.menu.PULLS_ROUTE
+import no.pradhan.agentview.nativeapp.app.nav.RootPage
 import no.pradhan.agentview.nativeapp.app.pageText
 import no.pradhan.agentview.nativeapp.codex.setup.GITHUB
+import no.pradhan.agentview.nativeapp.sessions.folderName
+import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.LoadState
-import no.pradhan.agentview.nativeapp.ui.PageBody
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.agoShort
 import no.pradhan.agentview.nativeapp.ui.isoMillis
-import no.pradhan.agentview.nativeapp.ui.itemGroup
 import no.pradhan.agentview.nativeapp.ui.openLink
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
@@ -47,9 +50,46 @@ import no.pradhan.agentview.nativeapp.workspace.StepDoes
 import no.pradhan.agentview.nativeapp.workspace.StepWords
 import no.pradhan.agentview.nativeapp.workspace.mergedStep
 
-// Pull requests: the repo's open ones, each in one group, and the page of one with its review or merge.
+// Pull requests: the open ones of every folder you work in, each in one group.
 @Composable
-fun PullsScreen(hub: Hub, onBack: () -> Unit, initial: Int? = null) {
+internal fun PullsPage(hub: Hub) {
+    var fresh by remember { mutableStateOf(false) }
+    val shown by hub.store.state.select { st -> st.live.map { it.id } }
+    val (load, reload) = rememberLoad(shown) {
+        val was = fresh
+        fresh = false
+        hub.allPulls(was)
+    }
+    val refresh = {
+        fresh = true
+        reload()
+    }
+    TellPage { pullsText(load.data.orEmpty().flatMap { it.prs }) }
+    val groups = remember(load.data) { pullGroups(load.data.orEmpty()).filter { it.second.isNotEmpty() } }
+    val now = System.currentTimeMillis()
+    RootPage(hub, Tab.Pulls) {
+        PullToRefresh(load.busy && load.data != null, refresh) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
+                val problem = ghProblem(load.error)
+                when {
+                    problem != null -> item { GhProblemState(hub, problem, refresh) }
+                    load.data == null || load.error.isNotEmpty() ->
+                        item { LoadState("the pull requests", load, refresh) }
+                    groups.isEmpty() -> item { EmptyState("No open pull requests", small = false) }
+                }
+                if (problem != null) return@LazyColumn
+                groups.forEachIndexed { i, (name, prs) ->
+                    item(key = "group-$name") { GroupName(name, first = i == 0, inset = Tokens.listPad) }
+                    items(prs, key = { "${it.at.folder}#${it.pr.number}" }) { p -> PrRow(p, now) { hub.openPull(p) } }
+                }
+            }
+        }
+    }
+}
+
+// One pull request of the open chat's folder, and what comes after its merge.
+@Composable
+internal fun PullsScreen(hub: Hub, onBack: () -> Unit, number: Int) {
     val chat by hub.store.state.select { it.shownId }
     var fresh by remember { mutableStateOf(false) }
     val (load, reload) = rememberLoad(chat) {
@@ -61,69 +101,24 @@ fun PullsScreen(hub: Hub, onBack: () -> Unit, initial: Int? = null) {
         fresh = true
         reload()
     }
-    var open by rememberSaveable(chat) { mutableStateOf(initial) }
-    val number = open
+    var open by rememberSaveable(chat) { mutableIntStateOf(number) }
     var merged by rememberSaveable(chat) { mutableStateOf<Merged?>(null) }
-    merged?.let { m ->
-        TellPage { pageText("Pull request", "#${m.number}") { line("It is merged.") } }
-        val leave = {
+    val done = merged
+    if (done == null) {
+        return PullScreen(hub, chat, open, onBack, onBack, refresh) { acted ->
+            merged = acted.base?.let { Merged(open, it, acted.live, acted.removed, acted.folder) }
+            refresh()
+        }
+    }
+    TellPage { pageText("Pull request", "#${done.number}") { line("It is merged.") } }
+    val next = load.data?.let { prs -> prGroups(prs).flatMap { it.prs } }?.firstOrNull { it.number != done.number }
+    val go = next?.let {
+        {
             merged = null
-            open = null
-        }
-        val next = load.data?.let { prs -> prGroups(prs).flatMap { it.prs } }?.firstOrNull { it.number != m.number }
-        val go = next?.let {
-            {
-                merged = null
-                open = it.number
-            }
-        }
-        MergedPage(hub, chat, m, go, leave, onBack)
-        return
-    }
-    if (number != null) {
-        val list = {
-            open = null
-            refresh()
-        }
-        PullScreen(hub, chat, number, { if (initial != null) onBack() else list() }, list, refresh) { acted ->
-            merged = acted.base?.let { Merged(number, it, acted.live, acted.removed, acted.folder) }
-            refresh()
-        }
-        return
-    }
-    TellPage { pullsText(load.data.orEmpty()) }
-    var all by rememberSaveable(chat) { mutableStateOf(listOf<String>()) }
-    val now = System.currentTimeMillis()
-
-    Column(Modifier.fillMaxSize()) {
-        PageHeader("Pull requests", onBack = onBack) {
-            IconBtn("refresh", "Refresh", refresh, enabled = !load.busy)
-        }
-        PageBody {
-            LazyColumn(Modifier.fillMaxSize()) {
-                val problem = ghProblem(load.error)
-                val prs = load.data
-                when {
-                    problem != null -> item { GhProblemState(hub, problem, refresh) }
-                    prs == null || load.error.isNotEmpty() -> item { LoadState("the pull requests", load, refresh) }
-                    prs.isEmpty() -> item { EmptyState("No open pull requests", small = false) }
-                }
-                if (problem == null) {
-                    prGroups(prs.orEmpty()).forEach { g ->
-                        itemGroup(
-                            g.title,
-                            g.prs,
-                            key = { it.number },
-                            open = g.title in all,
-                            onOpen = { all += g.title },
-                            start = Tokens.listPad
-                        ) { p -> PrRow(p, now) { open = p.number } }
-                    }
-                }
-                item { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
-            }
+            open = it.number
         }
     }
+    MergedPage(hub, chat, done, go, onBack, onBack)
 }
 
 // A pull request you merged here, and where it went.
@@ -182,14 +177,14 @@ private fun GhProblemState(hub: Hub, problem: GhProblem, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun PrRow(pr: PullRequest, now: Long, onClick: () -> Unit) {
-    val whose = if (pr.mine) "#${pr.number}" else pr.author
+private fun PrRow(p: PullIn, now: Long, onClick: () -> Unit) {
+    val ready = isReady(p.pr)
     ItemRow(
-        pr.title,
+        p.pr.title,
         onClick,
-        RowLead.None,
-        line = prState(pr)?.let { (state, tone) -> stateLine(state, tone.color(), whose) } ?: whose,
-        time = agoShort(isoMillis(pr.updatedAt), now)
+        RowLead.Icon("git-pull-request", ready = ready),
+        line = prState(p.pr).takeIf { !ready }?.let { (state, tone) -> stateLine(state, tone.color(), "") },
+        time = "${folderName(p.at.folder)} \u00b7 ${agoShort(isoMillis(p.pr.updatedAt), now)}"
     )
 }
 

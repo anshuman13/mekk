@@ -5,6 +5,7 @@ import io.github.anshuman13.tilework.SnackState
 import kotlinx.coroutines.flow.MutableStateFlow
 import no.pradhan.agentview.nativeapp.app.address.AddressAsk
 import no.pradhan.agentview.nativeapp.chat.chats.ChatTrail
+import no.pradhan.agentview.nativeapp.chat.composer.BoxAsk
 import no.pradhan.agentview.nativeapp.codex.PageAsk
 import no.pradhan.agentview.nativeapp.codex.meetings.Heard
 import no.pradhan.agentview.nativeapp.codex.meetings.MeetingShow
@@ -13,7 +14,8 @@ import no.pradhan.agentview.nativeapp.net.Away
 // A build's spec and the build's chat.
 data class SpecLink(val path: String, val chat: String)
 
-// Screen flags the shell and the screens share: the bottom bar's visibility and the sheets the shell opens.
+// Screen flags the shell and the screens share: whether the switch between the parts shows and the sheets the shell
+// opens.
 class ShellState {
     // The page shows the open chat's transcript (showsChat).
     val chatShows = MutableStateFlow(false)
@@ -21,8 +23,11 @@ class ShellState {
     // Another app wants the phone to use this address (app/address).
     val address = MutableStateFlow<AddressAsk?>(null)
 
-    // A page is open without the tab bar (NoTabBar).
+    // A page is open without the switch between the parts (NoParts).
     val navHidden = MutableStateFlow(false)
+
+    // What the box of the page that opens now does first.
+    val boxAsk = MutableStateFlow<BoxAsk?>(null)
 
     // What the pages of the history show, for a chat that asks.
     val pages = OpenPages()

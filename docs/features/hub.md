@@ -7,10 +7,10 @@ exist on both sides are checked by one `shared/fixtures/*.json` list. Rows belon
 ## Mordin
 
 On the desktop the pages are rows of the Mordin view in the sidebar (`desktop/app/src/hub/`), with the chat at the
-right. Where it has no room, each page but the Board has the Ask bar under it. On the phone Library, Routines and Board open from the [menu](layout.md#phone). Show (All, Work, Personal) is behind the Search page's filter icon and in Status under Settings,
+right. Where it has no room, each page but the Board has the Ask bar under it. On the phone Today, Tasks, Meetings, Board and Projects are the tabs of Mordin, and the rest opens from the [menu](layout.md#phone). Show (All, Work, Personal) is behind the Search page's filter icon and in Status under Settings,
 and holds for every page.
 
-The phone's Status sheet (`codex/overview/StatusSheet.kt`) opens from Tools and from the thread's line about what is broken, over the page it was
+The phone's Status sheet (`codex/overview/StatusSheet.kt`) opens from the menu and from the thread's line about what is broken, over the page it was
 opened on, and Back from a routine opened there returns to that page. It starts
 with the Setup rows, then has Activity, Routines and Settings with Sync now, a paused scan's reason and each scan, where
 the failed scans come first and a calendar has Reconnect. While Mordin cannot be reached a banner says how old the data
@@ -147,7 +147,7 @@ taken out elsewhere is not saved back: the phone says so and offers Add again.
 
 ### Thread
 
-The phone's Mordin tab is one thread (`codex/thread/`), the oldest message at the top. It opens at the bottom, and older
+The phone's conversation with Mordin is one thread (`codex/thread/`), which his box opens, the oldest message at the top. It opens at the bottom, and older
 messages come 50 at a time as you scroll up. Each day starts with its date and time. The hub's side is in
 [assistant.md](../assistant.md#thread).
 
@@ -234,14 +234,13 @@ back.
 On the desktop a question that does not reach the server goes back in the bar with one line saying why, and the page
 stays; the chat opens once the server has it.
 
-On the phone the bar is under the thread only (`codex/overview/AskBar.kt`) and grows to 4 lines. A photo or a canned question from / is
-always for Claude unless you tap the chip or a job waits for the photo. A photo stays on the phone until Send
-(`codex/overview/AskPhoto.kt`) and goes before the words. When it does not arrive, both stay in the box under "Not sent" with
+On the phone the bar is under the thread only (`codex/overview/AskBar.kt`) and grows to 4 lines. A file or a canned question from / is
+always for Claude unless you tap the chip or a job waits for a photo. A file stays on the phone until Send
+(`codex/overview/AskFiles.kt`) and goes before the words. When it does not arrive, both stay in the box under "Not sent" with
 the reason and Retry. Messages show above the bar and above a chat's composer, also with the
 keyboard open.
 
-The phone's bar also has a mic. Phone dictation keeps listening through pauses until tapped again, or a minute without a
-word (`Voice.kt`).
+The phone's bar also has a mic, with the same row as [a chat's](layout.md#phone) while it listens.
 
 ### Tasks
 
@@ -252,8 +251,7 @@ Both apps have the same pages with the same tasks in the same order (`desktop/ap
   take at most two of the five while today has others. Then come tasks with a time, then those without: what people ask
   first, then by rank. When one is ticked off the next moves up
 - **All of today** is the page Home opens, **The week** and **All tasks** open from the lines under it. All of today has no line
-  when all of it is on the first page. Opened from Tasks on the Mac, Tasks stays marked in the sidebar. On the phone
-  it and the pages behind it have no tab bar. A day without a task has only a sentence, with the time of the next meeting
+  when all of it is on the first page. Opened from Tasks on the Mac, Tasks stays marked in the sidebar. On the phone Today has the line to it. A day without a task has only a sentence, with the time of the next meeting
 - **The week** is the next seven days. The desktop has them beside each other with five tasks a day, and under each other in a
   narrow page. The phone lists the days that have something, with two tasks each. "All of Friday" opens the day
 - **All tasks** has one search and one filter: Open, From people, Waiting on others, No date, Finished, Work and Personal.
@@ -271,7 +269,7 @@ Both apps have the same pages with the same tasks in the same order (`desktop/ap
   `shared/fixtures/old-tasks.json`): with more than ten there is one line instead, "40 tasks were due while you were away", and
   Go through them. That page has them oldest first with ticks, Tick all, and Another day, Drop and Do today for the ticked
   ones. Do today asks once more above ten. One Undo takes the whole answer back, and those that could not be saved
-  stay ticked with Retry. On the phone it has no tab bar
+  stay ticked with Retry.
 - **Add task** is one line, "call the bank tomorrow 10". It reads a day and a time, a repeat ("every monday 9"), a length (30m)
   and #tags, and Work or Personal by the words, unless the page shows only one of them (`parse-when.json`, `quick-add.json`,
   `guess-profile.json`). Under the line stands what it read. A press on the time takes it off, and one on Work changes it
@@ -332,7 +330,7 @@ It has no reminders, priority or tag fields, estimate suggestions, time log, foc
 
 - A row swipes right for Done and left for the next morning. A long press has Mine and Not mine where they apply, Move to
   today, Move to tomorrow, Select, Make it work or personal and Delete. A selection has Done, Move and Delete
-- Add task opens from the + of the page and from the app's shortcut. The box on the Mordin tab adds one too (Ask bar)
+- Add task opens from New task at the top of the page and from the app's shortcut. Mordin's box adds one too (Ask bar)
 - A tap on the title or the note edits it in place. The length ("~30m") is not in the title's field and the repeat rule is not
   in the note, and an edit keeps both
 - Priority, tags, reminders and time spent are not shown. They still sync, and an edit leaves them as they are
@@ -656,9 +654,9 @@ cards at the side, which the button at the right hides, say its status and how m
   a paste or a drop; a right click on one takes it out. Each goes under the line with the caret and the links already there, and
   typing goes on where it was (`shared/fixtures/task-line.json`)
 
-**Phone** (`codex/board/`): the Board is laid out as in Linear's phone app. A round Back, the pill with New task and More, and
-the large title stand over the list; the title gets small in the header as the list scrolls, and the tabs stay under it
-(`BoardFrame.kt`). "Tasks" beside the title opens a menu with Tasks and Projects.
+**Phone** (`codex/board/`): the Board is laid out as in Linear's phone app. Board and Projects are
+two of the tabs of Mordin, whose dots have New task or New project and what More has below. The Board's own tabs stand over its list. A task and a project have a round Back, More and a large title, which gets small in the header as the page scrolls
+(`BoardFrame.kt`).
 
 - The tabs are All tasks, Active (In progress) and Backlog (Backlog and Unrefined). The icon in the chosen tab opens the filters
   (`look/LookFilter.kt`): project and status, each with one value or more. A tap on "is" turns a filter around

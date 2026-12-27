@@ -49,7 +49,9 @@ import no.pradhan.agentview.nativeapp.codex.isLateRow
 import no.pradhan.agentview.nativeapp.codex.neverSynced
 import no.pradhan.agentview.nativeapp.codex.sheets.MoveSheet
 import no.pradhan.agentview.nativeapp.codex.togglePick
+import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.RetryLoad
+import no.pradhan.agentview.nativeapp.ui.RowLead
 
 // The pages over the Tasks tab, as routes. ALL_FIND opens All tasks with the keyboard up.
 const val TASKS_ROUTE = "tasks:"
@@ -139,6 +141,8 @@ private fun OnePage(st: CodexState, profile: String?, view: TaskView, list: Task
     val page = remember(st.items, profile, view, now / MINUTE_MS) { taskPage(st.items, profile, view, now) }
     if (page.note == NO_TASKS && neverSynced(st)) return NotLoaded(links.retry)
     val start = @Composable { StartRow(links) }
+    val add = links.add?.takeIf { view == TaskView.First && list.picks.keys == null }
+    if (add != null) ItemRow("New task", { add(null) }, RowLead.Icon("plus"))
     TaskRows(page, list, links.go, start.takeIf { page.note == NO_TASKS }, view == TaskView.First) {
         val day = (view as? TaskView.Day)?.at ?: return@TaskRows
         links.add?.let { add -> item(key = "to-day") { AddTo(day, now, add) } }

@@ -25,10 +25,12 @@ import io.github.anshuman13.tilework.Toggle
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.colors.Themes
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.hub.setDefaultProvider
 import no.pradhan.agentview.nativeapp.app.hub.setFeatureUse
 import no.pradhan.agentview.nativeapp.app.hub.setLook
 import no.pradhan.agentview.nativeapp.app.hub.setTheme
+import no.pradhan.agentview.nativeapp.app.menu.MCP_ROUTE
 import no.pradhan.agentview.nativeapp.app.push.PushSetting
 import no.pradhan.agentview.nativeapp.app.quiet.quietOf
 import no.pradhan.agentview.nativeapp.chat.router.RouterPage
@@ -120,6 +122,7 @@ private fun ColumnScope.AgentRows(hub: Hub, onPage: (String) -> Unit) {
         value = if (providers.any { it.id == OPENROUTER && it.enabled }) "On" else "Off",
         onClick = { onPage(OPENROUTER) }
     )
+    SettingsRow("MCP servers", value = "", onClick = { hub.go(Place(MCP_ROUTE)) })
 }
 
 @Composable

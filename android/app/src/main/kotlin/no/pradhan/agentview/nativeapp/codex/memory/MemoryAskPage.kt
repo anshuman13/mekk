@@ -34,7 +34,6 @@ import io.github.anshuman13.tilework.aboveSnacks
 import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.lookAgain
-import no.pradhan.agentview.nativeapp.app.menu.openMenu
 import no.pradhan.agentview.nativeapp.codex.RefusedLine
 import no.pradhan.agentview.nativeapp.codex.profileLabel
 import no.pradhan.agentview.nativeapp.ui.Loaded
@@ -70,7 +69,7 @@ internal fun ColumnScope.AskPage(v: MemoryView, folders: Loaded<List<MemoryFolde
 @Composable
 private fun AskHeader(v: MemoryView, onBack: (() -> Unit)?) {
     val filter = v.hub.codexFilter.value.takeIf { it != "all" }
-    PageHeader("Memory", onBack = onBack, onMenu = v.hub::openMenu, trailing = filter?.let(::profileLabel)) {
+    PageHeader("Memory", onBack = onBack, trailing = filter?.let(::profileLabel)) {
         val adds = v.st.loaded && v.answers && v.ask != MemoryAsk.First
         if (adds) IconBtn("add", "New memory", { v.page.open(MemoryPlace.New) })
     }

@@ -2,12 +2,15 @@ package no.pradhan.agentview.nativeapp.codex
 
 import no.pradhan.agentview.nativeapp.app.CARD_ROUTE
 import no.pradhan.agentview.nativeapp.app.FIND_CARD
+import no.pradhan.agentview.nativeapp.app.FOLDER_ROUTE
 import no.pradhan.agentview.nativeapp.app.NEW_CARD
 import no.pradhan.agentview.nativeapp.app.PROJECT_ROUTE
 import no.pradhan.agentview.nativeapp.app.PageText
 import no.pradhan.agentview.nativeapp.app.PageWriter
+import no.pradhan.agentview.nativeapp.app.Part
 import no.pradhan.agentview.nativeapp.app.Place
-import no.pradhan.agentview.nativeapp.app.menu.LIST_PAGES
+import no.pradhan.agentview.nativeapp.app.TALK_ROUTE
+import no.pradhan.agentview.nativeapp.app.menu.isListRoute
 import no.pradhan.agentview.nativeapp.app.pageText
 import no.pradhan.agentview.nativeapp.app.routeTitle
 import no.pradhan.agentview.nativeapp.codex.board.BoardPlace
@@ -27,8 +30,9 @@ import no.pradhan.agentview.nativeapp.codex.wiki.pageProposals
 
 // The page and the route of a place, null for a place that is not one of Mordin's.
 fun codexPageOf(place: Place): Pair<CodexPage, String?>? = when {
-    place.tab != null -> rootOf(place.tab!!) to null
-    place.route in LIST_PAGES -> LIST_PAGES.getValue(place.route) to null
+    place.tab?.part == Part.Mordin -> rootOf(place.tab!!) to null
+    place.tab != null || place.route == FOLDER_ROUTE -> null
+    isListRoute(place.route) -> listPage(place.route) to null
     place.route.startsWith("more/") -> null
     else -> CodexPage.Overview to place.route
 }
@@ -43,7 +47,8 @@ fun codexPageText(
 ): PageText {
     val lists = CodexLists(st, profile, board, now)
     val task = shown.task?.let { k -> live(st.items, k) }
-    val route = shown.route ?: (shown.page as? CodexPage.Extra)?.root
+    // The conversation is about the tasks too.
+    val route = shown.route?.takeIf { it != TALK_ROUTE } ?: (shown.page as? CodexPage.Extra)?.root
     return when {
         task != null -> pageText("Tasks", "a task") { task(task) }
         route != null -> lists.route(route.substringBefore('#'))

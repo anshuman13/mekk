@@ -145,9 +145,9 @@ private fun mordinNotice(p: PushPayload, hub: String): Notice {
 
 private val ROWS = setOf("task", "meeting", "routine")
 private val VIEWS =
-    listOf("tasks", "sessions", "brief", "go").associateWith { it } + ("mordin" to "assistant")
+    listOf("tasks", "sessions", "brief", "go").associateWith { it } + ("mordin" to "talk")
 
 private fun targetLink(t: PushTarget?, mordin: Boolean) = when {
     t != null && t.type in ROWS && t.profile != null -> rowLink(t.type, "${t.profile}:${t.id}")
-    else -> viewLink(VIEWS[t?.id].takeIf { t?.type == "view" } ?: if (mordin) "assistant" else "sessions")
+    else -> viewLink(VIEWS[t?.id].takeIf { t?.type == "view" } ?: if (mordin) "talk" else "sessions")
 }

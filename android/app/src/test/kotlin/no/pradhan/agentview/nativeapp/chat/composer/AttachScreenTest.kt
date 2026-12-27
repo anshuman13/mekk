@@ -19,7 +19,7 @@ import no.pradhan.agentview.nativeapp.app.hub.openNew
 import no.pradhan.agentview.nativeapp.chat.CWD
 import no.pradhan.agentview.nativeapp.chat.ChatFixture
 import no.pradhan.agentview.nativeapp.chat.finishedTurn
-import no.pradhan.agentview.nativeapp.chat.start.NewChatPage
+import no.pradhan.agentview.nativeapp.chat.start.NewSession
 import no.pradhan.agentview.nativeapp.ui.AgentViewTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -75,7 +75,7 @@ class AttachScreenTest {
         picks = numbers.map { n ->
             Uri.parse("content://files/$n.txt").also { files.registerInputStream(it, "$n".byteInputStream()) }
         }
-        rule.onNodeWithContentDescription("Add files").performClick()
+        rule.onNodeWithContentDescription("Add a file").performClick()
         rule.onNodeWithText("Files").performClick()
     }
 
@@ -84,7 +84,7 @@ class AttachScreenTest {
         rule.runOnUiThread { fx.hub.openNew(CWD) }
         rule.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
-                AgentViewTheme("light") { NewChatPage(fx.hub) {} }
+                AgentViewTheme("light") { NewSession(fx.hub) {} }
             }
         }
         pick(1..8)

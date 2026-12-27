@@ -44,7 +44,7 @@ class KeptCopiesTest {
 
     private fun openCopy() {
         fx.show(emptyList())
-        rule.setContent { AgentViewTheme("light") { ChangesScreen(fx.hub) {} } }
+        rule.setContent { AgentViewTheme("light") { ChangesScreen(fx.hub, {}) } }
         waitFor("No changes")
         rule.onNodeWithContentDescription("More").performClick()
         tap("Kept copies")

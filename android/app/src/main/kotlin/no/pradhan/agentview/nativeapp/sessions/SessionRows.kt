@@ -37,7 +37,7 @@ import no.pradhan.agentview.nativeapp.ui.select
 // What the rows are drawn from; shown is the chat on screen beside them.
 class SessionChats(val live: List<LiveChat>, val ws: Workspace, val muted: Set<String>, val shown: String?)
 
-// A chat's row on Sessions and its pages: the sign of what it does, the title, one muted line, and its age or a pin.
+// A chat's row on Sessions and its pages: the sign of what it does, the title, and where and how old it is.
 // What can be done with the chat is in a sheet that a long press opens.
 class SessionRows(
     val hub: Hub,
@@ -76,48 +76,23 @@ class SessionRows(
 
     fun muted(e: SessionEntry) = e.sessionId in chats.muted
 
-    // The project under the title.
+    // Its title with the project and the age at the end. A line under it only says when one that rests goes on.
+    // place: false on the page of the project itself.
     @Composable
-    fun Row(e: SessionEntry) {
+    fun Row(e: SessionEntry, place: Boolean = true) {
         val mark = e.mark()
-        ChatRow(e, mark, e.waitsLine(mark) ?: e.place, timed = mark != ChatState.Running)
-    }
-
-    // What the chat asks under the title, and how long it waits.
-    @Composable
-    fun NeedsRow(e: SessionEntry) = ChatRow(e, ChatState.Needs, e.chat.askText().ifEmpty { e.place })
-
-    // On the page of its project: what it does as a word. One with a new reply is ready to read.
-    @Composable
-    fun ProjectRow(e: SessionEntry) {
-        val state = e.mark()
-        val sign = if (state == ChatState.Done) ChatSign.Ready else state?.sign()
-        ChatRow(e, state, e.waitsLine(state) ?: sign?.label, sign = sign)
-    }
-
-    @Composable
-    private fun ChatRow(
-        e: SessionEntry,
-        mark: ChatState?,
-        line: String?,
-        timed: Boolean = true,
-        sign: ChatSign? = mark?.sign()
-    ) {
-        // One that waits says how long.
-        val waits = mark == ChatState.Needs
-        val pinned = e.pinned && !waits
-        val muted = muted(e)
-        val shows = timed && e.at > 0 && (waits || !pinned && !muted)
+        val age = rowAge(e.at, System.currentTimeMillis()).takeIf { e.at > 0 }
+        val marked = e.pinned || muted(e)
         ItemRow(
             e.chat.title.ifBlank { UNTITLED },
             { open(e) },
-            sign?.let { RowLead.Sign(it) } ?: RowLead.Blank,
-            line = if (opening.value == e.chat.id) "Opening" else line,
-            time = if (shows) rowAge(e.at, System.currentTimeMillis()) else null,
+            (mark?.sign() ?: ChatSign.Quiet).let { RowLead.Sign(it) },
+            line = if (opening.value == e.chat.id) "Opening" else e.waitsLine(mark),
+            time = listOfNotNull(e.place.takeIf { place }, age).joinToString(" \u00b7 "),
             selected = e.chat.id == shown,
             start = pinSwipe(e),
             end = archiveSwipe(e),
-            trailing = if (pinned || muted) ({ RowMarks(pinned, muted) }) else null,
+            trailing = if (marked) ({ RowMarks(e.pinned, muted(e)) }) else null,
             onHold = e.sessionId?.takeIf { !hub.readOnly }?.let { id -> { dialogs.shown = SessionDialog.Menu(e, id) } }
         )
     }

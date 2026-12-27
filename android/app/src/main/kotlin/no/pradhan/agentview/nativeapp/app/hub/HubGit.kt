@@ -5,6 +5,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import no.pradhan.agentview.nativeapp.net.enc
 import no.pradhan.agentview.nativeapp.net.protocolJson
+import no.pradhan.agentview.nativeapp.ops.pulls.parsePulls
 import no.pradhan.agentview.nativeapp.workspace.ChangesRead
 import no.pradhan.agentview.nativeapp.workspace.GitNext
 import no.pradhan.agentview.nativeapp.workspace.GitPush
@@ -79,3 +80,7 @@ suspend fun Hub.startPush(chat: String, pull: Boolean) =
     api.post("/api/git/push", """{"start":true,"pull":$pull}""", chat)
 
 suspend fun Hub.stopPush(chat: String, id: Long) = api.post("/api/git/output/stop?id=$id", "{}", chat)
+
+// The open pull requests of the folder of this chat.
+internal suspend fun Hub.pullsIn(chat: String, fresh: Boolean) =
+    parsePulls(api.get("/api/gh/prs" + if (fresh) "?fresh=1" else "", chat))

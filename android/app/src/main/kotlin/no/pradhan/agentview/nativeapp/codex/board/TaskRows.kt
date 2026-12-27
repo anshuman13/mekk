@@ -28,6 +28,8 @@ import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.codex.board.look.Look
+import no.pradhan.agentview.nativeapp.ui.FoldName
+import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.codex.Row as ItemRow
 
 internal const val PROJECT_ICON = "cube"

@@ -17,7 +17,7 @@
     <ID>CognitiveComplexMethod:ExtraRoutes.kt$@Composable fun ExtraContent( route: String, hub: Hub, st: CodexState, profile: String?, now: Long, actions: TaskActions, ops: CodexOps, push: (String) -&gt; Unit, pop: () -&gt; Unit, onTask: (Row) -&gt; Unit, )</ID>
     <ID>CognitiveComplexMethod:FeatureUseUi.kt$@Composable fun FeatureUseSheet(hub: Hub, onDismiss: () -&gt; Unit)</ID>
     <ID>CognitiveComplexMethod:FilesUi.kt$@Composable fun FileScreen( hub: Hub, path: String, onBack: () -&gt; Unit, diffFirst: Boolean = true, line: Int? = null, chat: String = hub.pageChat )</ID>
-    <ID>CognitiveComplexMethod:FilesUi.kt$@Composable fun FilesScreen(hub: Hub, onBack: () -&gt; Unit)</ID>
+    <ID>CognitiveComplexMethod:FilesUi.kt$@Composable fun FilesScreen(hub: Hub, onBack: () -&gt; Unit, start: String = "", frame: PageFrame? = null)</ID>
     <ID>CognitiveComplexMethod:FinanceLogic.kt$fun financeText(data: FinanceData, now: Long): String</ID>
     <ID>CognitiveComplexMethod:FinanceLogic.kt$fun holdingRows(data: FinanceData, sort: String = "value"): List&lt;HoldingRow&gt;</ID>
     <ID>CognitiveComplexMethod:Highlight.kt$LineScan$private fun keySyn(j: Int): Syn?</ID>
@@ -116,7 +116,7 @@
     <ID>CyclomaticComplexMethod:ExtraRoutes.kt$@Composable fun ExtraContent( route: String, hub: Hub, st: CodexState, profile: String?, now: Long, actions: TaskActions, ops: CodexOps, push: (String) -&gt; Unit, pop: () -&gt; Unit, onTask: (Row) -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:FeatureUseUi.kt$@Composable fun FeatureUseSheet(hub: Hub, onDismiss: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:FilesUi.kt$@Composable fun FileScreen( hub: Hub, path: String, onBack: () -&gt; Unit, diffFirst: Boolean = true, line: Int? = null, chat: String = hub.pageChat )</ID>
-    <ID>CyclomaticComplexMethod:FilesUi.kt$@Composable fun FilesScreen(hub: Hub, onBack: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:FilesUi.kt$@Composable fun FilesScreen(hub: Hub, onBack: () -&gt; Unit, start: String = "", frame: PageFrame? = null)</ID>
     <ID>CyclomaticComplexMethod:FinanceLogic.kt$fun dividendsAndFees(data: FinanceData): DividendsAndFees</ID>
     <ID>CyclomaticComplexMethod:FinanceLogic.kt$fun financeText(data: FinanceData, now: Long): String</ID>
     <ID>CyclomaticComplexMethod:FinanceLogic.kt$fun holdingRows(data: FinanceData, sort: String = "value"): List&lt;HoldingRow&gt;</ID>
@@ -179,7 +179,7 @@
     <ID>LongMethod:Composer.kt$@OptIn(ExperimentalLayoutApi::class) @Composable internal fun Composer( hub: Hub, chatId: String, sessionId: String?, session: SessionInfo?, running: Boolean, waiting: Boolean, panels: ChatPanels )</ID>
     <ID>LongMethod:ExtraRoutes.kt$@Composable fun ExtraContent( route: String, hub: Hub, st: CodexState, profile: String?, now: Long, actions: TaskActions, ops: CodexOps, push: (String) -&gt; Unit, pop: () -&gt; Unit, onTask: (Row) -&gt; Unit, )</ID>
     <ID>LongMethod:FilesUi.kt$@Composable fun FileScreen( hub: Hub, path: String, onBack: () -&gt; Unit, diffFirst: Boolean = true, line: Int? = null, chat: String = hub.pageChat )</ID>
-    <ID>LongMethod:FilesUi.kt$@Composable fun FilesScreen(hub: Hub, onBack: () -&gt; Unit)</ID>
+    <ID>LongMethod:FilesUi.kt$@Composable fun FilesScreen(hub: Hub, onBack: () -&gt; Unit, start: String = "", frame: PageFrame? = null)</ID>
     <ID>LongMethod:PersonalSheet.kt$@Composable fun PersonalSheet(hub: Hub, edit: PersonalEdit, data: PersonalData, onClose: () -&gt; Unit, onSaved: () -&gt; Unit)</ID>
     <ID>LongMethod:RunReview.kt$@Composable fun RunReview(hub: Hub, run: ChatRun)</ID>
     <ID>LongMethod:SharedCasesTest.kt$SharedCasesTest$@Test fun workFold()</ID>

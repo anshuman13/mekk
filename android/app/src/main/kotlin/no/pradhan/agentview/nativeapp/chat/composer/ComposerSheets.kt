@@ -55,7 +55,7 @@ import no.pradhan.agentview.nativeapp.net.menuModes
 import no.pradhan.agentview.nativeapp.net.newestModels
 import no.pradhan.agentview.nativeapp.ops.mcpToggleCmd
 
-private const val ROUTER_RUNTIME = "openrouter-native"
+internal const val ROUTER_RUNTIME = "openrouter-native"
 
 internal class Choice(val value: String, val label: String, val detail: String = "")
 

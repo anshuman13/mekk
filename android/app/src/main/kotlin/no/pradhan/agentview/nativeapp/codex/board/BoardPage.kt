@@ -10,7 +10,6 @@ import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.MenuSeparator
-import io.github.anshuman13.tilework.RoundAction
 import io.github.anshuman13.tilework.TabItem
 import io.github.anshuman13.tilework.Tabs
 import io.github.anshuman13.tilework.Tokens
@@ -47,33 +46,35 @@ class FindLinks(
     val everything: (String) -> Unit
 )
 
-// The menu of the Tasks and the Projects page.
+// What the menus of the Board and of Projects end with.
 @Composable
-internal fun SideMore(side: BoardSide, sheets: BoardSheets, onFind: () -> Unit) {
+internal fun ViewItems(view: String, sheets: BoardSheets, onFind: () -> Unit, close: () -> Unit) {
     val copy = rememberCopyText()
-    RoundMore { close ->
-        MenuItem("Find in view", "search", {
-            close()
-            onFind()
-        })
-        MenuItem("Display options", "sliders", {
-            close()
-            sheets.display = true
-        })
-        MenuSeparator()
-        MenuItem("Copy link", "chain", {
-            close()
-            copy(viewLink(side.route), "Link")
-        })
-    }
+    MenuItem("Find in view", "search", {
+        close()
+        onFind()
+    })
+    MenuItem("Display options", "sliders", {
+        close()
+        sheets.display = true
+    })
+    MenuSeparator()
+    MenuItem("Copy link", "chain", {
+        close()
+        copy(viewLink(view), "Link")
+    })
 }
 
 @Composable
-internal fun BoardHeader(hub: Hub, sheets: BoardSheets, onFind: () -> Unit, onAdd: () -> Unit) =
-    SideHeader(hub, BoardSide.Tasks, hub.board.tasks) {
-        if (!hub.readOnly) RoundAction("compose", "New task", onAdd)
-        SideMore(BoardSide.Tasks, sheets, onFind)
+internal fun BoardMenu(hub: Hub, sheets: BoardSheets, onFind: () -> Unit, onAdd: () -> Unit, close: () -> Unit) {
+    if (!hub.readOnly) {
+        MenuItem("New task", "compose", {
+            close()
+            onAdd()
+        })
     }
+    ViewItems("board", sheets, onFind, close)
+}
 
 @Composable
 internal fun BoardPage(hub: Hub, st: CodexState, sheets: BoardSheets, links: BoardLinks) {
@@ -98,7 +99,7 @@ internal fun BoardPage(hub: Hub, st: CodexState, sheets: BoardSheets, links: Boa
                     onFilter = { sheets.filter = true }
                 )
             }
-            TitledList(place.tasks, { SideTitle(hub, BoardSide.Tasks) }, tabs) {
+            TitledList(place.tasks, tabs = tabs) {
                 if (groups.isEmpty()) {
                     val clear = { place.show(look.copy(status = Pass(), projects = Pass())) }
                     val add = links.add.takeUnless { hub.readOnly || rows.all.isNotEmpty() }

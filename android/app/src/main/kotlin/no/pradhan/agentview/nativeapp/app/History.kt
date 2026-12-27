@@ -2,6 +2,7 @@ package no.pradhan.agentview.nativeapp.app
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
+import no.pradhan.agentview.nativeapp.app.menu.PULLS_ROUTE
 import no.pradhan.agentview.nativeapp.app.menu.isListRoute
 import no.pradhan.agentview.nativeapp.codex.meetings.after.partOf
 import no.pradhan.agentview.nativeapp.net.protocolJson
@@ -24,7 +25,8 @@ data class Place(
     // Rises when the tab goes to its top, which starts it afresh.
     val fresh: Int = 0
 ) {
-    val tab get() = Tab.entries.firstOrNull { it.route == route }
+    // With an id it is something opened over the tab, such as a pull request.
+    val tab get() = Tab.entries.firstOrNull { it.route == route && id.isEmpty() }
 
     // What the screen keeps is saved under this. The two views of a build share it.
     val key get() = "$route/$id~$fresh"
@@ -41,6 +43,9 @@ val HOME = Place(Tab.Codex.route)
 @Serializable
 data class History(val places: List<Place> = listOf(HOME)) {
     val top get() = places.last()
+
+    // What shows behind a new session that is written.
+    val under get() = places.getOrNull(places.size - 2) ?: HOME
 
     val canGoBack get() = places.size > 1 || top.route != HOME.route
 
@@ -59,6 +64,9 @@ data class History(val places: List<Place> = listOf(HOME)) {
         val fresh = places.firstOrNull { it.same(to) }?.fresh ?: to.fresh
         return History((places.filterNot { it.same(to) } + to.copy(fresh = fresh)).takeLast(MAX_PLACES))
     }
+
+    // The part that is marked. A page of the Mac, such as Settings, belongs to the one it was opened from.
+    val part: Part get() = places.asReversed().firstNotNullOfOrNull(Place::part) ?: Part.Mordin
 
     // Closes the shown place for the one it stands over, also when it was opened without that one.
     fun closeTo(under: Place): History {
@@ -85,6 +93,12 @@ data class History(val places: List<Place> = listOf(HOME)) {
         return History(places.take(at) + places[at].let { it.copy(fresh = it.fresh + 1) })
     }
 
+    // A tap on a part goes to the tab you left it on. In that part already, it goes to the top of it.
+    fun tap(to: Part): History {
+        val last = places.lastOrNull { it.tab?.part == to }?.tab ?: to.tabs.first()
+        return if (part == to) tap(last) else go(Place(last.route))
+    }
+
     // Opened from outside while the app was not running: the page that holds it goes under it.
     fun start(to: Place): History = (holder(to)?.let { go(Place(it.route)) } ?: this).go(to)
 
@@ -102,10 +116,25 @@ fun historyOf(saved: String?): History =
     saved?.let { runCatching { protocolJson.decodeFromString<History>(it) }.getOrNull() }
         ?.takeIf { it.places.isNotEmpty() } ?: History()
 
+private val CODE_PAGES = setOf("files", "changes", "terminal", "sketches", "deploy", "github").map { "more/$it" }
+
+private val MAC_PAGES = setOf("more/usage", "more/settings", "more/mcp", ORIGIN_ROUTE, AWAY_ROUTE)
+
+private val Place.part: Part?
+    get() = when {
+        tab != null -> tab?.part
+        overChat(route) || route == FOLDER_ROUTE || route in CODE_PAGES -> Part.Code
+        route in MAC_PAGES -> null
+        else -> Part.Mordin
+    }
+
 private fun isMenuPage(route: String) = route.startsWith("more/") || isListRoute(route) || route == ORIGIN_ROUTE
 
 private fun holder(p: Place): Tab? = when {
     overChat(p.route) -> Tab.Sessions
     p.route.startsWith("meeting:") || p.route.startsWith("series:") -> Tab.Meetings
+    p.route.startsWith(CARD_ROUTE) -> Tab.Board
+    p.route.startsWith(PROJECT_ROUTE) -> Tab.Projects
+    p.route == PULLS_ROUTE && p.id.isNotEmpty() -> Tab.Pulls
     else -> null
 }

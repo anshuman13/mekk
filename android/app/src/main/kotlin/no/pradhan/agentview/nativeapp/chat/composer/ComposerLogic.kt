@@ -301,10 +301,9 @@ fun composerPlaceholder(state: String) = when (state) {
     "denied" -> "Why, or what to do instead"
     "waiting" -> "Answer above"
     "compacting" -> "Sends when compacting is done"
-    "running" -> "Read at the next step"
     "stopped" -> "Say how it should go on"
     "starts" -> "Say what it should do now"
-    else -> "Write a message"
+    else -> "Reply to this session"
 }
 
 // A prompt starting with "!" is a shell command for the chat's terminal, as on the web; null when it is a prompt or

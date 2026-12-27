@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Banner
+import io.github.anshuman13.tilework.FloatingHeader
 import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.MenuItem
@@ -35,7 +37,9 @@ import io.github.anshuman13.tilework.PageTitle
 import io.github.anshuman13.tilework.PullToRefresh
 import io.github.anshuman13.tilework.SNACK_MS
 import io.github.anshuman13.tilework.Status
+import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
+import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.keepScrollInside
 import io.github.anshuman13.tilework.palette
 import kotlinx.coroutines.delay
@@ -49,6 +53,8 @@ import no.pradhan.agentview.nativeapp.app.FIND_CARD
 import no.pradhan.agentview.nativeapp.app.LibraryMenu
 import no.pradhan.agentview.nativeapp.app.NEW_CARD
 import no.pradhan.agentview.nativeapp.app.PROJECT_ROUTE
+import no.pradhan.agentview.nativeapp.app.Part
+import no.pradhan.agentview.nativeapp.app.TALK_ROUTE
 import no.pradhan.agentview.nativeapp.app.TellPage
 import no.pradhan.agentview.nativeapp.app.away.refusedLine
 import no.pradhan.agentview.nativeapp.app.away.useMac
@@ -65,7 +71,8 @@ import no.pradhan.agentview.nativeapp.app.hub.searchRecent
 import no.pradhan.agentview.nativeapp.app.hub.setCodexFilter
 import no.pradhan.agentview.nativeapp.app.hub.setSearchRecent
 import no.pradhan.agentview.nativeapp.app.meetingRoutes
-import no.pradhan.agentview.nativeapp.app.menu.openMenu
+import no.pradhan.agentview.nativeapp.app.nav.RootBox
+import no.pradhan.agentview.nativeapp.app.nav.RootHeader
 import no.pradhan.agentview.nativeapp.app.routeTitle
 import no.pradhan.agentview.nativeapp.app.waiting.morningOpened
 import no.pradhan.agentview.nativeapp.codex.CodexPage.Board
@@ -74,8 +81,8 @@ import no.pradhan.agentview.nativeapp.codex.CodexPage.Overview
 import no.pradhan.agentview.nativeapp.codex.CodexPage.Projects
 import no.pradhan.agentview.nativeapp.codex.CodexPage.Tasks
 import no.pradhan.agentview.nativeapp.codex.board.BoardActions
-import no.pradhan.agentview.nativeapp.codex.board.BoardHeader
 import no.pradhan.agentview.nativeapp.codex.board.BoardLinks
+import no.pradhan.agentview.nativeapp.codex.board.BoardMenu
 import no.pradhan.agentview.nativeapp.codex.board.BoardPage
 import no.pradhan.agentview.nativeapp.codex.board.BoardSheets
 import no.pradhan.agentview.nativeapp.codex.board.CARD
@@ -86,9 +93,8 @@ import no.pradhan.agentview.nativeapp.codex.board.FindPage
 import no.pradhan.agentview.nativeapp.codex.board.ProjectActions
 import no.pradhan.agentview.nativeapp.codex.board.ProjectLinks
 import no.pradhan.agentview.nativeapp.codex.board.ProjectPage
-import no.pradhan.agentview.nativeapp.codex.board.ProjectsHeader
+import no.pradhan.agentview.nativeapp.codex.board.ProjectsMenu
 import no.pradhan.agentview.nativeapp.codex.board.ProjectsPage
-import no.pradhan.agentview.nativeapp.codex.meetings.ALL_MEETINGS
 import no.pradhan.agentview.nativeapp.codex.meetings.FIND_ROUTES
 import no.pradhan.agentview.nativeapp.codex.meetings.MEETING_PAGES
 import no.pradhan.agentview.nativeapp.codex.meetings.MeetingStart
@@ -110,10 +116,10 @@ import no.pradhan.agentview.nativeapp.codex.plan.PlanLinks
 import no.pradhan.agentview.nativeapp.codex.plan.PlanPage
 import no.pradhan.agentview.nativeapp.codex.same.SAME_ROUTE
 import no.pradhan.agentview.nativeapp.codex.same.SamePage
+import no.pradhan.agentview.nativeapp.codex.search.SEARCH_ROUTE
 import no.pradhan.agentview.nativeapp.codex.search.SearchLinks
 import no.pradhan.agentview.nativeapp.codex.search.SearchMemory
 import no.pradhan.agentview.nativeapp.codex.search.SearchPage
-import no.pradhan.agentview.nativeapp.codex.search.SearchRecent
 import no.pradhan.agentview.nativeapp.codex.search.SearchShow
 import no.pradhan.agentview.nativeapp.codex.search.SearchWords
 import no.pradhan.agentview.nativeapp.codex.search.foundTask
@@ -149,11 +155,15 @@ import no.pradhan.agentview.nativeapp.codex.thread.answerOther
 import no.pradhan.agentview.nativeapp.codex.thread.pickCard
 import no.pradhan.agentview.nativeapp.codex.thread.runningQuestion
 import no.pradhan.agentview.nativeapp.codex.thread.syncEvery
+import no.pradhan.agentview.nativeapp.codex.today.TodayLinks
+import no.pradhan.agentview.nativeapp.codex.today.TodayPage
 import no.pradhan.agentview.nativeapp.codex.told.TOLD_ROUTE
 import no.pradhan.agentview.nativeapp.codex.told.ToldPage
 import no.pradhan.agentview.nativeapp.codex.wiki.ReviewOps
 import no.pradhan.agentview.nativeapp.net.PrefsKeyValue
 import no.pradhan.agentview.nativeapp.ops.CONNECTORS_URL
+import no.pradhan.agentview.nativeapp.ui.FootFade
+import no.pradhan.agentview.nativeapp.ui.MordinMark
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
 import no.pradhan.agentview.nativeapp.ui.openLink
 
@@ -171,6 +181,9 @@ private class CodexNav(val page: CodexPage, val route: String?, val push: (Strin
     val board = BoardSheets()
 
     val extra get() = route ?: (page as? Extra)?.root
+
+    // The tab it is, null for a page over one.
+    val tab get() = tabOf(page).takeIf { route == null }
 
     // A task or a project you type in has no pull: the scroll to the cursor as the keyboard opens counts as one.
     val typed get() = route?.startsWith(CARD_ROUTE) == true || route?.startsWith(PROJECT_ROUTE) == true
@@ -227,8 +240,8 @@ private suspend fun waitForSync(store: CodexStore) {
     withTimeoutOrNull(every) { store.state.first { syncEvery(it.thread) < every } }
 }
 
-// One of the tabs Mordin, Tasks and Meetings, a page of the menu such as Library, or a route over them, of the work
-// profile, the personal profile or both.
+// One of the tabs of Mordin, a page of the menu such as Library, or a route over them, of the work profile, the
+// personal profile or both.
 @Composable
 fun CodexScreen(hub: Hub, page: CodexPage = Overview, route: String? = null, onBack: () -> Unit = {}) {
     val st by hub.codex.state.collectAsStateWithLifecycle()
@@ -253,20 +266,30 @@ fun CodexScreen(hub: Hub, page: CodexPage = Overview, route: String? = null, onB
     nav.onRefresh = refresh
     val titles = remember(st.meetings) { meetingTitles(st.meetings) }
     CompositionLocalProvider(LocalMeetingTitles provides titles) {
-        Box(Modifier.fillMaxSize().background(palette.bg)) {
-            Column(Modifier.align(Alignment.TopCenter).widthIn(max = Tokens.pageMax).fillMaxSize()) {
-                Top(hub, st, nav, filterKey, now)
-                PullToRefresh(refreshing, refresh, Modifier.weight(1f)) {
-                    Box(if (nav.typed) Modifier.keepScrollInside() else Modifier) {
-                        CodexBody(hub, st, nav, profile, now, actions, ops)
-                    }
+        PageColumn(hub, st, nav, now) {
+            PullToRefresh(refreshing, refresh) {
+                Box(if (nav.typed) Modifier.keepScrollInside() else Modifier) {
+                    CodexBody(hub, st, nav, profile, now, actions, ops)
+                    if (nav.tab != null) FootFade()
                 }
-                if (onThread(nav)) AskBar(hub, st, profile, now)
             }
         }
         CodexSheetsHost(hub, st, nav, profile, now, actions, ops, editing)
     }
 }
+
+// The page between its header and its box.
+@Composable
+private fun PageColumn(hub: Hub, st: CodexState, nav: CodexNav, now: Long, content: @Composable () -> Unit) =
+    Box(Modifier.fillMaxSize().background(palette.bg)) {
+        val filterKey by hub.codexFilter.collectAsStateWithLifecycle()
+        Column(Modifier.align(Alignment.TopCenter).widthIn(max = Tokens.pageMax).fillMaxSize()) {
+            Top(hub, st, nav, filterKey, now)
+            Box(Modifier.weight(1f)) { content() }
+            if (nav.tab != null) RootBox(hub, Part.Mordin)
+            if (onThread(nav)) AskBar(hub, st, filterKey.takeIf { it != "all" }, now)
+        }
+    }
 
 // The header and the line about a sync that was refused, on the pages that do not have their own.
 @Composable
@@ -286,7 +309,7 @@ private fun codexOps(hub: Hub): Pair<TaskActions, CodexOps> {
 private fun OpenOnPage(hub: Hub, nav: CodexNav, filterKey: String, gone: Boolean) {
     val addRequest by hub.shell.addTask.collectAsStateWithLifecycle()
     LaunchedEffect(addRequest) {
-        if (addRequest && onThread(nav)) {
+        if (addRequest && onToday(nav)) {
             nav.add()
             hub.shell.addTask.value = false
         }
@@ -319,10 +342,12 @@ private fun onBoard(nav: CodexNav) = nav.route == null && nav.page == Board
 
 private fun onProjects(nav: CodexNav) = nav.route == null && nav.page == Projects
 
-private fun onThread(nav: CodexNav) = nav.route == null && nav.page == Overview
+private fun onToday(nav: CodexNav) = nav.route == null && nav.page == Overview
+
+private fun onThread(nav: CodexNav) = nav.route == TALK_ROUTE
 
 // Tasks, Board, Projects and Meetings say on the page that they load or could not, the pages of today that they load,
-// and the thread that Mordin could not sync.
+// and the conversation that Mordin could not sync.
 private fun saysItself(nav: CodexNav, st: CodexState) = when {
     onThread(nav) -> true
     onTasks(nav) || onBoard(nav) || onProjects(nav) -> !st.loaded || neverSynced(st)
@@ -344,18 +369,13 @@ private fun PageLoading(nav: CodexNav, st: CodexState) = when {
 
 // Go through and the pages that have a name of their own.
 private val OWN_HEADER =
-    listOf("meeting:", "series:", "person:", "wiki:", CARD_ROUTE, PROJECT_ROUTE, SAME_ROUTE, TOLD_ROUTE, TASKS_ROUTE)
+    listOf(
+        "meeting:", "series:", "person:", "wiki:", CARD_ROUTE, PROJECT_ROUTE, SAME_ROUTE, TOLD_ROUTE, TASKS_ROUTE,
+        SEARCH_ROUTE
+    )
 
 private fun ownHeader(nav: CodexNav, st: CodexState) = nav.route == GO_THROUGH || titledBelow(nav) ||
     (st.loaded && nav.route != null && OWN_HEADER.any { nav.route.startsWith(it) })
-
-private fun searchOf(nav: CodexNav): (() -> Unit)? = when {
-    nav.route != null -> null
-    nav.page == Tasks -> { { nav.push(ALL_FIND) } }
-    nav.page == Overview -> { { nav.push("search") } }
-    nav.page == MEETINGS -> { { nav.push(ALL_MEETINGS) } }
-    else -> null
-}
 
 @Composable
 private fun CodexHeader(
@@ -366,37 +386,48 @@ private fun CodexHeader(
     filterKey: String,
     now: Long
 ) {
-    val page = nav.page
-    if (onBoard(nav)) {
-        return BoardHeader(hub, nav.board, { nav.push(FIND_CARD) }) { newTask(hub, nav) }
+    val note = filterKey.takeIf { it != "all" }?.let { profileLabel(it) }
+    val tab = nav.tab
+    val menu = pageMenu(hub, nav, profile, now)
+    when {
+        tab != null -> RootHeader(hub, tab, note, menu)
+        onThread(nav) -> FloatingHeader(onBack = nav.pop, shown = { 1f }, title = {
+            MordinMark()
+            Text("Mordin", style = Type.headline, color = palette.fgStrong)
+            if (note != null) Text(note, style = Type.meta, color = palette.fgMuted)
+        })
+        else -> PageHeader(
+            routeTitle(nav.extra.orEmpty(), st),
+            onBack = nav.pop,
+            trailing = note.takeIf { nav.route == null }
+        ) {
+            pageAdd(hub, nav)?.invoke()
+            if (menu != null) MoreButton { close -> menu(close) }
+        }
     }
-    if (onProjects(nav)) return ProjectsHeader(hub, nav.board)
-    val extra = nav.extra
-    CodexTopBar(
-        title = when {
-            extra != null -> routeTitle(extra, st)
-            page == Overview -> "Mordin"
-            else -> page.key.replaceFirstChar { it.uppercase() }
-        },
-        back = nav.pop.takeIf { nav.route != null },
-        onMenu = hub::openMenu,
-        profileLabel = filterKey.takeIf { it != "all" && nav.route == null }?.let { profileLabel(it) },
-        onSearch = searchOf(nav),
-        menu = pageMenu(hub, nav, profile, now),
-        area = page.key.takeIf { nav.route == null },
-        add = pageAdd(hub, nav),
-    )
 }
 
-private fun pageMenu(hub: Hub, nav: CodexNav, profile: String?, now: Long): (@Composable (() -> Unit) -> Unit)? =
-    when {
-        nav.route != null -> null
-        nav.page == Extra("wiki") -> { close -> LibraryMenu(hub, nav.push, close) }
-        nav.page == MEETINGS -> { close ->
-            MeetingsMenu(hub, nav.push, { takeNotes(hub, nav, profile, now) }, close)
-        }
-        else -> null
+private fun pageMenu(
+    hub: Hub,
+    nav: CodexNav,
+    profile: String?,
+    now: Long
+): (@Composable ColumnScope.(() -> Unit) -> Unit)? = when {
+    nav.route != null -> null
+    nav.page == Extra("wiki") -> { close -> LibraryMenu(hub, nav.push, close) }
+    nav.page == MEETINGS -> { close -> MeetingsMenu(hub, nav.push, { takeNotes(hub, nav, profile, now) }, close) }
+    nav.page == Board -> { close ->
+        BoardMenu(hub, nav.board, { nav.push(FIND_CARD) }, { newTask(hub, nav) }, close)
     }
+    nav.page == Projects -> { close -> ProjectsMenu(hub, nav.board, close) }
+    nav.page == Tasks -> { close ->
+        MenuItem("Find a task", "search", {
+            close()
+            nav.push(ALL_FIND)
+        })
+    }
+    else -> null
+}
 
 // Opens a new meeting without a time to write in, unless it could not be saved.
 private fun takeNotes(hub: Hub, nav: CodexNav, profile: String?, now: Long) {
@@ -411,7 +442,6 @@ private fun pageAdd(hub: Hub, nav: CodexNav): (@Composable () -> Unit)? {
         hub.readOnly || nav.route != null -> null
         nav.page == Extra("jobs") -> { { IconBtn("add", "New routine", { ask(PageAsk.NewRoutine) }) } }
         nav.page == Extra("wiki") -> { { LibraryAdd(ask) } }
-        nav.page == Tasks -> { { IconBtn("add", "Add task", { nav.add() }) } }
         else -> null
     }
 }
@@ -451,45 +481,64 @@ private fun CodexBody(
     actions: TaskActions,
     ops: CodexOps
 ) {
-    val page = nav.page
     val extra = nav.extra
-    val meeting = { r: Row -> nav.push("meeting:${r.key}") }
-    val words = SearchWords(
-        rememberSaveable { mutableStateOf(nav.route.orEmpty().substringAfter('#', "")) },
-        rememberSaveable { mutableStateOf("all") }
-    )
-    var searchRecent by remember { mutableStateOf(hub.searchRecent()) }
-    val setRecent = { r: SearchRecent ->
-        searchRecent = r
-        hub.setSearchRecent(r)
-    }
     when {
         onBoard(nav) -> BoardScreen(hub, st, nav)
         onProjects(nav) -> ProjectsScreen(hub, st, nav)
         !st.loaded -> PageLoading(nav, st)
+        onThread(nav) -> MordinPage(hub, st, nav, profile, now, ops.replies)
+        onToday(nav) -> TodayPage(hub, st, profile, now, actions, todayLinks(hub, nav))
         extra == FIND_CARD -> FindScreen(hub, st, nav, profile, now)
         extra?.startsWith(CARD_ROUTE) == true -> CardScreen(hub, st, extra, cardLinks(hub, nav))
         extra?.startsWith(PROJECT_ROUTE) == true -> ProjectScreen(hub, st, extra.removePrefix(PROJECT_ROUTE), nav)
-        extra?.startsWith("search") == true -> SearchPage(
-            st,
-            SearchShow(profile ?: "all", hub::setCodexFilter),
-            words,
-            SearchMemory(searchRecent, setRecent),
-            SearchLinks(nav::openRow, meeting, nav.push),
-            hub.meetings::searchTranscripts
-        )
+        extra?.startsWith(SEARCH_ROUTE) == true -> SearchScreen(hub, st, nav, profile)
         extra == GO_THROUGH -> GoThroughPage(hub, st, profile, now, ops.replies, nav::openRow, nav.pop)
-        onTaskPages(nav) -> {
-            val found = { query: String, r: Row -> setRecent(foundTask(searchRecent, query, r.key)) }
-            val picks = TaskPicks(nav.picked) { nav.picked = it }
-            // Mordin reads what his Claude account is connected to.
-            val browse = openLink()
-            TasksPage(st, profile, now, actions, extra, picks, taskLinks(hub, nav, found) { browse(CONNECTORS_URL) })
-        }
-        extra != null -> ExtraPage(hub, st, nav, profile, now, actions, ops)
-        else -> MordinPage(hub, st, nav, profile, now, ops.replies)
+        onTaskPages(nav) -> TasksScreen(hub, st, nav, profile, now, actions)
+        else -> ExtraPage(hub, st, nav, profile, now, actions, ops)
     }
 }
+
+@Composable
+private fun SearchScreen(hub: Hub, st: CodexState, nav: CodexNav, profile: String?) {
+    val words = SearchWords(
+        rememberSaveable { mutableStateOf(nav.route.orEmpty().substringAfter('#', "")) },
+        rememberSaveable { mutableStateOf("all") }
+    )
+    var recent by remember { mutableStateOf(hub.searchRecent()) }
+    val memory = SearchMemory(recent) { r ->
+        recent = r
+        hub.setSearchRecent(r)
+    }
+    val links = SearchLinks(nav::openRow, { nav.push("meeting:${it.key}") }, nav.push)
+    SearchPage(hub, st, SearchShow(profile ?: "all", hub::setCodexFilter), words, memory, links, nav.pop)
+}
+
+@Composable
+private fun TasksScreen(
+    hub: Hub,
+    st: CodexState,
+    nav: CodexNav,
+    profile: String?,
+    now: Long,
+    actions: TaskActions
+) {
+    val found = { query: String, r: Row -> hub.setSearchRecent(foundTask(hub.searchRecent(), query, r.key)) }
+    val picks = TaskPicks(nav.picked) { nav.picked = it }
+    // Mordin reads what his Claude account is connected to.
+    val browse = openLink()
+    TasksPage(st, profile, now, actions, nav.extra, picks, taskLinks(hub, nav, found) { browse(CONNECTORS_URL) })
+}
+
+// A card is chosen as one is in the brief, so it is on top in the conversation.
+private fun todayLinks(hub: Hub, nav: CodexNav) = TodayLinks(
+    nav::openRow,
+    { nav.push("meeting:${it.key}") },
+    { card ->
+        CardLog(PrefsKeyValue(hub.prefs)).chosen = card
+        nav.push(TALK_ROUTE)
+    },
+    { nav.push(TODAY_ROUTE) }
+)
 
 private fun opensOf(hub: Hub, nav: CodexNav, browse: (String) -> Unit) = object : CardOpens {
     override fun open(to: Opens) = when (to) {
@@ -658,7 +707,7 @@ private fun FindScreen(hub: Hub, st: CodexState, nav: CodexNav, profile: String?
         act.addFound(words, profile ?: WORK, undone)?.let(nav::openRow)
         Unit
     }
-    val links = FindLinks(nav.pop, nav::openRow, make.takeUnless { hub.readOnly }) { nav.push("search#$it") }
+    val links = FindLinks(nav.pop, nav::openRow, make.takeUnless { hub.readOnly }) { nav.push("$SEARCH_ROUTE#$it") }
     FindPage(hub.board.rows(st.items), now, links)
 }
 
@@ -726,28 +775,5 @@ private fun CodexSheetsHost(
         AddSheet(hub, profile, st.meetings, now, day, { nav.adding = false }) {
             hub.undoable.tryEmit(Undoable("Your words are kept", SNACK_MS, { nav.add(day) }, "Go on"))
         }
-    }
-}
-
-@Composable
-private fun CodexTopBar(
-    title: String,
-    back: (() -> Unit)?,
-    onMenu: () -> Unit,
-    profileLabel: String?,
-    onSearch: (() -> Unit)?,
-    menu: (@Composable (() -> Unit) -> Unit)?,
-    area: String? = null,
-    add: (@Composable () -> Unit)? = null
-) {
-    PageHeader(
-        title,
-        onBack = back,
-        onMenu = onMenu,
-        trailing = profileLabel
-    ) {
-        if (onSearch != null) IconBtn("search", if (area == Tasks.key) "Search tasks" else "Search", onSearch)
-        add?.invoke()
-        if (menu != null) MoreButton { close -> menu(close) }
     }
 }

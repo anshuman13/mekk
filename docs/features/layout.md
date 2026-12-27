@@ -75,24 +75,37 @@ On the way back to Home, the meetings list and Search Mordin, the row you opened
 
 ## Phone
 
-- **Tabs**: Mordin, Tasks and Meetings share one pill, and Sessions has its own beside it, with a yellow dot while a chat
-  needs you (`waiting` in `CountsLogic.kt`). From 600dp a rail has the same ones. A tap on the shown tab goes to its
-  top. A long press on Sessions in the bar opens Switch Mac (`MacSheet`), the list of Settings > Mac; a tap on a Mac switches to it and shows its sessions. A chat has no tab: it opens over the page it came from, and it and the pages over it have no tab bar (`barShown` in `BottomBarLogic.kt`). Go through and All chats have none either (`NoTabBar`)
+- **Two parts** (`app/nav/`, `Tabs.kt`): Mordin and Code, with a switch at the bottom of a phone and a rail from 600dp. The app opens in
+  Mordin. Each part has its name, the menu and the search over its tabs: Today, Tasks, Meetings, Board and Projects, or Sessions, Pull
+  requests and Folders. A tap on the other part goes to the tab you left it on, and one on the part or the tab that shows goes to its top.
+  Code has a dot while a session needs you (`waiting` in `CountsLogic.kt`). What a tab can do is behind the dots beside the search
+- What opens over a tab has Back in place of the menu, and neither the tabs nor the switch: a session, a task, a folder, the pages of the
+  menu, and All chats (`barShown` in `BottomBarLogic.kt`, `NoParts`)
+- **The box** (`chat/composer/Box.kt`) has the same place and shape everywhere: "Ask Mordin" on his tabs, "New session" on those of Code,
+  "New session in shop" in a folder and "Reply to this session" in a session. A tap on the words opens it with the keyboard and one
+  on the mic listens. Words you did not send stay in it. + adds a photo or a file, and in Mordin's box Talk, where he answers aloud
+- **Today** (`codex/today/`): Needs you has the sessions that wait, your pull requests that are ready to merge, and what Mordin has a
+  card for, five and then Show N more. A session opens at its question, and a card in the conversation. Under it are the meetings and
+  tasks of today, and All of today
+- **Mordin's conversation** opens from his box ([Thread](hub.md#thread)). A notification of his opens it too
+- **A new session** is written in the box over the page you are on, with its folder and its model on top
+  ([New session](chats.md#new-chat-going-on-and-going-back))
+- **Folders** (`folders/`): every project, the one used last first, with how many files are changed. A folder has its Sessions, Files and
+  Changes. The last two read through a session, so the last one of the folder is opened first
+- **Search** (`codex/search/`): one page for sessions, tasks, meetings, the Library, routines and the files of the folder you worked in last. Before you
+  type it has the sessions used last. The filters are behind the icon in the field, and X closes it
 - **Back** (`History.kt`) goes to the screen you came from, with the button and the gesture alike, after it closed what is
   open on the page. The whole app has one history, and each screen is in it once: opening it again moves it to the end. A
-  link or a notification returns to the screen it was opened over. When it started the app, a chat goes to Sessions and a
-  meeting to Meetings, then to Mordin. The swipe on the title and the arrows between builds or agents return to where you
+  link or a notification returns to the screen it was opened over. When it started the app, a chat goes to Sessions, a
+  meeting to Meetings and a task of the Board to the Board, then to Today. The swipe on the title and the arrows between builds or agents return to where you
   were before the first of them. A chat, meeting, Library page or routine that is gone is passed over. A half-typed
   message stays, and the way back is kept when Android stops the app
-- **Menu** (`app/menu/`): the button at the top left opens it over the whole app. It has Ask by voice, Library, Routines, Board and Memory,
-  Finance and Travel under Personal, and Tools, Usage and Settings under Mac. Library, Routines and Board have the
-  button too, and Sessions does not. Back closes the menu first, and Back from a page opened from it returns to the page under it. A link that opens a
-  page closes the menu. While a server restart waits, the button has a dot and Settings says "Server restart waiting"
-- **Tools**, from the menu: Files, Terminal, Source control and Pull requests under Project, Sketches, MCP servers and
-  Going live under Agents, and [Status](hub.md#mordin) under Mordin. A line under a row shows only where something is up, such
-  as "3 changed files" or a calendar that does not sync. Back from a tool returns to Tools. Without the Mac only Status opens
-- **Bottom bar**: the selected tab has a filled pill and the text's own colour. A chat has
-  the composer there. Empty and without the keyboard the composer is one row: +, the text and the mic, with Stop while running. While you type the text has the full
+- **Menu** (`app/menu/`): the button at the top left of a tab opens it over the whole app. On top is the Mac in use, and a tap on it lists the others
+  (`MacSheet`); one you pick shows its sessions. Under Mordin are Library, Routines, Memory, Finance and Travel, under Code Terminal, Sketches and
+  Going live, and under This Mac [Status](hub.md#mordin), Usage and Settings. Back closes the menu first, and Back from a page opened from it
+  returns to the page under it. A link that opens a page closes the menu. While a server restart waits, the button has a dot and Settings says "Server
+  restart waiting". MCP servers open from Settings and from a session's Connectors
+- **The box of a session**: empty and without the keyboard it is one row: +, the text and the mic, with Stop while running. While you type the text has the full
   width and grows to 6 lines, with +, the mic and Send (or Stop) under it; without the keyboard a draft shows 2 lines
 - **The + menu** (`AddMenu.kt`) opens over the box and leaves the keyboard open: Camera, Photos, Files, Talk, Ask on the
   side, Connectors and Permission with its current value, which is picked in the menu or under More at its end. Connectors lists the chat's MCP
@@ -184,19 +197,18 @@ The rules both clients or the server apply:
 
 On the phone:
 
-- **Sessions** starts with **Needs you**: the three chats that wait longest, each with what it asks and how long it waits, and
+- **Sessions** starts with **Needs you**: the three chats that wait longest, and
   with more the link All that need you, which opens a page with all of them. Then Pinned, Working and Earlier, the newest
-  first, with up to five chats of a project: pinned ones first, then stopped ones, then the newest. All in <project> opens a page with all of
-  them, and what they do. Projects without an open chat for two days only show pinned and stopped chats, except the two used last.
-  All chats and the search icon open [All chats](#all-chats), and from the icon you type at once (`chatList` in `ChatList.kt`, cases in `shared/fixtures/chat-list.json`). A chat is
+  first, with up to five chats of a project: pinned ones first, then stopped ones, then the newest. All in <project> opens its
+  folder. Projects without an open chat for two days only show pinned and stopped chats, except the two used last.
+  All chats opens [All chats](#all-chats) (`chatList` in `ChatList.kt`, cases in `shared/fixtures/chat-list.json`). A chat is
   in one group only. A tap opens it, one that needs you at its question
-- A row is its sign, its title, its project and its age. The sign is the chat's own or that of a build it started, whichever
-  asks most of you. One you put off has "Later, 14:00" and Answer now
+- A row is its sign, its title, and its project and age at the end. The sign is the chat's own or that of a build it started, whichever
+  asks most of you, and a speech bubble when it is quiet. One you put off has "Later, 14:00" under it and Answer now
 - Without the Mac the page has the chats it had, or else those saved on this phone. A failed load says so with Retry, under the open chats if there are any
 - A long press opens a sheet with Rename, Pin, Mute and Archive, as on the Mac (`sessions/ChatAct.kt`, cases in `shared/fixtures/chat-menu.json`).
   Archive happens at once and a line at the bottom offers Undo; it is off for a chat that works or waits for you. A row swipes right to pin and
   left to archive. A running or waiting chat only swipes right, and nothing swipes or opens in read-only mode
-- The header has Search and **+** for a [New chat](chats.md#new-chat-going-on-and-going-back)
 - An open chat that failed ends with "<Provider> stopped: <the error's first line>" and Retry; a stalled one has Resume above
   the composer, which stops the hung turn and sends "continue" once
 
@@ -320,6 +332,9 @@ Every review and Merge send the commit you read (`sha`), and the server refuses 
 that changed with it come first then. They are also refused until you went on with the newer commits (`seen`), and an
 open question stays about the commit that showed when it opened.
 
+The phone lists those of every folder with an open chat (`AllPulls.kt`), with Ready to merge first: yours that passed and that nobody
+holds back. Merged ones are not listed. A tap opens the chat of that folder behind the page, which reads through it.
+
 On the phone (`ops/pulls/`: `PullsUi.kt` the list, `PullPage.kt`, `PullRead.kt`, `PullReview.kt`, `PullParts.kt`, and
 `PullReading.kt` for what is kept and written) a pull request is in one group only, and a row says the one state that
 matters most (`prState` in `PullsLogic.kt`). Its page is the one of the Mac, with these differences:
@@ -437,7 +452,7 @@ menu beside the search. The search (⌘F) finds a setting by its name or its gro
 **Phone** (`app/SettingsUi.kt`): one page where every row shows its value, in four groups. A row with a few choices opens
 them in a menu in place.
 
-- **Agents**: Accounts with how many are signed in, New chats use, and OpenRouter, On or Off
+- **Agents**: Accounts with how many are signed in, New chats use, OpenRouter, On or Off, and MCP servers
   ([models.md](models.md#personal-and-work-claude-accounts))
 - **This phone**: Theme, Text and code, Notifications ([workspace.md](workspace.md)) and When Mekk is closed. Text and code has the
   transcript's Text size (on top of Android's font size), the Transcript view of chats without their own, Code size and Wrap

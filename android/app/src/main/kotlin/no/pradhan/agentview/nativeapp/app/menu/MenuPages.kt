@@ -1,83 +1,67 @@
 package no.pradhan.agentview.nativeapp.app.menu
 
 import no.pradhan.agentview.nativeapp.app.shownFeature
-import no.pradhan.agentview.nativeapp.codex.CodexPage
 
-// A page of the menu or of Tools. `route` is its place in the app's navigation, except Status, which is a sheet.
+// A page of the menu. `route` is its place in the app's navigation, except Status, which is a sheet.
 class MenuPage(val route: String, val label: String, val icon: String)
 
-class MenuGroup(val label: String?, val pages: List<MenuPage>)
+class MenuGroup(val label: String, val pages: List<MenuPage>)
 
-const val TOOLS_ROUTE = "more/tools"
 const val FINANCE_ROUTE = "more/finance"
+const val MEMORY_PAGE = "more/memory"
 const val SETTINGS_ROUTE = "more/settings"
+const val FILES_ROUTE = "more/files"
 const val CHANGES_ROUTE = "more/changes"
 const val PULLS_ROUTE = "more/github"
 const val DEPLOY_ROUTE = "more/deploy"
 const val MCP_ROUTE = "more/mcp"
 const val STATUS = "status"
 
-private const val LISTS = "list/"
+const val RESTART_WAITS = "Server restart waiting"
 
-// The pages of Mordin the menu opens over the page it was opened on, by their route.
-val LIST_PAGES: Map<String, CodexPage> =
-    listOf(CodexPage.Extra("wiki"), CodexPage.Extra("jobs"), CodexPage.Board, CodexPage.Projects)
-        .associateBy { listRoute(it.key) }
+private const val LISTS = "list/"
 
 fun listRoute(key: String) = LISTS + key
 
 fun isListRoute(route: String) = route.startsWith(LISTS)
 
+// What is not under the tabs of the two parts. The rest of a project's tools are on the page of its folder.
 val MENU = listOf(
     MenuGroup(
-        null,
+        "Mordin",
         listOf(
             MenuPage(listRoute("wiki"), "Library", "book"),
-            MenuPage(listRoute("jobs"), "Routines", "history"),
-            MenuPage(listRoute("board"), "Board", "project"),
-            MenuPage(listRoute("projects"), "Projects", "hexagon"),
-            MenuPage("more/memory", "Memory", "lightbulb"),
+            MenuPage(listRoute("jobs"), "Routines", "clock"),
+            MenuPage(MEMORY_PAGE, "Memory", "lightbulb"),
+            MenuPage(FINANCE_ROUTE, "Finance", "graph-line"),
+            MenuPage("more/travel", "Travel", "briefcase"),
         )
     ),
     MenuGroup(
-        "Personal",
-        listOf(MenuPage(FINANCE_ROUTE, "Finance", "graph-line"), MenuPage("more/travel", "Travel", "briefcase"))
+        "Code",
+        listOf(
+            MenuPage("more/terminal", "Terminal", "terminal"),
+            MenuPage("more/sketches", "Sketches", "sketch"),
+            MenuPage(DEPLOY_ROUTE, "Going live", "rocket"),
+        )
     ),
     MenuGroup(
-        "Mac",
+        "This Mac",
         listOf(
-            MenuPage(TOOLS_ROUTE, "Tools", "tools"),
-            MenuPage("more/usage", "Usage", "graph"),
+            MenuPage(STATUS, "Status", "pulse"),
+            MenuPage("more/usage", "Usage", "dashboard"),
             MenuPage(SETTINGS_ROUTE, "Settings", "settings-gear"),
         )
     ),
 )
 
-val TOOLS = listOf(
-    MenuGroup(
-        "Project",
-        listOf(
-            MenuPage("more/files", "Files", "files"),
-            MenuPage("more/terminal", "Terminal", "terminal"),
-            MenuPage(CHANGES_ROUTE, "Source control", "source-control"),
-            MenuPage(PULLS_ROUTE, "Pull requests", "git-pull-request"),
-        )
-    ),
-    MenuGroup(
-        "Agents",
-        listOf(
-            MenuPage("more/sketches", "Sketches", "paintcan"),
-            MenuPage(MCP_ROUTE, "MCP servers", "plug"),
-            MenuPage(DEPLOY_ROUTE, "Going live", "rocket"),
-        )
-    ),
-    MenuGroup("Mordin", listOf(MenuPage(STATUS, "Status", "pulse"))),
-)
+// The names of the pages the menu does not have, for a chat that asks what is open.
+private val OTHERS = mapOf(FILES_ROUTE to "Files", CHANGES_ROUTE to "Source control", MCP_ROUTE to "MCP servers")
 
-// The pages the shell draws itself, by route.
-val MORE_ROUTES = (MENU + TOOLS).flatMap { it.pages }.map { it.route }.filter { it.startsWith("more/") }
+fun menuLabel(route: String): String? =
+    MENU.flatMap { it.pages }.firstOrNull { it.route == route }?.label ?: OTHERS[route]
 
-private val PROJECT_ROUTES = TOOLS.first().pages.map { it.route }.toSet()
+private val PROJECT_ROUTES = setOf(FILES_ROUTE, "more/terminal", CHANGES_ROUTE, PULLS_ROUTE)
 
 // The id a page is counted and hidden by (FeatureUseLogic.kt).
 fun featureOf(route: String) = when {
@@ -87,9 +71,9 @@ fun featureOf(route: String) = when {
 }
 
 // Without the hidden pages, and without Going live where the Mac has none. A group with nothing left goes too.
-fun shownGroups(groups: List<MenuGroup>, deploy: Boolean, hidden: Collection<String>) = groups.map { g ->
+fun shownGroups(deploy: Boolean, hidden: Collection<String>) = MENU.map { g ->
     MenuGroup(
         g.label,
-        g.pages.filter { (it.route != "more/deploy" || deploy) && shownFeature(featureOf(it.route), hidden) }
+        g.pages.filter { (it.route != DEPLOY_ROUTE || deploy) && shownFeature(featureOf(it.route), hidden) }
     )
 }.filter { it.pages.isNotEmpty() }

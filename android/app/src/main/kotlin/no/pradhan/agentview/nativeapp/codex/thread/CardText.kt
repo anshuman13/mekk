@@ -200,7 +200,7 @@ private fun askCard(n: Need.Ask): CardWords {
 }
 
 // "Ada in #rollout", "Grace, direct message".
-private fun whereLine(r: Row): String {
+internal fun whereLine(r: Row): String {
     val place = askPlace(r)
     return shortPerson(r) + when (place) {
         "" -> ""

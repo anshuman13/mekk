@@ -3,9 +3,9 @@ package no.pradhan.agentview.nativeapp.codex.overview
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,7 +16,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonSize
@@ -24,9 +27,10 @@ import io.github.anshuman13.tilework.Chip
 import io.github.anshuman13.tilework.Group
 import io.github.anshuman13.tilework.Hairline
 import io.github.anshuman13.tilework.IconBtn
+import io.github.anshuman13.tilework.InlineField
 import io.github.anshuman13.tilework.ListRow
+import io.github.anshuman13.tilework.MenuEntry
 import io.github.anshuman13.tilework.Text
-import io.github.anshuman13.tilework.TextField
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.aboveSnacks
@@ -36,10 +40,21 @@ import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.askCodex
 import no.pradhan.agentview.nativeapp.app.hub.codexProfile
 import no.pradhan.agentview.nativeapp.app.hub.openAsk
-import no.pradhan.agentview.nativeapp.chat.composer.PhotoButton
+import no.pradhan.agentview.nativeapp.chat.composer.AddFiles
+import no.pradhan.agentview.nativeapp.chat.composer.Attach
+import no.pradhan.agentview.nativeapp.chat.composer.BoxFrame
+import no.pradhan.agentview.nativeapp.chat.composer.ComposerBox
+import no.pradhan.agentview.nativeapp.chat.composer.FieldDictation
+import no.pradhan.agentview.nativeapp.chat.composer.KeyboardImages
+import no.pradhan.agentview.nativeapp.chat.composer.ListeningControls
+import no.pradhan.agentview.nativeapp.chat.composer.SendArrow
+import no.pradhan.agentview.nativeapp.chat.composer.SendCircle
+import no.pradhan.agentview.nativeapp.chat.composer.StopGlyph
+import no.pradhan.agentview.nativeapp.chat.composer.TakeBoxAsk
 import no.pradhan.agentview.nativeapp.chat.composer.appendWord
-import no.pradhan.agentview.nativeapp.chat.voice.Dictation
-import no.pradhan.agentview.nativeapp.chat.voice.VoiceButton
+import no.pradhan.agentview.nativeapp.chat.composer.rememberAttach
+import no.pradhan.agentview.nativeapp.chat.composer.rememberFieldDictation
+import no.pradhan.agentview.nativeapp.chat.keyboardOpen
 import no.pradhan.agentview.nativeapp.codex.AskMode
 import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.SendTo
@@ -63,7 +78,7 @@ import no.pradhan.agentview.nativeapp.codex.thread.waitingJob
 import no.pradhan.agentview.nativeapp.codex.Row as HubRow
 
 private const val MAX_LINES = 4
-private const val PLACEHOLDER = "Add a task or ask"
+private const val PLACEHOLDER = "Ask Mordin"
 
 // The box under the thread: a task, read as Add task reads it, or a question for the thread.
 @Composable
@@ -173,11 +188,11 @@ private class Sender(
     val profile: String,
     val off: String?
 ) {
-    // False when it was not saved, or a photo goes first; the text then stays in the box.
+    // False when it was not saved, or a file goes first; the text then stays in the box.
     fun send(box: Box, to: SendTo): Boolean {
         val text = box.text
-        if (hasPhoto(text)) {
-            hub.sendWithPhotos(text, to) { words -> withPhoto(box, to, words) }
+        if (hasFile(text)) {
+            hub.sendWithFiles(text, to) { words -> withFile(box, to, words) }
             return false
         }
         val sent = when (to) {
@@ -196,8 +211,8 @@ private class Sender(
 
     private fun question(text: String) = askIn(st, text.trim(), profile)
 
-    // The words of a text whose photo has arrived. Why not when they did not go.
-    private suspend fun withPhoto(box: Box, to: SendTo, words: String): String? = when (to) {
+    // The words of a text whose file has arrived. Why not when they did not go.
+    private suspend fun withFile(box: Box, to: SendTo, words: String): String? = when (to) {
         SendTo.Task -> "It could not be saved".takeUnless { addTask(words) }
         SendTo.Answer -> "Mordin no longer waits for this answer".takeUnless { ops.answer(box.job, words) }
         SendTo.Chat, SendTo.Thread ->
@@ -269,35 +284,88 @@ private fun AskField(
     val uploading by hub.codexUploads.collectAsStateWithLifecycle()
     val sending by hub.askSend.collectAsStateWithLifecycle()
     val ready = text.isNotBlank() && uploading == 0 && !sending.busy && onSend != null
-    val dictation = remember { Dictation() }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = Tokens.listPad, vertical = Tokens.sp4),
-        verticalAlignment = Alignment.Bottom
-    ) {
-        PhotoButton(hub, { n -> hub.codexUploads.update { it + n } }, hub::keepAskPhoto) { mark ->
-            hub.setCodexDraft(appendWord(hub.codexDraft.value, "$mark "))
-        }
-        TextField(
-            text,
-            hub::setCodexDraft,
-            Modifier.weight(1f),
-            placeholder = if (uploading > 0) "Adding the photo…" else placeholder,
-            maxLines = MAX_LINES,
-            pill = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { if (ready && onStop == null) onSend?.invoke() })
+    val dictation = rememberFieldDictation(hub, text, hub::setCodexDraft)
+    val attach = rememberAskFiles(hub)
+    val focus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    TakeBoxAsk(hub, focus, dictation::begin)
+    val hint = if (uploading > 0) "Adding the file\u2026" else placeholder
+    val open = focused && keyboardOpen() || dictation.voice.listening || text.isNotEmpty()
+    BoxFrame(open, Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp4)) {
+        ComposerBox(
+            open,
+            add = {
+                if (dictation.voice.listening) {
+                    IconBtn("close", "Cancel dictation", dictation::cancel)
+                } else {
+                    AddFiles(attach, listOf(askByVoice(hub)))
+                }
+            },
+            field = {
+                AskWords(hub, text, hint, dictation, attach, Modifier.focusRequester(focus)) { focused = it }
+            },
+            actions = {
+                AskActions(dictation, ready, if (to == SendTo.Task) "Add task" else "Send", text.isNotBlank(), onStop) {
+                    onSend?.invoke()
+                }
+            }
         )
-        VoiceButton({ spoken, final ->
-            dictation.apply(text, text.length, spoken, final)?.let { hub.setCodexDraft(it.first) }
-        }, { hub.notify(it) })
-        SendButton(if (to == SendTo.Task) "Add task" else "Send", ready, onStop) { onSend?.invoke() }
     }
 }
 
 @Composable
-private fun SendButton(label: String, ready: Boolean, onStop: (() -> Unit)?, onSend: () -> Unit) =
-    if (onStop != null) {
-        IconBtn("debug-stop", "Stop", onStop, on = true)
-    } else {
-        IconBtn("send", label, onSend, enabled = ready, on = ready)
+private fun AskWords(
+    hub: Hub,
+    text: String,
+    hint: String,
+    dictation: FieldDictation,
+    attach: Attach,
+    modifier: Modifier = Modifier,
+    onFocus: (Boolean) -> Unit
+) = KeyboardImages(attach.image) {
+    InlineField(
+        text,
+        {
+            dictation.typed(it)
+            hub.setCodexDraft(it)
+        },
+        PLACEHOLDER,
+        modifier.fillMaxWidth().onFocusChanged { onFocus(it.isFocused) },
+        placeholder = hint,
+        maxLines = MAX_LINES,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        inset = Tokens.sp4
+    )
+}
+
+@Composable
+private fun RowScope.AskActions(
+    dictation: FieldDictation,
+    ready: Boolean,
+    label: String,
+    written: Boolean,
+    onStop: (() -> Unit)?,
+    onSend: () -> Unit
+) {
+    when {
+        dictation.voice.listening ->
+            ListeningControls(dictation.voice, ready, dictation.voice::stop, { dictation.voice.stop { onSend() } })
+        onStop != null -> SendCircle("Stop", true, onStop) { StopGlyph() }
+        else -> {
+            IconBtn("mic", "Speak", dictation::begin)
+            if (written) SendArrow(label, ready, onSend)
+        }
     }
+}
+
+// Files for the box of Mordin, which names each in its text.
+@Composable
+internal fun rememberAskFiles(hub: Hub, onAdd: () -> Unit = {}): Attach =
+    rememberAttach(hub, { n -> hub.codexUploads.update { it + n } }, hub::keepAskFile) { mark ->
+        hub.setCodexDraft(appendWord(hub.codexDraft.value, "$mark "))
+        onAdd()
+    }
+
+// He answers aloud (chat/voice).
+internal fun askByVoice(hub: Hub) =
+    MenuEntry("Talk", "unmute", enabled = !hub.readOnly) { hub.voiceRequest.tryEmit(Unit) }

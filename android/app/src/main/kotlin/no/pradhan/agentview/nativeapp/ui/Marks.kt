@@ -35,6 +35,9 @@ enum class ChatSign(val label: String, val icon: String, private val pick: (Tile
     NewReply("New reply", "mark-dot", { it.fg }),
     Ready("Ready", "mark-done", { it.ok }),
 
+    // Nothing waits in it and nothing is new.
+    Quiet("", "comment", { it.fgMuted }),
+
     // It ended without a result.
     Ended("Stopped", "mark-empty", { it.fgMuted });
 

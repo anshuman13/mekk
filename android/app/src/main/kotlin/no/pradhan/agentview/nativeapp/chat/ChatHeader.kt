@@ -3,45 +3,42 @@ package no.pradhan.agentview.nativeapp.chat
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.MenuSeparator
-import io.github.anshuman13.tilework.MoreButton
 import io.github.anshuman13.tilework.OneLine
+import io.github.anshuman13.tilework.PropChip
+import io.github.anshuman13.tilework.PropPanel
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.jumpTo
-import no.pradhan.agentview.nativeapp.app.hub.openNew
+import no.pradhan.agentview.nativeapp.app.hub.mute
+import no.pradhan.agentview.nativeapp.app.hub.pin
 import no.pradhan.agentview.nativeapp.chat.chats.titleSwipe
 import no.pradhan.agentview.nativeapp.chat.composer.Picker
+import no.pradhan.agentview.nativeapp.chat.composer.ROUTER_RUNTIME
+import no.pradhan.agentview.nativeapp.chat.composer.modelRow
 import no.pradhan.agentview.nativeapp.chat.composer.reviewLabel
+import no.pradhan.agentview.nativeapp.chat.composer.shortModel
 import no.pradhan.agentview.nativeapp.chat.old.archivedLine
+import no.pradhan.agentview.nativeapp.chat.router.idOf
+import no.pradhan.agentview.nativeapp.chat.router.modelName
 import no.pradhan.agentview.nativeapp.chat.transcript.Item
 import no.pradhan.agentview.nativeapp.chat.work.BuildHead
 import no.pradhan.agentview.nativeapp.chat.work.BuildPageItems
@@ -53,8 +50,15 @@ import no.pradhan.agentview.nativeapp.chat.work.rememberMinutes
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.net.SessionInfo
 import no.pradhan.agentview.nativeapp.ops.pulls.prStripMeta
+import no.pradhan.agentview.nativeapp.sessions.ChatAct
+import no.pradhan.agentview.nativeapp.sessions.chatMenu
 import no.pradhan.agentview.nativeapp.sessions.folderKey
 import no.pradhan.agentview.nativeapp.sessions.folderName
+import no.pradhan.agentview.nativeapp.sessions.rowId
+import no.pradhan.agentview.nativeapp.sessions.rowsById
+import no.pradhan.agentview.nativeapp.ui.FolderHeader
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
+import no.pradhan.agentview.nativeapp.ui.RoundMore
 import no.pradhan.agentview.nativeapp.ui.UNTITLED
 import no.pradhan.agentview.nativeapp.ui.select
 
@@ -120,8 +124,7 @@ private fun Hub.toPrompt(live: LiveChat, prompt: Item.User) {
     jumpTo(live.id, prompt.id)
 }
 
-// One line: Back, the title over its state and project, and the menu. The context ring is there only when it runs full,
-// and not beside the two views of a build, which need its place on a narrow phone.
+// The folder with Back and the menu, the title, and what the chat does with its model.
 // Takes the fields it shows, not the ChatView, so a streamed token batch does not redraw the header.
 @Composable
 private fun FullHeader(
@@ -136,113 +139,123 @@ private fun FullHeader(
     val ws by hub.workspace.collectAsStateWithLifecycle()
     val over = facts.over
     if (over != null) OverLine(over, facts.what, facts.onParent, icon = "arrow-up", onOpen = facts.onSibling)
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = Tokens.sp2, vertical = Tokens.gapXs),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (onBack == null) {
-            Spacer(Modifier.width(Tokens.sp6))
-        } else {
-            IconBtn("arrow-left", "Back", onBack, tint = palette.fg)
-        }
-        val project = folderName(folderKey(cwd, ws.repos, ws.trees))
-        HeaderTitle(hub, live, session, panels, project, facts, Modifier.weight(1f))
-        val view = facts.build?.view
-        if (view != null) {
+    val folder = remember(cwd, ws) { folderName(folderKey(cwd, ws.repos, ws.trees)) }
+    val view = facts.build?.view
+    FolderHeader(folder, onBack) { RoundMore { close -> SessionMenu(hub, live, session, panels, facts, close) } }
+    if (view != null) {
+        Row(
+            Modifier.fillMaxWidth().padding(end = Tokens.headPad),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LargeTitle(live.title.ifBlank { UNTITLED }, Modifier.weight(1f).titleSwipe(facts.onStep))
             ViewSwitch(view, facts.build.onView)
         }
-        MoreButton { close ->
-            facts.build?.let { BuildPageItems(hub, it.run, close) }
-            MenuItem(if (view == null) "Find in chat" else "Find in transcript", "search", {
-                close()
-                panels.find = true
-            })
-            MenuItem("New chat", "edit", {
-                close()
-                hub.openNew(from = cwd)
-            })
-            ChatMenuItems(panels, facts, close)
-            MenuSeparator()
-            facts.build?.let { BuildRunItems(hub, it.run, close) }
-            MenuItem("Archive", "archive", {
-                close()
-                panels.dialog = "archive"
-            }, danger = true, enabled = session?.archived == null && (live.sessionId ?: session?.sessionId) != null)
-        }
+    } else {
+        LargeTitle(live.title.ifBlank { UNTITLED }, Modifier.titleSwipe(facts.onStep))
+    }
+    val asks by hub.store.state.select { it.pending.isNotEmpty() }
+    val shown = if (asks) live.copy(pending = live.pending.coerceAtLeast(1)) else live
+    val archived = session?.archived
+    if (archived != null) {
+        StandPanel(null, listOf(archivedLine(archived, System.currentTimeMillis())))
+    } else {
+        Stand(shown, session, facts.build) { panels.composerSheet = Picker.Settings }
     }
 }
 
-// The prompt being read takes the place of the state and project, unless a request waits.
 @Composable
-private fun HeaderTitle(
+private fun SessionMenu(
     hub: Hub,
     live: LiveChat,
     session: SessionInfo?,
     panels: ChatPanels,
-    place: String,
     facts: HeaderFacts,
-    modifier: Modifier = Modifier
+    close: () -> Unit
 ) {
-    Column(
-        modifier.heightIn(min = Tokens.touch).titleSwipe(facts.onStep)
-            .padding(horizontal = Tokens.sp2),
-        verticalArrangement = Arrangement.Center
-    ) {
-        OneLine(
-            live.title.ifBlank { UNTITLED },
-            style = Type.headline.copy(fontWeight = FontWeight.Medium)
-        )
-        val asks by hub.store.state.select { it.pending.isNotEmpty() }
-        val prompt = panels.prompt
-        val archived = session?.archived
-        if (archived != null) {
-            StandLine(null, listOf(archivedLine(archived, System.currentTimeMillis())))
-        } else if (asks) {
-            ChatSubtitle(place, live.copy(pending = live.pending.coerceAtLeast(1)), session, facts.build)
-        } else if (prompt == null) {
-            ChatSubtitle(place, live, session, facts.build)
-        } else {
-            OneLine(
-                promptText(prompt.text),
-                Modifier.fillMaxWidth().clickable(onClickLabel = TO_PROMPT) { hub.toPrompt(live, prompt) },
-                style = Type.footnote,
-                color = palette.fgMuted,
-                inRow = true,
-                popup = false
-            )
-        }
+    val saved = live.sessionId ?: session?.sessionId
+    if (saved != null && !hub.readOnly) {
+        KeepItems(hub, saved, panels, close)
+        MenuSeparator()
+    }
+    facts.build?.let { BuildPageItems(hub, it.run, close) }
+    MenuItem(if (facts.build?.view == null) "Find in chat" else "Find in transcript", "search", {
+        close()
+        panels.find = true
+    })
+    ChatMenuItems(panels, facts, close)
+    MenuSeparator()
+    facts.build?.let { BuildRunItems(hub, it.run, close) }
+    MenuItem("Archive", "archive", {
+        close()
+        panels.dialog = "archive"
+    }, danger = true, enabled = session?.archived == null && saved != null)
+}
+
+// Rename, Pin and Mute, as on the row of the chat.
+@Composable
+private fun KeepItems(hub: Hub, saved: String, panels: ChatPanels, close: () -> Unit) {
+    val ws by hub.workspace.collectAsStateWithLifecycle()
+    val muted by hub.muted.collectAsStateWithLifecycle()
+    val row = remember(ws.saved, saved) { rowsById(ws.saved).rowId(saved) ?: saved }
+    val (pinned, quiet) = (row in ws.pins) to (row in muted)
+    chatMenu(pinned, quiet).filter { it != ChatAct.Archive }.forEach { act ->
+        MenuItem(act.label, act.icon, {
+            close()
+            when (act) {
+                ChatAct.Pin, ChatAct.Unpin -> hub.pin(row, !pinned)
+                ChatAct.Mute, ChatAct.Unmute -> hub.mute(row, !quiet)
+                else -> panels.dialog = "rename"
+            }
+        })
     }
 }
 
-// State and project on one line: "Working \u00b7 demo", and only the project while the chat is idle.
-// A build has "Working \u00b7 6 of 12 \u00b7 1h 57m".
+private fun modelOf(s: SessionInfo): String? = s.model?.ifEmpty { null }?.let { id ->
+    val row = modelRow(s.models, id)
+    val name = s.models.firstOrNull { it.value == row }?.displayName?.ifEmpty { null } ?: id
+    if (s.runtime == ROUTER_RUNTIME) modelName(idOf(id)) else shortModel(name)
+}
+
+// What it does, and its model, which opens the settings of the chat.
+// A build has "Working", "6 of 12" and "1h 57m".
 @Composable
-private fun ChatSubtitle(place: String, live: LiveChat, session: SessionInfo?, build: BuildHead?) {
+private fun Stand(live: LiveChat, session: SessionInfo?, build: BuildHead?, onModel: () -> Unit) {
     val run = build?.takeIf { it.view != null || it.run.state != "done" }?.run
     val status = if (run == null) statusLine(live, session) else buildStand(run, live, session)
     val time = rememberMinutes(run?.startedAt, run?.endedAt)
-    val rest = if (run == null) listOf(place) else listOfNotNull(run.progress, time.ifEmpty { null })
-    StandLine(status.takeUnless { run == null && it == IDLE && place.isNotBlank() }, rest)
+    val rest = if (run == null) emptyList() else listOfNotNull(run.progress, time.ifEmpty { null })
+    val model = remember(session?.model, session?.models) { session?.let(::modelOf) }
+    StandPanel(status.takeUnless { it == IDLE }, rest, model, onModel)
 }
 
-// A state in its colour, then what comes after it.
 @Composable
-internal fun StandLine(status: StatusLine?, rest: List<String>) {
-    val toneColor = when (status?.tone) { ChatTone.Running -> palette.fgMuted
-        ChatTone.Needs -> palette.warn
-        ChatTone.Failed -> palette.err
-        ChatTone.Warn -> palette.warn
-        ChatTone.Idle, null -> palette.fgMuted }
-    OneLine(
-        buildAnnotatedString {
-            if (status != null) withStyle(SpanStyle(color = toneColor)) { append(status.text) }
-            rest.forEachIndexed { i, part -> append(if (status == null && i == 0) part else " \u00b7 $part") }
-        },
-        style = Type.footnote,
-        color = palette.fgMuted,
-        inRow = true,
-        popup = false
-    )
+internal fun StandPanel(
+    status: StatusLine?,
+    rest: List<String> = emptyList(),
+    model: String? = null,
+    onModel: () -> Unit = {}
+) {
+    if (status == null && rest.isEmpty() && model == null) return
+    PropPanel(Modifier.padding(horizontal = Tokens.sp6, vertical = Tokens.sp2)) {
+        if (status != null) PropChip(status.text, icon = status.tone.mark, tint = status.tone.ink())
+        rest.forEach { PropChip(it) }
+        if (model != null) PropChip(model, onClick = onModel)
+    }
+}
+
+private val ChatTone.mark get() = when (this) {
+    ChatTone.Running -> "mark-working"
+    ChatTone.Needs -> "mark-question"
+    ChatTone.Failed -> "mark-failed"
+    ChatTone.Warn -> "mark-minus"
+    ChatTone.Idle -> null
+}
+
+@Composable
+private fun ChatTone.ink() = when (this) {
+    ChatTone.Running, ChatTone.Needs, ChatTone.Warn -> palette.warn
+    ChatTone.Failed -> palette.err
+    ChatTone.Idle -> palette.fgMuted
 }
 
 @Composable

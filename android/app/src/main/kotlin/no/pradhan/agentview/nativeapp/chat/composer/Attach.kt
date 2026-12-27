@@ -32,7 +32,6 @@ import androidx.lifecycle.viewModelScope
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
-import io.github.anshuman13.tilework.IconBtn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -114,14 +113,6 @@ private fun readUri(ctx: Context, uri: Uri) = ctx.contentResolver.openInputStrea
     }
     throw FileTooBig()
 }
-
-@Composable
-fun PhotoButton(hub: Hub, onUploading: (Int) -> Unit, keep: suspend (ByteArray) -> String?, onMark: (String) -> Unit) =
-    IconBtn(
-        "device-camera",
-        "Take photo",
-        rememberAttach(hub, onUploading, { _, _, bytes -> keep(bytes) }, onPath = onMark).takePhoto
-    )
 
 class Attach(
     val takePhoto: () -> Unit,

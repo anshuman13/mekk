@@ -1,5 +1,6 @@
 package no.pradhan.agentview.nativeapp.codex.search
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,9 +31,14 @@ import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.palette
 import kotlinx.coroutines.delay
+import no.pradhan.agentview.nativeapp.app.Place
+import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.go
+import no.pradhan.agentview.nativeapp.app.menu.FILES_ROUTE
 import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.bolded
+import no.pradhan.agentview.nativeapp.codex.meetings.meetings
 import no.pradhan.agentview.nativeapp.codex.overview.Hit
 import no.pradhan.agentview.nativeapp.codex.overview.OVERDUE
 import no.pradhan.agentview.nativeapp.codex.overview.TranscriptHit
@@ -43,6 +49,9 @@ import no.pradhan.agentview.nativeapp.codex.overview.transcriptHits
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.rememberSettled
+
+// The search of all of Mekk, with the words after a #.
+const val SEARCH_ROUTE = "search"
 
 private const val RECENT_SAVE_MS = 2000L
 private const val ALL = "all"
@@ -146,53 +155,63 @@ private fun KeepSearch(memory: SearchMemory, settled: String, total: Int) {
     }
 }
 
-// Search over all of Mordin as you type. Before that it has the filters and the last searches.
+// Opens a hit and keeps it and the words among the last ones.
+private fun openHit(group: String, h: Hit, query: String, memory: SearchMemory, links: SearchLinks) {
+    val r = memory.recent
+    val opened = openedKey(group, h)?.let { rememberOpen(r.opened, it) } ?: r.opened
+    memory.keep(SearchRecent(rememberQuery(r.queries, query), opened))
+    when (group) {
+        "tasks" -> links.task(h.row)
+        "meetings" -> links.meeting(h.row)
+        "transcripts" -> links.route(saidRoute(h.row.key, query))
+        else -> h.route?.let(links.route)
+    }
+}
+
+// Search over all of Mekk as you type: the sessions, then what Mordin has, then the files of the open session's
+// folder. Before that it has what you used last.
 @Composable
 internal fun SearchPage(
+    hub: Hub,
     st: CodexState,
     show: SearchShow,
     words: SearchWords,
     memory: SearchMemory,
     links: SearchLinks,
-    findSaid: suspend (String, String?) -> List<TranscriptHit>
+    onClose: () -> Unit
 ) {
     val query = words.query
     val settled = rememberSettled(query)
-    val groups = rememberGroups(st, show.profile, settled, findSaid)
+    val groups = rememberGroups(st, show.profile, settled, hub.meetings::searchTranscripts)
     val plain = remember(settled) { searchPlain(settled) }
     val inScope = shownScope(groups, words.scope)
     val total = groups.sumOf { it.hits.size }
     KeepSearch(memory, settled, total)
 
-    // Opens a hit and keeps it and the words among the last ones.
-    val open = { group: String, h: Hit ->
-        val r = memory.recent
-        val opened = openedKey(group, h)?.let { rememberOpen(r.opened, it) } ?: r.opened
-        memory.keep(SearchRecent(rememberQuery(r.queries, query), opened))
-        when (group) {
-            "tasks" -> links.task(h.row)
-            "meetings" -> links.meeting(h.row)
-            "transcripts" -> links.route(saidRoute(h.row.key, settled))
-            else -> h.route?.let(links.route)
-        }
-        Unit
-    }
+    val open = { group: String, h: Hit -> openHit(group, h, query, memory, links) }
     var all by rememberSaveable { mutableStateOf(false) }
     val opened = remember(memory.recent.opened, st.items, st.meetings, st.pages, st.jobs, show.profile) {
         openedHits(memory.recent.opened, st, show.profile)
     }
     var shown by remember(settled, words.scope) { mutableIntStateOf(SCOPE_PAGE) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
-        item(key = "search") { SearchTop(show, words) }
-        val scoped = Scoped(groups, inScope) { words.scope = it }
-        filterRow(show, words, scoped.takeIf { total > 0 })
-        if (query.isBlank()) {
-            lastSearches(memory, words::ask)
-            lastOpened(opened, show.profile == null, all, { all = !all }, open)
-            return@LazyColumn
+    val code = rememberCodeHits(hub, query, settled)
+    Column(Modifier.fillMaxSize()) {
+        SearchTop(show, words, onClose)
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
+            val scoped = Scoped(groups, inScope) { words.scope = it }
+            filterRow(show, words, scoped.takeIf { total > 0 })
+            if (query.isBlank()) {
+                lastUsed(code)
+                lastSearches(memory, words::ask)
+                lastOpened(opened, show.profile == null, all, { all = !all }, open)
+                return@LazyColumn
+            }
+            if (inScope == ALL) foundSessions(code, query)
+            val more = { shown += SCOPE_PAGE }
+            found(scoped, shown, more) { g, h -> HitRow(h, show.profile == null, plain) { open(g, h) } }
+            if (inScope == ALL) foundFiles(code.files) { hub.go(Place(FILES_ROUTE, it)) }
+            if (total == 0 && settled == query && code.none) item(key = "none") { EmptyState("No matches") }
         }
-        found(scoped, shown, { shown += SCOPE_PAGE }) { g, h -> HitRow(h, show.profile == null, plain) { open(g, h) } }
-        if (total == 0 && settled == query) item(key = "none") { EmptyState("No matches") }
     }
 }
 

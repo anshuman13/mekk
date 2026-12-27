@@ -200,7 +200,7 @@ fun ChatScreen(hub: Hub, onBack: (() -> Unit)? = null) {
     val (prLoad) = rememberLoad(live.id, cwd, live.pr) { branchPr(hub.pulls(false), hub.gitStatus().branch, live.pr) }
     var prOpen by rememberSaveable(live.id) { mutableStateOf<Int?>(null) }
     prOpen?.let {
-        PullsScreen(hub, onBack = { prOpen = null }, initial = it)
+        PullsScreen(hub, onBack = { prOpen = null }, number = it)
         return
     }
 

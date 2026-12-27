@@ -3,10 +3,10 @@ package no.pradhan.agentview.nativeapp.app
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
-import no.pradhan.agentview.nativeapp.app.menu.MENU
-import no.pradhan.agentview.nativeapp.app.menu.TOOLS
+import no.pradhan.agentview.nativeapp.app.menu.menuLabel
 import no.pradhan.agentview.nativeapp.net.ServerMessage
 import no.pradhan.agentview.nativeapp.net.lookAtPageResultCmd
+import no.pradhan.agentview.nativeapp.sessions.folderName
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -81,7 +81,7 @@ fun pageBefore(history: History): Place? =
 
 // A page that has not told anything since the app started is known by its name.
 fun pageLabel(place: Place): String =
-    (MENU + TOOLS).flatMap { it.pages }.firstOrNull { it.route == place.route }?.label ?: place.tab?.label ?: "A page"
+    menuLabel(place.route) ?: place.tab?.label ?: if (place.route == FOLDER_ROUTE) folderName(place.id) else "A page"
 
 // What the phone sends back, none when it does not show the chat that asks. `shown` is the chat on the screen.
 fun openPageResult(m: ServerMessage.LookAtPage, shown: String?, page: () -> PageText): String? {

@@ -73,6 +73,8 @@ import no.pradhan.agentview.nativeapp.app.hub.readDir
 import no.pradhan.agentview.nativeapp.app.hub.readFile
 import no.pradhan.agentview.nativeapp.app.hub.searchFiles
 import no.pradhan.agentview.nativeapp.app.hub.track
+import no.pradhan.agentview.nativeapp.app.nav.Framed
+import no.pradhan.agentview.nativeapp.app.nav.PageFrame
 import no.pradhan.agentview.nativeapp.app.pageText
 import no.pradhan.agentview.nativeapp.app.text
 import no.pradhan.agentview.nativeapp.chat.composer.unsentWait
@@ -136,11 +138,12 @@ private const val SHOWN_KEY = "files.shown:"
 private fun Hub.filesShown(cwd: String) =
     FilesShown.entries.find { it.name == prefs.getString(SHOWN_KEY + cwd, null) } ?: FilesShown.Every
 
-// Files: the repo tree of the chat's folder and a file view.
+// Files: the repo tree of the chat's folder and a file view, or only the file `start`. frame is what a page that has
+// it as a tab puts around the tree.
 @Composable
-fun FilesScreen(hub: Hub, onBack: () -> Unit) {
+fun FilesScreen(hub: Hub, onBack: () -> Unit, start: String = "", frame: PageFrame? = null) {
     val chat by hub.store.state.select { it.shownId }
-    var open by rememberSaveable(chat) { mutableStateOf<String?>(null) }
+    var open by rememberSaveable(chat) { mutableStateOf(start.ifEmpty { null }) }
     var openLine by rememberSaveable(chat) { mutableStateOf<Int?>(null) }
     var query by rememberSaveable(chat) { mutableStateOf("") }
     // Look for the words in the text of files, not in their names.
@@ -170,18 +173,19 @@ fun FilesScreen(hub: Hub, onBack: () -> Unit) {
         }
     }
     if (o != null) {
-        FileScreen(hub, o, onBack = {
+        val close = {
             open = null
             openLine = null
-        }, line = openLine)
+        }
+        FileScreen(hub, o, onBack = if (start.isNotEmpty()) onBack else close, line = openLine)
         return
     }
     val show = { s: FilesShown ->
         shown = s
         hub.prefs.edit().putString(SHOWN_KEY + cwd, s.name).apply()
     }
-    Column(Modifier.fillMaxSize()) {
-        PageHeader("Files", onBack = onBack) { FilesMenu(shown, show, { expanded = emptyList() }) { refresh++ } }
+    val own = PageFrame({ menu -> PageHeader("Files", onBack = onBack) { menu?.let { MoreButton(content = it) } } }, {})
+    Framed(frame ?: own, { close -> FilesMenu(shown, show, { expanded = emptyList() }, { refresh++ }, close) }) {
         PageBody {
             Column {
                 SearchField(query, {
@@ -212,8 +216,9 @@ private fun FilesMenu(
     shown: FilesShown,
     onShow: (FilesShown) -> Unit,
     onCollapse: () -> Unit,
-    onRefresh: () -> Unit
-) = MoreButton { close ->
+    onRefresh: () -> Unit,
+    close: () -> Unit
+) {
     FilesShown.entries.forEach { s ->
         MenuItem(s.label, "", {
             close()

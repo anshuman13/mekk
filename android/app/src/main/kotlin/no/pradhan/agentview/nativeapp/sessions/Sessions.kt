@@ -1,6 +1,7 @@
 package no.pradhan.agentview.nativeapp.sessions
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,9 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonSize
-import io.github.anshuman13.tilework.Divider
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.MoreRow
 import io.github.anshuman13.tilework.PageHeader
@@ -31,11 +30,17 @@ import io.github.anshuman13.tilework.PullToRefresh
 import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Tokens
 import kotlinx.coroutines.launch
+import no.pradhan.agentview.nativeapp.app.Tab
 import no.pradhan.agentview.nativeapp.app.away.rememberMacAway
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.hub.openNew
 import no.pradhan.agentview.nativeapp.app.hub.refreshWorkspace
+import no.pradhan.agentview.nativeapp.app.nav.NoParts
+import no.pradhan.agentview.nativeapp.app.nav.RootPage
+import no.pradhan.agentview.nativeapp.folders.folderPlace
 import no.pradhan.agentview.nativeapp.sessions.all.AllChats
+import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.RetryLoad
 import no.pradhan.agentview.nativeapp.ui.RowLead
@@ -43,13 +48,8 @@ import no.pradhan.agentview.nativeapp.ui.RowText
 import no.pradhan.agentview.nativeapp.ui.UNTITLED
 
 // Where you are in Sessions: its list is the start, and a page you open is put on top.
-// All chats, with the search field ready to type in or not.
-private const val SEARCH = "search"
 private const val ALL = "all"
 private const val NEEDS = "needs"
-
-// With the folder of the project after it.
-private const val PROJECT = "project:"
 
 // Sessions: first what needs you, then the pinned chats, those at work and the earlier ones.
 @Composable
@@ -61,28 +61,14 @@ fun SessionsScreen(hub: Hub, onOpen: () -> Unit, modifier: Modifier = Modifier) 
     LaunchedEffect(Unit) { hub.refreshWorkspace() }
     val back = { pages = pages.dropLast(1) }
     BackHandler(pages.isNotEmpty()) { back() }
-    Column(modifier.fillMaxSize()) {
-        val page = pages.lastOrNull()
-        if (page == null) ListHeader(rows) { pages = pages + it }
-        when (page) {
-            null -> SessionsBody(rows, offline, Modifier.weight(1f)) { pages = pages + it }
-            NEEDS -> NeedsPage(rows, back)
-            else -> if (page.startsWith(PROJECT)) {
-                ProjectPage(rows, page.removePrefix(PROJECT), back) { pages = pages + it }
-            } else {
-                AllChats(rows, back, focus = page == SEARCH)
-            }
+    Box(modifier.fillMaxSize()) {
+        when (pages.lastOrNull()) {
+            null -> RootPage(hub, Tab.Sessions) { SessionsBody(rows, offline) { pages = pages + it } }
+            NEEDS -> Column { NeedsPage(rows, back) }
+            else -> AllChats(rows, back)
         }
     }
     ShownDialog(rows)
-}
-
-@Composable
-private fun ListHeader(rows: SessionRows, onPage: (String) -> Unit) {
-    PageHeader("Sessions") {
-        IconBtn("search", "Search", { onPage(SEARCH) })
-        IconBtn("add", "New chat", { rows.hub.openNew() })
-    }
 }
 
 @Composable
@@ -120,28 +106,26 @@ private fun SessionsBody(
 @Composable
 private fun Chats(rows: SessionRows, list: ChatList, onRetry: (() -> Unit)?, onPage: (String) -> Unit) =
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
-        group("Needs you", list.needs.rows) { rows.NeedsRow(it) }
+        chatGroups(list.groups) { rows.Listed(it) }
         if (list.needs.more) item(key = "more-needs") { PageLink("All that need you") { onPage(NEEDS) } }
-        group("Pinned", list.pinned) { rows.Listed(it) }
-        group("Working", list.working) { rows.Listed(it) }
-        group("Earlier", list.earlier) { rows.Listed(it) }
-        items(list.projects, key = { "more-$it" }) { PageLink("All in ${folderName(it)}") { onPage(PROJECT + it) } }
+        items(list.projects, key = { "more-$it" }) {
+            PageLink("All in ${folderName(it)}") { rows.hub.go(folderPlace(it)) }
+        }
         if (onRetry != null) item(key = "failed") { LoadFailed(onRetry, small = true) }
         item(key = "all") { PageLink("All chats") { onPage(ALL) } }
     }
 
-private fun LazyListScope.group(title: String, list: List<SessionEntry>, row: @Composable (SessionEntry) -> Unit) {
-    if (list.isEmpty()) return
-    item(key = "group-$title") { SectionHeader(title) }
-    lined(list, { it.key }, row)
-}
+private val ChatList.groups get() =
+    listOf("Needs you" to needs.rows, "Pinned" to pinned, "Working" to working, "Earlier" to earlier)
 
-// Each row with a thin line under it.
-private fun <T> LazyListScope.lined(list: List<T>, key: (T) -> Any, row: @Composable (T) -> Unit) =
-    items(list, key = key) {
-        row(it)
-        Divider(Modifier.padding(horizontal = Tokens.listPad))
-    }
+// Each group under its name. One without rows is not shown.
+internal fun LazyListScope.chatGroups(
+    groups: List<Pair<String, List<SessionEntry>>>,
+    row: @Composable (SessionEntry) -> Unit
+) = groups.filter { it.second.isNotEmpty() }.forEachIndexed { i, (name, list) ->
+    item(key = "group-$name") { GroupName(name, first = i == 0, inset = Tokens.listPad) }
+    items(list, key = { it.key }) { row(it) }
+}
 
 // To a page with more chats, from the edge where the headings start.
 @Composable
@@ -161,35 +145,17 @@ private fun SessionRows.Listed(e: SessionEntry) = Column {
 @Composable
 private fun ColumnScope.NeedsPage(rows: SessionRows, onBack: () -> Unit) {
     val waiting = remember(rows.live, rows.ws) { sessionGroups(rows.live, rows.ws).waiting() }
+    NoParts(rows.hub)
     PageHeader("Needs you", onBack = onBack)
     if (waiting.isEmpty()) return EmptyState("Nothing needs you", small = false)
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
-        lined(waiting, { it.key }) { rows.NeedsRow(it) }
-    }
-}
-
-// Every chat of a project, with what it does and when it was last used.
-@Composable
-private fun ColumnScope.ProjectPage(
-    rows: SessionRows,
-    project: String,
-    onBack: () -> Unit,
-    onPage: (String) -> Unit
-) {
-    val chats = remember(rows.live, rows.ws, project) { sessionGroups(rows.live, rows.ws).inProject(project) }
-    PageHeader(folderName(project), onBack = onBack) {
-        IconBtn("search", "Search", { onPage(SEARCH) })
-        if (!rows.hub.readOnly) IconBtn("add", "New chat", { rows.hub.openNew(project) })
-    }
-    if (chats.isEmpty()) return EmptyState("No chats yet", small = false)
-    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
-        lined(chats, { it.key }) { rows.ProjectRow(it) }
+        items(waiting, key = { it.key }) { rows.Row(it) }
     }
 }
 
 @Composable
-private fun NoChats(rows: SessionRows) = EmptyState("No chats yet", small = false) {
-    Button("New chat", { rows.hub.openNew() })
+private fun NoChats(rows: SessionRows) = EmptyState("No sessions yet", small = false) {
+    Button("New session", { rows.hub.openNew() })
 }
 
 @Composable
@@ -203,7 +169,7 @@ private fun OfflineChats(rows: SessionRows) {
     if (saved.isEmpty()) return EmptyState("No chats are saved on this phone", small = false)
     LazyColumn(Modifier.fillMaxSize()) {
         item(key = "saved") { SectionHeader("Saved on this phone") }
-        lined(saved, { it.first }) { (id, title) ->
+        items(saved, key = { it.first }) { (id, title) ->
             ItemRow(title.ifBlank { UNTITLED }, {
                 rows.hub.open(id)
                 rows.onOpen()

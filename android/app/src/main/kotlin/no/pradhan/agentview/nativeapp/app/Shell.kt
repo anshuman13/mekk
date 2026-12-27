@@ -9,27 +9,20 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -41,33 +34,17 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.AppScaffold
-import io.github.anshuman13.tilework.BadgedIcon
 import io.github.anshuman13.tilework.ConfirmDialog
-import io.github.anshuman13.tilework.ContentColor
-import io.github.anshuman13.tilework.DotState
 import io.github.anshuman13.tilework.LocalMenuDot
 import io.github.anshuman13.tilework.LocalNotice
-import io.github.anshuman13.tilework.NavRail
-import io.github.anshuman13.tilework.RailItem
 import io.github.anshuman13.tilework.SNACK_MS
 import io.github.anshuman13.tilework.SnackResult
 import io.github.anshuman13.tilework.SnackState
-import io.github.anshuman13.tilework.StatusDot
-import io.github.anshuman13.tilework.Text
-import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
-import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.rememberShowSnack
 import kotlinx.coroutines.flow.collectLatest
@@ -85,12 +62,13 @@ import no.pradhan.agentview.nativeapp.app.hub.openNew
 import no.pradhan.agentview.nativeapp.app.hub.startUpdate
 import no.pradhan.agentview.nativeapp.app.hub.track
 import no.pradhan.agentview.nativeapp.app.menu.AppMenu
-import no.pradhan.agentview.nativeapp.app.menu.LIST_PAGES
+import no.pradhan.agentview.nativeapp.app.menu.MEMORY_PAGE
 import no.pradhan.agentview.nativeapp.app.menu.RESTART_WAITS
 import no.pradhan.agentview.nativeapp.app.menu.STATUS
-import no.pradhan.agentview.nativeapp.app.menu.TOOLS_ROUTE
-import no.pradhan.agentview.nativeapp.app.menu.ToolsScreen
 import no.pradhan.agentview.nativeapp.app.menu.featureOf
+import no.pradhan.agentview.nativeapp.app.menu.isListRoute
+import no.pradhan.agentview.nativeapp.app.nav.PartBar
+import no.pradhan.agentview.nativeapp.app.nav.PartRail
 import no.pradhan.agentview.nativeapp.app.share.ShareSheet
 import no.pradhan.agentview.nativeapp.app.update.UpdateBanner
 import no.pradhan.agentview.nativeapp.chat.ChatScreen
@@ -100,19 +78,24 @@ import no.pradhan.agentview.nativeapp.chat.allwork.SavedChatPage
 import no.pradhan.agentview.nativeapp.chat.changes.ChangesPage
 import no.pradhan.agentview.nativeapp.chat.design.DesignPage
 import no.pradhan.agentview.nativeapp.chat.findings.FindingsPage
-import no.pradhan.agentview.nativeapp.chat.start.NewChatPage
+import no.pradhan.agentview.nativeapp.chat.start.NewSession
+import no.pradhan.agentview.nativeapp.chat.start.StartingChat
 import no.pradhan.agentview.nativeapp.chat.transcript.codeColors
 import no.pradhan.agentview.nativeapp.chat.voice.VoiceHost
 import no.pradhan.agentview.nativeapp.chat.waiting.WaitingPage
 import no.pradhan.agentview.nativeapp.chat.work.SpecPage
 import no.pradhan.agentview.nativeapp.codex.CodexScreen
+import no.pradhan.agentview.nativeapp.codex.listPage
 import no.pradhan.agentview.nativeapp.codex.memory.MemoryScreen
 import no.pradhan.agentview.nativeapp.codex.overview.StatusHost
 import no.pradhan.agentview.nativeapp.codex.rootOf
 import no.pradhan.agentview.nativeapp.finance.FinanceScreen
+import no.pradhan.agentview.nativeapp.folders.FolderPage
+import no.pradhan.agentview.nativeapp.folders.FoldersPage
 import no.pradhan.agentview.nativeapp.ops.DeployScreen
 import no.pradhan.agentview.nativeapp.ops.McpScreen
 import no.pradhan.agentview.nativeapp.ops.UsageScreen
+import no.pradhan.agentview.nativeapp.ops.pulls.PullsPage
 import no.pradhan.agentview.nativeapp.ops.pulls.PullsScreen
 import no.pradhan.agentview.nativeapp.sessions.SessionsScreen
 import no.pradhan.agentview.nativeapp.travel.TravelScreen
@@ -126,46 +109,12 @@ import no.pradhan.agentview.nativeapp.workspace.TerminalScreen
 
 private const val MORE = "more/"
 
-internal fun icon(t: Tab): String = when (t) {
-    Tab.Codex -> "sparkle"
-    Tab.Tasks -> "checklist"
-    Tab.Meetings -> "calendar"
-    Tab.Sessions -> "comment-discussion"
-}
-
 internal const val RAIL_MIN_DP = 600
 
 // Material window size class: two panes from 840dp.
 private const val EXPANDED_MIN_DP = 840
 
 fun isExpanded(widthDp: Int) = widthDp >= EXPANDED_MIN_DP
-
-internal class Dest(
-    val label: String,
-    val icon: String,
-    val selected: Boolean,
-    // The dot on the icon, with what it says.
-    val dot: Pair<DotState, String>? = null,
-    // The width of a pill of its own in the bar, beside the tabs.
-    val alone: Dp? = null,
-    // What a long press in the bar does, with what it says to TalkBack.
-    val hold: Pair<String, () -> Unit>? = null,
-    val onClick: () -> Unit
-)
-
-@Composable
-private fun DestIcon(d: Dest) = BadgedIcon(
-    badge = {
-        d.dot?.let { (state, says) -> StatusDot(state, Modifier.offset(Tokens.sp4, -Tokens.sp4), says) }
-    }
-) { TileworkIcon(d.icon, null, Tokens.iconLg) }
-
-@Composable
-private fun DestLabel(d: Dest) = Text(
-    d.label,
-    style = Type.label.copy(fontWeight = if (d.selected) FontWeight.Medium else FontWeight.Normal),
-    color = Color.Unspecified
-)
 
 @Composable
 private fun AppEffects(hub: Hub, snack: SnackState) {
@@ -208,6 +157,8 @@ private fun FollowLinks(hub: Hub) {
     val link by hub.link.collectAsStateWithLifecycle()
     LaunchedEffect(link) {
         val l = link ?: return@LaunchedEffect
+        // What it opens would be under the sheet.
+        hub.shell.status.value = false
         l.chat?.let(hub::open)
         if (l.page == "sketches") l.slug?.let { hub.sketchSlug.value = it }
         if (l.page == "finance") hub.financeLink.value = l
@@ -229,77 +180,15 @@ private fun openSheets(shell: ShellState, l: DeepLink) {
     if (l.action == Shortcut.ADD_TASK) shell.addTask.value = true
 }
 
-// A row of the menu or of Tools.
+// A row of the menu.
 private fun Hub.openPage(route: String) {
     track(featureOf(route))
     if (route == STATUS) shell.status.value = true else go(Place(route))
 }
 
+// What each place of the history keeps.
 @Composable
-private fun rememberDests(hub: Hub, shown: Tab?, onMacs: () -> Unit): List<Dest> {
-    val counts by hub.counts.collectAsStateWithLifecycle()
-    return Tab.entries.map { t ->
-        val waits = (DotState.Warn to "Needs you").takeIf { t == Tab.Sessions && counts.waiting > 0 }
-        val sessions = t == Tab.Sessions
-        val hold = ("Switch Mac" to onMacs).takeIf { sessions }
-        Dest(t.label, icon(t), t == shown, waits, Tokens.fabClear.takeIf { sessions }, hold) {
-            hub.track("tab:${t.name.lowercase()}")
-            hub.move { it.tap(t) }
-        }
-    }
-}
-
-// Mordin, Tasks and Meetings share one pill; what is `alone` has its own beside it.
-@Composable
-internal fun TabBar(dests: List<Dest>) {
-    val (alone, tabs) = dests.partition { it.alone != null }
-    Row(
-        Modifier.fillMaxWidth().background(palette.bg)
-            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets(bottom = Tokens.sp8)))
-            .padding(start = Tokens.listPad, top = Tokens.sp2, end = Tokens.listPad),
-        horizontalArrangement = Arrangement.spacedBy(Tokens.sp4)
-    ) {
-        BarPill(Modifier.weight(1f)) { tabs.forEach { TabItem(it, Modifier.weight(1f)) } }
-        alone.forEach { d -> d.alone?.let { BarPill(Modifier.width(it)) { TabItem(d, Modifier.weight(1f)) } } }
-    }
-}
-
-@Composable
-private fun BarPill(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
-    val shape = RoundedCornerShape(Tokens.radiusPill)
-    Row(
-        modifier.height(Tokens.tabbarH).clip(shape).background(palette.groupCard)
-            .border(Tokens.hairline, palette.borderCard, shape).padding(Tokens.sp2),
-        content = content
-    )
-}
-
-@Composable
-private fun TabItem(d: Dest, modifier: Modifier) = Column(
-    modifier.fillMaxHeight().clip(RoundedCornerShape(Tokens.radiusPill))
-        .background(if (d.selected) palette.selected else Color.Transparent)
-        .semantics(mergeDescendants = true) {
-            role = Role.Tab
-            selected = d.selected
-        }
-        .combinedClickable(onLongClickLabel = d.hold?.first, onLongClick = d.hold?.second, onClick = d.onClick),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.Center,
-) {
-    ContentColor(if (d.selected) palette.fg else palette.fgMuted) {
-        DestIcon(d)
-        DestLabel(d)
-    }
-}
-
-@Composable
-private fun SideRail(dests: List<Dest>) {
-    NavRail(dests.map { d -> RailItem(d.label, d.selected, d.onClick) { DestIcon(d) } })
-}
-
-// The shown place. Each keeps its state as long as Back can return to it.
-@Composable
-private fun ShownPlace(hub: Hub, history: History, twoPane: Boolean, back: () -> Unit, modifier: Modifier) {
+private fun rememberStates(hub: Hub, history: History): SaveableStateHolder {
     val states = rememberSaveableStateHolder()
     val kept = remember { mutableSetOf<String>() }
     LaunchedEffect(history) {
@@ -309,24 +198,48 @@ private fun ShownPlace(hub: Hub, history: History, twoPane: Boolean, back: () ->
         kept += keys
         hub.shell.pages.keep(keys)
     }
-    val at = history.top
+    return states
+}
+
+// The shown place. Each keeps its state as long as Back can return to it.
+@Composable
+private fun ShownPlace(hub: Hub, history: History, twoPane: Boolean, back: () -> Unit, modifier: Modifier) {
+    val states = rememberStates(hub, history)
+    val starting by hub.fresh.starting.collectAsStateWithLifecycle()
+    val writes = history.top.route == NEW_ROUTE
+    val sent = starting.takeIf { writes }
     Box(modifier) {
-        if (showsChat(at.route, twoPane)) {
-            ChatPanes(hub, history, twoPane, states, back)
-        } else {
-            val tell = remember(at.key) { { text: () -> PageText -> hub.shell.pages.tell(at.key, text) } }
-            CompositionLocalProvider(LocalTellPage provides tell) {
-                states.SaveableStateProvider(at.key) { PlaceScreen(hub, at, back) }
-            }
+        if (sent != null) return@Box StartingChat(hub, sent, back)
+        // A new session is written over the page it was opened on, which TalkBack then does not read.
+        Box(if (writes) Modifier.clearAndSetSemantics {} else Modifier) {
+            OnePlace(hub, history, if (writes) history.under else history.top, twoPane, states, back)
         }
+        if (writes) NewSession(hub, back)
+    }
+}
+
+@Composable
+private fun OnePlace(
+    hub: Hub,
+    history: History,
+    at: Place,
+    twoPane: Boolean,
+    states: SaveableStateHolder,
+    back: () -> Unit
+) {
+    if (showsChat(at.route, twoPane)) return ChatPanes(hub, history, twoPane, states, back)
+    val tell = remember(at.key) { { text: () -> PageText -> hub.shell.pages.tell(at.key, text) } }
+    CompositionLocalProvider(LocalTellPage provides tell) {
+        states.SaveableStateProvider(at.key) { PlaceScreen(hub, at, back) }
     }
 }
 
 // A page of Mordin's rows, which come from his Mac.
-internal fun showsMordin(at: Place): Boolean {
-    if (at.route == AWAY_ROUTE) return at.id == MORDINS
-    val own = at.route in OVER_CHAT || at.route in listOf(CHAT_ROUTE, ORIGIN_ROUTE, NEW_ROUTE, TOOLS_ROUTE)
-    return at.tab != Tab.Sessions && !own && (at.route == "${MORE}memory" || !at.route.startsWith(MORE))
+internal fun showsMordin(at: Place): Boolean = when {
+    at.route == AWAY_ROUTE -> at.id == MORDINS
+    at.tab != null -> at.tab?.part == Part.Mordin
+    overChat(at.route) || at.route == ORIGIN_ROUTE || at.route == FOLDER_ROUTE -> false
+    else -> at.route == MEMORY_PAGE || !at.route.startsWith(MORE)
 }
 
 private val OVER_CHAT =
@@ -357,16 +270,16 @@ private fun OverChat(hub: Hub, at: Place, back: () -> Unit) = when (at.route) {
 @Composable
 private fun PlaceScreen(hub: Hub, at: Place, back: () -> Unit) {
     val tab = at.tab
-    val list = LIST_PAGES[at.route]
     when {
         tab == Tab.Sessions -> Sessions(hub)
+        tab == Tab.Pulls -> PullsPage(hub)
+        tab == Tab.Folders -> FoldersPage(hub)
         tab != null -> CodexScreen(hub, rootOf(tab))
-        list != null -> CodexScreen(hub, list)
+        isListRoute(at.route) -> CodexScreen(hub, listPage(at.route), onBack = back)
+        at.route == FOLDER_ROUTE -> FolderPage(hub, at.id, back)
         at.route in OVER_CHAT -> OverChat(hub, at, back)
         at.route == AWAY_ROUTE -> AwayPage(hub, at, back)
         at.route == ORIGIN_ROUTE -> Column(Modifier.fillMaxSize()) { OriginScreen(hub, onDone = back) }
-        at.route == NEW_ROUTE -> ReadingWidth(NEW_ROUTE) { NewChatPage(hub, back) }
-        at.route == TOOLS_ROUTE -> ReadingWidth("tools") { ToolsScreen(hub, back, hub::openPage) }
         at.route.startsWith(MORE) -> {
             val page = at.route.removePrefix(MORE)
             ReadingWidth(page) { MorePage(page, at.id, hub, back) }
@@ -416,10 +329,9 @@ fun App(hub: Hub) {
         if (twoPane && route == Tab.Sessions.route && shownId.isNotEmpty()) hub.go(hub.chatPlace(shownId))
     }
     var macs by remember { mutableStateOf(false) }
-    val dests = rememberDests(hub, history.tab) { macs = true }
     val restart by hub.restart.collectAsStateWithLifecycle()
 
-    AppMenu(hub, hub::openPage) {
+    AppMenu(hub, { macs = true }, hub::openPage) {
         Box(Modifier.fillMaxSize()) {
             AppScaffold(
                 snack,
@@ -427,12 +339,12 @@ fun App(hub: Hub) {
                 bottomBar = {
                     if (!rail) {
                         AnimatedVisibility(
-                            visible = barShown(route, navHidden),
+                            visible = barShown(history.top, navHidden),
                             enter = slideInVertically(tween(Tokens.dur * 2)) { it } +
                                 expandVertically(tween(Tokens.dur * 2)),
                             exit = slideOutVertically(tween(Tokens.dur * 2)) { it } +
                                 shrinkVertically(tween(Tokens.dur * 2)),
-                        ) { TabBar(dests) }
+                        ) { Column(Modifier.navigationBarsPadding()) { PartBar(hub, history.part) } }
                     }
                 },
             ) { pad ->
@@ -441,7 +353,7 @@ fun App(hub: Hub) {
                         pad
                     ).consumeWindowInsets(pad).imePadding().windowInsetsPadding(WindowInsets.navigationBars)
                 ) {
-                    if (rail) SideRail(dests)
+                    if (rail) PartRail(hub, history.part)
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         MacLine(hub, history.top, away.what, mordins)
                         if (connected) ShellUpdateBanner(hub)
@@ -491,9 +403,9 @@ private fun ShellUpdateBanner(hub: Hub) {
 
 @Composable
 private fun MorePage(page: String, id: String, hub: Hub, onBack: () -> Unit) = when (page) {
-    "files" -> FilesScreen(hub, onBack)
+    "files" -> FilesScreen(hub, onBack, id)
     "changes" -> ChangesScreen(hub, onBack)
-    "github" -> PullsScreen(hub, onBack, id.toIntOrNull())
+    "github" -> PullsScreen(hub, onBack, id.toInt())
     "terminal" -> TerminalScreen(hub, onBack)
     "deploy" -> DeployScreen(hub, id, onBack)
     "mcp" -> McpScreen(hub, onBack)

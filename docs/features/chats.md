@@ -290,11 +290,11 @@ the agents and memory lists, a running subagent's progress and the context panel
 
 ## Phone transcript
 
-- The header is one line: Back, the title over "Working · project", or "Needs you · project" while a request waits and only the project while the chat is idle, and the menu: New chat, Find in chat, Review changes when there are some, the
-  pull request when there is one, Chat settings and Archive. A build has [its own line, menu entries and two views](runs.md) there. Archive and Close chat go Back from the chat
-- Inside a turn whose prompt starts above the screen, the prompt takes the place of the state and project line unless a request waits, and a tap
-  goes to the start of the turn. While you scroll down or the keyboard is open the header is one low line with that
-  prompt, or the title when there is none, and the Running line hides. Scrolling up or reaching the end
+- The header is Back, the project and the menu. Under it is the title, and a panel with what the chat does (Working, Needs you, nothing while it is
+  idle) and its model, which opens Chat settings. The menu has Rename, Pin and Mute, then Find in chat, Review changes when there are some, the
+  pull request when there is one, All work, Chat settings and Archive. A build has [its own words, menu entries and two views](runs.md) there. Archive and Close chat go Back from the chat
+- While you scroll down or the keyboard is open the header is one low line with the prompt of the turn you read, or the title when there
+  is none, and the Running line hides. A tap goes to the start of the turn. Scrolling up or reaching the end
   brings them back
 - An older turn shows its prompt, one line for its work and its final reply. The last turn keeps the agent's text between its
   runs of steps, in order (`foldTurns` in `WorkFold.kt`, `shared/fixtures/work-fold.json`)
@@ -461,14 +461,15 @@ compiles Rust, and for chats started with In the project. Chats from before this
 
 On the phone, unless a line says otherwise. All of it needs a provider that supports it.
 
-- **New chat page** (`chat/start/`, `HubStart.kt`): the words on top, a row each for the project, where it works, how it
-  starts, with two or more Claude accounts the account, and More (the permission and how it writes), and plus and microphone beside Start, which is grey until there
-  are words. New chat on the app icon opens it too, with the keyboard up. The rows are filled in as in the last chat of
-  the project (`GET /api/new-chat`). Words, files and choices are kept when you leave the page or the app stops, until
+- **New session** (`chat/start/`, `HubStart.kt`): the box grows over the page you are on, with "New session in", the folder and the model over it, and +,
+  the mic and Start in it. Start shows once there are words. A tap beside it or Back closes it. The menu of the folder has the five
+  used last and Another folder. The menu of the model ends with where it works, how it starts, the account with two or more Claude
+  accounts, and More (the permission and how it writes). New chat on the app icon opens it too, with the keyboard up. All is as in the last chat of
+  the project (`GET /api/new-chat`). Words, files and choices are kept when you leave the box or the app stops, until
   the chat has started. No chat is made before Start. If the start fails, everything stays with the reason and Retry;
   what you write or add while it starts is in the chat's box, and the chat opens after a file you are picking. The chat gets the model of the last chat in the project, else the
-  one you picked last. The project sheet shows the five used last (a chat in its own copy counts for its project), a
-  search over all of them by name and folder, and Another folder, which goes through the folders of the Mac from the
+  one you picked last. Another folder shows the five used last (a chat in its own copy counts for its project), a
+  search over all of them by name and folder, and any folder of the Mac from the
   home folder (`GET /api/folders`). The desktop app has its own page (New chat, under Desktop)
 - **Go on in a new chat** (both apps, Claude and Codex chats) is in the menu of a reply. It opens a new chat with
   everything up to and with that reply, the line "New chat from here" and the cursor in the box. The chat is called New

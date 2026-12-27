@@ -64,10 +64,10 @@ fun OriginScreen(hub: Hub, onDone: () -> Unit) {
     }
 }
 
-// Opened by a long press on the Sessions tab. A Mac picked here shows its sessions.
+// Opened from the top of the menu. A Mac picked here shows its sessions.
 @Composable
 fun MacSheet(hub: Hub, onDismiss: () -> Unit) {
-    Sheet(onDismiss, "Switch Mac", padded = false) {
+    Sheet(onDismiss, "Use Mekk on", padded = false) {
         MacList(hub, { url ->
             onDismiss()
             hub.useMac(url, sessions = true)

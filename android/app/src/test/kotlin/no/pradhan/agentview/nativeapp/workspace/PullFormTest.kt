@@ -57,7 +57,7 @@ class PullFormTest {
     private fun showForm() {
         fx.show(emptyList())
         fx.hub.go(Place(CHANGES_ROUTE))
-        rule.setContent { AgentViewTheme("light") { if (open) ChangesScreen(fx.hub) {} } }
+        rule.setContent { AgentViewTheme("light") { if (open) ChangesScreen(fx.hub, {}) } }
         waitFor("Open a pull request")
         rule.onNodeWithText("Open a pull request").performClick()
         waitFor("New pull request")
