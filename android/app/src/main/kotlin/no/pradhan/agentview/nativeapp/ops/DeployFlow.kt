@@ -40,7 +40,7 @@ data class DeployAsk(
 // What Going live and the page of a place know of the deploys of one app, and what happens between a press and a
 // deploy.
 @Stable
-class DeployFlow(private val hub: Hub, private val chat: String, val app: String, private val scope: CoroutineScope) {
+class DeployFlow(internal val hub: Hub, private val chat: String, val app: String, private val scope: CoroutineScope) {
     private val kept = hub.deployKept
     var status by mutableStateOf(kept.status.takeIf { kept.chat == chat && kept.app == app })
         private set
@@ -122,7 +122,8 @@ class DeployFlow(private val hub: Hub, private val chat: String, val app: String
         val s = status?.takeIf { idle } ?: return
         val to = env.rollbackTo?.sha.orEmpty()
         refused = null
-        ask = DeployAsk("${putBackLabel(env, now)} on ${env.words}?", putBackDetail(env, now), "Put it back") {
+        val question = "${putBackLabel(env, now)} on ${env.words}?"
+        ask = DeployAsk(question, putBackDetail(env, now), "Put it back", careful = true) {
             send { hub.rollbackDeploy(s.app, env.name, to, it) }
         }
     }

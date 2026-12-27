@@ -120,7 +120,7 @@ async function chosen(cwd: string, repo: string, env: Place, ref: string) {
 export async function readVersion(
   cwd: string,
   repo: string,
-  env: Place,
+  env: Place & Pick<DeployEnv, 'taken'>,
   now: Runs,
   asked: { ref: string; seen: string },
 ) {
@@ -143,6 +143,7 @@ export async function readVersion(
       now,
       news,
       checks,
+      taken: env.taken && { count: env.taken.count, whole: env.taken.sha === commit.oid },
     }),
     checks: checks.state,
   };

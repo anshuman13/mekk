@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { DeployRecord } from '../../../../shared/protocol.js';
-import { summarize } from './deploy.js';
+import { summarize, untilWorked } from './deploy.js';
 
 describe('summarize', () => {
   const d = (id: number, sha: string, state: string): DeployRecord => ({
@@ -18,7 +18,7 @@ describe('summarize', () => {
   });
 
   it('finds the deployed sha and the rollback target', () => {
-    const env = summarize('shop/prod:no', 'shop', true, [
+    const env = summarize('shop/prod:no', 'shop', { production: true }, [
       d(4, 'd', 'failure'),
       d(3, 'c', 'success'),
       d(2, 'c', 'inactive'),
@@ -33,7 +33,7 @@ describe('summarize', () => {
   it('never offers a version that was taken back', () => {
     const at = (id: number, sha: string, state = 'inactive') => ({ ...d(id, sha, state), at: `day ${id}` });
     const offer = (...newestFirst: DeployRecord[]) => {
-      const { rollbackTo, skipped } = summarize('test', 'shop', false, newestFirst);
+      const { rollbackTo, skipped } = summarize('test', 'shop', {}, newestFirst);
       return { to: rollbackTo?.at, skipped };
     };
     // A, then B, then back to A: B is the one that was just taken away.
@@ -60,8 +60,31 @@ describe('summarize', () => {
     });
   });
 
+  it('says what was taken back until something new goes out', () => {
+    const taken = (...newestFirst: DeployRecord[]) =>
+      summarize('shop/prod', 'shop', { production: true }, newestFirst).taken?.sha;
+    expect(taken(d(3, 'a', 'success'), d(2, 'b', 'inactive'), d(1, 'a', 'inactive'))).toBe('b');
+    expect(taken(d(2, 'b', 'success'), d(1, 'a', 'inactive'))).toBeUndefined();
+    expect(
+      taken(d(4, 'c', 'success'), d(3, 'a', 'inactive'), d(2, 'b', 'inactive'), d(1, 'a', 'inactive')),
+    ).toBeUndefined();
+  });
+
   it('has no rollback without an earlier success', () => {
-    const env = summarize('staging:no', 'shop', false, [d(2, 'b', 'success'), d(1, 'a', 'failure')]);
+    const env = summarize('staging:no', 'shop', {}, [d(2, 'b', 'success'), d(1, 'a', 'failure')]);
     expect(env.rollbackTo).toBeNull();
   });
+});
+
+it('finds the version that runs behind more than fifty failures', async () => {
+  type Page = Parameters<typeof untilWorked>[0];
+  const page = (from: number, states: string[], hasNextPage: boolean): Page => ({
+    nodes: states.map((state, i) => ({ databaseId: from - i, latestStatus: { state } })) as Page['nodes'],
+    pageInfo: { hasNextPage, endCursor: String(from) },
+  });
+  const pages = [page(70, ['FAILURE', 'SUCCESS'], true), page(68, ['INACTIVE'], true), page(67, ['INACTIVE'], false)];
+  const nodes = await untilWorked(page(120, Array(50).fill('FAILURE'), true), async () => pages.shift() as Page);
+  expect(nodes.find((n) => n.latestStatus?.state === 'SUCCESS')?.databaseId).toBe(69);
+  // One page more has the version to put back; the rest is not read.
+  expect(pages).toHaveLength(1);
 });

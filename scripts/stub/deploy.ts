@@ -20,6 +20,10 @@ export const DEPLOY_STATES = [
   'no-checks',
   'moved',
   'offline',
+  'taken',
+  'many-failed',
+  'no-reason',
+  'broken-file',
   'no-file',
   'none',
 ];
@@ -69,6 +73,15 @@ function start(to: string) {
   if (to === 'out') prod.unshift(record(MAIN, 'main', 5 * 60_000, 'Ada', { mine: true }));
   if (to === 'out') Object.assign(prod[1], was);
   if (to === 'failed') prod.unshift(record(MAIN, 'main', 4 * 60_000, 'Ada', { state: 'failure', mine: true }));
+  if (to === 'no-reason') prod.unshift(record(MAIN, 'main', 4 * 60_000, 'Ada', { state: 'failure', mine: true }));
+  if (to === 'many-failed')
+    prod.unshift(
+      ...Array.from({ length: 12 }, (_, i) => record(MAIN, 'main', (i + 1) * HOUR, 'Ada', { state: 'failure' })),
+    );
+  if (to === 'taken') {
+    prod.unshift(record(OLD, 'main', 20 * 60_000, 'Ada', { mine: true }), record(MAIN, 'main', HOUR, 'Ada', was));
+    Object.assign(prod[2], was);
+  }
   if (to === 'none') records['shop/test'] = [];
   if (to === 'going') going = { env: 'shop/prod', sha: MAIN, branch: 'main', at: Date.now() - STEP_MS, still: true };
 }
@@ -136,9 +149,29 @@ function runningIn(e: DeployEnv): DeployEnv['running'] {
   return { title, at: new Date(at).toISOString(), by, mine, steps };
 }
 
+const newsAt = (changes: DeployChange[]) => ({ count: changes.length, changes });
+const OLDEST = [change('Sort the tubes by size', 'Alan', 12 * DAY)];
+
+function failedAt(d: DeployRecord): DeployEnv['failed'] {
+  const no = { at: d.changed, step: '', why: '', url: d.url, silent: false, lines: [] };
+  if (state === 'no-reason') return no;
+  const said = ['Database done', 'App done', 'Smoke tests started', 'Smoke tests failed: DATABASE_URL is not set'];
+  return { ...no, step: 'Smoke tests', why: '', lines: said.map((text) => ({ at: d.changed, text })) };
+}
+
+const BROKEN = {
+  line: 9,
+  says: 'Line 9 of the deploy file has a place without a name. What runs now goes on.',
+  file: '/repo/.deploy/app.yaml',
+  near: '7    - name: shop/prod\n8      default_branch_only: true\n9    - name:',
+  ask: 'Line 9 of /repo/.deploy/app.yaml has a place without a name, so Mekk lets nothing out. Repair the file.',
+};
+
 function envOf(name: string): DeployEnv {
   const all = Object.keys(records).map((n) => n.replace('shop/', ''));
-  const e = summarize(name, 'shop', name === 'shop/prod', records[name] ?? [], all);
+  const production = name === 'shop/prod';
+  const kind = { production, defaultBranchOnly: name === 'shop/staging' };
+  const e = summarize(name, 'shop', kind, records[name] ?? [], all);
   const changes = e.deployed ? changesSince(e.deployed.sha) : [];
   const { latest: d } = e;
   return {
@@ -147,7 +180,9 @@ function envOf(name: string): DeployEnv {
     changes,
     address: name === 'shop/test' && e.deployed ? 'https://test.shop.example.com' : '',
     running: runningIn(e),
-    failed: d?.state === 'failure' ? { at: d.changed, step: 'Smoke tests', why: '', url: d.url, silent: false } : null,
+    leaves: production && e.rollbackTo ? newsAt(e.deployed?.sha === MAIN ? changesSince(OLD) : OLDEST) : null,
+    taken: e.taken && { ...e.taken, ...newsAt(changesSince(OLD)) },
+    failed: d?.state === 'failure' ? failedAt(d) : null,
   };
 }
 
@@ -163,6 +198,7 @@ function status(): DeployStatus {
     envs,
     live: liveOf(envs, head, checks()),
   };
+  if (state === 'broken-file') return { ...page, live: null, broken: BROKEN };
   if (state !== 'offline' || !page.live) return page;
   const live = { ...page.live, checks: { state: 'none' as const, text: '', failed: [] }, act: null, button: '' };
   return { ...page, live, asOf: new Date(boot).toISOString() };
@@ -210,6 +246,7 @@ function version(name: string, ref: string, seen: string) {
     now,
     news,
     checks: went,
+    taken: e.taken && { count: e.taken.count, whole: e.taken.sha === sha },
   });
   return fine({ ref, sha, ...words, checks: went.state } satisfies DeployVersion);
 }

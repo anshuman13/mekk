@@ -410,6 +410,43 @@ pub struct DeployFailed {
     pub why: String,
     pub url: String,
     pub silent: bool,
+    // What the service said last, oldest first.
+    pub lines: Vec<DeployLine>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct DeployLine {
+    pub at: String,
+    pub text: String,
+}
+
+// How many changes there are, and the newest of them.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct DeployNews {
+    pub count: usize,
+    pub changes: Vec<DeployChange>,
+}
+
+// An earlier version was put back and still runs: when, by whom, and what went with it.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct DeployTaken {
+    pub at: String,
+    pub by: String,
+    pub mine: bool,
+    pub count: usize,
+    pub changes: Vec<DeployChange>,
+}
+
+// The deploy file has a mistake, so nothing can go out.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct DeployBroken {
+    pub says: String,
+    pub near: String,
+    pub ask: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -427,6 +464,11 @@ pub struct DeployEnv {
     // When the later versions went out that were taken back, so they are not the one to put back.
     pub skipped: Vec<String>,
     pub history: Vec<DeployRecord>,
+    // How many deploys in a row failed after the one that runs now.
+    pub failures: usize,
+    // What Put back takes away; none when GitHub cannot say.
+    pub leaves: Option<DeployNews>,
+    pub taken: Option<DeployTaken>,
     // How many changes main has that are not out here, and the newest of them; none when GitHub cannot say.
     pub behind: Option<usize>,
     pub changes: Vec<DeployChange>,
@@ -521,4 +563,12 @@ pub struct DeployStatus {
     pub live: Option<DeployLive>,
     // GitHub does not answer: when this was read.
     pub as_of: Option<String>,
+    pub broken: Option<DeployBroken>,
+}
+
+impl DeployStatus {
+    // Nothing can be sent from what it says.
+    pub fn stuck(&self) -> bool {
+        self.as_of.is_some() || self.broken.is_some()
+    }
 }

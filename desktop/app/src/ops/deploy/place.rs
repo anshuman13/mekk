@@ -6,8 +6,9 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tilework_gpui::Button;
 
-use super::live::{failed_el, running_el};
+use super::live::{change_rows, running_el};
 use super::{Ask, CONTEXT, Deploy, title_el, words};
+use crate::chat::transcript::timeline::code_block;
 use crate::ops::data::{DeployBranch, DeployEnv, DeployStatus};
 use crate::shell::wake;
 use crate::theme::menu::Entry;
@@ -108,7 +109,7 @@ impl Deploy {
 
     // Whether another branch can go there now.
     fn takes_branches(&self) -> bool {
-        let old = self.status.as_ref().is_none_or(|s| s.as_of.is_some());
+        let old = self.status.as_ref().is_none_or(DeployStatus::stuck);
         !old && self
             .place_env()
             .is_some_and(|e| e.running.is_none() && !words::takes_only_main(e))
@@ -141,22 +142,65 @@ impl Deploy {
         cx.notify();
     }
 
-    pub(super) fn place_menu(&self, env: &DeployEnv, cx: &mut Context<Self>) -> Vec<Entry> {
+    pub(super) fn place_menu(&self, env: &DeployEnv) -> Vec<Entry> {
         let Some(s) = &self.status else { return vec![] };
-        let free = env.running.is_none() && s.as_of.is_none();
-        let back = words::put_back(env, now_ms()).filter(|_| free).map(|label| {
-            let (me, env) = (cx.entity().downgrade(), env.clone());
-            Entry::new(label, "history", move |_, cx| {
-                let _ = me.update(cx, |d, cx| {
-                    if !d.busy() {
-                        d.press();
-                        d.ask = Some(Ask::Rollback(env.clone()));
-                        cx.notify();
-                    }
-                });
-            })
+        let log = env.failed.as_ref().filter(|f| !f.url.is_empty()).map(|f| {
+            let url = f.url.clone();
+            Entry::new("Open the log", "output", move |_, cx| cx.open_url(&url))
         });
-        back.into_iter().chain([Self::service_entry(s)]).collect()
+        log.into_iter().chain([Self::service_entry(s)]).collect()
+    }
+
+    // The version before this one, or that there is none.
+    fn back_el(&self, s: &DeployStatus, env: &DeployEnv, c: &Colors, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if s.stuck() || env.deployed.is_none() {
+            return None;
+        }
+        let Some(label) = words::put_back(env, now_ms()) else {
+            let none = "There is no earlier version to put back.";
+            return words::takes_only_main(env).then(|| kit::meta(none, c.fg_muted).into_any_element());
+        };
+        let env = env.clone();
+        let back = Button::new("dp-back", label)
+            .icon("history")
+            .on_click(cx.listener(move |d, _, _, cx| {
+                if !d.busy() {
+                    d.press();
+                    d.ask = Some(Ask::Rollback(env.clone()));
+                    cx.notify();
+                }
+            }));
+        Some(div().flex().child(back).into_any_element())
+    }
+
+    // What runs there, or why the newest deploy did not get there.
+    fn head_el(s: &DeployStatus, env: &DeployEnv, c: &Colors) -> Vec<AnyElement> {
+        let now = now_ms();
+        if let Some(f) = &env.failed {
+            let (title, under) = words::failed(env, f, &s.envs, &s.head.branch, now);
+            let log = (words::no_reason(f) && !f.url.is_empty()).then(|| {
+                let url = f.url.clone();
+                let open = Button::new("dp-log", "Open the log").primary();
+                let open = open.on_click(move |_, _, cx| cx.open_url(&url));
+                div().flex().child(open).into_any_element()
+            });
+            let lines = (!f.lines.is_empty()).then(|| code_block(&words::log(f), c.fg, c));
+            return [title_el(title, under, c)]
+                .into_iter()
+                .chain(log)
+                .chain(lines)
+                .collect();
+        }
+        let (title, under) = words::head(env, &s.envs, &s.head.branch, now);
+        let Some(t) = &env.taken else {
+            return vec![title_el(title, under, c)];
+        };
+        let rows = change_rows(&t.changes, now, c);
+        let list = (!rows.is_empty()).then(|| kit::list(rows, kit::ROW_PAD, c).into_any_element());
+        [title_el(title, words::taken(t, now), c)]
+            .into_iter()
+            .chain(list)
+            .collect()
     }
 
     pub(super) fn place_el(
@@ -169,12 +213,9 @@ impl Deploy {
         if let Some(r) = &env.running {
             return running_el(r, c);
         }
-        let mut parts: Vec<AnyElement> = env.failed.iter().map(|f| failed_el(s, env, f)).collect();
-        let (title, under) = words::head(env, &s.envs, &s.head.branch, now_ms());
-        parts.push(title_el(title, under, c));
+        let mut parts = Self::head_el(s, env, c);
         // Production gets it from the first page, with what goes out and how its checks went.
-        let sends =
-            !env.production && words::takes_only_main(env) && s.as_of.is_none() && !words::is_out(env, &s.head.sha);
+        let sends = !env.production && words::takes_only_main(env) && !s.stuck() && !words::is_out(env, &s.head.sha);
         let send = sends.then(|| {
             let to = env.clone();
             Button::new("dp-send", format!("Deploy to {}", env.words))
@@ -192,6 +233,7 @@ impl Deploy {
             let row = div().flex().flex_wrap().gap(tokens::SPACE_8);
             parts.push(row.children(send).children(opens).into_any_element());
         }
+        parts.extend(self.back_el(s, env, c, cx));
         if self.takes_branches() {
             parts.push(self.branches_el(env, c, cx));
         }

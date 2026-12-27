@@ -15,9 +15,6 @@ export function names(list: string[], most = 4) {
 // "Merge the header (#12)" is one title with the number GitHub adds to it.
 export const titleOf = (title: string) => title.replace(/ \(#\d+\)$/, '');
 
-// "pre-prod" and "non-prod" are not production.
-export const isProduction = (label: string) => /(?<!(?:pre|non|not)[-_ ]?)prod/i.test(label);
-
 const plain = (label: string) =>
   capital(
     label
@@ -82,6 +79,8 @@ export type Sent = {
   now: { branch: string } | null;
   news: News;
   checks: DeployChecks;
+  // How many of the changes were taken back there; whole when main has nothing else.
+  taken?: { count: number; whole: boolean } | null;
 };
 
 function replaces({ now, same, main, isMain }: Sent) {
@@ -110,6 +109,24 @@ function carefulWords({ checks, news }: Sent) {
   return { question, said, customers: `Customers get ${what}.` };
 }
 
+const wasTaken = (n: number) => `${n === 1 ? 'It was' : 'They were'} taken back there`;
+
+// Changes that were taken back go out again only on purpose.
+function againOf({ isMain, taken, news, checks, production }: Sent) {
+  if (!isMain || !taken?.count || !news?.count) return null;
+  const n = taken.count;
+  const said = taken.whole
+    ? `${wasTaken(n)}, and nothing has changed since.`
+    : `${n} of the ${count(news.count)} ${n === 1 ? 'was' : 'were'} taken back there.`;
+  const customers = production ? `Customers get ${news.count === 1 ? 'it' : 'them'} when it is done.` : '';
+  return {
+    question: `Send the ${count(news.count)} again?`,
+    detail: [said, customers, `${checks.text}.`].filter(Boolean).join(' '),
+    action: 'Deploy',
+    careful: true,
+  };
+}
+
 export function questionOf(s: Sent) {
   const careful = s.production && (s.checks.state === 'failed' || s.checks.state === 'running');
   if (careful) {
@@ -117,6 +134,8 @@ export function questionOf(s: Sent) {
     const detail = [said, customers, replaces(s), gone(s.news?.lost)].filter(Boolean).join(' ');
     return { question, detail, action: 'Deploy anyway', careful };
   }
+  const again = againOf(s);
+  if (again) return again;
   const changes = s.isMain && s.news?.count && !isBranch(s.now?.branch ?? '', s.main) ? s.news.count : 0;
   const customers = s.production && `Customers get ${changes > 1 ? 'them' : 'it'} when it is done.`;
   return {

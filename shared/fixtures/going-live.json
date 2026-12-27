@@ -39,10 +39,23 @@
     ["2026-01-13T09:12:00", "GitHub does not answer. This is from yesterday at 09:12."]
   ],
   "failed": [
-    {"name": "at a step", "place": 0, "failed": {"at": "2026-01-14T09:47:00", "step": "Smoke tests", "why": "", "silent": false}, "expected": "The deploy failed at 09:47, at Smoke tests. Customers still have the version of 6 January."},
-    {"name": "with what the service said, days ago", "place": 4, "failed": {"at": "2026-01-12T09:47:00", "step": "", "why": "No such image", "silent": false}, "expected": "The deploy failed on Monday at 09:47: No such image. Test still has open-saturdays."},
-    {"name": "where nothing ran", "place": 6, "failed": {"at": "2026-01-14T09:47:00", "step": "App", "why": "", "silent": false}, "expected": "The deploy failed at 09:47, at App."},
-    {"name": "without a word", "place": 0, "failed": {"at": "2026-01-14T08:20:00", "step": "", "why": "", "silent": true}, "expected": "The deploy service has not answered about the deploy started at 08:20."}
+    {"name": "at a step", "place": 0, "failed": {"at": "2026-01-14T09:47:00", "step": "Smoke tests", "why": "", "silent": false}, "title": "The deploy to production failed", "under": "At 09:47, at Smoke tests. Customers still have the version of 6 January.", "line": "The deploy to production failed. Customers still have the version of 6 January."},
+    {"name": "with what the service said, days ago", "place": 4, "failed": {"at": "2026-01-12T09:47:00", "step": "", "why": "No such image", "silent": false}, "title": "The deploy to Test failed", "under": "On Monday at 09:47: No such image. Test still has open-saturdays.", "line": "The deploy to Test failed. Test still has open-saturdays."},
+    {"name": "where nothing ran", "place": 6, "failed": {"at": "2026-01-14T09:47:00", "step": "App", "why": "", "silent": false}, "title": "The deploy to Test failed", "under": "At 09:47, at App.", "line": "The deploy to Test failed."},
+    {"name": "without a reason", "place": 0, "failed": {"at": "2026-01-14T09:47:00", "step": "", "why": "", "silent": false}, "title": "The deploy to production failed", "under": "At 09:47. The deploy service gave no reason. Customers still have the version of 6 January.", "line": "The deploy to production failed. Customers still have the version of 6 January."},
+    {"name": "many in a row", "place": 0, "failures": 12, "failed": {"at": "2026-01-14T09:47:00", "step": "App", "why": "", "silent": false}, "title": "The last 12 deploys to production failed", "under": "At 09:47, at App. Customers still have the version of 6 January.", "line": "The last 12 deploys to production failed. Customers still have the version of 6 January."},
+    {"name": "without a word", "place": 0, "failed": {"at": "2026-01-14T08:20:00", "step": "", "why": "", "silent": true}, "title": "No word from the deploy to production", "under": "It started at 08:20. The deploy service has not answered since. Customers still have the version of 6 January.", "line": "No word from the deploy to production. Customers still have the version of 6 January."}
+  ],
+  "taken": [
+    {"at": "2026-01-14T09:40:00", "by": "Ada", "mine": true, "count": 3, "expected": "Put back by you at 09:40. These 3 changes were taken back."},
+    {"at": "2026-01-13T09:40:00", "by": "Grace", "mine": false, "count": 1, "expected": "Put back by Grace yesterday at 09:40. This change was taken back."},
+    {"at": "2026-01-14T09:40:00", "by": "Ada", "mine": true, "count": 0, "expected": "Put back by you at 09:40."}
+  ],
+  "leaving": [
+    {"leaves": {"count": 2, "changes": [{"title": "Load photos faster", "by": "Ada", "at": ""}, {"title": "Fix a price", "by": "Ada", "at": ""}]}, "expected": "These 2 changes leave:\nLoad photos faster\nFix a price"},
+    {"leaves": {"count": 3, "changes": [{"title": "Load photos faster", "by": "Ada", "at": ""}]}, "expected": "These 3 changes leave:\nLoad photos faster\nAnd 2 older ones"},
+    {"leaves": {"count": 1, "changes": [{"title": "Fix a price", "by": "Ada", "at": ""}]}, "expected": "This change leaves:\nFix a price"},
+    {"leaves": null, "expected": "GitHub cannot say which changes leave."}
   ],
   "anyway": [
     {"name": "failed checks", "checks": "failed", "behind": 3, "running": false, "offline": false, "expected": true},

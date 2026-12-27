@@ -3,8 +3,12 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tilework_gpui::{Banner, Button, Tone};
 
-use super::{Deploy, title_el, words};
-use crate::ops::data::{ChecksState, DeployEnv, DeployFailed, DeployLive, DeployRunning, DeployStatus, StepState};
+use super::{AskAgent, Deploy, title_el, words};
+use crate::chat::transcript::timeline::code_block;
+use crate::ops::data::{
+    ChecksState, DeployBroken, DeployChange, DeployEnv, DeployFailed, DeployLive, DeployRunning, DeployStatus,
+    StepState,
+};
 use crate::theme::menu::Entry;
 use crate::theme::{Colors, kit, tokens};
 use crate::time::now_ms;
@@ -15,18 +19,6 @@ const SHOWN: usize = 5;
 // The checks of main go on, so the page changes by itself.
 pub fn checks_run(s: &DeployStatus) -> bool {
     s.live.as_ref().is_some_and(|l| l.checks.state == ChecksState::Running)
-}
-
-// Where a deploy stopped, with its log.
-pub fn failed_el(s: &DeployStatus, env: &DeployEnv, f: &DeployFailed) -> AnyElement {
-    let text = words::failed(env, f, &s.envs, &s.head.branch, now_ms());
-    let banner = Banner::new("dp-failed", Tone::Err, text);
-    if f.url.is_empty() {
-        return banner.into_any_element();
-    }
-    let url = f.url.clone();
-    let log = Button::new("dp-log", "Open the log").on_click(move |_, _, cx| cx.open_url(&url));
-    banner.button(log).into_any_element()
 }
 
 // What is on its way to a place, with its steps.
@@ -47,6 +39,15 @@ pub fn running_el(r: &DeployRunning, c: &Colors) -> Vec<AnyElement> {
     let list = (!steps.is_empty()).then(|| kit::list(steps, kit::ROW_PAD, c).into_any_element());
     let title = title_el(r.title.clone(), words::started(r, now_ms()), c);
     [title].into_iter().chain(list).collect()
+}
+
+pub fn change_rows(changes: &[DeployChange], now: i64, c: &Colors) -> Vec<AnyElement> {
+    let row = |(i, k): (usize, &DeployChange)| {
+        kit::still_row(("dp-change", i))
+            .child(kit::lines(k.title.clone(), Some(words::change(k, now)), c))
+            .into_any_element()
+    };
+    changes.iter().enumerate().map(row).collect()
 }
 
 impl Deploy {
@@ -72,11 +73,16 @@ impl Deploy {
             if let Some(r) = &env.running {
                 parts.extend(running_el(r, c));
             } else {
-                parts.extend(env.failed.as_ref().map(|f| failed_el(s, env, f)));
+                parts.extend(env.failed.as_ref().map(|f| Self::failed_el(s, env, f, cx)));
                 parts.extend(self.waiting_el(s, live, env, c, cx));
             }
         }
-        parts.push(self.places_el(s, c, cx));
+        if let Some(b) = &s.broken {
+            parts.extend(Self::broken_el(b, c, cx));
+        }
+        if !s.envs.is_empty() {
+            parts.push(self.places_el(s, c, cx));
+        }
         parts
     }
 
@@ -114,15 +120,32 @@ impl Deploy {
         parts
     }
 
+    // That the newest deploy failed. Its page has the reason.
+    fn failed_el(s: &DeployStatus, env: &DeployEnv, f: &DeployFailed, cx: &mut Context<Self>) -> AnyElement {
+        let text = words::failed_line(env, f, &s.envs, &s.head.branch, now_ms());
+        let name = env.name.clone();
+        let why = Button::new("dp-why", "See why")
+            .on_click(cx.listener(move |d, _, window, cx| d.show(Some(name.clone()), window, cx)));
+        Banner::new("dp-failed", Tone::Err, text).button(why).into_any_element()
+    }
+
+    // The mistake in the deploy file, over the places as they were before it.
+    fn broken_el(b: &DeployBroken, c: &Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let ask = b.ask.clone();
+        let fix = Button::new("dp-mend", "Fix with the agent")
+            .primary()
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(AskAgent(ask.clone()))));
+        vec![
+            title_el("Nothing can go out", b.says.clone(), c),
+            div().flex().child(fix).into_any_element(),
+            code_block(&b.near, c.fg, c),
+        ]
+    }
+
     fn changes_el(&self, env: &DeployEnv, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
         let (now, n) = (now_ms(), env.changes.len());
         let shown = if self.all { n } else { n.min(SHOWN) };
-        let row = |(i, k): (usize, &crate::ops::data::DeployChange)| {
-            kit::still_row(("dp-change", i))
-                .child(kit::lines(k.title.clone(), Some(words::change(k, now)), c))
-                .into_any_element()
-        };
-        let mut rows: Vec<_> = env.changes.iter().take(shown).enumerate().map(row).collect();
+        let mut rows = change_rows(&env.changes[..shown], now, c);
         let behind = env.behind.unwrap_or(n);
         if shown < n {
             let more = kit::show_all("dp-all", n, c).pl(kit::ROW_PAD);

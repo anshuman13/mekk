@@ -409,7 +409,10 @@ impl Deploy {
         let page = page.on(&s.app);
         if let Some(env) = self.place_env() {
             let (title, under) = words::head(env, &s.envs, main, now);
-            return page.fact("Open place", &title).fact("About it", &under);
+            let page = page.fact("Open place", &title).fact("About it", &under);
+            let Some(f) = &env.failed else { return page };
+            let (failed, why) = words::failed(env, f, &s.envs, main, now);
+            return page.fact("Newest deploy", &format!("{failed}. {why}"));
         }
         let page = match words::live_env(s) {
             Some((live, env)) => page
@@ -442,14 +445,10 @@ impl Deploy {
             Ask::Deploy(_, v) => (v.question.clone(), v.detail.clone(), v.action.clone(), v.careful),
             Ask::Rollback(env) => {
                 let now = now_ms();
-                let text = [
-                    Some("It replaces the version that runs there now.".to_owned()),
-                    left_out(env, now),
-                    words::warning(env).map(str::to_owned),
-                ];
+                let text = [Some(words::leaving(env)), left_out(env, now)];
                 let title = format!("{} on {}?", put_back(env, now)?, env.words);
-                let text = text.into_iter().flatten().collect::<Vec<_>>().join(" ");
-                (title, text, "Put it back".to_owned(), false)
+                let text = text.into_iter().flatten().collect::<Vec<_>>().join("\n\n");
+                (title, text, "Put it back".to_owned(), true)
             }
         };
         let ask = dialog::dialog(
@@ -496,7 +495,7 @@ impl Deploy {
             kit::segmented(items, c)
         });
         let entries = match self.place_env() {
-            Some(env) => self.place_menu(&env.clone(), cx),
+            Some(env) => self.place_menu(env),
             None => self.live_menu(cx),
         };
         let end = div().flex().items_center().gap(tokens::SPACE_8).children(apps);

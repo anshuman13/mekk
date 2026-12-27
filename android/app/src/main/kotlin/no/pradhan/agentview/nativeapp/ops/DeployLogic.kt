@@ -1,9 +1,5 @@
 package no.pradhan.agentview.nativeapp.ops
 
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import no.pradhan.agentview.nativeapp.codex.DAYS_PER_WEEK
 import no.pradhan.agentview.nativeapp.codex.MINUTE_MS
 import no.pradhan.agentview.nativeapp.codex.clock
@@ -11,162 +7,10 @@ import no.pradhan.agentview.nativeapp.codex.dayIn
 import no.pradhan.agentview.nativeapp.codex.dayStart
 import no.pradhan.agentview.nativeapp.codex.daysFrom
 import no.pradhan.agentview.nativeapp.codex.tasks.longDate
-import no.pradhan.agentview.nativeapp.net.protocolJson
 import no.pradhan.agentview.nativeapp.ui.isoMillis
 
-// What Going live reads (the Deploy types of shared/protocol.ts) and says of days, places and deploys. The titles and
-// questions come from the server. The desktop's ops/deploy/words.rs says the same, and going-live.json holds both to
-// it.
-@Serializable data class DeployRecord(
-    val id: Long = 0,
-    val sha: String = "",
-    val branch: String = "",
-    val state: String = "",
-    val at: String = "",
-    // When its last status came: when it was out, for one that worked.
-    val changed: String = "",
-    val by: String = "",
-    val mine: Boolean = false
-)
-
-@Serializable enum class StepState(val said: String, val icon: String) {
-    @SerialName("done")
-    DONE("done", "pass-filled"),
-
-    @SerialName("running")
-    RUNNING("running", "loading"),
-
-    @SerialName("todo")
-    TODO("to come", "circle-large")
-}
-
-@Serializable data class DeployStep(val name: String, val state: StepState = StepState.TODO)
-
-@Serializable data class DeployRunning(
-    val title: String = "",
-    val at: String = "",
-    val by: String = "",
-    val mine: Boolean = false,
-    val steps: List<DeployStep> = emptyList()
-)
-
-@Serializable data class DeployFailed(
-    val at: String = "",
-    val step: String = "",
-    val why: String = "",
-    val url: String = "",
-    val silent: Boolean = false
-)
-
-@Serializable data class DeployEnv(
-    val name: String = "",
-    val place: String = name,
-    // The place inside a sentence.
-    val words: String = place,
-    val production: Boolean = false,
-    val defaultBranchOnly: Boolean = false,
-    val deployed: DeployRecord? = null,
-    val rollbackTo: DeployRecord? = null,
-    val skipped: List<String> = emptyList(),
-    val history: List<DeployRecord> = emptyList(),
-    val behind: Int? = null,
-    val changes: List<DeployChange> = emptyList(),
-    val address: String = "",
-    val running: DeployRunning? = null,
-    val failed: DeployFailed? = null
-)
-
-@Serializable data class DeployChange(val title: String = "", val by: String = "", val at: String = "")
-
-@Serializable enum class ChecksState {
-    @SerialName("passed")
-    PASSED,
-
-    @SerialName("failed")
-    FAILED,
-
-    @SerialName("running")
-    RUNNING,
-
-    @SerialName("none")
-    NONE
-}
-
-@Serializable data class DeployChecks(val state: ChecksState = ChecksState.NONE, val text: String = "")
-
-@Serializable enum class LiveAct {
-    @SerialName("deploy")
-    DEPLOY,
-
-    @SerialName("fix")
-    FIX
-}
-
-@Serializable data class DeployLive(
-    val env: String,
-    val title: String = "",
-    val checks: DeployChecks = DeployChecks(),
-    val act: LiveAct? = null,
-    val button: String = ""
-)
-
-@Serializable data class DeployVersion(
-    val ref: String,
-    val sha: String,
-    val question: String,
-    val detail: String = "",
-    val action: String = "Deploy",
-    // Customers would get it with checks that did not pass, so Cancel is the safe answer.
-    val careful: Boolean = false,
-    val checks: String = ""
-)
-
-@Serializable data class DeployHead(val sha: String = "", val branch: String = "")
-
-@Serializable data class DeployStatus(
-    val apps: List<String> = emptyList(),
-    val app: String = "",
-    val serviceUrl: String = "",
-    val head: DeployHead = DeployHead(),
-    val envs: List<DeployEnv> = emptyList(),
-    val live: DeployLive? = null,
-    // When this was read, once GitHub does not answer.
-    val asOf: String? = null
-) {
-    // The production place the page is about.
-    val liveEnv get() = live?.let { l -> envs.firstOrNull { it.name == l.env } }
-
-    // Something on it changes by itself.
-    val moves get() = envs.any { it.running != null } || live?.checks?.state == ChecksState.RUNNING
-}
-
-@Serializable data class DeployBranch(val ref: String, val title: String = ref, val at: String = "")
-
-@Serializable private class Branches(val branches: List<DeployBranch> = emptyList())
-
-fun parseDeploy(body: String): DeployStatus = protocolJson.decodeFromString(DeployStatus.serializer(), body)
-fun parseDeployVersion(body: String): DeployVersion =
-    protocolJson.decodeFromString(DeployVersion.serializer(), body)
-fun parseBranches(body: String): List<DeployBranch> =
-    protocolJson.decodeFromString(Branches.serializer(), body).branches
-
-// `sha` and `checks` are what the question showed: the server sends nothing else.
-fun deployBody(app: String, env: String, v: DeployVersion) = buildJsonObject {
-    put("app", app)
-    put("env", env)
-    put("ref", v.ref)
-    put("sha", v.sha)
-    put("checks", v.checks)
-}.toString()
-
-fun rollbackBody(app: String, env: String, sha: String) = buildJsonObject {
-    put("app", app)
-    put("env", env)
-    put("sha", sha)
-}.toString()
-
-fun fixMainBody(app: String) = buildJsonObject { put("app", app) }.toString()
-
+// What Going live says of days, places and deploys. The titles and questions come from the server. The desktop's
+// ops/deploy/words.rs says the same, and going-live.json holds both to it.
 private const val NO_FILE = " has no deploy app"
 
 // The project of a refusal that says it has no deploy file.
@@ -247,16 +91,60 @@ fun outSince(at: String, now: Long): String? = millis(at)?.let { t ->
     "Since " + dayWord(t, now).let { if (it == "today") clock(t) else it }
 }
 
-fun failedText(env: DeployEnv, f: DeployFailed, all: List<DeployEnv>, main: String, now: Long): String {
-    val at = millis(f.at)?.let { " ${moment(it, now)}" }.orEmpty()
-    if (f.silent) return "The deploy service has not answered about the deploy started$at."
-    val step = if (f.step.isEmpty()) "" else ", at ${f.step}"
-    val why = if (f.why.isEmpty()) "" else ": ${f.why.trimEnd('.')}"
-    val still = env.deployed?.let { d ->
-        val what = branchOn(env, d, main) ?: "the ${versionOf(env, d, all, main, now)}"
-        if (env.production) " Customers still have $what." else " ${env.place} still has $what."
+// What runs there while the newest deploy failed.
+private fun stillText(env: DeployEnv, all: List<DeployEnv>, main: String, now: Long) = env.deployed?.let { d ->
+    val what = branchOn(env, d, main) ?: "the ${versionOf(env, d, all, main, now)}"
+    if (env.production) "Customers still have $what." else "${env.place} still has $what."
+}
+
+private fun failedTitle(env: DeployEnv, f: DeployFailed) = when {
+    f.silent -> "No word from the deploy to ${env.words}"
+    env.failures > 1 -> "The last ${env.failures} deploys to ${env.words} failed"
+    else -> "The deploy to ${env.words} failed"
+}
+
+// The service said nothing about it.
+fun noReason(f: DeployFailed) = f.step.isEmpty() && f.why.isEmpty() && f.lines.isEmpty()
+
+// The title of the page of a place where the newest deploy failed, and what stands under it.
+fun failedHead(env: DeployEnv, f: DeployFailed, all: List<DeployEnv>, main: String, now: Long): Pair<String, String> {
+    val at = millis(f.at)?.let { moment(it, now) }
+    val step = f.step.ifEmpty { null }?.let { "at $it" }
+    val how = when {
+        f.silent -> joined(" ", "It started", at)
+        else -> joined(": ", capital(joined(", ", at, step)), f.why.trimEnd('.'))
     }
-    return "The deploy failed$at$step$why.${still.orEmpty()}"
+    val none = when {
+        f.silent -> "The deploy service has not answered since."
+        noReason(f) -> "The deploy service gave no reason."
+        else -> null
+    }
+    val said = how.ifEmpty { null }?.let { "$it." }
+    return failedTitle(env, f) to joined(" ", said, none, stillText(env, all, main, now))
+}
+
+// The same on the first page, where the reason is one press away.
+fun failedLine(env: DeployEnv, f: DeployFailed, all: List<DeployEnv>, main: String, now: Long) =
+    joined(" ", "${failedTitle(env, f)}.", stillText(env, all, main, now))
+
+// "09:46  App failed", one line for each thing the service said.
+fun deployLog(f: DeployFailed) = f.lines.joinToString("\n") { joined("  ", millis(it.at)?.let(::clock), it.text) }
+
+private fun changesThat(n: Int, one: String, more: String) =
+    if (n == 1) "This change $one" else "These $n changes $more"
+
+// Who put this version back, and that the changes under it left.
+fun takenText(t: DeployTaken, now: Long): String {
+    val put = joined(" ", "Put back", sender(t.by, t.mine)?.let { "by $it" }, millis(t.at)?.let { moment(it, now) })
+    return if (t.count == 0) "$put." else "$put. ${changesThat(t.count, "was taken back", "were taken back")}."
+}
+
+// The changes that leave, for the question before a version is put back.
+fun leavingText(env: DeployEnv): String {
+    val news = env.leaves?.takeIf { it.count > 0 } ?: return "GitHub cannot say which changes leave."
+    val older = news.count - news.changes.size
+    val lines = listOf(changesThat(news.count, "leaves", "leave") + ":") + news.changes.map { it.title }
+    return (lines + listOfNotNull("And $older older ones".takeIf { older > 0 })).joinToString("\n")
 }
 
 // "Ada, today", and "Lin, just now" for what came in this minute.
@@ -276,7 +164,7 @@ private val UNSURE = setOf(ChecksState.FAILED, ChecksState.RUNNING)
 // Production can get what its checks do not vouch for only from the menu.
 fun canGoAnyway(s: DeployStatus): Boolean {
     val env = s.liveEnv ?: return false
-    return s.asOf == null && env.running == null && !isOut(env, s.head.sha) && s.live?.checks?.state in UNSURE
+    return !s.stuck && env.running == null && !isOut(env, s.head.sha) && s.live?.checks?.state in UNSURE
 }
 
 // What was read before GitHub stopped answering.
@@ -302,15 +190,11 @@ fun leftOut(skipped: List<Long>, now: Long) = when (skipped.size) {
     else -> "${skipped.size} versions were taken back once, so they are left out."
 }
 
-fun deployWarning(env: DeployEnv) = when {
-    env.production -> "This is a production environment."
-    env.defaultBranchOnly -> "Only the default branch deploys here."
-    else -> null
+fun putBackDetail(env: DeployEnv, now: Long): String {
+    val out = leftOut(env.skipped.map(::isoMillis), now)
+    return joined("\n\n", leavingText(env), out)
 }
 
-fun putBackDetail(env: DeployEnv, now: Long) = joined(
-    " ",
-    "It replaces the version that runs there now.",
-    leftOut(env.skipped.map(::isoMillis), now),
-    deployWarning(env)
-)
+// Only main goes there and no version is left to put back.
+fun firstVersion(s: DeployStatus, env: DeployEnv) =
+    !s.stuck && takesOnlyMain(env) && env.deployed != null && env.rollbackTo == null

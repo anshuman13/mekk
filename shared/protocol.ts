@@ -1864,6 +1864,13 @@ export type DeployEnv = {
   rollbackTo: DeployRecord | null;
   skipped: string[];
   history: DeployRecord[];
+  // How many deploys in a row failed after the one that runs now.
+  failures: number;
+  // The changes that Put back takes away. Null when nothing can be put back or GitHub cannot say.
+  leaves: DeployNews | null;
+  // An earlier version was put back here and still runs: when, by whom, and what was taken back with it. sha is the
+  // version that was taken back.
+  taken: (DeployNews & { sha: string; at: string; by: string; mine: boolean }) | null;
   // How many changes main has that are not out here, and the newest 50 of them. Null when GitHub cannot say.
   behind: number | null;
   changes: DeployChange[];
@@ -1871,10 +1878,20 @@ export type DeployEnv = {
   address: string;
   running: { title: string; at: string; by: string; mine: boolean; steps: DeployStep[] } | null;
   // The newest deploy when it failed. silent: nothing was heard of it for an hour, so nobody knows how it ended.
-  failed: { at: string; step: string; why: string; url: string; silent: boolean } | null;
+  // lines: what the service said last, oldest first.
+  failed: {
+    at: string;
+    step: string;
+    why: string;
+    url: string;
+    silent: boolean;
+    lines: { at: string; text: string }[];
+  } | null;
 };
 
 export type DeployChange = { title: string; by: string; at: string };
+// How many there are, and the newest 50 of them.
+export type DeployNews = { count: number; changes: DeployChange[] };
 
 // `failed` has the names of the failed ones.
 export type DeployChecks = { state: 'passed' | 'failed' | 'running' | 'none'; text: string; failed: string[] };
@@ -1916,6 +1933,9 @@ export type DeployStatus = {
   live: DeployLive | null;
   // Set when GitHub does not answer: when this was read.
   asOf?: string;
+  // Set when the deploy file has a mistake, so nothing can go out. The places are those read before it, near is the
+  // lines around the mistake, and ask is what the agent gets to fix it.
+  broken?: { line: number; says: string; file: string; near: string; ask: string };
 };
 
 // Wire types the server sends and the clients read, one copy each.

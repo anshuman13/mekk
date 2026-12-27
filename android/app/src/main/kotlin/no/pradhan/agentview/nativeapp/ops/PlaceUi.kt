@@ -15,6 +15,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.anshuman13.tilework.EmptyState
+import io.github.anshuman13.tilework.HintLine
+import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.MoreButton
@@ -50,7 +52,7 @@ internal fun PlaceScreen(hub: Hub, name: String, onBack: () -> Unit) {
     TellPage { placeText(s, env) }
     Column(Modifier.fillMaxSize()) {
         PageHeader(env?.place ?: GOING_LIVE, onBack = onBack) {
-            if (env != null) PlaceMenu(flow, s, env)
+            if (env != null) PlaceMenu(s, env)
         }
         PageBody {
             val finder = if (env != null && takesBranches(s, env)) rememberFinder(hub, chat, s.app) else null
@@ -79,51 +81,81 @@ private fun placeText(s: DeployStatus?, env: DeployEnv?) = pageText(GOING_LIVE, 
     val (title, under) = placeHead(env, s.envs, s.head.branch, System.currentTimeMillis())
     fact("Open place", env.running?.title ?: title)
     fact("About it", under)
+    val f = env.failed ?: return@pageText
+    val (failed, why) = failedHead(env, f, s.envs, s.head.branch, System.currentTimeMillis())
+    fact("Newest deploy", "$failed. $why")
 }
 
 // Whether another branch can go there now.
 private fun takesBranches(s: DeployStatus, env: DeployEnv) =
-    s.asOf == null && env.running == null && !takesOnlyMain(env)
+    !s.stuck && env.running == null && !takesOnlyMain(env)
 
 private fun LazyListScope.placeRows(flow: DeployFlow, s: DeployStatus, env: DeployEnv, finder: Finder?) {
     if (env.running != null) {
         runningRows(env.running)
         return
     }
-    failedBanner(s, env)
     item(key = "place") { PlaceWords(flow, s, env) }
+    val now = System.currentTimeMillis()
+    val failed = env.failed
+    if (failed != null) {
+        if (failed.lines.isNotEmpty()) item(key = "lines") { LogLines(deployLog(failed)) }
+    } else {
+        items(env.taken?.changes.orEmpty()) { ListRow(it.title, changeLine(it, now)) }
+    }
+    if (firstVersion(s, env)) {
+        item(key = "first") { HintLine("There is no earlier version to put back.") }
+    }
     finder?.let { branchRows(flow, env, it) }
 }
 
 @Composable
-private fun PlaceMenu(flow: DeployFlow, s: DeployStatus, env: DeployEnv) {
+private fun PlaceMenu(s: DeployStatus, env: DeployEnv) {
     val link = openLink()
-    val back = putBackLabel(env, System.currentTimeMillis())
-        .takeIf { env.running == null && s.asOf == null }
-    if (back == null && s.serviceUrl.isEmpty()) return
+    val log = env.failed?.url.orEmpty()
+    if (log.isEmpty() && s.serviceUrl.isEmpty()) return
     MoreButton { close ->
-        if (back != null) {
-            MenuItem(back, "history", {
+        if (log.isNotEmpty()) {
+            MenuItem("Open the log", "output", {
                 close()
-                flow.askPutBack(env, System.currentTimeMillis())
-            }, enabled = flow.idle)
+                link(log)
+            })
         }
         ServiceItem(s, link, close)
     }
 }
 
+private fun placeTitle(s: DeployStatus, env: DeployEnv, now: Long): Pair<String, String> {
+    val main = s.head.branch
+    env.failed?.let { return failedHead(env, it, s.envs, main, now) }
+    val (title, under) = placeHead(env, s.envs, main, now)
+    return title to (env.taken?.let { takenText(it, now) } ?: under)
+}
+
 @Composable
 private fun PlaceWords(flow: DeployFlow, s: DeployStatus, env: DeployEnv) {
     val link = openLink()
-    val (title, under) = placeHead(env, s.envs, s.head.branch, System.currentTimeMillis())
+    val now = System.currentTimeMillis()
+    val (title, under) = placeTitle(s, env, now)
     // Production gets it from the first page, with what goes out and how its checks went.
-    val sends = !env.production && env.defaultBranchOnly && s.asOf == null && !isOut(env, s.head.sha)
+    val sends = !env.production && env.defaultBranchOnly && !s.stuck && !isOut(env, s.head.sha)
     val opens = env.address.isNotEmpty() && env.deployed != null
+    val back = putBackLabel(env, now).takeIf { !s.stuck }
+    // Without a reason the log is all there is to go by.
+    val log = env.failed?.takeIf(::noReason)?.url.orEmpty()
+    val main = when {
+        sends -> NamedPress("Deploy to ${env.words}") { flow.look(env) }
+        log.isNotEmpty() -> NamedPress("Open the log") { link(log) }
+        else -> null
+    }
     StepWords(
         title,
         flow.said ?: under.ifEmpty { null },
-        if (sends) NamedPress("Deploy to ${env.words}") { flow.look(env) } else null,
-        if (opens) listOf(NamedPress("Open ${env.words}", "link-external") { link(env.address) }) else emptyList(),
+        main,
+        listOfNotNull(
+            if (opens) NamedPress("Open ${env.words}", "link-external") { link(env.address) } else null,
+            back?.let { NamedPress(it, "history") { flow.askPutBack(env, System.currentTimeMillis()) } }
+        ),
         enabled = flow.idle
     )
 }

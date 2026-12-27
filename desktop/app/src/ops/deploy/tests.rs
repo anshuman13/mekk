@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::{Ask, Deploy, words};
 use crate::net::Api;
-use crate::ops::data::{DeployChange, DeployEnv, DeployFailed, DeployRecord, DeployRunning, DeployStatus};
+use crate::ops::data::{DeployChange, DeployEnv, DeployFailed, DeployRecord, DeployRunning, DeployStatus, DeployTaken};
 use crate::protocol::parse_message;
 use crate::shell::wake;
 use crate::sidebar::Page;
@@ -331,7 +331,28 @@ fn going_live_fixture() {
     for c in list("failed") {
         let (env, all) = place(&fx["places"][c["place"].as_u64().unwrap() as usize]);
         let f: DeployFailed = read(&c["failed"]);
-        assert_eq!(words::failed(&env, &f, &all, main, now), c["expected"], "{}", c["name"]);
+        let failures = c["failures"].as_u64().unwrap_or(1) as usize;
+        let env = DeployEnv { failures, ..env };
+        let (title, under) = words::failed(&env, &f, &all, main, now);
+        assert_eq!(
+            (json!(title), json!(under)),
+            (c["title"].clone(), c["under"].clone()),
+            "{}",
+            c["name"]
+        );
+        assert_eq!(
+            words::failed_line(&env, &f, &all, main, now),
+            c["line"],
+            "{}",
+            c["name"]
+        );
+    }
+    for c in list("taken") {
+        assert_eq!(words::taken(&read::<DeployTaken>(&c), now), c["expected"]);
+    }
+    for c in list("leaving") {
+        let env: DeployEnv = read(&json!({ "leaves": c["leaves"] }));
+        assert_eq!(words::leaving(&env), c["expected"]);
     }
     for c in list("anyway") {
         let running = (c["running"] == true).then(|| json!({ "title": "" }));

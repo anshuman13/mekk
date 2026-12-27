@@ -1,24 +1,25 @@
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { NotFound, parseObject } from '../../../../shared/node/http.js';
-import type { DeployEnv, DeployRecord, DeployStatus } from '../../../../shared/protocol.js';
+import type { DeployEnv, DeployNews, DeployRecord, DeployStatus } from '../../../../shared/protocol.js';
 import { inside } from '../../../../shared/util.js';
 import { deployUrl } from '../../settings.js';
 import { workspaceDirs } from '../../workspace/files.js';
 import { execText } from '../../execText.js';
 import { branches } from './branches.js';
+import { type AppFile, BadFile, guarded, labelOf, parseApp } from './file.js';
 import { fixMain } from './fix.js';
 import { follow, newestFollowed } from './follow.js';
 import { api, GitHubAway, graphql } from './gh.js';
-import { goingTitle, inWords, isProduction, liveOf, placeName, toldOf } from './page.js';
-import { failedStep, isCanceled, isFailed, isGoing, isSilent, reasonOf, runningSteps } from './steps.js';
+import { goingTitle, inWords, liveOf, placeName, toldOf } from './page.js';
+import { failedSteps, isCanceled, isFailed, isGoing, isSilent, reasonOf, runningSteps } from './steps.js';
 import { allowed, checksOf, compare, find, readVersion } from './version.js';
 
 // A version that was taken back is only known by the deploys around it, so more are read than the apps get.
 const [READ, SHOWN] = [50, 10];
 const MOST_KEPT = 50;
 
-type App = { project: string; dir: string; envs: { name: string; defaultBranchOnly: boolean }[] };
+type App = AppFile & { dir: string };
 type Node = {
   databaseId: number;
   commitOid: string;
@@ -38,23 +39,19 @@ type Node = {
 
 const git = async (args: string[], cwd: string) => (await execText('git', args, { cwd, timeout: 20_000 })).trim();
 
-export function parseApp(text: string) {
-  const project = text.match(/^project:\s*["']?([\w.-]+)/m)?.[1];
-  const envs: App['envs'] = [];
-  const block = text.split(/^environments:\s*$/m)[1]?.split(/^[a-z_]+:/m)[0] ?? '';
-  for (const line of block.split('\n')) {
-    const name = line.match(/^\s*-\s*name:\s*["']?([^"'\s#]+)/)?.[1];
-    if (name) envs.push({ name, defaultBranchOnly: false });
-    else if (/^\s*default_branch_only:\s*true/.test(line) && envs.length)
-      envs[envs.length - 1].defaultBranchOnly = true;
-  }
-  return project ? { project, envs } : null;
-}
-
 const subdirs = async (dir: string) =>
   (await readdir(dir, { withFileTypes: true }).catch(() => []))
     .filter((d) => d.isDirectory() && !d.name.startsWith('.') && d.name !== 'node_modules')
     .map((d) => path.join(dir, d.name));
+
+function read(file: string, text: string) {
+  try {
+    return parseApp(text);
+  } catch (err) {
+    if (err instanceof BadFile) err.file = file;
+    throw err;
+  }
+}
 
 async function findApps(root: string) {
   const level1 = await subdirs(root);
@@ -62,8 +59,9 @@ async function findApps(root: string) {
   const apps = await Promise.all(
     [root, ...level1, ...level2].map(async (dir) => {
       for (const f of ['app.yaml', 'app.yml']) {
-        const app = parseApp(await readFile(path.join(dir, '.deploy', f), 'utf8').catch(() => ''));
-        if (app) return { ...app, dir };
+        const file = path.join(dir, '.deploy', f);
+        const text = await readFile(file, 'utf8').catch(() => '');
+        if (text.trim()) return { ...read(file, text), dir };
       }
       return null;
     }),
@@ -96,7 +94,7 @@ async function context(cwd: string, want: string | null): Promise<Context> {
 export async function goesLive(cwd: string) {
   if (!deployUrl()) return false;
   const found = await context(cwd, null).catch(() => undefined);
-  return !!found?.apps.some((a) => a.envs.some((e) => isProduction(e.name.replace(`${a.project}/`, ''))));
+  return !!found?.apps.some((a) => guarded(a).size > 0);
 }
 
 const deploymentUrl = (repo: string, project: string, id: number) =>
@@ -144,12 +142,19 @@ function earlier(ran: DeployRecord[]) {
   return { rollbackTo: to, skipped: skipped.map((v) => v.at) };
 }
 
-const labelOf = (name: string, project: string) => name.replace(`${project}/`, '');
+// The deploy that was taken away when the version that runs now was put back, and when that was.
+function takenBack(ran: DeployRecord[]): DeployEnv['taken'] {
+  const now = ran[0];
+  const i = ran.findIndex((d) => d.sha !== now?.sha);
+  if (i < 0 || !ran.slice(i).some((d) => d.sha === now.sha)) return null;
+  const { at, by, mine } = ran[i - 1];
+  return { sha: ran[i].sha, at, by, mine, count: 0, changes: [] };
+}
 
 export function summarize(
   name: string,
   project: string,
-  defaultBranchOnly: boolean,
+  { defaultBranchOnly = false, production = false }: { defaultBranchOnly?: boolean; production?: boolean },
   history: DeployRecord[],
   labels: string[] = [],
 ): DeployEnv {
@@ -163,11 +168,14 @@ export function summarize(
     label,
     place,
     words: inWords(place),
-    production: isProduction(label),
+    production,
     defaultBranchOnly,
     deployed,
     latest: history.find((d) => !isCanceled(d)) ?? null,
     ...earlier(ran),
+    failures: history.slice(0, i < 0 ? undefined : i).filter((d) => isFailed(d.state) && !isCanceled(d)).length,
+    leaves: null,
+    taken: production || defaultBranchOnly ? takenBack(ran) : null,
     history: history.slice(0, SHOWN),
     behind: null,
     changes: [],
@@ -181,22 +189,42 @@ const FIELDS = `databaseId commitOid ref { name } description payload createdAt 
   latestStatus { state description logUrl environmentUrl createdAt }`;
 
 type Main = { name: string; target: { oid: string } };
+type Nodes = { nodes: Node[]; pageInfo: { hasNextPage: boolean; endCursor: string } };
+
+const deploymentsOf = (env: string, after = '') =>
+  `deployments(environments: [${JSON.stringify(env)}], first: ${READ}, ${after && `after: ${JSON.stringify(after)}, `}orderBy: { field: CREATED_AT, direction: DESC }) { nodes { ${FIELDS} } pageInfo { hasNextPage endCursor } }`;
+
+const worked = (n: Node) => n.latestStatus?.state.toLowerCase() === 'success';
+
+// Reads on until one worked, and one page more for the versions before it.
+export async function untilWorked(first: Nodes, next: (after: string) => Promise<Nodes>) {
+  let page = first;
+  const nodes = [...page.nodes];
+  let more = !nodes.some(worked);
+  while (more && page.pageInfo.hasNextPage) {
+    more = !nodes.some(worked);
+    page = await next(page.pageInfo.endCursor);
+    nodes.push(...page.nodes);
+  }
+  return nodes;
+}
 
 async function history(cwd: string, repo: string, envs: string[]) {
   const [owner, name] = repo.split('/');
-  const parts = envs.map(
-    (e, i) =>
-      `e${i}: deployments(environments: [${JSON.stringify(e)}], first: ${READ}, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { ${FIELDS} } }`,
-  );
+  const parts = envs.map((e, i) => `e${i}: ${deploymentsOf(e)}`);
   const query = `query($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { defaultBranchRef { name target { oid } } ${parts.join(' ')} } }`;
-  type Out = { defaultBranchRef: Main | null } & Record<`e${number}`, { nodes: Node[] }>;
+  type Out = { defaultBranchRef: Main | null } & Record<`e${number}`, Nodes>;
   const out = await graphql<{ viewer?: { login: string }; repository: Out }>(cwd, query, { owner, name });
   const main = out.repository.defaultBranchRef;
   if (!main) throw new Error('GitHub did not say what is on the main branch');
+  const next = (e: string) => async (after: string) => {
+    const page = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { e: ${deploymentsOf(e, after)} } }`;
+    return (await graphql<{ repository: { e: Nodes } }>(cwd, page, { owner, name })).repository.e;
+  };
   return {
     main: { sha: main.target.oid, branch: main.name },
     me: out.viewer?.login ?? '',
-    nodes: envs.map((_, i) => out.repository[`e${i}`].nodes),
+    nodes: await Promise.all(envs.map((e, i) => untilWorked(out.repository[`e${i}`], next(e)))),
   };
 }
 
@@ -210,9 +238,11 @@ async function readEnvs({ cwd, app, repo }: Context, only?: string) {
     known.map((e) => e.name),
   );
   const labels = app.envs.map((e) => labelOf(e.name, app.project));
+  const customers = guarded(app);
   const envs = known.map((e, i) => {
     const records = nodes[i].map((n) => record(n, repo, app.project, me));
-    const env = summarize(e.name, app.project, e.defaultBranchOnly, records, labels);
+    const kind = { defaultBranchOnly: e.defaultBranchOnly, production: customers.has(e.name) };
+    const env = summarize(e.name, app.project, kind, records, labels);
     const runs = nodes[i].find((n) => n.databaseId === env.deployed?.id);
     return { ...env, address: runs?.latestStatus?.environmentUrl ?? '' };
   });
@@ -233,7 +263,7 @@ async function deployStatus(ctx: Context): Promise<DeployStatus> {
 }
 
 export async function detectDeployUrl() {
-  const apps = (await Promise.all(workspaceDirs().map(findApps))).flat();
+  const apps = (await Promise.all(workspaceDirs().map((d) => findApps(d).catch(() => [])))).flat();
   for (const app of apps.slice(0, 5)) {
     try {
       const { repo } = await context(app.dir, app.project);
@@ -260,8 +290,20 @@ async function latestOf(cwd: string, repo: string, e: DeployEnv, main: string): 
   }
   const silent = isSilent(d);
   if (!silent && !isFailed(d.state)) return {};
-  const step = silent ? '' : await failedStep(cwd, repo, d.id);
-  return { failed: { at: silent ? d.at : d.changed, step, why: reasonOf(d.description), url: d.url, silent } };
+  const { step, lines } = silent ? { step: '', lines: [] } : await failedSteps(cwd, repo, d.id);
+  return { failed: { at: silent ? d.at : d.changed, step, why: reasonOf(d.description), url: d.url, silent, lines } };
+}
+
+// What Put back would take away, and what it took away the last time. Both are what one version has and the other has
+// not, so the list in the question is the one that stands there afterwards.
+async function backOf(cwd: string, repo: string, e: DeployEnv): Promise<Pick<DeployEnv, 'leaves' | 'taken'>> {
+  const { deployed: runs, rollbackTo: to, taken } = e;
+  const [leaves, took] = await Promise.all([
+    runs && to ? compare(cwd, repo, to.sha, runs.sha) : null,
+    runs && taken ? compare(cwd, repo, runs.sha, taken.sha) : null,
+  ]);
+  const news = (n: DeployNews) => ({ count: n.count, changes: n.changes });
+  return { leaves: leaves && news(leaves), taken: taken && { ...taken, ...(took && news(took)) } };
 }
 
 // The status with what main has and each environment has not, how its checks went and what is on its way.
@@ -271,11 +313,12 @@ async function readPage(ctx: Context): Promise<DeployStatus> {
   const head = { sha: main.commit.oid, branch: main.name };
   const envs = await Promise.all(
     status.envs.map(async (e) => {
-      const [news, latest] = await Promise.all([
+      const [news, latest, back] = await Promise.all([
         e.deployed && compare(cwd, repo, e.deployed.sha, head.sha),
         latestOf(cwd, repo, e, head.branch),
+        backOf(cwd, repo, e),
       ]);
-      return { ...e, ...(news && { behind: news.count, changes: news.changes }), ...latest };
+      return { ...e, ...(news && { behind: news.count, changes: news.changes }), ...latest, ...back };
     }),
   );
   return { ...status, head, envs, live: liveOf(envs, head, checksOf(main.commit.statusCheckRollup)) };
@@ -289,9 +332,43 @@ const asKept = ({ at, status }: { at: string; status: DeployStatus }): DeploySta
   asOf: at,
 });
 
+const NONE: DeployStatus = {
+  apps: [],
+  app: '',
+  repo: '',
+  serviceUrl: '',
+  head: { sha: '', branch: '' },
+  envs: [],
+  live: null,
+};
+
+// The places as they were read before the deploy file got a mistake, with nothing to send.
+function asBroken(cwd: string, { line, why, text, file }: BadFile): DeployStatus {
+  const last = [...kept].reverse().find(([key]) => key.startsWith(`${cwd} `))?.[1].status ?? NONE;
+  const [from, lines] = [Math.max(0, line - 3), text.split('\n')];
+  const near = lines.slice(from, line).map((l, i) => `${from + i + 1}  ${l}`);
+  return {
+    ...last,
+    live: null,
+    broken: {
+      line,
+      says: `Line ${line} of the deploy file ${why}. What runs now goes on.`,
+      file,
+      near: near.join('\n'),
+      ask: `Line ${line} of ${file} ${why}, so Mekk lets nothing out. Repair the file and keep what it says of each place. Do not deploy.`,
+    },
+  };
+}
+
 // When GitHub does not answer, what it said last, with nothing to send.
 async function pageStatus(cwd: string, want: string | null): Promise<DeployStatus> {
-  const ctx = await context(cwd, want);
+  let ctx: Context;
+  try {
+    ctx = await context(cwd, want);
+  } catch (err) {
+    if (err instanceof BadFile) return asBroken(cwd, err);
+    throw err;
+  }
   const key = `${cwd} ${ctx.app.project}`;
   try {
     const status = await readPage(ctx);
@@ -319,7 +396,8 @@ async function version(cwd: string, params: URLSearchParams) {
   const env = (await readEnvs(ctx, params.get('env') ?? '')).envs[0];
   refuseWhenGoing(ctx.repo, env);
   const asked = { ref: (params.get('ref') ?? '').trim(), seen: params.get('seen') ?? '' };
-  return readVersion(cwd, ctx.repo, env, runsNow(env), asked);
+  const { taken } = await backOf(cwd, ctx.repo, env);
+  return readVersion(cwd, ctx.repo, { ...env, taken }, runsNow(env), asked);
 }
 
 // Status for the background inbox: null when the repo has no deploy app, so the poll skips it quietly.
@@ -328,7 +406,8 @@ export async function deployWatch(cwd: string) {
   try {
     return await deployStatus(await context(cwd, null));
   } catch (err) {
-    if (err instanceof NoApp) return null;
+    // The page says what is wrong with the file.
+    if (err instanceof NoApp || err instanceof BadFile) return null;
     throw err;
   }
 }

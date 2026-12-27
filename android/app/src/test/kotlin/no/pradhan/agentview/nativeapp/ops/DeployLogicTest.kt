@@ -88,9 +88,15 @@ class DeployLogicTest {
             assertEquals(c.text("name"), c.text("title") to c.text("under"), placeHead(env, all, main, now))
         }
         for (c in fx.list("failed").map { it.jsonObject }) {
-            val (env, all) = place(places[c.getValue("place").jsonPrimitive.int])
-            val said = failedText(env, read(c.getValue("failed")), all, main, now)
-            assertEquals(c.text("name"), c.text("expected"), said)
+            val (place, all) = place(places[c.getValue("place").jsonPrimitive.int])
+            val env = place.copy(failures = c["failures"]?.jsonPrimitive?.int ?: 1)
+            val f = read<DeployFailed>(c.getValue("failed"))
+            assertEquals(c.text("name"), c.text("title") to c.text("under"), failedHead(env, f, all, main, now))
+            assertEquals(c.text("name"), c.text("line"), failedLine(env, f, all, main, now))
+        }
+        for (c in fx.list("taken").map { it.jsonObject }) assertEquals(c.text("expected"), takenText(read(c), now))
+        for (c in fx.list("leaving").map { it.jsonObject }) {
+            assertEquals(c.text("expected"), leavingText(DeployEnv(leaves = read(c.getValue("leaves")))))
         }
     }
 

@@ -268,8 +268,9 @@ only raises the window.
 
 **Going live** (only with `deployUrl` set in `~/.mekk/settings.json`) says which changes of main customers do not have yet:
 "3 changes are not out", how the checks went, the newest five changes by title with Show all, and the places with what runs there. It is about the
-first production place that main is not out on. An environment is production when its name has `prod` in it, except
-`preprod` and `nonprod`. A project without one shows only its places. With several apps in the project a switch shows.
+first production place that main is not out on. `default_branch_only: true` in the deploy file marks production; of several
+marked places those named production. Without any mark it is the place named `prod`, `production` or `live`. A project without
+one shows only its places. With several apps in the project a switch shows.
 
 - Deploy to production asks once, with the number of changes and the state of the checks. It reads GitHub again first: when
   main has a change that is not in the list, nothing is asked and the new list shows
@@ -281,12 +282,17 @@ first production place that main is not out on. An environment is production whe
   worked there. A deploy without a word for an hour is no longer shown as running
 - You are told how each deploy you started in Mekk ended, also after a restart; a press opens Going live
 - When GitHub does not answer, the last state shows with its time and nothing can be sent
-- Without a deploy file, Let the agent write it asks the open chat for one
+- Without a deploy file, Let the agent write it asks the open chat for one. A file with a mistake shows the line, and until
+  Fix with the agent has repaired it the server lets nothing out
+- When the newest deploy failed, a line says so and what customers still have. See why opens the place, with when and at which
+  step it stopped and the last lines of the service. Without any reason Open the log is the main button. After many failures
+  Mekk reads back until it finds the version that runs
 
 Both apps show the same step of a deploy, whichever started it.
 
-Each place opens its own page: what runs there, since when and by whom, and in its menu Put back with the day of the version
-before. A version that was taken back is never offered, and the question says what was left out. A place that takes branches
+Each place opens its own page: what runs there, since when and by whom, and Put back with the day of the version
+before. The question lists the changes that leave, and Cancel is its filled button. Afterwards the page lists the same changes as
+taken back, and sending them again asks once more. A version that was taken back is never offered, and the question says so. A place that takes branches
 lists those you changed last, then those of others, and main; the search looks at all branches on GitHub and takes a pasted
 commit. Production, and an environment with `default_branch_only`, takes only main.
 

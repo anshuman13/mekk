@@ -43,23 +43,41 @@ function stepsOf(statuses: Status[]): Named[] {
   return [...steps].map(([name, state]) => ({ name, state }));
 }
 
-const ended = new Map<string, Named[]>();
+type Line = { at: string; text: string };
+const MOST_LINES = 8;
+const SAID: Record<string, string> = { done: 'done', failed: 'failed', running: 'started' };
 
-async function endedSteps(cwd: string, repo: string, id: number) {
+// What the service said last, oldest first: each step as it went, and its own words.
+function linesOf(statuses: Status[]): Line[] {
+  const lines = [...statuses].reverse().flatMap((s): Line[] => {
+    const [own] = stepsOf([s]);
+    const why = reasonOf(s.description ?? '');
+    const step = own && `${own.name} ${SAID[own.state]}`;
+    const text = [step, why].filter(Boolean).join(': ');
+    return text ? [{ at: s.created_at, text }] : [];
+  });
+  return lines.slice(-MOST_LINES);
+}
+
+type Ended = { steps: Named[]; lines: Line[] };
+const ended = new Map<string, Ended>();
+
+async function endedSteps(cwd: string, repo: string, id: number): Promise<Ended> {
   const key = `${repo} ${id}`;
   const kept = ended.get(key);
   if (kept) return kept;
-  const steps = stepsOf(await statusesOf(cwd, repo, id));
+  const statuses = await statusesOf(cwd, repo, id);
+  const end = { steps: stepsOf(statuses), lines: linesOf(statuses) };
   if (ended.size >= MOST_KEPT) ended.clear();
-  ended.set(key, steps);
-  return steps;
+  ended.set(key, end);
+  return end;
 }
 
 // The steps of the one that runs, then those the last deploy that worked had and this one has not started.
 export async function runningSteps(cwd: string, repo: string, id: number, worked?: number): Promise<DeployStep[]> {
   const [own, before] = await Promise.all([
     statusesOf(cwd, repo, id).then(stepsOf),
-    worked === undefined ? [] : endedSteps(cwd, repo, worked),
+    worked === undefined ? [] : endedSteps(cwd, repo, worked).then((e) => e.steps),
   ]);
   return [
     ...own.map((s) => ({ name: s.name, state: s.state === 'done' ? ('done' as const) : ('running' as const) })),
@@ -72,7 +90,10 @@ function stoppedAt(steps: Named[]) {
   return (last.find((s) => s.state === 'failed') ?? last.find((s) => s.state === 'running'))?.name ?? '';
 }
 
-export const failedStep = async (cwd: string, repo: string, id: number) => stoppedAt(await endedSteps(cwd, repo, id));
+export async function failedSteps(cwd: string, repo: string, id: number) {
+  const { steps, lines } = await endedSteps(cwd, repo, id);
+  return { step: stoppedAt(steps), lines };
+}
 
 // What the service said besides its own marks.
 export const reasonOf = (description: string) =>

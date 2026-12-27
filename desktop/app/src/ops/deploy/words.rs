@@ -1,7 +1,10 @@
 // What Going live says of days, places and deploys. The titles and questions come from the server. The phone's
 // `ops/DeployLogic.kt` says the same, and `going-live.json` holds both to it.
 use crate::format::capital;
-use crate::ops::data::{ChecksState, DeployChange, DeployEnv, DeployFailed, DeployRecord, DeployRunning, DeployStatus};
+use crate::ops::data::{
+    ChecksState, DeployChange, DeployEnv, DeployFailed, DeployLine, DeployRecord, DeployRunning, DeployStatus,
+    DeployTaken,
+};
 use crate::time::{clock, day_long, day_start, day_word, parse};
 
 const JUST_NOW: i64 = 60_000;
@@ -119,31 +122,100 @@ pub fn out_since(at: &str, now: i64) -> Option<String> {
     Some(format!("Since {}", if day == "today" { clock(at) } else { day }))
 }
 
-pub fn failed(env: &DeployEnv, f: &DeployFailed, all: &[DeployEnv], main: &str, now: i64) -> String {
-    let at = parse(&f.at).map_or_else(String::new, |t| format!(" {}", moment(t, now)));
-    if f.silent {
-        return format!("The deploy service has not answered about the deploy started{at}.");
+// What runs there while the newest deploy failed.
+fn still(env: &DeployEnv, all: &[DeployEnv], main: &str, now: i64) -> Option<String> {
+    let d = env.deployed.as_ref()?;
+    let what = branch(env, d, main).map_or_else(|| format!("the {}", version(env, d, all, main, now)), str::to_owned);
+    Some(if env.production {
+        format!("Customers still have {what}.")
+    } else {
+        format!("{} still has {what}.", env.place)
+    })
+}
+
+fn failed_title(env: &DeployEnv, f: &DeployFailed) -> String {
+    match (f.silent, env.failures) {
+        (true, _) => format!("No word from the deploy to {}", env.words),
+        (_, n) if n > 1 => format!("The last {n} deploys to {} failed", env.words),
+        _ => format!("The deploy to {} failed", env.words),
     }
-    let step = if f.step.is_empty() {
-        String::new()
+}
+
+// The service said nothing about it.
+pub fn no_reason(f: &DeployFailed) -> bool {
+    f.step.is_empty() && f.why.is_empty() && f.lines.is_empty()
+}
+
+// The title of the page of a place where the newest deploy failed, and what stands under it.
+pub fn failed(env: &DeployEnv, f: &DeployFailed, all: &[DeployEnv], main: &str, now: i64) -> (String, String) {
+    let at = parse(&f.at).map_or_else(String::new, |t| moment(t, now));
+    let how = if f.silent {
+        joined(["It started".to_owned(), at], " ")
     } else {
-        format!(", at {}", f.step)
-    };
-    let why = if f.why.is_empty() {
-        String::new()
-    } else {
-        format!(": {}", f.why.trim_end_matches('.'))
-    };
-    let still = env.deployed.as_ref().map(|d| {
-        let what =
-            branch(env, d, main).map_or_else(|| format!("the {}", version(env, d, all, main, now)), str::to_owned);
-        if env.production {
-            format!(" Customers still have {what}.")
+        let step = if f.step.is_empty() {
+            String::new()
         } else {
-            format!(" {} still has {what}.", env.place)
-        }
-    });
-    format!("The deploy failed{at}{step}{why}.{}", still.unwrap_or_default())
+            format!("at {}", f.step)
+        };
+        let when = capital(&joined([at, step], ", "));
+        joined([when, f.why.trim_end_matches('.').to_owned()], ": ")
+    };
+    let none = if f.silent {
+        "The deploy service has not answered since"
+    } else if no_reason(f) {
+        "The deploy service gave no reason"
+    } else {
+        ""
+    };
+    let said = [how, none.to_owned()]
+        .into_iter()
+        .filter(|p| !p.is_empty())
+        .map(|p| p + ".");
+    let under = joined(said.chain(still(env, all, main, now)), " ");
+    (failed_title(env, f), under)
+}
+
+// The same on the first page, where the reason is one press away.
+pub fn failed_line(env: &DeployEnv, f: &DeployFailed, all: &[DeployEnv], main: &str, now: i64) -> String {
+    let title = failed_title(env, f) + ".";
+    joined([title].into_iter().chain(still(env, all, main, now)), " ")
+}
+
+// "09:46  App failed", one line for each thing the service said.
+pub fn log(f: &DeployFailed) -> String {
+    let line = |l: &DeployLine| joined([parse(&l.at).map_or_else(String::new, clock), l.text.clone()], "  ");
+    f.lines.iter().map(line).collect::<Vec<_>>().join("\n")
+}
+
+fn changes_that(n: usize, one: &str, more: &str) -> String {
+    if n == 1 {
+        format!("This change {one}")
+    } else {
+        format!("These {n} changes {more}")
+    }
+}
+
+// Who put this version back, and that the changes under it left.
+pub fn taken(t: &DeployTaken, now: i64) -> String {
+    let by = sender(&t.by, t.mine).map_or_else(String::new, |by| format!("by {by}"));
+    let at = parse(&t.at).map_or_else(String::new, |at| moment(at, now));
+    let put = joined(["Put back".to_owned(), by, at], " ");
+    match t.count {
+        0 => format!("{put}."),
+        n => format!("{put}. {}.", changes_that(n, "was taken back", "were taken back")),
+    }
+}
+
+// The changes that leave, for the question before a version is put back.
+pub fn leaving(env: &DeployEnv) -> String {
+    let Some(news) = env.leaves.as_ref().filter(|n| n.count > 0) else {
+        return "GitHub cannot say which changes leave.".into();
+    };
+    let older = news.count.saturating_sub(news.changes.len());
+    let rest = (older > 0).then(|| format!("And {older} older ones"));
+    let titles = news.changes.iter().map(|c| c.title.clone());
+    let head = changes_that(news.count, "leaves", "leave") + ":";
+    joined([head].into_iter().chain(titles).chain(rest), "\n")
 }
 
 // "Ada, today", and "Lin, just now" for what came in this minute.
@@ -171,7 +243,7 @@ pub fn is_out(env: &DeployEnv, head: &str) -> bool {
 // Production can get what its checks do not vouch for only from the menu.
 pub fn can_go_anyway(s: &DeployStatus) -> bool {
     let Some((live, env)) = live_env(s) else { return false };
-    s.as_of.is_none()
+    !s.stuck()
         && env.running.is_none()
         && !is_out(env, &s.head.sha)
         && matches!(live.checks.state, ChecksState::Failed | ChecksState::Running)
@@ -194,16 +266,6 @@ pub fn put_back(env: &DeployEnv, now: i64) -> Option<String> {
     let runs = parse(&env.deployed.as_ref()?.at);
     let to = parse(&env.rollback_to.as_ref()?.at)?;
     Some(format!("Put back {}", version_day(to, runs, now)))
-}
-
-pub fn warning(env: &DeployEnv) -> Option<&'static str> {
-    if env.production {
-        Some("This is a production environment.")
-    } else if env.default_branch_only {
-        Some("Only the default branch deploys here.")
-    } else {
-        None
-    }
 }
 
 // Which versions are left out, for the question.

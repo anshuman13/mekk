@@ -41,6 +41,7 @@ import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.menu.DEPLOY_ROUTE
 import no.pradhan.agentview.nativeapp.app.pageText
+import no.pradhan.agentview.nativeapp.ui.CodeBlock
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.LocalAway
 import no.pradhan.agentview.nativeapp.ui.NotLoaded
@@ -80,8 +81,7 @@ private fun LiveScreen(hub: Hub, onBack: () -> Unit) {
                 if (s != null) {
                     if (s.apps.size > 1) item { SettingsRow("App", value = s.app, onClick = { picking = true }) }
                     liveRows(flow, s, all) { all = true }
-                    item { SectionHeader("Places") }
-                    items(s.envs, key = { it.name }) { PlaceRow(it, s) { hub.go(Place(DEPLOY_ROUTE, it.name)) } }
+                    placesRows(hub, s)
                 }
                 item { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
             }
@@ -182,11 +182,12 @@ private fun DeployProblem(hub: Hub, flow: DeployFlow) {
 
 // What customers do not have yet, or what is on its way to them.
 private fun LazyListScope.liveRows(flow: DeployFlow, s: DeployStatus, all: Boolean, onAll: () -> Unit) {
+    s.broken?.let { brokenRows(flow.hub, it) }
     val env = s.liveEnv ?: return
     if (env.running != null) {
         runningRows(env.running)
     } else {
-        failedBanner(s, env)
+        failedBanner(flow.hub, s, env)
         val out = isOut(env, s.head.sha)
         item(key = "live") { s.live?.let { LiveWords(flow, it, env, out) } }
         if (!out) changeRows(env, all, onAll)
@@ -224,15 +225,38 @@ private fun LiveWords(flow: DeployFlow, live: DeployLive, env: DeployEnv, out: B
     )
 }
 
-// Where a deploy stopped, with its log.
-internal fun LazyListScope.failedBanner(s: DeployStatus, env: DeployEnv) {
+// That the newest deploy failed. Its page has the reason.
+private fun LazyListScope.failedBanner(hub: Hub, s: DeployStatus, env: DeployEnv) {
     val f = env.failed ?: return
     item(key = "failed") {
-        val link = openLink()
-        val text = failedText(env, f, s.envs, s.head.branch, System.currentTimeMillis())
-        PageBanner(text, Status.Err, "Open the log".takeIf { f.url.isNotEmpty() }) { link(f.url) }
+        val text = failedLine(env, f, s.envs, s.head.branch, System.currentTimeMillis())
+        PageBanner(text, Status.Err, "See why") { hub.go(Place(DEPLOY_ROUTE, env.name)) }
     }
 }
+
+private fun LazyListScope.placesRows(hub: Hub, s: DeployStatus) {
+    if (s.envs.isEmpty()) return
+    item { SectionHeader("Places") }
+    items(s.envs, key = { it.name }) { PlaceRow(it, s) { hub.go(Place(DEPLOY_ROUTE, it.name)) } }
+}
+
+// The mistake in the deploy file, over the places as they were before it.
+private fun LazyListScope.brokenRows(hub: Hub, b: DeployBroken) = item(key = "broken") {
+    Column {
+        StepWords(
+            "Nothing can go out",
+            b.says,
+            NamedPress("Fix with the agent") { hub.askChat(b.ask) },
+            emptyList(),
+            enabled = !hub.readOnly
+        )
+        LogLines(b.near)
+    }
+}
+
+@Composable
+internal fun LogLines(text: String) =
+    CodeBlock(text, modifier = Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp4), runnable = false)
 
 // What is on its way to a place, with its steps.
 internal fun LazyListScope.runningRows(r: DeployRunning) {
