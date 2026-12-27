@@ -14,7 +14,8 @@ use crate::theme::Theme;
 // The writes that came in, as "commit c1".
 type Writes = Arc<Mutex<Vec<String>>>;
 
-// Refuses a commit whose message has "hook" in it. Every chat has a staged file, and one that c3 has in conflict.
+// Refuses a commit whose message has "hook" in it, and a pull request with "no" as its title. The chats p1 and p2 are pushed
+// and have no pull request; the text for p2 takes a moment. Every chat has a staged file, and one that c3 has in conflict.
 fn answer(stream: TcpStream, writes: &Writes) {
     let mut from = BufReader::new(stream);
     let (mut head, mut line) = (String::new(), String::new());
@@ -52,7 +53,21 @@ fn answer(stream: TcpStream, writes: &Writes) {
             let push = json!({ "id": 1, "state": state, "commits": 1, "branch": "main", "tail": "1 failed" });
             json!({ "git": true, "remote": true, "unpushed": 1, "commits": [], "push": push })
         }
+        "next" if chat.starts_with('p') => {
+            let push = json!({
+                "id": 2, "state": "done", "commits": 2, "branch": chat, "base": "main", "leads": "open-pr",
+            });
+            json!({ "git": true, "remote": true, "unpushed": 0, "commits": [], "push": push })
+        }
         "next" => json!({ "git": true, "remote": true, "unpushed": 1, "commits": [] }),
+        "pull-text" => {
+            if chat == "p2" {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            json!({ "title": "Written", "body": "What it does", "branch": chat, "base": "main" })
+        }
+        "open-pull" if body.contains("\"no\"") => json!({ "state": "refused", "why": "You may not" }),
+        "open-pull" => json!({ "state": "open", "pr": 12 }),
         "compare" => json!({ "files": [{ "path": "a.ts", "additions": 2, "deletions": 1 }] }),
         "commit-message" => json!({ "message": "Written for you" }),
         "commit" | "stage" | "push" | "pull-merge" => Value::Null,
@@ -318,4 +333,80 @@ fn a_push_is_asked_about_until_it_has_ended(cx: &mut TestAppContext) {
     pane.cx.executor().advance_clock(std::time::Duration::from_secs(5));
     pane.cx.run_until_parked();
     assert_eq!(pane.sent().len(), 0, "after {asked}");
+}
+
+impl Pane<'_> {
+    fn open_form(&mut self) {
+        let changes = self.changes.clone();
+        self.cx
+            .update(|window, cx| changes.update(cx, |c, cx| c.act(super::step::Does::OpenPr, window, cx)));
+    }
+
+    fn form(&mut self) -> (String, String) {
+        let form = self.state("pull");
+        let text = |k: &str| form[k].as_str().unwrap_or_default().to_owned();
+        (text("title"), text("text"))
+    }
+
+    fn type_title(&mut self, text: &str) {
+        self.cx.simulate_keystrokes("cmd-a");
+        self.cx.simulate_input(text);
+        self.cx.run_until_parked();
+    }
+}
+
+#[gpui_kit::test]
+fn a_refused_pull_request_keeps_its_title_and_text(cx: &mut TestAppContext) {
+    let mut pane = Pane::new(cx);
+    pane.go("p1");
+    pane.open_form();
+    pane.cx.run_until_parked();
+    assert_eq!(pane.form(), ("Written".into(), "What it does".into()));
+    pane.type_title("no");
+    pane.cx.simulate_keystrokes("cmd-enter");
+    pane.cx.run_until_parked();
+    assert_eq!(pane.state("pull")["refused"], "You may not");
+    assert_eq!(pane.form(), ("no".into(), "What it does".into()));
+    // Also after Cancel, and p does not push from the form or the list.
+    pane.cx.simulate_keystrokes("escape");
+    pane.cx.run_until_parked();
+    assert_eq!(pane.state("pull"), Value::Null);
+    pane.open_form();
+    pane.cx.run_until_parked();
+    assert_eq!(pane.form(), ("no".into(), "What it does".into()));
+    pane.type_title("yes");
+    pane.cx.simulate_keystrokes("cmd-enter");
+    pane.cx.run_until_parked();
+    assert_eq!(pane.state("pull"), Value::Null);
+    assert_eq!(pane.sent(), ["open-pull p1", "open-pull p1"]);
+}
+
+#[gpui_kit::test]
+fn a_late_text_does_not_replace_what_was_typed(cx: &mut TestAppContext) {
+    let mut pane = Pane::new(cx);
+    pane.go("p2");
+    pane.open_form();
+    pane.cx.update(|window, cx| {
+        let title = pane.changes.read(cx).form().unwrap().title.clone();
+        title.update(cx, |t, cx| t.set_value("Mine", window, cx));
+    });
+    assert_eq!(pane.state("pull")["writing"], true);
+    pane.cx.run_until_parked();
+    assert_eq!(pane.form(), ("Mine".into(), "What it does".into()));
+}
+
+#[gpui_kit::test]
+fn each_chat_has_its_own_form(cx: &mut TestAppContext) {
+    let mut pane = Pane::new(cx);
+    pane.go("p1");
+    pane.open_form();
+    pane.cx.run_until_parked();
+    pane.type_title("First");
+    pane.go("p2");
+    assert_eq!(pane.state("pull"), Value::Null);
+    pane.open_form();
+    pane.cx.run_until_parked();
+    assert_eq!(pane.form().0, "Written");
+    pane.go("p1");
+    assert_eq!(pane.form().0, "First");
 }

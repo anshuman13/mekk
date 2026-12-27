@@ -16,6 +16,7 @@ import no.pradhan.agentview.nativeapp.app.hub.slowGit
 import no.pradhan.agentview.nativeapp.app.hub.startPush
 import no.pradhan.agentview.nativeapp.app.hub.stopPush
 import no.pradhan.agentview.nativeapp.app.hub.undoFiles
+import no.pradhan.agentview.nativeapp.app.menu.DEPLOY_ROUTE
 import no.pradhan.agentview.nativeapp.app.menu.PULLS_ROUTE
 import no.pradhan.agentview.nativeapp.net.ApiError
 import no.pradhan.agentview.nativeapp.net.Reach
@@ -110,7 +111,9 @@ class Committing(
     val draft: CommitDraft,
     val next: GitNext,
     val status: GitStatus,
-    val reload: () -> Unit
+    val reload: () -> Unit,
+    // Opens a page in the browser.
+    private val link: (String) -> Unit
 ) {
     // Each changed file once, those in conflict first.
     val rows = changeRows(status.files).sortedBy { !it.file.conflict }
@@ -129,7 +132,7 @@ class Committing(
     // Its button is the one that goes on while the last commit is changed.
     val step = if (amends) null else nextStep(next, rows.size, torn.size, Reach.mac)
     val field = if (amends) CommitField.MAIN else commitField(next, rows.size, torn.size, step != null)
-    val also = if (amends) null else alsoPush(next, field)
+    val also = if (amends) null else alsoStep(next, field)
 
     // The files on their own page. The box lists those in conflict.
     val listed = if (field == CommitField.HIDDEN) rows - tornRows.toSet() else rows
@@ -272,6 +275,8 @@ class Committing(
             StepDoes.FINISH -> end("continue")
             StepDoes.ABORT -> end("abort")
             StepDoes.PR -> hub.go(Place(PULLS_ROUTE, next.push?.pr?.toString().orEmpty()))
+            StepDoes.LIVE -> hub.go(Place(DEPLOY_ROUTE))
+            StepDoes.SIGN_IN -> hub.setup.signIn("github", link)
             StepDoes.CHAT -> hub.showChat(chat)
         }
     }

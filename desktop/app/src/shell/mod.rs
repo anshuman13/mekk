@@ -457,7 +457,10 @@ impl Shell {
             )
         };
         let named = settings.clone();
-        changes.update(cx, |c, _| c.mac = Box::new(move |cx| named.read(cx).mac_name(cx)));
+        changes.update(cx, |c, cx| {
+            c.mac = Box::new(move |cx| named.read(cx).mac_name(cx));
+            c.use_setup(&setup, cx);
+        });
         // The Mac before this one may have been away.
         cx.set_global(away::Away::No);
         let frames = Frames::default();
@@ -1040,6 +1043,7 @@ impl Shell {
                 }
             }
             Leads::Chat => self.sidebar.update(cx, |b, cx| b.open_page(Page::Chat, cx)),
+            Leads::Live => self.sidebar.update(cx, |b, cx| b.open_page(Page::Deploy, cx)),
             Leads::Pull(number) => {
                 self.pulls.update(cx, |p, cx| p.show_pull(*number, window, cx));
                 self.sidebar.update(cx, |b, cx| b.open_page(Page::GitHub, cx));

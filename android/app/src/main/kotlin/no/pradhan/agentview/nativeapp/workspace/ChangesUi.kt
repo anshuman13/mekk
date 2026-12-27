@@ -59,6 +59,7 @@ import no.pradhan.agentview.nativeapp.ui.Loaded
 import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.PageBody
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
+import no.pradhan.agentview.nativeapp.ui.openLink
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
 
@@ -108,7 +109,10 @@ fun ChangesScreen(hub: Hub, onBack: () -> Unit) {
     val place = rememberPlace(chat)
     val (load, reload) = rememberLoad(chat) { hub.changes() }
     val next = rememberPush(hub, chat, load.data, reload)
-    val commit = load.data?.let { Committing(hub, chat, hub.commits.of(chat), next ?: it.next, it.status, reload) }
+    val link = openLink()
+    val commit = load.data?.let {
+        Committing(hub, chat, hub.commits.of(chat), next ?: it.next, it.status, reload, link)
+    }
     val file = place.file.value
     TellPage {
         pageText("Source control", file?.substringAfterLast('/')) {
@@ -252,7 +256,7 @@ private fun NextUp(c: Committing, place: ChangesPlace) = Column {
     c.doing?.let { HintLine(it) }
     c.step?.let { s -> StepBox(s, c, opens, { if (it == StepDoes.ABORT) asksAbort = true else c.act(it) }) }
     if (c.field != CommitField.HIDDEN) CommitFields(c, opens.files)
-    c.also?.let { AlsoPush(it, c) }
+    c.also?.let { AlsoLine(it, c) }
     if (c.listed.isNotEmpty()) FilesRow(c, opens.files)
     if (c.nothing) {
         EmptyState("No changes", hint = "What a chat changes shows up here.", icon = "check", small = false)

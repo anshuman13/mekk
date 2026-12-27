@@ -9,15 +9,20 @@ pub enum Does {
     Push,
     PullThenPush,
     Stop,
-    // These four ask the chat.
+    // These three ask the chat.
     Fix,
     Solve,
-    OpenPr,
     Publish,
     Finish,
     Abort,
+    // Opens the form of a new pull request.
+    OpenPr,
     // Shows the open pull request.
     Pr,
+    // Shows what can go to customers.
+    Live,
+    // To GitHub.
+    SignIn,
     Chat,
 }
 
@@ -114,22 +119,66 @@ pub fn next_step(next: &GitNext, files: usize, torn: usize, mac: &str) -> Option
     if next.unpushed > 0 {
         return Some(unsent(next, mac));
     }
-    let push = next.push.as_ref().filter(|p| p.state == "done")?;
-    let (label, does) = match push.leads.as_deref() {
-        Some("pr") => ("Open the pull request", Does::Pr),
-        Some("open-pr") => ("Open a pull request", Does::OpenPr),
-        _ => ("Back to the chat", Does::Chat),
+    next.push.as_ref().and_then(arrived)
+}
+
+// It is there, or they are.
+fn it_is(n: usize) -> &'static str {
+    if n == 1 { "It is" } else { "They are" }
+}
+
+// A button, and Back to the chat beside it unless it is that one.
+fn leads_on(s: Step, press: Option<Press>) -> Step {
+    const BACK: Press = ("Back to the chat", Does::Chat);
+    match press {
+        Some((label, does)) => s.main(label, does).second(BACK.0, BACK.1),
+        None => s.main(BACK.0, BACK.1),
+    }
+}
+
+const SEE_LIVE: Press = ("See what can go live", Does::Live);
+
+// What a push that went through leads on to.
+fn arrived(p: &GitPush) -> Option<Step> {
+    if p.state != "done" {
+        return None;
+    }
+    let leads = p.leads.as_deref().unwrap_or_default();
+    let base = p.base.as_deref().unwrap_or(&p.branch);
+    if let (true, Some(number)) = (p.merged, p.pr) {
+        return Some(merged(number, base, leads == "live"));
+    }
+    let n = p.commits;
+    let on = if p.branch == base && p.base.is_some() {
+        format!("{} on {base}.", it_is(n))
+    } else {
+        format!("{} on the branch {}.", it_is(n), p.branch)
     };
-    let n = push.commits;
-    Some(
-        step(format!(
-            "{} {} on GitHub",
-            commits(n),
-            if n == 1 { "is" } else { "are" }
-        ))
-        .under(format!("On the branch {}.", push.branch))
-        .main(label, does),
-    )
+    let (under, press) = match (leads, p.pr) {
+        ("pr", Some(number)) => (
+            format!("{} in pull request #{number}.", it_is(n)),
+            Some(("Open the pull request", Does::Pr)),
+        ),
+        ("open-pr", _) => (on, Some(("Open a pull request", Does::OpenPr))),
+        ("signin", _) => (
+            format!("{on} Sign in to GitHub to open a pull request."),
+            Some(("Sign in", Does::SignIn)),
+        ),
+        ("live", _) => {
+            let what = if n == 1 { "it" } else { "them" };
+            (format!("{on} Customers do not have {what} yet."), Some(SEE_LIVE))
+        }
+        _ => (on, None),
+    };
+    let title = format!("{} {} on GitHub", commits(n), if n == 1 { "is" } else { "are" });
+    Some(leads_on(step(title).under(under), press))
+}
+
+// After a merge into `base`. `live`: it can go to customers from there.
+fn merged(number: u64, base: &str, live: bool) -> Step {
+    let more = if live { " Customers do not have it yet." } else { "" };
+    let said = step(format!("Pull request #{number} is merged")).under(format!("It is on {base}.{more}"));
+    leads_on(said, live.then_some(SEE_LIVE))
 }
 
 fn unsent(next: &GitNext, mac: &str) -> Step {
@@ -245,9 +294,26 @@ pub fn commit_box(next: &GitNext, files: usize, torn: usize, above: bool) -> Com
     }
 }
 
-// The quiet line with Push, while the filled button is Commit.
-pub fn also_push(next: &GitNext, commit: CommitBox) -> Option<String> {
-    (commit == CommitBox::Main && next.remote && next.unpushed > 0).then(|| not_pushed(next.unpushed))
+// The quiet line while the filled button is Commit: the commits that are not pushed, or where a push has led.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Also {
+    pub title: String,
+    pub press: Press,
+}
+
+pub fn also(next: &GitNext, commit: CommitBox) -> Option<Also> {
+    if commit != CommitBox::Main || !next.remote {
+        return None;
+    }
+    if next.unpushed > 0 {
+        return Some(Also {
+            title: not_pushed(next.unpushed),
+            press: ("Push", Does::Push),
+        });
+    }
+    let s = next.push.as_ref().and_then(arrived)?;
+    let press = s.main.filter(|p| p.1 != Does::Chat)?;
+    Some(Also { title: s.title, press })
 }
 
 // The line under a commit that is not pushed.
@@ -312,10 +378,6 @@ pub fn chat_text(does: Does, next: &GitNext, torn: &[String]) -> Option<String> 
             let list = torn.iter().map(|p| format!("- {p}")).collect::<Vec<_>>().join("\n");
             format!("{said}\n\n{list}\n\nSolve them so that both changes are kept, {then}")
         }
-        Does::OpenPr => format!(
-            "Open a pull request for the branch {}. Its commits are pushed already.",
-            push.branch
-        ),
         Does::Publish => {
             "Put this folder on GitHub: make a private repository for it, add it as origin and push this branch."
                 .to_owned()
@@ -347,12 +409,53 @@ mod tests {
             Does::Finish => "finish",
             Does::Abort => "abort",
             Does::Pr => "pr",
+            Does::Live => "live",
+            Does::SignIn => "sign-in",
             Does::Chat => "chat",
         }
     }
 
     fn names(v: &Value) -> Vec<String> {
         serde_json::from_value(v.clone()).unwrap()
+    }
+
+    fn press(p: Option<Press>) -> Option<Value> {
+        p.map(|(label, does)| json!({ "label": label, "does": word(does) }))
+    }
+
+    fn said(s: Step) -> Value {
+        let mut out = json!({ "title": s.title });
+        let shows = match s.shows {
+            Shows::Nothing => None,
+            Shows::Line => Some("line"),
+            Shows::Tail => Some("tail"),
+            Shows::Commits => Some("commits"),
+            Shows::Torn => Some("torn"),
+        };
+        let more = [
+            ("under", s.under.map(Value::from)),
+            ("main", press(s.main)),
+            ("second", press(s.second)),
+            ("shows", shows.map(Value::from)),
+        ];
+        for (k, v) in more {
+            if let Some(v) = v {
+                out[k] = v;
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn a_merge_says_where_it_is_now() {
+        for case in cases()["merges"].as_array().unwrap() {
+            let step = merged(
+                case["number"].as_u64().unwrap(),
+                case["base"].as_str().unwrap(),
+                case["live"].as_bool().unwrap(),
+            );
+            assert_eq!(said(step), case["box"]);
+        }
     }
 
     #[test]
@@ -363,37 +466,18 @@ mod tests {
             let (files, torn) = (case["files"].as_u64().unwrap() as usize, names(&case["torn"]).len());
             let step = next_step(&next, files, torn, all["mac"].as_str().unwrap());
             let commit = commit_box(&next, files, torn, step.is_some());
-            let press = |p: Option<Press>| p.map(|(label, does)| json!({ "label": label, "does": word(does) }));
-            let said = step.map(|s| {
-                let mut out = json!({ "title": s.title });
-                let shows = match s.shows {
-                    Shows::Nothing => None,
-                    Shows::Line => Some("line"),
-                    Shows::Tail => Some("tail"),
-                    Shows::Commits => Some("commits"),
-                    Shows::Torn => Some("torn"),
-                };
-                let more = [
-                    ("under", s.under.map(Value::from)),
-                    ("main", press(s.main)),
-                    ("second", press(s.second)),
-                    ("shows", shows.map(Value::from)),
-                ];
-                for (k, v) in more {
-                    if let Some(v) = v {
-                        out[k] = v;
-                    }
-                }
-                out
-            });
-            assert_eq!(json!(said), case["box"], "{}", case["name"]);
+            assert_eq!(json!(step.map(said)), case["box"], "{}", case["name"]);
             let how = match commit {
                 CommitBox::Hidden => None,
                 CommitBox::Main => Some("main"),
                 CommitBox::Plain => Some("plain"),
             };
             assert_eq!(json!(how), case["commit"], "{}", case["name"]);
-            assert_eq!(json!(also_push(&next, commit)), case["also"], "{}", case["name"]);
+            let also = also(&next, commit).map(|a| {
+                let (label, does) = a.press;
+                json!({ "title": a.title, "label": label, "does": word(does) })
+            });
+            assert_eq!(json!(also), case["also"], "{}", case["name"]);
         }
     }
 
@@ -401,7 +485,7 @@ mod tests {
     fn a_button_tells_the_chat_what_to_do() {
         for case in cases()["texts"].as_array().unwrap() {
             let next: GitNext = serde_json::from_value(case["next"].clone()).unwrap();
-            let does = [Does::Fix, Does::Solve, Does::OpenPr, Does::Publish]
+            let does = [Does::Fix, Does::Solve, Does::Publish]
                 .into_iter()
                 .find(|d| word(*d) == case["does"])
                 .unwrap();

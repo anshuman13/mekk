@@ -7,10 +7,12 @@
 // While git has stopped on conflicts the box says so, a takes it back, a tick means that the file is solved, and a file in
 // conflict opens at its first marker. In a merge m keeps my side of it and t takes theirs. With none left ⌘Enter finishes.
 // Otherwise a changes the last commit, and Escape gives that up. x removes the copy a pull left in the stash.
+// After a push the form of a new pull request can take the place of all this: ⌘Enter opens it and Escape cancels.
 mod amend;
 mod commit;
 pub mod history;
 mod lanes;
+mod pull;
 mod push;
 mod rules;
 mod step;
@@ -25,6 +27,7 @@ mod chat_tests;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::*;
@@ -32,6 +35,7 @@ use serde_json::json;
 
 use super::editor::{NextChange, PreviousChange};
 use super::files::{OpenFile, fetch};
+use crate::hub::setup::Setup;
 use crate::net::{Api, Clash, GitNext, GitStatus, NetResult, Picked, Undone};
 use crate::page_text::PageText;
 use crate::shell::wake::Every;
@@ -74,6 +78,7 @@ const NO_QUESTION: &str = "SourceControl && !Question";
 
 pub fn init(cx: &mut App) {
     history::init(cx);
+    pull::init(cx);
     cx.bind_keys([
         KeyBinding::new("down", NextFile, Some(LIST_ONLY)),
         KeyBinding::new("up", PrevFile, Some(LIST_ONLY)),
@@ -197,8 +202,8 @@ pub struct Changes {
     ticks: HashMap<String, Ticks>,
     // The name of the Mac the files are on.
     pub mac: Box<dyn Fn(&App) -> String>,
-    // Asks how a running push goes, and whether an answer is on its way.
-    poll: Option<Entity<Every>>,
+    // Asks how a push goes and what comes after it, how often, and whether an answer is on its way.
+    poll: Option<(Duration, Entity<Every>)>,
     asks: bool,
     last_fetch: Option<f64>,
     message: Entity<TextareaState>,
@@ -248,6 +253,11 @@ pub struct Changes {
     refusals: HashMap<String, Refusal>,
     // Whether a push followed the commit made last, for when it is made again after a refusal.
     sent_push: bool,
+    // By chat, the form of its pull request.
+    pulls: pull::Forms,
+    // Signs in to GitHub.
+    setup: Option<Entity<Setup>>,
+    setup_subs: Vec<Subscription>,
     _sub: Subscription,
 }
 
@@ -311,6 +321,9 @@ impl Changes {
             texts: HashMap::new(),
             refusals: HashMap::new(),
             sent_push: false,
+            pulls: HashMap::new(),
+            setup: None,
+            setup_subs: vec![],
             _sub: sub,
         }
     }
@@ -1126,7 +1139,12 @@ impl Changes {
         let ticked = self.ticked();
         let mut left = self.rows_paths();
         left.retain(|p| !ticked.contains(p));
-        let step = self.step(cx);
+        let form = self.form_state(cx);
+        let wrote = |k: &str| {
+            let text = form.as_ref().and_then(|f| f[k].as_str());
+            text.unwrap_or_default().to_owned()
+        };
+        let step = self.step(cx).filter(|_| form.is_none());
         let said = step.map_or(String::new(), |s| {
             [Some(s.title), s.under]
                 .into_iter()
@@ -1137,6 +1155,9 @@ impl Changes {
         PageText::new("Source control")
             .fact("Branch", self.status.as_ref().map_or("", |s| &s.branch))
             .fact("Next step", said)
+            .fact("New pull request", wrote("title"))
+            .fact("What it does", wrote("text"))
+            .fact("Refused", wrote("refused"))
             .fact("Selected file", self.selected.as_deref().unwrap_or_default())
             .fact("Commit message", self.text(cx))
             .list("Goes into the commit", ticked)
@@ -1159,6 +1180,8 @@ impl Changes {
             "box": step.as_ref().map(|s| &s.title),
             "under": step.as_ref().and_then(|s| s.under.as_ref()),
             "buttons": step.map(|s| [s.main, s.second].into_iter().flatten().map(|p| p.0).collect::<Vec<_>>()),
+            "also": self.also(cx).map(|a| [a.title, a.press.0.to_owned()]),
+            "pull": self.form_state(cx),
             "selected": self.selected,
             "open": self.open,
             "error": self.error.as_ref().map(|e| e.line.clone()).or_else(|| self.unread()),

@@ -145,19 +145,25 @@ export async function openPull(cwd: string, body: Body): Promise<OpenedPull> {
   if (!title) return refused('It needs a title');
   const [branch, base] = await Promise.all([branchOf(cwd), defaultBranch(cwd)]);
   if (!branch || branch === base) return refused('A pull request needs a branch of its own');
+  // The text was written for the branch the app showed.
+  if (body.branch && body.branch !== branch) return refused(`The folder is on the branch ${branch} now`);
+  return ask(cwd, branch, base, title, String(body.body ?? '').trim());
+}
+
+async function ask(cwd: string, branch: string, base: string, title: string, text: string): Promise<OpenedPull> {
   const head = (await git(cwd, ['rev-parse', 'HEAD'])).trim();
   const there = () => pullOfBranch(cwd, branch, head);
   try {
     // An earlier request can have opened it after we stopped waiting for GitHub.
     const before = await there();
     if (before) return found(cwd, before);
-    const url = await openPr(cwd, branch, base, title, String(body.body ?? '').trim());
+    const url = await openPr(cwd, branch, base, title, text);
     const number = Number(/\/pull\/(\d+)/.exec(url)?.[1]) || (await there())?.number;
     return number ? opened(cwd, number) : refused('GitHub did not say which number it has');
   } catch (err) {
     if (signedOut(err)) return { state: 'refused', why: 'You are not signed in to GitHub', signin: true };
-    const text = (err as Error).message;
-    const now = /already exists/i.test(text) && (await there().catch(() => undefined));
-    return now ? found(cwd, now) : refused(whyRefused(text, await repoName(cwd), base));
+    const said = (err as Error).message;
+    const now = /already exists/i.test(said) && (await there().catch(() => undefined));
+    return now ? found(cwd, now) : refused(whyRefused(said, await repoName(cwd), base));
   }
 }

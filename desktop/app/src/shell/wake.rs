@@ -137,6 +137,10 @@ pub fn watching(cx: &mut App) -> bool {
     place(cx).read(cx).watches()
 }
 
+pub fn on_page(page: Page, cx: &mut App) -> bool {
+    place(cx).read(cx).page == page
+}
+
 pub fn in_front(cx: &mut App) -> bool {
     let p = place(cx).read(cx);
     p.visible && p.active

@@ -147,15 +147,15 @@ private fun AmendLine(onCancel: () -> Unit) = Row(
     Button("Cancel", onCancel, variant = ButtonVariant.Plain, size = ButtonSize.Sm)
 }
 
-// The quiet line with Push, while the filled button is Commit and push.
+// The quiet line with its button, while the filled one is Commit and push.
 @Composable
-fun AlsoPush(text: String, c: Committing, modifier: Modifier = Modifier) = ListRow(
-    text,
+fun AlsoLine(also: AlsoStep, c: Committing, modifier: Modifier = Modifier) = ListRow(
+    also.title,
     modifier = modifier,
     trailing = {
         Button(
-            "Push",
-            { c.act(StepDoes.PUSH) },
+            also.press.label,
+            { c.act(also.press.does) },
             variant = ButtonVariant.Plain,
             size = ButtonSize.Sm,
             enabled = c.idle

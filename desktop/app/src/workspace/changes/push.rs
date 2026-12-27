@@ -4,13 +4,15 @@ use std::time::Duration;
 use gpui_kit::*;
 
 use super::super::files::fetch;
-use super::step::{self, Does, Step};
+use super::step::{self, Also, Does, Step};
 use super::{Changes, Wrote, rules};
-use crate::net::{GitPush, GraphCommit, UnpushedCommit};
+use crate::net::{GitNext, GitPush, GraphCommit, UnpushedCommit};
 use crate::shell::wake::{self, Scope};
 use crate::sidebar::Page;
 
 const ASK_EVERY: Duration = Duration::from_secs(1);
+// The server asks GitHub no more often.
+const LOOK_EVERY: Duration = Duration::from_secs(30);
 
 // Where the page leads to.
 pub enum Leads {
@@ -18,6 +20,8 @@ pub enum Leads {
     Say(String),
     Chat,
     Pull(u64),
+    // What can go to customers.
+    Live,
     Commit(GraphCommit),
 }
 
@@ -32,6 +36,13 @@ impl Changes {
 
     pub(super) fn pushing(&self) -> Option<&GitPush> {
         self.next.as_ref()?.push.as_ref().filter(|p| p.state == "running")
+    }
+
+    // The quiet line under a commit. Its button is the one that goes on while the last commit is changed.
+    pub(super) fn also(&self, cx: &App) -> Option<Also> {
+        let next = self.next.as_ref().filter(|_| self.amend.is_none())?;
+        let above = self.step(cx).is_some();
+        step::also(next, step::commit_box(next, self.list().len(), self.left(), above))
     }
 
     // Whether there is something to send and nothing in its way.
@@ -52,22 +63,28 @@ impl Changes {
         }
     }
 
-    // Asks each second how the push of the shown chat goes while the page shows, until it has ended.
+    // Asks each second how the push of the shown chat goes while the page shows, until it has ended. After one that went
+    // through it asks what comes next, as GitHub may have changed.
     pub(super) fn follow_push(&mut self, cx: &mut Context<Self>) {
-        if self.pushing().is_none() {
-            self.poll = None;
-        } else if self.poll.is_none() {
+        let every = match self.next.as_ref().and_then(|n| n.push.as_ref()) {
+            Some(p) if p.state == "running" => ASK_EVERY,
+            Some(p) if p.state == "done" => LOOK_EVERY,
+            _ => return self.poll = None,
+        };
+        if self.poll.as_ref().is_none_or(|p| p.0 != every) {
             self.asks = false;
             let page = Scope::Page(Page::Changes);
-            self.poll = Some(wake::every(ASK_EVERY, page, cx, |c, cx| c.ask_push(cx)));
+            self.poll = Some((every, wake::every(every, page, cx, |c, cx| c.ask_push(cx))));
         }
     }
 
     fn ask_push(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.pushing().map(|p| p.id).filter(|_| !self.asks) else {
+        let Some(id) = self.next.as_ref().and_then(|n| Some(n.push.as_ref()?.id)) else {
             return;
         };
-        self.asks = true;
+        if std::mem::replace(&mut self.asks, true) {
+            return;
+        }
         let (api, chat) = (self.api.clone(), self.chat.clone());
         let asked = chat.clone();
         fetch(
@@ -78,14 +95,21 @@ impl Changes {
                     return;
                 }
                 c.asks = false;
-                let Some(next) = next.filter(|_| c.pushing().is_some_and(|p| p.id == id)) else {
+                let (Some(next), Some(before)) = (next, &c.next) else {
                     return;
                 };
-                if next.push.as_ref().is_some_and(|p| p.state == "running") {
-                    c.next = Some(next);
-                    return cx.notify();
+                let push = |n: &GitNext| n.push.as_ref().map(|p| (p.id, p.state == "running"));
+                let Some((_, ran)) = push(before).filter(|p| p.0 == id) else {
+                    return;
+                };
+                // Anything else may have changed the files too.
+                if push(&next) != Some((id, ran)) || next.unpushed != before.unpushed && !ran {
+                    return c.refresh(cx);
                 }
-                c.refresh(cx);
+                if next != *before {
+                    c.next = Some(next);
+                    cx.notify();
+                }
             },
         );
     }
@@ -100,7 +124,7 @@ impl Changes {
         cx.emit(Wrote);
     }
 
-    pub(super) fn act(&mut self, does: Does, cx: &mut Context<Self>) {
+    pub(super) fn act(&mut self, does: Does, window: &mut Window, cx: &mut Context<Self>) {
         match does {
             Does::Init => self.write("init", None, |api, chat| api.start_git(chat).map(|()| None), cx),
             Does::Push => self.push(false, cx),
@@ -114,7 +138,7 @@ impl Changes {
                     cx,
                 );
             }
-            Does::Fix | Does::Solve | Does::OpenPr | Does::Publish => {
+            Does::Fix | Does::Solve | Does::Publish => {
                 let Some(next) = &self.next else { return };
                 if let Some(text) = step::chat_text(does, next, &self.torn()) {
                     cx.emit(Leads::Say(text));
@@ -126,6 +150,9 @@ impl Changes {
                 let number = self.next.as_ref().and_then(|n| n.push.as_ref()?.pr);
                 cx.emit(number.map_or(Leads::Chat, Leads::Pull));
             }
+            Does::OpenPr => self.show_form(window, cx),
+            Does::Live => cx.emit(Leads::Live),
+            Does::SignIn => self.sign_in(window, cx),
             Does::Chat => cx.emit(Leads::Chat),
         }
     }

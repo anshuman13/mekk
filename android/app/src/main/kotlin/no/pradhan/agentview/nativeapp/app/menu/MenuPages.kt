@@ -13,6 +13,7 @@ const val FINANCE_ROUTE = "more/finance"
 const val SETTINGS_ROUTE = "more/settings"
 const val CHANGES_ROUTE = "more/changes"
 const val PULLS_ROUTE = "more/github"
+const val DEPLOY_ROUTE = "more/deploy"
 const val MCP_ROUTE = "more/mcp"
 const val STATUS = "status"
 
@@ -67,7 +68,7 @@ val TOOLS = listOf(
         listOf(
             MenuPage("more/sketches", "Sketches", "paintcan"),
             MenuPage(MCP_ROUTE, "MCP servers", "plug"),
-            MenuPage("more/deploy", "Deploy", "rocket"),
+            MenuPage(DEPLOY_ROUTE, "Deploy", "rocket"),
         )
     ),
     MenuGroup("Mordin", listOf(MenuPage(STATUS, "Status", "pulse"))),

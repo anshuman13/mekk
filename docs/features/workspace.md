@@ -22,8 +22,8 @@ The phone's page is in [layout.md](layout.md#source-control-on-the-phone).
 
 - **The box** (`step.rs`, `step_view.rs`, words in `shared/fixtures/commit-step.json`) shows the first of these that is true: git
   has stopped on a conflict, a push runs, the last push did not go through, commits are not pushed, the last push arrived. It has
-  one filled button. With files to commit the commit takes its place, and commits that are not pushed are a quiet line with
-  Push. The ··· menu has Get the newest, Change the last commit, Commits, Refresh and Undo all
+  one filled button. With files to commit the commit takes its place, and a quiet line under it has Push for commits that are
+  not pushed, or what comes after a push. The ··· menu has Get the newest, Change the last commit, Commits, Refresh and Undo all
 - **The list** has each changed file once, and a tick means that it goes into the commit (`ticks.rs`,
   `shared/fixtures/commit-ticks.json`). All are ticked at the start, or only what was staged before, and then a line says so. The app keeps
   the ticks per chat until the commit, and git's staging is written then. The heading has a tick for all. A file opens as
@@ -50,8 +50,15 @@ The phone's page is in [layout.md](layout.md#source-control-on-the-phone).
 - **Push** runs on the server (`history/push.ts`), and the page asks each second how it goes (`push.rs`), so you can leave it. It
   shows the last line the checks printed and Stop. A failed check shows its last lines, with Ask for a fix, which goes to the
   chat, and Push again. When others pushed first, Pull, then push merges their work. When GitHub does not answer the
-  commits stay and Retry is there. After it the box says what is on GitHub and leads on to the pull request or the chat.
-  Push makes a new branch on `origin` and never forces
+  commits stay and Retry is there. Push makes a new branch on `origin` and never forces
+- **After a push** the box says what is on GitHub and where: on a branch, in a pull request, or on the default branch. Its button
+  leads on: Open a pull request, Open the pull request, See what can go live when Deploy is set up and the project has a
+  production place, or Sign in to GitHub. Back to the chat stands beside it, and alone when nothing comes next. While the page shows it
+  looks again every 30 seconds, so it also says when the pull request was merged elsewhere
+- **A new pull request** (`pull.rs`) is a form in the place of the box, the commit and the files, with a title and "What it does". The
+  server fills them in from the chat, and what you typed meanwhile stays. ⌘Enter opens it into the default branch, and you are then
+  on its page. When GitHub refuses, a red line says why and Retry takes the place of Open it, or Sign in. What you wrote stays
+  per chat after Cancel, a refusal or a switch, until it is open or the app quits
 - **Get the newest** (`u`) pulls: it only moves the branch forward while all your commits are pushed, else it merges
 - **Without git** the page has Start using git, which also writes a `.gitignore` when there is none. A folder without a remote has
   Ask the chat to put it there in place of Push

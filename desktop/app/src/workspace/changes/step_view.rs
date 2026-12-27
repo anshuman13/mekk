@@ -5,7 +5,7 @@ use tilework_gpui::Button;
 
 use super::Changes;
 use super::rules;
-use super::step::{self, Does, Shows, Step};
+use super::step::{self, Also, Does, Shows, Step};
 use crate::net::GitNext;
 use crate::theme::kit::Tip as _;
 use crate::theme::{Colors, kit, tokens};
@@ -34,7 +34,7 @@ impl Changes {
         let button = |id: &'static str, (label, does): step::Press| {
             let b = Button::new(id, label)
                 .disabled(!idle)
-                .on_click(cx.listener(move |ch, _, _, cx| ch.act(does, cx)));
+                .on_click(cx.listener(move |ch, _, window, cx| ch.act(does, window, cx)));
             match tip(does) {
                 Some(tip) => b.tip(tip),
                 None => b,
@@ -42,6 +42,9 @@ impl Changes {
         };
         let main = s.main.map(|p| button("scm-main", p).primary());
         let second = s.second.map(|p| button("scm-second", p));
+        let signs = s.main.is_some_and(|p| p.1 == Does::SignIn);
+        let steps = signs.then(|| self.signing(c, cx)).flatten();
+        let buttons = steps.is_none() && (main.is_some() || second.is_some());
         let small = |text: String| div().text_size(tokens::TEXT_SMALL).text_color(c.fg_muted).child(text);
         let push = next.and_then(|n| n.push.as_ref());
         div()
@@ -71,7 +74,8 @@ impl Changes {
                 Shows::Torn => outside.map(small),
                 _ => None,
             })
-            .when(main.is_some() || second.is_some(), |d| {
+            .children(steps)
+            .when(buttons, |d| {
                 d.child(
                     div()
                         .flex()
@@ -163,21 +167,32 @@ impl Changes {
             })
     }
 
-    // The quiet line with Push, while the filled button is Commit.
-    pub(super) fn push_line(&self, text: String, c: &Colors, cx: &mut Context<Self>) -> Div {
+    // The quiet line with its button, while the filled one is Commit. A sign-in has its steps under it.
+    pub(super) fn also_line(&self, also: Also, c: &Colors, cx: &mut Context<Self>) -> Div {
+        let (label, does) = also.press;
+        let steps = (does == Does::SignIn).then(|| self.signing(c, cx)).flatten();
+        let button = Button::new("scm-also", label)
+            .quiet()
+            .disabled(self.busy.is_some())
+            .on_click(cx.listener(move |ch, _, window, cx| ch.act(does, window, cx)));
+        let button = match tip(does) {
+            Some(tip) => button.tip(tip),
+            None => button,
+        };
         div()
             .flex()
             .flex_none()
-            .items_center()
-            .gap(tokens::SPACE_8)
+            .flex_col()
+            .gap(tokens::SPACE_4)
             .px(tokens::SPACE_12)
-            .child(div().flex_1().min_w_0().text_color(c.fg).child(text))
             .child(
-                Button::new("scm-push", "Push")
-                    .quiet()
-                    .tip("Push (P)")
-                    .disabled(self.busy.is_some())
-                    .on_click(cx.listener(|ch, _, _, cx| ch.push(false, cx))),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(tokens::SPACE_8)
+                    .child(div().flex_1().min_w_0().text_color(c.fg).child(also.title))
+                    .children(steps.is_none().then_some(button)),
             )
+            .children(steps)
     }
 }

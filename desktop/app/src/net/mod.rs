@@ -23,7 +23,7 @@ pub use api::{
 pub use files::{FileText, Places, Saved, SearchHit, SearchQuery, SearchReply, SketchFile, TreeEntry};
 pub use git::{
     BlameCommit, BlameHunk, Clash, Compared, DiffFile, GitBlame, GitFile, GitNext, GitPush, GitRevFile, GitStatus,
-    GraphCommit, GraphPage, Picked, UndoReply, Undone, UnpushedCommit,
+    GraphCommit, GraphPage, OpenedPull, Picked, PullText, UndoReply, Undone, UnpushedCommit,
 };
 pub use language::{
     TsCompletion, TsDetails, TsDiagnostic, TsEdit, TsInfo, TsReply, TsSignature, TsSpan, TsSymbol, has_language,

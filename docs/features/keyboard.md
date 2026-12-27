@@ -142,6 +142,7 @@ All other keys go to the shell.
 | Enter, m / t | Source control, a file in conflict | Open it at its first conflict; in a merge keep my side or take theirs |
 | ⌘Enter / a | Source control, git stopped on conflicts | Finish once no conflict is left, or abort (asks first) |
 | x | Source control | Remove the copy of your changes that a pull left in the stash, once the clash is solved (asks first) |
+| ⌘Enter / Escape | Source control, a new pull request | Open it, or cancel; what you wrote is kept |
 | h | Source control | Show the history, which then has the keys |
 | ↑ / ↓, Enter | The history | Move over the commits, open one |
 | ↑ / ↓ | A commit or a comparison | Go to the next file and show its diff |

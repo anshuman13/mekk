@@ -35,6 +35,18 @@ class CommitLogicTest {
     private fun JsonObject.words(k: String) = get(k)?.jsonPrimitive?.contentOrNull
     private inline fun <reified T> JsonElement.decode(): T = protocolJson.decodeFromJsonElement(this)
 
+    private fun sameBox(name: String, box: JsonObject?, step: CommitStep?) {
+        assertEquals(name, box?.str("title"), step?.title)
+        assertEquals(name, box?.words("under"), step?.under)
+        assertEquals(name, box?.words("shows"), step?.shows?.name?.lowercase())
+        for ((k, press) in listOf("main" to step?.main, "second" to step?.second)) {
+            samePress(name, box?.get(k)?.jsonObject, press)
+        }
+    }
+
+    private fun samePress(name: String, said: JsonObject?, press: StepPress?) =
+        assertEquals(name, said?.let { it.str("label") to it.str("does") }, press?.let { it.label to it.does.word })
+
     @Test fun theBoxSaysWhatComesNextAsOnTheDesktop() {
         val f = fixture("commit-step")
         for (c in f.list("cases")) {
@@ -43,17 +55,18 @@ class CommitLogicTest {
             val files = c.getValue("files").jsonPrimitive.int
             val torn = c.names("torn").size
             val step = nextStep(next, files, torn, f.str("mac"))
-            val box = c.getValue("box") as? JsonObject
-            assertEquals(name, box?.str("title"), step?.title)
-            assertEquals(name, box?.words("under"), step?.under)
-            assertEquals(name, box?.words("shows"), step?.shows?.name?.lowercase())
-            for ((k, press) in listOf("main" to step?.main, "second" to step?.second)) {
-                val said = box?.get(k)?.jsonObject?.let { it.str("label") to it.str("does") }
-                assertEquals(name, said, press?.let { it.label to it.does.word })
-            }
+            sameBox(name, c.getValue("box") as? JsonObject, step)
             val field = commitField(next, files, torn, step != null)
             assertEquals(name, c.words("commit") ?: "hidden", field.name.lowercase())
-            assertEquals(name, c.words("also"), alsoPush(next, field))
+            val also = alsoStep(next, field)
+            val line = c.getValue("also") as? JsonObject
+            assertEquals(name, line?.str("title"), also?.title)
+            samePress(name, line, also?.press)
+        }
+        for (c in f.list("merges")) {
+            val live = c.getValue("live").jsonPrimitive.boolean
+            val step = mergedStep(c.getValue("number").jsonPrimitive.int, c.str("base"), live)
+            sameBox("merged", c.getValue("box").jsonObject, step)
         }
         for (c in f.list("texts")) {
             val does = StepDoes.entries.first { it.word == c.str("does") }

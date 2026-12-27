@@ -23,9 +23,12 @@ data class GitPush(
     val by: String? = null,
     // The stash entry with the changes that did not fit after the pull.
     val kept: String? = null,
-    // What comes after it: `pr`, `open-pr` or `chat`.
+    // What comes after it: `pr`, `open-pr`, `live`, `signin` or `chat`.
     val leads: String? = null,
-    val pr: Int? = null
+    val pr: Int? = null,
+    // `pr` is merged into `base`, which is the default branch otherwise.
+    val merged: Boolean = false,
+    val base: String? = null
 )
 
 @Serializable
@@ -66,6 +69,12 @@ enum class StepDoes(val word: String) {
 
     // Shows the open pull request.
     PR("pr"),
+
+    // Shows what can go to customers.
+    LIVE("live"),
+
+    // To GitHub.
+    SIGN_IN("sign-in"),
     CHAT("chat")
 }
 
@@ -103,18 +112,47 @@ fun nextStep(next: GitNext, files: Int, torn: Int, mac: String): CommitStep? = w
     else -> next.push?.let { pushing(it, mac) } ?: when {
         files > 0 -> null
         next.unpushed > 0 -> unsent(next, mac)
-        else -> next.push?.takeIf { it.state == "done" }?.let(::arrived)
+        else -> next.push?.let(::arrived)
     }
 }
 
-private fun arrived(push: GitPush) = CommitStep(
-    "${commits(push.commits)} ${if (push.commits == 1) "is" else "are"} on GitHub",
-    "On the branch ${push.branch}.",
-    when (push.leads) {
-        "pr" -> StepPress("Open the pull request", StepDoes.PR)
-        "open-pr" -> StepPress("Open a pull request", StepDoes.OPEN_PR)
-        else -> StepPress("Back to the chat", StepDoes.CHAT)
+private val toChat = StepPress("Back to the chat", StepDoes.CHAT)
+private val seeLive = StepPress("See what can go live", StepDoes.LIVE)
+
+// It is there, or they are.
+private fun itIs(n: Int) = if (n == 1) "It is" else "They are"
+
+// A button, and Back to the chat beside it unless it is that one.
+private fun leadsOn(title: String, under: String, press: StepPress?) =
+    CommitStep(title, under, press ?: toChat, toChat.takeIf { press != null })
+
+// What a push that went through leads on to.
+private fun arrived(p: GitPush): CommitStep? = when {
+    p.state != "done" -> null
+    p.merged && p.pr != null -> mergedStep(p.pr, p.base ?: p.branch, p.leads == "live")
+    else -> {
+        val (under, press) = whereTo(p)
+        leadsOn("${commits(p.commits)} ${if (p.commits == 1) "is" else "are"} on GitHub", under, press)
     }
+}
+
+private fun whereTo(p: GitPush): Pair<String, StepPress?> {
+    val n = p.commits
+    val on = "${itIs(n)} on ${if (p.branch == p.base) p.branch else "the branch ${p.branch}"}."
+    return when (p.leads.takeIf { it != "pr" || p.pr != null }) {
+        "pr" -> "${itIs(n)} in pull request #${p.pr}." to StepPress("Open the pull request", StepDoes.PR)
+        "open-pr" -> on to StepPress("Open a pull request", StepDoes.OPEN_PR)
+        "signin" -> "$on Sign in to GitHub to open a pull request." to StepPress("Sign in", StepDoes.SIGN_IN)
+        "live" -> "$on Customers do not have ${if (n == 1) "it" else "them"} yet." to seeLive
+        else -> on to null
+    }
+}
+
+// After a merge into `base`. `live`: it can go to customers from there.
+fun mergedStep(number: Int, base: String, live: Boolean) = leadsOn(
+    "Pull request #$number is merged",
+    "It is on $base.${if (live) " Customers do not have it yet." else ""}",
+    seeLive.takeIf { live }
 )
 
 private fun unsent(next: GitNext, mac: String): CommitStep {
@@ -218,9 +256,16 @@ fun commitField(next: GitNext, files: Int, torn: Int, above: Boolean) = when {
     else -> CommitField.MAIN
 }
 
-// The quiet line with Push, while the filled button is Commit.
-fun alsoPush(next: GitNext, field: CommitField) =
-    if (field == CommitField.MAIN && next.remote && next.unpushed > 0) notPushed(next.unpushed) else null
+// The quiet line while the filled button is Commit: the commits that are not pushed, or where a push has led.
+data class AlsoStep(val title: String, val press: StepPress)
+
+fun alsoStep(next: GitNext, field: CommitField): AlsoStep? = when {
+    field != CommitField.MAIN || !next.remote -> null
+    next.unpushed > 0 -> AlsoStep(notPushed(next.unpushed), StepPress("Push", StepDoes.PUSH))
+    else -> next.push?.let(::arrived)?.let { s ->
+        s.main?.takeIf { it.does != StepDoes.CHAT }?.let { AlsoStep(s.title, it) }
+    }
+}
 
 // The line under a commit that is not pushed.
 fun commitLine(c: UnpushedCommit, now: Long): String {

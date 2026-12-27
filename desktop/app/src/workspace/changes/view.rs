@@ -212,12 +212,12 @@ impl Changes {
             .child(message)
             .children(help)
             .child(div().flex().pt(tokens::SPACE_2).child(button))
-            .children(self.also_line(c))
+            .children(self.outside_line(c))
             .children(picked.map(|line| div().text_size(tokens::TEXT_SMALL).text_color(c.fg_muted).child(line)))
     }
 
     // The files staged outside the chat's folder that the commit takes too, by name in the tooltip.
-    fn also_line(&self, c: &Colors) -> Option<Stateful<Div>> {
+    fn outside_line(&self, c: &Colors) -> Option<Stateful<Div>> {
         let line = div()
             .id("scm-also-commits")
             .text_size(tokens::TEXT_SMALL)
@@ -671,6 +671,15 @@ impl Render for Changes {
             });
         }
         let c = Theme::of(cx).c;
+        if let Some(form) = self.form_pane(&c, window, cx) {
+            return form
+                .flex()
+                .flex_col()
+                .size_full()
+                .text_size(tokens::TEXT_BODY)
+                .child(parts::title("Source control", &c))
+                .into_any_element();
+        }
         let keys = self.focus.is_focused(window);
         let files = self.section(keys, &c, cx);
         let step = self.step(cx);
@@ -685,11 +694,7 @@ impl Render for Changes {
         };
         // Its button is the one that goes on while the last commit is changed.
         let step = step.filter(|_| self.amend.is_none());
-        let also = self
-            .next
-            .as_ref()
-            .and_then(|n| step::also_push(n, shown))
-            .filter(|_| self.amend.is_none());
+        let also = self.also(cx);
         // They can be more than the pane has room for, so they scroll in the place of the files.
         let commits = step.as_ref().is_some_and(|s| s.shows == Shows::Commits);
         let commits = self.next.as_ref().filter(|_| commits).map(|n| self.commits(n, &c, cx));
@@ -733,7 +738,7 @@ impl Render for Changes {
             }))
             .children(step.map(|s| self.step_box(&s, &c, cx)))
             .children((shown != CommitBox::Hidden).then(|| self.commit_box(shown == CommitBox::Main, &c, cx)))
-            .children(also.map(|text| self.push_line(text, &c, cx)))
+            .children(also.map(|a| self.also_line(a, &c, cx)))
             .children(self.question(cx))
             .child(
                 div()
@@ -761,5 +766,6 @@ impl Render for Changes {
             // Under the files, so a note does not move the buttons the pointer is on.
             .children(self.kept_line(&c, cx))
             .children(self.note(&c, cx))
+            .into_any_element()
     }
 }

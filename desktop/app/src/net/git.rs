@@ -84,9 +84,30 @@ pub struct GitPush {
     pub by: Option<String>,
     // The stash entry with the changes that did not fit after the pull.
     pub kept: Option<String>,
-    // What comes after it: `pr`, `open-pr` or `chat`.
+    // What comes after it: `pr`, `open-pr`, `live`, `signin` or `chat`.
     pub leads: Option<String>,
     pub pr: Option<u64>,
+    // `pr` is merged into `base`, which is the default branch otherwise.
+    pub merged: bool,
+    pub base: Option<String>,
+}
+
+// The title and text the server wrote for a pull request of the branch.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct PullText {
+    pub title: String,
+    pub body: String,
+    pub branch: String,
+}
+
+// The number of the open pull request, or why GitHub refused it and whether signing in helps.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct OpenedPull {
+    pub pr: Option<u64>,
+    pub why: String,
+    pub signin: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -250,6 +271,23 @@ impl Api {
         q.extend_from_slice(query);
         let url = self.url(&format!("/api/git/{route}"), &q);
         Ok(serde_json::from_str(&self.get_text(&url)?)?)
+    }
+
+    // What the form of a new pull request starts with. A model writes it.
+    pub fn pull_text(&self, chat: &str) -> NetResult<PullText> {
+        let url = self.url("/api/git/pull-text", &[("chat", chat)]);
+        let config = self.agent.get(&url).config().http_status_as_error(false);
+        let got = config.timeout_global(Some(SLOW)).build().call()?;
+        Ok(serde_json::from_str(&reply_text(got)?)?)
+    }
+
+    pub fn open_pull(&self, chat: &str, body: Value) -> NetResult<OpenedPull> {
+        Ok(serde_json::from_value(self.git_post_for(
+            Some(SLOW),
+            chat,
+            "open-pull",
+            body,
+        )?)?)
     }
 
     // A git write; a refusal answers with the server's error text.
