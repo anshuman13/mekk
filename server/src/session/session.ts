@@ -36,6 +36,7 @@ import { GoBack } from './goBack.js';
 import { Prompts } from './prompts.js';
 import { PR_URL, createsPr } from './build/pr.js';
 import { errText } from '../../../shared/util.js';
+import { accountLabels } from '../settings.js';
 import { SKETCH_COMMAND, sketchPrompt } from '../../../shared/text/sketches.js';
 import { DIAGRAM_COMMAND, diagramPrompt } from '../../../shared/text/diagram.js';
 import { changesBuild } from '../../../shared/build/build.js';
@@ -169,8 +170,7 @@ export class AgentSession implements AgentHost {
     this.state.session.commands = sessionCommands(this.driver.capabilities.forkAt, this.driver.capabilities.builds);
     this.state.session.instructionFiles = this.driver.instructionFiles;
     this.state.session.account = this.driver.account;
-    this.state.session.accounts = this.driver.accounts();
-    this.state.session.onAccount = this.move.now();
+    this.readAccounts();
     if (this.driver.told?.length) this.state.session.told = this.driver.told;
     if (this.driver.dirs) this.state.session.dirs = this.driver.dirs;
     this.setResumeCommand();
@@ -178,9 +178,15 @@ export class AgentSession implements AgentHost {
 
   // The state for a client that opens the chat, with accounts logged in since the chat started.
   view(limit?: number) {
-    this.state.session.accounts = this.driver.accounts();
-    this.state.session.onAccount = this.move.now();
+    this.readAccounts();
     return this.log.window(limit);
+  }
+
+  private readAccounts() {
+    const { session } = this.state;
+    session.accounts = this.driver.accounts();
+    session.accountNames = accountLabels();
+    session.onAccount = this.move.now();
   }
 
   before(id: string, limit?: number) {

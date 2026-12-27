@@ -9,11 +9,13 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use regex::Regex;
 use serde_json::{Value, json};
+use tilework_gpui::Button;
 
+use super::account;
 use crate::protocol::{ChatEvent, ClientMessage, Sending, SessionInfo};
 use crate::shell::frames;
 use crate::store::{Changed, Chats, Store};
-use crate::theme::{Theme, kit, tokens};
+use crate::theme::{Colors, Theme, kit, tokens};
 use crate::time::{meeting_when, now_ms};
 
 static MARK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(?:Image|File): ([^\]]+)\]").expect("pattern"));
@@ -95,10 +97,15 @@ pub enum Held {
     No,
     Yes,
     Until(String),
+    SignIn,
 }
 
 impl Held {
     fn of(session: &SessionInfo) -> Self {
+        let waits = session.on_account().and_then(|on| on.waits);
+        if waits.is_some_and(|w| w.why == "signed_out") {
+            return Self::SignIn;
+        }
         match session.rest.get("queueHeld").filter(|h| !h.is_null()) {
             None => Self::No,
             Some(h) => match h.get("until").and_then(Value::as_i64) {
@@ -118,6 +125,7 @@ pub fn line(count: usize, held: &Held, compacting: bool) -> String {
     };
     match held {
         Held::Until(time) => format!("{what} until {time}"),
+        Held::SignIn => format!("{what} for sign in"),
         Held::Yes => format!("{what} for Send now"),
         Held::No if compacting => format!("{what} for compacting to finish"),
         // One that goes by itself needs no words.
@@ -148,6 +156,8 @@ pub struct Waiting {
     chat: String,
     messages: Vec<Message>,
     line: String,
+    // When the only one goes, while it waits for the account.
+    goes: Option<String>,
     compacting: bool,
     // The message Up took back, until the server says whether the agent had read it.
     taking: Option<(String, String)>,
@@ -169,6 +179,7 @@ impl Waiting {
             chat: String::new(),
             messages: Vec::new(),
             line: String::new(),
+            goes: None,
             compacting: false,
             taking: None,
             _sub: sub,
@@ -195,11 +206,16 @@ impl Waiting {
         let compacting = session.compacting == Some(true);
         let held = Held::of(session);
         let line = line(messages.len(), &held, compacting);
+        let goes = session.on_account().and_then(|on| account::goes(&on, now_ms()));
         if let Some(text) = back {
             cx.emit(TakenBack(text));
         }
-        if messages != self.messages || line != self.line || compacting != self.compacting {
-            (self.messages, self.line, self.compacting) = (messages, line, compacting);
+        let goes = match messages.as_slice() {
+            [one] if one.can_change() => goes,
+            _ => None,
+        };
+        if messages != self.messages || line != self.line || goes != self.goes || compacting != self.compacting {
+            (self.messages, self.line, self.goes, self.compacting) = (messages, line, goes, compacting);
             cx.notify();
         }
     }
@@ -237,10 +253,40 @@ impl Waiting {
         self.store.update(cx, |s, cx| s.send(msg, cx));
     }
 
+    // One that waits for the account: when it goes, and the way to have it back in the box.
+    fn for_account(&self, message: &Message, goes: &str, c: &Colors, cx: &Context<Self>) -> Div {
+        let id = message.id.clone();
+        let back = Button::new("waiting-take-back", "Take it back")
+            .quiet()
+            .on_click(cx.listener(move |w, _, _, cx| {
+                cx.stop_propagation();
+                w.remove(&id, cx);
+            }));
+        let hover = c.list_hover;
+        let card = div()
+            .id("waiting-next")
+            .debug_selector(|| "waiting-next".into())
+            .flex()
+            .items_center()
+            .gap(tokens::SPACE_12)
+            .px(kit::ROW_PAD)
+            .py(tokens::SPACE_8)
+            .rounded(tokens::R_CARD)
+            .border_1()
+            .border_color(c.border_card)
+            .cursor_pointer()
+            .hover(move |d| d.bg(hover))
+            .child(kit::lines(message.text.clone(), Some(goes.to_owned()), c))
+            .child(back)
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(ShowAll)));
+        div().px(tokens::SPACE_16).pb(tokens::SPACE_8).child(card)
+    }
+
     pub fn bridge_state(&self) -> Value {
         json!({
             "next": next(&self.messages),
             "line": self.line,
+            "goes": self.goes,
             "messages": self.messages.iter().map(|m| &m.text).collect::<Vec<_>>(),
         })
     }
@@ -253,6 +299,9 @@ impl Render for Waiting {
         let Some((first, next)) = self.messages.first().zip(next(&self.messages)) else {
             return div();
         };
+        if let Some(goes) = &self.goes {
+            return self.for_account(first, goes, &c, cx);
+        }
         let says = match first.sending {
             Sending::Late => "Sending…".to_owned(),
             _ => self.line.clone(),

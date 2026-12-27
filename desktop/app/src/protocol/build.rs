@@ -28,6 +28,8 @@ pub struct BuildPlan {
     pub new_check: bool,
     // Why Build all has to wait.
     pub waits: Option<String>,
+    // The name of the account its build runs on, when that is not the chat's own.
+    pub account: Option<String>,
     pub approved: bool,
     // Its build has started, so it no longer changes.
     pub started: bool,
@@ -204,6 +206,8 @@ pub struct BuildView {
     pub spec: String,
     // The slug of its plan.
     pub plan: Option<String>,
+    // The name of the account it runs on, when that is not the chat's own.
+    pub account: Option<String>,
     // The commit it started from, once a task has.
     pub base: Option<String>,
     // One line: what runs and what comes next.

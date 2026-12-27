@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::{Changed, Chats, Store};
 use crate::chat::permission;
-use crate::protocol::{ClientMessage, SessionInfo};
+use crate::protocol::{AccountName, ClientMessage, OnAccount, SessionInfo};
 
 // What the draft of a new chat is kept under.
 pub const NEW: &str = "new";
@@ -58,6 +58,9 @@ pub struct NewChatInfo {
     pub branch: Option<String>,
     // As in the last chat there.
     pub how: How,
+    // The account of the folder, None for a provider that has only one.
+    #[serde(rename = "onAccount")]
+    pub on_account: Option<OnAccount>,
     pub models: Value,
     pub capabilities: Value,
 }
@@ -67,6 +70,8 @@ pub struct Fresh {
     pub cwd: String,
     // What was chosen on this page, which stays when the project changes.
     picked: How,
+    // The account you chose in place of this own one.
+    account: Option<(String, AccountName)>,
     pub info: NewChatInfo,
     // As the box reads the session of a chat.
     pub session: SessionInfo,
@@ -106,6 +111,20 @@ impl Store {
 impl Fresh {
     pub fn how(&self) -> How {
         self.picked.clone().over(&self.info.how)
+    }
+
+    // With the account you chose, unless the project now has another own one.
+    pub fn on_account(&self) -> Option<OnAccount> {
+        let on = self.info.on_account.clone()?;
+        Some(match self.account.as_ref().filter(|(own, _)| *own == on.own.id) {
+            Some((_, picked)) => OnAccount {
+                used: picked.clone(),
+                waits: None,
+                other: None,
+                ..on
+            },
+            None => on,
+        })
     }
 
     pub fn copy(&self) -> bool {
@@ -190,16 +209,25 @@ impl Store {
         if let Some(commands) = open.rest.get("commands") {
             session.rest.insert("commands".into(), commands.clone());
         }
-        let picked = self.fresh.take().map(|f| f.picked).unwrap_or_default();
+        let (picked, account) = self.fresh.take().map(|f| (f.picked, f.account)).unwrap_or_default();
         let mut fresh = Fresh {
             cwd: cwd.to_owned(),
             picked,
+            account,
             session,
             ..Fresh::default()
         };
         fresh.fill();
         self.fresh = Some(fresh);
         self.tell(Changed::all(), true, cx);
+        self.read_fresh(cx);
+    }
+
+    // What the page is filled in with, read again after a sign-in.
+    pub fn read_fresh(&self, cx: &mut Context<Self>) {
+        let Some(cwd) = self.fresh.as_ref().map(|f| &f.cwd) else {
+            return;
+        };
         let (api, folder) = (self.api(), cwd.to_owned());
         let info = cx.background_spawn(async move { (api.new_chat(&folder), folder) });
         cx.spawn(async move |this, cx| {
@@ -225,6 +253,21 @@ impl Store {
             f.fill();
             self.tell(Changed::all(), true, cx);
         }
+    }
+
+    // The account of the chat, a new one's or the open one's.
+    pub fn on_account(&self) -> Option<OnAccount> {
+        match &self.fresh {
+            Some(f) => f.on_account(),
+            None => self.chats.session.on_account(),
+        }
+    }
+
+    pub fn choose_account(&mut self, to: &AccountName, cx: &mut Context<Self>) {
+        let Some(f) = &mut self.fresh else { return };
+        let own = f.info.on_account.as_ref().map(|on| on.own.id.clone());
+        f.account = own.filter(|own| *own != to.id).map(|own| (own, to.clone()));
+        self.tell(Changed::all(), true, cx);
     }
 
     // What the box's chat may do and how it writes, a new one's or an open one's.
@@ -283,11 +326,13 @@ impl Store {
         };
         f.starts(text);
         let how = f.how();
+        let account = f.on_account().filter(|on| on.used.id != on.own.id).map(|on| on.used.id);
         let msg = ClientMessage::NewIn {
             cwd: f.cwd.clone(),
             text: text.to_owned(),
             id: id.to_owned(),
             how: json!(how),
+            account,
         };
         let sent = self.tell_chat(self.chat_id().to_owned(), msg, cx);
         self.tell(Changed::all(), true, cx);

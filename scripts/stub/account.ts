@@ -111,6 +111,7 @@ export class AccountChats {
       running: false,
       account: on.used.id,
       accounts: ['main', 'alt'],
+      accountNames: { main: 'Personal', alt: 'Work', alt2: 'Work Enterprise' },
       onAccount: on,
       queueHeld: held ? { until: on.waits?.until ?? null } : null,
       ...(on.own === CODEX && { provider: 'codex', accounts: [] }),

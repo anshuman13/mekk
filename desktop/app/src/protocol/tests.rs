@@ -251,8 +251,9 @@ fn client_messages_as_web_sends_them() {
             text: "q".into(),
             id: "1".into(),
             how: serde_json::json!({ "place": "copy" }),
+            account: Some("main".into()),
         }),
-        r#"{"type":"new_session","cwd":"/w/x","text":"q","id":"1","how":{"place":"copy"}}"#
+        r#"{"type":"new_session","cwd":"/w/x","text":"q","id":"1","how":{"place":"copy"},"account":"main"}"#
     );
     assert_eq!(
         json(ClientMessage::Review {

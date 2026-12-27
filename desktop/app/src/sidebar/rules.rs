@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use crate::chat::{later, names_task, plain_name};
+use crate::chat::{account, later, names_task, plain_name};
 use crate::net::SavedSession;
 use crate::protocol::{LiveChat, PendingRequest};
 use crate::time::now_ms;
@@ -252,6 +252,15 @@ pub fn doing(c: &LiveChat, state: Option<RowState>) -> Option<String> {
         RowState::Failed | RowState::Finished => return None,
     };
     (!line.is_empty()).then_some(line)
+}
+
+// What a chat that rests waits for with its account.
+pub fn waits(c: &LiveChat) -> Option<String> {
+    let rests = !matches!(
+        row_state(c),
+        Some(RowState::Needs | RowState::Later | RowState::Running)
+    );
+    c.waits.as_ref().filter(|_| rests).map(|w| account::listed(w, now_ms()))
 }
 
 // What a busy chat is on: a build's "7 of 18 done", then its running agents, or its status without any.

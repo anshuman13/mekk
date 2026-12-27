@@ -1,0 +1,200 @@
+{
+  "about": "What a chat says about the account it uses, on the Mac and the phone. on is SessionInfo.onAccount, with until as a local time. begins: nothing was answered yet, or it is the page of a new chat. does: ask opens the question, back and retry go to the own account at once, sign_in signs in to account. goes is under a message that waits, and listed is in the chat list.",
+  "now": "2026-12-27T10:00:00",
+  "cases": [
+    {
+      "name": "nothing to say",
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "alt", "name": "Work" }, "other": { "id": "main", "name": "Personal" } },
+      "line": null
+    },
+    {
+      "name": "full until later today",
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "alt", "name": "Work" }, "other": { "id": "main", "name": "Personal" }, "waits": { "why": "full", "until": "2026-12-27T12:10:00" } },
+      "line": "Work is full until 12:10. This chat goes on by itself then.",
+      "warns": true,
+      "does": "ask",
+      "account": "main",
+      "button": "Go on with Personal",
+      "goes": "Goes at 12:10",
+      "listed": "Waits until 12:10"
+    },
+    {
+      "name": "full until tomorrow, which has its weekday",
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "alt", "name": "Work" }, "other": { "id": "main", "name": "Personal" }, "waits": { "why": "full", "until": "2026-12-28T09:00:00" } },
+      "line": "Work is full until Monday 09:00. This chat goes on by itself then.",
+      "warns": true,
+      "does": "ask",
+      "account": "main",
+      "button": "Go on with Personal",
+      "goes": "Goes on Monday at 09:00",
+      "listed": "Waits until Monday 09:00"
+    },
+    {
+      "name": "full until six days from now",
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "alt", "name": "Work" }, "waits": { "why": "full", "until": "2027-01-02T08:00:00" } },
+      "line": "Work is full until Saturday 08:00. This chat goes on by itself then.",
+      "warns": true,
+      "goes": "Goes on Saturday at 08:00",
+      "listed": "Waits until Saturday 08:00"
+    },
+    {
+      "name": "full until a later day, which has its date",
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "alt", "name": "Work" }, "waits": { "why": "full", "until": "2027-01-04T09:00:00" } },
+      "line": "Work is full until 4 January 09:00. This chat goes on by itself then.",
+      "warns": true,
+      "goes": "Goes on 4 January at 09:00",
+      "listed": "Waits until 4 January 09:00"
+    },
+    {
+      "name": "full, and nobody knows until when",
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "alt", "name": "Work" }, "waits": { "why": "full" } },
+      "line": "Work is full. This chat goes on by itself when it has room.",
+      "warns": true,
+      "goes": "Goes when Work has room",
+      "listed": "Waits for room"
+    },
+    {
+      "name": "signed out",
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "alt", "name": "Work" }, "other": { "id": "main", "name": "Personal" }, "waits": { "why": "signed_out" } },
+      "line": "Work is signed out. This chat waits.",
+      "warns": true,
+      "does": "sign_in",
+      "account": "alt",
+      "button": "Sign in",
+      "goes": "Goes when you are signed in",
+      "listed": "Waits for sign in"
+    },
+    {
+      "name": "on the other account",
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "main", "name": "Personal" } },
+      "line": "This chat uses Personal.",
+      "warns": false,
+      "does": "back",
+      "account": "alt",
+      "button": "Go back to Work"
+    },
+    {
+      "name": "the own account has room again",
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "main", "name": "Personal" }, "back": true },
+      "line": "Work is back. This chat still uses Personal.",
+      "warns": false,
+      "does": "back",
+      "account": "alt",
+      "button": "Go back to Work"
+    },
+    {
+      "name": "going back failed",
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "main", "name": "Personal" }, "back": true, "failed": "The agent ended" },
+      "line": "Still on Personal. Work did not start.",
+      "warns": true,
+      "does": "retry",
+      "account": "alt",
+      "button": "Retry"
+    },
+    {
+      "name": "the other account is full too, and the way back stays",
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "main", "name": "Personal" }, "waits": { "why": "full", "until": "2026-12-27T12:10:00" } },
+      "line": "Personal is full until 12:10. This chat goes on by itself then.",
+      "warns": true,
+      "does": "back",
+      "account": "alt",
+      "button": "Go back to Work",
+      "goes": "Goes at 12:10",
+      "listed": "Waits until 12:10"
+    },
+    {
+      "name": "a personal chat",
+      "on": { "own": { "id": "main", "name": "Personal" }, "used": { "id": "main", "name": "Personal" }, "other": { "id": "alt", "name": "Work" }, "waits": { "why": "full", "until": "2026-12-27T12:10:00" } },
+      "line": "Personal is full until 12:10. This chat goes on by itself then.",
+      "warns": true,
+      "does": "ask",
+      "account": "alt",
+      "button": "Go on with Work",
+      "goes": "Goes at 12:10",
+      "listed": "Waits until 12:10"
+    },
+    {
+      "name": "Codex has no other account",
+      "on": { "own": { "id": "main", "name": "Codex" }, "used": { "id": "main", "name": "Codex" }, "waits": { "why": "full", "until": "2026-12-27T12:10:00" } },
+      "line": "Codex is full until 12:10. This chat goes on by itself then.",
+      "warns": true,
+      "goes": "Goes at 12:10",
+      "listed": "Waits until 12:10"
+    },
+    {
+      "name": "a new chat, today",
+      "begins": true,
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "alt", "name": "Work" }, "other": { "id": "main", "name": "Personal" }, "waits": { "why": "full", "until": "2026-12-27T12:10:00" } },
+      "line": "Work is full. This chat starts at 12:10.",
+      "warns": true,
+      "does": "ask",
+      "account": "main",
+      "button": "Go on with Personal",
+      "goes": "Goes at 12:10",
+      "listed": "Waits until 12:10"
+    },
+    {
+      "name": "a new chat, this week",
+      "begins": true,
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "alt", "name": "Work" }, "other": { "id": "main", "name": "Personal" }, "waits": { "why": "full", "until": "2026-12-28T09:00:00" } },
+      "line": "Work is full. This chat starts on Monday at 09:00.",
+      "warns": true,
+      "does": "ask",
+      "account": "main",
+      "button": "Go on with Personal",
+      "goes": "Goes on Monday at 09:00",
+      "listed": "Waits until Monday 09:00"
+    },
+    {
+      "name": "a new chat, and nobody knows until when",
+      "begins": true,
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "alt", "name": "Work" }, "waits": { "why": "full" } },
+      "line": "Work is full. This chat starts when it has room.",
+      "warns": true,
+      "goes": "Goes when Work has room",
+      "listed": "Waits for room"
+    },
+    {
+      "name": "a new chat, signed out",
+      "begins": true,
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "alt", "name": "Work" }, "waits": { "why": "signed_out" } },
+      "line": "Work is signed out. This chat starts when you are signed in.",
+      "warns": true,
+      "does": "sign_in",
+      "account": "alt",
+      "button": "Sign in",
+      "goes": "Goes when you are signed in",
+      "listed": "Waits for sign in"
+    },
+    {
+      "name": "a new chat on the other account",
+      "begins": true,
+      "on": { "own": { "id": "alt", "name": "Work" }, "used": { "id": "main", "name": "Personal" } },
+      "line": "This chat uses Personal.",
+      "warns": false,
+      "does": "back",
+      "account": "alt",
+      "button": "Go back to Work"
+    }
+  ],
+  "questions": [
+    {
+      "to": { "id": "main", "name": "Personal" },
+      "own": "Work",
+      "title": "Go on with Personal?",
+      "text": "Everything in this chat goes to your personal account until you go back to Work."
+    },
+    {
+      "to": { "id": "alt", "name": "Work" },
+      "own": "Personal",
+      "title": "Go on with Work?",
+      "text": "Everything in this chat goes to your work account until you go back to Personal."
+    },
+    {
+      "to": { "id": "alt2", "name": "Work Enterprise" },
+      "own": "Work",
+      "title": "Go on with Work Enterprise?",
+      "text": "Everything in this chat goes to the account Work Enterprise until you go back to Work."
+    }
+  ]
+}

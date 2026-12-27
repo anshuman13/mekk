@@ -234,15 +234,11 @@ pub fn account_choices(s: &SessionInfo) -> Vec<AccountChoice> {
     if ids.len() < 2 || current.is_none() {
         return Vec::new();
     }
+    let names = s.rest.get("accountNames");
     ids.into_iter()
         .map(|id| AccountChoice {
             id: id.into(),
-            name: match id {
-                "main" => "Personal".into(),
-                "alt" => "Work".into(),
-                "alt2" => "Enterprise".into(),
-                other => other.to_owned(),
-            },
+            name: names.and_then(|n| n.get(id)?.as_str()).unwrap_or(id).to_owned(),
             on: current == Some(id),
         })
         .collect()

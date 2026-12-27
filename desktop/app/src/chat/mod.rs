@@ -1,6 +1,7 @@
 // The open chat's transcript: a virtualized list of its events, pinned to the bottom while there, paging older
 // events in at the top. Under it, over the box: what the agent asks, what runs and what waits.
 mod above;
+pub mod account;
 mod archived;
 mod build;
 pub(crate) mod changes;
@@ -65,7 +66,7 @@ use crate::design::step::cards::card;
 use crate::design::step::rules::{Card, chat_width};
 use crate::hub::Hub;
 use crate::hub::board::pictures::Pictures;
-use crate::hub::setup::Setup;
+use crate::hub::setup::{Setup, SignedIn};
 use crate::hub::wiki::OpenMemory;
 use crate::net::SavedSession;
 use crate::page_picture;
@@ -166,6 +167,8 @@ pub struct Transcript {
     retried: Option<String>,
     // The agent's open requests.
     asks: Asks,
+    // Whether the chat may go on with another account.
+    asking: Option<account::Asking>,
     // The line for older events that did not load, over the first row.
     unpaged: Option<String>,
     // The same under the last row of an older part.
@@ -290,6 +293,10 @@ impl Transcript {
             cx.subscribe(&composer, |t, _, ask: &Ask, cx| {
                 t.waiting.view.update(cx, |w, cx| w.act(ask.name, &ask.id, cx));
             }),
+            cx.subscribe(&composer, |t, _, to: &account::MoveTo, cx| t.ask_move(to.0.clone(), cx)),
+            cx.subscribe(&setup, |t, _, _: &SignedIn, cx| {
+                t.store.update(cx, |s, cx| s.read_fresh(cx))
+            }),
             cx.subscribe(&store, |t, _, changed: &Changed, cx| t.follow(changed, cx)),
             cx.observe(&scroller, |t, scroller, cx| {
                 let part = t.store.read(cx).chats.part.is_some();
@@ -352,6 +359,7 @@ impl Transcript {
             retry: None,
             retried: None,
             asks: Asks::new(drafts.clone()),
+            asking: None,
             drafts,
             unpaged: None,
             unpaged_later: None,
@@ -410,6 +418,7 @@ impl Transcript {
             "design": self.build_line.view.read(cx).design_state(),
             "running": self.running.view.read(cx).bridge_state(),
             "waiting": self.waiting.view.read(cx).bridge_state(),
+            "account": self.account_state(cx),
             "waitingPage": self.waiting_page.read(cx).bridge_state(cx),
             "allWork": self.work.read(cx).bridge_state(cx),
             "changes": self.changes.read(cx).bridge_state(cx),
@@ -1076,6 +1085,7 @@ impl Render for Transcript {
         let running = running.then(|| self.running.element(self.wide));
         let waiting = self.waiting.view.read(cx).shows();
         let waiting = waiting.then(|| self.waiting.element(self.wide));
+        let account = self.account_line(cx).filter(|_| archived.is_none());
         let next = next::line(&self.store, &c, cx);
         let later = later::line(&self.store, &self.drafts, &c, cx);
         let full = full::line(&self.store, &c, cx).filter(|_| archived.is_none());
@@ -1180,6 +1190,7 @@ impl Render for Transcript {
             .children(asks)
             .children(later)
             .children(running)
+            .children(account)
             .children(waiting)
             .children(next)
             .children(full)
@@ -1263,6 +1274,7 @@ impl Render for Transcript {
             .children(beside)
             .children(self.undo_back(&c, cx))
             .children(self.back_question(cx))
+            .children(self.account_question(cx))
             .children(self.bring_question(cx))
             .children(self.used.as_ref().map(|(used, _)| used.clone()))
     }

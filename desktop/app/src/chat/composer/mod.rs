@@ -24,6 +24,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tilework_gpui::Button;
 
+use crate::chat::account::MoveTo;
 use crate::chat::head::{
     Model, account_choices, can, effort_choices, effort_label, mode_choices, mode_icon, mode_label, mode_short,
     model_choices, model_label, model_row, newest_models, next_mode, permission,
@@ -34,7 +35,7 @@ use crate::chat::voice::{self, Heard, Listening, Restarts, Words};
 use crate::chat::waiting::{self, Ask};
 use crate::design::step::{DesignStep, rules::asks_for_version};
 use crate::net::by_reason;
-use crate::protocol::{ChatEvent, ClientMessage, PendingRequest};
+use crate::protocol::{AccountName, ChatEvent, ClientMessage, PendingRequest};
 use crate::shell::{RunInTerminal, frames};
 use crate::store::{Changed, Drafts, NEW, Store, restore_unsent};
 use crate::theme::kit::Tip as _;
@@ -153,6 +154,7 @@ const CHANGE: &str = "Say what to change";
 const NARROW: Pixels = px(520.);
 
 impl EventEmitter<Ask> for Composer {}
+impl EventEmitter<MoveTo> for Composer {}
 
 // The permission button of a new chat, which opens More.
 pub struct OpenMore;
@@ -919,7 +921,7 @@ impl Composer {
 
     // The model button and its menu, as Claude desktop's: the newest models with what each is for, then Effort and
     // More models.
-    fn model_menu(&self, cx: &App) -> AnyElement {
+    fn model_menu(&self, cx: &Context<Self>) -> AnyElement {
         let session = self.store.read(cx).box_session();
         let (name, level) = model_label(session);
         let model = model_row(session);
@@ -959,8 +961,18 @@ impl Composer {
         let accounts = account_choices(session);
         if let Some(on) = accounts.iter().find(|a| a.on) {
             let all = accounts.iter().map(|a| {
-                let msg = ClientMessage::SetAccount { account: a.id.clone() };
-                Entry::toggle(a.name.clone(), a.on, sends(&self.store, msg))
+                let (me, on) = (cx.weak_entity(), a.on);
+                let to = AccountName {
+                    id: a.id.clone(),
+                    name: a.name.clone(),
+                };
+                Entry::toggle(a.name.clone(), on, move |_, cx| {
+                    let _ = me.update(cx, |_, cx| {
+                        if !on {
+                            cx.emit(MoveTo(to.clone()));
+                        }
+                    });
+                })
             });
             more.push(Entry::within(format!("Account · {}", on.name), all.collect()));
         }

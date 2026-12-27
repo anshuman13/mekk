@@ -24,7 +24,8 @@ pub use events::{AgentEvent, ChatEvent, ReviewFile, ReviewHunk, Sending};
 pub use findings::{Finding, FoundCode, ReviewFindings};
 pub use flow::{BuildFlow, BuildRun, FlowLane, FlowState, FlowStep, FlowTask, SpawnedBuild, TaskCommit};
 pub use session::{
-    DangerPart, LiveChat, PendingOption, PendingQuestion, PendingRequest, RestartWait, ServerState, SessionInfo,
+    AccountName, AccountWaits, DangerPart, LiveChat, OnAccount, PendingOption, PendingQuestion, PendingRequest,
+    RestartWait, ServerState, SessionInfo,
 };
 pub use work::{WorkKind, WorkPage, WorkRow, WorkState};
 

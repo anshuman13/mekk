@@ -245,7 +245,9 @@ impl BuildPage {
                 .child(small(command, c.fg).w_full().font_family(tokens::FONT_CODE))
         });
         let why = plan.waits.clone().filter(|_| open).map(|why| small(why, c.fg_muted));
-        if check.is_none() && why.is_none() {
+        let account = plan.account.as_ref().filter(|_| open);
+        let account = account.map(|name| small(format!("Runs on {name}"), c.fg_muted));
+        if check.is_none() && why.is_none() && account.is_none() {
             return None;
         }
         let strip = div()
@@ -259,6 +261,7 @@ impl BuildPage {
             .border_b_1()
             .border_color(c.border)
             .children(check)
+            .children(account)
             .children(why);
         Some(strip)
     }

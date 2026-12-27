@@ -267,8 +267,10 @@ impl Transcript {
                             .text_color(c.fg_strong)
                             .child("What should it do?"),
                     )
+                    .children(self.account_line(cx))
                     .child(self.box_.element(self.wide))
-                    .child(self.start.clone()),
+                    .child(self.start.clone())
+                    .children(self.account_question(cx)),
             );
         };
         self.wide = self.room.min(tokens::W_COLUMN);

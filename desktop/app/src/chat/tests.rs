@@ -314,7 +314,9 @@ fn a_chat_with_two_claude_accounts_offers_both() {
             .collect::<Vec<_>>()
     };
     assert_eq!(
-        offered(json!({ "account": "main", "accounts": ["main", "alt"] })),
+        offered(json!({
+            "account": "main", "accounts": ["main", "alt"], "accountNames": { "main": "Personal", "alt": "Work" },
+        })),
         [("Personal".into(), true), ("Work".into(), false)]
     );
     assert!(offered(json!({ "account": "main", "accounts": ["main"] })).is_empty());

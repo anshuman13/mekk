@@ -314,6 +314,8 @@ export type SessionInfo = {
   pr: number | null;
   account: Account;
   accounts: Account[];
+  // What you call each of them.
+  accountNames?: Record<Account, string>;
   onAccount?: OnAccount;
   usage?: PlanUsage | null;
   provider?: Provider;

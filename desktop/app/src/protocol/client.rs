@@ -148,6 +148,9 @@ pub enum ClientMessage {
         text: String,
         id: String,
         how: serde_json::Value,
+        // The one you chose for this chat.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        account: Option<String>,
     },
     // A new chat with everything of the open one up to and with this reply.
     #[serde(rename = "new_session", rename_all = "camelCase")]

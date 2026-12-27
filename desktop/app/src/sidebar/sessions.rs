@@ -225,6 +225,7 @@ impl Sidebar {
         // Only one you put off has a second line.
         let later = state == Some(RowState::Later);
         let doing = live.filter(|_| later).and_then(|l| rules::doing(l, state));
+        let doing = doing.or_else(|| live.and_then(rules::waits));
         let put_off = live.filter(|_| later).map(|l| l.id.clone());
         let answer = put_off.map(|chat| {
             parts::answer_now(SharedString::from(format!("answer-{chat}")), &c).on_click(cx.listener(

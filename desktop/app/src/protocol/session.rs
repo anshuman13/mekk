@@ -63,6 +63,42 @@ impl SessionInfo {
     }
 }
 
+/// Protocol `AccountName`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct AccountName {
+    pub id: String,
+    pub name: String,
+}
+
+/// Why a chat waits for its account: "full", with when it has room again, or `signed_out`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct AccountWaits {
+    pub why: String,
+    pub until: Option<i64>,
+}
+
+/// The account of a chat's folder and the one it uses now.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct OnAccount {
+    pub own: AccountName,
+    pub used: AccountName,
+    // It waits for the one it uses.
+    pub waits: Option<AccountWaits>,
+    // It can go on with this one.
+    pub other: Option<AccountName>,
+    // The own account has room again.
+    pub back: bool,
+    // Why the chat could not go back.
+    pub failed: Option<String>,
+}
+
+impl SessionInfo {
+    pub fn on_account(&self) -> Option<OnAccount> {
+        serde_json::from_value(self.rest.get("onAccount")?.clone()).ok()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum PendingRequest {
@@ -182,6 +218,8 @@ pub struct LiveChat {
     pub stalled: bool,
     #[serde(default)]
     pub failed: bool,
+    // It waits for its account, with a message or a turn that was cut.
+    pub waits: Option<AccountWaits>,
     // A turn ended since the chat was last on a screen, or it was marked as unread.
     #[serde(default)]
     pub unseen: bool,
