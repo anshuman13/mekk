@@ -20,6 +20,7 @@ import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.app.DeepLink
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.hideAccount
 import no.pradhan.agentview.nativeapp.app.hub.setAccount
 import no.pradhan.agentview.nativeapp.net.AccountName
 import no.pradhan.agentview.nativeapp.net.OnAccount
@@ -35,7 +36,9 @@ internal fun ChatAccountLine(hub: Hub, chat: String, session: SessionInfo?) {
     }
     val connected by hub.connected.collectAsStateWithLifecycle()
     // The account changes between turns only.
-    AccountBanner(hub, chat, on, begins, enabled = connected && !session.running) { hub.setAccount(it.id) }
+    AccountBanner(hub, chat, on, begins, enabled = connected && !session.running, onHide = hub::hideAccount) {
+        hub.setAccount(it.id)
+    }
 }
 
 // key: what the question is about, which closes when that changes.
@@ -46,6 +49,8 @@ internal fun AccountBanner(
     on: OnAccount,
     begins: Boolean,
     enabled: Boolean,
+    // Null on the page of a new chat, which has no chat to keep it for.
+    onHide: (() -> Unit)? = null,
     onMove: (AccountName) -> Unit
 ) {
     val line = accountLine(on, begins, System.currentTimeMillis()) ?: return
@@ -64,7 +69,9 @@ internal fun AccountBanner(
                 is Does.SignIn -> signIn(does.to.id)
                 null -> Unit
             }
-        }
+        },
+        // What it waits for, or why it did not move, stays.
+        onDismiss = onHide?.takeIf { !line.warns && !hub.readOnly }
     )
     asked?.let { to ->
         MoveSheet(to, on.own.name) { yes ->

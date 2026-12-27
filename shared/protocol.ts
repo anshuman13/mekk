@@ -273,7 +273,8 @@ export type OnAccount = {
   back?: true;
   // Why the chat could not go back to its own account.
   failed?: string;
-  // A question for Mordin that went to the other account by itself. The line under its answer says so, not the box.
+  // The box has no line about it: you closed it, or it is a question for Mordin that went to the other account by
+  // itself, which the line under its answer says.
   told?: true;
   // A question for Mordin that no account has room for.
   bothFull?: true;
@@ -1387,6 +1388,8 @@ export type NewChatInfo = {
   how: StartHow;
   // The account of the folder. Not there for a provider that has only one.
   onAccount?: OnAccount;
+  // The ones it can start on.
+  accounts?: AccountName[];
   models?: SessionInfo['models'];
   capabilities?: SessionInfo['capabilities'];
 };
@@ -1426,6 +1429,8 @@ export type ClientMessage =
   | { type: 'set_effort'; effort: string }
   | { type: 'set_output_style'; style: string }
   | { type: 'set_account'; account: string }
+  // Closes the line that says which account the chat uses.
+  | { type: 'hide_account' }
   | { type: 'set_permission_mode'; mode: string }
   | { type: 'set_review'; on: boolean }
   | { type: 'set_dirs'; dirs: string[] }

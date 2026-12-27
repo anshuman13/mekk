@@ -243,7 +243,7 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
   from the next message at the latest; the permission also counts for what the agent asks to do from then on. The menu
   has the other permissions too, such as Plan. The phone has the same sheet
 - **Composer**: Attach, the mic and the permission on the left; the model button on the right ("Opus 5.6 Medium"),
-  whose menu lists the newest models with what each is for, then Effort, More models and, with two or more Claude accounts signed in, Account. Enter queues while the agent
+  whose menu lists the newest models with what each is for, then Effort, More models and, with two or more Claude accounts signed in, Account, also in a new chat. Enter queues while the agent
   works, ⌘Enter stops and sends; the end button is Stop while the box is empty and Send once it has text. Attach, the mic
   and the end button have a tooltip, for Send and Stop with the key. Tab goes from
   the text to each control and Space or Enter presses it; a new chat's box has the keys, however it was started; after a click, a pick or a closed menu the text has the keys
@@ -463,7 +463,7 @@ compiles Rust, and for chats started with In the project. Chats from before this
 On the phone, unless a line says otherwise. All of it needs a provider that supports it.
 
 - **New chat page** (`chat/start/`, `HubStart.kt`): the words on top, a row each for the project, where it works, how it
-  starts and More (the permission and how it writes), and plus and microphone beside Start, which is grey until there
+  starts, with two or more Claude accounts the account, and More (the permission and how it writes), and plus and microphone beside Start, which is grey until there
   are words. New chat on the app icon opens it too, with the keyboard up. The rows are filled in as in the last chat of
   the project (`GET /api/new-chat`). Words, files and choices are kept when you leave the page or the app stops, until
   the chat has started. No chat is made before Start. If the start fails, everything stays with the reason and Retry;

@@ -8,7 +8,8 @@ import { log } from '../../log.js';
 // "Went on at 12:10" and "From here on Personal". No transcript holds them, so Mekk keeps them, by session.
 // The apps know them by `account:` before their id and never fold them away.
 // free: only on a move, whether the own account had room when you chose another one, so it can't be back.
-// told: under an answer of Mordin, which account gave it.
+// told: the box says nothing about the account: under an answer of Mordin, which account gave it, or on a move whose
+// line over the box you closed.
 type Line = { id: string; text: string; at: number; free?: boolean; told?: true };
 
 const KEEP = 200;
@@ -28,6 +29,11 @@ export const linesOf = (session: string | null) => (session && read()[session]) 
 export function saveLines(session: string, lines: Line[]) {
   const all = read();
   write({ ...all, [session]: [...(all[session] ?? []), ...lines].slice(-KEEP) });
+}
+
+export function changeLine(session: string, line: Line) {
+  const all = read();
+  write({ ...all, [session]: (all[session] ?? []).map((l) => (l.id === line.id ? line : l)) });
 }
 
 export function dropLine(session: string, id: string) {

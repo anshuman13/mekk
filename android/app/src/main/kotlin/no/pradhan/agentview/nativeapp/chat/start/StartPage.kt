@@ -89,7 +89,7 @@ import no.pradhan.agentview.nativeapp.ui.WhileStarted
 private const val STOP_CORNER_PERCENT = 25
 private const val ADD = "Add files"
 
-internal enum class StartSheet { Project, Place, Way, More }
+internal enum class StartSheet { Project, Place, Way, Account, More }
 
 // A new chat: the words on top, and under them where it works and how it starts. Nothing is made before Start, and what
 // is on the page stays when it closes.
@@ -207,6 +207,10 @@ private fun StartRows(hub: Hub, f: Fresh, onSheet: (StartSheet) -> Unit) {
         ValueRow("git-branch", "Works", if (known) placeOf(how).label else "") { onSheet(StartSheet.Place) }
     }
     ValueRow("play", "Starts", wayOf(how).label) { onSheet(StartSheet.Way) }
+    val on = f.onAccount(info)
+    if (on != null && info?.accounts.orEmpty().size > 1) {
+        ValueRow("account", "Account", on.used.name) { onSheet(StartSheet.Account) }
+    }
     ValueRow("settings-gear", "More", if (known) moreValue(how) else "") { onSheet(StartSheet.More) }
 }
 

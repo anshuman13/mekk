@@ -59,6 +59,7 @@ const COMMANDS: Record<ClientMessage['type'], true> = {
   set_effort: true,
   set_output_style: true,
   set_account: true,
+  hide_account: true,
   set_permission_mode: true,
   set_review: true,
   set_dirs: true,

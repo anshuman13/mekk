@@ -4,7 +4,7 @@ import { errText } from '../../../../shared/util.js';
 import { providerLabel } from '../../../../shared/workspace/providers.js';
 import type { AccountUse } from '../../agent/types.js';
 import type { AgentSession } from '../session.js';
-import { asEvent, dropLine, linesOf, saveLines } from './accountLines.js';
+import { asEvent, changeLine, dropLine, linesOf, saveLines } from './accountLines.js';
 import type { UserEvent } from '../messageQueue.js';
 import type { Wait } from './accountWait.js';
 
@@ -21,6 +21,9 @@ export class AccountMove {
   private free: boolean | undefined;
   // What stands under the first answer of a question to Mordin that started on the other account.
   private note: string | undefined;
+
+  // You closed the line over the box since the last move.
+  private hidden = false;
 
   constructor(private s: AgentSession) {}
 
@@ -53,9 +56,27 @@ export class AccountMove {
   }
 
   private get told() {
-    if (this.note) return true;
+    return Boolean(this.note || this.hidden || this.last?.told);
+  }
+
+  // The line of the last move, or of Mordin's answer.
+  private get last() {
     const lines = [...linesOf(this.s.state.session.sessionId), ...this.unsaved];
-    return Boolean(lines.filter((l) => l.told || l.free !== undefined).at(-1)?.told);
+    return lines.filter((l) => l.told || l.free !== undefined).at(-1);
+  }
+
+  // It comes back when the own account does, unless it said that already.
+  hide() {
+    const { last } = this;
+    if (this.now().back) this.free = true;
+    this.hidden = true;
+    if (last) {
+      const line = { ...last, told: true as const, free: this.wasFree };
+      const { sessionId } = this.s.state.session;
+      this.unsaved = this.unsaved.map((l) => (l.id === line.id ? line : l));
+      if (sessionId) changeLine(sessionId, line);
+    }
+    this.tell();
   }
 
   startedWith(note: string) {
@@ -137,6 +158,7 @@ export class AccountMove {
       return false;
     }
     this.failed = undefined;
+    this.hidden = false;
     this.note = note;
     this.free = a !== own.id && room;
     this.s.setSession({ account: a, accounts: driver.accounts() });

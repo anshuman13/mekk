@@ -109,6 +109,8 @@ pub enum ClientMessage {
     SetAccount {
         account: String,
     },
+    // Closes the line that says which account the chat uses.
+    HideAccount,
     SetPermissionMode {
         mode: String,
     },

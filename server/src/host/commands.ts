@@ -183,6 +183,8 @@ function chatCommand(chat: AgentSession, msg: ClientMessage, on: Device): Promis
       return chat.setOutputStyle(String(msg.style));
     case 'set_account':
       return void chat.setAccount(String(msg.account));
+    case 'hide_account':
+      return chat.move.hide();
     case 'set_permission_mode':
       return void chat.setPermissionMode(msg.mode);
     case 'set_review':

@@ -37,6 +37,7 @@ import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.net.closeCmd
 import no.pradhan.agentview.nativeapp.net.contextUsageCmd
 import no.pradhan.agentview.nativeapp.net.enc
+import no.pradhan.agentview.nativeapp.net.hideAccountCmd
 import no.pradhan.agentview.nativeapp.net.interruptCmd
 import no.pradhan.agentview.nativeapp.net.laterCmd
 import no.pradhan.agentview.nativeapp.net.newSessionCmd
@@ -334,6 +335,9 @@ fun Hub.setEffort(effort: String) = post(setEffortCmd(effort), store.wanted)
 fun Hub.setOutputStyle(style: String) = post(setOutputStyleCmd(style), store.wanted)
 
 fun Hub.setAccount(account: String) = post(setAccountCmd(account), store.wanted)
+
+// Closes the line that says which account the chat uses.
+fun Hub.hideAccount() = post(hideAccountCmd(), store.wanted)
 
 fun Hub.refreshUsage() = post(usageCmd(), store.wanted)
 

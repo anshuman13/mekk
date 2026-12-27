@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Button
@@ -14,7 +17,10 @@ import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Sheet
 import io.github.anshuman13.tilework.Tokens
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.chat.account.MoveSheet
 import no.pradhan.agentview.nativeapp.chat.composer.PickRow
+import no.pradhan.agentview.nativeapp.net.AccountName
+import no.pradhan.agentview.nativeapp.net.OnAccount
 import no.pradhan.agentview.nativeapp.net.StartHow
 
 @Composable
@@ -29,6 +35,9 @@ internal fun StartSheets(hub: Hub, f: Fresh, sheet: StartSheet, onDismiss: () ->
         StartSheet.Way -> ChoiceSheet("How it starts", WAYS, wayOf(how), {
             hub.fresh.choose(StartHow(start = it.value))
         }, onDismiss)
+        StartSheet.Account -> f.onAccount(info)?.let { on ->
+            AccountSheet(on, info?.accounts.orEmpty(), hub.fresh::chooseAccount, onDismiss)
+        }
         StartSheet.More -> MoreSheet(how, info?.provider != "codex", hub.fresh::choose, onDismiss)
     }
 }
@@ -46,6 +55,35 @@ private fun ChoiceSheet(
             onPick(c)
             onDismiss()
         })
+    }
+}
+
+@Composable
+private fun AccountSheet(
+    on: OnAccount,
+    accounts: List<AccountName>,
+    onPick: (AccountName) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var asked by remember { mutableStateOf<AccountName?>(null) }
+    asked?.let { to ->
+        return MoveSheet(to, on.own.name) { yes ->
+            if (yes) onPick(to)
+            onDismiss()
+        }
+    }
+    Sheet(onDismiss, "Account", padded = false) {
+        accounts.forEach { a ->
+            ChoiceRow(a.name, null, a.id == on.used.id, onClick = {
+                // Going back to the own account never asks.
+                if (a.id == on.used.id || a.id == on.own.id) {
+                    onPick(a)
+                    onDismiss()
+                } else {
+                    asked = a
+                }
+            })
+        }
     }
 }
 

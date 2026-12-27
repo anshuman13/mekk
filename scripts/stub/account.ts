@@ -194,7 +194,9 @@ export class AccountChats {
   // The page of a new chat says the same as the chat.
   newChat(info: NewChatInfo): NewChatInfo {
     const { on } = this.state ?? {};
-    return on && on.own !== CODEX ? { ...info, onAccount: { ...home, ...(on.waits && { waits: on.waits }) } } : info;
+    if (on?.own === CODEX) return info;
+    const accounts = [WORK, PERSONAL];
+    return { ...info, accounts, onAccount: { ...home, ...(on?.waits && { waits: on.waits }) } };
   }
 
   // A new chat waits with its message, unless it was given the other account. False when nothing is full.
@@ -214,6 +216,7 @@ export class AccountChats {
     // These open another chat.
     if (!chat || ['new_session', 'open_session', 'view'].includes(msg.type)) return false;
     if (msg.type === 'set_account') this.move(chat, msg.account);
+    else if (msg.type === 'hide_account') this.uses(chat, { ...chat.on, back: undefined, told: true });
     else if (msg.type === 'unqueue') this.keep(chat.events, (e) => e.id !== msg.id);
     else if (msg.type === 'unqueue_all') this.keep(chat.events, (e) => !msg.ids.includes(e.id));
     else if (msg.type === 'prompt' || msg.type === 'queue' || msg.type === 'steer')
@@ -233,6 +236,10 @@ export class AccountChats {
     this.keep(chat.events, (e) => !waiting.includes(e));
     chat.events.push(this.event('system', `From here on ${on.used.name}`));
     for (const e of waiting) chat.events.push({ ...e, queued: false } as ChatEvent);
+    this.uses(chat, on);
+  }
+
+  private uses(chat: { on: OnAccount }, on: OnAccount) {
     if (this.fresh && chat === this.fresh) this.fresh.on = on;
     else if (this.state) this.state.on = on;
   }

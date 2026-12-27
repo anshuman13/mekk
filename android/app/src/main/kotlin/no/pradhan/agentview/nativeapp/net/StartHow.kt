@@ -32,7 +32,9 @@ data class NewChatInfo(
     val copies: Boolean = false,
     val how: StartHow = StartHow(),
     // The account of the folder, null for a provider that has only one.
-    val onAccount: OnAccount? = null
+    val onAccount: OnAccount? = null,
+    // The ones it can start on.
+    val accounts: List<AccountName> = emptyList()
 )
 
 // GET /api/folders: the names of the folders in one, without `parent` in the home folder.

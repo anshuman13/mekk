@@ -183,7 +183,15 @@ impl Transcript {
         // The account changes between turns only.
         let off = store.away || store.box_session().running == Some(true);
         let tone = if line.warns { Tone::Warn } else { Tone::Neutral };
+        // What it waits for, or why it did not move, stays. A new chat's page has no chat to keep it for.
+        let closes = !line.warns && store.fresh().is_none();
         let banner = Banner::new("account", tone, line.text);
+        let banner = match closes {
+            true => banner.on_close(cx.listener(|t, _, _, cx| {
+                t.store.update(cx, |s, cx| s.send(ClientMessage::HideAccount, cx));
+            })),
+            false => banner,
+        };
         let banner =
             match line.does {
                 Some(does) => banner.button(Button::new("account-does", does.label()).disabled(off).on_click(

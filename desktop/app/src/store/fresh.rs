@@ -61,6 +61,8 @@ pub struct NewChatInfo {
     // The account of the folder, None for a provider that has only one.
     #[serde(rename = "onAccount")]
     pub on_account: Option<OnAccount>,
+    // The ones it can start on.
+    pub accounts: Vec<AccountName>,
     pub models: Value,
     pub capabilities: Value,
 }
@@ -140,6 +142,7 @@ impl Fresh {
     // Fills in what the box shows.
     fn fill(&mut self) {
         let how = self.how();
+        let account = self.on_account().map(|on| on.used.id);
         let s = &mut self.session;
         s.cwd = Some(self.cwd.clone());
         s.model = how.model;
@@ -150,6 +153,12 @@ impl Fresh {
         if let Some(branch) = &self.info.branch {
             s.rest.insert("tree".into(), json!({ "branch": branch }));
         }
+        let accounts = &self.info.accounts;
+        let ids: Vec<&str> = accounts.iter().map(|a| a.id.as_str()).collect();
+        let names: serde_json::Map<_, _> = accounts.iter().map(|a| (a.id.clone(), json!(a.name))).collect();
+        s.rest.insert("account".into(), json!(account));
+        s.rest.insert("accounts".into(), json!(ids));
+        s.rest.insert("accountNames".into(), json!(names));
         s.rest.insert("models".into(), self.info.models.clone());
         s.rest.insert("capabilities".into(), self.info.capabilities.clone());
     }
@@ -267,6 +276,7 @@ impl Store {
         let Some(f) = &mut self.fresh else { return };
         let own = f.info.on_account.as_ref().map(|on| on.own.id.clone());
         f.account = own.filter(|own| *own != to.id).map(|own| (own, to.clone()));
+        f.fill();
         self.tell(Changed::all(), true, cx);
     }
 

@@ -97,7 +97,8 @@ signed out later. When that account is full or signed out, the chat waits (`sess
 - At that time, or within a minute when there is room earlier or you signed in, the chat reads the live usage, goes on with
   your message and says "Went on at 12:10". Still full, the line takes the new time. The wait survives a restart, and Stop ends it
 - Go on, and another account in the Account menu, ask first, because everything in the chat goes there. It counts for that chat
-  only. The line then has Go back to Work, and says when Work is back. When going back fails it says why, with Retry. When the
+  only. The line then has Go back to Work, and says when Work is back. Its x closes it for this chat in both apps, until
+  Work is back or there is something new to say. When going back fails it says why, with Retry. When the
   other account does not start, the chat says so, stays where it was, and your message waits again
 - A new chat says the same before you send, and its page asks again every minute while it is open
 - Summaries, names and commit messages wait for the account too, and never use the other one

@@ -906,6 +906,8 @@ fun setOutputStyleCmd(style: String) = cmd("set_output_style") { put("style", st
 fun usageCmd() = cmd("usage")
 fun contextUsageCmd() = cmd("context_usage")
 fun setAccountCmd(account: String) = cmd("set_account") { put("account", account) }
+
+fun hideAccountCmd() = cmd("hide_account")
 fun setModeCmd(mode: String) = cmd("set_permission_mode") { put("mode", mode) }
 fun setReviewCmd(on: Boolean) = cmd("set_review") { put("on", on) }
 fun setDirsCmd(dirs: List<String>) = cmd("set_dirs") { put("dirs", JsonArray(dirs.map { JsonPrimitive(it) })) }
