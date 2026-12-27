@@ -535,7 +535,8 @@ list shows and the search finds is in both apps (`rules.rs`, `BoardLogic.kt`).
 Both apps open it on a list: what waits for you with one button, the tasks in progress (five, then Show all) and the projects.
 The columns, on the phone a tab for each status, are behind its menu, and each device remembers the choice.
 
-- A card is an `items` row with status `card`, so it syncs and shows in Search, as Board, but not in Tasks or Today
+- A card is an `items` row with status `card`, so it syncs and shows in Search, as Board, but not in Tasks or Today.
+  The search of Tasks finds it too, without a tick: it is done on its own page
 - The stored columns are `ideas`, `planned`, `building` and `done`. A missing or unknown value is Unrefined, `check` from
   before is In progress, and a card stored as `dropped` is not on the board
 - A new card lands in Unrefined, also when an agent makes it with the `board` tool; the plus of a column makes it there

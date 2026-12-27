@@ -49,6 +49,7 @@ import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
+import no.pradhan.agentview.nativeapp.codex.board.CARD
 import no.pradhan.agentview.nativeapp.codex.overview.isAsk
 import no.pradhan.agentview.nativeapp.codex.search.checkLabel
 import no.pradhan.agentview.nativeapp.codex.search.matchHits
@@ -218,7 +219,7 @@ fun TaskRowView(
         rowLead(row, picking),
         line = rowLine(row, end, now, mark, actions.store),
         time = endText(row, end, now),
-        onRing = ring.takeIf { row.status != "note" },
+        onRing = ring.takeIf { ticks(row) },
         ringLabel = checkLabel(row, isClosed(row), picking != null, picking?.selected == true),
         lined = lined,
         start = if (act) doneSwipe { actions.done(current) } else null,
@@ -226,6 +227,9 @@ fun TaskRowView(
         menu = menu.takeIf { picking == null }
     )
 }
+
+// A task of the Board is done on its own page: a tick here would take it off the Board.
+private fun ticks(row: Row) = row.status != "note" && row.status != CARD
 
 private fun ringTapped(row: Row, actions: TaskActions) = when (row.status) {
     "dismissed" -> actions.restore(row)
@@ -235,7 +239,7 @@ private fun ringTapped(row: Row, actions: TaskActions) = when (row.status) {
 
 // While rows are picked a square in place of the ring says which are.
 private fun rowLead(row: Row, picking: RowPick?) = when {
-    row.status == "note" -> RowLead.Blank
+    !ticks(row) -> RowLead.Blank
     picking != null -> RowLead.Tick(picking.selected)
     else -> RowLead.Ring(taskRing(row))
 }
