@@ -2,6 +2,7 @@
 
 package no.pradhan.agentview.nativeapp.app
 
+import no.pradhan.agentview.nativeapp.app.menu.DEPLOY_ROUTE
 import no.pradhan.agentview.nativeapp.app.menu.listRoute
 
 enum class Tab(val route: String, val label: String) {
@@ -40,12 +41,15 @@ fun placeFor(link: DeepLink, chat: Place): Place? = when {
     link.row != null -> if (taskOf(link) != null) Place(Tab.Tasks.route) else Place(link.row)
     link.action == Shortcut.ADD_TASK -> HOME
     link.action == Shortcut.NEW_CHAT -> Place(NEW_ROUTE)
-    link.chat != null || link.session != null -> chat
+    link.chat != null || link.session != null -> chatPage(link, chat)
     link.page == "sketches" -> Place("more/sketches", link.sketch.orEmpty())
     link.page == "settings" -> Place("more/settings", settingsGroup(link.slug).orEmpty())
     link.page != null -> Place("more/${link.page}")
     else -> viewPlace(link.view, chat)
 }
+
+// The chat, or Going live of its project.
+private fun chatPage(link: DeepLink, chat: Place) = if (link.page == "deploy") Place(DEPLOY_ROUTE) else chat
 
 // The task a link opens over Tasks.
 fun taskOf(link: DeepLink) = link.row?.takeIf { it.startsWith("task:") }?.substringAfter(':')

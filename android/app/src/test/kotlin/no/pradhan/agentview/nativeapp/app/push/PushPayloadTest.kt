@@ -10,8 +10,10 @@ import no.pradhan.agentview.nativeapp.app.HOME
 import no.pradhan.agentview.nativeapp.app.NoticeAsk
 import no.pradhan.agentview.nativeapp.app.NoticeKind
 import no.pradhan.agentview.nativeapp.app.PLAN_READY
+import no.pradhan.agentview.nativeapp.app.Place
 import no.pradhan.agentview.nativeapp.app.hub.isGone
 import no.pradhan.agentview.nativeapp.app.listOfRow
+import no.pradhan.agentview.nativeapp.app.menu.DEPLOY_ROUTE
 import no.pradhan.agentview.nativeapp.app.parseDeepLink
 import no.pradhan.agentview.nativeapp.app.placeFor
 import no.pradhan.agentview.nativeapp.app.quiet.Quiet
@@ -40,7 +42,9 @@ class PushPayloadTest {
 
     @Test fun theSharedPayloadsBecomeNotices() {
         assertEquals(11, cases.size)
-        assertEquals("deploy", shared("a deploy that is out opens its page").page)
+        val out = parseDeepLink(notice(shared("a deploy that is out opens its page")).link)!!
+        assertEquals(DeepLink(chat = "c1", page = "deploy", mac = MAC), out)
+        assertEquals(Place(DEPLOY_ROUTE), placeFor(out, HOME))
         assertTrue(shared("the message of the morning").morning)
         val done = notice(shared("a finished chat"))
         val texts = done.run { listOf(title, body, sub) }

@@ -290,7 +290,7 @@ private fun CopyFilePage(
     KeepFresh(hub, chat, reload)
     val changed = f.state == CopyState.CHANGED
     val others = listOfNotNull(
-        NamedPress("Keep mine", onKeep).takeIf { changed && !mine },
+        NamedPress("Keep mine", run = onKeep).takeIf { changed && !mine },
         NamedPress("Use the copy") { onBack(true) }.takeIf { changed && !hub.readOnly }
     )
     Column(Modifier.fillMaxSize()) {

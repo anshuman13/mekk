@@ -68,7 +68,7 @@ val TOOLS = listOf(
         listOf(
             MenuPage("more/sketches", "Sketches", "paintcan"),
             MenuPage(MCP_ROUTE, "MCP servers", "plug"),
-            MenuPage(DEPLOY_ROUTE, "Deploy", "rocket"),
+            MenuPage(DEPLOY_ROUTE, "Going live", "rocket"),
         )
     ),
     MenuGroup("Mordin", listOf(MenuPage(STATUS, "Status", "pulse"))),
@@ -86,7 +86,7 @@ fun featureOf(route: String) = when {
     else -> "page:${route.substringAfter('/')}"
 }
 
-// Without the hidden pages, and without Deploy where the Mac has none. A group with nothing left goes too.
+// Without the hidden pages, and without Going live where the Mac has none. A group with nothing left goes too.
 fun shownGroups(groups: List<MenuGroup>, deploy: Boolean, hidden: Collection<String>) = groups.map { g ->
     MenuGroup(
         g.label,

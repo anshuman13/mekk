@@ -495,7 +495,7 @@ private fun MorePage(page: String, id: String, hub: Hub, onBack: () -> Unit) = w
     "changes" -> ChangesScreen(hub, onBack)
     "github" -> PullsScreen(hub, onBack, id.toIntOrNull())
     "terminal" -> TerminalScreen(hub, onBack)
-    "deploy" -> DeployScreen(hub, onBack)
+    "deploy" -> DeployScreen(hub, id, onBack)
     "mcp" -> McpScreen(hub, onBack)
     "sketches" -> SketchesScreen(hub, id, onBack)
     "travel" -> TravelScreen(hub, onBack)

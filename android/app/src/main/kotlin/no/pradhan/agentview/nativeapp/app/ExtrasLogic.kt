@@ -185,9 +185,10 @@ private fun part(s: String) = URLEncoder.encode(s, "UTF-8")
 
 fun chatLink(id: String) = "agentview://open?chat=${part(id)}"
 
-// With what finds the chat on the Mac that sent the push, also when it is closed there.
-fun pushedChatLink(id: String, session: String, mac: String) = chatLink(id) +
-    (if (session.isEmpty()) "" else "&session=${part(session)}") + (if (mac.isEmpty()) "" else "&mac=${part(mac)}")
+// With what finds the chat on the Mac that sent the push, also when it is closed there, and the page to show after it.
+fun pushedChatLink(id: String, session: String, mac: String, page: String = "") = chatLink(id) +
+    listOf("session" to session, "mac" to mac, "page" to page).filter { it.second.isNotEmpty() }
+        .joinToString("") { (name, value) -> "&$name=${part(value)}" }
 
 // `type` is task, meeting or routine.
 fun rowLink(type: String, key: String) = "agentview://open?$type=${part(key)}"

@@ -72,7 +72,7 @@ fun StepWords(
     StepWords(s.title, s.under, s.main?.let(press), listOfNotNull(s.second?.let(press)), modifier, enabled, more = more)
 }
 
-class NamedPress(val label: String, val run: () -> Unit)
+class NamedPress(val label: String, val icon: String? = null, val run: () -> Unit)
 
 // The title of a step with `end` beside it, its line with `more` under it, and its buttons. `main` is filled.
 @Composable
@@ -91,8 +91,8 @@ fun StepWords(
     more()
     if (main == null && others.isEmpty()) return@Column
     ButtonRow(Modifier.padding(vertical = Tokens.sp4)) {
-        main?.let { Button(it.label, it.run, variant = ButtonVariant.Filled, enabled = enabled) }
-        others.forEach { Button(it.label, it.run, enabled = enabled) }
+        main?.let { Button(it.label, it.run, variant = ButtonVariant.Filled, icon = it.icon, enabled = enabled) }
+        others.forEach { Button(it.label, it.run, icon = it.icon, enabled = enabled) }
     }
 }
 

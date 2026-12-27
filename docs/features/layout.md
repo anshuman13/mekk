@@ -106,7 +106,7 @@ On the way back to Home, the meetings list and Search Mordin, the row you opened
   button too, and Sessions does not. Back closes the menu first, and Back from a page opened from it returns to the page under it. A link that opens a
   page closes the menu. While a server restart waits, the button has a dot and Settings says "Server restart waiting"
 - **Tools**, from the menu: Files, Terminal, Source control and Pull requests under Project, Sketches, MCP servers and
-  Deploy under Agents, and [Status](hub.md#mordin) under Mordin. A line under a row shows only where something is up, such
+  Going live under Agents, and [Status](hub.md#mordin) under Mordin. A line under a row shows only where something is up, such
   as "3 changed files" or a calendar that does not sync. Back from a tool returns to Tools. Without the Mac only Status opens
 - **Bottom bar**: the selected tab has a filled pill and the text's own colour. A chat has
   the composer there. Empty and without the keyboard the composer is one row: +, the text and the mic, with Stop while running. While you type the text has the full
@@ -265,7 +265,7 @@ host, as in notification clicks, opens that chat in the desktop app (`desktop/ap
 `&page=deploy` Going live in its project; any other link
 only raises the window.
 
-## Deploy, Pull requests and MCP servers
+## Going live, Pull requests and MCP servers
 
 **Going live** (only with `deployUrl` set in `~/.mekk/settings.json`) says which changes of main customers do not have yet:
 "3 changes are not out", how the checks went, the newest five changes by title with Show all, and the places with what runs there. It is about the
@@ -283,6 +283,8 @@ first production place that main is not out on. An environment is production whe
 - You are told how each deploy you started in Mekk ended, also after a restart; a press opens Going live
 - When GitHub does not answer, the last state shows with its time and nothing can be sent
 - Without a deploy file, Let the agent write it asks the open chat for one
+
+Both apps show the same step of a deploy, whichever started it.
 
 Each place opens its own page: what runs there, since when and by whom, and in its menu Put back with the day of the version
 before. A version that was taken back is never offered, and the question says what was left out. A place that takes branches

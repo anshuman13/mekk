@@ -3,7 +3,6 @@ package no.pradhan.agentview.nativeapp.ops
 import io.github.anshuman13.tilework.BadgeTone
 import io.github.anshuman13.tilework.DotState
 import io.github.anshuman13.tilework.plural
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
@@ -12,132 +11,12 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import no.pradhan.agentview.nativeapp.chat.composer.ACCOUNT_LABEL
-import no.pradhan.agentview.nativeapp.codex.clock
-import no.pradhan.agentview.nativeapp.codex.dayStart
-import no.pradhan.agentview.nativeapp.codex.tasks.longDate
 import no.pradhan.agentview.nativeapp.net.ChatEvent
 import no.pradhan.agentview.nativeapp.net.Connector
 import no.pradhan.agentview.nativeapp.net.ConnectorGroup
 import no.pradhan.agentview.nativeapp.net.McpServer
 import no.pradhan.agentview.nativeapp.net.McpTool
 import no.pradhan.agentview.nativeapp.net.protocolJson
-import no.pradhan.agentview.nativeapp.ui.agoShort
-import no.pradhan.agentview.nativeapp.ui.isoMillis
-
-// shared/protocol.ts Deploy types.
-@Serializable data class DeployRecord(
-    val id: Long = 0,
-    val sha: String = "",
-    val ref: String = "",
-    val state: String = "",
-    val description: String = "",
-    val at: String = "",
-    val by: String = "",
-    val url: String = ""
-)
-
-@Serializable data class DeployEnv(
-    val name: String,
-    val label: String = name,
-    val production: Boolean = false,
-    val defaultBranchOnly: Boolean = false,
-    val deployed: DeployRecord? = null,
-    val latest: DeployRecord? = null,
-    val rollbackTo: DeployRecord? = null,
-    val skipped: List<String> = emptyList(),
-    val history: List<DeployRecord> = emptyList(),
-    val changes: List<DeployChange> = emptyList()
-)
-
-@Serializable data class DeployChange(val title: String = "", val by: String = "", val at: String = "")
-
-@Serializable data class DeployVersion(
-    val ref: String,
-    val sha: String,
-    val question: String,
-    val detail: String = ""
-)
-
-@Serializable data class DeployHead(val sha: String = "", val branch: String = "")
-
-@Serializable data class DeployStatus(
-    val apps: List<String> = emptyList(),
-    val app: String = "",
-    val repo: String = "",
-    val serviceUrl: String = "",
-    val head: DeployHead = DeployHead(),
-    val envs: List<DeployEnv> = emptyList()
-)
-
-@Serializable data class DeployJob(
-    val id: String = "",
-    val lines: List<String> = emptyList(),
-    val done: Boolean = false,
-    val ok: Boolean = false,
-    val url: String = ""
-)
-
-fun parseDeploy(body: String): DeployStatus = protocolJson.decodeFromString(DeployStatus.serializer(), body)
-fun parseDeployVersion(body: String): DeployVersion =
-    protocolJson.decodeFromString(DeployVersion.serializer(), body)
-fun parseDeployJob(body: String): DeployJob = protocolJson.decodeFromString(DeployJob.serializer(), body)
-
-private const val SHORT_SHA_LENGTH = 7
-
-fun shortSha(sha: String) = sha.take(SHORT_SHA_LENGTH)
-
-fun envMeta(env: DeployEnv, s: DeployStatus, now: Long): String {
-    val d = env.deployed ?: return "Nothing deployed"
-    return "${d.ref.ifEmpty { s.head.branch }} · ${agoShort(isoMillis(d.at), now, " ago")}" +
-        (if (d.by.isNotEmpty()) " by ${d.by}" else "") + (if (d.sha == s.head.sha) " · up to date" else "")
-}
-
-fun envBadge(env: DeployEnv): Pair<String, BadgeTone>? {
-    val latest = env.latest ?: return null
-    val state = latest.state
-    if (state.isEmpty() || state == "inactive" || (latest.id == env.deployed?.id && state == "success")) return null
-    return when (state) {
-        "success" -> "Deployed" to BadgeTone.Done
-        "failure", "error" -> "Failed" to BadgeTone.Failed
-        else -> "Deploying" to BadgeTone.Running
-    }
-}
-
-// "Put back 6 January", with the time where the version that runs now is of the same day.
-fun putBack(to: Long, runs: Long, now: Long) =
-    "Put back ${longDate(to, now)}" + if (dayStart(to) == dayStart(runs)) " ${clock(to)}" else ""
-
-// Which versions are left out because they were taken back, for the question.
-fun leftOut(skipped: List<Long>, now: Long) = when (skipped.size) {
-    0 -> ""
-    1 -> "The version of ${longDate(skipped[0], now)} was taken back once, so it is left out."
-    else -> "${skipped.size} versions were taken back once, so they are left out."
-}
-
-fun deployWarning(env: DeployEnv) = when {
-    env.production -> "This is a production environment."
-    env.defaultBranchOnly -> "Only the default branch deploys here."
-    else -> null
-}
-
-// `sha` is the commit the question showed: the server sends no other.
-fun deployBody(app: String, env: String, v: DeployVersion) = buildJsonObject {
-    put(
-        "app",
-        app
-    )
-    put("env", env)
-    put("ref", v.ref)
-    put("sha", v.sha)
-}.toString()
-fun rollbackBody(app: String, env: String, sha: String) = buildJsonObject {
-    put(
-        "app",
-        app
-    )
-    put("env", env)
-    put("sha", sha)
-}.toString()
 
 // connector and source: a provider's own app (Codex's ChatGPT apps) and the group it is listed under.
 data class McpRow(

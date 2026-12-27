@@ -11,10 +11,16 @@ import no.pradhan.agentview.nativeapp.workspace.pageRepo
 
 // The one action of a setup empty state: asks the chat on screen to do the setup.
 @Composable
-fun SetupButton(hub: Hub, kind: String, repo: String = pageRepo(hub), mcpCommand: String = "") {
+fun SetupButton(
+    hub: Hub,
+    kind: String,
+    repo: String = pageRepo(hub),
+    mcpCommand: String = "",
+    label: String? = null
+) {
     val provider by hub.store.state.select { it.session?.provider }
     Button(
-        "Set up with ${providerLabel(provider)}",
+        label ?: "Set up with ${providerLabel(provider)}",
         { hub.askChat(setupPrompt(kind, repo, mcpCommand)) },
         variant = ButtonVariant.Filled,
         enabled = !hub.readOnly

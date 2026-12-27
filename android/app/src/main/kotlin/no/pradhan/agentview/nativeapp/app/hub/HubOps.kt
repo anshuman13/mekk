@@ -3,7 +3,6 @@ package no.pradhan.agentview.nativeapp.app.hub
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
-import no.pradhan.agentview.nativeapp.net.ApiError
 import no.pradhan.agentview.nativeapp.net.ConnectorGroup
 import no.pradhan.agentview.nativeapp.net.Finding
 import no.pradhan.agentview.nativeapp.net.McpServer
@@ -11,7 +10,7 @@ import no.pradhan.agentview.nativeapp.net.ReviewFindings
 import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.net.enc
 import no.pradhan.agentview.nativeapp.ops.ActedPull
-import no.pradhan.agentview.nativeapp.ops.DeployJob
+import no.pradhan.agentview.nativeapp.ops.DeployBranch
 import no.pradhan.agentview.nativeapp.ops.DeployStatus
 import no.pradhan.agentview.nativeapp.ops.DeployVersion
 import no.pradhan.agentview.nativeapp.ops.PrCheck
@@ -23,14 +22,15 @@ import no.pradhan.agentview.nativeapp.ops.connectorToggleBody
 import no.pradhan.agentview.nativeapp.ops.connectorToggled
 import no.pradhan.agentview.nativeapp.ops.deployBody
 import no.pradhan.agentview.nativeapp.ops.fixBody
+import no.pradhan.agentview.nativeapp.ops.fixMainBody
 import no.pradhan.agentview.nativeapp.ops.mcpAuthUrl
 import no.pradhan.agentview.nativeapp.ops.mcpGroupBody
 import no.pradhan.agentview.nativeapp.ops.mcpStatusCmd
 import no.pradhan.agentview.nativeapp.ops.openConnectorsBody
 import no.pradhan.agentview.nativeapp.ops.parseActedPull
+import no.pradhan.agentview.nativeapp.ops.parseBranches
 import no.pradhan.agentview.nativeapp.ops.parseConnectorGroups
 import no.pradhan.agentview.nativeapp.ops.parseDeploy
-import no.pradhan.agentview.nativeapp.ops.parseDeployJob
 import no.pradhan.agentview.nativeapp.ops.parseDeployVersion
 import no.pradhan.agentview.nativeapp.ops.parseMcp
 import no.pradhan.agentview.nativeapp.ops.parsePullChat
@@ -42,41 +42,45 @@ import no.pradhan.agentview.nativeapp.ui.loadErrorText
 import no.pradhan.agentview.nativeapp.workspace.findingBody
 import no.pradhan.agentview.nativeapp.workspace.parseFindings
 
-suspend fun Hub.deployJob(id: String): DeployJob = parseDeployJob(read("/api/deploy/job/$id"))
+// The last status of Going live, so that the page of a place starts with what the page before it showed.
+class DeployKept {
+    var chat = ""
+    var app = ""
+    var status: DeployStatus? = null
+}
 
 suspend fun Hub.deployStatus(app: String): DeployStatus = parseDeploy(
     read("/api/deploy/status" + if (app.isNotEmpty()) "?app=${enc(app)}" else "")
 )
 
-// What a deploy of `ref` (main when empty) would send, and what to ask first.
-suspend fun Hub.deployVersion(app: String, env: String, ref: String): DeployVersion = parseDeployVersion(
-    read("/api/deploy/version?app=${enc(app)}&env=${enc(env)}&ref=${enc(ref)}")
+// What a deploy of `ref` (main when empty) would send, and what to ask first. `seen` is the main the page shows.
+suspend fun Hub.deployVersion(app: String, env: String, ref: String, seen: String): DeployVersion = parseDeployVersion(
+    read("/api/deploy/version?app=${enc(app)}&env=${enc(env)}&ref=${enc(ref)}&seen=${enc(seen)}")
 )
 
-// Why the server sent nothing goes to `refused` in place of a notice.
-fun Hub.runDeploy(
-    app: String,
-    env: String,
-    v: DeployVersion,
-    refused: (String) -> Unit,
-    done: (DeployJob?) -> Unit
-) {
-    var out: DeployJob? = null
+suspend fun Hub.deployBranches(app: String, query: String): List<DeployBranch> = parseBranches(
+    read("/api/deploy/branches?app=${enc(app)}&q=${enc(query)}")
+)
+
+// Hands over whether it was sent, and why not when the server or the way there says so.
+private fun Hub.sendDeploy(path: String, body: String, done: (sent: Boolean, why: String?) -> Unit) {
     var why: String? = null
     writes.run("Could not start the deploy", {
-        try {
-            out = parseDeployJob(api.post("/api/deploy/run", deployBody(app, env, v), pageChat, slow = true))
-        } catch (e: ApiError) {
-            why = loadErrorText(e.message.orEmpty())
+        attempt { api.post(path, body, pageChat, slow = true) }.onFailure {
+            why = loadErrorText(it.message.orEmpty()).ifEmpty { "Could not start the deploy" }
         }
-    }) {
-        why?.let(refused)
-        done(out)
-    }
+    }) { ok -> done(ok && why == null, why) }
 }
 
-fun Hub.rollbackDeploy(app: String, env: String, sha: String, done: (DeployJob?) -> Unit) =
-    write("/api/deploy/rollback", rollbackBody(app, env, sha), "Could not start the deploy", ::parseDeployJob, done)
+fun Hub.runDeploy(app: String, env: String, v: DeployVersion, done: (Boolean, String?) -> Unit) =
+    sendDeploy("/api/deploy/run", deployBody(app, env, v), done)
+
+fun Hub.rollbackDeploy(app: String, env: String, sha: String, done: (Boolean, String?) -> Unit) =
+    sendDeploy("/api/deploy/rollback", rollbackBody(app, env, sha), done)
+
+// A folder of its own at main's newest commit, and what to ask there about its failed checks.
+fun Hub.fixMain(app: String, done: (PullChat?) -> Unit) =
+    pullChat("/api/deploy/fix", fixMainBody(app), "Could not start the chat", done)
 
 suspend fun Hub.reviewFindings(target: String): ReviewFindings? = parseFindings(
     read("/api/findings?target=${enc(target)}")

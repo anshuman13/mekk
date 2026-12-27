@@ -7,8 +7,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import no.pradhan.agentview.nativeapp.app.CHAT_ROUTE
 import no.pradhan.agentview.nativeapp.app.DeepLink
 import no.pradhan.agentview.nativeapp.app.HOME
+import no.pradhan.agentview.nativeapp.app.Place
 import no.pradhan.agentview.nativeapp.app.away.useMac
 import no.pradhan.agentview.nativeapp.app.listOfRow
+import no.pradhan.agentview.nativeapp.app.menu.DEPLOY_ROUTE
 import no.pradhan.agentview.nativeapp.app.placeFor
 import no.pradhan.agentview.nativeapp.app.push.sameAddress
 import no.pradhan.agentview.nativeapp.codex.CodexState
@@ -54,11 +56,16 @@ private suspend fun Hub.followChat(l: DeepLink, chat: String) {
     if (mac != null && !sameAddress(mac, origin.value)) useMac(mac)
     link.value = l
     link.first { it == null }
-    if (!isClosed(chat) || history.value.top.let { it.route != CHAT_ROUTE || it.id != chat }) return
+    if (!isClosed(chat) || !stands(l, chat)) return
     val session = l.session?.takeIf { s ->
         attempt { api.sessions() }.getOrNull()?.any { it.sessionId == s } != false
     }
     link.value = DeepLink(view = if (session != null && openSaved(session)) "agents" else "sessions")
+}
+
+// Whether the page the link opened still shows.
+private fun Hub.stands(l: DeepLink, chat: String) = history.value.top.let {
+    if (l.page == "deploy") it == Place(DEPLOY_ROUTE) else it.route == CHAT_ROUTE && it.id == chat
 }
 
 // False while the Mac has not answered. Its list can be from before the chat started, so it gets a moment.

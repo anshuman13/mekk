@@ -389,6 +389,7 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
     val askSide = MutableStateFlow<String?>(null)
 
     internal val pullCache = PullCache()
+    internal val deployKept = DeployKept()
 
     internal val foregroundNow = MutableStateFlow(false)
 

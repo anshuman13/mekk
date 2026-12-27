@@ -218,7 +218,7 @@ or instrument page over the server's `/api/finance*` routes, `net/finance.rs`; `
 `personal/rules.rs` port the shared finance view logic with `finance.json`, `market.json`, `money.json`,
 `personal.json` and `world.json`), `travel/` (the Travel page: the trip list, a trip's itinerary, checklist, receipts and notes over
 `/api/travel*`, `net/travel.rs`; `rules.rs` ports the page's part of `shared/travel/travel.ts` with `travel.json`),
-`ops/` (Going live in `ops/deploy/`, whose `words.rs` runs against `going-live.json`, Pull requests, MCP servers and Usage over the chat's ops routes, `net/ops.rs`; `mcp_rules.rs`,
+`ops/` (Going live in `ops/deploy/`, whose `words.rs` runs against `going-live.json` as Android's `ops/DeployLogic.kt` does, Pull requests, MCP servers and Usage over the chat's ops routes, `net/ops.rs`; `mcp_rules.rs`,
 `usage.rs` and `github.rs` hold the page rules, run against `mcp-groups.json`, `mcp-detail.json`, `toggle-connector.json`
 and `usage.json`),
 `settings/` (Settings: Appearance, Editor, Models, Macs, Tools and About groups; `prefs.rs` keeps
