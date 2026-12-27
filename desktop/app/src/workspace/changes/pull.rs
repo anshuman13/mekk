@@ -166,6 +166,11 @@ impl Changes {
         );
     }
 
+    // The form for the branch as it is, also without a push from here.
+    pub fn new_pull(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_form(window, cx);
+    }
+
     fn close_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(form) = self.pulls.get_mut(&self.chat) {
             form.open = false;

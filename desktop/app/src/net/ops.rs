@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 use super::Api;
 use crate::ops::data::{
-    ConnectorGroup, DeployBranch, DeployStatus, DeployVersion, McpRow, MergedPull, PullChat, PullDetail, PullEvent,
-    PullRequest, PullReview, UsageReport,
+    ConnectorGroup, DeployBranch, DeployStatus, DeployVersion, McpRow, MergedPull, PullAt, PullChat, PullDetail,
+    PullEvent, PullList, PullReview, UsageReport,
 };
 
 const WAIT: Duration = Duration::from_secs(30);
@@ -83,63 +83,76 @@ impl Api {
         Ok(v["authUrl"].is_string())
     }
 
-    pub fn gh_prs(&self, chat: &str, fresh: bool) -> Result<Vec<PullRequest>, String> {
-        let q = [("chat", chat), ("fresh", if fresh { "1" } else { "" })];
-        parse(self.json_call("GET", "/api/gh/prs", &q, &Value::Null, SLOW)?)
+    // GET /api/gh/pulls: those of all projects.
+    pub fn gh_pulls(&self, fresh: bool) -> Result<PullList, String> {
+        let q = [("fresh", if fresh { "1" } else { "" })];
+        parse(self.json_call("GET", "/api/gh/pulls", &q[usize::from(!fresh)..], &Value::Null, SLOW)?)
     }
 
-    pub fn gh_pr(&self, chat: &str, number: u64) -> Result<PullDetail, String> {
-        let path = format!("/api/gh/pr/{number}");
-        parse(self.json_call("GET", &path, &[("chat", chat)], &Value::Null, SLOW)?)
+    fn gh_get(&self, at: &PullAt, what: &str, more: &[(&str, &str)]) -> Result<Value, String> {
+        let path = format!("/api/gh/pr/{}{what}", at.number);
+        let q = [&[("dir", at.dir.as_str()), ("chat", at.chat.as_str())], more].concat();
+        self.json_call("GET", &path, &q, &Value::Null, SLOW)
     }
 
-    // GET /api/gh/pr/:n/head: the newest commit in it, and when your review changed last.
-    pub fn gh_head(&self, chat: &str, number: u64) -> Result<(String, u64), String> {
-        let path = format!("/api/gh/pr/{number}/head");
-        let v = self.json_call("GET", &path, &[("chat", chat)], &Value::Null, SLOW)?;
+    fn gh_post(&self, at: &PullAt, act: &str, body: &Value, wait: Duration) -> Result<Value, String> {
+        let path = format!("/api/gh/pr/{}/{act}", at.number);
+        let q = [("dir", at.dir.as_str()), ("chat", at.chat.as_str())];
+        self.json_call("POST", &path, &q, body, wait)
+    }
+
+    pub fn gh_pr(&self, at: &PullAt) -> Result<PullDetail, String> {
+        parse(self.gh_get(at, "", &[])?)
+    }
+
+    // The newest commit in it, and when your review changed last.
+    pub fn gh_head(&self, at: &PullAt) -> Result<(String, u64), String> {
+        let v = self.gh_get(at, "/head", &[])?;
         let sha = v["sha"].as_str().unwrap_or_default().to_owned();
         Ok((sha, v["changed"].as_u64().unwrap_or_default()))
     }
 
+    // The text of a file at a commit, for the lines that a patch leaves out.
+    pub fn gh_file(&self, at: &PullAt, path: &str, sha: &str) -> Result<String, String> {
+        let v = self.gh_get(at, "/file", &[("path", path), ("sha", sha)])?;
+        Ok(v["content"].as_str().unwrap_or_default().to_owned())
+    }
+
+    // What one of its commits changed, as a patch.
+    pub fn gh_commit(&self, at: &PullAt, sha: &str) -> Result<String, String> {
+        let v = self.gh_get(at, "/commit", &[("sha", sha)])?;
+        Ok(v["diff"].as_str().unwrap_or_default().to_owned())
+    }
+
+    // Who can be asked for a review.
+    pub fn gh_people(&self, dir: &str) -> Result<Vec<String>, String> {
+        let v = self.json_call("GET", "/api/gh/people", &[("dir", dir)], &Value::Null, SLOW)?;
+        parse(v["people"].clone())
+    }
+
     // Changes one thing in the review that the server keeps: mark, seen, text, comment, uncomment or asked.
-    pub fn gh_keep(&self, chat: &str, number: u64, act: &str, body: &Value) -> Result<PullReview, String> {
-        let path = format!("/api/gh/pr/{number}/{act}");
-        parse(self.json_call("POST", &path, &[("chat", chat)], body, SLOW)?)
+    pub fn gh_keep(&self, at: &PullAt, act: &str, body: &Value) -> Result<PullReview, String> {
+        parse(self.gh_post(at, act, body, SLOW)?)
+    }
+
+    // Goes to GitHub at once: edit, close, ask-for, say, reply, rerun or auto.
+    pub fn gh_do(&self, at: &PullAt, act: &str, body: &Value) -> Result<(), String> {
+        self.gh_post(at, act, body, SLOW).map(|_| ())
     }
 
     // A review that did not get through answers with `failed`. An error is for a commit that was not read.
-    pub fn gh_send(
-        &self,
-        chat: &str,
-        number: u64,
-        event: PullEvent,
-        sha: &str,
-        text: &str,
-    ) -> Result<PullReview, String> {
-        self.gh_keep(
-            chat,
-            number,
-            "send",
-            &json!({ "event": event, "sha": sha, "text": text }),
-        )
+    pub fn gh_send(&self, at: &PullAt, event: PullEvent, sha: &str, text: &str) -> Result<PullReview, String> {
+        self.gh_keep(at, "send", &json!({ "event": event, "sha": sha, "text": text }))
     }
 
-    pub fn gh_merge(&self, chat: &str, number: u64, method: &str, sha: &str) -> Result<MergedPull, String> {
-        let path = format!("/api/gh/pr/{number}/merge");
-        let body = json!({ "method": method, "sha": sha });
-        parse(self.json_call("POST", &path, &[("chat", chat)], &body, SLOW)?)
+    pub fn gh_merge(&self, at: &PullAt, method: &str, sha: &str) -> Result<MergedPull, String> {
+        parse(self.gh_post(at, "merge", &json!({ "method": method, "sha": sha }), SLOW)?)
     }
 
-    // POST /api/gh/pr/:n/fix reads the logs of the failed checks, and makes a folder for the branch when it is in none.
-    pub fn gh_fix(&self, chat: &str, number: u64) -> Result<PullChat, String> {
-        let path = format!("/api/gh/pr/{number}/fix");
-        parse(self.json_call("POST", &path, &[("chat", chat)], &json!({}), FOLDER)?)
-    }
-
-    // POST /api/gh/pr/:n/open puts the branch in a new folder of its own.
-    pub fn gh_open(&self, chat: &str, number: u64) -> Result<PullChat, String> {
-        let path = format!("/api/gh/pr/{number}/open");
-        parse(self.json_call("POST", &path, &[("chat", chat)], &Value::Null, FOLDER)?)
+    // The folder and the text of a new chat. `fix` reads the logs of the failed checks, `solve` is about its conflicts and
+    // `open` only opens the branch. Each makes a folder for the branch when it is in none.
+    pub fn gh_chat(&self, at: &PullAt, act: &str, body: &Value) -> Result<PullChat, String> {
+        parse(self.gh_post(at, act, body, FOLDER)?)
     }
 
     // GET /api/deploy/status: the app's environments, or `{error}` (no deploy app, no access).

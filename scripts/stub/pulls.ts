@@ -2,8 +2,11 @@
 // review, #8 passes and #9 has no checks. One you open is #12.
 // A merged one leaves the list, until POST /stub/git starts again.
 import { withPatch } from '../../server/src/integrations/pulls/detail';
-import { fixPrompt, openPrompt, wishesOf } from '../../server/src/integrations/pulls/prompts';
-import type { CheckState, PullRequest, PullRequestDetail } from '../../shared/protocol';
+import { groupOf } from '../../server/src/integrations/pulls/all';
+import { momentsOf, peopleOf } from '../../server/src/integrations/pulls/moments';
+import { fixPrompt, openPrompt, solvePrompt, wishesOf } from '../../server/src/integrations/pulls/prompts';
+import { standOf } from '../../server/src/integrations/pulls/stand';
+import type { CheckState, PullList, PullRequest, PullRequestDetail, PullRow } from '../../shared/protocol';
 import { giftDetail, giftPull, resetGift, setGift } from './giftCards';
 import { askedBefore, changedAt, forgetReviews, reviewed, reviewWrite, setOffline } from './pullReviews';
 
@@ -37,7 +40,7 @@ export function resetPulls(done?: number) {
   merged.clear();
   if (done) merged.add(done);
 }
-const STATES = ['offline', 'long', 'many', 'commits', 'found', 'mine', 'checks'];
+const STATES = ['away', 'offline', 'long', 'many', 'commits', 'found', 'mine', 'checks'];
 // Starts the pull requests over, with any of STATES.
 export function setPulls(body: string) {
   const words = body.split(/\s+/).filter(Boolean);
@@ -49,6 +52,7 @@ export function setPulls(body: string) {
     forgetReviews();
   }
   setOffline(words.includes('offline'));
+  setAway(words.includes('away'));
   setGift(words);
   if (words.includes('found')) askedBefore(7);
   return null;
@@ -59,6 +63,29 @@ export function openPull(title: string, body: string, branch: string) {
 }
 export const mergedPull = (branch: string) => all().find((p) => p.branch === branch && merged.has(p.number))?.number;
 export const pulls = () => all().filter((p) => !merged.has(p.number));
+
+// #10 is in another project and has conflicts, #11 waits, and two are over.
+const others = (): PullRequest[] => [
+  { ...pull(10, 'Send the receipt by email', 'receipt-mail', 'success', 5), conflicts: true },
+  pull(11, 'Round the total at the till', 'round-total', 'pending', 28),
+  { ...pull(5, 'Sell bread by the half', 'half-bread', 'none', 96), state: 'MERGED' },
+  { ...pull(4, 'Sell day-old bread', 'day-old', 'none', 400), state: 'CLOSED' },
+];
+let away = false;
+export const setAway = (on: boolean) => {
+  away = on;
+};
+const PROJECTS = [
+  { dir: '/repo', name: 'repo' },
+  { dir: '/bakery-till', name: 'bakery-till' },
+];
+export function pullList(): PullList {
+  if (away) return { pulls: [], projects: [], error: 'GitHub does not answer' };
+  const row = (dir: string, project: string) => (p: PullRequest) => ({ ...p, dir, project, ...groupOf(p) });
+  const own = all().map((p) => (merged.has(p.number) ? { ...p, state: 'MERGED' as const } : p));
+  const rows: PullRow[] = [...own.map(row('/repo', 'repo')), ...others().map(row('/bakery-till', 'bakery-till'))];
+  return { pulls: rows, projects: PROJECTS };
+}
 
 const all = (): PullRequest[] => [
   ...(opened ? [opened.pr] : []),
@@ -166,20 +193,42 @@ const later = (d: PullRequestDetail): PullRequestDetail => ({
 
 function plainDetail(n: number): PullRequestDetail | undefined {
   if (n === 7) return giftDetail();
+  if ([4, 5, 10, 11].includes(n)) {
+    const state = n === 11 ? ('pending' as const) : ('success' as const);
+    return { ...DETAIL, reviews: n === 10 ? DETAIL.reviews : [], checks: DETAIL.checks.map((c) => ({ ...c, state })) };
+  }
   if (n === 12) return opened && { ...DETAIL, body: opened.body, checks: [], reviews: [] };
   return n === 9 && pushed ? later(DETAILS[n]) : DETAILS[n];
 }
 
-const ofList = (n: number) => all().find((p) => p.number === n);
+const ofList = (n: number) => [...all(), ...others()].find((p) => p.number === n);
 const about = (n: number) => {
   const [d, pr] = [plainDetail(n), ofList(n)];
   if (!d || !pr) return null;
   const { title, author, url } = pr;
-  return { pr, d: { state: 'OPEN' as const, base: 'main', ...d, title, author, url } };
+  const state = merged.has(n) ? ('MERGED' as const) : (pr.state ?? ('OPEN' as const));
+  const at = new Date(Date.parse(pr.updatedAt) - 2 * HOUR).toISOString();
+  const events = [
+    ...(pr.reviewRequested ? [{ event: 'review_requested', who: author, whom: 'me', at }] : []),
+    ...(state === 'MERGED'
+      ? ['merged', 'head_ref_deleted'].map((event) => ({ event, who: 'me', whom: '', at: new Date().toISOString() }))
+      : []),
+  ];
+  const asked = pr.reviewRequested ? ['me'] : pr.mine && !d.reviews.length ? ['Grace'] : [];
+  const more = {
+    branch: pr.branch,
+    draft: pr.draft,
+    conflicts: !!pr.conflicts,
+    auto: autos.has(n),
+    people: peopleOf(d.reviews, asked, author, 'me'),
+    moments: momentsOf({ author, at, commits: d.commits.length }, d.reviews, events, 'main', 'me'),
+  };
+  return { pr, d: { base: 'main', ...d, state, title, author, url, ...more } };
 };
+const autos = new Set<number>();
 export function pullDetail(n: number): PullRequestDetail | undefined {
   const it = about(n);
-  return it ? reviewed(n, it.d, it.pr) : undefined;
+  return it ? { ...reviewed(n, it.d, it.pr), stand: standOf(it.d) } : undefined;
 }
 
 // Approve and Merge answer as the server does: only for the newest commit.
@@ -197,13 +246,19 @@ function toNewest(n: number, action: string, body: string) {
 }
 
 export function pullAct(method: string, path: string, body: string) {
-  const [, id, action] = /^\/api\/gh\/pr\/(\d+)\/(\w+)$/.exec(path) ?? [];
+  const [, id, action] = /^\/api\/gh\/pr\/(\d+)\/([\w-]+)$/.exec(path) ?? [];
   const n = Number(id);
   if (n === 9 && action === 'send') pushed = true;
   const it = about(n);
   if (!it) return null;
   if (action === 'head') return { body: { sha: it.d.sha }, status: 200 };
   if (method !== 'POST') return null;
+  if (action === 'auto') {
+    if (JSON.parse(body).on) autos.add(n);
+    else autos.delete(n);
+  }
+  if (['auto', 'say', 'reply', 'edit', 'close', 'ask-for', 'rerun'].includes(action))
+    return { body: { ok: true }, status: 200 };
   if (action === 'review' || action === 'merge') return toNewest(n, action, body);
   return reviewWrite(n, action, body, it.d, it.pr);
 }
@@ -218,9 +273,10 @@ Process completed with exit code 1.`;
 
 // The answer to `fix` and `open`: the folder and the prompt of a chat, as the server writes it.
 export function pullFix(method: string, path: string, body: string) {
-  const [, n, action] = /^\/api\/gh\/pr\/(\d+)\/(fix|open)$/.exec(path) ?? [];
-  const pr = pulls().find((p) => p.number === Number(n));
+  const [, n, action] = /^\/api\/gh\/pr\/(\d+)\/(fix|open|solve)$/.exec(path) ?? [];
+  const pr = ofList(Number(n));
   if (method !== 'POST' || !pr) return null;
+  if (action === 'solve') return { cwd: `/repo-${pr.branch}`, text: solvePrompt(pr, 'main') };
   if (action === 'open') return { cwd: `/repo-${pr.branch}`, text: openPrompt(pr) };
   const { name } = JSON.parse(body || '{}') as { name?: string };
   const d = plainDetail(pr.number);

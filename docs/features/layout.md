@@ -296,36 +296,41 @@ of both apps (`server/src/integrations/deploy/page.ts`). `POST /api/deploy/run` 
 that the question showed. It sends nothing when either changed, or when another deploy to that place is on its way. What it
 follows is in `~/.mekk/deploys.json` (`deploy/follow.ts`).
 
-**Pull requests** lists the open ones in the sidebar: waiting for my review, mine, and Other open with those in neither. A group with none is left out. A row shows checks and review state, and a button for the
-chat that made the PR. The page beside the list opens on the first one waiting for my review, else my first with a failed
-check, else my first, else the first; the keys stay in the list, and what you choose stays when you come back. A `gh`
-setup error shows its fix there. An empty list and a failed load are told there too, once.
+**Pull requests** is one list for the projects of all open sessions (`GET /api/gh/pulls`, `server/src/integrations/pulls/all.ts`).
+The server says where each one stands, so both apps show the same groups. Under Needs you: Needs your review, Stopped (your own
+with conflicts, failed checks or a request for changes, with the reason in red) and Ready to merge. Under Waiting: Waiting for others,
+Between others, and Done with your own that were merged or closed last, folded. The filter leaves out projects, and the plus opens the
+form of a new pull request for the open session's branch. Without GitHub the page says so with Try again, and a `gh` setup error
+has its fix there. The routes of one pull request take `dir`, a folder of its project, in place of a chat.
 
-On the Mac (`desktop/app/src/ops/pulls/`: `mod.rs` the list, `page.rs`, `read.rs`, `review.rs`, `parts.rs`, `merge.rs`, and
-`one.rs` for what is kept and written) the page of a pull request has its title over one line that says what is going on, the
-text (six lines, then Show all), one main button, a row each for Checks, Comments and Commits, and the files:
+On the Mac (`desktop/app/src/ops/pulls/`: `mod.rs`, `list.rs`, `page.rs`, `overview.rs`, `side.rs`, `diff.rs`, `review.rs`,
+`merge.rs`, `found.rs`, `edit.rs`, and `one.rs` for what is kept and written) a pull request has two tabs, and at their right
+the button for the next step and the session that made it:
 
-- **The main button** is Read the changes, Read on, Read the new changes or Finish the review, and on my own Merge with Read
-  the changes beside it. The server chooses it
-- **Files** open one after the other with Next file. One is read once its last line was on screen, and then it is grey; a
-  right click marks it by hand. A file without lines is read when it was opened. With more than 10 files they stand by
-  folder, closed
-- **A press on a line** offers Write a comment and Ask the agent, which puts the line in the box of the open chat, not sent.
-  Comments and replies stand under their line and wait for the review. What you typed stays until you leave the file
-- **Your review** has a text, the comments that wait, and Approve, Ask for changes or Only comment, on my own only the last.
-  Approve asks first when a file is not read. What does not get through stays with Retry
-- **New commits** are looked for every 30 seconds. The file you read stays as it is until you press Read the new changes, and
-  nothing goes out before that
-- **Comments** has those that wait, the open threads and what reviewers wrote, with the solved threads behind one line.
-  **Checks** has Fix in a chat: the server reads the logs of all that failed, and a new chat opens in the branch's checkout, or in
-  a new folder of its own without one, with the prompt in the box, not sent. Going to another pull request cancels it
-- **The menu** has Ask the agent to review, Open the branch in a new chat, Approve without reading, Merge and Open on GitHub.
-  Once the agent was asked, What the agent found is a row too: Keep makes a finding one of your comments, and Leave it out
-  drops it. On my own it has Fix it and Leave it
-- **Merge** asks how, with Squash first
-- A file too long to show says at its end how many lines you see, and never counts as read
+- **Overview** has the text, what happened, and what everybody wrote: reviews, threads with the solved ones behind one line, your
+  comments that wait and what the agent found. A comment at the foot and an answer in a thread go to GitHub at once
+- **At the side** are the state, the reviewers with Ask for a review, the checks, the branch and the files. A check has a menu with
+  its log, Fix in a session and Run again
+- **Diff** (`desktop/app/src/diff/cards.rs`) has all files under each other. The lines a patch leaves out are read from GitHub
+  when you open them. The bar goes to a file, shows one commit alone, and has Side by side and Hide changes in spaces. A press on
+  the plus at a line opens a comment there, which waits under it for your review; Ask the agent puts the line in the box of the
+  open session, not sent
+- **Reviewed** is set once the end of a file was on screen, or by its tick. A file too long to show says at its end how many lines you
+  see, and never counts
+- **Review** opens your review with a text and Approve, Ask for changes or Only comment, on my own only the last. Approve asks first
+  when a file is not read. What does not get through stays with Retry
+- **New commits** are looked for every 30 seconds. The page stays as it is until you press Read the new changes, and nothing goes out
+  before that
+- **What stands in the way** is one line on the Overview: failed checks with the log and Fix in a session, or conflicts with
+  Solve in a session and Solve it yourself, which begins the merge in the branch's folder and shows it on Changes. The new
+  session has the prompt in its box, not sent. While it works the line leads to it
+- **Merge** is the button of your own, or of one you approved, with the way to merge in its arrow. While something is in
+  the way there is the switch **Merge when ready** in its place. It is GitHub's auto-merge for the commit you read (`own.ts`). GitHub takes it
+  only when the project allows it and requires a check or a review, else the page says why
+- **The menu** has Copy link, Open on GitHub, Edit title and text, Open the branch in a new session, Ask the agent to review,
+  Approve without reading, Merge anyway and Close pull request, which asks first
 
-Open the branch in a new chat puts it in a new worktree (`server/src/integrations/pullFolder.ts`) with a
+Open the branch in a new session puts it in a new worktree (`server/src/integrations/pullFolder.ts`) with a
 chat that offers to start the project. No other folder changes its branch.
 
 Every review and Merge send the commit you read (`sha`), and the server refuses them when there is a newer one. The files
@@ -356,6 +361,8 @@ the new `review`:
 - `send` (`event` `approve`, `request_changes` or `comment`, `sha`, `text`) posts one review with its comments and then the
   replies (`send.ts`). When it does not get through, `failed` says why and all that did not go out stays. Before a second
   try it looks on GitHub for the first
+- `edit`, `close`, `ask-for`, `say`, `reply`, `rerun` and `auto` go to GitHub at once (`own.ts`), and `solve` gives a session for the conflicts.
+  `GET .../file` and `.../commit` have the text of a file and the patch of one commit
 - `GET /api/gh/pr/:n/head` has only the newest commit and when your review changed last (`changed`), for a page that is
   open. It reads again when either is newer, so what you do on the phone shows on the Mac
 - `fix` has the prompt for a failed check (`name`, `url`), or without one for all that failed, with what reviewers ask for
@@ -364,14 +371,14 @@ the new `review`:
 
 A press on the notification that somebody asks for your review opens the pull request (`?chat=<id>&page=pull&pr=<n>`).
 
-Merge asks first. The question has the checks, who approved, where it goes and that the branch is removed (`mergeOf` in `pulls/words.ts`). With a check that
-failed or runs, a draft or somebody who asks for changes, Merge anyway is in the menu and Cancel is the main button of its question. How to merge is in the menu
-and is kept for each project (`~/.mekk/merge-ways.json`). A branch that other open pull requests go into, or one of a fork, stays. When GitHub refuses, its reason stands on
+Merge asks once. The question has the checks, who approved, where it goes and that the branch is removed (`mergeOf` in `pulls/words.ts`). With a check that
+failed or runs, a draft or somebody who asks for changes, Merge anyway is in the menu and Cancel is the main button of its question. How to merge
+is kept for each project (`~/.mekk/merge-ways.json`). A branch that other open pull requests go into, or one of a fork, stays. When GitHub refuses, its reason stands on
 the page, with Ask somebody when an approval is missing. After a merge the page says where it went, and that the folder of the
 branch goes by itself when Mekk made it and nothing in it is uncommitted.
 
-After Merge the page says where the change is now, that its branch is gone, with the words of Source Control: See what can go live, when it can, and
-Back to the chat, and offers the next pull request. Back leads to the list.
+After Merge the page says where the change is now and that its branch is gone, with See what can go live, when it can, and
+Next pull request.
 
 **MCP servers** lists the servers in two groups: Needs attention (a sign-in or a failure) and Working, seven until Show all.
 Servers that are turned off stand behind one line under them. The search and the filter for Show (all, connected, not

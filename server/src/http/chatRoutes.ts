@@ -434,8 +434,9 @@ export function chatMcpRoutes(d: RouteDeps): Record<string, Entry<ChatCtx>> {
 }
 
 // The chat a pull request of any project is read in: the one used last in its folder.
-function projectChat(d: RouteDeps, dir: string | null, shown: ChatCtx['chat']) {
-  if (!dir) return shown;
+function projectChat(d: RouteDeps, q: URLSearchParams, shown: ChatCtx['chat']) {
+  const [dir, asked] = [q.get('dir'), q.get('chat')];
+  if (!dir || (shown.cwd === dir && shown.id === asked)) return shown;
   const chat = d.chats().get(d.attentionSources().chats?.[dir] ?? '');
   if (!chat) throw new NotFound('No session is open in that project any more');
   return chat;
@@ -457,7 +458,7 @@ export const chatPrefixes = (d: RouteDeps): Prefix<ChatCtx>[] => [
   {
     prefix: '/api/gh/',
     run: ({ req, method, url, chat: shown }) => {
-      const chat = projectChat(d, url.searchParams.get('dir'), shown);
+      const chat = projectChat(d, url.searchParams, shown);
       return github(chat.cwd, method, url, () => readBody(req), {
         folder: pullFolder,
         goesLive,

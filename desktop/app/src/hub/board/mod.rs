@@ -2,7 +2,7 @@
 // (`view.rs`), with views, filters and display options over it (`bar.rs`, `looks.rs`) and a bar for what is picked
 // (`picked.rs`). A project (`projects.rs`), the search (`find.rs`) and the page of one task open over it. The Projects
 // page is the same tasks by project.
-mod bar;
+pub mod bar;
 mod body;
 mod display;
 pub(crate) mod figure;

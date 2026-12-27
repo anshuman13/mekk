@@ -100,10 +100,20 @@ export async function reviewersOf(cwd: string) {
   return { people: out.split('\n').filter(Boolean) };
 }
 
+const COMMIT = /^[0-9a-f]{40}$/i;
+
+// What one commit changed, as a patch.
+export async function commitOfPull(cwd: string, q: URLSearchParams) {
+  const sha = q.get('sha') ?? '';
+  if (!COMMIT.test(sha)) throw new BadRequest('It needs a commit');
+  const at = `repos/{owner}/{repo}/commits/${sha}`;
+  return { diff: await api(cwd, ['-H', 'Accept: application/vnd.github.diff', at]) };
+}
+
 // The text of a file as the pull request has it, for the lines its patch leaves out.
 export async function fileOf(cwd: string, q: URLSearchParams) {
   const [path, sha] = [q.get('path') ?? '', q.get('sha') ?? ''];
-  if (!path || !/^[0-9a-f]{40}$/i.test(sha)) throw new BadRequest('It needs a path and a commit');
+  if (!path || !COMMIT.test(sha)) throw new BadRequest('It needs a path and a commit');
   const at = `repos/{owner}/{repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${sha}`;
   return { content: await api(cwd, ['-H', 'Accept: application/vnd.github.raw', at]) };
 }

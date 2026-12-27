@@ -8,8 +8,9 @@ use gpui_kit::{Context, Entity, Focusable, Modifiers, TestAppContext, VisualTest
 use serde_json::{Value, json};
 
 use super::Pulls;
+use super::diff::Under;
 use super::one::View;
-use super::read::Row;
+use crate::diff::CardItem;
 use crate::net::Api;
 use crate::protocol::parse_message;
 use crate::shell::wake;
@@ -106,10 +107,10 @@ fn answer(stream: TcpStream, repo: &Shared) {
     let (path, query) = url.split_once('?').unwrap_or((&url, ""));
     let mut repo = repo.lock().unwrap();
     let reply = match path.strip_prefix("/api/gh/pr/7").unwrap_or(path) {
-        "/api/gh/prs" => json!([{
+        "/api/gh/pulls" => json!({ "pulls": [{
             "number": 7, "title": "Sell gift cards", "author": "Alan", "branch": "b", "draft": false, "review": "",
-            "checks": "none", "updatedAt": "", "url": "", "reviewRequested": true,
-        }]),
+            "checks": "none", "updatedAt": "", "url": "", "reviewRequested": true, "dir": "/repo", "group": "review",
+        }] }),
         "" => repo.detail.clone(),
         "/head" => json!({ "sha": repo.detail["sha"], "changed": repo.detail["review"]["changed"] }),
         act => {
@@ -133,6 +134,8 @@ fn answer(stream: TcpStream, repo: &Shared) {
 }
 
 fn opened(s: &mut Store, chat: &str, cx: &mut Context<Store>) {
+    let live = json!({ "type": "live", "chats": [{ "id": chat, "cwd": "/repo" }] });
+    s.chats.apply(parse_message(&live.to_string()).expect("message"));
     let init = json!({ "type": "init", "state": { "session": { "id": chat }, "events": [] } });
     s.chats.apply(parse_message(&init.to_string()).expect("message"));
     cx.emit(Changed::all());
@@ -164,6 +167,7 @@ impl<'a> Desk<'a> {
         let store = cx.update(|cx| {
             gpui_kit::init(cx);
             super::init(cx);
+            cx.set_global(crate::settings::prefs::Prefs::default());
             Theme::follow(WindowAppearance::Dark, cx);
             Store::connect(Api::new("http://127.0.0.1:9"), "", cx)
         });
@@ -181,7 +185,12 @@ impl<'a> Desk<'a> {
         page.update(cx, |p, cx| p.load(false, cx));
         cx.run_until_parked();
         // As a press on its row.
-        cx.update(|window, cx| page.update(cx, |p, cx| p.choose(7, window, cx)));
+        cx.update(|window, cx| {
+            page.update(cx, |p, cx| {
+                let at = p.at("/repo", 7, cx);
+                p.read(at, window, cx)
+            })
+        });
         cx.run_until_parked();
         Self { repo, store, page, cx }
     }
@@ -190,6 +199,13 @@ impl<'a> Desk<'a> {
         let page = self.page.clone();
         self.cx
             .update(|window, cx| page.update(cx, |p, cx| p.go(view, window, cx)));
+        self.cx.run_until_parked();
+    }
+
+    fn review(&mut self) {
+        let page = self.page.clone();
+        self.cx
+            .update(|window, cx| page.update(cx, |p, cx| p.open_review(window, cx)));
         self.cx.run_until_parked();
     }
 
@@ -221,20 +237,15 @@ impl<'a> Desk<'a> {
 fn a_comment_stands_under_its_line(cx: &mut TestAppContext) {
     let mut desk = Desk::new(cx);
     desk.keys("enter");
-    assert_eq!(desk.state("view"), "file src/pay.ts");
-    desk.click("line-9");
-    // Escape leaves the choices, and a press opens them again.
-    desk.keys("escape");
-    assert_eq!(desk.state("writing"), false);
-    desk.click("line-9");
-    desk.keys("down enter");
+    assert_eq!(desk.state("view"), "diff");
+    desk.click("line-0-9");
     assert_eq!(desk.state("writing"), true);
     desk.cx.simulate_input("In one step");
     desk.keys("escape");
     assert_eq!((desk.state("writing"), desk.sent("comment").len()), (json!(false), 0));
     // What was typed is still there.
-    desk.click("line-9");
-    desk.keys("down enter cmd-enter");
+    desk.click("line-0-9");
+    desk.keys("cmd-enter");
     let sent = desk.sent("comment").pop().expect("a comment");
     let of = |k: &str| sent[k].clone();
     assert_eq!(
@@ -249,31 +260,29 @@ fn a_comment_stands_under_its_line(cx: &mut TestAppContext) {
         ]
     );
     let id = of("id").as_str().unwrap().to_owned();
-    let rows = desk
-        .page
-        .read_with(desk.cx, |p, _| p.one.reader.as_ref().unwrap().rows.clone());
+    let items = desk.page.read_with(desk.cx, |p, _| p.one.cards.items.clone());
+    let own: Vec<_> = items
+        .iter()
+        .filter(|i| matches!(i, CardItem::Line(0, _) | CardItem::Own(..)))
+        .collect();
     let want = [
-        Row::Head,
-        Row::Line(0),
-        Row::Thread("T1".into()),
-        Row::Line(1),
-        Row::Mine(id),
-        Row::Line(2),
-        Row::Foot,
+        CardItem::Line(0, 0),
+        CardItem::Own(0, Under::Thread("T1".into())),
+        CardItem::Line(0, 1),
+        CardItem::Own(0, Under::Mine(id)),
+        CardItem::Line(0, 2),
     ];
-    assert_eq!(rows, want);
+    assert_eq!(own, want.iter().collect::<Vec<_>>());
 }
 
 #[gpui_kit::test]
 fn a_file_is_read_only_at_its_end(cx: &mut TestAppContext) {
     let mut desk = Desk::new(cx);
-    desk.go(View::File("src/long.ts".into()));
-    desk.keys("pagedown pagedown");
-    assert_eq!(desk.state("read"), json!([]));
-    // Going on does not make it read.
-    desk.go(View::File("src/pay.ts".into()));
+    desk.go(View::Diff);
+    // The end of the first file shows, and not that of the long one.
     assert_eq!(desk.state("read"), json!(["src/pay.ts"]));
-    desk.go(View::File("src/long.ts".into()));
+    desk.keys("pagedown pagedown");
+    assert_eq!(desk.state("read"), json!(["src/pay.ts"]));
     for _ in 0..20 {
         desk.keys("pagedown");
     }
@@ -301,16 +310,13 @@ fn new_commits_change_nothing_until_the_button(cx: &mut TestAppContext) {
     assert_eq!((sha(&mut desk), desk.state("newer").is_null()), ("one".into(), false));
     assert!(desk.sent("seen").is_empty());
     // Nothing goes out for what you have not seen.
-    desk.go(View::Review);
+    desk.review();
     desk.click("pull-approve");
     assert_eq!((desk.state("asks"), desk.sent("send").len()), (json!(false), 0));
     desk.page.update(desk.cx, |p, cx| p.read_new(cx));
     desk.cx.run_until_parked();
     assert_eq!(desk.sent("seen"), [json!({ "sha": "two" })]);
-    assert_eq!(
-        (sha(&mut desk), desk.state("view")),
-        ("two".into(), json!("file src/long.ts"))
-    );
+    assert_eq!(sha(&mut desk), "two");
 }
 
 #[gpui_kit::test]
@@ -330,7 +336,7 @@ fn an_open_page_shows_what_you_did_on_the_phone(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_review_that_is_not_sent_stays_with_retry(cx: &mut TestAppContext) {
     let mut desk = Desk::new(cx);
-    desk.go(View::Review);
+    desk.review();
     // Without a text or a comment there is nothing to send.
     desk.click("pull-comment");
     assert!(desk.sent("send").is_empty());
@@ -342,8 +348,8 @@ fn a_review_that_is_not_sent_stays_with_retry(cx: &mut TestAppContext) {
     desk.repo.lock().unwrap().away = true;
     desk.click("pull-changes");
     assert_eq!(
-        (desk.state("view"), desk.state("failed")),
-        (json!("review"), json!("GitHub does not answer."))
+        (desk.state("reviewing"), desk.state("failed")),
+        (json!(true), json!("GitHub does not answer."))
     );
     assert_eq!(desk.page.read_with(desk.cx, |p, cx| p.text(cx)), "Fix one thing");
     let retry = desk.page.clone();
@@ -356,13 +362,13 @@ fn a_review_that_is_not_sent_stays_with_retry(cx: &mut TestAppContext) {
     desk.cx.run_until_parked();
     let want = json!({ "event": "request_changes", "sha": "one", "text": "Fix one thing" });
     assert_eq!(desk.sent("send"), [want.clone(), want]);
-    assert_eq!(desk.state("view"), "");
+    assert_eq!(desk.state("reviewing"), false);
 }
 
 #[gpui_kit::test]
 fn approve_asks_when_a_file_is_not_read(cx: &mut TestAppContext) {
     let mut desk = Desk::new(cx);
-    desk.go(View::Review);
+    desk.review();
     desk.click("pull-approve");
     assert_eq!((desk.state("asks"), desk.sent("send").len()), (json!(true), 0));
     // Enter is Cancel.
@@ -384,7 +390,6 @@ fn an_open_question_stays_about_its_commit(cx: &mut TestAppContext) {
         desk.repo.lock().unwrap().detail = detail(sha);
         desk.cx.executor().advance_clock(Duration::from_secs(31));
         desk.cx.run_until_parked();
-        assert_eq!(desk.page.read_with(desk.cx, |p, _| p.sha()), sha);
     };
     desk.page.update(desk.cx, |p, _| p.one.asks = Some(p.sha()));
     arrives(&mut desk, "two");
@@ -393,7 +398,7 @@ fn an_open_question_stays_about_its_commit(cx: &mut TestAppContext) {
     desk.page.update(desk.cx, |p, cx| p.ask_merge(cx));
     arrives(&mut desk, "three");
     desk.click("pull-merge");
-    assert_eq!(desk.sent("merge"), [json!({ "method": "squash", "sha": "two" })]);
+    assert_eq!(desk.sent("merge"), [json!({ "method": "squash", "sha": "one" })]);
 }
 
 // A press on a notification opened the pull request in the project of the chat before.
@@ -412,6 +417,6 @@ fn a_link_waits_for_its_chat(cx: &mut TestAppContext) {
         (desk.state("open"), desk.state("line")),
         (json!(7), json!("Alan asks for your review"))
     );
-    desk.go(View::File("src/pay.ts".into()));
+    desk.go(View::Diff);
     assert!(desk.repo.lock().unwrap().writes.iter().all(|w| w.1 == "c2"));
 }

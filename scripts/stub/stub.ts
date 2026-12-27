@@ -90,7 +90,7 @@ import { largeGet } from './large';
 import { LARGE_CHATS } from './longChat';
 import { changeOnDisk, fillProject, projectChanges, projectGet, projectWrite, textOf } from './project';
 import { setPace, Talk } from './prompt';
-import { pullAct, pullDetail, pullHead, pullFix, pulls, setPulls } from './pulls';
+import { pullAct, pullDetail, pullFix, pullHead, pullList, pulls, setPulls } from './pulls';
 import { foundIn, leaveFinding } from './pullReviews';
 import { scriptTerm, termSocket, termsReply, type TermSocket } from './term';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
@@ -1504,6 +1504,12 @@ const GET: Record<string, (u: URL) => unknown> = {
     commits: [{ hash: 'def5678', subject: 'Add a test', at: Date.now() - 7_200_000 }],
   }),
   '/api/gh/prs': pulls,
+  '/api/gh/pulls': pullList,
+  '/api/gh/people': () => ({ people: ['Grace', 'Linus', 'me'] }),
+  '/api/gh/pr/4': () => pullDetail(4),
+  '/api/gh/pr/5': () => pullDetail(5),
+  '/api/gh/pr/10': () => pullDetail(10),
+  '/api/gh/pr/11': () => pullDetail(11),
   '/api/gh/pr/6': () => pullDetail(6),
   '/api/gh/pr/7': () => pullDetail(7),
   '/api/gh/pr/7/head': () => pullHead(7),

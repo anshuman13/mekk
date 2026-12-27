@@ -8,69 +8,43 @@ use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::*;
 use serde_json::{Value, json};
 
-use super::github;
-use super::page::CONTEXT;
-use super::read::{Reader, Writing};
-use super::{AskReview, Pulls};
-use crate::diff::split_diff;
-use crate::ops::data::{PrCheck, PrFile, PullAct, PullChat, PullDetail, PullReview};
-use crate::ops::pulls::StartChat;
+use super::diff::{Under, Writing};
+use super::edit::Editing;
+use super::{AskReview, Pulls, StartChat, chat_pr, github};
+use crate::diff::{Cards, split_diff};
+use crate::ops::data::{CheckState, MergedPull, PrCheck, PrFile, PullAt, PullChat, PullDetail, PullReview, PullSide};
 use crate::page_text::PageText;
-use crate::protocol::ReviewFindings;
+use crate::protocol::{LiveChat, ReviewFindings};
 use crate::shell::wake::{self, Scope};
 use crate::sidebar::Page;
-use crate::theme::keys;
-use crate::workspace::changes::step::Step;
 
 // How often the page looks for new commits.
 const LOOK_EVERY: Duration = Duration::from_secs(30);
 // How long after the last key the text of the review goes to the server.
 const SAVE_AFTER: Duration = Duration::from_millis(800);
 
-// The page of the pull request, or one behind it.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum View {
     #[default]
-    Top,
-    File(String),
-    Review,
-    Checks,
-    Comments,
-    Commits,
-    Found,
-    // It was merged here, and what comes next.
-    Merged(Step),
+    Overview,
+    Diff,
 }
 
-const NAMES: [(&str, View); 5] = [
-    ("review", View::Review),
-    ("checks", View::Checks),
-    ("comments", View::Comments),
-    ("commits", View::Commits),
-    ("found", View::Found),
-];
+// Whose changes the Diff shows: all commits, or one of them by its hash with its patch once it is here.
+#[derive(Clone, Default)]
+pub enum Of {
+    #[default]
+    All,
+    Commit(String, Option<Rc<HashMap<String, String>>>),
+}
 
-impl View {
-    // Its name for Back and Forward. None is no place to come back to.
-    pub fn parts(&self) -> Option<Vec<&str>> {
-        match self {
-            Self::Top => Some(vec![]),
-            Self::File(path) => Some(vec!["file", path]),
-            Self::Merged(_) => None,
-            other => NAMES.iter().find(|(_, v)| v == other).map(|(n, _)| vec![*n]),
-        }
-    }
-
-    pub fn of(parts: &[&str]) -> Self {
-        match parts {
-            ["file", path] => Self::File((*path).to_owned()),
-            [name] => NAMES
-                .iter()
-                .find(|(n, _)| n == name)
-                .map_or(Self::Top, |(_, v)| v.clone()),
-            _ => Self::Top,
-        }
-    }
+// A session that was asked for, and the button that waits for it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Asks {
+    Fix,
+    Solve,
+    SolveSelf,
+    Open,
 }
 
 pub struct Loaded {
@@ -114,32 +88,45 @@ pub struct One {
     pub view: View,
     pub got: Option<Result<Rc<Loaded>, String>>,
     pub review: PullReview,
-    // With newer commits than the file you read. It shows once you leave the file or ask for it.
+    // With newer commits than what you read. It shows once you ask for it.
     pub coming: Option<Rc<Loaded>>,
-    pub reader: Option<Reader>,
-    // Where you stopped in each file.
-    pub tops: HashMap<String, ListOffset>,
-    pub folders: HashSet<String>,
-    // Shows the whole text of the pull request, and the comments that are solved.
-    pub all_text: bool,
+    pub cards: Cards<Under>,
+    pub of: Of,
+    // The commit the cards were made from, and whose changes they show.
+    pub carded: Option<(String, String)>,
+    // Show this file, or a line of it, once the cards are here.
+    pub shows: Option<(String, Option<(PullSide, usize)>)>,
+    // The files that were told to be read or opened.
+    pub marked: HashSet<String>,
+    // One of those is on its way. The next waits, as each answer has all of the review.
+    pub marking: bool,
+    // The comments that are solved show, and the rows of the checks.
     pub solved: bool,
+    pub checks: Option<bool>,
     pub field: Option<Writing>,
     // What was typed in fields that are closed, until you leave the page.
     pub kept: HashMap<String, String>,
+    // The comment that goes out at once, at the foot of the overview.
+    pub say: Option<(Entity<TextareaState>, Subscription)>,
     pub said: Option<Said>,
+    // Your review stands open over the page.
+    pub reviewing: bool,
+    pub editing: Option<Editing>,
+    // Closing it is asked about.
+    pub closing: bool,
     pub found: Option<Result<Option<ReviewFindings>, String>>,
+    // Who can be asked for a review.
+    pub people: Option<Vec<String>>,
     // The commit the question before Approve is about, while it is open.
     pub asks: Option<String>,
     // The commit the question before a merge is about, while it is open.
     pub merging: Option<String>,
+    pub merged: Option<MergedPull>,
     // Something goes to GitHub, or a comment to the server.
     pub sending: bool,
     pub saving: bool,
-    // The last file is read, so the next answer leads to the first one that is not.
-    then_read: bool,
     // A chat is asked for.
-    pub fixing: Option<Task<()>>,
-    pub opening: Option<Task<()>>,
+    pub starting: Option<(Asks, Task<()>)>,
     // Why the last press did nothing.
     pub refused: Option<String>,
     // The number of the last write, and of the newest answer.
@@ -160,22 +147,6 @@ impl One {
 
     pub fn is_read(&self, path: &str) -> bool {
         self.review.read.iter().any(|p| p == path)
-    }
-
-    // Read, or opened when it is too long to show whole.
-    fn is_done(&self, f: &PrFile) -> bool {
-        self.is_read(&f.path) || f.shown.is_some() && self.review.opened.contains(&f.path)
-    }
-
-    // The first file you have not read, after this one when it is given.
-    pub fn next_unread(&self, after: Option<usize>) -> Option<String> {
-        let files = &self.loaded()?.detail.files;
-        let from = after.map_or(0, |i| i + 1);
-        files
-            .iter()
-            .skip(from)
-            .find(|f| !self.is_done(f))
-            .map(|f| f.path.clone())
     }
 
     // It can still be reviewed and merged.
@@ -216,19 +187,15 @@ impl One {
                 "Your comments, not sent",
                 r.comments.iter().map(|k| format!("{}: {}", k.place, k.text)),
             );
-        match &self.view {
-            View::File(path) => page.fact("Open file", path),
-            View::Review => page.fact("Your review", &r.summary),
-            _ => page,
-        }
+        page.fact("Your review", &r.summary)
     }
 
     pub fn bridge_state(&self) -> Value {
         let r = &self.review;
         json!({
-            "view": self.view.parts().map(|p| p.join(" ")),
+            "view": if self.view == View::Diff { "diff" } else { "overview" },
+            "stand": self.loaded().map(|d| &d.detail.stand.title),
             "line": r.line,
-            "button": r.button.as_ref().map(|b| &b.label),
             "read": r.read,
             "comments": r.comments.iter().map(|k| json!([k.place, k.text, k.note])).collect::<Vec<_>>(),
             "newer": r.newer.as_ref().map(|n| &n.text),
@@ -238,34 +205,28 @@ impl One {
             "merging": self.merging.is_some(),
             "writing": self.field.is_some(),
             "sending": self.sending,
-            "fixing": self.fixing.is_some(),
+            "reviewing": self.reviewing,
+            "starting": self.starting.is_some(),
         })
     }
 }
 
 impl Pulls {
     pub(super) fn scroll_name(&self) -> String {
-        let number = self.open.map(|n| n.to_string()).unwrap_or_default();
-        let parts = self.one.view.parts().unwrap_or_default();
-        std::iter::once(number.as_str())
-            .chain(parts)
-            .collect::<Vec<_>>()
-            .join("/")
+        let at = self.open.as_ref().map(|at| format!("{}#{}", at.dir, at.number));
+        format!("{}/{:?}", at.unwrap_or_default(), self.one.view)
     }
 
     // What an answer is about. One for another pull request changes nothing.
-    pub(super) fn about(&self) -> Option<(String, u64, u64)> {
-        Some((self.chat.clone()?, self.open?, self.one.era))
+    pub(super) fn about(&self) -> Option<(PullAt, u64)> {
+        Some((self.open.clone()?, self.one.era))
     }
 
     // Reads the pull request again. What shows of it stays until then.
     pub(super) fn read_one(&mut self, cx: &mut Context<Self>) {
-        let Some((chat, number, era)) = self.about() else {
+        let Some((at, era)) = self.about() else {
             return;
         };
-        if matches!(self.one.view, View::Merged(_)) {
-            return;
-        }
         if matches!(self.one.got, Some(Err(_))) {
             self.one.got = None;
         }
@@ -273,7 +234,7 @@ impl Pulls {
         // A read that is on its way is dropped, so an older answer never comes over a newer one.
         self.one.reading = Some(cx.spawn(async move |this, cx| {
             let got = cx
-                .background_spawn(async move { api.gh_pr(&chat, number).map(Loaded::new) })
+                .background_spawn(async move { api.gh_pr(&at).map(Loaded::new) })
                 .await;
             let _ = this.update(cx, |p, cx| {
                 if p.one.era == era {
@@ -300,21 +261,23 @@ impl Pulls {
         if self.one.wrote == wrote {
             self.took_review(new.detail.review.clone(), cx);
         }
-        let same = |d: &Rc<Loaded>| d.detail.sha == new.detail.sha;
-        let reads = matches!(self.one.view, View::File(_));
-        if reads && self.one.loaded().is_some_and(|d| !same(d)) && !self.one.then_read {
+        // What you read stays as it is until you ask for the new commits.
+        let other = self.one.loaded().is_some_and(|d| d.detail.sha != new.detail.sha);
+        if other {
             self.one.coming = Some(new);
             return;
         }
+        self.put(new, cx);
+    }
+
+    // Shows this answer.
+    pub(super) fn put(&mut self, new: Rc<Loaded>, cx: &mut Context<Self>) {
         self.one.coming = None;
         self.one.got = Some(Ok(new));
-        if std::mem::take(&mut self.one.then_read)
-            && let Some(path) = self.one.next_unread(None)
-        {
-            self.enter(View::File(path), cx);
-        } else {
-            self.lay_out(cx);
+        if self.one.review.rows.agent.is_some() && self.one.found.is_none() {
+            self.read_findings(cx);
         }
+        self.lay_out(cx);
     }
 
     pub(super) fn took_review(&mut self, review: PullReview, cx: &mut Context<Self>) {
@@ -332,15 +295,15 @@ impl Pulls {
 
     // Looks for new commits, for what you did on the phone, and for the answer of the chat that reads it.
     pub(super) fn watch(&mut self, cx: &mut Context<Self>) {
-        let Some((chat, number, era)) = self.about() else {
+        let Some((at, era)) = self.about() else {
             return;
         };
         let api = self.api.clone();
         self.one.watch = Some(cx.spawn(async move |this, cx| {
             loop {
                 wake::wait(LOOK_EVERY, Scope::Page(Page::GitHub), cx).await;
-                let (api, chat) = (api.clone(), chat.clone());
-                let head = cx.background_spawn(async move { api.gh_head(&chat, number) }).await;
+                let (api, at) = (api.clone(), at.clone());
+                let head = cx.background_spawn(async move { api.gh_head(&at) }).await;
                 let went = this.update(cx, |p, cx| {
                     if p.one.era != era {
                         return false;
@@ -350,7 +313,12 @@ impl Pulls {
                     let known = p.one.coming.as_ref().or(p.one.loaded()).map(|d| d.detail.sha.clone());
                     let changed = p.one.review.changed;
                     let news = |(sha, at): (String, u64)| at > changed || known.is_some_and(|k| k != sha);
-                    if waits || head.is_ok_and(news) {
+                    // Checks and reviewers do not change the commit.
+                    let runs = p
+                        .one
+                        .loaded()
+                        .is_some_and(|d| d.checks.iter().any(|k| k.state == CheckState::Pending));
+                    if waits || runs || head.is_ok_and(news) {
                         p.read_one(cx);
                     }
                     true
@@ -362,46 +330,18 @@ impl Pulls {
         }));
     }
 
-    // Goes to another page of the pull request.
+    // Goes to the other tab.
     pub(super) fn go(&mut self, view: View, window: &mut Window, cx: &mut Context<Self>) {
         if self.one.view == view {
             return;
         }
-        if self.one.view == View::Top {
-            keys::leave(CONTEXT, window, cx);
-        }
-        let back = view == View::Top;
-        if view == View::Review {
-            self.open_text(window, cx);
-        }
-        self.enter(view, cx);
-        self.page_focus.focus(window, cx);
-        if back {
-            keys::again(CONTEXT, window, cx);
-        }
-    }
-
-    pub(super) fn enter(&mut self, view: View, cx: &mut Context<Self>) {
-        self.save_text(cx);
-        self.leave_file();
-        self.one.field = None;
-        self.one.kept.clear();
-        self.one.refused = None;
-        self.one.asks = None;
-        if !matches!(view, View::File(_))
-            && let Some(new) = self.one.coming.take()
-        {
-            self.one.got = Some(Ok(new));
+        if self.one.field.is_some() {
+            self.close_field(window, cx);
         }
         self.one.view = view;
-        match &self.one.view {
-            View::File(path) => {
-                let path = path.clone();
-                self.open_file(&path, cx);
-            }
-            View::Found => self.read_findings(cx),
-            _ => {}
-        }
+        self.one.refused = None;
+        self.lay_out(cx);
+        self.page_focus.focus(window, cx);
         cx.notify();
     }
 
@@ -413,15 +353,13 @@ impl Pulls {
         done: impl FnOnce(&mut Self, Result<(), String>, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
-        let Some((chat, number, era)) = self.about() else {
+        let Some((at, era)) = self.about() else {
             return;
         };
         self.one.wrote += 1;
         let (api, nth) = (self.api.clone(), self.one.wrote);
         cx.spawn(async move |this, cx| {
-            let got = cx
-                .background_spawn(async move { api.gh_keep(&chat, number, act, &body) })
-                .await;
+            let got = cx.background_spawn(async move { api.gh_keep(&at, act, &body) }).await;
             let _ = this.update(cx, |p, cx| {
                 if p.one.era != era {
                     return;
@@ -455,7 +393,7 @@ impl Pulls {
     }
 
     // The field for the text of your review, with what the server kept.
-    fn open_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.one.said.is_some() {
             return;
         }
@@ -523,43 +461,39 @@ impl Pulls {
         }
     }
 
-    // What a button of the server's leads to.
-    pub(super) fn act(&mut self, act: PullAct, window: &mut Window, cx: &mut Context<Self>) {
-        match act {
-            PullAct::Read | PullAct::On => {
-                let first = || Some(self.one.loaded()?.detail.files.first()?.path.clone());
-                if let Some(path) = self.one.next_unread(None).or_else(first) {
-                    self.go(View::File(path), window, cx);
-                }
-            }
-            PullAct::New => self.read_new(cx),
-            PullAct::Finish => self.go(View::Review, window, cx),
-            PullAct::Merge => self.ask_merge(cx),
-        }
-    }
-
     // Goes on with the commits that came while you read.
     pub(super) fn read_new(&mut self, cx: &mut Context<Self>) {
-        let newest = self.one.coming.as_ref().or(self.one.loaded());
-        let Some(sha) = newest.map(|d| d.detail.sha.clone()) else {
-            return;
-        };
-        let went = |p: &mut Self, got: Result<(), String>, cx: &mut Context<Self>| {
-            match got {
-                Ok(()) => p.one.then_read = true,
-                Err(e) => p.one.refused = Some(e),
+        let newest = self.one.coming.clone().or(self.one.loaded().cloned());
+        let Some(new) = newest else { return };
+        let sha = new.detail.sha.clone();
+        let went = move |p: &mut Self, got: Result<(), String>, cx: &mut Context<Self>| match got {
+            Ok(()) => {
+                p.one.marked.clear();
+                p.put(new, cx);
+                // The changed files come first now.
+                p.read_one(cx);
             }
-            // The changed files come first now.
-            p.read_one(cx);
+            Err(e) => {
+                p.one.refused = Some(e);
+                p.read_one(cx);
+            }
         };
         self.write("seen", json!({ "sha": sha }), went, cx);
     }
 
-    // The page stays, and its row says that the agent reads.
+    // The page stays, and says that the agent reads. In another project than the open chat's a new one gets the words.
     pub(super) fn ask_agent(&mut self, cx: &mut Context<Self>) {
-        let Some(number) = self.open else { return };
+        let Some(at) = self.open.clone() else { return };
+        if at.chat.is_empty() {
+            let text = format!("/code-review {}", at.number);
+            return cx.emit(StartChat {
+                cwd: at.dir,
+                text,
+                changes: false,
+            });
+        }
         self.one.found = None;
-        cx.emit(AskReview(number));
+        cx.emit(AskReview(at.number));
         self.write("asked", json!({}), Self::say_refused, cx);
     }
 
@@ -567,46 +501,87 @@ impl Pulls {
         self.one.refused = got.err();
     }
 
-    // A chat that repairs what failed and does what reviewers ask for. Leaving the pull request drops the answer.
-    pub(super) fn fix(&mut self, cx: &mut Context<Self>) {
-        let (Some((chat, number, _)), None) = (self.about(), &self.one.fixing) else {
+    // Something that goes to GitHub at once. `done` hears whether it got there.
+    pub(super) fn act(
+        &mut self,
+        act: &'static str,
+        body: Value,
+        done: impl FnOnce(&mut Self, Result<(), String>, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((at, era)) = self.about().filter(|_| !self.one.sending) else {
             return;
         };
+        self.one.sending = true;
         self.one.refused = None;
         let api = self.api.clone();
-        self.one.fixing = Some(cx.spawn(async move |this, cx| {
-            let got = cx.background_spawn(async move { api.gh_fix(&chat, number) }).await;
+        cx.spawn(async move |this, cx| {
+            let got = cx.background_spawn(async move { api.gh_do(&at, act, &body) }).await;
             let _ = this.update(cx, |p, cx| {
-                p.one.fixing = None;
-                p.start(got, cx);
+                if p.one.era != era {
+                    return;
+                }
+                p.one.sending = false;
+                done(p, got, cx);
+                p.read_one(cx);
             });
-        }));
+        })
+        .detach();
         cx.notify();
     }
 
-    // The branch in a new chat with a folder of its own, so no other chat's folder changes its branch.
-    pub(super) fn open_branch(&mut self, cx: &mut Context<Self>) {
-        let (Some((chat, number, _)), None) = (self.about(), &self.one.opening) else {
+    // A session that repairs what failed, solves the conflicts or has the branch. Leaving the pull request drops it.
+    pub(super) fn start(&mut self, asks: Asks, cx: &mut Context<Self>) {
+        let (Some((at, _)), None) = (self.about(), &self.one.starting) else {
             return;
         };
         self.one.refused = None;
-        let api = self.api.clone();
-        self.one.opening = Some(cx.spawn(async move |this, cx| {
-            let got = cx.background_spawn(async move { api.gh_open(&chat, number) }).await;
+        let (act, body) = match asks {
+            Asks::Fix => ("fix", json!({})),
+            Asks::Solve => ("solve", json!({})),
+            Asks::SolveSelf => ("solve", json!({ "self": true })),
+            Asks::Open => ("open", json!({})),
+        };
+        let (api, about) = (self.api.clone(), at.clone());
+        let task = cx.spawn(async move |this, cx| {
+            let got = cx.background_spawn(async move { api.gh_chat(&at, act, &body) }).await;
             let _ = this.update(cx, |p, cx| {
-                p.one.opening = None;
-                p.start(got, cx);
+                p.one.starting = None;
+                match got {
+                    Ok(PullChat { cwd, text }) => {
+                        if matches!(asks, Asks::Fix | Asks::Solve) {
+                            p.helped
+                                .retain(|(at, _)| (&at.dir, at.number) != (&about.dir, about.number));
+                            p.helped.push((about, cwd.clone()));
+                        }
+                        let changes = asks == Asks::SolveSelf;
+                        cx.emit(StartChat { cwd, text, changes });
+                    }
+                    Err(e) => p.one.refused = Some(format!("Could not start the session: {e}")),
+                }
+                cx.notify();
             });
-        }));
+        });
+        self.one.starting = Some((asks, task));
         cx.notify();
     }
 
-    fn start(&mut self, got: Result<PullChat, String>, cx: &mut Context<Self>) {
-        match got {
-            Ok(PullChat { cwd, text }) => cx.emit(StartChat { cwd, text }),
-            Err(e) => self.one.refused = Some(format!("Could not start the chat: {e}")),
-        }
-        cx.notify();
+    // The session at work on this pull request, after a press here.
+    pub(super) fn helper(&self, cx: &App) -> Option<String> {
+        let at = self.open.as_ref()?;
+        let (_, cwd) = self
+            .helped
+            .iter()
+            .find(|(a, _)| (&a.dir, a.number) == (&at.dir, at.number))?;
+        let live = &self.store.read(cx).chats.live;
+        let at_work = |c: &&LiveChat| c.cwd == *cwd && (c.running || c.pending > 0);
+        live.iter().find(at_work).map(|c| c.id.clone())
+    }
+
+    // The session that made it.
+    pub(super) fn maker(&self, cx: &App) -> Option<String> {
+        let row = self.row_of(self.open.as_ref()?)?;
+        github::pr_chat(&self.store.read(cx).chats.live, row, chat_pr).map(|c| c.id.clone())
     }
 }
 

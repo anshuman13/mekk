@@ -15,7 +15,7 @@ use crate::theme::menu::Entry;
 use crate::theme::press::on;
 use crate::theme::{Theme, kit, tokens};
 
-pub(super) const HEAD_H: Pixels = px(44.);
+pub const HEAD_H: Pixels = px(44.);
 
 // What stands open at the bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,7 +27,7 @@ pub(super) enum Open {
 type Of = fn(&mut Look) -> &mut Pass;
 
 // The head of a page: where it is, and at the right what can be made there.
-pub(super) fn page_head(c: &Colors) -> Div {
+pub fn page_head(c: &Colors) -> Div {
     div()
         .flex()
         .flex_none()
@@ -44,11 +44,11 @@ pub(super) fn page_head(c: &Colors) -> Div {
 }
 
 // A page under its head: `head`, a bar and what fills the rest.
-pub(super) fn page() -> Div {
+pub fn page() -> Div {
     div().relative().flex().flex_col().size_full()
 }
 
-pub(super) fn bar_row() -> Div {
+pub fn bar_row() -> Div {
     div()
         .flex()
         .flex_none()

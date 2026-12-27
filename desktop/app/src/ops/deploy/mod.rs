@@ -352,7 +352,11 @@ impl Deploy {
             let _ = this.update(cx, |d, cx| {
                 d.fixing = None;
                 match got {
-                    Ok(PullChat { cwd, text }) => cx.emit(StartChat { cwd, text }),
+                    Ok(PullChat { cwd, text }) => cx.emit(StartChat {
+                        cwd,
+                        text,
+                        changes: false,
+                    }),
                     Err(e) => d.refuse(format!("Could not start the chat: {e}"), cx),
                 }
                 cx.notify();

@@ -6,7 +6,7 @@ import { defaultBranch, failedLog, knownPr, listPrs, repoKey } from '../github.j
 import { allPulls } from './all.js';
 import { detail, headOf, shownDetail } from './detail.js';
 import { changeDraft, type Draft, isDraftAct, readDraft, updateDraft } from './draft.js';
-import { fileOf, isOwnAct, ownAct, reviewersOf } from './own.js';
+import { commitOfPull, fileOf, isOwnAct, ownAct, reviewersOf } from './own.js';
 import { fixPrompt, openPrompt, solvePrompt, wishesOf } from './prompts.js';
 import { merge, review, send } from './send.js';
 import { standOf } from './stand.js';
@@ -42,6 +42,7 @@ export async function github(cwd: string, method: string, url: URL, readBody: ()
   if (what !== 'pr' || !/^\d+$/.test(n ?? '')) throw new NotFound(`Unknown GitHub route ${pathname}`);
   if (method === 'GET' && action === 'head') return look(cwd, n);
   if (method === 'GET' && action === 'file') return fileOf(cwd, url.searchParams);
+  if (method === 'GET' && action === 'commit') return commitOfPull(cwd, url.searchParams);
   if (method === 'GET' && !action) return page(cwd, n, uses);
   if (method !== 'POST') throw new NotFound(`Unknown GitHub route ${pathname}`);
   return prAction(cwd, n, action, parseObject(await readBody()), uses);

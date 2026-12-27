@@ -1,5 +1,5 @@
 // The GitHub page's rules.
-use crate::ops::data::{CheckState, PrCheck, PullRequest};
+use crate::ops::data::{CheckState, PrCheck, PullAt, PullGroup, PullRequest};
 
 pub struct Setup {
     pub title: &'static str,
@@ -33,19 +33,25 @@ pub fn setup_for(error: &str) -> Option<Setup> {
     }
 }
 
+// What gh says when GitHub cannot be reached.
+pub fn is_away(error: &str) -> bool {
+    let e = error.to_lowercase();
+    [
+        "timed out",
+        "timeout",
+        "error connecting",
+        "no such host",
+        "connection re",
+        "http 5",
+    ]
+    .iter()
+    .any(|w| e.contains(w))
+}
+
 // GitHub did not merge because somebody has to approve it first.
 pub fn lacks_review(error: &str) -> bool {
     let e = error.to_lowercase();
     e.contains("approving review") || e.contains("review is required")
-}
-
-pub fn check_text(state: CheckState) -> &'static str {
-    match state {
-        CheckState::Success => "Checks passed",
-        CheckState::Failure => "Checks failed",
-        CheckState::Pending => "Checks running",
-        CheckState::None => "No checks",
-    }
 }
 
 // One check's state, beside its name.
@@ -78,19 +84,6 @@ pub fn checks_first(checks: &[PrCheck]) -> Vec<PrCheck> {
     out
 }
 
-// The review state's chip text and whether it asks for attention.
-pub fn review_chip(state: &str) -> Option<(&'static str, bool)> {
-    Some(match state {
-        "APPROVED" => ("Approved", false),
-        "CHANGES_REQUESTED" => ("Changes requested", true),
-        "REVIEW_REQUIRED" => ("Review required", true),
-        "COMMENTED" => ("Commented", false),
-        "DISMISSED" => ("Dismissed", false),
-        "PENDING" => ("Pending", true),
-        _ => return None,
-    })
-}
-
 // The chat that made a PR: the same number in the same repository (both carry the server's repoKey).
 pub fn pr_chat<'a, C>(
     live: &'a [C],
@@ -101,25 +94,25 @@ pub fn pr_chat<'a, C>(
     live.iter().find(|c| of(c) == (Some(pr.number), Some(repo.clone())))
 }
 
-// The groups of the list that have any: the title and its pull requests. The last one has those that are in neither group
-// above it.
-pub fn groups(prs: &[PullRequest]) -> Vec<(&'static str, Vec<&PullRequest>)> {
-    let of = |keep: fn(&PullRequest) -> bool| prs.iter().filter(|p| keep(p)).collect::<Vec<_>>();
-    let mut out = vec![
-        ("Waiting for my review", of(|p| p.review_requested)),
-        ("My pull requests", of(|p| p.mine)),
-        ("Other open", of(|p| !p.review_requested && !p.mine)),
-    ];
-    out.retain(|(_, list)| !list.is_empty());
-    out
+// The parts of the list, by tab: what needs you, and what waits.
+pub const NEED: [(PullGroup, &str); 3] = [
+    (PullGroup::Review, "Needs your review"),
+    (PullGroup::Stopped, "Stopped"),
+    (PullGroup::Ready, "Ready to merge"),
+];
+pub const WAIT: [(PullGroup, &str); 3] = [
+    (PullGroup::Waiting, "Waiting for others"),
+    (PullGroup::Others, "Between others"),
+    (PullGroup::Done, "Done"),
+];
+
+pub fn needs_you(p: &PullRequest) -> bool {
+    NEED.iter().any(|(group, _)| *group == p.group)
 }
 
-// The one that shows before any is chosen: the first that waits for my review, else mine with a failed check, else mine.
-pub fn first(prs: &[PullRequest]) -> Option<&PullRequest> {
-    let failed = |p: &&PullRequest| p.mine && p.checks == CheckState::Failure;
-    let asked = prs.iter().find(|p| p.review_requested);
-    asked
-        .or_else(|| prs.iter().find(failed))
-        .or_else(|| prs.iter().find(|p| p.mine))
-        .or_else(|| prs.first())
+// The one that needs you most, but not this one.
+pub fn next<'a>(pulls: &'a [PullRequest], but: Option<&PullAt>) -> Option<&'a PullRequest> {
+    let other = |p: &&PullRequest| but.is_none_or(|b| b.number != p.number || b.dir != p.dir);
+    let of = |group: PullGroup| pulls.iter().filter(other).find(move |p| p.group == group);
+    NEED.iter().find_map(|(group, _)| of(*group))
 }

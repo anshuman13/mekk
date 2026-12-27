@@ -142,6 +142,102 @@ pub struct PullRequest {
     #[serde(default)]
     pub review_requested: bool,
     pub repo: Option<String>,
+    #[serde(default)]
+    pub conflicts: bool,
+    // MERGED or CLOSED, None while it is open.
+    pub state: Option<String>,
+    // A folder of its project, and the project's name.
+    #[serde(default)]
+    pub dir: String,
+    #[serde(default)]
+    pub project: String,
+    #[serde(default)]
+    pub group: PullGroup,
+    // What stopped it.
+    pub why: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PullGroup {
+    Review,
+    Stopped,
+    Ready,
+    Waiting,
+    #[default]
+    Others,
+    Done,
+}
+
+// Which pull request: a folder of its project, its number, and the open chat when that is in the folder.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PullAt {
+    pub dir: String,
+    pub number: u64,
+    pub chat: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct PullProject {
+    pub dir: String,
+    pub name: String,
+}
+
+// The pull requests of all projects. `error` is about those that could not be read.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct PullList {
+    pub pulls: Vec<PullRequest>,
+    #[serde(default)]
+    pub projects: Vec<PullProject>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PersonState {
+    Waiting,
+    Approved,
+    Changes,
+    Commented,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct PullPerson {
+    pub name: String,
+    #[serde(default)]
+    pub you: bool,
+    pub state: PersonState,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct PullMoment {
+    // opened, asked, approved, changes, merged, closed or reopened.
+    pub kind: String,
+    pub text: String,
+    #[serde(default)]
+    pub at: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PullStep {
+    Checks,
+    Conflicts,
+    Running,
+    Review,
+    Draft,
+    #[default]
+    Ready,
+    Merged,
+    Closed,
+}
+
+// What keeps it from being merged, or that it is over.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct PullStand {
+    pub step: PullStep,
+    pub title: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -359,6 +455,21 @@ pub struct PullDetail {
     pub threads: Vec<PullThread>,
     #[serde(default)]
     pub review: PullReview,
+    #[serde(default)]
+    pub branch: String,
+    #[serde(default)]
+    pub draft: bool,
+    #[serde(default)]
+    pub conflicts: bool,
+    // GitHub merges it once nothing stands in the way.
+    #[serde(default)]
+    pub auto: bool,
+    #[serde(default)]
+    pub people: Vec<PullPerson>,
+    #[serde(default)]
+    pub moments: Vec<PullMoment>,
+    #[serde(default)]
+    pub stand: PullStand,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

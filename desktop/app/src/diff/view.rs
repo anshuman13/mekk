@@ -41,13 +41,13 @@ const NUM_W: Pixels = px(44.);
 const PARSE_MAX: Duration = Duration::from_millis(150);
 
 // One side of the diff as code, for the colours of its lines.
-struct Code {
+pub(super) struct Code {
     parsed: SyntaxHighlighter,
     starts: Vec<usize>,
 }
 
 impl Code {
-    fn new(text: &str, grammar: &str) -> Self {
+    pub(super) fn new(text: &str, grammar: &str) -> Self {
         let mut parsed = SyntaxHighlighter::new(grammar);
         parsed.update(None, &Rope::from(text), Some(PARSE_MAX));
         let starts = std::iter::once(0)
@@ -57,7 +57,7 @@ impl Code {
     }
 
     // Some lines of a file, each with its 1-based number.
-    fn of_lines<'a>(lines: impl Iterator<Item = (usize, &'a str)>, grammar: &str) -> Self {
+    pub(super) fn of_lines<'a>(lines: impl Iterator<Item = (usize, &'a str)>, grammar: &str) -> Self {
         let (mut text, mut starts) = (String::new(), Vec::new());
         for (n, line) in lines {
             if starts.len() < n {
@@ -96,15 +96,15 @@ fn spaced(text: &str, at: usize) -> usize {
 }
 
 // What a row needs to draw itself.
-struct Ink {
-    c: Colors,
-    theme: Arc<HighlightTheme>,
-    old: Rc<Code>,
-    new: Rc<Code>,
-    wrap: bool,
+pub(super) struct Ink {
+    pub c: Colors,
+    pub theme: Arc<HighlightTheme>,
+    pub old: Rc<Code>,
+    pub new: Rc<Code>,
+    pub wrap: bool,
 }
 
-fn tint(mark: Mark, c: &Colors) -> Option<Hsla> {
+pub(super) fn tint(mark: Mark, c: &Colors) -> Option<Hsla> {
     match mark {
         Mark::Same => None,
         Mark::Del => Some(c.err.opacity(0.16)),
@@ -123,7 +123,7 @@ fn num(n: Option<usize>, c: &Colors) -> Div {
         .child(n.map(|n| n.to_string()).unwrap_or_default())
 }
 
-fn line(text: &str, n: usize, code: &Code, ink: &Ink) -> Div {
+pub(super) fn line(text: &str, n: usize, code: &Code, ink: &Ink) -> Div {
     let (theme, wrap) = (&ink.theme, ink.wrap);
     let colours = code
         .colours(n, text, theme)
@@ -138,7 +138,7 @@ fn line(text: &str, n: usize, code: &Code, ink: &Ink) -> Div {
         .child(shown)
 }
 
-fn row(c: &Colors) -> Div {
+pub(super) fn row(c: &Colors) -> Div {
     div()
         .flex()
         .w_full()

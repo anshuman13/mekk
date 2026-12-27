@@ -15,7 +15,7 @@ use crate::theme::{Colors, Theme, tokens};
 
 pub(super) const TOP: [(&str, Page); 3] = [
     ("inbox", Page::Needs),
-    ("repo-pull", Page::GitHub),
+    ("pull-request", Page::GitHub),
     ("history", Page::AllChats),
 ];
 pub(super) const MORDIN: [(&str, Page); 5] = [

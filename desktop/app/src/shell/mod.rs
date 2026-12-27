@@ -54,7 +54,7 @@ use crate::net::in_flight;
 use crate::ops::OpenChat;
 use crate::ops::deploy::{AskAgent, Deploy};
 use crate::ops::mcp::{self, McpPage};
-use crate::ops::pulls::{self, AddToChat, AskReview, Pulls, StartChat};
+use crate::ops::pulls::{self, AddToChat, AskReview, NewPull, Pulls, StartChat};
 use crate::ops::usage_page::UsagePage;
 use crate::page_picture::{self, Taken};
 use crate::page_text::PageText;
@@ -478,8 +478,6 @@ impl Shell {
         let travel = cx.new(|cx| Travel::new(store.read(cx).api(), window, cx));
         let deploy = cx.new(|cx| Deploy::new(store.read(cx).api(), store.clone(), window, cx));
         let pulls = cx.new(|cx| Pulls::new(store.read(cx).api(), store.clone(), cx));
-        let pulls_nav = cx.new(|cx| pulls::Nav::new(pulls.clone(), cx));
-        sidebar.update(cx, |s, _| s.pulls = Some(pulls_nav.into()));
         let mcp = cx.new(|cx| McpPage::new(store.read(cx).api(), store.clone(), window, cx));
         let usage = cx.new(|cx| UsagePage::new(store.read(cx).api(), cx));
         let settings = cx.new(|cx| Settings::new(store.read(cx).api(), setup.clone(), dir.clone(), window, cx));
@@ -670,6 +668,9 @@ impl Shell {
                 if s.page == Page::Sketches {
                     s.sketches.update(cx, |k, cx| k.close(window, cx));
                 }
+                if s.page == Page::GitHub {
+                    s.pulls.update(cx, |p, cx| p.to_list(window, cx));
+                }
             }),
             cx.observe(&home, |s, home, cx| {
                 let on = home.read(cx).from_tasks;
@@ -768,6 +769,11 @@ impl Shell {
                 let composer = s.transcript.read(cx).composer.clone();
                 composer.update(cx, |c, cx| c.add(&add.0, window, cx));
                 s.focus_composer(&FocusComposer, window, cx);
+            }),
+            cx.subscribe_in(&pulls, window, |s, _, _: &NewPull, window, cx| {
+                s.sidebar.update(cx, |b, cx| b.open_page(Page::Changes, cx));
+                let changes = s.workspace.read(cx).changes.clone();
+                changes.update(cx, |c, cx| c.new_pull(window, cx));
             }),
             cx.subscribe(&pulls, |s, _, ask: &AskReview, cx| {
                 s.tell_chat(&format!("/code-review {}", ask.0), cx);
@@ -1056,7 +1062,7 @@ impl Shell {
             self.deploy.read(cx).focus.clone().focus(window, cx);
         }
         if page == Page::GitHub {
-            let focus = self.pulls.read(cx).takes_keys(true);
+            let focus = self.pulls.read(cx).takes_keys();
             focus.focus(window, cx);
         }
         if page == Page::Mcp {
@@ -1151,6 +1157,18 @@ impl Shell {
         // It took a while, and the window shows something else by now.
         if self.page != from {
             return;
+        }
+        if start.changes {
+            // A session that is open in the folder shows it, else a new one does.
+            let live = &self.store.read(cx).chats.live;
+            let open = live.iter().find(|c| c.cwd == start.cwd).map(|c| c.id.clone());
+            return self.sidebar.update(cx, |b, cx| {
+                match open {
+                    Some(id) => b.open_chat(&id, cx),
+                    None => b.new_in(&start.cwd, cx),
+                }
+                b.open_page(Page::Changes, cx);
+            });
         }
         self.sidebar.update(cx, |b, cx| b.new_in(&start.cwd, cx));
         let composer = self.transcript.read(cx).composer.clone();
@@ -1533,7 +1551,7 @@ impl Shell {
             Page::Finance => &self.finance.read(cx).focus,
             Page::Travel => &self.travel.read(cx).focus,
             Page::Deploy => &self.deploy.read(cx).focus,
-            Page::GitHub => return Some(self.pulls.read(cx).takes_keys(true)),
+            Page::GitHub => return Some(self.pulls.read(cx).takes_keys()),
             Page::Mcp => &self.mcp.read(cx).focus,
             Page::Usage => &self.usage.read(cx).focus,
             Page::Settings => &self.settings.read(cx).focus,
@@ -1670,10 +1688,10 @@ impl Shell {
         true
     }
 
-    // The numbers beside Tasks and Pull requests: due by the end of today, and waiting for your review.
+    // The numbers beside Tasks and Pull requests: due by the end of today, and those that need you.
     fn count_places(&mut self, cx: &mut Context<Self>) {
         let tasks = tasks::pages::of_today(self.hub.read(cx).rows("items"), now_ms());
-        let asked = self.pulls.read(cx).prs.iter().filter(|p| p.review_requested).count();
+        let asked = self.pulls.read(cx).need();
         let counts = [(Page::Tasks.name(), tasks), (Page::GitHub.name(), asked)].into();
         if self.sidebar.read(cx).counts != counts {
             self.sidebar.update(cx, |s, cx| {

@@ -197,7 +197,6 @@ pub struct Sidebar {
     // The workspace pane (Explorer, Search or Source Control) the page shows for workspace pages.
     pub pane: Option<AnyView>,
     // The Pull requests page's own list.
-    pub pulls: Option<AnyView>,
     // The numbers after the pages, by name.
     pub counts: BTreeMap<&'static str, usize>,
     pub settings: Option<Entity<Settings>>,
@@ -438,7 +437,6 @@ impl Sidebar {
             sessions_folded: Prefs::of(cx).sessions_folded,
             under_tasks: false,
             pane: None,
-            pulls: None,
             counts: BTreeMap::new(),
             settings: None,
             update: None,
@@ -760,13 +758,11 @@ impl Sidebar {
         cx.notify();
     }
 
-    // The page's own list, which stands in the page: the workspace pane or the pull requests.
+    // The page's own list, which stands in the page: the files or what a search found.
     pub fn own_pane(&self) -> Option<&AnyView> {
-        match self.page {
-            Page::GitHub => self.pulls.as_ref(),
-            p if p.is_workspace() => self.pane.as_ref(),
-            _ => None,
-        }
+        self.pane
+            .as_ref()
+            .filter(|_| matches!(self.page, Page::Files | Page::Search))
     }
 
     // Whether a chat another one started shows under it while folded.
