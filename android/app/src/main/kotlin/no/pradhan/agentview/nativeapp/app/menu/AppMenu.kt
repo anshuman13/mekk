@@ -82,7 +82,6 @@ fun AppMenu(hub: Hub, go: (String) -> Unit, content: @Composable () -> Unit) {
 private fun MenuList(hub: Hub, onVoice: () -> Unit, go: (String) -> Unit) {
     val deploy by hub.deploy.collectAsStateWithLifecycle()
     val hidden by hub.hiddenFeatures.collectAsStateWithLifecycle()
-    val amounts by hub.portfolio.shown.collectAsStateWithLifecycle()
     val restart by hub.restart.collectAsStateWithLifecycle()
     val inset = Tokens.sp4 + Tokens.listPad
     Column(
@@ -107,7 +106,6 @@ private fun MenuList(hub: Hub, onVoice: () -> Unit, go: (String) -> Unit) {
             }
             g.pages.forEach { p ->
                 val line = when (p.route) {
-                    FINANCE_ROUTE -> "Amounts hidden".takeIf { !amounts }
                     SETTINGS_ROUTE -> RESTART_WAITS.takeIf { restart != null }
                     else -> null
                 }

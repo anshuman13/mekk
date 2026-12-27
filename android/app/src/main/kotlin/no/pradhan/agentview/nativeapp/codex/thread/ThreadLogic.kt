@@ -8,7 +8,6 @@ import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.SYNCED_FIELDS
 import no.pradhan.agentview.nativeapp.codex.dayStart
 import no.pradhan.agentview.nativeapp.codex.edited
-import no.pradhan.agentview.nativeapp.codex.overview.briefsByDay
 import no.pradhan.agentview.nativeapp.codex.told.TELL
 import no.pradhan.agentview.nativeapp.net.protocolJson
 import java.util.UUID
@@ -50,12 +49,12 @@ fun newTaskCard(task: Row, typed: String? = null) =
     threadRow(task.id, task.profile, task.updatedAt, mapOf("kind" to TASK, "item_id" to task.id, "text" to typed))
 
 // One message of the thread: a question with its answer, the card of a task, a job or a routine, or Mordin's greeting
-// with the day's morning briefs, of which row is the first. opensDay: the first one of its day.
+// over today's brief. opensDay: the first one of its day.
 data class Message(
     val row: Row,
     val task: Row? = null,
     val opensDay: Boolean = false,
-    val briefs: List<Row> = emptyList()
+    val greets: Boolean = false
 ) {
     val key get() = row.key
     val at get() = row.at ?: row.long("to_at") ?: row.updatedAt
@@ -70,20 +69,20 @@ private fun messageOf(row: Row, tasks: Map<String, Row>): Message? = when (row.s
     else -> null
 }
 
-// The messages of one profile, or of both, the oldest first. A day with a morning brief opens with it. A card whose
+// The messages of one profile, or of both, the oldest first. Today opens with its brief when there is one. A card whose
 // task is gone goes too, and a kind this app does not know is left out.
 fun threadOf(
     rows: List<Row>,
     items: List<Row>,
     profile: String?,
-    briefs: List<Row> = emptyList()
+    brief: Row? = null
 ): List<Message> {
     val tasks = items.filterNot { it.deleted }.associateBy { it.id }
-    val greetings = briefsByDay(briefs, profile).values.map { Message(it.first(), briefs = it) }
+    val greeting = listOfNotNull(brief?.let { Message(it, greets = true) })
     val said = rows.filterNot { it.deleted }.mapNotNull { messageOf(it, tasks) }
         .filter { profile == null || it.profile == profile }
-    val shown = (greetings + said)
-        .sortedWith(compareBy({ dayStart(it.at) }, { it.briefs.isEmpty() }, { it.at }, { it.key }))
+    val shown = (greeting + said)
+        .sortedWith(compareBy({ dayStart(it.at) }, { !it.greets }, { it.at }, { it.key }))
     return shown.mapIndexed { i, m -> m.copy(opensDay = i == 0 || !sameDay(shown[i - 1].at, m.at)) }
 }
 

@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import io.github.anshuman13.tilework.Tokens
 import no.pradhan.agentview.nativeapp.codex.CodexState
+import no.pradhan.agentview.nativeapp.codex.dayStart
+import no.pradhan.agentview.nativeapp.codex.overview.briefToGreet
 
 // So many messages from the oldest one shown, the ones before it are added.
 private const val NEAR_OLDEST = 10
@@ -37,8 +39,8 @@ fun ThreadPage(
     modifier: Modifier = Modifier,
     foot: @Composable (last: Message?) -> Unit = {}
 ) {
-    val messages = remember(st.thread, st.items, st.briefs, profile) {
-        threadOf(st.thread, st.items, profile, st.briefs)
+    val messages = remember(st.thread, st.items, st.briefs, profile, dayStart(now)) {
+        threadOf(st.thread, st.items, profile, briefToGreet(st.briefs, profile, now))
     }
     var limit by rememberSaveable(profile) { mutableIntStateOf(THREAD_PAGE) }
     val shown = remember(messages, limit) { messages.takeLast(limit).asReversed() }

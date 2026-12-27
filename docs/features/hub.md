@@ -150,7 +150,8 @@ The phone's Mordin tab is one thread (`codex/thread/`), the oldest message at th
 messages come 50 at a time as you scroll up. Each day starts with its date and time. The hub's side is in
 [assistant.md](../assistant.md#thread).
 
-- **A day with a morning brief** opens with "Good morning." The Morning brief row under today's opens the sheet
+- **Today** opens with "Good morning." when its morning brief has something in it, and the row under it opens the sheet. Earlier
+  mornings do not stay in the thread
 - **One card at a time** (`CardLogic.kt`, `CardText.kt`): after the last message Mordin says one sentence and shows one card. The
   order is the one of [Home](#home), and its buttons stand in the card. No model runs for it. Over it is the time it
   first came up, kept on the phone

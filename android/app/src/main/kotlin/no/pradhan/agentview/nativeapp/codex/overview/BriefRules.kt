@@ -84,7 +84,14 @@ fun briefsByDay(briefs: List<Row>, profile: String?): Map<Long, List<Row>> = bri
     .sortedBy { it.profile != WORK }.groupBy { it.long("from_at") ?: 0L }
 
 // The things of today's brief, null when there is none.
-fun briefToday(briefs: List<Row>, profile: String?, now: Long): List<BriefLine>? {
+fun briefToday(briefs: List<Row>, profile: String?, now: Long): List<BriefLine>? =
+    todaysBriefs(briefs, profile, now)?.let { day -> briefLines(day.map { it.str("rows") }) }
+
+private fun todaysBriefs(briefs: List<Row>, profile: String?, now: Long): List<Row>? {
     val recent = briefs.filter { (it.long("from_at") ?: 0L) > now - 2 * DAY_MS }
-    return briefsByDay(recent, profile)[dayStart(now)]?.let { day -> briefLines(day.map { it.str("rows") }) }
+    return briefsByDay(recent, profile)[dayStart(now)]
 }
+
+// Today's brief to greet with, null when it has nothing in it. One of an earlier day can no longer be read.
+fun briefToGreet(briefs: List<Row>, profile: String?, now: Long): Row? =
+    todaysBriefs(briefs, profile, now)?.first()?.takeIf { !briefToday(briefs, profile, now).isNullOrEmpty() }

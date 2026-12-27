@@ -93,7 +93,7 @@ internal fun MessageView(m: Message, st: CodexState, now: Long, all: Boolean, do
 ) {
     if (m.opensDay) WhenLine(dayLine(m.at, now))
     when {
-        m.briefs.isNotEmpty() -> Greeting(does.onBrief.takeIf { sameDay(m.at, now) })
+        m.greets -> Greeting(does.onBrief)
         m.row.str("kind") == TELL -> {
             Asked(m.row.text.orEmpty())
             ToldView(m.row, does)
@@ -111,13 +111,11 @@ internal fun MessageView(m: Message, st: CodexState, now: Long, all: Boolean, do
     }
 }
 
-// How a day with a morning brief opens. Only today's can be read again.
+// How today opens when it has a morning brief.
 @Composable
-private fun ColumnScope.Greeting(onBrief: (() -> Unit)?) {
+private fun ColumnScope.Greeting(onBrief: () -> Unit) {
     SayText("Good morning.")
-    if (onBrief != null) {
-        RowBox { ItemRow("Morning brief", onBrief, RowLead.Icon("book"), trailing = { Leads() }) }
-    }
+    RowBox { ItemRow("Morning brief", onBrief, RowLead.Icon("book"), trailing = { Leads() }) }
 }
 
 @Composable
