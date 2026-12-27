@@ -101,7 +101,7 @@ test('a native build runs each task in a fresh context, pauses when blocked and 
   replies.push(say('Need a decision.\nROUND: blocked second needs input'));
   const s = chat(runs);
   s.build.start(`/build ${spec}`, { spec, request: '', until: null, auto: false });
-  await waitFor(() => expect(runs.buildFor(s.id)?.why).toBe(BLOCKED), { timeout: 5000 });
+  await waitFor(() => expect(runs.buildFor(s.id)?.why).toBe(BLOCKED));
   expect(requests.map((r) => userTexts(r).length)).toEqual([1, 1, 1]);
   expect(userTexts(requests[0])[0]).toContain('task 1 of 2');
   expect(userTexts(requests[2])[0]).toContain('task 2 of 2');
@@ -122,7 +122,7 @@ test('a native build runs each task in a fresh context, pauses when blocked and 
   replies.push(task('two', 'dos', 'Second change', 'Edit second line'), say('Done.\nROUND: done second'));
   replies.push(say('No problems found.\nROUND: done Reviewed.'), say('Recap: two commits.'));
   back.build.control('resume');
-  await waitFor(() => expect(after.list().find((r) => r.id === run.id)?.state).toBe('done'), { timeout: 5000 });
+  await waitFor(() => expect(after.list().find((r) => r.id === run.id)?.state).toBe('done'));
   expect(userTexts(requests[3])).toHaveLength(1);
   expect(userTexts(requests[3])[0]).toContain('task 2 of 2');
   expect(file('app.txt')).toBe('uno\ndos\n');
@@ -172,7 +172,7 @@ test('a busy provider makes the build wait to retry, a refused key does not', as
     replies.push(new Response(null, { status }));
     const s = chat(new Runs());
     s.build.start(`/build ${spec}`, { spec, request: '', until: null, auto: false });
-    await waitFor(() => expect(s.runs.buildFor(s.id)?.why).toMatch(why), { timeout: 5000 });
+    await waitFor(() => expect(s.runs.buildFor(s.id)?.why).toMatch(why));
     s.close();
   }
 });

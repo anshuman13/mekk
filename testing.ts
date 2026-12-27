@@ -46,7 +46,8 @@ export async function advanceTimersByTimeAsync(ms: number) {
   }
 }
 
-export async function waitFor<T>(check: () => T | Promise<T>, { timeout = 1000, interval = 20 } = {}): Promise<T> {
+// Ends as soon as the check passes. The time is long because a check of the whole repo slows every test down.
+export async function waitFor<T>(check: () => T | Promise<T>, { timeout = 15_000, interval = 20 } = {}): Promise<T> {
   for (let left = Math.ceil(timeout / interval); ; left--) {
     try {
       return await check();
