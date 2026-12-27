@@ -14,7 +14,7 @@ import {
   type SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import { BIG_BRO, type Effort } from '../../../../shared/protocol.js';
-import { ASK_TOOLS, toolInstructions, toolsFor } from '../tools/index.js';
+import { ASK_TOOLS, TOOL_INSTRUCTIONS, toolsFor } from '../tools/index.js';
 import { taskTools } from '../tools/task.js';
 import { WRITING_RULES } from '../tools/status.js';
 import { RUN_CODE_RULES } from '../tools/runCode.js';
@@ -174,7 +174,7 @@ function agentFullOptions(o: Parameters<typeof agentOptions>[0]): Options {
       type: 'preset',
       preset: 'claude_code',
       append: [
-        toolInstructions(plans(o)),
+        TOOL_INSTRUCTIONS,
         ...(o.preferences ? [o.preferences] : []),
         ...(o.treeRules ? [o.treeRules] : []),
         ...(o.unattended ? [] : [RUN_CODE_RULES, CHROME, ...(ownProfile() ? [OWN_CHROME] : [])]),

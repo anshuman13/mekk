@@ -51,5 +51,5 @@ test("the thread config adds the agentview server and leaves the user's other se
   expect(config['mcp_servers.mekk'].tools).toEqual({ run_code: { approval_mode: 'prompt' } });
   expect(config.project_doc_fallback_filenames).toEqual(['CLAUDE.md']);
   expect(config['tools.update_plan']).toEqual({ enabled: true });
-  expect(developerInstructions).toContain('mcp__mekk__set_status');
+  expect(developerInstructions).toContain('mcp__mekk__open_file');
 });

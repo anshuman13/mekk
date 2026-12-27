@@ -4,7 +4,7 @@ import type { RouterChoice } from '../../../../shared/workspace/openrouter.js';
 import type { AgentHost } from '../types.js';
 import { LiveText } from '../liveText.js';
 import { passingFailure } from '../passing.js';
-import { REPLY_RULES, STATUS_RULES, WRITING_RULES } from '../tools/status.js';
+import { REPLY_RULES, WRITING_RULES } from '../tools/status.js';
 import { completion, requestModel } from './settings.js';
 import { type RouterCall, stream, TurnError } from './stream.js';
 
@@ -33,11 +33,8 @@ export const limits = {
 const OUT_OF_TOKENS = 'The turn used all its tokens. Ask for less at a time.';
 const OUT_OF_STEPS = 'The turn used all its steps. Ask it to continue.';
 
-// Sent first with every request and never saved in the journal. A model without tools has no status to report.
-const instructions = (tools: boolean): System => ({
-  role: 'system',
-  content: [...(tools ? [STATUS_RULES] : []), REPLY_RULES, WRITING_RULES].join(' '),
-});
+// Sent first with every request and never saved in the journal.
+const INSTRUCTIONS: System = { role: 'system', content: `${REPLY_RULES} ${WRITING_RULES}` };
 
 export function size(messages: (Message | System)[], schemas?: RouterTools['schemas']) {
   return Buffer.byteLength(JSON.stringify([messages, schemas])) + 32 * messages.length;
@@ -166,7 +163,7 @@ export async function runTurn(
   function fit(context: number | null, schemas?: RouterTools['schemas']) {
     const window = Math.min(context ?? remaining, remaining);
     const reserve = Math.min(4096, Math.max(1, Math.floor(window / 5)));
-    const system = instructions(Boolean(schemas));
+    const system = INSTRUCTIONS;
     if (size([system, ...messages], schemas) + reserve > window) compact(messages, '', true);
     const sent = [system, ...messages];
     const prompt = size(sent, schemas);

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, test, vi } from 'bun:test';
 import { givenPreferences, type Preference } from '../../../../shared/workspace/preferences.js';
-import { preferences, WIKI_RULES, wikiProposeTool, wikiRetireTool, wikiSearchTool } from './wiki.js';
+import { preferences, wikiProposeTool, wikiRetireTool, wikiSearchTool } from './wiki.js';
 import { hubRows } from '../../integrations/assistant.js';
 import { stubGlobal, unstubAllGlobals } from '../../../../testing.js';
 
@@ -128,7 +128,6 @@ test('wiki_propose refuses a claim without a page and does not ask the hub', asy
     'Not proposed: Memory learns what the user says by itself',
   );
   expect(fetch).not.toHaveBeenCalled();
-  expect(WIKI_RULES).not.toMatch(/memory|preference/i);
 });
 
 type PreferenceCase<T> = { name: string; profile: string; facts: Preference[]; expected: T };

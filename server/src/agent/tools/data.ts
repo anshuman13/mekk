@@ -10,9 +10,6 @@ import { defineTool, type ToolCtx } from './tool.js';
 // The four tools for what Mekk keeps for the user: the Board, tasks and notes, meetings and jobs. Wiki pages and claims
 // go through wiki_propose.
 
-export const DATA_RULES =
-  "For the Board, the user's tasks and notes, meetings and scheduled jobs in Mekk, use mcp__mekk__board, tasks, meetings and jobs.";
-
 type Ctx = Pick<ToolCtx, 'cwd' | 'chatId'> & Partial<Pick<ToolCtx, 'host'>>;
 type Fields = Record<string, string | number | null | undefined>;
 // What a tool shows of a row, in the names it takes.

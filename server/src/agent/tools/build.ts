@@ -5,16 +5,6 @@ import { errText } from '../../../../shared/util.js';
 import { BUILD_GUIDE } from '../../guides/guides.js';
 import { defineTool } from './tool.js';
 
-export const BUILD_RULES = [
-  'When the user asks to build something task by task, overnight or until a time, start it with mcp__mekk__start_build instead of telling them to type /build.',
-  'It opens a new chat in the project, linked under this chat and shown here as a build card with its state and progress, that draws a design first when a page or layout changes, writes a spec and builds its tasks one by one, each in a fresh context, committing without pushing. Without auto it waits for the user to approve the spec and stops on a blocked task; with until it starts nothing new after that time, and with find_more it looks for more work when all is built before then. A build uses at most 1 helper agent per task unless the user sets a number: pass helpers when they name one, and for a running build tell them to send /build helpers N in the build chat.',
-  'A build that adds a page or changes a layout first waits in its own chat with a choice and then with a design to look at; tell the user to open it there.',
-  'When the user says a waiting build looks good or to go ahead, approve it with mcp__mekk__approve_build instead of messaging the build chat or telling the user to tap Approve. In the design step that approves the newest version of every screen, so call it only when the user has seen the design. At the end such a build waits until the user has looked at each built screen beside its design; approving accepts them all.',
-].join(' ');
-
-// For a chat whose builds run on the engine.
-export const ENGINE_BUILD_RULES = `When the user asks to build something or to work out an idea, read ${BUILD_GUIDE} first.`;
-
 const NONE = 'This chat cannot run builds.';
 const until = z
   .string()
@@ -24,7 +14,7 @@ const until = z
 
 export const engineBuildTool = defineTool({
   name: 'build',
-  description: `Plan, read or steer a build of this chat. Read ${BUILD_GUIDE} before you plan one.`,
+  description: `Plan, read or steer a build of this chat. When the user asks to build something or to work out an idea, read ${BUILD_GUIDE} first.`,
   schema: {
     do: z
       .enum(['plan', 'add', 'state', 'message', 'pause', 'resume', 'stop'])
@@ -56,7 +46,7 @@ export const engineBuildTool = defineTool({
 export const buildTool = defineTool({
   name: 'start_build',
   description:
-    'Start a build run in a new chat in a project: a spec, then its tasks one by one, each in a fresh context. The build chat is linked under this chat, which shows it as a build card. The same as typing /build there.',
+    'Start a build run in a new chat in a project: a spec, then its tasks one by one, each in a fresh context. The build chat is linked under this chat, which shows it as a build card. The same as typing /build there. Use it when the user asks to build something task by task, overnight or until a time. Without auto it waits for the user to approve the spec and stops on a blocked task. A build that adds a page or changes a layout first waits in its own chat with a choice and then a design: tell the user to open it there. Pass helpers only when the user names a number; for a running build tell them to send /build helpers N in the build chat.',
   schema: {
     request: z.string().optional().describe('What to build, as the user said it. Omit when spec is given.'),
     spec: z
@@ -104,7 +94,7 @@ export const buildTool = defineTool({
 export const approveBuildTool = defineTool({
   name: 'approve_build',
   description:
-    'Approve the spec of a build this chat started, or resume one that is paused or blocked, as Build all or Resume on its build card does. A build in its design step gets the newest version of every screen approved; one that waits for how to start takes the picked path, and one that shows its built screens gets all of them accepted. Without chat it approves every waiting build this chat started.',
+    'Approve the spec of a build this chat started, or resume one that is paused or blocked, as Build all or Resume on its build card does. A build in its design step gets the newest version of every screen approved; one that waits for how to start takes the picked path, and one that shows its built screens gets all of them accepted. Without chat it approves every waiting build this chat started. Use it when the user says a waiting build looks good or to go ahead, and in the design step only when they have seen the design.',
   schema: {
     chat: z.string().optional().describe('The build chat id from the start_build result, to approve only that build.'),
   },

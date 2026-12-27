@@ -26,9 +26,6 @@ import { errText } from '../../../../shared/util.js';
 import { worldText } from '../../../../shared/finance/world.js';
 import { defineTool } from './tool.js';
 
-export const FINANCE_RULES =
-  "For the user's Interactive Brokers portfolio and watchlist, stock and market numbers, or own finances (payslips, cash, mortgage, budget, pension, net worth), use mcp__mekk__finance. Mekk never places, drafts or changes an order.";
-
 const ACTIONS = [
   'summary',
   'holdings',
@@ -266,7 +263,7 @@ const REPLIES: Record<Args['action'], Reply> = {
 export const financeTool = defineTool({
   name: 'finance',
   description:
-    "Read or change the user's portfolio and own finances stored in Mekk, in NOK. summary: total, accounts, currencies, holdings, dividends and fees per year. holdings and transactions (newest first): for all accounts or one. import: an IB activity statement CSV, by path or text. add_transactions, set_holdings: add rows, for example from a statement PDF or the IB connector. A repeat makes no duplicates, and one bad row refuses them all. watchlist: price, day and YTD change and distance from the 52-week high. stock: one watchlist symbol with key numbers, held position, earnings recap and options. history: daily closes, oldest first, at most the newest 600, by symbol, or by conid with the symbol, exchange, secType and currency of its search row. market: VIX term structure, SPY and QQQ. markets: the Markets page with FX, rates, commodities, indexes, biggest companies, movers and US sectors. search: IB stocks and indexes with their conids. This and the history of a new conid take up to 2 minutes. personal: income, cash, mortgage, budget, pension and net worth. set_cash: add, change or delete a cash account by name. set_mortgage, set_budget, set_pension: change only the fields given; null clears one. import_payslips: SD Worx payslips and annual statements as text files (YYYY-MM.txt, annual-YYYY.txt), or as PDFs with password.",
+    "Read or change the user's portfolio and own finances stored in Mekk, in NOK. summary: total, accounts, currencies, holdings, dividends and fees per year. holdings and transactions (newest first): for all accounts or one. import: an IB activity statement CSV, by path or text. add_transactions, set_holdings: add rows, for example from a statement PDF or the IB connector. A repeat makes no duplicates, and one bad row refuses them all. watchlist: price, day and YTD change and distance from the 52-week high. stock: one watchlist symbol with key numbers, held position, earnings recap and options. history: daily closes, oldest first, at most the newest 600, by symbol, or by conid with the symbol, exchange, secType and currency of its search row. market: VIX term structure, SPY and QQQ. markets: the Markets page with FX, rates, commodities, indexes, biggest companies, movers and US sectors. search: IB stocks and indexes with their conids. This and the history of a new conid take up to 2 minutes. personal: income, cash, mortgage, budget, pension and net worth. set_cash: add, change or delete a cash account by name. set_mortgage, set_budget, set_pension: change only the fields given; null clears one. import_payslips: SD Worx payslips and annual statements as text files (YYYY-MM.txt, annual-YYYY.txt), or as PDFs with password. Mekk never places, drafts or changes an order.",
   schema: SCHEMA,
   async handler(args) {
     try {

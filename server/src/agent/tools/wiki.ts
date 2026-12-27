@@ -22,9 +22,6 @@ import {
 } from '../../integrations/assistant.js';
 import { defineTool } from './tool.js';
 
-export const WIKI_RULES =
-  "You can propose claims for the user's wiki with mcp__mekk__wiki_propose: decisions, ownership, how a system works, who works on what and status. Nothing goes live until the user approves it. Put each claim on a topic page under a heading, with its sources (Slack, Linear or PR links): find the page with wiki_search and read it with wiki_page. When the user asks to remove a claim, retire it with wiki_retire.";
-
 export type Memory = { id: string; text: string };
 
 // The profile's approved Memory claims for the system text, pinned first, then newest. It reads what the hub mirror
@@ -147,7 +144,7 @@ export const wikiPageTool = defineTool({
 export const wikiProposeTool = defineTool({
   name: 'wiki_propose',
   description:
-    'Propose one claim for the user to approve: one or two specific sentences that lead with the subject and carry the names, numbers, limits, ticket and PR ids a colleague needs. Date anything that can change, such as "As of 3 Mar 2026 the API gateway runs in prod and limits each user to 60 requests a minute (PLAT-412)." Several specific claims are better than one summary. Call wiki_search first: do not repeat a live, proposed or rejected claim, and pass replaces when this one updates or contradicts a live one. Never propose secrets, credentials, tokens or file contents.',
+    'Propose one claim for the user to approve, such as a decision, who owns what or how a system works, on a topic page under a heading and with its sources: one or two specific sentences that lead with the subject and carry the names, numbers, limits, ticket and PR ids a colleague needs. Date anything that can change, such as "As of 3 Mar 2026 the API gateway runs in prod and limits each user to 60 requests a minute (PLAT-412)." Several specific claims are better than one summary. Call wiki_search first: do not repeat a live, proposed or rejected claim, and pass replaces when this one updates or contradicts a live one. Never propose secrets, credentials, tokens or file contents.',
   schema: {
     text: z.string().max(400),
     sources: z

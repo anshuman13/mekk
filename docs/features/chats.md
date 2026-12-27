@@ -19,8 +19,7 @@ the outcome or answer first, in one sentence that makes sense without the questi
 also for a question about the code, and longer when the user asks for detail. Subagents and lean build tasks keep their own shorter report rules.
 
 `WRITING_RULES` in the same file covers every text a model writes: replies, documentation, specs, commit messages and
-drafts. It asks for concise text, lists five AI writing patterns to avoid with an example of the first three, and forbids
-invented facts. Chats, lean build tasks and Claude's subagents get it. A project's own style guide comes first.
+drafts: short, plain English without AI phrases or invented facts. Chats, lean build tasks and Claude's subagents get it. A project's own style guide comes first.
 
 While a chat works, its last line says what it does now and for how long, in the same words in both apps: the agent's own
 status of this turn, else the step that runs, else "Working". It shows no tokens and is gone when the turn ends, unless a
