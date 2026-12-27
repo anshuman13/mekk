@@ -1,6 +1,5 @@
 package no.pradhan.agentview.nativeapp.travel
 
-import io.github.anshuman13.tilework.plural
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -9,7 +8,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import no.pradhan.agentview.nativeapp.app.PageText
 import no.pradhan.agentview.nativeapp.app.pageText
 import no.pradhan.agentview.nativeapp.net.protocolJson
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -130,16 +131,6 @@ fun tripStateText(t: Trip, today: String): String = when (val s = tripState(t, t
     else -> s
 }
 
-data class TripFacts(val state: String, val stateText: String, val totals: String, val receipts: Int)
-
-// shared/travel/travel.ts tripFacts: what a trip row shows besides name and dates.
-fun tripFacts(t: Trip, receipts: List<Receipt>, today: String) = TripFacts(
-    tripState(t, today),
-    tripStateText(t, today),
-    totalsText(receipts),
-    receipts.size,
-)
-
 fun sortTrips(trips: List<Trip>, today: String): List<Trip> {
     fun rank(t: Trip) = listOf("now", "upcoming", "past", "").indexOf(tripState(t, today))
     return trips.sortedWith { a, b ->
@@ -189,37 +180,66 @@ fun fileTrip(trips: List<Trip>, date: String, today: String): Trip? {
         }
 }
 
-private val SHORT = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
-private val SHORT_DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
-private fun short(d: String) = runCatching { LocalDate.parse(d).format(SHORT) }.getOrDefault(d)
+private val DAY = DateTimeFormatter.ofPattern("d MMMM", Locale.getDefault())
+private val WEEK_DAY = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())
+private const val MONTH_CHARS = 7
+private const val DAY_AT = 8
 
-fun dayLabel(day: String, today: String) = runCatching {
-    LocalDate.parse(day).format(SHORT_DAY)
-}.getOrDefault(day) + if (day == today) " · Today" else ""
+private fun dayWith(day: String, form: DateTimeFormatter) =
+    runCatching { LocalDate.parse(day).format(form) }.getOrDefault(day)
 
-fun itemMeta(i: PlanItem) = listOf(i.ref, i.place).filter { it.isNotEmpty() }.joinToString(" · ")
+internal fun dayName(day: String) = dayWith(day, DAY)
 
+fun dayLabel(day: String, today: String) = if (day == today) "Today" else dayWith(day, WEEK_DAY)
+
+fun itemMeta(i: PlanItem) = listOf(i.place, i.ref).filter { it.isNotEmpty() }.joinToString(" · ")
+
+// "24 to 27 November", or "30 November to 2 December".
 fun tripDates(t: Trip): String = when {
     t.from.isEmpty() -> ""
-    t.to.isEmpty() || t.to == t.from -> short(t.from)
-    else -> "${short(t.from)} to ${short(t.to)}"
+    t.to.isEmpty() || t.to == t.from -> dayName(t.from)
+    t.from.take(MONTH_CHARS) == t.to.take(MONTH_CHARS) -> "${t.from.drop(DAY_AT).trimStart('0')} to ${dayName(t.to)}"
+    else -> "${dayName(t.from)} to ${dayName(t.to)}"
 }
 
-// A trip row's meta line (web tripMeta): the dates and the receipts total, or the receipt count before any amount
-// is read.
-fun tripMeta(t: Trip, facts: TripFacts): String = listOf(
-    tripDates(t),
-    facts.totals.ifEmpty { if (facts.receipts == 0) "" else plural(facts.receipts, "receipt") },
-).filter { it.isNotEmpty() }.joinToString(" · ")
+// The dates, and how long until a trip that comes.
+fun tripWhen(t: Trip, today: String): String {
+    val until = if (tripState(t, today) == "upcoming") tripStateText(t, today) else ""
+    return listOf(tripDates(t), until).filter { it.isNotEmpty() }.joinToString(" · ")
+}
 
-// A receipt row's meta line (web receiptMeta): the date and the category; the amount trails the row.
+// The days of a trip under way at now ("YYYY-MM-DD HH:MM"): from today on, and the ones that are over. A day before
+// today with an item that still runs, such as a night train, is not over.
+fun daysAhead(plan: List<PlanItem>, now: String): Pair<List<PlanDay>, List<PlanDay>> {
+    val today = now.substringBefore(' ')
+    val from = nextItem(plan, now)?.day?.takeIf { it < today } ?: today
+    return groupPlan(plan).partition { it.day >= from }
+}
+
+// A receipt row's meta line: the category and the date.
 fun receiptMeta(r: Receipt): String =
-    listOf(if (r.date.isEmpty()) "" else short(r.date), r.category).filter { it.isNotEmpty() }.joinToString(" · ")
+    listOf(capital(r.category), if (r.date.isEmpty()) "" else dayName(r.date)).filter { it.isNotEmpty() }
+        .joinToString(" · ")
+
+internal fun capital(s: String) = s.replaceFirstChar { it.uppercase() }
+
+// The shop, else what was added and when.
+fun receiptName(r: Receipt, today: String): String = when {
+    r.merchant.isNotEmpty() -> r.merchant
+    !r.mime.startsWith("image/") -> r.name
+    else -> {
+        val day = Instant.ofEpochMilli(r.addedAt).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+        "Photo from ${if (day == today) "today" else dayName(day)}"
+    }
+}
+
+// It has no amount yet, so the total leaves it out.
+fun toFillIn(r: Receipt) = r.read == "pending" || r.amount == null
 
 fun receiptAmount(r: Receipt): String = when {
-    r.read == "pending" -> "Reading…"
+    r.read == "pending" -> "Reading"
     r.amount != null -> "${amountText(r.amount)} ${r.currency}"
-    r.read == "failed" -> "Could not read"
+    r.read == "failed" -> "Could not be read"
     else -> "No amount"
 }
 
@@ -279,9 +299,6 @@ fun tripKind(t: Trip): String {
         "leisure"
     }
 }
-
-// Receipts are for a work trip, and for any trip that has one.
-fun wantsReceipts(t: Trip, receipts: Int) = receipts > 0 || tripKind(t) == "work"
 
 // The other trips under way while this one is.
 fun alsoNow(trips: List<Trip>, trip: Trip, today: String): List<Trip> =

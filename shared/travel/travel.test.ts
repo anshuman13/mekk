@@ -17,11 +17,9 @@ import {
   splitTrips,
   totalsText,
   tripAsk,
-  tripFacts,
   tripKind,
   tripState,
   tripStateText,
-  wantsReceipts,
   type PlanItem,
   type Receipt,
   type Trip,
@@ -47,9 +45,6 @@ describe('travel', () => {
     expect(tripState(c.trip, c.today)).toBe(c.state);
     expect(tripStateText(c.trip, c.today)).toBe(c.text);
   });
-  each('tripFacts', fx.tripFacts, (c) =>
-    expect(tripFacts(c.trip, c.receipts as Receipt[], c.today)).toEqual(c.expected),
-  );
   each('cleanPlan', fx.cleanPlan, (c) => expect(cleanPlan(c.raw, ids())).toEqual(c.expected));
   each('cleanChecklist', fx.cleanChecklist, (c) => expect(cleanChecklist(c.raw, ids())).toEqual(c.expected));
   each('tripKind', fx.tripKind, (c) => expect(tripKind(c.trip as Trip)).toBe(c.expected));
@@ -68,7 +63,6 @@ describe('travel', () => {
     expect(out).toMatchObject(c.expected);
     expect([out.own?.name && 'name', out.own?.days && 'days'].filter(Boolean).join()).toBe(c.own);
   });
-  each('wantsReceipts', fx.wantsReceipts, (c) => expect(wantsReceipts(c.trip as Trip, c.receipts)).toBe(c.expected));
   each('alsoNow', fx.alsoNow, (c) => {
     const trips = c.trips as Trip[];
     const trip = trips.find((t) => t.id === c.trip) as Trip;

@@ -10,7 +10,8 @@ in `~/.mekk/travel` (`travel.json` and `files/`); a deleted trip's or receipt's 
   marked, and the days that are over folded under Earlier days. A tick
   flips one item (`POST /api/travel/check`), so items the travel tool added meanwhile stay. A click on a booking code copies it.
   Receipts start with those that have no amount yet, under To fill in, and end with the total. Two trips at
-  the same time lead to each other with Also now
+  the same time lead to each other with Also now. On the phone the next item stands on top with its booking code, which a tap
+  copies, and the days that are over are behind a line at the end
 - **Find in calendar** sends Mordin's events from 30 days back to 120 ahead to Claude (Sonnet, work account, no tools),
   which groups flights, trains, hotels and events away from home into trips. A found trip is one you have when they share days
   and the destination in the name, a booking code or a place; else it is a trip of its own. The next Find changes its name, days
@@ -30,7 +31,7 @@ yet", and notes changed elsewhere are not written over ([the rule](hub.md#mordin
 
 Both clients have New trip, Edit, Delete (asks first) and Copy summary, and Home address in the menu of the list. The desktop page
 (`desktop/app/src/travel/`) shows receipts but cannot open, add or edit them, and has no plan item editing or CSV export.
-The phone adds receipts with Take photo (Google's document scanner, else the camera), Choose photo or Add file, scaled to
+The phone adds receipts with Take a photo (Google's document scanner, else the camera), Choose a photo or Add a file, scaled to
 2048px, edits them and plan items in sheets, and exports the receipts as CSV. A trip's + adds a plan item or a receipt, and
 its menu has Ask an agent, Edit, Copy summary, the export and Delete. The forms pick days, times and the kind
 of an item from a row. Deleting an item or a receipt asks first.

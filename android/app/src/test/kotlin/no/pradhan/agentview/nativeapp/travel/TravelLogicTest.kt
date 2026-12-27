@@ -73,31 +73,6 @@ class TravelLogicTest {
         }
     }
 
-    @Test fun tripFactsMatchesTheSharedCases() {
-        fx["tripFacts"]!!.jsonArray.forEach { c ->
-            val o = c.jsonObject
-            val receipts = o["receipts"]!!.jsonArray.map { r ->
-                val ro = r.jsonObject
-                Receipt(
-                    str(ro["id"]),
-                    "t",
-                    mime = str(ro["mime"]),
-                    amount = ro["amount"]!!.jsonPrimitive.doubleOrNull,
-                    currency = str(ro["currency"]),
-                    addedAt = str(ro["addedAt"]).toLong()
-                )
-            }
-            val e = o["expected"]!!.jsonObject
-            val want = TripFacts(
-                str(e["state"]),
-                str(e["stateText"]),
-                str(e["totals"]),
-                str(e["receipts"]).toInt()
-            )
-            assertEquals(str(o["name"]), want, tripFacts(trip(o["trip"]!!), receipts, str(o["today"])))
-        }
-    }
-
     @Test fun planHelpersMatchTheSharedCases() {
         fx["groupPlan"]!!.jsonArray.forEach { c ->
             val o = c.jsonObject
@@ -131,11 +106,7 @@ class TravelLogicTest {
 
     private fun tripOf(e: JsonElement) = protocolJson.decodeFromJsonElement(Trip.serializer(), e)
 
-    @Test fun receiptsAndTripsAtTheSameTimeMatchTheSharedCases() {
-        for (c in fx["wantsReceipts"]!!.jsonArray.map { it.jsonObject }) {
-            val got = wantsReceipts(Trip("t", str(c["trip"]!!.jsonObject["name"])), str(c["receipts"]).toInt())
-            assertEquals(str(c["name"]), str(c["expected"]), "$got")
-        }
+    @Test fun tripsAtTheSameTimeMatchTheSharedCases() {
         for (c in fx["alsoNow"]!!.jsonArray.map { it.jsonObject }) {
             val trips = c["trips"]!!.jsonArray.map(::tripOf)
             val got = alsoNow(trips, trips.first { it.id == str(c["trip"]) }, str(c["today"]))
@@ -175,5 +146,19 @@ class TravelLogicTest {
             }
             assertEquals(str(o["name"]), want, cleanChecklist(o["raw"], { "n${++n}" }))
         }
+    }
+
+    @Test fun aTripUnderWayStartsAtToday() {
+        val plan = listOf(
+            PlanItem("a", "2026-05-04", "10:00", "11:00", "event", "A"),
+            PlanItem("b", "2026-05-05", "22:00", "06:30", "train", "B"),
+            PlanItem("c", "2026-05-08", "09:00", "", "event", "C")
+        )
+        fun at(now: String) = daysAhead(plan, now).let { (ahead, over) -> ahead.map { it.day } to over.map { it.day } }
+        val (four, five, eight) = plan.map { it.day }
+        assertEquals(listOf(four, five, eight) to emptyList<String>(), at("2026-05-04 23:00"))
+        // The night train still runs, and later it is over.
+        assertEquals(listOf(five, eight) to listOf(four), at("2026-05-06 05:00"))
+        assertEquals(listOf(eight) to listOf(four, five), at("2026-05-06 08:00"))
     }
 }

@@ -50,9 +50,17 @@ import io.github.anshuman13.tilework.palette
 
 // The dots of a page with their menu.
 @Composable
-internal fun RoundMore(menu: @Composable ColumnScope.(close: () -> Unit) -> Unit) = Box {
+internal fun RoundMore(menu: @Composable ColumnScope.(close: () -> Unit) -> Unit) = RoundMenu("dots", "More", menu)
+
+// A round button that opens a menu.
+@Composable
+internal fun RoundMenu(
+    icon: String,
+    label: String,
+    menu: @Composable ColumnScope.(close: () -> Unit) -> Unit
+) = Box {
     var open by remember { mutableStateOf(false) }
-    RoundAction("dots", "More", { open = true })
+    RoundAction(icon, label, { open = true })
     Menu(open, { open = false }, round = true) { menu { open = false } }
 }
 

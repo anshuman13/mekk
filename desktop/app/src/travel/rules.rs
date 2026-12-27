@@ -357,7 +357,7 @@ pub fn receipt_meta(r: &Receipt) -> String {
     } else {
         day_name(&r.date)
     };
-    joined(&[&r.category, &date], " · ")
+    joined(&[&crate::format::capital(&r.category), &date], " · ")
 }
 
 // The shop, else what was added and when.

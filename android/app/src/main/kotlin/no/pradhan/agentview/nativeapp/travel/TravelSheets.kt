@@ -61,6 +61,8 @@ private const val CURRENCY_W_STEPS = 22
 private const val MORNING = 9
 private const val NOT_SET = "Not set"
 
+private fun dayWord(day: String) = dayLabel(day, "")
+
 internal fun idJson(id: String) = buildJsonObject { put("id", id) }.toString()
 
 internal fun checkJson(trip: String, id: String, done: Boolean) = buildJsonObject {
@@ -109,7 +111,7 @@ private fun DayRow(label: String, value: String, optional: Boolean = true, onPic
     }
     SettingsRow(
         label,
-        value = if (value.isEmpty()) NOT_SET else dayLabel(value, ""),
+        value = if (value.isEmpty()) NOT_SET else dayWord(value),
         onClick = { picking = true }
     )
     if (picking) {
@@ -160,8 +162,6 @@ private fun PickRow(label: String, value: String, choices: List<String>, onPick:
     }
 }
 
-private fun capital(s: String) = s.replaceFirstChar { it.uppercase() }
-
 // What a form's save or delete is doing: whether it runs, and what failed.
 private class Saving(private val hub: Hub, private val scope: CoroutineScope) {
     var busy by mutableStateOf(false)
@@ -197,20 +197,20 @@ fun TripSheet(hub: Hub, trip: Trip?, onDismiss: () -> Unit, onSaved: (String) ->
             id = travel.saveTrip(from, form.copy(name = form.name.trim(), to = form.to.ifEmpty { form.from })).id
         }
     }
-    val title = if (trip == null) "New trip" else "Edit trip"
-    FormSheet(title, "Save", !saving.busy && form.name.isNotBlank(), form != from, save, onDismiss) {
+    val (title, label) = if (trip == null) "New trip" to "Create trip" else "Edit trip" to "Save"
+    FormSheet(title, label, !saving.busy && form.name.isNotBlank(), form != from, save, onDismiss) {
         Fields {
             TextField(
                 form.name,
                 { form = form.copy(name = it) },
                 Modifier.focusRequester(rememberFirstFocus(trip == null)),
                 label = "Name",
-                placeholder = "Stockholm offsite",
+                placeholder = "Where to, or what for",
                 singleLine = true
             )
         }
-        DayRow("From", form.from) { form = form.copy(from = it, to = maxOf(form.to, it)) }
-        DayRow("To", form.to) { form = form.copy(to = it) }
+        DayRow("First day", form.from) { form = form.copy(from = it, to = maxOf(form.to, it)) }
+        DayRow("Last day", form.to) { form = form.copy(to = it) }
         SheetError(saving.error)
     }
 }
@@ -241,13 +241,19 @@ fun HomeSheet(hub: Hub, home: String, onDismiss: () -> Unit, onSaved: () -> Unit
                 { value = it },
                 Modifier.focusRequester(rememberFirstFocus(true)),
                 label = "Address",
-                placeholder = "Street, city",
+                placeholder = "Street and town",
                 singleLine = true
             )
         }
         HintLine("Mordin works out the way to the airport or the station from here.")
         SheetError(saving.error)
     }
+}
+
+private fun saveLabel(new: Boolean, gone: Boolean) = when {
+    gone -> "Add again"
+    new -> "Add"
+    else -> "Save"
 }
 
 // Adds or edits one plan item, or deletes it. One that was taken out elsewhere meanwhile can be added again.
@@ -266,8 +272,9 @@ fun PlanItemSheet(hub: Hub, trip: Trip, item: PlanItem?, today: String, onDismis
         }) { gone = !travel.savePlanItem(trip.id, next, again) }
     }
     val ready = !saving.busy && form.title.isNotBlank() && form.day.isNotEmpty()
-    val title = if (item == null) "Add item" else "Edit item"
-    FormSheet(title, if (gone) "Add again" else "Save", ready, form != from, save, onDismiss) {
+    val title = item?.title ?: "Add to the plan"
+    val label = saveLabel(item == null, gone)
+    FormSheet(title, label, ready, form != from, save, onDismiss) {
         PlanFields(form, item == null) { form = it }
         SheetError(saving.error ?: if (gone) "This item was taken out of the plan elsewhere." else null)
         if (item != null && !gone) {
@@ -295,21 +302,21 @@ private fun PlanFields(form: PlanItem, new: Boolean, onChange: (PlanItem) -> Uni
             form.title,
             { onChange(form.copy(title = it)) },
             Modifier.focusRequester(rememberFirstFocus(new)),
-            label = "Title",
-            placeholder = "OSL to ARN",
+            label = "What",
+            placeholder = "Train or flight",
             singleLine = true
         )
     }
     PickRow("Kind", form.kind, PLAN_KINDS) { onChange(form.copy(kind = it)) }
     DayRow("Day", form.day, optional = false) { onChange(form.copy(day = it)) }
-    TimeRow("Start", form.start) { onChange(form.copy(start = it)) }
-    TimeRow("End", form.end, from = form.start) { onChange(form.copy(end = it)) }
+    TimeRow("From", form.start) { onChange(form.copy(start = it)) }
+    TimeRow("To", form.end, from = form.start) { onChange(form.copy(end = it)) }
     Fields {
         TextField(form.place, { onChange(form.copy(place = it)) }, label = "Place", singleLine = true)
         TextField(
             form.ref,
             { onChange(form.copy(ref = it)) },
-            label = "Booking or flight number",
+            label = "Booking code",
             singleLine = true
         )
     }
@@ -343,14 +350,14 @@ fun ReceiptSheet(hub: Hub, r: Receipt, onOpen: () -> Unit, onDismiss: () -> Unit
         val body = form.json(r.id)
         saving.run("Could not save the receipt", done) { travel.updateReceipt(body) }
     }
-    val title = if (r.read == "pending") "Reading this receipt…" else r.merchant.ifEmpty { r.name }
+    val title = if (r.read == "pending") "Reading" else r.merchant.ifEmpty { "Receipt" }
     FormSheet(title, "Save", !saving.busy, form.changed, save, onDismiss) {
         ReceiptFile(hub, r, onOpen)
         Fields {
             TextField(
                 form[ReceiptField.Merchant],
                 { type(ReceiptField.Merchant, it) },
-                label = "Merchant",
+                label = "Shop or company",
                 singleLine = true
             )
             ReadAs(form, ReceiptField.Merchant, type)
@@ -358,9 +365,9 @@ fun ReceiptSheet(hub: Hub, r: Receipt, onOpen: () -> Unit, onDismiss: () -> Unit
             ReadAs(form, ReceiptField.Amount, type)
             ReadAs(form, ReceiptField.Currency, type)
         }
-        DayRow("Date", form[ReceiptField.Date]) { type(ReceiptField.Date, it) }
+        DayRow("Day", form[ReceiptField.Date]) { type(ReceiptField.Date, it) }
         if (form.offer(ReceiptField.Date) != null) Fields { ReadAs(form, ReceiptField.Date, type) }
-        PickRow("Category", form[ReceiptField.Category], CATEGORIES) { type(ReceiptField.Category, it) }
+        PickRow("Kind", form[ReceiptField.Category], CATEGORIES) { type(ReceiptField.Category, it) }
         Fields {
             ReadAs(form, ReceiptField.Category, type)
             TextField(
@@ -389,7 +396,7 @@ private fun ReadAs(form: ReceiptForm, field: ReceiptField, type: (ReceiptField, 
         horizontalArrangement = Arrangement.spacedBy(Tokens.sp8),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val shown = if (field == ReceiptField.Date) dayLabel(read, "") else read
+        val shown = if (field == ReceiptField.Date) dayWord(read) else read
         Text("Mekk read $shown", Modifier.weight(1f, fill = false), style = Type.label, color = palette.fgMuted)
         Button("Use this", { type(field, read) }, size = ButtonSize.Sm)
     }

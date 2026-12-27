@@ -161,17 +161,6 @@ export function tripStateText(t: Pick<Trip, 'from' | 'to'>, today: string) {
   return n === 1 ? 'In 1 day' : `In ${n} days`;
 }
 
-export type TripFacts = { state: TripState; stateText: string; totals: string; receipts: number };
-
-export function tripFacts(t: Pick<Trip, 'from' | 'to'>, receipts: Receipt[], today: string): TripFacts {
-  return {
-    state: tripState(t, today),
-    stateText: tripStateText(t, today),
-    totals: totalsText(receipts),
-    receipts: receipts.length,
-  };
-}
-
 export function sortTrips(trips: Trip[], today: string) {
   const rank = (t: Trip) => ['now', 'upcoming', 'past', ''].indexOf(tripState(t, today));
   return [...trips].sort(
@@ -482,9 +471,6 @@ export function tripKind(trip: Trip): 'work' | 'leisure' {
     ? 'work'
     : 'leisure';
 }
-
-// Receipts are for a work trip, and for any trip that has one.
-export const wantsReceipts = (trip: Trip, receipts: number) => receipts > 0 || tripKind(trip) === 'work';
 
 // The other trips under way while this one is.
 export const alsoNow = (trips: Trip[], trip: Trip, today: string) =>
