@@ -7,6 +7,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
@@ -74,15 +75,15 @@ class PullFormTest {
         waitFor("From 10 to 14.")
         type("Open on Saturdays", "Saturdays")
         type("From 10 to 14.", "All day.")
-        rule.onNodeWithText("Open it").performClick()
-        waitFor("You may not open pull requests in bike-shop. What you wrote is kept.")
+        rule.onNodeWithText("Open pull request").performClick()
+        waitFor("You may not open pull requests in bike-shop.")
         open = false
-        rule.waitUntilDoesNotExist(hasText("Retry"), WAIT_MS)
+        rule.waitUntilDoesNotExist(hasText("New pull request"), WAIT_MS)
         open = true
         waitFor("Saturdays")
         rule.onNodeWithText("All day.").assertExists()
         opened = """{"state":"open","pr":12}"""
-        rule.onNodeWithText("Retry").performClick()
+        rule.onNodeWithText("Open pull request").performClick()
         rule.waitUntil(WAIT_MS) {
             rule.waitForIdle()
             fx.hub.history.value.top == Place(PULLS_ROUTE, "12")
@@ -92,8 +93,8 @@ class PullFormTest {
 
     @Test fun aLateTextLeavesWhatYouTyped() {
         showForm()
-        waitFor("Writing it from the chat…")
-        rule.onNode(hasSetTextAction() and hasText("Title")).performTextReplacement("Mine")
+        waitFor("Writing it from the session…")
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("Mine")
         written.countDown()
         waitFor("From 10 to 14.")
         rule.onNodeWithText("Mine").assertExists()

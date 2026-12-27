@@ -36,6 +36,7 @@ import no.pradhan.agentview.nativeapp.app.hub.removeCopy
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.LoadState
 import no.pradhan.agentview.nativeapp.ui.Loaded
+import no.pradhan.agentview.nativeapp.ui.NamedPress
 import no.pradhan.agentview.nativeapp.ui.PageBody
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.rememberLoad

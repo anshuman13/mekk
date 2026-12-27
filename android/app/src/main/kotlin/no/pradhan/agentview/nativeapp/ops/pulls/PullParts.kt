@@ -29,7 +29,6 @@ import io.github.anshuman13.tilework.HintLine
 import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.MoreRow
-import io.github.anshuman13.tilework.Panel
 import io.github.anshuman13.tilework.PropChip
 import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Sheet
@@ -55,13 +54,14 @@ import no.pradhan.agentview.nativeapp.ui.DiffLine
 import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.LoadState
 import no.pradhan.agentview.nativeapp.ui.Markdown
+import no.pradhan.agentview.nativeapp.ui.NamedPress
+import no.pradhan.agentview.nativeapp.ui.NoteBox
 import no.pradhan.agentview.nativeapp.ui.agoShort
 import no.pradhan.agentview.nativeapp.ui.isoMillis
 import no.pradhan.agentview.nativeapp.ui.openLink
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
 import no.pradhan.agentview.nativeapp.workspace.DiffRow
-import no.pradhan.agentview.nativeapp.workspace.NamedPress
 import no.pradhan.agentview.nativeapp.workspace.patchRows
 import no.pradhan.agentview.nativeapp.workspace.rememberFindings
 
@@ -168,33 +168,7 @@ private fun failedNote(p: PullReading, d: PullRequestDetail, link: (String) -> U
 }
 
 @Composable
-private fun NoteBox(n: Note) = NoteBox(n.icon, n.tint, n.title, n.text, n.buttons)
-
-// A mark with a title, a line under it and small buttons, in a box of its own.
-@Composable
-internal fun NoteBox(
-    icon: String,
-    tint: Color,
-    title: String,
-    text: String = "",
-    buttons: List<NamedPress> = emptyList(),
-    enabled: Boolean = true,
-    more: @Composable () -> Unit = {}
-) = Panel(Modifier.padding(horizontal = Tokens.sp6, vertical = Tokens.sp6)) {
-    Row(horizontalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
-        TileworkIcon(icon, null, Tokens.icon, Modifier.padding(top = Tokens.sp1), tint = tint)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Tokens.sp2)) {
-            Text(title, style = Type.headline, color = palette.fgStrong)
-            if (text.isNotEmpty()) Text(text, style = Type.subheadline, color = palette.fgMuted)
-            more()
-            if (buttons.isNotEmpty()) {
-                FlowRow(Modifier.padding(top = Tokens.sp3), horizontalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
-                    buttons.forEach { Button(it.label, it.run, size = ButtonSize.Sm, enabled = enabled) }
-                }
-            }
-        }
-    }
-}
+private fun NoteBox(n: Note) = NoteBox(n.icon, n.tint, n.title, text = n.text, buttons = n.buttons)
 
 private fun checkUrl(c: PrCheck, d: PullRequestDetail) = c.url.takeIf { it.startsWith("http") } ?: "${d.url}/checks"
 

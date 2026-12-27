@@ -1,8 +1,14 @@
 package no.pradhan.agentview.nativeapp.workspace
 
+import androidx.compose.foundation.layout.size
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -12,6 +18,7 @@ import no.pradhan.agentview.nativeapp.codex.autopilot.GitCommit
 import no.pradhan.agentview.nativeapp.net.protocolJson
 import no.pradhan.agentview.nativeapp.ui.DiffLine
 import no.pradhan.agentview.nativeapp.ui.lineDiff
+import java.net.URLEncoder
 
 // shared/protocol.ts GitStatus.
 @Serializable
@@ -50,7 +57,13 @@ data class ChangesRead(val next: GitNext, val status: GitStatus)
 data class GitRevFile(val exists: Boolean = false, val binary: Boolean = false, val content: String = "")
 
 @Serializable
-data class LastCommit(val hash: String, val parents: List<String> = emptyList(), val message: String = "")
+data class LastCommit(
+    val hash: String,
+    val parents: List<String> = emptyList(),
+    val message: String = "",
+    val author: String = "",
+    val at: Long = 0
+)
 
 // `clash` is there when your own changes did not fit after the pull and are in the stash, and `kept` is their entry.
 @Serializable
@@ -72,14 +85,6 @@ fun outsideText(conflicts: List<String>): String? {
     val more = conflicts.size - 1
     val (whose, what) = if (more == 0) "$first is" to "it" else "$first and $more more are" to "them"
     return "$whose outside this chat's folder. Solve $what in a chat in the repository's root."
-}
-
-// What happened to a file, unless it only changed.
-fun stateWord(f: GitFile) = when (f.status) {
-    "?", "A" -> "New"
-    "D" -> "Deleted"
-    "R" -> "Renamed"
-    else -> null
 }
 
 // `all`: these are all the files that can be undone, which the copy then says.
@@ -341,15 +346,6 @@ fun blockOf(lines: List<DiffLine>, line: DiffLine): Int {
 // The numbers of the changes in a diff.
 fun blocks(lines: List<DiffLine>) = oldSpans(lines).indices.toSet()
 
-private const val MOST_QUOTED = 14
-
-// The old and the new lines of a change, with - and + before them.
-fun changeText(lines: List<DiffLine>, k: Int): String {
-    val own = lines.filter { it.mark != ' ' && blockOf(lines, it) == k }
-    val shown = own.take(MOST_QUOTED).map { "${it.mark} ${it.text}" }
-    return (shown + listOfNotNull("…".takeIf { own.size > MOST_QUOTED })).joinToString("\n")
-}
-
 fun revertBlock(lines: List<DiffLine>, k: Int) = revertBlocks(lines, setOf(k))
 
 // The new text with these changes put back to the old one.
@@ -444,11 +440,7 @@ fun encodeViewed(m: Map<String, String>): String = protocolJson.encodeToString(v
 
 fun parseCommitDiff(body: String): BranchDiff = parseBranchDiff(body)
 
-// On the default branch itself the commits are what origin does not
-// have yet.
-// The Changes ⋯ menu: unfolded diffs, and ws=0 to hide whitespace-only
-// changes.
-fun toggledOpen(open: List<String>, path: String) = if (path in open) open - path else open + path
+// ws=0 hides changes in spaces.
 fun diffPath(route: String, params: Map<String, String?>, hideWs: Boolean): String {
     val q = (params + ("ws" to if (hideWs) "0" else null)).filterValues {
         !it.isNullOrEmpty()
@@ -457,12 +449,5 @@ fun diffPath(route: String, params: Map<String, String?>, hideWs: Boolean): Stri
 }
 const val HIDE_WS_KEY = "hideWhitespace"
 
-// All changes is the branch against its base, "uncommitted" the working tree against HEAD.
-const val SCOPE_KEY = "diffScope"
+// The scope of the working tree against HEAD, in place of the branch against its base.
 const val UNCOMMITTED = "uncommitted"
-
-fun committedLabel(branch: String?, base: String, scope: String = "") = when {
-    scope == UNCOMMITTED -> "Uncommitted changes"
-    branch == base -> "Not pushed"
-    else -> "Committed since $base"
-}

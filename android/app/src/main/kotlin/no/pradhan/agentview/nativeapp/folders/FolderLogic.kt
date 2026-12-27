@@ -1,18 +1,30 @@
 package no.pradhan.agentview.nativeapp.folders
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.plural
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import no.pradhan.agentview.nativeapp.app.FOLDER_ROUTE
 import no.pradhan.agentview.nativeapp.app.Place
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.hub.newChat
+import no.pradhan.agentview.nativeapp.app.hub.notify
 import no.pradhan.agentview.nativeapp.app.menu.CHANGES_ROUTE
+import no.pradhan.agentview.nativeapp.chat.allwork.live
+import no.pradhan.agentview.nativeapp.chat.chats.id
+import no.pradhan.agentview.nativeapp.chat.running.Running
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.sessions.ChatState
 import no.pradhan.agentview.nativeapp.sessions.SessionEntry
 import no.pradhan.agentview.nativeapp.sessions.Workspace
 import no.pradhan.agentview.nativeapp.sessions.folderKey
+import no.pradhan.agentview.nativeapp.sessions.folderName
 import no.pradhan.agentview.nativeapp.sessions.mark
+import no.pradhan.agentview.nativeapp.ui.select
+import no.pradhan.agentview.nativeapp.workspace.shownCwd
 
 fun folderPlace(cwd: String) = Place(FOLDER_ROUTE, cwd)
 
@@ -65,4 +77,12 @@ internal fun Hub.showFolderChanges(cwd: String) {
     }
     open(there.id)
     go(Place(CHANGES_ROUTE))
+}
+
+// The name of the folder of the open session, for the top of a page about it.
+@Composable
+internal fun rememberFolder(hub: Hub): String {
+    val cwd by hub.store.state.select { st -> shownCwd(st).orEmpty() }
+    val ws by hub.workspace.collectAsStateWithLifecycle()
+    return folderName(ws.folderOf(cwd))
 }

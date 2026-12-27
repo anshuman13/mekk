@@ -401,48 +401,52 @@ them all, are in its menu.
   a server's facts and its error text are behind Show details. It can also add a claude.ai connector and shows each tool's inputs in a sheet
 - No client can run a tool from a form
 
-## Source Control on the phone
+## Changes on the phone
 
-The page (`workspace/ChangesUi.kt`, `CommitBox.kt`) says what comes next in one box, with the words and rules of the Mac
-(`CommitLogic.kt`, `shared/fixtures/commit-step.json`). With files to commit it has the message, Commit and push, Commit, and
-the row Files with "6 of 6". The review findings stand under it.
+Changes is a tab of a folder (`workspace/ChangesUi.kt`, `workspace/changes/`). It lists the changed files with a tick for each
+that goes in, and has one button at the foot for what comes next, with the words and rules of the Mac (`CommitLogic.kt`,
+`shared/fixtures/commit-step.json`).
 
-- **The message**: with an empty field a press writes it and the next press commits. The sparkle writes one too. It
-  describes only what is ticked, and text typed meanwhile stays. The draft and the ticks are kept per chat until the commit
-  (`CommitDraft.kt`), also when you leave the page
-- **Files** opens a page with a tick for each file that goes in and one for all (`ChangedFiles.kt`). A swipe right or a press on
-  the tick changes it, a press on the row opens the change, and a swipe left marks it as viewed. A long press has both, Attach
-  as context, the copy items and Undo changes. Without a tick the button of the commit is Choose files and opens this page.
-  Viewed files are kept per folder by path and blob, so a later edit clears the mark (`shared/fixtures/viewed.json`)
-- **The diff** swipes between the changed files, with Keep and Undo below. Undo puts the whole file back to the last commit. A
-  long press on a line opens a comment for the composer. Undo there puts back only that change, and Leave this change out
-  keeps it out of the commit: the tick of the file is then half
-- **A push** runs on the server and is asked for each second while the page is on screen, so you can leave it. It shows the
-  last line the checks printed and Stop. What can stop it is in [workspace.md](workspace.md#source-control). A branch that was never
-  pushed has Push too
-- **After a push** the box leads on as on the Mac. With files left, a quiet line under the commit does. Open a pull request opens a
-  form in the place of the box (`PullForm.kt`), which the server fills in from the chat. Back is Cancel. The title and the text are
-  saved per chat until the pull request is open, and you are then on its page. When GitHub refuses, a red line says why, with Retry
-  or Sign in. Sign in opens GitHub's page and shows the code to type there, then brings you back
-- **Stopped on conflicts**: the box lists the files, with Ask the chat to solve them and Abort, or Take the pull back after a pull. A
-  long press on one has Mark as solved. A tick is git's own staging then
-- **The page's menu** has Get the newest, Change the last commit, Commits, Kept copies, Review the changes, Refresh and Undo all, which asks
-  first. Change the last commit puts its message in the field, with Cancel over it. It is off for a pushed commit and for a merge.
+- **Files** (`ChangedFiles.kt`): the tick or a swipe right leaves a file out or puts it in, a press on the row opens its change,
+  and a swipe left marks it as viewed. A long press has both, Attach as context, the copy items and Undo changes. The menu of the
+  page leaves all out or puts all in. Viewed files are grey, kept per folder by path and blob, so a later edit clears the mark
+  (`shared/fixtures/viewed.json`)
+- **Commit 3 files** opens the message over the keyboard (`MessageBox.kt`). An empty field is written from what is ticked, and the
+  sparkle writes it again. The button beside "3 files" picks Commit and push or Commit only, and the arrow does it. The draft
+  and the ticks are kept per chat until the commit (`CommitDraft.kt`), also when you leave the page
+- **One file** has its lines with the hidden ones counted, Undo, which asks first, and Next file, which marks this one as viewed.
+  You can swipe between the files. A press on a line opens a sheet with Show to the session, which puts the line in its box,
+  Leave this change out, after which the tick of the file is half, and Undo this change
+- **A push** (`StepNote.kt`) runs on the server and is asked for each second while the page is on screen, so you can leave it. It
+  shows the last line the checks printed and Stop. What can stop it is in [workspace.md](workspace.md#source-control). When a check
+  fails, its last lines show with Push again and Fix in a session. Commits that are not pushed are listed with Push
+- **After a push** the button leads on as on the Mac. Open a pull request opens a page (`PullForm.kt`) with the title and the text the
+  server wrote from the session, and the reviewers. They are saved per chat until the pull request is open, and you are then on
+  its page. When GitHub refuses, a box says why, with Sign in when that helps
+- **Stopped on conflicts**: Solve it yourself asks "Which lines stay?" for one place at a time (`ClashPage.kt`), with your lines,
+  theirs or both. Next works once you chose, Back leads to the place before, and Finish the merge writes the lines and makes the
+  commit. The server keeps the choices, so the Mac shows them too. A file that one side removed is chosen whole. Solve in the
+  session gives it to the agent, and Stop the merge asks first. In a rebase only the session can solve it. A long press on
+  a file has Mark as solved
+- **The page's menu** has Commits, Get the newest, Change the last commit, Kept copies, Review the changes, Refresh and Undo all
+  changes, which asks first. Change the last commit puts its message in the field, with Cancel over it. It is off for a pushed commit and for a merge.
   When your own changes are in the way of Get the newest, a dialog offers to set them aside and put them back.
   When they do not fit after it, a line says that they are in Kept copies, with Open
-- **Commits** (`CommitsPage.kt`) has the folder, the branch, how far it is ahead or behind, and what the branch committed
-  (`/api/git/branch`). A tap on a commit shows only its files. The menu of the list picks the base, opens all files, and
-  shows uncommitted changes or hides whitespace changes
+- **Commits** (`CommitsPage.kt`, `Commits.kt`) lists them by day, with those that are not pushed first and Push at the foot. The line
+  under the title picks the branch or all branches. The search takes words, `author:`, `file:` and `sha:`. Compare with… in the menu shows
+  what changed since another branch
+- **One commit** (`OneCommit.kt`) has its message, number and time, and all its files with their changes under each other. The menu
+  has Copy hash, Open on GitHub and Hide changes in spaces
 - **Kept copies** (`KeptCopies.kt`, `CopyLogic.kt`) is in the page's menu, also in a folder without git. It lists what was undone in
   the project, what a pull set aside and what was stashed in a terminal. A tap opens a copy with its files, and a tap on a file
   opens its change with Bring back this file. For a file that has changed since, that page has Keep mine and Use the copy. The
   menu of a copy has Remove, which asks first. A line over the page says what came back, with Undo, or why nothing did, with
-  Retry. Back goes one step: file, copy, list, Source control. In read-only mode nothing can be brought back or removed
+  Retry. Back goes one step: file, copy, list, Changes. In read-only mode nothing can be brought back or removed
 - **After an undo** a line offers to bring the changes back for 10 seconds, from the copy the server kept ([workspace.md](workspace.md#source-control)).
   Without a copy nothing is undone, and a dialog says why with Retry (`app/hub/HubUndo.kt`).
   Undo of one change is refused when the file changed since the page read it; a line says so and the page shows the new text
 
-A line under the buttons says when the commit also takes files staged outside the chat's folder (`also-commits.json`). A commit with a
+A line under the message says when the commit also takes files staged outside the chat's folder (`also-commits.json`). A commit with a
 mark of a conflict is refused in a dialog with the file and line, Go to line and Commit anyway (`conflict-marks.json`). The
 text of a hook that refused it opens in a dialog.
 

@@ -39,7 +39,8 @@ fun ChipLine(
         FlowRow(
             Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(Tokens.sp3),
-            verticalArrangement = Arrangement.spacedBy(Tokens.sp2)
+            verticalArrangement = Arrangement.spacedBy(Tokens.sp2),
+            itemVerticalAlignment = Alignment.CenterVertically
         ) { content() }
         if (onOpen != null) TileworkIcon("chevron-right", null, Tokens.iconSm, tint = palette.fgMuted)
     }

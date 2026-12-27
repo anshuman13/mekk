@@ -1,296 +1,239 @@
 package no.pradhan.agentview.nativeapp.workspace
 
-import android.content.SharedPreferences
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import io.github.anshuman13.tilework.ChoiceRow
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.HintLine
-import io.github.anshuman13.tilework.Loading
+import io.github.anshuman13.tilework.ListRow
+import io.github.anshuman13.tilework.Menu
 import io.github.anshuman13.tilework.MenuItem
-import io.github.anshuman13.tilework.MoreButton
 import io.github.anshuman13.tilework.MoreRow
-import io.github.anshuman13.tilework.PageHeader
-import io.github.anshuman13.tilework.SectionHeader
+import io.github.anshuman13.tilework.PropChip
+import io.github.anshuman13.tilework.RoundAction
+import io.github.anshuman13.tilework.SearchField
 import io.github.anshuman13.tilework.Sheet
+import io.github.anshuman13.tilework.Text
+import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
-import kotlinx.coroutines.launch
+import io.github.anshuman13.tilework.Type
+import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.app.hub.Hub
-import no.pradhan.agentview.nativeapp.app.hub.branchDiff
 import no.pradhan.agentview.nativeapp.app.hub.branches
-import no.pradhan.agentview.nativeapp.app.hub.commitDiff
-import no.pradhan.agentview.nativeapp.codex.autopilot.GitCommit
-import no.pradhan.agentview.nativeapp.sessions.metaLine
-import no.pradhan.agentview.nativeapp.ui.ItemRow
+import no.pradhan.agentview.nativeapp.app.hub.graph
+import no.pradhan.agentview.nativeapp.app.hub.searchCommits
+import no.pradhan.agentview.nativeapp.codex.clock
+import no.pradhan.agentview.nativeapp.folders.rememberFolder
+import no.pradhan.agentview.nativeapp.ops.pulls.close
+import no.pradhan.agentview.nativeapp.ui.Big
+import no.pradhan.agentview.nativeapp.ui.ChipLine
+import no.pradhan.agentview.nativeapp.ui.FolderHeader
+import no.pradhan.agentview.nativeapp.ui.FootRow
+import no.pradhan.agentview.nativeapp.ui.GroupName
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
 import no.pradhan.agentview.nativeapp.ui.LoadState
 import no.pradhan.agentview.nativeapp.ui.Loaded
 import no.pradhan.agentview.nativeapp.ui.PageBody
-import no.pradhan.agentview.nativeapp.ui.RowLead
+import no.pradhan.agentview.nativeapp.ui.RoundMore
 import no.pradhan.agentview.nativeapp.ui.agoShort
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
+import no.pradhan.agentview.nativeapp.ui.rememberSettled
 import no.pradhan.agentview.nativeapp.ui.select
-import no.pradhan.agentview.nativeapp.ui.shownRows
+import no.pradhan.agentview.nativeapp.workspace.changes.CommitView
+import no.pradhan.agentview.nativeapp.workspace.changes.CompareChoice
+import no.pradhan.agentview.nativeapp.workspace.changes.ComparePage
+import no.pradhan.agentview.nativeapp.workspace.changes.GraphPage
+import no.pradhan.agentview.nativeapp.workspace.changes.commitDays
 
-// What the page keeps on this phone: the branch it compares with, and how it shows a diff.
-private class CompareChoice(private val prefs: SharedPreferences, private val cwd: String) {
-    private val baseState = mutableStateOf(prefs.getString(compareBaseKey(cwd), null))
-    private val hideWsState = mutableStateOf(prefs.getBoolean(HIDE_WS_KEY, false))
-    private val scopeState = mutableStateOf(prefs.getString(SCOPE_KEY, null))
+private const val PAGE = 200
 
-    val base get() = baseState.value
-    val hideWs get() = hideWsState.value
-    val scope get() = scopeState.value
+// What the page of the commits shows: the branch, how many, and the commit, search or comparison that is open.
+private class CommitsPlace(
+    val all: MutableState<Boolean>,
+    val many: MutableState<Int>,
+    val open: MutableState<String?>,
+    val compares: MutableState<Boolean>,
+    // The words of the search, or null while its field does not show.
+    val words: MutableState<String?>
+)
 
-    // The section stays with nothing in it while a choice made there may be why.
-    val isSet get() = base != null || scope != null
-
-    fun compareWith(branch: String?) {
-        prefs.edit().putString(compareBaseKey(cwd), branch).apply()
-        baseState.value = branch
-    }
-
-    fun toggleWs() {
-        hideWsState.value = !hideWs
-        prefs.edit().putBoolean(HIDE_WS_KEY, hideWs).apply()
-    }
-
-    fun toggleUncommitted() {
-        scopeState.value = if (scope == UNCOMMITTED) null else UNCOMMITTED
-        prefs.edit().putString(SCOPE_KEY, scope).apply()
-    }
-}
-
-// The commits of the branch and their files, or those of `first` only.
 @Composable
-fun CommitsPage(
-    hub: Hub,
-    status: GitStatus,
-    first: String?,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    BackHandler(onBack = onBack)
-    val chat by hub.store.state.select { it.shownId }
+private fun rememberCommitsPlace(chat: String, first: String?) = CommitsPlace(
+    rememberSaveable(chat) { mutableStateOf(false) },
+    rememberSaveable(chat) { mutableStateOf(PAGE) },
+    rememberSaveable(chat, first) { mutableStateOf(first) },
+    rememberSaveable(chat) { mutableStateOf(false) },
+    rememberSaveable(chat) { mutableStateOf<String?>(null) }
+)
+
+// The commits of the branch or of all branches, by day. `first` is the one to open at once.
+@Composable
+internal fun CommitsPage(c: Committing, first: String?, onBack: () -> Unit) {
+    val hub = c.hub
     val cwd by hub.store.state.select { st -> shownCwd(st).orEmpty() }
     val choice = remember(cwd) { CompareChoice(hub.prefs, cwd) }
-    val (branch, reload) = rememberLoad(chat, choice.base, choice.hideWs, choice.scope) {
-        hub.branchDiff(choice.base, choice.hideWs, choice.scope)
+    val place = rememberCommitsPlace(c.chat, first)
+    var bases by remember { mutableStateOf(false) }
+    val list = rememberLazyListState()
+    val (load, reload) = rememberLoad(c.chat, place.all.value, place.many.value, c.next.unpushed) {
+        hub.graph(place.many.value, place.all.value)
     }
-    val since = rememberCommitted(hub, branch, status.branch, choice, first)
-    Column(modifier.fillMaxSize()) {
-        PageHeader("Commits", onBack = onBack)
-        PageBody {
-            LazyColumn(Modifier.fillMaxSize()) {
-                item { HintLine(placeLine(cwd, status)) }
-                item { LoadState("the commits", branch, reload) }
-                if (since != null) committedSection(since)
-                if (since == null && branch.data != null) item { EmptyState("No commits", small = false) }
-                item { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
+    if (bases) BaseSheet(hub, choice, { bases = false }) { place.compares.value = true }
+    val open = place.open.value
+    when {
+        // Opened from the list of Changes, Back leads there.
+        open != null -> CommitView(hub, open, load.data?.origin, choice) {
+            if (open == first) onBack() else place.open.value = null
+        }
+        place.compares.value -> ComparePage(hub, choice, { bases = true }) { place.compares.value = false }
+        else -> {
+            val back = { if (place.words.value != null) place.words.value = null else onBack() }
+            BackHandler(onBack = back)
+            Column(Modifier.fillMaxSize()) {
+                CommitsHead(c, place, back) { bases = true }
+                PageBody(Modifier.weight(1f)) { Listed(hub, place, load, reload, list) }
+                if (place.words.value == null) PushFoot(c, onBack)
             }
         }
     }
 }
 
-private fun placeLine(cwd: String, s: GitStatus) = metaLine(
-    cwd.substringAfterLast('/'),
-    s.branch.ifEmpty { "No branch" },
-    if (s.behind > 0) "${s.behind} behind" else null,
-    if (s.ahead > 0) "${s.ahead} ahead" else null
-)
-
-// Which commit is picked, and which rows of the section are open.
-private class CommittedOpen(
-    val picked: MutableState<String?>,
-    val patches: MutableState<List<String>>,
-    val more: MutableState<List<String>>
-)
-
-// The picked commit's files as they load, and the shown diff split by file.
-private class CommittedLoad(val state: Loaded<BranchDiff?>, val diffs: Map<String, String>?, val onRetry: () -> Unit)
-
-// The section of the branch's commits: what it compares, and the files of the picked commit or of all.
-private class Committed(
-    val branch: BranchDiff,
-    val current: String?,
-    val choice: CompareChoice,
-    val rows: CommittedOpen,
-    val load: CommittedLoad,
-    val onBases: () -> Unit
-) {
-    private val picked = rows.picked
-    val patches = rows.patches
-    val open = rows.more
-
-    // The branch has short hashes, and the page may be opened with a whole one.
-    val pick = picked.value?.let { h -> branch.commits.firstOrNull { h.startsWith(it.hash) }?.hash }
-
-    // The files of the picked commit, or of the whole branch.
-    val shown = if (pick == null) branch else load.state.data
-    val allOpen = shown?.files.orEmpty().let { f -> f.isNotEmpty() && f.all { it.path in patches.value } }
-
-    fun pickCommit(hash: String?) {
-        picked.value = hash
-        patches.value = emptyList()
-        open.value -= FILES
-    }
-
-    fun toggleAll() {
-        patches.value = if (allOpen) emptyList() else shown?.files.orEmpty().map { it.path }
-        open.value = if (allOpen) open.value - FILES else open.value + FILES
-    }
-
-    companion object {
-        const val FILES = "files"
-        const val COMMITS = "commits"
-    }
-}
-
 @Composable
-private fun rememberCommitted(
-    hub: Hub,
-    load: Loaded<BranchDiff>,
-    current: String?,
-    choice: CompareChoice,
-    first: String?
-): Committed? {
-    val chat by hub.store.state.select { it.shownId }
-    val picked = rememberSaveable(chat, first) { mutableStateOf(first) }
-    val rows = CommittedOpen(
-        picked,
-        rememberSaveable(chat) { mutableStateOf(listOf<String>()) },
-        rememberSaveable(chat) { mutableStateOf(listOf<String>()) }
-    )
-    val (commit, retry) = rememberLoad(chat, picked.value, choice.hideWs) {
-        picked.value?.let { hub.commitDiff(it, choice.hideWs) }
-    }
-    var bases by remember { mutableStateOf<BranchList?>(null) }
-    val scope = rememberCoroutineScope()
-    val branch = load.data
-    bases?.let { list ->
-        BaseSheet(list, branch?.base, { bases = null }) { choice.compareWith(it.takeIf { b -> b != list.base }) }
-    }
-    val diffs = rememberDiffs(if (picked.value == null) branch?.diff else commit.data?.diff)
-    if (branch == null || (branch.files.isEmpty() && !choice.isSet)) return null
-    return Committed(branch, current, choice, rows, CommittedLoad(commit, diffs, retry)) {
-        scope.launch { bases = runCatching { hub.branches() }.getOrElse { BranchList() } }
-    }
-}
-
-@Composable
-private fun BaseSheet(list: BranchList, current: String?, onDismiss: () -> Unit, onPick: (String) -> Unit) =
-    Sheet(onDismiss, "Compare against", padded = false, full = false) {
-        if (list.branches.isEmpty()) HintLine("No other branches")
-        list.branches.forEach { b ->
-            ChoiceRow(b, if (b == list.base) "Default" else null, checked = b == current, onClick = {
-                onDismiss()
-                onPick(b)
+private fun CommitsHead(c: Committing, place: CommitsPlace, onBack: () -> Unit, onCompare: () -> Unit) = Column {
+    val words = place.words.value
+    FolderHeader(rememberFolder(c.hub), onBack) {
+        if (words == null) RoundAction("search", "Search commits", { place.words.value = "" })
+        RoundMore { close ->
+            MenuItem("Compare with\u2026", "git-compare", {
+                close()
+                onCompare()
             })
         }
     }
+    if (words == null) {
+        LargeTitle("Commits")
+        BranchLine(c.status, place.all.value) { place.all.value = it }
+    } else {
+        SearchField(words, { place.words.value = it }, "Words, author:, file: or sha:", focus = true)
+    }
+}
 
-private fun LazyListScope.committedSection(s: Committed) {
-    val b = s.branch
-    item {
-        Row(Modifier.padding(end = Tokens.sp2), verticalAlignment = Alignment.CenterVertically) {
-            SectionHeader(committedLabel(s.current, b.base, b.scope), Modifier.weight(1f))
-            // The heading has more room above its text than below; the dots move down with the text.
-            Box(Modifier.offset(y = (Tokens.sp10 - Tokens.sp2) / 2)) { MoreButton { close -> CommittedMenu(s, close) } }
+// What was found, or the list while nothing is asked.
+@Composable
+private fun Listed(hub: Hub, place: CommitsPlace, load: Loaded<GraphPage>, onRetry: () -> Unit, list: LazyListState) {
+    val asked = rememberSettled(place.words.value.orEmpty().trim())
+    val (found, retry) = rememberLoad(asked) { if (asked.isEmpty()) null else hub.searchCommits(asked) }
+    val open = { hash: String -> place.open.value = hash }
+    if (asked.isEmpty() || place.words.value == null) {
+        CommitList(load.data, list, "No commits yet", open, { place.many.value += PAGE }) {
+            LoadState("the commits", load, onRetry)
+        }
+    } else {
+        val page = found.data?.copy(local = load.data?.local.orEmpty(), more = false)
+        CommitList(page, rememberLazyListState(), "No commits found", open, {}) {
+            LoadState("the commits", found, retry)
         }
     }
-    if (b.commits.isNotEmpty()) commitRows(s)
-    val files = s.shown?.files
-    if (files == null) {
-        item {
-            if (s.load.state.error.isEmpty()) {
-                Loading("Loading the commit…")
-            } else {
-                MoreRow("Could not load the commit, try again", s.load.onRetry, start = Tokens.listPad)
+}
+
+@Composable
+private fun PushFoot(c: Committing, onPush: () -> Unit) {
+    val n = c.next.unpushed
+    val can = n > 0 && c.next.remote && c.running == null
+    if (!can || c.hub.readOnly) return
+    FootRow {
+        // Changes shows how the push goes.
+        Big("Push ${if (n == 1) "1 commit" else "$n commits"}", {
+            c.act(StepDoes.PUSH)
+            onPush()
+        }, on = c.idle)
+    }
+}
+
+@Composable
+private fun CommitList(
+    page: GraphPage?,
+    list: LazyListState,
+    none: String,
+    onOpen: (String) -> Unit,
+    onMore: () -> Unit,
+    state: @Composable () -> Unit
+) = Box {
+    val now = System.currentTimeMillis()
+    val days = remember(page) { page?.let { commitDays(it, now) }.orEmpty() }
+    LazyColumn(Modifier.fillMaxSize(), list) {
+        item { state() }
+        days.forEachIndexed { i, (day, commits) ->
+            item(key = "day $day") { GroupName(day, first = i == 0) }
+            items(commits, key = { it.hash }) { c ->
+                val at = if (now - c.at < HOUR_MS) agoShort(c.at, now) else clock(c.at)
+                CommitRow(c.subject, at) { onOpen(c.hash) }
             }
         }
-        return
+        if (page?.more == true) item { MoreRow("Show more", onMore, start = Tokens.headPad) }
+        item { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
     }
-    if (files.isEmpty()) item { HintLine("No changes") }
-    if (files.isNotEmpty() && b.commits.isNotEmpty()) item { SectionHeader("Files changed") }
-    val few = shownRows(files.size, Committed.FILES in s.open.value)
-    items(files.take(few), key = { "since:${it.path}" }) { CommittedFile(it, s) }
-    if (few < files.size) {
-        item { MoreRow("Show ${files.size - few} more", { s.open.value += Committed.FILES }, start = Tokens.listPad) }
-    }
+    if (page != null && days.isEmpty()) EmptyState(none, icon = "git-commit", small = false)
 }
 
-private fun LazyListScope.commitRows(s: Committed) {
-    val commits = s.branch.commits
-    val few = shownRows(commits.size, Committed.COMMITS in s.open.value)
-    val now = System.currentTimeMillis()
-    items(commits.take(few), key = { it.hash }) { c -> CommitLine(c, now, s) }
-    if (few < commits.size) {
-        item {
-            MoreRow("Show ${commits.size - few} more commits", {
-                s.open.value += Committed.COMMITS
-            }, start = Tokens.listPad)
-        }
-    }
-    if (s.pick != null && commits.size > 1) {
-        item { MoreRow("Show the files of all commits", { s.pickCommit(null) }, start = Tokens.listPad) }
-    }
-}
+private const val HOUR_MS = 3_600_000L
 
 @Composable
-private fun CommitLine(c: GitCommit, now: Long, s: Committed) = ItemRow(
-    c.subject,
-    { s.pickCommit(c.hash.takeIf { it != s.pick }) },
-    RowLead.None,
-    time = agoShort(c.at, now),
-    selected = s.pick == c.hash
+internal fun CommitRow(subject: String, time: String, onOpen: () -> Unit) = ListRow(
+    subject,
+    leading = { TileworkIcon("git-commit", null, Tokens.icon, tint = palette.fgMuted) },
+    trailing = { Text(time, style = Type.subheadline, color = palette.fgQuiet) },
+    clamp = 2,
+    onClick = onOpen
 )
 
+// The branch whose commits show, with how far it is ahead or behind.
 @Composable
-private fun CommittedFile(f: PrFile, s: Committed) = Column {
-    DiffFileRow(f) { s.patches.value = toggledOpen(s.patches.value, f.path) }
-    if (f.path in s.patches.value && s.load.diffs != null) {
-        val none = if (s.shown?.diff.isNullOrEmpty()) "Diff too large to show" else "No diff"
-        PatchView(s.load.diffs[f.path] ?: none, f.path)
+private fun BranchLine(s: GitStatus, all: Boolean, onAll: (Boolean) -> Unit) = Box {
+    var open by remember { mutableStateOf(false) }
+    val branch = s.branch.ifEmpty { "No branch" }
+    ChipLine(label = "Pick a branch", onOpen = { open = true }) {
+        PropChip(if (all) "All branches" else branch, icon = "git-branch")
+        if (!all && s.behind > 0) PropChip("${s.behind} behind", icon = "arrow-down")
+    }
+    Menu(open, { open = false }, round = true) {
+        listOf(false to branch, true to "All branches").forEach { (value, label) ->
+            MenuItem(label, "", {
+                open = false
+                onAll(value)
+            }, checked = all == value)
+        }
     }
 }
 
 @Composable
-private fun ColumnScope.CommittedMenu(s: Committed, close: () -> Unit) {
-    if (s.current != s.branch.base && s.branch.scope != UNCOMMITTED) {
-        MenuItem("Compare against…", "git-branch", {
-            close()
-            s.onBases()
-        })
+private fun BaseSheet(hub: Hub, choice: CompareChoice, onDismiss: () -> Unit, onPick: () -> Unit) =
+    Sheet(onDismiss, "Compare with", padded = false, full = false) {
+        val (load, reload) = rememberLoad(Unit) { hub.branches() }
+        LoadState("the branches", load, reload)
+        val list = load.data ?: return@Sheet
+        if (list.branches.isEmpty()) HintLine("No other branches")
+        list.branches.forEach { b ->
+            ChoiceRow(b, if (b == list.base) "Default" else null, checked = b == (choice.base ?: list.base), onClick = {
+                onDismiss()
+                choice.compareWith(b.takeIf { it != list.base })
+                onPick()
+            })
+        }
     }
-    MenuItem(if (s.allOpen) "Collapse all files" else "Expand all files", "", {
-        close()
-        s.toggleAll()
-    })
-    MenuItem("Uncommitted changes", "", {
-        close()
-        s.choice.toggleUncommitted()
-    }, checked = s.choice.scope == UNCOMMITTED)
-    MenuItem("Hide whitespace changes", "", {
-        close()
-        s.choice.toggleWs()
-    }, checked = s.choice.hideWs)
-}

@@ -16,7 +16,7 @@ Chats start only inside these folders or Paseo worktrees.
 
 The desktop page Changes (`desktop/app/src/workspace/changes/`) has one box that says what comes next, the commit and one list of files,
 with the change of the chosen file beside it (`beside.rs`). Commits is its other tab.
-The phone's page is in [layout.md](layout.md#source-control-on-the-phone).
+The phone's page is in [layout.md](layout.md#changes-on-the-phone).
 
 - **The box** (`step.rs`, `step_view.rs`, words in `shared/fixtures/commit-step.json`) shows the first of these that is true: git
   has stopped on a conflict, a push runs, the last push did not go through, commits are not pushed, the last push arrived. It has
@@ -159,7 +159,7 @@ it". The routes clients use:
 - `file?rev=&path=` (`INDEX` for the staged text) and `log?path=` for a file or folder, which takes
   the name literally and follows a file's renames
 - `blame?path=&rev=`: line runs per commit, skipping the commits in `.git-blame-ignore-revs`
-- `branch?base=`, `branches` and `show?hash=` for the phone's "Committed since"
+- `branch?base=`, `branches` and `show?hash=` for a commit and Compare with… on the phone
 - `details?hash=`: a commit's whole message, author, date and files; `search?q=&skip=&limit=`: the commits that match
 
 The server still has routes for the actions above that no client offers, such as `refs`, `stats`, `blob`,

@@ -44,13 +44,13 @@ import no.pradhan.agentview.nativeapp.app.pageText
 import no.pradhan.agentview.nativeapp.ui.CodeBlock
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.LocalAway
+import no.pradhan.agentview.nativeapp.ui.NamedPress
 import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.PageBody
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.openLink
 import no.pradhan.agentview.nativeapp.ui.select
 import no.pradhan.agentview.nativeapp.workspace.Chevron
-import no.pradhan.agentview.nativeapp.workspace.NamedPress
 import no.pradhan.agentview.nativeapp.workspace.StepWords
 
 const val GOING_LIVE = "Going live"

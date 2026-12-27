@@ -3,13 +3,13 @@ package no.pradhan.agentview.nativeapp.workspace
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -27,22 +27,31 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonRow
+import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.ConfirmDialog
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.HintLine
+import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.MenuSeparator
 import io.github.anshuman13.tilework.Mono
 import io.github.anshuman13.tilework.MoreButton
+import io.github.anshuman13.tilework.MoreRow
 import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.Sheet
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.TextField
+import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
+import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.TellPage
@@ -50,7 +59,10 @@ import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.branchDiff
 import no.pradhan.agentview.nativeapp.app.hub.changes
 import no.pradhan.agentview.nativeapp.app.hub.commitDetails
+import no.pradhan.agentview.nativeapp.app.hub.conflict
+import no.pradhan.agentview.nativeapp.app.hub.git
 import no.pradhan.agentview.nativeapp.app.hub.gitNext
+import no.pradhan.agentview.nativeapp.app.hub.image
 import no.pradhan.agentview.nativeapp.app.hub.pushNow
 import no.pradhan.agentview.nativeapp.app.hub.readFile
 import no.pradhan.agentview.nativeapp.app.hub.stagedFile
@@ -59,24 +71,43 @@ import no.pradhan.agentview.nativeapp.app.hub.undoFiles
 import no.pradhan.agentview.nativeapp.app.nav.Framed
 import no.pradhan.agentview.nativeapp.app.nav.PageFrame
 import no.pradhan.agentview.nativeapp.app.pageText
+import no.pradhan.agentview.nativeapp.chat.allwork.live
+import no.pradhan.agentview.nativeapp.chat.chats.id
+import no.pradhan.agentview.nativeapp.chat.design.stage
+import no.pradhan.agentview.nativeapp.codex.jobs.of
 import no.pradhan.agentview.nativeapp.codex.setup.GITHUB
 import no.pradhan.agentview.nativeapp.codex.setup.SignInPage
+import no.pradhan.agentview.nativeapp.codex.thread.canUndo
+import no.pradhan.agentview.nativeapp.folders.rememberFolder
 import no.pradhan.agentview.nativeapp.net.attempt
+import no.pradhan.agentview.nativeapp.ops.OFF
+import no.pradhan.agentview.nativeapp.ops.pulls.close
+import no.pradhan.agentview.nativeapp.sessions.mark
+import no.pradhan.agentview.nativeapp.ui.Big
 import no.pradhan.agentview.nativeapp.ui.DiffLine
+import no.pradhan.agentview.nativeapp.ui.FolderHeader
+import no.pradhan.agentview.nativeapp.ui.FootRow
+import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.LoadState
 import no.pradhan.agentview.nativeapp.ui.Loaded
+import no.pradhan.agentview.nativeapp.ui.NamedPress
 import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.PageBody
+import no.pradhan.agentview.nativeapp.ui.RoundMore
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
+import no.pradhan.agentview.nativeapp.ui.agoShort
+import no.pradhan.agentview.nativeapp.ui.codeWrap
 import no.pradhan.agentview.nativeapp.ui.openLink
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
+import no.pradhan.agentview.nativeapp.workspace.changes.ChangesFoot
+import no.pradhan.agentview.nativeapp.workspace.changes.ClashPage
+import no.pradhan.agentview.nativeapp.workspace.changes.MessageBox
+import no.pradhan.agentview.nativeapp.workspace.changes.StepNote
+import no.pradhan.agentview.nativeapp.workspace.changes.hasFoot
 
 private const val REFRESH_DEBOUNCE_MS = 300L
 private const val PUSH_POLL_MS = 1_000L
-
-// What the page of a commit opens.
-class CommitOpens(val files: () -> Unit, val torn: (String) -> Unit, val commits: (String?) -> Unit)
 
 // The open copy, or an empty text for the list, and the file that is open from it.
 class CopiesPlace(val open: MutableState<String?>, val file: MutableState<String?>) {
@@ -89,13 +120,14 @@ class CopiesPlace(val open: MutableState<String?>, val file: MutableState<String
     }
 }
 
-// Where the page is: the file it shows, the pager's first file and its files, the files of the commit, or its commits.
-private class ChangesPlace(
+// Where the page is: the file it shows, the pager's first file and its files, the message, or the commits.
+internal class ChangesPlace(
     val file: MutableState<String?>,
     val line: MutableState<Int?>,
     val pager: MutableState<List<String>?>,
-    val kept: MutableState<List<String>>,
-    val files: MutableState<Boolean>,
+    val writing: MutableState<Boolean>,
+    // The lines of a stopped merge are being chosen.
+    val solving: MutableState<Boolean>,
     // The commit that is picked there, or an empty text for all.
     val commits: MutableState<String?>,
     val copies: CopiesPlace
@@ -115,7 +147,7 @@ private fun rememberPlace(chat: String) = ChangesPlace(
     rememberSaveable(chat) { mutableStateOf<String?>(null) },
     rememberSaveable(chat) { mutableStateOf<Int?>(null) },
     rememberSaveable(chat) { mutableStateOf<List<String>?>(null) },
-    rememberSaveable(chat) { mutableStateOf(listOf<String>()) },
+    remember(chat) { mutableStateOf(false) },
     rememberSaveable(chat) { mutableStateOf(false) },
     rememberSaveable(chat) { mutableStateOf<String?>(null) },
     CopiesPlace(
@@ -124,8 +156,8 @@ private fun rememberPlace(chat: String) = ChangesPlace(
     )
 )
 
-// Source control: a box that says what comes next, the commit's message, and the files that go in on a page of their
-// own. A file opens as its diff.
+// What is not committed: what comes next, the files with their ticks, and the commit at the foot. A file opens as its
+// diff.
 @Composable
 fun ChangesScreen(hub: Hub, onBack: () -> Unit, frame: PageFrame? = null) {
     val chat by hub.store.state.select { it.shownId }
@@ -155,8 +187,7 @@ fun ChangesScreen(hub: Hub, onBack: () -> Unit, frame: PageFrame? = null) {
         }, line = place.line.value)
         place.pager.value != null -> OpenedChanges(hub, place, commit, reload)
         place.commits.value != null && commit != null -> CommitsPage(
-            hub,
-            commit.status,
+            commit,
             place.commits.value?.ifEmpty { null },
             onBack = { place.commits.value = null }
         )
@@ -178,6 +209,7 @@ private fun TellChanges(cwd: String, place: ChangesPlace, commit: Committing?) {
             fact("Kept copies", place.copies.told)
             // The place of the first one, then the paths.
             place.pager.value?.let { p -> fact("Open change", p.drop(1).getOrNull(p[0].toInt())) }
+            fact("Solving", "Which lines stay".takeIf { place.solving.value })
             fact("Next", if (commit?.draft?.pull?.words?.open == true) "New pull request" else commit?.step?.title)
             list("Changed files", commit?.rows.orEmpty().map { it.file.path })
         }
@@ -241,15 +273,22 @@ internal fun KeepFresh(hub: Hub, chat: String, onChange: () -> Unit) {
 private fun OpenedChanges(hub: Hub, place: ChangesPlace, commit: Committing?, reload: () -> Unit) {
     val open = place.pager.value ?: return
     val first = open[0].toInt()
+    val viewed = rememberViewed(hub)
     ChangesPager(
         hub,
         open.drop(1),
         first,
-        place.kept.value.toSet(),
-        onKeep = { place.kept.value += it },
+        onRead = { p ->
+            val row = commit?.rows?.firstOrNull { it.file.path == p }
+            if (row != null && !viewed.has(row, commit.status.hashes)) {
+                viewed.toggle(
+                    row,
+                    commit.status.hashes
+                )?.invoke()
+            }
+        },
         onRevert = { p ->
             val rest = open.drop(1) - p
-            place.kept.value -= p
             reload()
             place.pager.value =
                 if (rest.isEmpty()) null else listOf(minOf(first, rest.size - 1).toString()) + rest
@@ -258,11 +297,11 @@ private fun OpenedChanges(hub: Hub, place: ChangesPlace, commit: Committing?, re
             place.pager.value = null
             reload()
         },
-        commit = commit
+        commit = commit,
+        onFile = { place.show(it, null) }
     )
 }
 
-// The page of the commit, and the one of its files over it.
 @Composable
 private fun CommitPages(
     commit: Committing?,
@@ -271,71 +310,102 @@ private fun CommitPages(
     reload: () -> Unit,
     frame: PageFrame
 ) {
+    if (commit == null) return Framed(frame) { PageBody { LoadState("the changes", load, reload) } }
     var asksAll by remember { mutableStateOf(false) }
+    var asksAbort by remember { mutableStateOf(false) }
     // Read before the menu opens, as it says whether the last commit can change.
-    val hash = commit?.next?.commits?.firstOrNull()?.hash
+    val hash = commit.next.commits.firstOrNull()?.hash
     val (last, _) = rememberLoad(hash) { hash?.let { commit.hub.commitDetails(it) } }
-    val menu: @Composable ColumnScope.(() -> Unit) -> Unit = { close ->
-        if (commit != null) ChangesMenu(commit, last.data, place, { asksAll = true }, close)
-    }
-    if (commit == null) return CommitPage(null, frame) { item { LoadState("the changes", load, reload) } }
-    if (commit.draft.pull.words.open) {
-        CommitPage(menu, changesFrame(commit.draft.pull::close)) { item { PullForm(commit) } }
-    } else if (place.files.value && commit.rows.isNotEmpty()) {
-        val lines = rememberLines(commit)
-        ChangedFilesPage(
-            commit,
-            lines,
-            { place.review(commit.rows, it) },
-            { MoreButton(content = menu) },
-            { place.files.value = false }
-        )
-    } else {
-        CommitPage(menu, frame) {
-            item { LoadState("the changes", load, reload) }
-            item { NextUp(commit, place) }
+    // The merge is over, here or elsewhere.
+    LaunchedEffect(commit.places) { if (!commit.places) place.solving.value = false }
+    val act = { does: StepDoes -> if (does == StepDoes.ABORT) asksAbort = true else commit.act(does) }
+    val shown = if (commit.hasFoot()) PageFrame(frame.top) { ChangesFoot(commit, place, act) } else frame
+    when {
+        commit.draft.pull.words.open -> PullForm(commit)
+        commit.places && place.solving.value -> ClashPage(commit, { asksAbort = true }, { place.show(it, null) }) {
+            place.solving.value = false
+        }
+        else -> Framed(shown, { close -> ChangesMenu(commit, last.data, place, { asksAll = true }, act, close) }) {
+            PageBody { ChangesList(commit, load, place, reload, act) }
         }
     }
+    if (place.writing.value) MessageBox(commit) { place.writing.value = false }
     StopDialog(commit) { place.show(it.file, it.line) }
     if (asksAll) UndoAllDialog(commit) { asksAll = false }
+    if (asksAbort) AbortDialog(commit) { asksAbort = false }
 }
 
 private fun changesFrame(onBack: () -> Unit) =
-    PageFrame({ menu -> PageHeader("Source control", onBack = onBack) { menu?.let { MoreButton(content = it) } } }, {})
+    PageFrame({ menu -> PageHeader("Changes", onBack = onBack) { menu?.let { MoreButton(content = it) } } }, {})
 
 @Composable
-private fun CommitPage(
-    menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)?,
-    frame: PageFrame,
-    content: LazyListScope.() -> Unit
-) = Framed(frame, menu) {
-    PageBody {
-        LazyColumn(Modifier.fillMaxSize()) {
-            content()
-            item { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
+private fun ChangesList(
+    c: Committing,
+    load: Loaded<ChangesRead>,
+    place: ChangesPlace,
+    reload: () -> Unit,
+    onAct: (StepDoes) -> Unit
+) {
+    val step = c.step
+    if (step != null && !c.next.git) return NoGit(step, c.idle, onAct)
+    val viewed = rememberViewed(c.hub)
+    val lines = rememberLines(c)
+    LazyColumn(Modifier.fillMaxSize()) {
+        item { LoadState("the changes", load, reload) }
+        c.doing?.let { item { HintLine(it) } }
+        if (step != null) item { StepNote(step, c, onAct) }
+        c.also?.let { item { AlsoLine(it, c) } }
+        if (c.rows.isNotEmpty()) item { GroupName(headingOf(c), first = true) }
+        pickedBefore(c.draft.ticks, c.ticks, c.halted)?.let { item { HintLine(it) } }
+        items(c.rows, key = { it.file.path }) { row ->
+            ChangedRow(row, c, viewed, lines[row.file.path]) { place.open(row, c) }
         }
+        if (step?.shows == StepShows.COMMITS && c.next.unpushed > 1) unpushedRows(c.next) { place.commits.value = it }
+        item { Findings(c.hub, "local") { place.show(it.file, it.line) } }
+        item { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
     }
+    if (c.nothing) EmptyState("No changes", icon = "diff-modified", small = false)
+}
+
+private fun ChangesPlace.open(row: ChangeRow, c: Committing) = when {
+    !row.file.conflict -> review(c.rows.filter { !it.file.conflict }, row)
+    c.places -> solving.value = true
+    else -> show(row.file.path, null)
+}
+
+private fun headingOf(c: Committing) = when {
+    c.tornRows.isNotEmpty() || c.count == c.rows.size -> files(c.rows.size)
+    else -> "${c.count} of ${files(c.rows.size)}"
 }
 
 @Composable
-private fun NextUp(c: Committing, place: ChangesPlace) = Column {
-    var asksAbort by remember { mutableStateOf(false) }
-    val opens = CommitOpens(
-        { place.files.value = true },
-        { place.show(it, null) },
-        { place.commits.value = it.orEmpty() }
-    )
-    c.doing?.let { HintLine(it) }
-    c.step?.let { s -> StepBox(s, c, opens, { if (it == StepDoes.ABORT) asksAbort = true else c.act(it) }) }
-    if (c.field != CommitField.HIDDEN) CommitFields(c, opens.files)
-    c.also?.let { AlsoLine(it, c) }
-    if (c.listed.isNotEmpty()) FilesRow(c, opens.files)
-    if (c.nothing) {
-        EmptyState("No changes", hint = "What a chat changes shows up here.", icon = "check", small = false)
+private fun NoGit(s: CommitStep, on: Boolean, onAct: (StepDoes) -> Unit) = EmptyState(
+    s.title,
+    hint = s.under,
+    icon = "git-commit",
+    small = false,
+    action = {
+        s.main?.let { Button(it.label, { onAct(it.does) }, variant = ButtonVariant.Filled, enabled = on) }
     }
-    Findings(c.hub, "local") { place.show(it.file, it.line) }
-    if (asksAbort) AbortDialog(c) { asksAbort = false }
+)
+
+private fun LazyListScope.unpushedRows(next: GitNext, onOpen: (String) -> Unit) {
+    items(
+        next.commits,
+        key = { it.hash }
+    ) { c -> CommitRow(c.subject, agoShort(c.at, System.currentTimeMillis())) { onOpen(c.hash) } }
+    val more = next.unpushed - next.commits.size
+    if (more > 0) item { MoreRow("And $more more", { onOpen("") }, start = Tokens.headPad) }
 }
+
+// The quiet line with its button, while the filled one is the commit.
+@Composable
+private fun AlsoLine(also: AlsoStep, c: Committing) = ListRow(
+    also.title,
+    trailing = {
+        Button(also.press.label, { c.act(also.press.does) }, size = ButtonSize.Sm, enabled = c.idle)
+    }
+)
 
 // The lines each changed file gained and lost.
 @Composable
@@ -355,11 +425,12 @@ private val NEW = setOf("?", "A")
 
 @Composable
 private fun AbortDialog(c: Committing, onDismiss: () -> Unit) {
-    val action = c.step?.second?.label ?: "Abort"
-    val what = if (action == "Abort") "Abort the ${c.next.operation}?" else "$action?"
+    val action = abortWord(c)
     val detail = "The files go back to how they were before it. What you did to solve the conflicts is lost."
-    ConfirmDialog(what, detail, action, { c.act(StepDoes.ABORT) }, onDismiss = onDismiss)
+    ConfirmDialog("$action?", detail, action, { c.act(StepDoes.ABORT) }, onDismiss = onDismiss)
 }
+
+private fun abortWord(c: Committing) = "Stop the ${c.next.operation}"
 
 // Why the last commit cannot be changed, or null when it can.
 private fun noAmend(next: GitNext, last: LastCommit?) = when {
@@ -375,6 +446,7 @@ private fun ChangesMenu(
     last: LastCommit?,
     place: ChangesPlace,
     onUndoAll: () -> Unit,
+    onAct: (StepDoes) -> Unit,
     close: () -> Unit
 ) {
     val item = @Composable { text: String, icon: String, on: Boolean, run: () -> Unit ->
@@ -383,49 +455,55 @@ private fun ChangesMenu(
             run()
         }, enabled = on)
     }
+    item("Commits", "git-commit", c.next.git) { place.commits.value = "" }
     item("Get the newest", "repo-pull", c.canPull) { c.pull() }
     val why = noAmend(c.next, last)
     MenuItem("Change the last commit", "edit", {
         close()
-        if (c.amends) c.draft.endAmend() else last?.let(c.draft::amend)
+        if (c.amends) {
+            c.draft.endAmend()
+        } else if (last != null) {
+            c.draft.amend(last)
+            place.writing.value = true
+        }
     }, enabled = c.next.git && c.idle && !c.halted && why == null, checked = c.amends, value = why.orEmpty())
-    item("Commits", "history", c.next.git) { place.commits.value = "" }
-    item("Kept copies", "archive", true) { place.copies.show("") }
-    if (c.rows.isNotEmpty()) item("Review the changes", "sparkle", true) { c.hub.askChat(REVIEW_LOCAL) }
+    item("Kept copies", "history", true) { place.copies.show("") }
+    if (c.rows.isNotEmpty()) {
+        val out = headingTick(c.ticks) == Tick.ON
+        item(if (out) "Leave all files out" else "Put all files in", "check", c.idle, c::flipAll)
+        item("Review the changes", "sparkle", true) { c.hub.askChat(REVIEW_LOCAL) }
+    }
     item("Refresh", "refresh", true, c.reload)
+    if (c.next.operation != null) {
+        MenuSeparator()
+        item(abortWord(c), "close", c.idle) { onAct(StepDoes.ABORT) }
+    }
     if (c.canUndo.isNotEmpty()) {
         MenuSeparator()
-        item("Undo all", "discard", c.idle, onUndoAll)
+        item("Undo all changes", "discard", c.idle, onUndoAll)
     }
 }
 
-// A line of a file that was held, with what puts its block back and what leaves it out of the commit or puts it in, or
-// null where nothing can.
-private class LineComment(
-    val path: String,
-    val row: DiffRow,
-    // The old and the new lines of its change, else the line.
-    val quote: String,
-    val revert: (() -> Unit)?,
-    val part: NamedPress?
-)
+// What a pressed line can do: put its change back, and leave it out of the commit or put it in, where it can.
+private class PressedLine(val path: String, val row: DiffRow, val revert: (() -> Unit)?, val part: NamedPress?)
 
-// The changed files, one per page to swipe between, each a line diff with Keep and Undo below.
+// The changed files, one per page to swipe between, with Undo and the way to the next one at the foot.
 @Composable
 fun ChangesPager(
     hub: Hub,
     paths: List<String>,
     start: Int,
-    reviewed: Set<String>,
-    onKeep: (String) -> Unit,
+    onRead: (String) -> Unit,
     onRevert: (String) -> Unit,
     onBack: () -> Unit,
     // The commit a change can be left out of.
-    commit: Committing? = null
+    commit: Committing? = null,
+    onFile: ((String) -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
     val pager = rememberPagerState(initialPage = start.coerceIn(0, maxOf(0, paths.size - 1))) { paths.size }
-    var comment by remember { mutableStateOf<LineComment?>(null) }
+    var pressed by remember { mutableStateOf<PressedLine?>(null) }
+    var asks by remember { mutableStateOf<String?>(null) }
     if (paths.isEmpty()) {
         LaunchedEffect(Unit) { onBack() }
         return
@@ -433,41 +511,76 @@ fun ChangesPager(
     val at = pager.currentPage.coerceIn(0, paths.lastIndex)
     val path = paths[at]
     val scope = rememberCoroutineScope()
+    val folder by hub.store.state.select { st -> shownCwd(st).orEmpty() }
 
     Column(Modifier.fillMaxSize()) {
-        PageHeader(path.substringAfterLast('/'), onBack = onBack, trailing = "${at + 1} of ${paths.size}")
-        HorizontalPager(pager, Modifier.weight(1f), key = { paths.getOrElse(it) { "" } }) { page ->
-            ReviewPage(hub, paths[page], commit) { comment = it }
+        FolderHeader(rememberFolder(hub), onBack) {
+            RoundMore { close -> OpenedMenu(hub, path, folder, onFile, close) }
         }
-        PagerButtons(path in reviewed, !hub.readOnly, {
-            onKeep(path)
-            if (at < paths.lastIndex) scope.launch { pager.animateScrollToPage(at + 1) }
-        }) { hub.undoFiles("revert", listOf(GitFile(path))) { if (it) onRevert(path) } }
+        HorizontalPager(pager, Modifier.weight(1f), key = { paths.getOrElse(it) { "" } }) { page ->
+            ReviewPage(hub, paths[page], "${page + 1} of ${paths.size}", commit) { pressed = it }
+        }
+        PagerFoot(at == paths.lastIndex, !hub.readOnly, { asks = path }) {
+            onRead(path)
+            if (at == paths.lastIndex) onBack() else scope.launch { pager.animateScrollToPage(at + 1) }
+        }
     }
-    comment?.let { c ->
-        CommentSheet(
-            "Comment on ${c.path.substringAfterLast('/')}:${c.row.no}",
-            c.quote,
-            onSend = { text -> hub.draftPrompt(commentPrompt(c.path, c.row, text)) },
-            onRevert = c.revert?.takeIf { !hub.readOnly },
-            part = c.part?.takeIf { !hub.readOnly },
-            onDismiss = { comment = null }
-        )
+    pressed?.let { ChangeSheet(hub, it) { pressed = null } }
+    asks?.let { p ->
+        UndoFileDialog({ asks = null }) { hub.undoFiles("revert", listOf(GitFile(p))) { if (it) onRevert(p) } }
     }
 }
 
 @Composable
-private fun PagerButtons(kept: Boolean, canUndo: Boolean, onKeep: () -> Unit, onUndo: () -> Unit) = ButtonRow(
-    Modifier.padding(vertical = Tokens.sp4)
-) {
-    Button(if (kept) "Kept" else "Keep", onKeep, Modifier.weight(1f), fill = true)
-    if (canUndo) {
-        Button("Undo", onUndo, Modifier.weight(1f), variant = ButtonVariant.Plain, fill = true)
-    }
+private fun PagerFoot(last: Boolean, undoes: Boolean, onUndo: () -> Unit, onNext: () -> Unit) = FootRow {
+    if (undoes) Big("Undo", onUndo, main = false)
+    Big(if (last) "Back to the files" else "Next file", onNext, wide = NEXT_WIDTH)
 }
 
 @Composable
-private fun ReviewPage(hub: Hub, path: String, commit: Committing?, onComment: (LineComment) -> Unit) {
+private fun UndoFileDialog(onDismiss: () -> Unit, onUndo: () -> Unit) = ConfirmDialog(
+    "Undo this file?",
+    "It goes back to the last commit. A copy is kept for 7 days.",
+    "Undo",
+    onUndo,
+    danger = false,
+    onDismiss = onDismiss
+)
+
+private const val NEXT_WIDTH = 1.6f
+
+@Composable
+private fun OpenedMenu(hub: Hub, path: String, cwd: String, onFile: ((String) -> Unit)?, close: () -> Unit) {
+    onFile?.let {
+        MenuItem("Open the file", "file", {
+            close()
+            it(path)
+        })
+    }
+    MenuItem("Attach as context", "mention", {
+        close()
+        hub.draftPrompt(mentionOf(path, cwd) + " ")
+    })
+    CopyPathItems(path, cwd, name = false, close)
+}
+
+@Composable
+private fun ChangeSheet(hub: Hub, l: PressedLine, onDismiss: () -> Unit) =
+    Sheet(onDismiss, "${l.path.substringAfterLast('/')}, line ${l.row.no}", padded = false, full = false) {
+        val row = @Composable { label: String, icon: String, run: () -> Unit ->
+            ListRow(label, leading = { TileworkIcon(icon, null, Tokens.icon, tint = palette.fgMuted) }, onClick = {
+                onDismiss()
+                run()
+            })
+        }
+        row("Show to the session", "comment") { hub.draftPrompt(commentPrompt(l.path, l.row, "")) }
+        if (hub.readOnly) return@Sheet
+        l.part?.let { row(it.label, "check", it.run) }
+        l.revert?.let { row("Undo this change", "discard", it) }
+    }
+
+@Composable
+private fun ReviewPage(hub: Hub, path: String, place: String, commit: Committing?, onPress: (PressedLine) -> Unit) {
     val tick = commit?.takeIf { !it.halted }?.tickOf(path)
     val (staged, readStaged) = rememberLoad(path, tick) { if (tick == Tick.HALF) hub.stagedFile(path) else null }
     val (load, reload) = rememberLoad(path, hub.pageChat) { hub.readFile(path) }
@@ -480,7 +593,19 @@ private fun ReviewPage(hub: Hub, path: String, commit: Committing?, onComment: (
         else -> {
             val lines = remember(file) { fileDiffLines(file.original, file.content) }
             val rows = remember(lines) { diffRows(lines, true) }
-            NumberedDiffView(rows, langOf(path), true) { row ->
+            val counts = PrFile(path, lines.count { it.mark == '+' }, lines.count { it.mark == '-' })
+            val around = DiffAround({
+                Column {
+                    Text(
+                        place,
+                        Modifier.padding(horizontal = Tokens.headPad, vertical = Tokens.sp2),
+                        style = Type.callout,
+                        color = palette.fgQuiet
+                    )
+                    DiffHead(counts)
+                }
+            }, {}, {})
+            NumberedDiffView(rows, langOf(path), codeWrap, around = around, onPress = { row ->
                 val k = blockOf(lines, row.line)
                 val revert = { hub.undoChange(path, revertBlock(lines, k), file.mtime) { reload() } }
                 val own = k >= 0 && file.original.isNotEmpty()
@@ -490,17 +615,16 @@ private fun ReviewPage(hub: Hub, path: String, commit: Committing?, onComment: (
                         commit.stagePart(path, revertBlocks(lines, blocks(lines) - now), readStaged)
                     }
                 }
-                val quote = if (k >= 0) changeText(lines, k) else row.line.text
-                onComment(LineComment(path, row, quote, revert.takeIf { own }, part))
-            }
+                onPress(PressedLine(path, row, revert.takeIf { own }, part))
+            })
         }
     }
 }
 
 private fun partPress(k: Int, goes: Set<Int>, stage: (Set<Int>) -> Unit) = if (k in goes) {
-    NamedPress("Leave out of the commit") { stage(goes - k) }
+    NamedPress("Leave this change out") { stage(goes - k) }
 } else {
-    NamedPress("Add to the commit") { stage(goes + k) }
+    NamedPress("Put this change in") { stage(goes + k) }
 }
 
 // The changes of the file that go into the commit, or null while the staged text is not known.
@@ -512,7 +636,7 @@ private fun goesIn(tick: Tick, lines: List<DiffLine>, original: String, staged: 
     }
 }
 
-// A comment on one line. What the line can do besides stands beside the send button.
+// A comment on one line.
 @Composable
 fun CommentSheet(
     title: String,
@@ -521,8 +645,6 @@ fun CommentSheet(
     onDismiss: () -> Unit,
     initial: String = "",
     sendLabel: String = "Send to composer",
-    onRevert: (() -> Unit)? = null,
-    part: NamedPress? = null,
     onRemove: (() -> Unit)? = null,
     onText: (String) -> Unit = {}
 ) {
@@ -539,22 +661,10 @@ fun CommentSheet(
             }
             TextField(text, typed, placeholder = "Comment", minLines = 2, maxLines = 6)
         }
-        if (part != null) {
-            Button(part.label, {
-                part.run()
-                onDismiss()
-            }, Modifier.fillMaxWidth().padding(horizontal = Tokens.listPad).padding(top = Tokens.sp8), fill = true)
-        }
         ButtonRow(Modifier.padding(top = Tokens.sp8)) {
             if (onRemove != null) {
                 Button("Remove", {
                     onRemove()
-                    onDismiss()
-                }, Modifier.weight(1f), fill = true)
-            }
-            if (onRevert != null) {
-                Button("Undo this change", {
-                    onRevert()
                     onDismiss()
                 }, Modifier.weight(1f), fill = true)
             }

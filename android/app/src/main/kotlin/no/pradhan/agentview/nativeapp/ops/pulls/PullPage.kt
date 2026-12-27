@@ -22,12 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Banner
-import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.ButtonRow
-import io.github.anshuman13.tilework.ButtonSize
-import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.ConfirmDialog
 import io.github.anshuman13.tilework.FloatingHeader
 import io.github.anshuman13.tilework.ListRow
@@ -46,14 +41,25 @@ import io.github.anshuman13.tilework.aboveSnacks
 import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.rememberCopyText
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import no.pradhan.agentview.nativeapp.app.PageText
 import no.pradhan.agentview.nativeapp.app.TellPage
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.hub.pulls.openPull
 import no.pradhan.agentview.nativeapp.app.pageText
-import no.pradhan.agentview.nativeapp.folders.folderOf
-import no.pradhan.agentview.nativeapp.sessions.folderName
+import no.pradhan.agentview.nativeapp.app.text
+import no.pradhan.agentview.nativeapp.chat.buildpage.plan.name
+import no.pradhan.agentview.nativeapp.chat.chats.line
+import no.pradhan.agentview.nativeapp.chat.merged
+import no.pradhan.agentview.nativeapp.chat.waiting.shown
+import no.pradhan.agentview.nativeapp.codex.setup.button
+import no.pradhan.agentview.nativeapp.finance.summary
+import no.pradhan.agentview.nativeapp.folders.rememberFolder
+import no.pradhan.agentview.nativeapp.ui.Big
 import no.pradhan.agentview.nativeapp.ui.FolderHeader
+import no.pradhan.agentview.nativeapp.ui.FootRow
 import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.LargeTitle
 import no.pradhan.agentview.nativeapp.ui.LocalAway
@@ -67,9 +73,10 @@ import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
 import no.pradhan.agentview.nativeapp.ui.swipeMenu
 import no.pradhan.agentview.nativeapp.workspace.PrFile
+import no.pradhan.agentview.nativeapp.workspace.files
 import no.pradhan.agentview.nativeapp.workspace.lineCounts
 import no.pradhan.agentview.nativeapp.workspace.rememberFindings
-import no.pradhan.agentview.nativeapp.workspace.shownCwd
+import java.io.File
 
 private const val LOOK_MS = 30_000L
 private const val SAVE_MS = 800L
@@ -175,9 +182,7 @@ private fun PullHeader(hub: Hub, p: PullReading, over: PullOver, onBack: () -> U
             actions = menu.takeIf { p.view is PullView.File }
         )
     }
-    val folder by hub.store.state.select { st -> shownCwd(st).orEmpty() }
-    val ws by hub.workspace.collectAsStateWithLifecycle()
-    FolderHeader(folderName(ws.folderOf(folder)), onBack, menu.takeIf { p.shown != null })
+    FolderHeader(rememberFolder(hub), onBack, menu.takeIf { p.shown != null })
 }
 
 // Looks for new commits, hears what the agent found, and saves the text of your review a moment after the last key.
@@ -385,28 +390,6 @@ private fun Foot(hub: Hub, p: PullReading, at: PullAt, over: PullOver, onList: (
     }
     PullView.Review -> ReviewFoot(p)
 }
-
-@Composable
-internal fun FootRow(content: @Composable RowScope.() -> Unit) =
-    ButtonRow(Modifier.padding(vertical = Tokens.sp4), content)
-
-@Composable
-internal fun RowScope.Big(
-    label: String,
-    onClick: () -> Unit,
-    main: Boolean = true,
-    on: Boolean = true,
-    wide: Float = 1f
-) =
-    Button(
-        label,
-        onClick,
-        Modifier.weight(wide),
-        if (main) ButtonVariant.Filled else ButtonVariant.Outlined,
-        ButtonSize.Lg,
-        enabled = on,
-        fill = true
-    )
 
 @Composable
 private fun TopFoot(hub: Hub, p: PullReading, at: PullAt, over: PullOver, onList: () -> Unit) = FootRow {

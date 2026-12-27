@@ -4,9 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import no.pradhan.agentview.nativeapp.chat.ChatFixture
@@ -58,11 +59,13 @@ class CommitPageTest {
 
     @Test fun anEmptyFieldIsWrittenAndNotCommitted() {
         show()
-        waitFor("Commit and push")
-        rule.onNodeWithText("Commit and push").performClick()
+        waitFor("Commit 2 files")
+        rule.onNodeWithText("Commit 2 files").performClick()
         waitFor("Open on Saturdays")
         assertEquals(0, asked.count { it == "/api/git/commit" })
-        rule.onNodeWithText("Commit").performClick()
+        rule.onNodeWithText("Commit and push").performClick()
+        rule.onNodeWithText("Commit only").performClick()
+        rule.onNodeWithContentDescription("Commit").performClick()
         rule.waitUntil(WAIT_MS) { "/api/git/commit" in asked }
         assertEquals(0, asked.count { it == "/api/git/push" })
     }
@@ -85,21 +88,19 @@ class CommitPageTest {
         rule.waitUntilDoesNotExist(hasText("Stop"), WAIT_MS)
         open = true
         waitFor("Stop")
-        rule.onNodeWithText("test 3 passed").assertExists()
+        rule.onNodeWithText("test 3 passed", substring = true).assertExists()
         next = """{"git":true,"remote":true,"unpushed":0,"commits":[],"push":{"id":4,"state":"done","commits":1,""" +
             """"branch":"new-one","leads":"open-pr"}}"""
         waitFor("Open a pull request")
     }
 
-    @Test fun withoutATickTheButtonLeadsToTheFiles() {
+    @Test fun aFileWithoutATickStaysOut() {
         show()
-        waitFor("2 of 2")
-        rule.onNodeWithText("Files").performClick()
-        waitFor("2 of 2 files go in")
-        rule.onNodeWithText("2 of 2 files go in").performClick()
-        rule.onNodeWithText("Done").performClick()
-        rule.onNodeWithText("Choose files").performClick()
-        rule.waitUntilAtLeastOneExists(hasContentDescription("Put in: a.ts"), WAIT_MS)
+        waitFor("Commit 2 files")
+        rule.onNodeWithContentDescription("Leave out: a.ts").performClick()
+        waitFor("Commit 1 file")
+        rule.onNodeWithContentDescription("Leave out: b.ts").performClick()
+        rule.onNodeWithText("Commit 0 files").assertIsNotEnabled()
     }
 
     private companion object {

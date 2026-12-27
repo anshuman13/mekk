@@ -1,25 +1,30 @@
 package no.pradhan.agentview.nativeapp.workspace
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewModelScope
-import io.github.anshuman13.tilework.Banner
-import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.ButtonRow
-import io.github.anshuman13.tilework.ButtonVariant
-import io.github.anshuman13.tilework.SectionHeader
-import io.github.anshuman13.tilework.Status
-import io.github.anshuman13.tilework.TextField
+import io.github.anshuman13.tilework.ChoiceRow
+import io.github.anshuman13.tilework.FloatingHeader
+import io.github.anshuman13.tilework.InlineField
+import io.github.anshuman13.tilework.OneLine
+import io.github.anshuman13.tilework.PropChip
+import io.github.anshuman13.tilework.Sheet
 import io.github.anshuman13.tilework.Tokens
+import io.github.anshuman13.tilework.Type
+import io.github.anshuman13.tilework.palette
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -27,11 +32,20 @@ import no.pradhan.agentview.nativeapp.app.Place
 import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.hub.openNewPull
 import no.pradhan.agentview.nativeapp.app.hub.pullText
+import no.pradhan.agentview.nativeapp.app.hub.pulls.pullPeople
 import no.pradhan.agentview.nativeapp.app.menu.CHANGES_ROUTE
 import no.pradhan.agentview.nativeapp.app.menu.PULLS_ROUTE
+import no.pradhan.agentview.nativeapp.codex.pageTitle
 import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.net.protocolJson
+import no.pradhan.agentview.nativeapp.ui.Big
+import no.pradhan.agentview.nativeapp.ui.ChipLine
+import no.pradhan.agentview.nativeapp.ui.FootRow
+import no.pradhan.agentview.nativeapp.ui.LoadState
+import no.pradhan.agentview.nativeapp.ui.NamedPress
+import no.pradhan.agentview.nativeapp.ui.NoteBox
 import no.pradhan.agentview.nativeapp.ui.loadErrorText
+import no.pradhan.agentview.nativeapp.ui.rememberLoad
 
 // shared/protocol.ts PullText and OpenedPull.
 @Serializable
@@ -47,6 +61,7 @@ data class PullWords(
     val base: String = "",
     val title: String = "",
     val body: String = "",
+    val reviewers: List<String> = emptyList(),
     val wrote: PullText = PullText(),
     val open: Boolean = false
 )
@@ -84,6 +99,10 @@ class PullDraft(kept: String?, private val keep: (String) -> Unit) {
 
     fun type(title: String = words.title, body: String = words.body) {
         words = words.copy(title = title, body = body)
+    }
+
+    fun ask(name: String) {
+        words = words.copy(reviewers = if (name in words.reviewers) words.reviewers - name else words.reviewers + name)
     }
 
     fun fill(text: PullText) {
@@ -144,49 +163,71 @@ private fun Committing.openPull() {
     }
 }
 
-// The form of a new pull request, in the place of the box, the commit and the files. The server writes the title and
-// the text from the chat, and opens it.
+// The page of a new pull request. The server writes the title and the text from the session, and opens it.
 @Composable
-fun PullForm(c: Committing, modifier: Modifier = Modifier) = Column(modifier) {
+internal fun PullForm(c: Committing, modifier: Modifier = Modifier) = Column(modifier.fillMaxSize()) {
     val p = c.draft.pull
     val w = p.words
+    var picking by remember { mutableStateOf(false) }
     BackHandler(onBack = p::close)
     LaunchedEffect(w.branch) { c.writePull() }
-    SectionHeader("New pull request")
-    Column(Modifier.padding(horizontal = Tokens.listPad), verticalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
-        p.refused?.let { Banner("${it.why}. What you wrote is kept.", status = Status.Err) }
-        TextField(
-            w.title,
-            { p.type(title = it) },
-            Modifier.fillMaxWidth(),
-            label = "Title",
-            singleLine = true,
-            enabled = !p.sending
-        )
-        TextField(
-            w.body,
-            { p.type(body = it) },
-            Modifier.fillMaxWidth(),
-            label = "What it does",
-            hint = if (p.isWriting) "Writing it from the chat…" else "From ${w.branch} into ${w.base}",
-            enabled = !p.sending
-        )
-    }
-    PullButtons(c, p)
+    FloatingHeader(onBack = p::close, shown = { 1f }, title = {
+        OneLine("New pull request", style = Type.headline, color = palette.fgStrong)
+    })
+    PullFields(c, p, { picking = true }, Modifier.weight(1f))
+    FootRow { Big(if (p.sending) "Opening it" else "Open pull request", c::openPull, on = p.canOpen) }
+    if (picking) ReviewersSheet(c, p) { picking = false }
 }
 
 @Composable
-private fun PullButtons(c: Committing, p: PullDraft) = ButtonRow(Modifier.padding(vertical = Tokens.sp8)) {
-    val why = p.refused
-    if (why?.signin == true) {
-        Button("Sign in", { c.act(StepDoes.SIGN_IN) }, variant = ButtonVariant.Filled)
-    } else {
-        Button(
-            if (why == null) "Open it" else "Retry",
-            c::openPull,
-            variant = if (p.canOpen) ButtonVariant.Filled else ButtonVariant.Outlined,
-            enabled = p.canOpen
+private fun PullFields(
+    c: Committing,
+    p: PullDraft,
+    onPick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val w = p.words
+    Column(modifier.verticalScroll(rememberScrollState())) {
+        InlineField(
+            w.title,
+            { if (!p.sending) p.type(title = it.replace('\n', ' ')) },
+            "Title",
+            Modifier.fillMaxWidth().padding(horizontal = Tokens.headPad),
+            placeholder = "Title",
+            style = Type.pageTitle,
+            inset = Tokens.sp2
+        )
+        ChipLine {
+            PropChip("${w.base} \u2190 ${w.branch}", icon = "git-pull-request")
+            val who = w.reviewers.joinToString().ifEmpty { "Reviewer" }
+            PropChip(who, icon = "comment", set = w.reviewers.isNotEmpty(), onClick = onPick)
+        }
+        p.refused?.let { why ->
+            val signIn = NamedPress("Sign in") { c.act(StepDoes.SIGN_IN) }
+            NoteBox(
+                "mark-failed",
+                palette.err,
+                "GitHub refused it",
+                text = "${why.why}.",
+                buttons = listOf(signIn).filter { why.signin }
+            )
+        }
+        InlineField(
+            w.body,
+            { if (!p.sending) p.type(body = it) },
+            "What it does",
+            Modifier.fillMaxWidth().padding(horizontal = Tokens.headPad),
+            placeholder = if (p.isWriting) "Writing it from the session\u2026" else "What it does"
         )
     }
-    Button("Cancel", p::close)
 }
+
+@Composable
+private fun ReviewersSheet(c: Committing, p: PullDraft, onDismiss: () -> Unit) =
+    Sheet(onDismiss, "Ask for a review", padded = false) {
+        val (load, reload) = rememberLoad(c.chat) { c.hub.pullPeople() }
+        if (load.data == null) LoadState("the people", load, reload)
+        load.data.orEmpty().forEach { name ->
+            ChoiceRow(name, checked = name in p.words.reviewers, onClick = { p.ask(name) })
+        }
+    }

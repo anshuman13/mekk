@@ -138,9 +138,10 @@ class Committing(
     val field = if (amends) CommitField.MAIN else commitField(next, rows.size, torn.size, step != null)
     val also = if (amends) null else alsoStep(next, field)
 
-    // The files on their own page. The box lists those in conflict.
-    val listed = if (field == CommitField.HIDDEN) rows - tornRows.toSet() else rows
     val nothing = step == null && field == CommitField.HIDDEN && rows.isEmpty()
+
+    // Yours or theirs can be chosen for each place. In a rebase the two sides are swapped, so not there.
+    val places = next.operation == "merge" && torn.isNotEmpty() && status.outside.conflicts.isEmpty()
 
     // What runs now, where the field is not there to say it.
     val doing get() = draft.busy?.said?.takeIf { field == CommitField.HIDDEN }
@@ -250,16 +251,17 @@ class Committing(
     }
 
     // Ends what git has stopped in: `continue` goes on with it, `abort` takes it back.
-    fun end(how: String, force: Boolean = false) {
+    // `places` first writes the lines that were chosen.
+    fun end(how: String, force: Boolean = false, places: Boolean = false) {
         val op = next.operation ?: return
         val failure = if (how == "abort") "Not taken back" else "Not finished"
-        run(CommitBusy.OTHER, failure, { end(how, force = true) }, { ok ->
+        run(CommitBusy.OTHER, failure, { end(how, force = true, places) }, { ok ->
             if (ok) draft.ticks = Ticks()
             reload()
         }) {
             try {
                 val reply = protocolJson.decodeFromString<PullReply>(
-                    hub.slowGit(chat, "$op-$how", """{"force":$force}""")
+                    hub.slowGit(chat, "$op-$how", """{"force":$force,"places":$places}""")
                 )
                 if (reply.clash != null) {
                     hub.tellKept(chat, "Your changes clash with it. They are safe in Kept copies.", reply.kept)

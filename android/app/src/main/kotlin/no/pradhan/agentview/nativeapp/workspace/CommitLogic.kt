@@ -1,9 +1,6 @@
 package no.pradhan.agentview.nativeapp.workspace
 
 import kotlinx.serialization.Serializable
-import no.pradhan.agentview.nativeapp.codex.clock
-import no.pradhan.agentview.nativeapp.codex.dayIn
-import no.pradhan.agentview.nativeapp.codex.dayStart
 
 // What Source Control's box says comes next, and which files go into a commit.
 // shared: commit-step.json and commit-ticks.json, the desktop's `step.rs` and `ticks.rs`.
@@ -94,7 +91,7 @@ data class CommitStep(
 )
 
 private fun commits(n: Int) = "$n ${if (n == 1) "commit" else "commits"}"
-private fun files(n: Int) = "$n ${if (n == 1) "file" else "files"}"
+internal fun files(n: Int) = "$n ${if (n == 1) "file" else "files"}"
 private fun notPushed(n: Int) = "${commits(n)} ${if (n == 1) "is" else "are"} not pushed"
 private fun yours(n: Int) = if (n == 1) "Your commit is still" else "Your $n commits are still"
 
@@ -278,13 +275,6 @@ fun alsoStep(next: GitNext, field: CommitField): AlsoStep? = when {
     }
 }
 
-// The line under a commit that is not pushed.
-fun commitLine(c: UnpushedCommit, now: Long): String {
-    val who = if (c.mine) "you" else c.author.substringBefore(' ')
-    val at = if (dayStart(c.at) == dayStart(now)) "at ${clock(c.at)}" else "on ${dayIn(c.at, now)}"
-    return listOfNotNull(files(c.files).takeIf { c.files > 0 }, "$who $at").joinToString(", ")
-}
-
 // What a button sends to the chat. `torn` are the files in conflict.
 fun chatText(does: StepDoes, next: GitNext, torn: List<String>): String? {
     val push = next.push ?: GitPush()
@@ -412,32 +402,10 @@ fun halfText(path: String, status: GitStatus): String {
     return "${p.goes} of ${p.of} changes ${if (p.goes == 1) "goes" else "go"} in"
 }
 
-// The line on the page of the commit for files that do not go in whole.
-fun halfLine(rows: List<ChangeRow>, all: List<Tick>, status: GitStatus): String? {
-    val half = picked(rows, all).parts
-    val path = half.singleOrNull() ?: return if (half.isEmpty()) null else "Only a part of ${half.size} files goes in"
-    val name = path.substringAfterLast('/')
-    val p = status.parts[path]?.takeIf { it.goes < it.of }
-    return when (p?.goes) {
-        null -> "An older version of $name goes in"
-        1 -> "1 of ${p.of} changes in $name goes in"
-        else -> "${p.goes} of ${p.of} changes in $name go in"
-    }
-}
-
 // While the last commit is changed, which may be its message only. `outside` files go in too.
 fun amendLabel(all: List<Tick>, outside: Int) = when (val n = tickedCount(all) + outside) {
     0 -> "Change the message"
     else -> "Change it and add ${files(n)}"
-}
-
-// What a row says of its file, with the lines it gained and lost where they are known.
-fun rowEnd(f: GitFile, lines: PrFile?): String {
-    if (f.conflict) return "Clash"
-    val add = lines?.additions?.takeIf { it > 0 }?.let { "+$it" }
-    val del = lines?.deletions?.takeIf { it > 0 }?.let { "\u2212$it" }
-    val counts = listOfNotNull(add, del).joinToString(" ").ifEmpty { null }
-    return listOfNotNull(stateWord(f), counts).joinToString(", ")
 }
 
 // Why not all files are ticked, before the user chose any.

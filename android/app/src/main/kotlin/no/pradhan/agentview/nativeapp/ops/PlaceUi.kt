@@ -30,6 +30,7 @@ import no.pradhan.agentview.nativeapp.app.hub.deployBranches
 import no.pradhan.agentview.nativeapp.app.pageText
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.Loaded
+import no.pradhan.agentview.nativeapp.ui.NamedPress
 import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.PageBody
 import no.pradhan.agentview.nativeapp.ui.RowLead
@@ -38,7 +39,6 @@ import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.rememberSettled
 import no.pradhan.agentview.nativeapp.ui.select
 import no.pradhan.agentview.nativeapp.workspace.Chevron
-import no.pradhan.agentview.nativeapp.workspace.NamedPress
 import no.pradhan.agentview.nativeapp.workspace.StepWords
 
 // The page of one place: what runs there or is on its way, and the branches that can go there.

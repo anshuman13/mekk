@@ -181,7 +181,6 @@ fun ChatScreen(hub: Hub, onBack: (() -> Unit)? = null) {
     val edits = remember(view.changed, cwd) { view.changed.map { relPath(it, cwd) }.filter { !it.startsWith("/") } }
     val changed = remember(edits) { edits.distinct() }
     var review by rememberSaveable(live.id) { mutableStateOf<Int?>(null) }
-    var reviewed by rememberSaveable(live.id) { mutableStateOf(listOf<String>()) }
     // "path\tedits": a reverted file stays hidden until the agent edits it again.
     var reverted by rememberSaveable(live.id) { mutableStateOf(listOf<String>()) }
     val left = remember(changed, reverted) { changed.filter { p -> "$p\t${edits.count { it == p }}" !in reverted } }
@@ -190,8 +189,7 @@ fun ChatScreen(hub: Hub, onBack: (() -> Unit)? = null) {
             hub,
             left,
             start,
-            reviewed.toSet(),
-            { reviewed = reviewed + it },
+            {},
             { p -> reverted = reverted + "$p\t${edits.count { it == p }}" },
             onBack = { review = null }
         )

@@ -80,7 +80,7 @@ class KeptCopiesTest {
         waitFor("You undid 2 files")
         rule.onNodeWithText("Kept copies").assertExists()
         back()
-        waitFor("Source control")
+        waitFor("Changes")
         assertEquals(emptyList<String>(), writes)
     }
 
