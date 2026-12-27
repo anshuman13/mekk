@@ -3,6 +3,7 @@
 use serde::Deserialize;
 
 use crate::chat::plain_name;
+use crate::chat::transcript::rows::command_label;
 use crate::protocol::{ChatEvent, LiveChat, PendingRequest, SessionInfo, SpawnedBuild};
 use crate::store::Chats;
 
@@ -91,13 +92,13 @@ pub fn time(ms: i64) -> String {
     }
 }
 
+// Claude names a command without a description by the command itself.
 pub fn shell_label(s: &Shell) -> String {
-    [Some(s.label.as_str()), s.command.as_deref()]
-        .into_iter()
-        .flatten()
-        .find(|t| !t.is_empty())
-        .unwrap_or("Shell command")
-        .to_owned()
+    match (s.label.trim(), s.command.as_deref().unwrap_or_default().trim()) {
+        ("", "") => "Shell command".into(),
+        (label, command) if label.is_empty() || label == command => command_label(command),
+        (label, _) => label.to_owned(),
+    }
 }
 
 pub fn build_status(state: &str) -> &str {

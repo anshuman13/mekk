@@ -5,6 +5,7 @@ import no.pradhan.agentview.nativeapp.app.appCounts
 import no.pradhan.agentview.nativeapp.app.countChat
 import no.pradhan.agentview.nativeapp.chat.agents.Agent
 import no.pradhan.agentview.nativeapp.chat.agents.withLiveAgents
+import no.pradhan.agentview.nativeapp.chat.transcript.commandLabel
 import no.pradhan.agentview.nativeapp.net.BackgroundShell
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.net.SessionInfo
@@ -59,7 +60,16 @@ private fun runningAgents(chat: LiveChat, agents: List<Agent>): List<RunningAgen
     }
 }
 
-internal fun shellLabel(s: BackgroundShell) = s.label.ifEmpty { s.command.orEmpty() }.ifEmpty { "Shell command" }
+// Claude names a command without a description by the command itself.
+internal fun shellLabel(s: BackgroundShell): String {
+    val label = s.label.trim()
+    val command = s.command.orEmpty().trim()
+    return when {
+        label.isNotEmpty() && label != command -> label
+        command.isEmpty() -> "Shell command"
+        else -> commandLabel(command).let { (verb, rest) -> "$verb $rest" }
+    }
+}
 
 // The newest command left running that the chat waits for.
 fun waitedCommand(session: SessionInfo?): BackgroundShell? =

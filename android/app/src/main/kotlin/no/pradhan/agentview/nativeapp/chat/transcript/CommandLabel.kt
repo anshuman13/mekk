@@ -38,7 +38,7 @@ private fun unquote(s: String) = s.removePrefix("\"").removePrefix("'").removeSu
 private fun firstCommand(cmd: String): List<String> {
     val parts = cmd.split(Regex("&&|\\|\\||[;|\\n]"))
         .map { part ->
-            part.trim().split(Regex("\\s+"))
+            part.trim().trimStart('(').split(Regex("\\s+"))
                 .filter { it.isNotEmpty() }
                 .dropWhile { Regex("^\\w+=").containsMatchIn(it) }
         }

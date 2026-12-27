@@ -9,6 +9,7 @@ use super::answered::{answers_of, denied_words};
 use super::fold::{Fold, folded};
 use super::undone::last_review;
 use crate::protocol::ChatEvent;
+pub use command::command_label;
 pub use markers::said;
 
 // How a row reads: a tool step sits on the turn's timeline, a fold stands for a run of them, the turn's last text is the
@@ -282,7 +283,7 @@ pub fn step_label(name: &str, input: &serde_json::Value, summary: &str, cwd: &st
     }
     let object = match name {
         "Bash" => match s("description") {
-            "" => command::command_label(s("command")),
+            "" => command_label(s("command")),
             d => d.to_owned(),
         },
         "Read" | "Edit" | "MultiEdit" | "Write" => rel(s("file_path")),

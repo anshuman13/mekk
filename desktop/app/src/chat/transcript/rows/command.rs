@@ -51,7 +51,13 @@ fn first_command(cmd: &str) -> Vec<&str> {
     let parts: Vec<Vec<&str>> = cmd
         .split("&&")
         .flat_map(|part| part.split([';', '|', '\n']))
-        .map(|part| part.split_whitespace().skip_while(|w| assigns(w)).collect::<Vec<_>>())
+        .map(|part| {
+            part.trim()
+                .trim_start_matches('(')
+                .split_whitespace()
+                .skip_while(|w| assigns(w))
+                .collect::<Vec<_>>()
+        })
         .filter(|words| words.first().is_some_and(|w| !SETUP.contains(w)))
         .collect();
     let at = parts.iter().position(|words| words[0] != "date").unwrap_or(0);
