@@ -3,7 +3,7 @@
   "component": {
     "group": "io.github.anshuman13",
     "module": "tilework-compose",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "attributes": {
       "org.gradle.status": "release"
     }
@@ -56,13 +56,13 @@
       ],
       "files": [
         {
-          "name": "tilework-compose-0.4.0.aar",
-          "url": "tilework-compose-0.4.0.aar",
-          "size": 1717588,
-          "sha512": "2351fc8b0caa6d927fd12e43c9f08460d9a9267e97beefcf50d13481168bf0da866f299402e1d82e887043b4ba5d3f38ce32470dca7ed2c7c6df4b331090a6f3",
-          "sha256": "b9812f2a3d1fe454cae529d121405858c8e0546a63ff02dadaa7fe84a04a7499",
-          "sha1": "d314e82e6ed617811887814ccee60d619c591a93",
-          "md5": "f1a2c524b54c8ce0f5f99fee02198895"
+          "name": "tilework-compose-0.5.0.aar",
+          "url": "tilework-compose-0.5.0.aar",
+          "size": 1739309,
+          "sha512": "fcd4239994f5ca778575cc2f5721eaeb78f912d6f93815f8a5e031bf182543a499179b861ee502cfcbf4241dd34deaf44afcec7428268bbc6dbd7dd02e6164eb",
+          "sha256": "f360f649fb5dbe6e47a27037ef92e16122fd66f05736d5330f55a95d37cbcd2e",
+          "sha1": "bafa831a12ff7b19d19b57dd407e7577d32092df",
+          "md5": "5a75c1874097bd49e7790fa36b757238"
         }
       ]
     },
@@ -154,13 +154,13 @@
       ],
       "files": [
         {
-          "name": "tilework-compose-0.4.0.aar",
-          "url": "tilework-compose-0.4.0.aar",
-          "size": 1717588,
-          "sha512": "2351fc8b0caa6d927fd12e43c9f08460d9a9267e97beefcf50d13481168bf0da866f299402e1d82e887043b4ba5d3f38ce32470dca7ed2c7c6df4b331090a6f3",
-          "sha256": "b9812f2a3d1fe454cae529d121405858c8e0546a63ff02dadaa7fe84a04a7499",
-          "sha1": "d314e82e6ed617811887814ccee60d619c591a93",
-          "md5": "f1a2c524b54c8ce0f5f99fee02198895"
+          "name": "tilework-compose-0.5.0.aar",
+          "url": "tilework-compose-0.5.0.aar",
+          "size": 1739309,
+          "sha512": "fcd4239994f5ca778575cc2f5721eaeb78f912d6f93815f8a5e031bf182543a499179b861ee502cfcbf4241dd34deaf44afcec7428268bbc6dbd7dd02e6164eb",
+          "sha256": "f360f649fb5dbe6e47a27037ef92e16122fd66f05736d5330f55a95d37cbcd2e",
+          "sha1": "bafa831a12ff7b19d19b57dd407e7577d32092df",
+          "md5": "5a75c1874097bd49e7790fa36b757238"
         }
       ]
     },
@@ -174,13 +174,13 @@
       },
       "files": [
         {
-          "name": "tilework-compose-0.4.0-sources.jar",
-          "url": "tilework-compose-0.4.0-sources.jar",
-          "size": 135710,
-          "sha512": "c3d450dafb61a2be3322829f58c3f09e38f4195b52576b38212feb085f30fad960ca33c480b787796e35e3264e10e4be51fa8cfb32fc1ac826444c300e32ef00",
-          "sha256": "3788465e1a44bbaff29a1bb71ac5bd1ea6a87fdcca5c7359de69830c31d6e67e",
-          "sha1": "bea52858046a22746e6debdc9fc7b279935f4804",
-          "md5": "9639a955d621cca1207881326d83d407"
+          "name": "tilework-compose-0.5.0-sources.jar",
+          "url": "tilework-compose-0.5.0-sources.jar",
+          "size": 138127,
+          "sha512": "e5896a07a8b181d8ec914a77d5ee9569ccab2ba93218658009950269ffbcf57c108f169a952786f2aa8ecb34d86606dcf998bcc878c0486c40d4b7cf4b9ed7aa",
+          "sha256": "a1e7e1e5d8b836c7c2524c4fe92679aedd37500e693602c973a051e22e1db7b5",
+          "sha1": "32d0f5d8b78dd8f31f8e201003ae11f7a2e50e85",
+          "md5": "53a38953365507525ae376c4d19522fe"
         }
       ]
     }

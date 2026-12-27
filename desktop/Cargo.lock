@@ -8144,8 +8144,8 @@ dependencies = [
 
 [[package]]
 name = "tilework-gpui"
-version = "0.4.0"
-source = "git+https://github.com/anshuman13/tilework?branch=main#17028f833d1a1b4825ad39f8e9ade9656a715b2b"
+version = "0.5.0"
+source = "git+https://github.com/anshuman13/tilework?branch=main#4fddbe91bbf8acff75f205c2e5e36ba73b616789"
 dependencies = [
  "gpui-kit",
  "jiff 1.1.1",
