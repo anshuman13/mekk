@@ -49,6 +49,16 @@ class PullReadingTest {
         assertEquals("three", p.sha)
     }
 
+    @Test fun anOpenQuestionStaysAboutItsCommit() {
+        val p = reading()
+        val unread = PullReview("one", approve = PullQuestion("Approve without reading it?"))
+        p.got(PullVersion(PullRequestDetail("one", files = files, review = unread), emptyMap()))
+        p.approve()
+        p.got(version("two"))
+        assertEquals("two", p.sha)
+        assertEquals("one", p.asks)
+    }
+
     @Test fun nextGoesToWhatIsNotReadAndBackToThePage() {
         val p = reading()
         p.got(version("one", "b.ts"))

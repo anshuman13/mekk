@@ -109,6 +109,14 @@ const page = () =>
   github(cwd, 'GET', new URL('http://x/api/gh/pr/1'), async () => '', uses) as Promise<PullRequestDetail>;
 const sent = (what: string) =>
   calls.filter((c) => c.args.some((a) => a.endsWith(what))).map((c) => JSON.parse(c.input || '{}'));
+// You read one commit, and the page shows a newer one.
+async function arrived() {
+  const { hash } = (await page()).files[0];
+  await write('mark', { path: 'src/pay.ts', hash, as: 'read', sha: READ });
+  head = NEWER;
+  await github(cwd, 'GET', new URL('http://x/api/gh/pr/1/head'), async () => '', uses);
+  await page();
+}
 const COMMENT = {
   id: 'k1',
   path: 'src/pay.ts',
@@ -205,6 +213,16 @@ describe('send', () => {
     expect((await page()).review?.text).toBe('x');
   });
 
+  it.each(['approve', 'request_changes', 'comment'])('refuses %s for commits that only just showed', async (event) => {
+    await arrived();
+    const body = { event, sha: NEWER, text: 'x' };
+    await expect(write('send', body)).rejects.toThrow('there are commits you have not read');
+    expect(sent('/reviews')).toEqual([]);
+    expect((await page()).review).toMatchObject({ text: 'x', newer: { files: [] } });
+    await write('seen', { sha: NEWER });
+    expect(await write('send', body)).toMatchObject({ sent: { event } });
+  });
+
   it('does not send a review twice when the first try timed out', async () => {
     await page();
     await write('comment', COMMENT);
@@ -275,6 +293,14 @@ describe('merge and the older review', () => {
     ]);
     await post('review', { event: 'approve', body: 'ok', sha: READ });
     expect(sent('/reviews')).toEqual([{ event: 'APPROVE', commit_id: READ, body: 'ok' }]);
+  });
+
+  it('refuses to merge commits that only just showed', async () => {
+    await arrived();
+    await expect(post('merge', { sha: NEWER })).rejects.toThrow('there are commits you have not read');
+    expect(calls.some((c) => c.args[1] === 'merge')).toBe(false);
+    await write('seen', { sha: NEWER });
+    expect<unknown>(await post('merge', { sha: NEWER })).toMatchObject({ ok: true });
   });
 
   it('refuses when a commit came after reading, also while GitHub is asked', async () => {

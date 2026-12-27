@@ -182,7 +182,7 @@ private fun PullMenu(p: PullReading, onMerge: () -> Unit) {
             item("Ask the agent to review", "sparkle", true, p::askAgent)
             item("Open the branch in a new chat", "git-branch", p.making.isEmpty(), p::openBranch)
             if (!r.mine && r.approve != null && r.sent?.sha != r.sha) {
-                item("Approve without reading", "check", free) { p.asks = true }
+                item("Approve without reading", "check", free, p::approve)
             }
             if (!r.mine) item("Merge", "git-merge", free, onMerge)
         }

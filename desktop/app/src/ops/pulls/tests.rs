@@ -376,6 +376,26 @@ fn approve_asks_when_a_file_is_not_read(cx: &mut TestAppContext) {
     );
 }
 
+// The question used to approve, and merge, what came in while it was open.
+#[gpui_kit::test]
+fn an_open_question_stays_about_its_commit(cx: &mut TestAppContext) {
+    let mut desk = Desk::new(cx);
+    let arrives = |desk: &mut Desk, sha: &str| {
+        desk.repo.lock().unwrap().detail = detail(sha);
+        desk.cx.executor().advance_clock(Duration::from_secs(31));
+        desk.cx.run_until_parked();
+        assert_eq!(desk.page.read_with(desk.cx, |p, _| p.sha()), sha);
+    };
+    desk.page.update(desk.cx, |p, _| p.one.asks = Some(p.sha()));
+    arrives(&mut desk, "two");
+    desk.click("question-act");
+    assert_eq!(desk.sent("send")[0]["sha"], "one");
+    desk.page.update(desk.cx, |p, cx| p.ask_merge(cx));
+    arrives(&mut desk, "three");
+    desk.click("pull-merge");
+    assert_eq!(desk.sent("merge"), [json!({ "method": "squash", "sha": "two" })]);
+}
+
 // A press on a notification opened the pull request in the project of the chat before.
 #[gpui_kit::test]
 fn a_link_waits_for_its_chat(cx: &mut TestAppContext) {

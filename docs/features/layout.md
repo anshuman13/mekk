@@ -329,7 +329,8 @@ Open the branch in a new chat puts it in a new worktree (`server/src/integration
 chat that offers to start the project. No other folder changes its branch.
 
 Every review and Merge send the commit you read (`sha`), and the server refuses them when there is a newer one. The files
-that changed with it come first then.
+that changed with it come first then. They are also refused until you went on with the newer commits (`seen`), and an
+open question stays about the commit that showed when it opened.
 
 On the phone (`ops/pulls/`: `PullsUi.kt` the list, `PullPage.kt`, `PullRead.kt`, `PullReview.kt`, `PullParts.kt`, and
 `PullReading.kt` for what is kept and written) a pull request is in one group only, and a row says the one state that

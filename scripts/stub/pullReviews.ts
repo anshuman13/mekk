@@ -58,7 +58,9 @@ export const reviewed = (n: number, d: PullRequestDetail, pr: PullRequest) => ({
 
 function send(n: number, body: string, d: PullRequestDetail) {
   const { event, sha, text } = JSON.parse(body) as { event: PullEvent; sha: string; text: string };
-  if (sha !== d.sha) throw new Error('Nothing was sent: there are commits you have not read');
+  const { seen } = draftOf(n);
+  if (sha !== d.sha || (seen && seen.sha !== sha))
+    throw new Error('Nothing was sent: there are commits you have not read');
   const { failed: _, ...draft } = { ...nowSeen(draftOf(n), d), text };
   if (offline) {
     const failed = { why: 'away' as const, event, text: 'GitHub does not answer. Your review is kept.' };

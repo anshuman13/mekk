@@ -21,12 +21,12 @@ const WAYS: [(&str, &str, &str); 3] = [
 impl Pulls {
     pub(super) fn ask_merge(&mut self, cx: &mut Context<Self>) {
         self.one.refused = None;
-        self.one.merging = Some(0);
+        self.one.merging = Some((0, self.sha()));
         cx.notify();
     }
 
     pub(super) fn merge_el(&self, cx: &Context<Self>) -> Option<Modal> {
-        let (at, d) = (self.one.merging?, self.one.loaded()?);
+        let (at, d) = (self.one.merging.as_ref()?.0, self.one.loaded()?);
         let (_, _, way) = WAYS[at];
         let close = |p: &mut Self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>| {
             p.one.merging = None;
@@ -38,13 +38,15 @@ impl Pulls {
         };
         let ways = Choices::radio("pull-way", "How to merge it", WAYS.map(|w| w.1), at).on_pick(cx.listener(
             |p, at: &usize, _, cx| {
-                p.one.merging = Some(*at);
+                if let Some(m) = &mut p.one.merging {
+                    m.0 = *at;
+                }
                 cx.notify();
             },
         ));
         let go = Button::new("pull-merge", "Merge")
             .primary()
-            .on_click(cx.listener(move |p, _, window, cx| p.merge(at, window, cx)));
+            .on_click(cx.listener(|p, _, window, cx| p.merge(window, cx)));
         let title = format!("{way} #{}?", self.open.unwrap_or_default());
         Some(
             Modal::new("pull-merge-ask", title, cx.listener(close))
@@ -55,14 +57,16 @@ impl Pulls {
         )
     }
 
-    // Only the commit that shows is merged. With a newer one the server says no.
-    fn merge(&mut self, way: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.one.merging = None;
+    // Only the commit that showed when the question opened is merged. With a newer one the server says no.
+    fn merge(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((way, sha)) = self.one.merging.take() else {
+            return;
+        };
         let Some((chat, number, era)) = self.about().filter(|_| !self.one.sending) else {
             return;
         };
         self.one.sending = true;
-        let (api, sha) = (self.api.clone(), self.sha());
+        let api = self.api.clone();
         cx.spawn_in(window, async move |this, cx| {
             let got = cx
                 .background_spawn(async move { api.gh_merge(&chat, number, WAYS[way].0, &sha) })

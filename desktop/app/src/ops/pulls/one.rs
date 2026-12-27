@@ -128,10 +128,10 @@ pub struct One {
     pub kept: HashMap<String, String>,
     pub said: Option<Said>,
     pub found: Option<Result<Option<ReviewFindings>, String>>,
-    // The question before Approve is open.
-    pub asks: bool,
-    // The way to merge that is picked, while the question is open.
-    pub merging: Option<usize>,
+    // The commit the question before Approve is about, while it is open.
+    pub asks: Option<String>,
+    // The way to merge that is picked and the commit, while the question is open.
+    pub merging: Option<(usize, String)>,
     // Something goes to GitHub, or a comment to the server.
     pub sending: bool,
     pub saving: bool,
@@ -234,8 +234,8 @@ impl One {
             "newer": r.newer.as_ref().map(|n| &n.text),
             "failed": r.failed.as_ref().map(|f| &f.text),
             "refused": self.refused,
-            "asks": self.asks,
-            "merging": self.merging,
+            "asks": self.asks.is_some(),
+            "merging": self.merging.as_ref().map(|m| m.0),
             "writing": self.field.is_some(),
             "sending": self.sending,
             "fixing": self.fixing.is_some(),
@@ -387,7 +387,7 @@ impl Pulls {
         self.one.field = None;
         self.one.kept.clear();
         self.one.refused = None;
-        self.one.asks = false;
+        self.one.asks = None;
         if !matches!(view, View::File(_))
             && let Some(new) = self.one.coming.take()
         {

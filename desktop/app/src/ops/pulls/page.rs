@@ -113,7 +113,7 @@ impl Pulls {
         let unread = !r.mine && !sent && r.approve.is_some();
         let approve = unread.then(|| {
             entry("Approve without reading", "check", |p, cx| {
-                p.one.asks = true;
+                p.one.asks = Some(p.sha());
                 cx.notify();
             })
             .disabled(r.newer.is_some() || self.one.sending)
@@ -436,10 +436,10 @@ impl Pulls {
         if self.one.merging.is_some() {
             return self.merge_el(cx).map(IntoElement::into_any_element);
         }
-        let ask = self.one.review.approve.as_ref().filter(|_| self.one.asks)?;
+        let ask = self.one.review.approve.as_ref().filter(|_| self.one.asks.is_some())?;
         let yes = cx.listener(|p, _, window, cx| p.approve_unread(window, cx));
         let no = cx.listener(|p, _, _, cx| {
-            p.one.asks = false;
+            p.one.asks = None;
             cx.notify();
         });
         let ask = dialog::dialog("pull-ask", ask.title.clone(), ask.text.clone(), "Approve", yes, no);

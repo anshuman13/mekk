@@ -82,7 +82,9 @@ class PullReading(private val hub: Hub, val number: Int, private val places: Mut
 
     // Why the last press did nothing.
     var refused by mutableStateOf<String?>(null)
-    var asks by mutableStateOf(false)
+
+    // The commit the question before Approve is about, while it is open. A newer one does not change it.
+    var asks by mutableStateOf<String?>(null)
     var writing by mutableStateOf<WriteOn?>(null)
 
     // The text of your review, and what the server has of it.
@@ -180,7 +182,7 @@ class PullReading(private val hub: Hub, val number: Int, private val places: Mut
     private fun leave(to: PullView) {
         saveText()
         refused = null
-        asks = false
+        asks = null
         coming?.takeIf { to !is PullView.File }?.let {
             shown = it
             coming = null
@@ -266,11 +268,11 @@ class PullReading(private val hub: Hub, val number: Int, private val places: Mut
     }
 
     fun approve() {
-        if (review.approve != null) asks = true else send(PullEvent.APPROVE)
+        if (review.approve != null) asks = sha else send(PullEvent.APPROVE)
     }
 
     // What does not get through stays, and Your review says why.
-    fun send(event: PullEvent) {
+    fun send(event: PullEvent, sha: String = this.sha) {
         if (sending) return
         sending = true
         refused = null

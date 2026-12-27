@@ -23,25 +23,30 @@ impl Pulls {
 
     fn approve(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.one.review.approve.is_some() {
-            self.one.asks = true;
+            self.one.asks = Some(self.sha());
             cx.notify();
         } else {
             self.send(PullEvent::Approve, window, cx);
         }
     }
 
-    // The question was answered with yes.
+    // The question was answered with yes. It stays about the commit that showed when it opened.
     pub(super) fn approve_unread(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.one.asks = false;
-        self.send(PullEvent::Approve, window, cx);
+        if let Some(sha) = self.one.asks.take() {
+            self.send_for(PullEvent::Approve, sha, window, cx);
+        }
         cx.notify();
     }
 
     pub(super) fn send(&mut self, event: PullEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.send_for(event, self.sha(), window, cx);
+    }
+
+    fn send_for(&mut self, event: PullEvent, sha: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some((chat, number, era)) = self.about().filter(|_| !self.one.sending) else {
             return;
         };
-        let (sha, text) = (self.sha(), self.text(cx));
+        let text = self.text(cx);
         self.one.sending = true;
         self.one.refused = None;
         let api = self.api.clone();
@@ -89,6 +94,7 @@ impl Pulls {
         } else {
             Button::new("pull-failed-retry", "Retry")
                 .loading(self.one.sending)
+                .disabled(self.one.review.newer.is_some())
                 .on_click(cx.listener(move |p, _, window, cx| p.send(failed.event, window, cx)))
         };
         Some(

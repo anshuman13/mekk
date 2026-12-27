@@ -58,7 +58,8 @@ private fun NotSent(p: PullReading, failed: PullFailed) {
         failed.text,
         Edge.padding(vertical = Tokens.sp4),
         status = Status.Err,
-        action = if (onGitHub) "Open on GitHub" else "Retry",
+        // Newer commits come first.
+        action = if (onGitHub) "Open on GitHub" else "Retry".takeIf { p.review.newer == null },
         onAction = { if (onGitHub) link(p.shown?.d?.url.orEmpty()) else p.send(failed.event) }
     )
 }
@@ -98,12 +99,13 @@ private fun SendButton(
 @Composable
 internal fun PullQuestions(p: PullReading) {
     val ask = p.review.approve
-    if (p.asks && ask != null) {
-        val close = { p.asks = false }
+    val about = p.asks
+    if (about != null && ask != null) {
+        val close = { p.asks = null }
         Dialog(ask.title, close, detail = ask.text, actions = {
             Button("Approve", {
                 close()
-                p.send(PullEvent.APPROVE)
+                p.send(PullEvent.APPROVE, about)
             })
             Button("Cancel", close, variant = ButtonVariant.Filled)
         })
@@ -126,9 +128,10 @@ internal fun PullQuestions(p: PullReading) {
     }
 }
 
-// The way to merge, then the question that names it. Only the commit that shows is merged.
+// The way to merge, then the question that names it. Only the commit that showed when it opened is merged.
 @Composable
 internal fun MergeQuestion(hub: Hub, p: PullReading, onMerge: (ActedPull) -> Unit, onDismiss: () -> Unit) {
+    val sha = remember { p.sha }
     var way by remember { mutableStateOf<MergeWay?>(null) }
     val picked = way
     if (picked == null) {
@@ -143,7 +146,7 @@ internal fun MergeQuestion(hub: Hub, p: PullReading, onMerge: (ActedPull) -> Uni
         if (base.isEmpty()) "" else "It goes into $base.",
         "Merge",
         {
-            hub.actOnPull(p.number, "merge", mergeBody(picked.id, p.sha), "Could not merge it") { acted ->
+            hub.actOnPull(p.number, "merge", mergeBody(picked.id, sha), "Could not merge it") { acted ->
                 // After a refusal there may be commits you have not read.
                 if (acted != null) onMerge(acted) else p.reload()
             }

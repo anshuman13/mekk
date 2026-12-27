@@ -19,6 +19,14 @@ function commitOf(body: Record<string, unknown>, done: string) {
   return sha;
 }
 
+function refuse(cwd: string, n: string, done: string): never {
+  changedPull(cwd, n);
+  throw new NotRead(`Nothing was ${done}: there are commits you have not read`);
+}
+
+// The page can show newer commits than the ones you went on with.
+const isSeen = (d: Draft, sha: string) => !d.seen || d.seen.sha === sha;
+
 // Does something for the commit that was read, and nothing when the pull request has a newer one. Gives the branch it
 // goes into.
 async function onRead(cwd: string, n: string, sha: string, done: string, act: () => Promise<unknown>) {
@@ -28,15 +36,11 @@ async function onRead(cwd: string, n: string, sha: string, done: string, act: ()
     base = now.baseRefName ?? '';
     return now.headRefOid !== sha;
   };
-  const refuse = () => {
-    changedPull(cwd, n);
-    throw new NotRead(`Nothing was ${done}: there are commits you have not read`);
-  };
-  if (await moved()) refuse();
+  if (await moved()) refuse(cwd, n, done);
   try {
     await act();
   } catch (err) {
-    if (await moved().catch(() => false)) refuse();
+    if (await moved().catch(() => false)) refuse(cwd, n, done);
     throw err;
   }
   changedPull(cwd, n);
@@ -51,6 +55,7 @@ export async function merge(
 ): Promise<MergedPull> {
   const how = isMethod(body.method) ? MERGE[body.method] : '--squash';
   const sha = commitOf(body, 'merged');
+  if (!isSeen(await readDraft(repoKey(cwd), n), sha)) refuse(cwd, n, 'merged');
   const base = await onRead(cwd, n, sha, 'merged', () => gh(cwd, 'pr', 'merge', n, how, '--match-head-commit', sha));
   return { ok: true, base, live: base === (await defaultBranch(cwd)) && (await goesLive(cwd)) };
 }
@@ -205,6 +210,7 @@ const hasReview = (d: Draft, event: PullEvent) =>
 async function sendAll(at: At, event: PullEvent, sha: string, text: string, d: PullRequestDetail) {
   const { cwd, repo, n } = at;
   const kept = await updateDraft(repo, n, (cur) => ({ ...(cur.seen ? cur : nowSeen(cur, d)), text }));
+  if (!isSeen(kept, sha)) refuse(cwd, n, 'sent');
   if (event !== 'approve' && !text.trim() && !kept.comments.length) throw new Error('Write something first');
   // Once the review itself is out, only the replies are left to send.
   let left = event;
