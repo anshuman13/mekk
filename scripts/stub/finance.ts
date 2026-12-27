@@ -5,6 +5,7 @@ import {
   emptyFinance,
   IB_NOT_CONNECTED,
   mergeImport,
+  NEW_ACCOUNT,
   notStatement,
   parseActivityStatement,
   type FinanceData,
@@ -124,10 +125,12 @@ function changePersonal(body: string, pages: Pages) {
   return Response.json({ data: personal.data, netWorth: worth });
 }
 
-function upload(body: string, name: string, pages: Pages) {
+function upload(body: string, name: string, ask: boolean, pages: Pages) {
   const statement = parseActivityStatement(body, name);
   if (!statement) return refuse(notStatement(body));
-  const r = mergeImport(pages.get('/api/finance') as FinanceData, statement, Date.now());
+  const known = pages.get('/api/finance') as FinanceData;
+  if (ask && !known.accounts.some((a) => a.id === statement.account.id)) return refuse(NEW_ACCOUNT);
+  const r = mergeImport(known, statement, Date.now());
   imports.push(statement);
   const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
   const message = `Added ${count(r.added, 'transaction')}, ${count(r.holdings, 'holding')} (${r.skipped} already there)`;
@@ -168,7 +171,7 @@ export function financeWrite(method: string, u: URL, body: string, pages: Pages)
     case 'POST /api/finance/personal':
       return changePersonal(body, pages);
     case 'POST /api/finance/upload':
-      return upload(body, u.searchParams.get('name') || 'statement.csv', pages);
+      return upload(body, u.searchParams.get('name') || 'statement.csv', u.searchParams.get('ask') === '1', pages);
     case 'POST /api/finance/watchlist':
       return watch(body, pages);
     case 'DELETE /api/finance/watchlist':
