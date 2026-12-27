@@ -249,6 +249,9 @@ and each session reports its driver's capabilities, so another provider can be a
 
 **Your review of a pull request is kept on the server until it is sent.** GitHub can hold a review that is not sent, but it shows nothing of what you read, blocks a second one, and drops comments when a line is gone. Kept in `~/.mekk/pull-reviews.json`, you can begin on the phone and finish on the Mac, and a review that did not get through is still there. A second try first looks on GitHub, as a timeout does not say whether the first one landed (27 Dec 2026).
 
+**The menu bar app lies inside the desktop app.** macOS ties a permission to the signature of the app that started the server. In `dist/` that was a new one with each
+build, so Screen Recording and Accessibility were lost. It stays a process of its own, because the server must run while the window is closed (27 Dec 2026).
+
 **The server says what waits on the Board, with its words.** Both apps show its first row, so the Mac and the phone always agree, also about a build on another Mac. Only builds and plans made from tasks of the Board count, because a question of any other chat is not about a task here and stands on Home (27 Dec 2026).
 
 **Tests are for core logic only.** Agents had written over 4,000, many of screens, wording and list order, which slowed every push and caught little. What costs data, money or trust when it breaks keeps its tests, the rest has none (27 Dec 2026).

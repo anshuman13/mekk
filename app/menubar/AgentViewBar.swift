@@ -3,9 +3,8 @@ import IOKit.pwr_mgt
 import ServiceManagement
 import UserNotifications
 
-// The bundle sits at <repo>/dist/bar.noindex/Mekk.app.
-let repo = Bundle.main.bundleURL.resolvingSymlinksInPath()
-  .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().path
+// scripts/start.sh writes the folder it was built from into the bundle.
+let repo = Bundle.main.object(forInfoDictionaryKey: "MekkRepo") as? String ?? FileManager.default.currentDirectoryPath
 // This app starts before the server, which moves the old folder: until then it uses the old one, later linked to the new.
 let state: URL = {
   let home = FileManager.default.homeDirectoryForCurrentUser

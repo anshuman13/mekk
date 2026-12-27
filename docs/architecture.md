@@ -6,12 +6,14 @@ Three processes run on each Mac, and Mordin runs on the Mac mini:
 
 | Process | Where | Role |
 | --- | --- | --- |
-| Menu bar app (`dist/bar.noindex/Mekk.app`, from `app/menubar/`) | menu bar | Starts the API server, restarts it when it exits or fails its health probe |
+| Menu bar app (`MekkServer.app` in `/Applications/Mekk.app/Contents/Helpers`, from `app/menubar/`) | menu bar | Starts the API server, restarts it when it exits or fails its health probe |
 | API server (`server/src/index.ts`) | :7777, ask on :7791 | The apps' API: event stream, files, git, terminals, GitHub, Deploy |
 | Agent host (`server/src/host/main.ts`) | `~/.mekk/host-<port>.sock` | Every chat and its agent process (Claude SDK, Codex app-server or native OpenRouter turns) |
 | Mordin (`assistant/src/server.ts`) | :7790, Mac mini | Tasks, meetings, wiki, jobs (see Mordin) |
 
-The menu bar app is built from `app/menubar/AgentViewBar.swift` by `scripts/start.sh`. Its watchdog probes `GET /api/health` every 30 seconds and restarts the API server after four failed probes in a row;
+The menu bar app is built from `app/menubar/AgentViewBar.swift` by `scripts/start.sh`. It lies inside the desktop app but is a process of its own under launchd, so
+closing or updating the window does not stop the server. A Mac with only the server has it at `/Applications/MekkServer.app`. Its Info.plist holds the repo's
+folder (`MekkRepo`). It is signed with the "AgentView Local" certificate when the Mac has one, so macOS keeps its permissions after a rebuild. Its watchdog probes `GET /api/health` every 30 seconds and restarts the API server after four failed probes in a row;
 a probe passes only on a 2xx answer (`app/menubar/Health.swift`), so a server stuck answering 500 or 503 is restarted
 too. No failure counts while a desktop app build holds a live pid in `~/.mekk/app-build.pid`, since the build is
 what slows the server. "Open Mekk" and notification clicks open the installed desktop app with the chat link, or say that it is not installed

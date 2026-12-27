@@ -193,7 +193,7 @@ export async function refreshBar(
   notify: (text: string) => unknown = notifyMac,
 ) {
   const job = await run(['launchctl', 'print', `gui/${os.userInfo().uid}/no.pradhan.agentview.bar`]).catch(() => '');
-  if (!job.includes(`program = ${REPO}/dist/`)) return;
+  if (!job.includes(`program = ${REPO}/dist/`) && !job.includes(`working directory = ${REPO}\n`)) return;
   const log = path.join(os.homedir(), '.mekk/bar-update.log');
   // biome-ignore lint/style/noProcessEnv: the script inherits the server's environment
   const code = await spawn(['sh', 'scripts/start.sh'], { cwd: REPO, env: { ...process.env }, log }).exited;

@@ -474,12 +474,16 @@ Steps for Claude:
 
 The mini does not run local databases, so leave out the `*_local` MCP servers.
 
-The start scripts used to sit at the repo root. A Mac set up before they moved to `scripts/` keeps starting: its
-`dist/AgentView.app` runs `./serve.sh`, and the root `serve.sh` execs `scripts/serve.sh`. Every update runs
+The start scripts used to sit at the repo root, and the root `serve.sh` still execs `scripts/serve.sh`. Every update runs
 `scripts/start.sh` (`refreshBar` in `selfUpdate.ts`, log in `~/.mekk/bar-update.log`), which rebuilds and reopens the menu bar app
-when its code changed and does nothing otherwise. When the launchd
-job still runs a binary from another folder (the repo moved, a second clone ran `scripts/start.sh`, or the bundle still had its old name `AgentView.app`), the script boots
-it out and writes the plist again for the current folder (`scripts/barJob.sh` makes that call).
+when its code changed and does nothing otherwise. `scripts/placeApp.sh` puts it in `/Applications/Mekk.app/Contents/Helpers`, or at
+`/Applications/MekkServer.app` on a Mac without the desktop app, and signs both. An update of the desktop app keeps the menu bar app
+that is inside. When the launchd job runs another program or another clone, the script writes the job again (`scripts/barJob.sh`). The starter from
+before, such as the one in `dist/`, goes once the server answers from the new one. When it does not answer within five minutes, the old job runs again
+(log in `~/.mekk/logs/start.log`).
+
+macOS lists the menu bar app as MekkServer under Privacy & Security, apart from Mekk. Permissions for what chats do, such as Screen Recording, belong to it.
+Deleting Mekk from Applications deletes it too.
 
 The launchd job (`no.pradhan.agentview.bar`) starts the menu bar app at login and again within 30 seconds of a crash or
 a kill (`KeepAlive` with `SuccessfulExit` false). After Quit in its menu Mekk stays closed until you open the desktop

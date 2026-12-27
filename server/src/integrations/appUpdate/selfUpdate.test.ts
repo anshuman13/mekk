@@ -101,6 +101,9 @@ describe('refreshBar', () => {
       started: 0,
       notes: 0,
     });
+    const starter = '\tprogram = /Applications/Mekk.app/Contents/Helpers/MekkServer.app/Contents/MacOS/MekkServer\n';
+    expect((await refreshed(`${starter}\tworking directory = ${REPO}\n`)).started).toBe(1);
+    expect((await refreshed(`${starter}\tworking directory = ${REPO}-old\n`)).started).toBe(0);
     expect(await refreshed(null)).toEqual({ started: 0, notes: 0 });
   });
 });

@@ -17,11 +17,8 @@ plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Inf
 plutil -replace CFBundleVersion -string "$VERSION" "$APP/Contents/Info.plist"
 cp icon.icns "$APP/Contents/Resources/"
 cp target/release/agentview "$APP/Contents/MacOS/"
-./env.sh sh -c 'codesign --force --sign "${APPLE_SIGNING_IDENTITY:--}" --identifier no.pradhan.agentview "$0"' "$APP"
-rm -rf "$DEST.new"
-cp -R "$APP" "$DEST.new"
-rm -rf "$DEST"
-mv "$DEST.new" "$DEST"
+# Signs it, and keeps the starter that is inside the installed one: scripts/start.sh replaces that.
+../scripts/placeApp.sh app "$APP" "$DEST"
 case $DEST in */Mekk.app) rm -rf "${DEST%Mekk.app}AgentView.app" ;; esac
 # So that the first sketch does not wait for minutes. Without it a sketch compiles this itself.
 ./env.sh cargo build -q -p sketch --features picture || true
