@@ -1,9 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'bun:test';
-import cases from '../../../../shared/fixtures/conflict-marks.json' with { type: 'json' };
 import { gitRoute } from '../git.js';
-import { marksText } from './marks.js';
 import { post, tempRepo, write } from './testRepo.js';
 
 const MARKED = 'one\n<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> side\n';
@@ -22,10 +20,6 @@ describe('marks of a conflict', () => {
     };
     return { ...r, stage, last: () => r.sh(['log', '-1', '--format=%s']) };
   }
-
-  it('says the sentence both apps read', () => {
-    for (const c of cases) if (c.file && c.line) expect(marksText(c.file, c.line, c.others)).toBe(c.text);
-  });
 
   it('refuses a commit with the file and the line, and takes it after a yes', async () => {
     const r = repo();

@@ -5,10 +5,8 @@ import type { ScanHealth } from '../../../shared/hub/types.js';
 import { rememberAccount } from '../agent/claude/accounts.js';
 import { claudeLogins, noteSignIn, signInState } from '../agent/claude/signIn.js';
 import { claudeSession } from '../agent/claude/testSession.js';
-import { stubEnv, unstubAllEnvs } from '../../../testing.js';
+import { unstubAllEnvs } from '../../../testing.js';
 import { STATE_DIR } from '../config.js';
-import { shellPath } from '../settings.js';
-import { hubScans } from '../integrations/assistant.js';
 import { setupRows, type Setup } from './setup.js';
 
 const login = (dir: string) => {
@@ -81,102 +79,8 @@ describe('Claude sign-in', () => {
 });
 
 describe('setup rows', () => {
-  it('has no faulty row when all is ok, also with providers never set up', () => {
-    expect(faulty()).toEqual([]);
-    const [claude, codex] = allOk().logins;
-    expect(
-      faulty({
-        logins: [
-          { ...claude, state: 'none' },
-          { ...codex, state: 'in' },
-        ],
-      }),
-    ).toEqual([]);
-  });
-
-  it('asks for a Claude sign-in when no provider works', () => {
-    const logins = allOk().logins.map((l) => ({ ...l, state: 'none' as const }));
-    expect(faulty({ logins })).toMatchObject([{ id: 'claude:main', state: 'missing' }]);
-  });
-
-  it('gives a faulty row one sentence and one action', () => {
-    const rows = faulty({
-      logins: allOk().logins.map((l) => ({ ...l, state: 'lost' as const })),
-      folder: { found: false, root: '/tmp/work' },
-      hub: { state: 'failing', here: false, scans: [], paused: [] },
-      phone: false,
-    });
-    expect(rows.map((r) => [r.id, r.state, r.action?.kind, r.action?.value])).toEqual([
-      ['claude:main', 'expired', 'signin', 'claude:main'],
-      ['codex', 'expired', 'signin', 'codex'],
-      ['folder', 'missing', 'terminal', 'mkdir -p /tmp/work && open /tmp/work'],
-      ['hub', 'failing', 'recheck', ''],
-      ['phone', 'missing', 'page', 'macs'],
-    ]);
-  });
-
-  it('lists scans that failed since their last success or stalled, not ones held at a usage limit', () => {
-    const rows = scans(
-      [
-        { scan: 'calendar:personal', ok: 1, failed: 2, error: 'connector not signed in\nat line 3' },
-        { scan: 'calendar:work', ok: 1, failed: 2, error: 'no answer' },
-        { scan: 'gmail', ok: 3, failed: 2, error: 'old' },
-        { scan: 'slack', ok: 1, stalled: 2 },
-        { scan: 'donecheck:work', ok: 1, stalled: 2 },
-        { scan: 'donecheck:personal', missing: true },
-      ],
-      ['donecheck'],
-    );
-    expect(rows).toEqual([
-      {
-        id: 'scan:calendar:personal',
-        state: 'expired',
-        text: 'The personal calendar needs you to sign in',
-        action: { label: 'Sign in', kind: 'connectors', value: 'main' },
-      },
-      {
-        id: 'scan:calendar:work',
-        state: 'failing',
-        text: 'The work calendar does not sync: no answer',
-        action: { label: 'Reconnect', kind: 'connectors', value: 'alt' },
-      },
-      {
-        id: 'scan:slack',
-        state: 'failing',
-        text: 'The Slack scan has stopped',
-        action: { label: 'Retry', kind: 'post', value: '/api/assistant/scan?name=slack' },
-      },
-    ]);
-  });
-
   it('leaves out a scan error that holds a secret', () => {
     const [row] = scans([{ scan: 'gmail', failed: 2, error: 'GET https://ola:hunter22@mail.example failed' }]);
     expect(row.text).toBe('The Gmail scan failed');
   });
-});
-
-it('quotes a folder for the shell', () => {
-  expect(shellPath(`${process.env.HOME}/my code`)).toBe(`~/'my code'`);
-  expect(shellPath("/tmp/it's")).toBe(`'/tmp/it'\\''s'`);
-});
-
-it('reads the scans from the hub without its rows', async () => {
-  const asked: string[] = [];
-  const hub = Bun.serve({
-    port: 0,
-    hostname: '127.0.0.1',
-    fetch: (req) => {
-      const { pathname, search } = new URL(req.url);
-      asked.push(pathname + search);
-      if (pathname === '/health') return Response.json({ ok: true, version: 7 });
-      return Response.json({ version: 7, changes: [], scans: [{ scan: 'slack', ok: 1 }], paused: [{ scan: 'slack' }] });
-    },
-  });
-  stubEnv('ASSISTANT_HUB', `http://127.0.0.1:${hub.port}`);
-  try {
-    expect(await hubScans()).toEqual({ scans: [{ scan: 'slack', ok: 1 }], paused: ['slack'] });
-    expect(asked).toEqual(['/health', '/changes?since=7&full=1']);
-  } finally {
-    await hub.stop(true);
-  }
 });

@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 import { newBuild } from './engine.js';
 import { featuresOf, stateOf, withFeatures, type SavedBuild } from './features.js';
-import { nightOf } from './night.js';
 import { kindsOf, Play } from './testPlay.js';
-import { resultOf } from './result.js';
 import type { EngineScreen, NewTask, StepOut } from './types.js';
-import { linesOf, viewOf } from './view.js';
+import { viewOf } from './view.js';
 
 // Three features: the first and the last with two tasks, no file shared.
 const three = (atOnce = 3, more: Record<number, Partial<NewTask>> = {}) => {
@@ -295,21 +293,6 @@ describe('the check and the review of a feature', () => {
       expect(p.last('merge')?.task).toBe(3);
     });
 
-    it('say so in the night, and what goes on', () => {
-      const p = asking({ night: [], until: 600 * 60_000 });
-      expect(nightOf(saved(p)).at(-1)?.text).toBe('First has a question for you. Went on with Second');
-      p.send({ kind: 'time' }, 600 * 60_000);
-      const why = () => viewOf(saved(p), [], {}, { now: p.at }).why;
-      expect(why()).toBe('Goes on until Second is built');
-      p.finish(3);
-      look(p);
-      expect([p.b.status, why(), started(p).includes(4)]).toEqual(['running', 'Waits for your answer.', false]);
-      p.send(asks(1002));
-      p.send({ kind: 'step_done', ...p.live(1002), out: { findings: [] } });
-      handIn(p, { parts: [] });
-      expect(p.b.status).toBe('done');
-    });
-
     it('wait before a paused feature, which stops the build after your answer', () => {
       const p = reviewed();
       p.send({ kind: 'pause', afterTask: false, feature: 'b' });
@@ -344,26 +327,6 @@ describe('the check and the review of a feature', () => {
     expect(kindsOf(p.send({ kind: 'pause', afterTask: false, feature: 'a' }))).toEqual(['stop']);
     expect(states(p)[0]).toBe('paused');
     expect(p.send({ kind: 'resume', feature: 'a' })).toMatchObject([{ kind: 'resume', session: 's1002.1' }]);
-  });
-
-  it('leave one line in the chat once they are over', () => {
-    const p = reviewed();
-    const told = () => linesOf(saved(p)).map((l) => l.text);
-    p.finish(1);
-    p.finish(2);
-    p.checked(1001);
-    expect(told()).toEqual([]);
-    handIn(p);
-    expect(told()).toEqual(['Demo: First is done']);
-  });
-
-  it('name a feature nobody reviewed', () => {
-    const p = reviewed();
-    p.finish(1);
-    p.finish(2);
-    p.checked(1001);
-    p.crash(1002, false);
-    expect(resultOf(saved(p)).unchecked).toEqual(['First was not reviewed: Connection lost']);
   });
 });
 

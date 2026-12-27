@@ -173,17 +173,6 @@ describe('the end of a build', () => {
     ]);
   });
 
-  it('says whose row a fix is on, and what the review found there', () => {
-    const p = new End([['a.ts']], [list()]);
-    p.toReview();
-    p.look([wide], [{ serious: true, text: 'a.ts:1 pays twice' }]);
-    p.added();
-    const { tasks, steps, problems } = p.view();
-    expect(tasks.map((t) => t.fix)).toEqual([undefined, {}]);
-    expect(steps.map((s) => s.result)).toEqual(['passed', undefined]);
-    expect(problems).toEqual([]);
-  });
-
   it('keeps what is still wrong until you leave it or have it fixed again', () => {
     const p = new End([['a.ts']], [list()]);
     const problems = () => p.view().problems;

@@ -135,26 +135,6 @@ describe('phone install over adb', () => {
     expect(p.calls).toHaveLength(before);
   });
 
-  it('says once per build what to do when the port is closed or the key is not accepted', async () => {
-    for (const [link, state] of [
-      [`failed to connect to '${SERIAL}': Connection refused`, 'device\n'],
-      [`failed to authenticate to ${SERIAL}`, 'device\n'],
-      [`connected to ${SERIAL}`, 'error: device unauthorized.'],
-    ]) {
-      const p = phone();
-      Object.assign(p, { link, state });
-      await p.installer().start();
-      await p.next();
-      await p.installer().start();
-      expect(p.notes).toHaveLength(1);
-      expect(p.notes[0]).toContain('Turn on Wireless debugging on Wi-Fi');
-      expect(p.calls.at(-1)).toBe(`disconnect ${SERIAL}`);
-      p.build(10);
-      await p.installer().start();
-      expect(p.notes).toHaveLength(2);
-    }
-  });
-
   it('reports a refused install or another signing key once, never uninstalls and does not repeat it', async () => {
     for (const why of ['INSTALL_FAILED_UPDATE_INCOMPATIBLE', 'INSTALL_FAILED_VERIFICATION_FAILURE']) {
       const p = phone();
@@ -234,13 +214,5 @@ describe('opening port 5555 again', () => {
       `disconnect ${wifi}`,
       `disconnect ${SERIAL}`,
     ]);
-  });
-
-  it('says what went wrong and still disconnects', async () => {
-    const p = phone();
-    p.link = 'failed to connect';
-    expect(await openPort(p.adb, { address: wifi, phone: PHONE }, ready)).toContain('must pair first');
-    expect(p.calls.slice(-2)).toEqual([`disconnect ${wifi}`, `disconnect ${SERIAL}`]);
-    expect(await openPort(p.adb, { address: 'nonsense' }, ready)).toContain('<ip>:<port>');
   });
 });

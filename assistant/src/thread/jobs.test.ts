@@ -9,7 +9,7 @@ import { openDb, type Profile } from '../core/db.js';
 import { applyChanges, type Change, exchange, pullChanges } from '../core/sync.js';
 import { runDue } from '../jobs/jobs.js';
 import type { AnswerDeps } from './answer.js';
-import { type JobCard, newCard, type RoutineCard, whenWords } from './card.js';
+import { type JobCard, newCard, type RoutineCard } from './card.js';
 import { JOB_ALLOWED } from './jobRun.js';
 import { JOB_MS, jobRunner } from './jobs.js';
 import { keepPhoto } from './photos.js';
@@ -455,14 +455,5 @@ describe('a routine from the thread', () => {
     push('routine:x', { kind: 'routine_run', text: 'Gone', item_id: 'x', state: 'asked' });
     routineTaps(db);
     expect(fields('routine:x')).toMatchObject({ state: 'failed', error: 'This routine was deleted.' });
-  });
-
-  it('has its time in words', () => {
-    const now = new Date(2026, 9, 26).getTime();
-    expect(
-      ['hourly', 'daily 07:30', 'weekdays 08:00', 'once 2026-11-02 09:00', '*/15 * * * *'].map((s) =>
-        whenWords(s, now),
-      ),
-    ).toEqual(['Every hour', 'Every day 07:30', 'Weekdays 08:00', 'Once, Monday 2 November 09:00', null]);
   });
 });

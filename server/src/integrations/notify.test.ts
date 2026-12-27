@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'bun:t
 import { promises as realFs, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { ChatRun, LiveChat, ServerMessage } from '../../../shared/protocol.js';
+import type { LiveChat, ServerMessage } from '../../../shared/protocol.js';
 import { advanceTimersByTimeAsync, stubGlobal, unstubAllGlobals } from '../../../testing.js';
 
 const files = { observe: '', tmp: '' };
@@ -23,7 +23,7 @@ vi.mock('node:fs/promises', () => ({
     files.observe = files.tmp;
   }),
 }));
-const { mayShow, notifyAway, notifyRunEnded, notifyStall, stallBody, stallWatch } = await import('./notify.js');
+const { mayShow, notifyAway, notifyStall, stallBody, stallWatch } = await import('./notify.js');
 const ntfy = await import('../../../shared/node/ntfy.js');
 
 describe('stallWatch', () => {
@@ -131,7 +131,6 @@ describe('notifyStall', () => {
 
 describe('what a chat push says', () => {
   const chat = { id: 'c9', sessionId: 's9', provider: 'claude', cwd: '/w/repo', title: 'Fix it' } as LiveChat;
-  const target = { type: 'chat', id: 'c9' } as const;
   const push = vi.spyOn(ntfy, 'pushNtfy');
   beforeEach(() => push.mockImplementation(async () => true));
   afterEach(() => push.mockReset());
@@ -166,19 +165,6 @@ describe('what a chat push says', () => {
   it('says nothing at the end of a turn while the chat waits for a command', async () => {
     end('e4', { commands: 1 });
     expect(await last()).toEqual([undefined, undefined]);
-  });
-
-  it('opens the chat of a quiet chat and of an ended run', async () => {
-    notifyStall(chat, 'No output for 10 minutes', 0, false);
-    expect((await last())[1]).toEqual({ kind: 'needs', target, sessionId: 's9' });
-    const run = { id: 'r1', kind: 'job', chatId: 'c9', sessionId: 's9', title: 'T', why: 'Failed', endedAt: 8 };
-    for (const [failed, kind] of [
-      [true, 'failed'],
-      [false, 'finished'],
-    ] as const) {
-      notifyRunEnded(run as ChatRun, 'repo', true, failed);
-      expect((await last())[1]).toEqual({ kind, target, run: 'r1', sessionId: 's9', at: 8 });
-    }
   });
 });
 

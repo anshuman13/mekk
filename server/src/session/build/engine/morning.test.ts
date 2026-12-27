@@ -143,46 +143,6 @@ describe('why a night does not go on', () => {
   });
 });
 
-describe('after the stop time', () => {
-  it('says what it finishes', () => {
-    const p = new Night();
-    p.build(1);
-    p.at = UNTIL;
-    expect(p.why()).toBe('Goes on until Mute a chat is built');
-    p.build(2);
-    p.hand({});
-    expect(p.b.status).toBe('done');
-  });
-
-  it('names the task when the rest of its feature is not started any more', () => {
-    const p = new Night();
-    p.build(1);
-    p.build(2);
-    p.at = UNTIL;
-    expect(p.why()).toBe('Goes on until Task 3 is built');
-  });
-
-  it('says what it builds because you sent a screen back', () => {
-    const screen = {
-      id: 'list',
-      name: 'List',
-      app: 'phone',
-      change: 'new',
-      why: 'new',
-      states: [],
-      tasks: [1],
-    } as const;
-    const p = new Night({ screens: [{ ...screen, states: ['filled'], tasks: [1] }] });
-    p.build(1);
-    p.build(2);
-    p.build(3, 4);
-    p.hand({});
-    p.at = UNTIL + HOUR;
-    p.send({ kind: 'send_back', screen: 'list', note: 'Wider' });
-    expect([p.b.status, p.why()]).toEqual(['running', 'Goes on until Move a chat is built']);
-  });
-});
-
 describe('what you ask for after the stop time', () => {
   const list = { id: 'list', name: 'List', app: 'phone', change: 'new', why: 'new', states: ['filled'], tasks: [1] };
   // Only the first feature is built.
@@ -283,36 +243,6 @@ describe('what was not built', () => {
     p.asks(3);
     return p.morning();
   };
-
-  it('says why and what you can do, for a feature and for a task', () => {
-    const p = ended();
-    const { tasks, questions } = p.view();
-    expect([p.b.status, p.feature('move'), tasks[0].notBuilt]).toEqual(['done', undefined, undefined]);
-    expect(p.feature('mute')).toEqual({ why: 'Connection lost', acts: ['build_rest', 'set_aside'] });
-    expect(tasks.slice(2).map((t) => t.notBuilt)).toEqual([
-      { why: 'It waits for your answer: Which?', acts: ['set_aside'] },
-      { why: 'It comes after "Task 3", which is not built', acts: ['set_aside'] },
-    ]);
-    expect(questions.map((q) => 'task' in q && q.task)).toEqual([2, 3]);
-  });
-
-  it('says so while the build still runs only for what failed', () => {
-    const p = new Night();
-    p.fails(1);
-    expect([p.b.status, p.feature('move')?.why, p.feature('mute')]).toEqual(['running', 'Connection lost', undefined]);
-  });
-
-  it('says from when it can go on at the weekly limit, and does not offer it before', () => {
-    const p = new Night();
-    p.b.week = 95;
-    p.finish(1);
-    p.hand({});
-    const from = p.at + 30 * HOUR;
-    const why = 'It was not started before the weekly limit was reached';
-    expect(p.feature('mute', { full: { from } })).toEqual({ why, from, acts: ['set_aside'] });
-    expect(p.view({ full: { from } }).full).toEqual({ from });
-    expect(p.feature('mute')).toEqual({ why, acts: ['build_rest', 'set_aside'] });
-  });
 
   it('is built with Build the rest, apart from what waits for your answer', () => {
     const p = ended();

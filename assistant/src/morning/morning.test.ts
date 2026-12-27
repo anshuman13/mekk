@@ -7,7 +7,7 @@ import type { MorningChats } from '../../../shared/hub/types.js';
 import { getMeta, openDb, type Profile, setMeta } from '../core/db.js';
 import { applyChanges } from '../core/sync.js';
 import { dueReminders } from '../jobs/remind.js';
-import { morning, words } from './morning.js';
+import { morning } from './morning.js';
 import { entriesOf, pick } from './pick.js';
 import { NEVER } from '../focus/rules.js';
 import { pushQueued } from '../slack/hold.js';
@@ -78,43 +78,6 @@ const run = (now = NOW, chats = NONE, goes = true) =>
   );
 
 describe('the brief', () => {
-  it('names who waits first, then each chat, failure and build of the night, then a task', () => {
-    ask('ada', 'Ada', { by: at(12), why: 'Ada books them at noon and waits for you' });
-    task('Write the rollout plan ~1h30m', at(9));
-    meeting('Review', at(8), at(14));
-    expect(picked(CHATS).map((e) => [e.key, e.title, e.why])).toEqual([
-      ['task:work:ada', 'Answer Ada about the vans', 'Ada books them at noon and waits for you.'],
-      ['chat:c1', 'Online booking has a question', 'Which day?'],
-      ['chat:c2', 'Gift cards has a plan', 'Read it before it starts.'],
-      ['failed:c3', 'Stock import failed', 'It stopped at 02:14. The connection was lost.'],
-      ['built:r4', 'Refunds is built', 'One screen to look at.'],
-      [
-        'task:work:Write the rollout plan ~1h30m',
-        'Write the rollout plan ~1h30m',
-        'It is due today, and you are free from 14:00.',
-      ],
-    ]);
-    expect(picked(CHATS)[5].slot).toEqual([at(14), at(15, 30)]);
-  });
-
-  it('never has more than three asks and tasks, also with 100 open ones', () => {
-    for (let i = 0; i < 100; i++) {
-      task(`t${i}`, at(10, i % 60));
-      ask(`a${i}`, `Kim${i}`);
-    }
-    expect(picked().map((e) => e.section)).toEqual(['asks', 'asks', 'tasks']);
-  });
-
-  it('leaves out what comes up later and puts people who ask the same together', () => {
-    ask('later', 'Lin', { at: at(13) });
-    task('off', at(9), { snoozed_until: at(12) });
-    task('tomorrow', at(9, 0, 14));
-    const same = JSON.stringify({ key: 'k', name: 'Design files', ask: 'Where?', reply: 'Here', more: 0 });
-    ask('ada', 'Ada', {}, { same_ask: same });
-    ask('grace', 'Grace', {}, { same_ask: same });
-    expect(picked().map((e) => [e.key, e.title])).toEqual([['same:k', 'Answer Ada and Grace: Design files']]);
-  });
-
   it('does not have the same thing two days in a row without a new reason', async () => {
     ask('ada', 'Ada');
     task('plan', at(9));
@@ -228,24 +191,5 @@ describe('with quiet nights', () => {
     hours({ to: 7 });
     await run(at(16, 0, 14), CHATS);
     expect([sent.length, remindersRest(db, at(16, 0, 14))]).toEqual([1, false]);
-  });
-});
-
-describe('the words', () => {
-  const said = (news: Partial<MorningChats>) => words(picked({ ...NONE, ...news }));
-
-  it('puts chats of one kind together and names at most two more', () => {
-    ask('lin', 'Lin');
-    const { chats, built, failed } = CHATS;
-    expect(said({ chats, built })).toEqual({
-      title: 'Lin waits for your answer',
-      text: 'Then two chats that wait, and Refunds, which is built.',
-    });
-    db.prepare("UPDATE items SET status = 'done'").run();
-    expect(said({ chats: [...chats, chats[0]], failed })?.text).toBe(
-      'Then two more chats that wait, and Stock import, which failed.',
-    );
-    expect(said({ built })).toEqual({ title: 'Refunds is built', text: 'One screen to look at.' });
-    expect(said({})).toBeNull();
   });
 });

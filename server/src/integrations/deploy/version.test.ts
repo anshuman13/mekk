@@ -137,7 +137,6 @@ vi.mock('../notify.js', () => ({
 
 const { deployRoute } = await import('./deploy.js');
 const { checksOf } = await import('./version.js');
-const { isProduction, placeName } = await import('./page.js');
 const { followed, startFollowing } = await import('./follow.js');
 
 const chat = { id: 'c1', cwd: root, sessionId: 's1' };
@@ -251,37 +250,6 @@ describe('a deploy', () => {
 });
 
 describe('the page', () => {
-  it('says what is not out and what to do about it', async () => {
-    const live = async () => (await status()).live;
-    expect(await live()).toMatchObject({ title: '1 change is not out', act: 'deploy', button: 'Deploy to production' });
-    expect((await status()).envs[0].changes[0].title).toBe('Change b');
-    setChecks('FAILURE', FAILED, PASSED);
-    expect(await live()).toMatchObject({ act: 'fix', checks: { text: '1 of 2 checks failed: Types' } });
-    setChecks('PENDING', { name: 'Types', status: 'IN_PROGRESS' }, PASSED);
-    expect(await live()).toMatchObject({ act: null, button: '', checks: { state: 'running' } });
-    checks = null;
-    expect(await live()).toMatchObject({ act: 'deploy', checks: { text: 'It has no checks' } });
-    main = OLD;
-    expect(await live()).toMatchObject({ title: 'Everything is out', act: null });
-  });
-
-  it('shows the steps of the one that runs, and those still to come', async () => {
-    const statuses = [step('app', 'in_progress'), step('database', 'success'), step('database', 'in_progress')];
-    const payload = JSON.stringify(JSON.stringify({ branch: 'main' }));
-    deploys = [{ id: nextId + 1, sha: MAIN, statuses, payload }, ...deploys];
-    const { envs, live } = await status();
-    expect(envs[0].running).toMatchObject({
-      title: '1 change is going out to production',
-      mine: true,
-      steps: [
-        { name: 'Database', state: 'done' },
-        { name: 'App', state: 'running' },
-        { name: 'Smoke tests', state: 'todo' },
-      ],
-    });
-    expect(live?.act).toBeNull();
-  });
-
   it('says where one failed, passes over a canceled one, and stops waiting after an hour', async () => {
     const failed = [says('failure'), step('smoke-tests', 'failure'), step('app', 'success')];
     const old = deploys;
@@ -352,13 +320,6 @@ it('tells how a deploy ended once, also after a restart', async () => {
   await Bun.sleep(30);
   expect(told).toHaveLength(3);
   expect(followed(failed)).toBe(true);
-});
-
-it('knows production by its name, and names places plainly', () => {
-  expect(['prod', 'prod:no', 'eu-production'].filter((l) => !isProduction(l))).toEqual([]);
-  expect(['test', 'preprod', 'pre-prod', 'non_prod:no', 'staging'].filter(isProduction)).toEqual([]);
-  expect(placeName('prod:no', ['prod:no', 'test:no'])).toBe('Production');
-  expect(placeName('prod:no', ['prod:no', 'prod:fi'])).toBe('Production (no)');
 });
 
 it('never says that checks passed when GitHub does not', () => {

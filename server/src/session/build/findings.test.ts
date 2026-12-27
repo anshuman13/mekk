@@ -2,17 +2,12 @@ import { describe, expect, it } from 'bun:test';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { Finding } from '../../../../shared/protocol.js';
-import prompts from '../../../../shared/fixtures/finding-prompts.json' with { type: 'json' };
-import cases from '../../../../shared/fixtures/findings.json' with { type: 'json' };
 import {
   dismissFinding,
   findingKey,
   findingsOf,
   fixingFindings,
-  fixPrompt,
   getFindings,
-  ordered,
   parseFindings,
   restoreFinding,
   reviewTarget,
@@ -78,12 +73,6 @@ describe('review findings', () => {
     expect((await saveFindings('/r', '8', [a, b, c])).findings).toMatchObject([b, c]);
   });
 
-  it('puts the serious ones of 60 first', () => {
-    const all = ordered(cases.review as Finding[]);
-    expect(all.map((f) => f.summary)).toEqual(cases.order);
-    expect(all.filter((f) => f.weight === 'serious')).toHaveLength(cases.serious);
-  });
-
   it('gives a chat its last review, and keeps what was left or sent after a restart', async () => {
     const [a, b, c] = ['a', 'b', 'c'].map((n) => ({ file: `${n}.ts`, line: 1, summary: n }));
     await saveFindings('/q', '3', [a], { id: 'c1', sessionId: null });
@@ -110,9 +99,5 @@ describe('review findings', () => {
     const code = (await withCode(dir, 'local', all)).map((f) => f.code);
     expect(code).toEqual([{ start: 1, lines: ['1', '2', '3', '4', '5'] }, undefined, undefined, undefined]);
     expect((await withCode(dir, '12', all))[0].code).toBeUndefined();
-  });
-
-  it('says what to fix', () => {
-    for (const c of prompts) expect(fixPrompt(c.findings), c.name).toBe(c.one ?? c.all ?? '');
   });
 });

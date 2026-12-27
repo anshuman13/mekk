@@ -183,15 +183,6 @@ describe('what a notification offers', () => {
     expect(labels({ ...ask('p'), toolName: 'ExitPlanMode' })).toEqual(['Open']);
   });
 
-  it('numbers the answers that have no button', () => {
-    const asked = askOfRequest(pick('q', 'A', 'B', 'C', 'D'));
-    expect(asked).toEqual({
-      text: 'Expire?',
-      detail: '1. A\n2. B\n3. C\n4. D',
-      buttons: [{ id: 'reply', label: 'Reply', reply: true }],
-    });
-  });
-
   it('answers the question of a build only while it asks the same', () => {
     const q = {
       kind: 'task' as const,

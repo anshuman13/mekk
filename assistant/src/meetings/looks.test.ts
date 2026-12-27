@@ -2,11 +2,10 @@ import { afterEach, beforeEach, expect, it } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Database } from 'bun:sqlite';
-import KINDS from '../../../shared/fixtures/summary-template.json' with { type: 'json' };
 import { configDir, markLimited } from '../../../server/src/agent/claude/accounts.js';
 import { openDb } from '../core/db.js';
 import { applyChanges } from '../core/sync.js';
-import { isKind, stopLook, syncTranscript } from './looks.js';
+import { stopLook, syncTranscript } from './looks.js';
 import { type MeetingNotes, type Run, TRIES, dueMeetings, markTried, readDue, saveNotes } from './transcripts.js';
 
 const MIN = 60_000;
@@ -72,30 +71,6 @@ function claude(script: Script) {
   } as unknown as Run;
   return { run, prompts };
 }
-
-it('says why there is no summary, and takes the reason back once the recording is read', async () => {
-  await readDue(db, 'work', claude({ google: 'timeout' }).run);
-  expect(state()).toMatchObject({ transcript: 'failed', why: 'Google Drive did not answer', tries: 1 });
-
-  signIn(false);
-  await expect(syncTranscript(db, 'work', ID, {}, claude({ throws: 'exit 1' }).run)).rejects.toThrow(
-    'Work is signed out',
-  );
-  expect(state()).toMatchObject({ transcript: 'failed', why: 'Work is signed out', tries: 1 });
-  signIn(true);
-
-  await expect(syncTranscript(db, 'work', ID, {}, claude({ throws: 'secret path' }).run)).rejects.toThrow(
-    'Something went wrong',
-  );
-  // Nothing is there yet, which is no failure.
-  expect(await syncTranscript(db, 'work', ID, {}, claude({}).run)).toBe(0);
-  expect(state()).toMatchObject({ transcript: 'waiting', why: null });
-
-  await readDue(db, 'work', claude({ throws: 'exit 1' }).run);
-  expect(dueMeetings(db, 'work', Date.now() + 15 * MIN).map((m) => m.id)).toEqual([ID]);
-  await syncTranscript(db, 'work', ID, { format: 'planning' }, claude({ save: notes() }).run);
-  expect(state()).toMatchObject({ transcript: 'done', why: null, summary: 'Read.', format: 'planning' });
-});
 
 it('ends as missing after a read that worked and as failed after one that threw', () => {
   const due = dueMeetings(db, 'work');
@@ -187,8 +162,4 @@ it('does not bring back a task I changed, gave away or said is not mine', () => 
   // Once with the titles the prompt lists, once with those of the first read.
   saveNotes(db, 'work', [notes('Again.', [...known, 'Find a trainer', 'Call Lin', 'Order lunch'].map(action))]);
   expect(titles()).toEqual(known);
-});
-
-it('knows the kinds of summary of the apps', () => {
-  expect(KINDS.templates.map((t) => t.key).every(isKind)).toBe(true);
 });

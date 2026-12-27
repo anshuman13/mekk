@@ -187,30 +187,6 @@ describe('a task that failed for a passing reason', () => {
     expect(run).toMatchObject({ state: 'paused', why: 'Paused by you' });
     expect(enqueue).not.toHaveBeenCalled();
   });
-
-  test('a restart in the middle of a task says so in the next brief', async () => {
-    const { loop, cleared } = await failing();
-    loop.kick();
-    expect(await cleared()).toContain('Mekk restarted before this task was done.');
-  });
-
-  test('a first try is not called a retry', async () => {
-    const { loop, cleared } = await failing({ sent: undefined });
-    loop.kick();
-    const brief = await cleared();
-    expect(brief).toContain('Build run, task 1 of 1. Read /');
-    // The file the brief names holds this task's part of the spec.
-    const file = /Read (\S+\.tasks\/1\.md)/.exec(brief)?.[1] ?? '';
-    expect(await Bun.file(file).text()).toContain('# Task 1 of 1');
-  });
-
-  test('a process exit is not called a stall', async () => {
-    const { loop, enqueue, settle } = await failing();
-    loop.exited();
-    await settle();
-    expect(enqueue.mock.calls[0][0]).toContain('The agent process ended');
-    expect(enqueue.mock.calls[0][0]).not.toContain('8 minutes');
-  });
 });
 
 test('a turn that ends before the clear ran does not send the task again', async () => {

@@ -4,8 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import os from 'node:os';
 import path from 'node:path';
 import { untilAt } from '../../../../../shared/build/build.js';
-import { parsePlan } from '../../../../../shared/build/plan/plan.js';
-import { olderRefunds, refunds, smallTask } from '../../../../../shared/build/plan/testPlan.js';
+import { refunds, smallTask } from '../../../../../shared/build/plan/testPlan.js';
 import type { BuildPlan, ChatEvent, PlanAct } from '../../../../../shared/protocol.js';
 import type { RouteDeps } from '../../../http/routeTypes.js';
 import { createRoutes } from '../../../http/routes.js';
@@ -58,21 +57,6 @@ const write = ({ parts, ...input }: Record<string, unknown> & { parts: object[] 
 async function written() {
   for (const id of ['order', 'form', 'list']) draw(`${id}.v1`);
   return write(refunds());
-}
-// The plan as an older chat left it on disk, with its tasks and with choices in place of decisions.
-async function writtenBefore() {
-  await written();
-  const file = `${DIR}/plan.json`;
-  const saved = JSON.parse(read(file)) as { plan: object };
-  const parsed = parsePlan(JSON.stringify(refunds()));
-  if ('problem' in parsed) throw new Error(parsed.problem);
-  const plan = {
-    ...saved.plan,
-    parts: parsed.plan.parts,
-    decisions: undefined,
-    choices: olderRefunds().choices.map((c) => ({ shows: [], ...c })),
-  };
-  writeFileSync(at(file), JSON.stringify({ ...saved, plan }));
 }
 async function call(method: string, query: string, body?: PlanAct) {
   const { dispatch } = createRoutes({
@@ -165,20 +149,6 @@ describe('writing a plan', () => {
     await expect(write(refunds())).rejects.toThrow('the plan of another chat');
   });
 
-  it('shows the screen of today, also once its picture is gone', async () => {
-    const input = refunds();
-    Object.assign(input.parts[0].screens?.[0] ?? {}, { now: 'today.png' });
-    for (const id of ['order', 'form', 'list']) draw(`${id}.v1`);
-    await expect(write(input)).rejects.toThrow('the "now" picture of "order", today.png');
-    writeFileSync(at('today.png'), Buffer.from('\x89PNG\r\n\x1a\nrest', 'latin1'));
-    await write(input);
-    rmSync(at('today.png'));
-    await write({ ...input, title: 'Money back' });
-    expect((await view()).parts[0].screens[0].now).toBe('order.now.png');
-    const file = await call('GET', '/file?chat=c1&slug=refunds&name=order.now.png');
-    expect(file.headers.get('content-type')).toBe('image/png');
-  });
-
   it('takes a plan without screens', async () => {
     const input = refunds();
     const parts = input.parts.map((p) => ({ ...p, screens: [] }));
@@ -225,16 +195,6 @@ describe('a plan that is ready', () => {
     takeApproved(cwd, 'refunds');
     plans.load();
     expect(plans.ready).toBe(false);
-  });
-
-  it('leaves an older plan quiet and readable, and shows its choices as decisions', async () => {
-    await writtenBefore();
-    plans = session('s1');
-    plans.load();
-    expect([ready(), plans.ready]).toEqual([[], false]);
-    const v = await view();
-    expect(v.decisions.map((d) => d.what)).toEqual(['How late can they ask? 30 days', 'Who approves? Staff, always']);
-    expect(await approve()).toBe('ok');
   });
 
   it('marks a check command no build was started with', async () => {

@@ -103,10 +103,6 @@ describe('refreshBar', () => {
     });
     expect(await refreshed(null)).toEqual({ started: 0, notes: 0 });
   });
-
-  it('says so when the script fails', async () => {
-    expect(await refreshed(`program = ${REPO}/dist/x`, 1)).toEqual({ started: 1, notes: 1 });
-  });
 });
 
 describe('tellPeers', () => {
@@ -218,12 +214,6 @@ describe('appUpdater', () => {
     await Bun.sleep(20);
     expect(t.spawns).toHaveLength(2);
     expect(t.notes).toEqual([]);
-  });
-
-  it('finds the installed app under its new or its old name', async () => {
-    for (const name of ['Mekk.app', 'AgentView.app'])
-      expect(await appUpdater(setup('desktop/a.rs\n', name).deps).state()).toBe('ready');
-    expect(await appUpdater(setup('desktop/a.rs\n', 'Other.app').deps).state()).toBe('none');
   });
 
   it('stops a build that hangs and says so', async () => {

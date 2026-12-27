@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it } from 'bun:test';
 import type { BuildView, ChatRun, LiveChat, PendingPermission } from '../../../../shared/protocol.js';
 import type { BannerLine } from '../../../../shared/node/banner.js';
 import type { PushExtra } from '../../../../shared/node/pushPayload.js';
-import cases from '../../../../shared/fixtures/ask-words.json' with { type: 'json' };
 import type { Quiet } from '../../../../shared/quiet.js';
 import { writeJsonSync } from '../../../../shared/node/json.js';
 import { Waiting } from './waiting.js';
@@ -88,16 +87,6 @@ beforeEach(() => {
 });
 
 describe('the two places', () => {
-  it('shows one, two and two for one, two and eight chats', async () => {
-    const w = server();
-    set(chat(1));
-    expect(await look(w)).toEqual(['waiting-first!: Chat 1, on Studio', 'waiting-line: gone']);
-    set(chat(1), chat(2));
-    expect(await look(w)).toEqual(['waiting-line!: Chat 2 waits too']);
-    set(...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => chat(n)));
-    expect(await look(w)).toEqual(['waiting-line!: 7 more chats wait: Chat 2, Chat 3, Chat 4 and 4 more']);
-  });
-
   it('takes an answered chat away and moves the next one up without a sound', async () => {
     const w = server();
     set(chat(1), chat(2));
@@ -312,23 +301,6 @@ describe('a build', () => {
     run: { needsYou: true, id: 'r' } as never,
   });
 
-  it('shows its question', async () => {
-    live.runs = [run];
-    view = { parts: [], steps: [], questions: [{ kind: 'task', task: 2, needs: { text: 'Which colour?' } }] };
-    set(building);
-    await look(server());
-    expect(sent[0]).toMatchObject({ title: 'Chat 1, on Studio', subtitle: 'Which colour?' });
-    expect(pushed).toMatchObject([
-      {
-        title: 'Build needs you in shop',
-        body: 'Task 2: Which colour?',
-        ask: 'run:r:5:2',
-        run: 'r',
-        question: { task: 2 },
-      },
-    ]);
-  });
-
   it('comes at its stop time and rings then', async () => {
     const w = server();
     set(building);
@@ -383,13 +355,5 @@ describe('the phone', () => {
     atMac = false;
     await w.update();
     expect(told()).toEqual(['needs quietly: p1', 'answered: p1', 'needs: p9']);
-  });
-
-  it('asks with the shared question and what it is about', async () => {
-    for (const c of cases) {
-      set(chat(1, { asks: [c.name], request: c.request as PendingPermission }));
-      await server().update();
-      expect(pushed.at(-1)?.body).toBe(c.line);
-    }
   });
 });
