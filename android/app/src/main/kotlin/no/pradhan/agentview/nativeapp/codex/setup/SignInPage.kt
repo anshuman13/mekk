@@ -1,6 +1,7 @@
 package no.pradhan.agentview.nativeapp.codex.setup
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,10 +60,11 @@ fun SignInPage(setup: SetupState, signing: Signing, modifier: Modifier = Modifie
             Step.Starting -> Loading("Getting the sign-in page")
             Step.Checking -> Loading("Checking the code")
             Step.Installing -> Loading("Installing on the Mac. The sign-in page opens after that.")
-            is Step.Done -> if (step.email == null) {
-                Loading("Signed in")
-            } else {
-                StepBody { SignedInAs(step, setup::cancel) { setup.signIn(signing.id, open = open) } }
+            is Step.Done -> when (val warns = step.warns) {
+                null -> Loading("Signed in")
+                else -> StepBody {
+                    OtherAccount(step.email, warns, setup::cancel) { setup.signIn(signing.id, open = open) }
+                }
             }
             is Step.Missing -> StepBody {
                 Say(step.why)
@@ -87,19 +90,13 @@ private fun StepBody(content: @Composable ColumnScope.() -> Unit) = Column(
     content = content
 )
 
-// The browser gives the account it has open, so the address is said, and what is wrong with it.
+// The browser gives the account it has open. Another one than you meant is said here; the right one ends the page.
 @Composable
-private fun ColumnScope.SignedInAs(step: Step.Done, onDone: () -> Unit, onAgain: () -> Unit) {
-    Say("Signed in as ${step.email}")
-    val warns = step.warns
-    if (warns == null) {
-        Button("Done", onDone, variant = ButtonVariant.Filled, fill = true)
-        Button("Wrong account", onAgain, fill = true)
-    } else {
-        Text(warns, style = Type.subheadline, color = palette.warn)
-        Button("Sign in again", onAgain, variant = ButtonVariant.Filled, fill = true)
-        Button("Keep it", onDone, fill = true)
-    }
+private fun ColumnScope.OtherAccount(email: String?, warns: String, onKeep: () -> Unit, onAgain: () -> Unit) {
+    email?.let { Say("Signed in as $it") }
+    Text(warns, style = Type.subheadline, color = palette.warn)
+    Button("Sign in again", onAgain, variant = ButtonVariant.Filled, fill = true)
+    Button("Keep it", onKeep, fill = true)
 }
 
 @Composable
@@ -160,16 +157,22 @@ private fun ColumnScope.PasteCode(setup: SetupState, step: Step.Paste, onOpen: (
 @Composable
 private fun ColumnScope.TypeCode(setup: SetupState, step: Step.Type, notYet: Boolean, onOpen: () -> Unit) {
     val copy = rememberCopyText()
+    val copyCode = { copy(step.code, "Code") }
+    LaunchedEffect(step.code) { copyCode() }
     WhileStarted { setup.check(pressed = false) }
     Say(
         if (notYet) {
-            "Not signed in yet. Type this code on the page, then check again."
+            "Not signed in yet. Paste the code on the page, then check again."
         } else {
-            "The sign-in page is open in your browser. Type this code there. Mekk goes on by itself."
+            "The code is copied. Paste it on the page that opened."
         }
     )
-    SelectionContainer { Text(step.code, style = Type.headline.copy(fontFamily = Mono.fontFamily), color = palette.fg) }
-    Button("Copy code", { copy(step.code, "Code") }, variant = ButtonVariant.Filled, fill = true)
+    Text(
+        step.code,
+        Modifier.clickable(onClickLabel = "Copy", onClick = copyCode),
+        style = Type.headline.copy(fontFamily = Mono.fontFamily),
+        color = palette.fg
+    )
     Button("Check now", { setup.check(pressed = true) }, fill = true)
     step.note?.let { Muted(it) }
     Muted("Wrong account in the browser? Copy the link and open it in a private window.")

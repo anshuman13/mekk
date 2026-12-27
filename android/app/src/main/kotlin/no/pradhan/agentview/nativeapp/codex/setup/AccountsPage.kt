@@ -97,13 +97,12 @@ private fun OpenRouterRow(hub: Hub, onRouter: () -> Unit) {
 @Composable
 private fun SignedOut(a: ClaudeAccount, onSignIn: (() -> Unit)?) {
     var shows by remember { mutableStateOf(false) }
-    val n = a.waiting.size
-    val waits = if (n == 1) "1 chat waits for it" else "$n chats wait for it"
-    ListRow("${a.slot} is signed out", waits.takeIf { n > 0 }, onClick = { shows = true }.takeIf { n > 0 })
+    val waits = waitsLine(a.waiting).takeIf { a.waiting.isNotEmpty() }
+    ListRow("${a.slot} is signed out", waits, onClick = { shows = true }.takeIf { waits != null })
     if (onSignIn != null) ButtonRow { Button("Sign in", onSignIn, variant = ButtonVariant.Filled, fill = true) }
     if (shows) {
         Sheet({ shows = false }, "Waits for ${a.slot}", padded = false, full = false) {
-            a.waiting.forEach { ListRow(it.title, dense = true) }
+            a.waiting.forEach { ListRow(it.title, "Routine".takeIf { _ -> it.routine }, dense = true) }
         }
     }
 }

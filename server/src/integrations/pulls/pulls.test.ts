@@ -288,7 +288,13 @@ describe('send', () => {
 
 describe('merge and the older review', () => {
   it('merges the commit that was read and says where it went', async () => {
-    expect<unknown>(await post('merge', { sha: READ })).toEqual({ ok: true, base: 'main', live: true, removed: false });
+    expect<unknown>(await post('merge', { sha: READ })).toEqual({
+      ok: true,
+      base: 'main',
+      live: true,
+      removed: false,
+      folder: false,
+    });
     expect(calls.find((c) => c.args[1] === 'merge')?.args).toEqual([
       'pr',
       'merge',

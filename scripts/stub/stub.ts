@@ -2019,11 +2019,13 @@ const codexLogin = (): ProviderLogin => ({
 });
 const stubRoom: Room = {
   fullUntil: (id) => (id === 'claude:main' ? Date.now() + 2 * 3600_000 : null),
+  left: () => ({ hours: 62, week: 80 }),
   waiting: (id) =>
     id === 'claude:alt'
       ? [
           { id: 'w1', title: 'Refund twice' },
           { id: 'w2', title: 'Opening hours' },
+          { id: 'j1', title: 'Weekly numbers', routine: true },
         ]
       : [],
 };

@@ -149,6 +149,29 @@ describe('runDue', () => {
       ),
     ).toMatchObject({ scan: 'jobs:work', until });
   });
+  test('a job whose account is signed out waits, and runs after signing in', async () => {
+    const { db, now } = seed(1);
+    const runs = () => db.prepare('SELECT status FROM runs').all();
+    await runDue(
+      db,
+      now,
+      ok,
+      async () => true,
+      reply,
+      (a) => a === 'alt',
+    );
+    expect(state(db)).toEqual({ enabled: 1, next_run_at: now - 1 });
+    expect(runs()).toEqual([]);
+    await runDue(
+      db,
+      now,
+      ok,
+      async () => true,
+      reply,
+      () => false,
+    );
+    expect(runs()).toEqual([{ status: 'ok' }]);
+  });
   test('a disabled job runs once and stays off', async () => {
     const { db, now } = seed(0);
     await runDue(db, now, ok, async () => true, reply);

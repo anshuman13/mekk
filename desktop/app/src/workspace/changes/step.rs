@@ -146,7 +146,7 @@ fn arrived(p: &GitPush) -> Option<Step> {
     let leads = p.leads.as_deref().unwrap_or_default();
     let base = p.base.as_deref().unwrap_or(&p.branch);
     if let (true, Some(number)) = (p.merged, p.pr) {
-        return Some(merged(number, base, leads == "live", false));
+        return Some(merged(number, base, leads == "live", false, false));
     }
     let n = p.commits;
     let on = if p.branch == base && p.base.is_some() {
@@ -176,10 +176,11 @@ fn arrived(p: &GitPush) -> Option<Step> {
 
 // After a merge into `base`. `live`: it can go to customers from there.
 // removed: its branch is gone on GitHub. The chat's folder goes by itself.
-pub fn merged(number: u64, base: &str, live: bool, removed: bool) -> Step {
+pub fn merged(number: u64, base: &str, live: bool, removed: bool, folder: bool) -> Step {
     let gone = if removed { " and its branch is removed" } else { "" };
+    let tidy = if folder { " Its folder goes by itself." } else { "" };
     let more = if live { " Customers do not have it yet." } else { "" };
-    let said = step(format!("Pull request #{number} is merged")).under(format!("It is on {base}{gone}.{more}"));
+    let said = step(format!("Pull request #{number} is merged")).under(format!("It is on {base}{gone}.{tidy}{more}"));
     leads_on(said, live.then_some(SEE_LIVE))
 }
 

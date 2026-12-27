@@ -6,6 +6,7 @@ use super::Settings;
 use super::data::ClaudeAccount;
 use crate::chat::account::until_time;
 use crate::theme::Colors;
+use crate::theme::kit::Tip as _;
 use crate::theme::{Theme, kit, tokens};
 use crate::time::now_ms;
 
@@ -23,12 +24,28 @@ pub fn looks(a: &ClaudeAccount) -> (String, &'static str) {
     }
 }
 
-// One word on how much is left, only for an account that can be used.
+// What is left of the window that ends first, only for an account that can be used.
 pub fn room(a: &ClaudeAccount, now: i64) -> Option<String> {
-    (a.state == "in").then(|| match a.full_until {
-        Some(at) => format!("Full until {}", until_time(at, now)),
-        None => "Enough for today".into(),
-    })
+    if a.state != "in" {
+        return None;
+    }
+    if let Some(at) = a.full_until {
+        return Some(format!("Full until {}", until_time(at, now)));
+    }
+    let left = a.left.as_ref()?;
+    let least = [left.hours, left.week].into_iter().flatten().min()?;
+    Some(format!("{least}% left"))
+}
+
+// Both numbers, which show when you point at it.
+pub fn numbers(a: &ClaudeAccount) -> Option<String> {
+    let left = a.left.as_ref()?;
+    let part = |name: &str, n: Option<u32>| n.map(|n| format!("{name}: {n}% left"));
+    let parts: Vec<String> = [part("Next 5 hours", left.hours), part("This week", left.week)]
+        .into_iter()
+        .flatten()
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
 // What a signed out account holds up. The titles are short enough to read, so only the first ones have theirs.
@@ -93,8 +110,13 @@ impl Settings {
                 .child(text)
         });
         let held = waits(a).map(|text| div().text_size(tokens::TEXT_SMALL).text_color(c.fg_muted).child(text));
-        let left =
-            room(a, now_ms()).map(|text| kit::meta(text, if a.full_until.is_some() { c.warn } else { c.fg_muted }));
+        let left = room(a, now_ms()).map(|text| {
+            let word = kit::meta(text, if a.full_until.is_some() { c.warn } else { c.fg_muted }).id(name("room"));
+            match numbers(a) {
+                Some(n) => word.tip(n),
+                None => word,
+            }
+        });
         div()
             .id(name("account"))
             .flex()

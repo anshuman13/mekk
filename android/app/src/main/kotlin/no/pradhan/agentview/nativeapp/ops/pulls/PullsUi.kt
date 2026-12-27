@@ -86,7 +86,7 @@ fun PullsScreen(hub: Hub, onBack: () -> Unit, initial: Int? = null) {
             refresh()
         }
         PullScreen(hub, chat, number, { if (initial != null) onBack() else list() }, list, refresh) { acted ->
-            merged = acted.base?.let { Merged(number, it, acted.live, acted.removed) }
+            merged = acted.base?.let { Merged(number, it, acted.live, acted.removed, acted.folder) }
             refresh()
         }
         return
@@ -127,8 +127,13 @@ fun PullsScreen(hub: Hub, onBack: () -> Unit, initial: Int? = null) {
 }
 
 // A pull request you merged here, and where it went.
-private data class Merged(val number: Int, val base: String, val live: Boolean, val removed: Boolean) :
-    java.io.Serializable
+private data class Merged(
+    val number: Int,
+    val base: String,
+    val live: Boolean,
+    val removed: Boolean,
+    val folder: Boolean
+) : java.io.Serializable
 
 // What comes after a merge, with the words of Source control. Back is the list.
 @Composable
@@ -143,7 +148,7 @@ private fun MergedPage(
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize()) {
         PageHeader("Pull requests", onBack = onBack)
-        StepWords(mergedStep(m.number, m.base, m.live, m.removed), { does ->
+        StepWords(mergedStep(m.number, m.base, m.live, m.removed, m.folder), { does ->
             when {
                 does == StepDoes.LIVE -> hub.go(Place(DEPLOY_ROUTE))
                 hub.history.value.top.route == PULLS_ROUTE -> hub.showChat(chat)

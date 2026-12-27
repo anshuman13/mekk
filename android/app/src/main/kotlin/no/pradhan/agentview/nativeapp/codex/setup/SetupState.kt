@@ -64,7 +64,7 @@ class SetupState(private val scope: CoroutineScope, private val api: SetupApi) {
             if (n != reads) return@launch
             val acted = busy
             busy = null
-            if ((signing?.step as? Step.Done)?.email == null && signing?.step is Step.Done) signing = null
+            if ((signing?.step as? Step.Done)?.let { it.warns == null } == true) signing = null
             got.onSuccess { rows = shownSetup(it) }.onFailure {
                 last = 0
                 if (acted != null) failed = acted to failure(it)

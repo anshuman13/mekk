@@ -190,7 +190,7 @@ function toNewest(n: number, action: string, body: string) {
   if (sha === pullDetail(n)?.sha) {
     if (action !== 'merge') return { body: { ok: true }, status: 200 };
     merged.add(n);
-    return { body: { ok: true, base: 'main', live: true }, status: 200 };
+    return { body: { ok: true, base: 'main', live: true, removed: true, folder: true }, status: 200 };
   }
   const done = action === 'merge' ? 'merged' : 'approved';
   return { body: { error: `Nothing was ${done}: there are commits you have not read` }, status: 500 };

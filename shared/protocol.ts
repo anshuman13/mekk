@@ -1619,8 +1619,8 @@ export type PullText = { title: string; body: string; branch: string; base: stri
 // POST /api/git/open-pull. `why` has no period; `signin` when it was refused because the Mac is not signed in to GitHub.
 export type OpenedPull = { state: 'open'; pr: number } | { state: 'refused'; why: string; signin?: true };
 // POST /api/gh/pr/:n/merge: the branch it went into, and whether that can go live from there.
-// removed: its branch is gone on GitHub.
-export type MergedPull = { ok: true; base: string; live: boolean; removed: boolean };
+// removed: its branch is gone on GitHub. folder: Mekk made its folder, and removes it once the chat there is quiet.
+export type MergedPull = { ok: true; base: string; live: boolean; removed: boolean; folder: boolean };
 export type UnpushedCommit = {
   hash: string;
   subject: string;

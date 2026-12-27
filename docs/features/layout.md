@@ -369,7 +369,8 @@ A press on the notification that somebody asks for your review opens the pull re
 Merge asks first. The question has the checks, who approved, where it goes and that the branch is removed (`mergeOf` in `pulls/words.ts`). With a check that
 failed or runs, a draft or somebody who asks for changes, Merge anyway is in the menu and Cancel is the main button of its question. How to merge is in the menu
 and is kept for each project (`~/.mekk/merge-ways.json`). A branch that other open pull requests go into, or one of a fork, stays. When GitHub refuses, its reason stands on
-the page, with Ask somebody when an approval is missing.
+the page, with Ask somebody when an approval is missing. After a merge the page says where it went, and that the folder of the
+branch goes by itself when Mekk made it and nothing in it is uncommitted.
 
 After Merge the page says where the change is now, that its branch is gone, with the words of Source Control: See what can go live, when it can, and
 Back to the chat, and offers the next pull request. Back leads to the list.
@@ -389,7 +390,8 @@ them all, are in its menu.
   claude.ai, which opens in the browser
 - Hide and Move go by the whole name, and Hide has Undo. What was hidden or moved by the first word of a name before stays so (`shared/fixtures/mcp-hidden.json`)
 - Sign in on the phone opens claude.ai there for a claude.ai connector and names the account to use. Any other sign-in ends on the Mac,
-  so the phone asks "Are you at Studio?" before it opens. The page goes on by itself when you are done
+  so the phone asks "Are you at Studio?" before it opens. The page goes on by itself when you are done.
+  When the connection starts to work in another account instead, the page names both and offers Sign in again
 - Add a connection, also on the empty page, sends the open chat a prompt: it asks what to add, adds it after your yes and checks that it works. On the phone
   a server's facts and its error text are behind Show details. It can also add a claude.ai connector and shows each tool's inputs in a sheet
 - No client can run a tool from a form

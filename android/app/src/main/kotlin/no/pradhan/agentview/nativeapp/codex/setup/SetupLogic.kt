@@ -26,7 +26,8 @@ data class ClaudeAccount(
     val org: String? = null,
     val same: String? = null,
     val fullUntil: Long? = null,
-    // The chats that go on once it is signed in again.
+    val left: Left? = null,
+    // The chats and routines that go on once it is signed in again.
     val waiting: List<WaitingChat> = emptyList(),
     // Its program is not on the Mac yet.
     val install: Boolean = false
@@ -34,8 +35,20 @@ data class ClaudeAccount(
     override fun toString() = "ClaudeAccount($id, $state)"
 }
 
+// What is left of the next 5 hours and the week, in percent.
 @Serializable
-data class WaitingChat(val id: String, val title: String = "")
+data class Left(val hours: Int? = null, val week: Int? = null)
+
+@Serializable
+data class WaitingChat(val id: String, val title: String = "", val routine: Boolean = false)
+
+// How many chats and routines a signed out account holds up.
+fun waitsLine(waiting: List<WaitingChat>): String {
+    val (routines, chats) = waiting.partition { it.routine }
+    val count = { n: Int, one: String -> if (n == 0) null else "$n $one${if (n == 1) "" else "s"}" }
+    val what = listOfNotNull(count(chats.size, "chat"), count(routines.size, "routine")).joinToString(" and ")
+    return if (waiting.size == 1) "$what waits for it" else "$what wait for it"
+}
 
 // codex: the ChatGPT account.
 @Serializable
@@ -45,11 +58,11 @@ data class ClaudeAccounts(
     val codex: ClaudeAccount? = null
 )
 
-// How much is left, only for an account that can be used.
+// What is left of the window that ends first, only for an account that can be used.
 fun roomText(a: ClaudeAccount, now: Long): String = when {
     a.state != "in" -> ""
     a.fullUntil != null -> "Full until ${untilTime(a.fullUntil, now)}"
-    else -> "Enough for today"
+    else -> listOfNotNull(a.left?.hours, a.left?.week).minOrNull()?.let { "$it% left" }.orEmpty()
 }
 
 // The line under an account's name. The organisation is there only when another account has the same email, because

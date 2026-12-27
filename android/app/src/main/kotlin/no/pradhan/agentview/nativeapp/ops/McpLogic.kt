@@ -11,6 +11,19 @@ fun mcpLogin(
     else -> McpLogin.OAuth
 }
 
+// The accounts in which this connection does not work yet, before you sign in on claude.ai.
+fun mcpWithout(r: McpRow, rows: List<McpRow>): Set<String> =
+    rows.filter { it.name == r.name && it.account != r.account && it.status == "needs-auth" }
+        .mapNotNull { it.account }.toSet()
+
+// The account you signed in with in place of this one: the connection works there since, and here it does not.
+fun mcpTookOther(r: McpRow, rows: List<McpRow>, before: Set<String>): String? =
+    if (r.status != "needs-auth") {
+        null
+    } else {
+        rows.firstOrNull { it.name == r.name && it.account in before && it.status == "connected" }?.account
+    }
+
 // web McpDetail: Add to chat needs the server loaded and connected in this chat; Manage on claude.ai a signed-in
 // connector.
 fun mcpCanUse(r: McpRow) = r.live && r.status == "connected"

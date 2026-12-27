@@ -8,12 +8,13 @@ import type { Account, LiveChat } from '../../../shared/protocol.js';
 import { provider, providerIds } from '../agent/registry.js';
 import type { ProviderLogin } from '../agent/types.js';
 import { githubLogin } from '../integrations/github.js';
-import { hubConfigured, hubRunsHere, hubScans } from '../integrations/assistant.js';
+import { hubConfigured, hubRows, hubRunsHere, hubScans, type HubRow } from '../integrations/assistant.js';
 import { notePhone, phoneSeen } from '../presence.js';
 import { homeRelative, shellPath } from '../settings.js';
 import { workspaceDirs } from '../workspace/files.js';
 import { startSignIn } from '../agent/signIn.js';
-import { fullUntilOf } from '../usage/report.js';
+import { jobAccount, jobProvider } from '../../../shared/tasks/jobRuns.js';
+import { fullUntilOf, leftOf } from '../usage/report.js';
 import { sampleAll } from '../usage/sampler.js';
 import { claudeAccounts, codexAccount, type Room, sameAccountRow, signedInAs } from './claudeAccounts.js';
 import { macLabel } from './macs.js';
@@ -186,19 +187,44 @@ export async function signInTo(id: string, install?: boolean): Promise<SignIn | 
   return login ? startSignIn(login, { install, told }) : null;
 }
 
-const roomFor = (chats: LiveChat[]): Room => ({
-  fullUntil: (id) => fullUntilOf(id.replace('claude:', '') as Account | 'codex'),
-  waiting: (id) =>
-    chats
+const usageId = (id: string) => id.replace('claude:', '') as Account | 'codex';
+
+// Routines run on the hub's Mac, so only its accounts hold them up.
+const dueRoutines = async (now = Date.now()) =>
+  hubRunsHere()
+    ? (await hubRows('jobs').catch((): HubRow[] => [])).filter(
+        (j) => Number(j.next_run_at ?? Infinity) <= now && !!String(j.prompt ?? '').trim(),
+      )
+    : [];
+
+const asJob = (j: HubRow) => ({
+  profile: j.profile,
+  account: j.account as string | null,
+  provider: j.provider as string | null,
+});
+
+const roomFor = (chats: LiveChat[], routines: HubRow[]): Room => ({
+  fullUntil: (id) => fullUntilOf(usageId(id)),
+  left: (id) => leftOf(usageId(id)),
+  waiting: (id) => [
+    ...chats
       .filter(
         (c) => c.waits?.why === 'signed_out' && id === (provider(c.provider ?? 'claude').signInOf?.(c) ?? c.provider),
       )
       .map((c) => ({ id: c.id, title: c.title })),
+    ...routines
+      .filter((j) => jobProvider(asJob(j)) === 'claude' && id === `claude:${jobAccount(asJob(j))}`)
+      .map((j) => ({ id: j.id, title: String(j.name || 'Routine'), routine: true as const })),
+  ],
 });
 
 export async function readClaudeAccounts(chats: LiveChat[] = []): Promise<ClaudeAccounts> {
-  const [claude, [codex]] = await Promise.all([provider('claude').logins(), provider('codex').logins()]);
-  const room = roomFor(chats);
+  const [claude, [codex], routines] = await Promise.all([
+    provider('claude').logins(),
+    provider('codex').logins(),
+    dueRoutines(),
+  ]);
+  const room = roomFor(chats, routines);
   return { mac: macLabel(), accounts: claudeAccounts(claude, room), codex: codexAccount(codex, room) };
 }
 

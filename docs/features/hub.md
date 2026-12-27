@@ -123,7 +123,8 @@ taken out elsewhere is not saved back: the phone says so and offers Add again.
   the row
 - **Sign in** on the desktop: Claude shows Open page and Copy link, with which browser to open it in: the browser approves the account
   it is already signed in to, so nothing opens on its own, and the row names the address of before. The page then shows a code to paste in the row. For Codex its
-  page opens at once and asks for the code the row shows, and the row goes on by itself. The end names the address, with Done and Wrong account.
+  page opens at once and asks for the code the row shows. The code is on the clipboard already, and a press on it copies it again. The row goes on by itself.
+  When it worked the steps close, and the account's row has the address.
   Another account than before, or one Mekk already has, is said with Sign in again first. A failure is one sentence with one button (a wrong
   code has Get a new code) and the command's own line behind Show why. Settings > Models has the same sign-in for each Claude account
   ([models.md](models.md#personal-and-work-claude-accounts)) and for Codex

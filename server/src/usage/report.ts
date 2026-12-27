@@ -4,6 +4,7 @@ import {
   type Provider,
   type UsageAccount,
   type UsageReport,
+  type UsageWindow,
 } from '../../../shared/protocol.js';
 import { burnRate, helperAdvice } from '../../../shared/build/build.js';
 import { limitLabel } from '../../../shared/workspace/providers.js';
@@ -51,6 +52,15 @@ export function fullUntilOf(account: Account | 'codex', now = Date.now()) {
   const full = [u?.fiveHour, u?.week].filter((w) => w && w.pct >= 100).map((w) => w?.resetsAt ?? 0);
   const until = Math.max(account === 'codex' ? 0 : (provider('claude').usage.limitedUntil?.(account) ?? 0), ...full);
   return until > now ? until : null;
+}
+
+// What is left of the next 5 hours and the week, in percent. A window that has reset since the last sample is unknown.
+export function leftOf(account: Account | 'codex', now = Date.now()) {
+  const u = latestSample(account);
+  const left = (w?: UsageWindow) =>
+    w && (w.resetsAt ?? Infinity) > now ? Math.max(0, 100 - Math.round(w.pct)) : undefined;
+  const [hours, week] = [left(u?.fiveHour), left(u?.week)];
+  return hours === undefined && week === undefined ? undefined : { hours, week };
 }
 
 export function usageKey(o: { chat?: string; provider?: Provider }): UsageKey | undefined {

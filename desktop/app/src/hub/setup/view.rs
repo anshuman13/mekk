@@ -7,6 +7,7 @@ use super::rules::{Failure, Kind, SetupRow, Step, where_to_open};
 use super::{Leaving, Setup};
 use crate::shell::frames;
 use crate::theme::Colors;
+use crate::theme::kit::Tip as _;
 use crate::theme::{kit, tokens};
 
 fn said(text: impl Into<SharedString>, color: Hsla) -> Div {
@@ -101,9 +102,9 @@ impl Setup {
                 let copied = code.clone();
                 out.child(said(
                     if signing.not_yet {
-                        "Not signed in yet. Type this code on the page, then check again"
+                        "Not signed in yet. Paste the code on the page, then check again"
                     } else {
-                        "Type this code on the page that opened. Mekk goes on by itself"
+                        "The code is copied. Paste it on the page that opened"
                     },
                     c.fg_muted,
                 ))
@@ -111,16 +112,19 @@ impl Setup {
                     line()
                         .child(
                             div()
+                                .id("signin-copy")
                                 .flex_1()
                                 .min_w(px(120.))
+                                .cursor_pointer()
+                                .tip("Copy")
+                                .on_click(move |_, _, cx| {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
+                                })
                                 .font_family(tokens::FONT_CODE)
                                 .text_size(tokens::TEXT_HEADLINE)
                                 .text_color(c.fg_strong)
                                 .child(code.clone()),
                         )
-                        .child(kit::button("signin-copy", "Copy code", c).on_click(move |_, _, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
-                        }))
                         .child(again(url))
                         .child(copy_link(url))
                         .child(
@@ -155,27 +159,17 @@ impl Setup {
                     .child(said("Installing. The sign-in page opens after that", c.fg_muted))
                     .child(cancel("Cancel")),
             ),
-            Step::Done { email: None, .. } => out.child(said("Signed in", c.ok)),
+            Step::Done { warns: None, .. } => out.child(said("Signed in", c.ok)),
             Step::Done {
-                email: Some(email),
-                warns,
+                email,
+                warns: Some(warns),
             } => {
                 let id = id.to_owned();
-                let again = if warns.is_some() {
-                    kit::primary("signin-again", "Sign in again", "", c)
-                } else {
-                    kit::button("signin-again", "Wrong account", c)
-                }
-                .on_click(cx.listener(move |s, _, window, cx| s.sign_in(&id, window, cx)));
-                let done = cancel(if warns.is_some() { "Keep it" } else { "Done" });
-                let buttons = if warns.is_some() {
-                    line().child(again).child(done)
-                } else {
-                    line().child(done).child(again)
-                };
-                out.child(said(format!("Signed in as {email}"), c.ok))
-                    .children(warns.clone().map(|w| said(w, c.warn)))
-                    .child(buttons)
+                let again = kit::primary("signin-again", "Sign in again", "", c)
+                    .on_click(cx.listener(move |s, _, window, cx| s.sign_in(&id, window, cx)));
+                out.children(email.clone().map(|e| said(format!("Signed in as {e}"), c.fg)))
+                    .child(said(warns.clone(), c.warn))
+                    .child(line().child(again).child(cancel("Keep it")))
             }
             Step::Failed(Failure { why, again, detail }) => {
                 let id = id.to_owned();

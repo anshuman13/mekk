@@ -95,7 +95,7 @@ impl Pulls {
                 match got {
                     Ok(m) => {
                         p.go(
-                            View::Merged(step::merged(number, &m.base, m.live, m.removed)),
+                            View::Merged(step::merged(number, &m.base, m.live, m.removed, m.folder)),
                             window,
                             cx,
                         );

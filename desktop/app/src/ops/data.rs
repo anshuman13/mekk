@@ -370,6 +370,9 @@ pub struct MergedPull {
     // Its branch is gone on GitHub.
     #[serde(default)]
     pub removed: bool,
+    // Mekk made its folder, and removes it once the chat there is quiet.
+    #[serde(default)]
+    pub folder: bool,
 }
 
 // The folder and prompt of a chat for a pull request.

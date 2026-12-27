@@ -151,10 +151,17 @@ private fun whereTo(p: GitPush): Pair<String, StepPress?> {
 }
 
 // After a merge into `base`. `live`: it can go to customers from there.
-// removed: its branch is gone on GitHub. The chat's folder goes by itself.
-fun mergedStep(number: Int, base: String, live: Boolean, removed: Boolean = false) = leadsOn(
+// removed: its branch is gone on GitHub. folder: Mekk removes its folder once the chat there is quiet.
+fun mergedStep(
+    number: Int,
+    base: String,
+    live: Boolean,
+    removed: Boolean = false,
+    folder: Boolean = false
+) = leadsOn(
     "Pull request #$number is merged",
     "It is on $base" + (if (removed) " and its branch is removed." else ".") +
+        (if (folder) " Its folder goes by itself." else "") +
         if (live) " Customers do not have it yet." else "",
     seeLive.takeIf { live }
 )

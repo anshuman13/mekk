@@ -273,7 +273,9 @@ fun mergeBody(method: String, sha: String) = buildJsonObject {
     val base: String? = null,
     val live: Boolean = false,
     // Its branch is gone on GitHub.
-    val removed: Boolean = false
+    val removed: Boolean = false,
+    // Mekk made its folder, and removes it once the chat there is quiet.
+    val folder: Boolean = false
 )
 
 fun parseActedPull(body: String): ActedPull = protocolJson.decodeFromString(ActedPull.serializer(), body)

@@ -30,8 +30,10 @@ export type ClaudeAccount = {
   same?: string;
   // When a full account has room again.
   fullUntil?: number;
-  // The open chats that go on by themselves once a signed out account is back.
-  waiting?: { id: string; title: string }[];
+  // How much is left, in percent, of the next 5 hours and of the week.
+  left?: { hours?: number; week?: number };
+  // The open chats and due routines that go on by themselves once a signed out account is back.
+  waiting?: { id: string; title: string; routine?: true }[];
 };
 // codex: the ChatGPT account. install: Codex is not on this Mac, so its sign-in installs it first.
 export type ClaudeAccounts = {

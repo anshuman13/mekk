@@ -7,7 +7,9 @@ import { z } from 'zod';
 import { headline, pushNtfy } from '../../../shared/node/ntfy.js';
 import type { PushExtra } from '../../../shared/node/pushPayload.js';
 import { errText } from '../../../shared/util.js';
-import { jobAccount, jobScan, pickedAccount } from '../../../shared/tasks/jobRuns.js';
+import { jobAccount, jobProvider, jobScan, pickedAccount } from '../../../shared/tasks/jobRuns.js';
+import type { Account } from '../../../shared/protocol.js';
+import { signedIn } from '../../../server/src/agent/claude/accounts.js';
 import { ask, scanPaused } from '../core/claude.js';
 import { contextTool } from '../slack/draft.js';
 import { diskReport } from './disk.js';
@@ -281,11 +283,12 @@ export async function runDue(
   run: typeof runJob = runJob,
   notify = pushNtfy,
   reply = replyToCommand,
+  signedOut: (a: Account) => boolean = () => false,
 ) {
   const queue = dueJobs(db, now);
   const worker = async () => {
     for (let due = queue.shift(); due; due = queue.shift())
-      await runOne(db, due, run, notify, reply).catch(() => {
+      await runOne(db, due, run, notify, reply, signedOut).catch(() => {
         // One job's failure must not stop the worker from taking the next due job.
       });
   };
@@ -298,6 +301,7 @@ async function runOne(
   run: typeof runJob,
   notify: typeof pushNtfy,
   reply: typeof replyToCommand,
+  signedOut: (a: Account) => boolean,
 ) {
   // Earlier jobs can run for minutes; skip or update this one if it was turned off, deleted or edited meanwhile.
   const live = db
@@ -325,6 +329,8 @@ async function runOne(
     provider: live.provider,
   };
   const planned = JSON.parse(live.field_times).next_run_at;
+  // It stays due, and runs once you are signed in again.
+  if (jobProvider(job) === 'claude' && signedOut(jobAccount(job))) return;
   if (await scanPaused(db, jobAccount(job), jobScan(job))) return;
   const id = randomUUID();
   const started = Date.now();
@@ -494,7 +500,7 @@ export function startJobs(db: () => Database, every = MIN) {
       dropOrphanRuns(db());
       orphansAt = Date.now();
     }
-    await runDue(db());
+    await runDue(db(), undefined, undefined, undefined, undefined, (a) => !signedIn(a));
   });
 }
 

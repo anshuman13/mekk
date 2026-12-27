@@ -20,11 +20,16 @@ const list = (names: string[]) =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 const named = (all: Slot[]) => list(all.map((s) => s.account.slot));
 
-export type Room = { fullUntil: (id: string) => number | null; waiting: (id: string) => ClaudeAccount['waiting'] };
+export type Room = {
+  fullUntil: (id: string) => number | null;
+  left: (id: string) => ClaudeAccount['left'];
+  waiting: (id: string) => ClaudeAccount['waiting'];
+};
 
 const asAccount = ({ id, state, account }: Slot, room?: Room): ClaudeAccount => {
   const { slot, who } = account;
   const fullUntil = state === 'in' ? room?.fullUntil(id) : null;
+  const left = state === 'in' ? room?.left(id) : undefined;
   const waiting = state === 'in' ? [] : (room?.waiting(id) ?? []);
   return {
     id,
@@ -33,6 +38,7 @@ const asAccount = ({ id, state, account }: Slot, room?: Room): ClaudeAccount => 
     ...(who?.email && { email: who.email }),
     ...(who?.org && { org: who.org }),
     ...(fullUntil && { fullUntil }),
+    ...(left && { left }),
     ...(waiting.length && { waiting }),
   };
 };

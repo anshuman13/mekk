@@ -67,6 +67,12 @@ pub struct Setup {
 impl EventEmitter<ShowSettings> for Setup {}
 impl EventEmitter<SignedIn> for Setup {}
 
+// The page asks for the code, so it is on the clipboard by then.
+fn open_with(url: &str, code: &str, cx: &mut App) {
+    cx.write_to_clipboard(ClipboardItem::new_string(code.to_owned()));
+    cx.open_url(url);
+}
+
 impl Setup {
     pub fn new(api: Api, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let code = cx.new(|cx| InputState::new(window, cx).placeholder("Code"));
@@ -135,7 +141,7 @@ impl Setup {
         let busy = self.busy.take();
         let done = self
             .signing
-            .take_if(|s| matches!(s.step, Step::Done { email: None, .. }))
+            .take_if(|s| matches!(s.step, Step::Done { warns: None, .. }))
             .is_some();
         let mut changed = busy.is_some() || done || !std::mem::replace(&mut self.known, true);
         match got {
@@ -216,7 +222,7 @@ impl Setup {
                         let _ = window.update(cx, |_, window, cx| field.update(cx, |i, cx| i.focus(window, cx)));
                     });
                 }
-                Step::Type { url, .. } => cx.open_url(url),
+                Step::Type { url, code, .. } => open_with(url, code, cx),
                 _ => {}
             }
             Some(step)
@@ -252,8 +258,8 @@ impl Setup {
         self.ask(&id, step, Api::sign_in_state, cx, move |s, reply, cx| {
             let step = looked(&now, reply);
             // Installing went over into signing in.
-            if let Some(Step::Type { url, .. }) = &step {
-                cx.open_url(url);
+            if let Some(Step::Type { url, code, .. }) = &step {
+                open_with(url, code, cx);
             }
             if let (true, None, Some(signing)) = (pressed, &step, &mut s.signing) {
                 signing.not_yet = true;

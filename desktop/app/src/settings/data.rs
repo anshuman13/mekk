@@ -97,10 +97,19 @@ pub struct ClaudeAccount {
     pub org: Option<String>,
     pub same: Option<String>,
     pub full_until: Option<i64>,
-    // The chats that go on once it is signed in again.
+    pub left: Option<Left>,
+    // The chats and routines that go on once it is signed in again.
     pub waiting: Vec<WaitingChat>,
     // Its program is not on this Mac yet.
     pub install: bool,
+}
+
+// What is left of the next 5 hours and the week, in percent.
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Left {
+    pub hours: Option<u32>,
+    pub week: Option<u32>,
 }
 
 #[derive(Clone, Default, Deserialize)]

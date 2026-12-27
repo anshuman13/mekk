@@ -129,7 +129,7 @@ fun McpScreen(hub: Hub, onBack: () -> Unit) {
     AnimatedContent(shown, Modifier.fillMaxSize(), transitionSpec = { pushTransition(still) }, label = "mcp") { key ->
         val current = rows.firstOrNull { mcpKey(it) == key }
         if (current != null) {
-            McpDetail(hub, current, calls[mcpSlug(current.name)], check, {
+            McpDetail(hub, current, rows, calls[mcpSlug(current.name)], check, {
                 scope.launch { runCatching { hub.mcpConnectors(true) }.onSuccess(::useGroups) }
             }) { sel = null }
         } else {

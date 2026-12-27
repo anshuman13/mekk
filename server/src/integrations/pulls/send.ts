@@ -1,6 +1,7 @@
 // What goes to GitHub: your review, and a merge. Both only for the commit you read, and a review only once.
 import type { MergedPull, MergeWay, PullEvent, PullRequestDetail, PullReview } from '../../../../shared/protocol.js';
 import { AWAY, GitHubAway, api } from '../deploy/gh.js';
+import { git } from '../../workspace/git.js';
 import { defaultBranch, gh, repoKey, signedOut } from '../github.js';
 import { changedPull, shownDetail, threadsOf } from './detail.js';
 import { type Draft, type KeptComment, nowSeen, readDraft, type Tried, updateDraft } from './draft.js';
@@ -56,17 +57,38 @@ export async function merge(
   const sha = commitOf(body, 'merged');
   if (!isSeen(await readDraft(repoKey(cwd), n), sha)) refuse(cwd, n, 'merged');
   const base = await onRead(cwd, n, sha, 'merged', () => gh(cwd, 'pr', 'merge', n, how, '--match-head-commit', sha));
-  const [removed, main] = await Promise.all([removeBranch(cwd, n).catch(() => false), defaultBranch(cwd)]);
-  return { ok: true, base, live: base === main && (await goesLive(cwd)), removed };
+  const [done, main] = await Promise.all([afterMerge(cwd, n), defaultBranch(cwd)]);
+  return { ok: true, base, live: base === main && (await goesLive(cwd)), ...done };
+}
+
+type Gone = { state: string; headRefName: string; isCrossRepository: boolean };
+
+async function afterMerge(cwd: string, n: string) {
+  const none = { removed: false, folder: false };
+  const pr: Gone | null = await gh(cwd, 'pr', 'view', n, '--json', 'state,headRefName,isCrossRepository')
+    .then(JSON.parse)
+    .catch(() => null);
+  if (pr?.state !== 'MERGED' || pr.isCrossRepository || !pr.headRefName) return none;
+  const no = () => false;
+  const [removed, folder] = await Promise.all([
+    removeBranch(cwd, pr.headRefName).catch(no),
+    goesByItself(cwd, pr.headRefName).catch(no),
+  ]);
+  return { removed, folder };
+}
+
+// Whether Mekk made a folder for the branch, which it removes once the chat there is quiet. One with files that are not
+// committed stays.
+async function goesByItself(cwd: string, branch: string) {
+  const dir = (await git(cwd, ['config', '--get', `branch.${branch}.mekk`])).trim();
+  return !!dir && !(await git(dir, ['status', '--porcelain'])).trim();
 }
 
 // The branch on GitHub. One of a fork is not ours, and GitHub closes the pull requests that go into a branch that is removed.
-async function removeBranch(cwd: string, n: string) {
-  const pr = JSON.parse(await gh(cwd, 'pr', 'view', n, '--json', 'state,headRefName,isCrossRepository'));
-  if (pr.state !== 'MERGED' || pr.isCrossRepository || !pr.headRefName) return false;
-  const on = JSON.parse(await gh(cwd, 'pr', 'list', '--base', pr.headRefName, '--state', 'open', '--json', 'number'));
+async function removeBranch(cwd: string, branch: string) {
+  const on = JSON.parse(await gh(cwd, 'pr', 'list', '--base', branch, '--state', 'open', '--json', 'number'));
   if (on.length) return false;
-  await gh(cwd, 'api', '-X', 'DELETE', `repos/{owner}/{repo}/git/refs/heads/${pr.headRefName}`);
+  await gh(cwd, 'api', '-X', 'DELETE', `repos/{owner}/{repo}/git/refs/heads/${branch}`);
   return true;
 }
 

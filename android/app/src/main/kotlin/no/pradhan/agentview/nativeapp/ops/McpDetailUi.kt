@@ -79,6 +79,7 @@ private const val TOOL_FILTER_MIN = 6
 internal fun McpDetail(
     hub: Hub,
     r: McpRow,
+    rows: List<McpRow>,
     calls: Pair<Int, Int>?,
     onCheck: () -> Unit,
     recheck: () -> Unit,
@@ -100,7 +101,7 @@ internal fun McpDetail(
         PageBody {
             LazyColumn(Modifier.fillMaxSize()) {
                 item { McpStatus(hub, r, st, onCheck) }
-                item { McpActions(hub, r, st, { use(null) }, recheck) }
+                item { McpActions(hub, r, rows, st, { use(null) }, recheck) }
                 item { McpDetails(hub, r, st, calls, caps.can("mcpEdit")) }
                 if (all.size > TOOL_FILTER_MIN) item { SearchField(q, { q = it }, "Search the tools") }
                 if (tools.isEmpty()) item { NoTools(r, st) }
@@ -247,9 +248,16 @@ private fun mcpGroup(r: McpRow, groups: Map<String, String>) = when {
 
 // The page's buttons: Connect or Sign in where the server waits for that, else Add to chat, with Reconnect beside.
 @Composable
-private fun McpActions(hub: Hub, r: McpRow, st: McpDetailState, use: () -> Unit, recheck: () -> Unit) {
+private fun McpActions(
+    hub: Hub,
+    r: McpRow,
+    rows: List<McpRow>,
+    st: McpDetailState,
+    use: () -> Unit,
+    recheck: () -> Unit
+) {
     val login = st.login.takeIf { !hub.readOnly }
-    if (login != null) return McpLoginButtons(hub, r, st, login, recheck)
+    if (login != null) return McpLoginButtons(hub, r, rows, st, login, recheck)
     val link = openLink()
     val signIn = r.connector?.signInUrl.takeIf { !hub.readOnly }
     val again = st.reconnect && !st.showError
@@ -277,9 +285,17 @@ private fun ActionRow(
 // A connection of claude.ai is signed in to on this phone. The page of any other one ends on the Mac, so the phone asks
 // first whether you are there. Both are looked at every 5 s, for up to 10 min, until the sign-in shows.
 @Composable
-private fun McpLoginButtons(hub: Hub, r: McpRow, st: McpDetailState, login: McpLogin, recheck: () -> Unit) {
+private fun McpLoginButtons(
+    hub: Hub,
+    r: McpRow,
+    rows: List<McpRow>,
+    st: McpDetailState,
+    login: McpLogin,
+    recheck: () -> Unit
+) {
     val claude = login == McpLogin.ClaudeAi
     var opened by remember(r.name, r.account) { mutableStateOf(false) }
+    var without by remember(r.name, r.account) { mutableStateOf(emptySet<String>()) }
     var busy by remember(r.name, r.account) { mutableStateOf(false) }
     var asks by remember(r.name) { mutableStateOf(false) }
     val link = openLink()
@@ -293,9 +309,12 @@ private fun McpLoginButtons(hub: Hub, r: McpRow, st: McpDetailState, login: McpL
             opened = opened || ok
         }
     }
-    ActionRow(hub, r, st.reconnect && !st.showError, if (opened) "Open it again" else "Sign in", enabled = !busy) {
+    val other = mcpTookOther(r, rows, without)
+    val label = if (other != null) "Sign in again" else if (opened) "Open it again" else "Sign in"
+    ActionRow(hub, r, st.reconnect && !st.showError, label, enabled = !busy) {
         when {
             claude -> {
+                without = mcpWithout(r, rows)
                 link(CONNECTORS_URL)
                 opened = true
             }
@@ -303,7 +322,10 @@ private fun McpLoginButtons(hub: Hub, r: McpRow, st: McpDetailState, login: McpL
             else -> asks = true
         }
     }
-    HintLine(loginHint(claude, opened, emailOf(hub, r), mac))
+    HintLine(
+        other?.let { "You signed in with ${whoIs(hub, it)}. This one is for ${whoIs(hub, r.account)}." }
+            ?: loginHint(claude, opened, emailOf(hub, r.account), mac)
+    )
     if (asks) AskThere(mac, there) { asks = false }
 }
 
@@ -326,8 +348,11 @@ private fun AskThere(mac: String, onOpen: () -> Unit, onDismiss: () -> Unit) = C
 
 private fun macName(hub: Hub) = hub.setup.accounts?.mac?.ifEmpty { null } ?: "the Mac"
 
-private fun emailOf(hub: Hub, r: McpRow) =
-    hub.setup.accounts?.accounts?.firstOrNull { it.id == "claude:${r.account ?: "main"}" }?.email
+private fun emailOf(hub: Hub, account: String?) =
+    hub.setup.accounts?.accounts?.firstOrNull { it.id == "claude:${account ?: "main"}" }?.email
+
+private fun whoIs(hub: Hub, account: String?) =
+    emailOf(hub, account) ?: ACCOUNT_LABEL[account ?: "main"] ?: "another account"
 
 private fun loginHint(claude: Boolean, opened: Boolean, email: String?, mac: String) =
     if (claude) claudeHint(opened, email) else macHint(opened, mac)
