@@ -183,7 +183,11 @@ private fun SaysDone(line: DoneLine?, sending: Sending?, row: Row?, over: Boolea
             val sent = sending is Sending.Sent
             SaysLine(if (sent) sentWords(row) else sendingLine(sending), if (sent) "check" else "clock")
         }
-        line != null && (over || line.wrong) -> SaysLine(sentence(line.text).trimEnd('.'), wrong = line.wrong)
+        // Its own card says why its reply did not go out.
+        line != null && (over || line.wrong && line.about != row?.key) -> SaysLine(
+            sentence(line.text).trimEnd('.'),
+            wrong = line.wrong
+        )
         over -> SaysLine("This is done already")
     }
 }

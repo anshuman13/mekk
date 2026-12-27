@@ -1,6 +1,8 @@
 package no.pradhan.agentview.nativeapp.codex.needs
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
@@ -31,6 +33,7 @@ import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.rememberCopyText
 import no.pradhan.agentview.nativeapp.app.away.AnswerWait
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.codex.AskFirst
 import no.pradhan.agentview.nativeapp.codex.ReplyEdit
 import no.pradhan.agentview.nativeapp.codex.ReplyWords
 import no.pradhan.agentview.nativeapp.codex.clock
@@ -158,18 +161,20 @@ internal fun ReplyPart(hub: Hub, row: HubRow, reply: ReplyEdit, foot: @Composabl
     if (!written && !reply.editing && reply.sending == null) return
     val asked = reply.asking?.takeIf { reply.sending != null } ?: reply.askedInstead(row)
     val head = asked?.let { "Your question to ${it.who}" to "" } ?: ("Reply" to noteOf(hub, row, reply))
-    WordsBox(head.first, head.second) {
-        when {
-            asked != null -> {
-                Text(asked.question, style = Type.body, color = palette.fg)
-                if (reply.error.isNotEmpty()) Text(reply.error, style = Type.subheadline, color = palette.err)
-            }
-            reply.sending != null -> Text(reply.text(row), style = Type.body, color = palette.fg)
-            else -> ReplyWords(reply, row)
-        }
+    // A tap on one that did not go out writes it on.
+    val tap = if (reply.failed == null || reply.editing) Modifier else Modifier.clickable { reply.writeOn(row) }
+    WordsBox(head.first, head.second, tap) {
+        ReplyInside(row, reply, asked)
         if (reply.editing && written) LetChange(hub, row, reply)
         foot()
     }
+}
+
+@Composable
+private fun ColumnScope.ReplyInside(row: HubRow, reply: ReplyEdit, asked: AskFirst?) {
+    if (asked == null && reply.sending == null) return ReplyWords(reply, row)
+    Text(asked?.question ?: reply.text(row), style = Type.body, color = palette.fg)
+    if (reply.error.isNotEmpty()) Text(reply.error, style = Type.subheadline, color = palette.err)
 }
 
 // Who wrote it, or what became of it after you asked for a change.

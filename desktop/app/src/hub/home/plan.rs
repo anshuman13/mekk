@@ -100,9 +100,7 @@ fn take(gaps: &mut [Span], min: i64) -> Option<i64> {
 pub fn plan(jobs: &[Job], said: &Said, busy: &[Span], day: i64, now: i64) -> Plan {
     let window = (now.max(working(day).0), working(day).1);
     let out = |j: &Job| said.out.contains(&j.key);
-    let set = |j: &&Job| {
-        j.at.is_some_and(|at| at + j.min * MINUTE > now)
-    };
+    let set = |j: &&Job| j.at.is_some_and(|at| at + j.min * MINUTE > now);
     let (fixed, open): (Vec<&Job>, Vec<&Job>) = jobs.iter().partition(set);
     let mut slots: Vec<Slot> = fixed
         .into_iter()
@@ -110,9 +108,7 @@ pub fn plan(jobs: &[Job], said: &Said, busy: &[Span], day: i64, now: i64) -> Pla
         .filter_map(|j| Some(slot(j, j.at?)))
         .collect();
     let gaps = |slots: &[Slot]| {
-        let ours = slots
-            .iter()
-            .map(|s| (s.at, s.at + s.min * MINUTE));
+        let ours = slots.iter().map(|s| (s.at, s.at + s.min * MINUTE));
         free_gaps(&busy.iter().copied().chain(ours).collect::<Vec<_>>(), window)
     };
     let mut free = gaps(&slots);
