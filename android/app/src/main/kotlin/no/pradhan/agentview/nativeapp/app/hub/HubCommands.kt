@@ -90,7 +90,8 @@ fun Hub.rememberNotesTemplate(m: Row, key: String) {
 }
 
 // A model is sent only when the provider's own list has it, so a Codex id never reaches a Claude chat or the reverse.
-fun Hub.newChat(cwd: String? = null, text: String? = null) {
+// `text` is sent at once, `draft` waits in the box with the cursor in it.
+fun Hub.newChat(cwd: String? = null, text: String? = null, draft: String? = null) {
     if (readOnly) {
         notify(READ_ONLY_SENT)
         return
@@ -99,7 +100,12 @@ fun Hub.newChat(cwd: String? = null, text: String? = null) {
     val model = lastModel(group)?.takeIf { m -> group != "openrouter" && modelsOf(group).value.any { it.value == m } }
     viewModelScope.launch {
         val id = switchTo(newSessionCmd(cwd = cwd, model = model, text = text))
-        if (id == null) notify("The chat did not open") else link.value = DeepLink(chat = id)
+        if (id == null) return@launch notify("The chat did not open")
+        if (draft != null) {
+            setDraft(id, draft)
+            focusOnOpen.value = id
+        }
+        link.value = DeepLink(chat = id)
     }
 }
 

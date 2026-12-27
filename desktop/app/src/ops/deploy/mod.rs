@@ -14,7 +14,6 @@ use gpui_kit::*;
 use serde_json::{Value, json};
 use tilework_gpui::{Banner, Breadcrumbs, Button, Tone};
 
-use super::chat_id;
 use super::data::{DeployEnv, DeployStatus, DeployVersion, LiveAct, PullChat};
 use super::pulls::StartChat;
 use crate::net::{Api, DeployTo};
@@ -22,7 +21,7 @@ use crate::page_text::PageText;
 use crate::shell::history::{PageScroll, Spot};
 use crate::shell::wake::{self, Scope};
 use crate::sidebar::Page;
-use crate::store::Store;
+use crate::store::{Changed, Store};
 use crate::theme::Colors;
 use crate::theme::dialog::Dialog;
 use crate::theme::menu::{self, Entry};
@@ -64,7 +63,8 @@ pub struct Deploy {
     api: Api,
     store: Entity<Store>,
     pub focus: FocusHandle,
-    chat: String,
+    // The chat whose project shows, None while another one opens.
+    chat: Option<String>,
     app: String,
     status: Option<DeployStatus>,
     error: Option<String>,
@@ -91,16 +91,23 @@ pub struct Deploy {
 impl Deploy {
     pub fn new(api: Api, store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let field = cx.new(|cx| InputState::new(window, cx).placeholder("Find a branch or paste a commit"));
-        let subs = vec![cx.subscribe(&field, |d, _, ev: &InputEvent, cx| match ev {
-            InputEvent::Change => d.typed(cx),
-            InputEvent::PressEnter { .. } => d.pick_marked(cx),
-            InputEvent::Focus | InputEvent::Blur => cx.notify(),
-        })];
+        let subs = vec![
+            cx.subscribe(&field, |d, _, ev: &InputEvent, cx| match ev {
+                InputEvent::Change => d.typed(cx),
+                InputEvent::PressEnter { .. } => d.pick_marked(cx),
+                InputEvent::Focus | InputEvent::Blur => cx.notify(),
+            }),
+            cx.subscribe(&store, |d, _, _: &Changed, cx| {
+                if wake::on_page(Page::Deploy, cx) {
+                    d.moved(cx);
+                }
+            }),
+        ];
         Self {
             api,
             store,
             focus: cx.focus_handle(),
-            chat: String::new(),
+            chat: None,
             app: String::new(),
             status: None,
             error: None,
@@ -121,14 +128,26 @@ impl Deploy {
     }
 
     pub fn load(&mut self, cx: &mut Context<Self>) {
-        let chat = chat_id(&self.store, cx);
-        if chat != self.chat {
-            self.chat = chat;
-            self.app.clear();
-            self.clear();
+        if !self.moved(cx) {
+            self.read(cx);
+            cx.notify();
         }
+    }
+
+    // Goes over to the open chat when it is another one than the page is about. Until the server has opened it nothing
+    // shows, so no deploy goes to the project of the chat before.
+    fn moved(&mut self, cx: &mut Context<Self>) -> bool {
+        let store = self.store.read(cx);
+        let chat = store.chats.settled.then(|| store.chat_id().to_owned());
+        if chat == self.chat {
+            return false;
+        }
+        self.chat = chat;
+        self.app.clear();
+        self.clear();
         self.read(cx);
         cx.notify();
+        true
     }
 
     // Nothing of another chat or app stays.
@@ -151,7 +170,11 @@ impl Deploy {
     }
 
     fn read(&mut self, cx: &mut Context<Self>) {
-        let (api, chat, app) = (self.api.clone(), self.chat.clone(), self.app.clone());
+        let Some(chat) = self.chat.clone() else {
+            (self.reading, self.again) = (None, None);
+            return;
+        };
+        let (api, app) = (self.api.clone(), self.app.clone());
         // A read that is on its way is dropped, so an older answer never comes over a newer one.
         self.reading = Some(cx.spawn(async move |this, cx| {
             let got = cx.background_spawn(async move { api.deploy_status(&chat, &app) }).await;
@@ -226,12 +249,15 @@ impl Deploy {
 
     // Asks the server what would go out, main when `reference` is empty, and then the user.
     fn look(&mut self, env: DeployEnv, reference: String, cx: &mut Context<Self>) {
-        let Some(s) = self.status.as_ref().filter(|_| !self.busy()) else {
+        if self.moved(cx) {
+            return;
+        }
+        let (Some(s), Some(chat)) = (self.status.as_ref().filter(|_| !self.busy()), self.chat.clone()) else {
             return;
         };
         let (app, seen) = (s.app.clone(), s.head.sha.clone());
         self.press();
-        let (api, chat) = (self.api.clone(), self.chat.clone());
+        let api = self.api.clone();
         let to = DeployTo {
             env: env.name.clone(),
             reference,
@@ -261,6 +287,8 @@ impl Deploy {
 
     // The question was answered with yes.
     fn send_asked(&mut self, cx: &mut Context<Self>) {
+        // The question goes when it was about the project of another chat.
+        self.moved(cx);
         if let Some(ask) = self.ask.take() {
             self.send(ask, cx);
         }
@@ -268,13 +296,14 @@ impl Deploy {
     }
 
     fn send(&mut self, ask: Ask, cx: &mut Context<Self>) {
-        let Some(app) = self.status.as_ref().map(|s| s.app.clone()).filter(|_| !self.sending) else {
+        let app = self.status.as_ref().map(|s| s.app.clone()).filter(|_| !self.sending);
+        let (Some(app), Some(chat)) = (app, self.chat.clone()) else {
             return;
         };
         self.press();
         self.sending = true;
-        let (api, chat) = (self.api.clone(), self.chat.clone());
-        let asked = (chat.clone(), self.app.clone());
+        let api = self.api.clone();
+        let asked = (self.chat.clone(), self.app.clone());
         cx.spawn(async move |this, cx| {
             let got = cx
                 .background_spawn(async move {
@@ -309,11 +338,15 @@ impl Deploy {
 
     // A chat that repairs the failed checks, in a folder of its own.
     fn fix(&mut self, cx: &mut Context<Self>) {
-        let Some(app) = self.status.as_ref().map(|s| s.app.clone()).filter(|_| !self.busy()) else {
+        if self.moved(cx) {
+            return;
+        }
+        let app = self.status.as_ref().map(|s| s.app.clone()).filter(|_| !self.busy());
+        let (Some(app), Some(chat)) = (app, self.chat.clone()) else {
             return;
         };
         self.press();
-        let (api, chat) = (self.api.clone(), self.chat.clone());
+        let api = self.api.clone();
         self.fixing = Some(cx.spawn(async move |this, cx| {
             let got = cx.background_spawn(async move { api.deploy_fix(&chat, &app) }).await;
             let _ = this.update(cx, |d, cx| {

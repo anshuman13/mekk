@@ -141,14 +141,14 @@ class DeployFlow(private val hub: Hub, private val chat: String, val app: String
         }
     }
 
-    // A chat that repairs the failed checks, in a folder of its own.
+    // A chat to repair the failed checks, in a folder of its own. What to ask waits in its box.
     fun fix() {
         val s = status?.takeIf { idle } ?: return
         refused = null
         doing = "Making a folder for the fix…"
         hub.fixMain(s.app) { chat ->
             doing = null
-            chat?.let { hub.newChat(cwd = it.cwd, text = it.text) }
+            chat?.let { hub.newChat(cwd = it.cwd, draft = it.text) }
         }
     }
 

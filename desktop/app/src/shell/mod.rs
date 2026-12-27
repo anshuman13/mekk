@@ -348,6 +348,13 @@ pub fn run(dir: PathBuf, raises: async_channel::Receiver<Option<link::Target>>, 
                         return;
                     }
                     let sidebar = shell.read(cx).sidebar.clone();
+                    let live = matches!(
+                        &asked,
+                        Some(link::Target::Chat {
+                            page: Some(Page::Deploy),
+                            ..
+                        })
+                    );
                     sidebar.update(cx, |b, cx| match asked {
                         Some(link::Target::Chat { id, page, .. }) => {
                             b.open_chat(&id, cx);
@@ -362,6 +369,11 @@ pub fn run(dir: PathBuf, raises: async_channel::Receiver<Option<link::Target>>, 
                         }
                         Some(link::Target::Go) | None => {}
                     });
+                    // When the page shows already, what it says of the old chat's project goes at once.
+                    if live {
+                        let deploy = shell.read(cx).deploy.clone();
+                        deploy.update(cx, |d, cx| d.load(cx));
+                    }
                 });
             }
         })

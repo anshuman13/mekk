@@ -82,7 +82,8 @@ impl Deploy {
         self.finder.found = None;
         let q = self.words(cx);
         self.finder.asked.clone_from(&q);
-        let (api, chat, app) = (self.api.clone(), self.chat.clone(), self.app.clone());
+        let Some(chat) = self.chat.clone() else { return };
+        let (api, app) = (self.api.clone(), self.app.clone());
         self.finder.task = Some(cx.spawn(async move |this, cx| {
             if typed {
                 wake::tick(TYPED, cx).await;

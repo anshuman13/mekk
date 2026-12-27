@@ -3,17 +3,21 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 
-use gpui_kit::{Entity, Focusable, Modifiers, TestAppContext, VisualTestContext, WindowAppearance};
+use gpui_kit::{Context, Entity, Focusable, Modifiers, TestAppContext, VisualTestContext, WindowAppearance};
 use serde_json::{Value, json};
 
 use super::{Ask, Deploy, words};
 use crate::net::Api;
 use crate::ops::data::{DeployChange, DeployEnv, DeployFailed, DeployRecord, DeployRunning, DeployStatus};
-use crate::store::Store;
+use crate::protocol::parse_message;
+use crate::shell::wake;
+use crate::sidebar::Page;
+use crate::store::{Changed, Store};
 use crate::theme::Theme;
 use crate::time::{day_word, parse};
 
-type Sent = Arc<Mutex<Vec<Value>>>;
+// What was deployed, and for which chat.
+type Sent = Arc<Mutex<Vec<(String, Value)>>>;
 
 // The checks of main, and whether it gets another change once a deploy was looked at.
 #[derive(Clone, Copy)]
@@ -88,7 +92,9 @@ fn answer(stream: TcpStream, repo: Repo, sent: &Sent, moved: &Mutex<bool>) {
             }
         }
         "run" => {
-            sent.lock().unwrap().push(serde_json::from_slice(&body).unwrap());
+            let chat = url.split("chat=").nth(1).and_then(|s| s.split('&').next());
+            let body = serde_json::from_slice(&body).unwrap();
+            sent.lock().unwrap().push((chat.unwrap_or_default().to_owned(), body));
             (200, json!({ "ok": true }))
         }
         _ => (404, json!({ "error": "Not here" })),
@@ -99,6 +105,13 @@ fn answer(stream: TcpStream, repo: Repo, sent: &Sent, moved: &Mutex<bool>) {
         reply.len()
     );
     from.get_mut().write_all((head + &reply).as_bytes()).unwrap();
+}
+
+// The server answers that the window shows this chat now.
+fn opened(s: &mut Store, chat: &str, cx: &mut Context<Store>) {
+    let init = json!({ "type": "init", "state": { "session": { "id": chat }, "events": [] } });
+    s.chats.apply(parse_message(&init.to_string()).expect("message"));
+    cx.emit(Changed::all());
 }
 
 fn page(repo: Repo, cx: &mut TestAppContext) -> (Sent, Entity<Deploy>, &mut VisualTestContext) {
@@ -118,6 +131,14 @@ fn page(repo: Repo, cx: &mut TestAppContext) -> (Sent, Entity<Deploy>, &mut Visu
         super::init(cx);
         Theme::follow(WindowAppearance::Dark, cx);
         Store::connect(Api::new("http://127.0.0.1:9"), "", cx)
+    });
+    cx.update(|cx| {
+        wake::stand(true, true, cx);
+        wake::showing(Page::Deploy, None, cx);
+    });
+    store.update(cx, |s, cx| {
+        s.unplug();
+        opened(s, "c1", cx);
     });
     let (page, cx) = cx.add_window_view(|window, cx| Deploy::new(api, store, window, cx));
     page.update(cx, |d, cx| d.load(cx));
@@ -171,7 +192,39 @@ fn enter_on_a_branch_asks_and_never_answers(cx: &mut TestAppContext) {
     assert_eq!(asked(&page, cx).as_deref(), Some("feat-shown"));
     press("question-act", cx);
     let want = json!({ "app": "shop", "env": "shop/test", "ref": "feat", "sha": "feat-shown", "checks": "passed" });
-    assert_eq!(*sent.lock().unwrap(), [want]);
+    assert_eq!(*sent.lock().unwrap(), [("c1".to_owned(), want)]);
+}
+
+// A deploy notification opened Going live for the project of the chat before, and its question sent that one.
+#[gpui_kit::test]
+fn the_page_and_its_question_are_only_about_the_open_chat(cx: &mut TestAppContext) {
+    let (sent, page, cx) = page(FINE, cx);
+    let store = page.read_with(cx, |d, _| d.store.clone());
+    let about = |cx: &mut VisualTestContext| page.read_with(cx, |d, _| (d.chat.clone(), d.status.is_some()));
+    look(&page, cx);
+    assert_eq!(asked(&page, cx).as_deref(), Some("main-shown"));
+    // Another chat is asked for, and the server has not answered: the button of the old question sends nothing.
+    store.update(cx, |s, _| s.chats.open());
+    press("question-act", cx);
+    assert_eq!((asked(&page, cx), sent.lock().unwrap().len()), (None, 0));
+    assert_eq!(about(cx), (None, false));
+    store.update(cx, |s, cx| opened(s, "c2", cx));
+    cx.run_until_parked();
+    assert_eq!(about(cx), (Some("c2".to_owned()), true));
+    look(&page, cx);
+    press("question-act", cx);
+    assert_eq!(sent.lock().unwrap()[0].0, "c2");
+    // The chat changes under an open question.
+    page.update(cx, |d, cx| {
+        d.sent = 0;
+        d.read(cx);
+    });
+    cx.run_until_parked();
+    look(&page, cx);
+    assert!(asked(&page, cx).is_some());
+    store.update(cx, |s, cx| opened(s, "c3", cx));
+    cx.run_until_parked();
+    assert_eq!((asked(&page, cx), about(cx)), (None, (Some("c3".to_owned()), true)));
 }
 
 #[gpui_kit::test]
