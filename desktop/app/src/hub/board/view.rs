@@ -1,23 +1,28 @@
-// How the Board draws: the page that is open, and the columns of cards with their head and project filter.
+// How the Board draws: the page that is open, and the tasks as cards in columns.
 use std::rc::Rc;
 
 use gpui_kit::base::{Scrollbar, ScrollbarMode};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::rules::{COLUMNS, Card, FIRST_COLUMN, Progress, column_label};
-use super::{Board, COLUMN_GAP, COLUMN_W, CONTEXT, CardDrag, Shown};
+use super::list::made_text;
+use super::looks::{Fact, Look};
+use super::picked::Ask;
+use super::rules::{COLUMNS, Card, FIRST_COLUMN, column_label};
+use super::{Board, COLUMN_GAP, COLUMN_W, CONTEXT, CardDrag, Shown, bar};
 use crate::hub::lead::foot;
 use crate::theme::Colors;
 use crate::theme::kit::Tip as _;
 use crate::theme::menu::{self, Entry};
-use crate::theme::press::{edged, press};
+use crate::theme::press::press;
 use crate::theme::{Theme, kit, tokens};
 use tilework_gpui::Button;
 
-const HEAD_H: Pixels = tokens::ROW_H;
+const HEAD_H: Pixels = px(46.);
+const CARD_GAP: Pixels = px(7.5);
 // In a page narrower than this a task has its status and project under the title.
 const NARROW: Pixels = px(820.);
+const LOADING: usize = 6;
 // A card dragged this near an edge scrolls what is behind it, by this much for each move of the pointer.
 const EDGE: Pixels = px(40.);
 const STEP: Pixels = px(12.);
@@ -30,17 +35,12 @@ pub(super) fn titled(card: &Card) -> String {
     }
 }
 
-// How many of a task's subtasks are done.
-pub(super) fn count_el(p: Progress, c: &Colors) -> Option<Div> {
-    (p.total > 0).then(|| kit::meta(format!("{}/{}", p.done, p.total), c.fg_muted).flex_none())
-}
-
 // The icon of a column and its colour.
 pub(super) fn mark_of(col: &str, c: &Colors) -> (&'static str, Hsla) {
     match col {
         "planned" => ("mark-empty", c.fg_muted),
-        "building" => ("mark-half", c.modified),
-        "done" => ("pass-filled", c.ok),
+        "building" => ("mark-half", c.mark_going),
+        "done" => ("pass-filled", c.mark_done),
         _ => ("mark-dashed", c.fg_muted),
     }
 }
@@ -90,174 +90,119 @@ fn lane(c: &Colors) -> Div {
         .w(COLUMN_W)
         .h_full()
         .overflow_hidden()
-        .rounded(tokens::R_CARD)
+        .rounded(tokens::R_CONTROL)
         .bg(c.background_lane)
 }
 
 impl Board {
-    pub(super) fn filter_el(&self, shown: &Shown, cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn card_el(&self, card: &Card, look: &Look, cx: &mut Context<Self>) -> AnyElement {
         let c = Theme::of(cx).c;
-        let choice = |label: &str, project: Option<String>| {
-            let me = cx.entity().downgrade();
-            Entry::toggle(label.to_string(), shown.project == project, move |window, cx| {
-                let _ = me.update(cx, |b, cx| {
-                    b.filter_by(project.clone(), cx);
-                    b.keep_shown(window, cx);
-                });
-            })
-        };
-        let mut entries = vec![choice("All projects", None)];
-        entries.extend(
-            shown
-                .projects
-                .iter()
-                .map(|p| choice(p, Some(p.clone())).mark("hexagon", c.fg_muted)),
+        let (picked, here) = (
+            self.picked.has(&card.id),
+            self.cursor.as_deref() == Some(card.id.as_str()),
         );
-        menu::choose("board-filter", entries).round()
-    }
-
-    // The search, a new task, and the menu with the other way to show the tasks.
-    pub(super) fn acts_el(&self, c: &Colors, cx: &mut Context<Self>) -> [AnyElement; 3] {
-        let find = kit::icon_button("board-search", "Find a task", "search", c)
-            .debug_selector(|| "board-search".into())
-            .tip("Find a task (/)")
-            .on_click(cx.listener(|b, _, window, cx| b.open_find(window, cx)));
-        let new = press("board-new", "New task", edged, false, cx, |b, window, cx| {
-            b.new_task(FIRST_COLUMN, window, cx);
-        });
-        let columns = self.view.columns;
-        let (label, icon) = if columns {
-            ("Show as a list", "list-unordered")
-        } else {
-            ("Show in columns", "project")
-        };
-        let me = cx.entity().downgrade();
-        let other = Entry::new(label, icon, move |_, cx| {
-            let _ = me.update(cx, |b, cx| b.show_columns(!columns, cx));
-        });
-        let more = menu::more("board-more", vec![other]);
-        [find.into_any_element(), new, more.into_any_element()]
-    }
-
-    fn head(&self, shown: &Shown, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(tokens::SPACE_8)
-            .h(tokens::H_ROW_TWO)
-            .pl(tokens::SPACE_16)
-            .pr(tokens::SPACE_16)
-            .child(
-                div()
-                    .text_size(tokens::TEXT_BODY)
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(c.fg_strong)
-                    .child("Board"),
-            )
-            .child(self.filter_el(shown, cx))
-            .child(div().flex_1())
-            .children(self.acts_el(&c, cx))
-    }
-
-    fn card_el(&self, card: &Card, cx: &mut Context<Self>) -> AnyElement {
-        let c = Theme::of(cx).c;
-        let picked = self.cursor.as_deref() == Some(card.id.as_str());
         let id = card.id.clone();
         let title = titled(card);
         let drag = CardDrag {
             id: card.id.clone(),
             title: title.clone(),
         };
-        let edge = c.border_strong;
-        let under = self.shown(cx).under(&card.id);
+        let ground = match (picked, here) {
+            (true, true) => c.background_picked_hover,
+            (true, false) => c.background_picked,
+            (false, true) => c.background_row_hover,
+            (false, false) => c.background_lane_card,
+        };
+        let over = if picked {
+            c.background_picked_hover
+        } else {
+            c.background_row_hover
+        };
+        let shown = self.shown(cx);
+        let facts = self.facts_el(card, look, &shown, cx);
+        let made = look.shows(Fact::Created).then(|| {
+            div()
+                .pl(tokens::SPACE_4)
+                .text_size(tokens::TEXT_META)
+                .line_height(tokens::LINE_SMALL)
+                .text_color(c.fg_muted)
+                .child(format!("Created {}", made_text(card.made, crate::time::now_ms())))
+        });
         let el = div()
             .id(SharedString::from(format!("card-{}", card.id)))
-            .px(tokens::SPACE_12)
-            .py(tokens::SPACE_8)
-            .rounded(tokens::R_CARD)
+            .debug_selector(|| format!("card-{title}"))
+            .flex()
+            .flex_col()
+            .gap(tokens::SPACE_8)
+            .px(tokens::SPACE_8)
+            .pt(tokens::SPACE_8)
+            .pb(tokens::SPACE_12)
+            .rounded(tokens::R_CONTROL)
             .border_1()
-            .border_color(if picked { c.accent } else { c.border_card })
-            .bg(c.background_lane_card)
-            .cursor_pointer()
-            .when(!picked, |d| d.hover(move |d| d.border_color(edge)))
+            .border_color(if picked { c.border_picked } else { c.border })
+            .bg(ground)
+            .hover(move |d| d.bg(over))
+            .text_size(tokens::TEXT_SMALL)
             .child(
                 div()
                     .flex()
                     .items_start()
-                    .gap(tokens::SPACE_8)
-                    .child(status_mark(card.column, &c).mt(tokens::LINE))
+                    .gap(tokens::SPACE_6)
+                    .px(tokens::SPACE_4)
+                    .children(look.shows(Fact::Status).then(|| {
+                        let id = id.clone();
+                        div()
+                            .id(SharedString::from(format!("card-status-{id}")))
+                            .flex_none()
+                            .pt(tokens::SPACE_2)
+                            .child(status_mark(card.column, &c))
+                            .on_click(cx.listener(move |b, _, _, cx| {
+                                cx.stop_propagation();
+                                b.ask_of(&id, Ask::Status, cx);
+                            }))
+                    }))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_color(c.fg)
-                            .line_height(tokens::LINE_BODY)
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(c.fg_strong)
+                            .line_height(tokens::LINE_SMALL)
                             .line_clamp(4)
                             .text_ellipsis()
                             .child(title),
                     ),
             )
-            .children((card.project.is_some() || under.total > 0).then(|| {
-                let project = card.project.as_ref().map(|p| {
-                    div()
-                        .flex()
-                        .items_center()
-                        .min_w_0()
-                        .h(tokens::H_TREE)
-                        .px(tokens::SPACE_8)
-                        .rounded_full()
-                        .border_1()
-                        .border_color(c.border_card)
-                        .text_size(tokens::TEXT_META)
-                        .text_color(c.fg_muted)
-                        .child(div().min_w_0().truncate().child(p.clone()))
-                });
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(tokens::SPACE_8)
-                    .mt(tokens::SPACE_8)
-                    .children(project)
-                    .child(div().flex_1())
-                    .children(count_el(under, &c))
-            }))
+            .children((!facts.is_empty()).then(|| div().flex().flex_wrap().gap(tokens::SPACE_4).children(facts)))
+            .children(made)
             .on_drag(drag, |d, _, _, cx| {
                 let title = d.title.clone();
                 cx.new(|_| kit::Dragged::new(title))
             })
-            .on_click(cx.listener(move |b, _, window, cx| b.open(&id, window, cx)));
+            .on_click(cx.listener(move |b, e: &ClickEvent, window, cx| {
+                let keys = e.modifiers();
+                if keys.shift || keys.platform {
+                    b.pick(&id, keys.shift, cx);
+                } else {
+                    b.open(&id, window, cx);
+                }
+            }));
         menu::on_right_click(&card.id, el, Rc::new(self.card_menu(card, &c, cx)))
     }
 
-    // Row `at` of a column's list: the cards, then the plus.
+    // Row `at` of a column's list: the cards, then the room under them.
     fn row_el(&self, col: &'static str, cards: &[Card], at: usize, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
-        let row = div().relative().px(tokens::SPACE_8).pb(tokens::SPACE_8);
+        let row = div().relative().px(tokens::SPACE_8).pb(CARD_GAP);
         let here = cx.has_active_drag() && self.over == Some((col, at));
         let row = row.when(here, |d| {
-            let line = div().absolute().top_0().h(tokens::SPACE_2).bg(c.accent);
+            let line = div().absolute().top_0().h(tokens::SPACE_2).bg(c.primary);
             d.child(line.left(tokens::SPACE_8).right(tokens::SPACE_8))
         });
         let Some(card) = cards.get(at) else {
-            let plus = div()
-                .id(SharedString::from(format!("board-more-{col}")))
-                .flex()
-                .items_center()
-                .justify_center()
-                .h(tokens::H_LIST)
-                .rounded_full()
-                .border_1()
-                .border_color(c.border)
-                .cursor_pointer()
-                .hover(|d| d.bg(c.list_hover))
-                .tip("New task")
-                .child(kit::icon("add", tokens::ICON_ROW, c.fg_muted))
-                .on_click(cx.listener(move |b, _, window, cx| b.new_task(col, window, cx)));
-            return row.child(plus);
+            return row.h(tokens::SPACE_8);
         };
-        row.child(self.card_el(card, cx))
+        row.child(self.card_el(card, &self.look.clone(), cx))
             .on_drag_move(cx.listener(move |b, e: &DragMoveEvent<CardDrag>, _, _| {
                 let p = e.event.position;
                 // Not the part of a card that is scrolled under the column's head.
@@ -271,21 +216,27 @@ impl Board {
     fn set_rows(&self, i: usize, cards: &[Card]) {
         let rows = cards.iter().map(|card| (format!("card:{}", card.id), None));
         self.lists[i].set(
-            rows.chain([("plus".to_string(), None)]).collect(),
+            rows.chain([("end".to_string(), None)]).collect(),
             cards.iter().position(|card| self.cursor.as_ref() == Some(&card.id)),
         );
     }
 
     fn column_head(&self, col: &'static str, n: Option<usize>, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
+        let me = cx.entity().downgrade();
+        let all = Entry::new("Select all", "check-all", move |_, cx| {
+            let _ = me.update(cx, |b, cx| b.pick_column(col, cx));
+        });
         div()
             .flex()
             .flex_none()
             .items_center()
             .gap(tokens::SPACE_8)
             .h(HEAD_H)
+            .mb(tokens::SPACE_8)
             .pl(tokens::SPACE_12)
-            .pr(tokens::SPACE_8)
+            .pr(tokens::SPACE_12)
+            .text_size(tokens::TEXT_SMALL)
             .child(status_mark(col, &c))
             .child(
                 div()
@@ -296,9 +247,14 @@ impl Board {
             .children(n.map(|n| div().text_color(c.fg_muted).child(n.to_string())))
             .child(div().flex_1())
             .children(n.map(|_| {
-                kit::icon_button(SharedString::from(format!("board-add-{col}")), "New task", "add", &c)
-                    .tip("New task")
-                    .on_click(cx.listener(move |b, _, window, cx| b.new_task(col, window, cx)))
+                div()
+                    .flex()
+                    .child(menu::more(SharedString::from(format!("board-more-{col}")), vec![all]))
+                    .child(
+                        kit::icon_button(SharedString::from(format!("board-add-{col}")), "New task", "add", &c)
+                            .tip("New task")
+                            .on_click(cx.listener(move |b, _, window, cx| b.new_task(col, window, cx))),
+                    )
             }))
     }
 
@@ -316,7 +272,7 @@ impl Board {
             .on_drag_move(cx.listener(move |b, e: &DragMoveEvent<CardDrag>, _, _| {
                 let p = e.event.position;
                 if e.bounds.contains(&p) {
-                    let top = e.bounds.top() + HEAD_H;
+                    let top = e.bounds.top() + HEAD_H + tokens::SPACE_8;
                     if p.y < top {
                         b.over = None;
                         return;
@@ -340,12 +296,11 @@ impl Board {
         let card = || {
             div()
                 .mx(tokens::SPACE_8)
-                .mb(tokens::SPACE_8)
-                .px(tokens::SPACE_12)
-                .py(tokens::SPACE_8)
-                .rounded(tokens::R_CARD)
+                .mb(CARD_GAP)
+                .p(tokens::SPACE_12)
+                .rounded(tokens::R_CONTROL)
                 .border_1()
-                .border_color(c.border_card)
+                .border_color(c.border)
                 .bg(c.background_lane_card)
                 .child(
                     div()
@@ -360,10 +315,23 @@ impl Board {
             .children((0..COLUMNS.len() - i).map(|_| card()))
     }
 
+    // The columns that show, by their place in COLUMNS.
+    pub(super) fn lanes(&self, shown: &Shown, cx: &App) -> Vec<usize> {
+        let (reading, dragging) = (self.hub.read(cx).reading(), cx.has_active_drag());
+        let on = |i: &usize| {
+            let (col, cards) = &shown.columns[*i];
+            reading || self.look.lane(col, cards.len(), dragging)
+        };
+        (0..COLUMNS.len()).filter(on).collect()
+    }
+
     fn columns_el(&self, shown: &Rc<Shown>, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
         let waiting = self.hub.read(cx).reading();
-        let columns: Vec<Div> = (0..COLUMNS.len())
+        let lanes = self.lanes(shown, cx);
+        let n = lanes.len() as f32;
+        let columns: Vec<Div> = lanes
+            .into_iter()
             .map(|i| {
                 if waiting {
                     self.waiting_el(i, cx)
@@ -372,15 +340,14 @@ impl Board {
                 }
             })
             .collect();
-        let n = COLUMNS.len() as f32;
         let row = div()
             .flex()
             .flex_none()
             .h_full()
-            .w(COLUMN_W * n + COLUMN_GAP * (n - 1.) + tokens::SPACE_16 * 2.)
+            .w(COLUMN_W * n + COLUMN_GAP * (n - 1.).max(0.) + tokens::SPACE_8 * 2.)
             .gap(COLUMN_GAP)
-            .px(tokens::SPACE_16)
-            .pb(tokens::SPACE_12)
+            .px(tokens::SPACE_8)
+            .pb(tokens::SPACE_8)
             .children(columns);
         let scroller = kit::sideways(div().id("board-scroll"), &self.scroll)
             .flex()
@@ -428,29 +395,45 @@ impl Board {
     }
 }
 
+impl Board {
+    fn board_el(&self, shown: &Rc<Shown>, cx: &mut Context<Self>) -> Div {
+        let reading = self.hub.read(cx).reading();
+        let body = if shown.cards.is_empty() && !reading {
+            self.empty_el(cx).flex_1().px(tokens::SPACE_16).pt(tokens::SPACE_8)
+        } else if self.look.columns {
+            self.columns_el(shown, cx)
+        } else if reading {
+            div()
+                .flex_1()
+                .px(tokens::SPACE_16)
+                .child(kit::loading_lines("board-loading", LOADING))
+        } else {
+            self.groups_el(&shown.groups, &self.list, &self.look.clone(), shown.hidden, cx)
+        };
+        bar::page()
+            .child(self.head_el(cx))
+            .child(self.bar_el(shown, cx))
+            .children(self.filters_el(shown, cx))
+            .child(body)
+            .child(self.picked_bar(cx))
+    }
+}
+
 impl Render for Board {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = Theme::of(cx).c;
         let shown = self.shown(cx);
         let page = if let Some(open) = &self.task {
             let narrow = self.room < NARROW;
-            open.page.update(cx, |p, _| p.narrow = narrow);
+            let room = self.room;
+            open.page.update(cx, |p, _| (p.narrow, p.room) = (narrow, room));
             div().size_full().child(open.page.clone())
         } else if self.find.on {
-            self.find_el(&shown, cx)
+            self.find_el(cx)
         } else if self.projects.on || self.projects.open.is_some() {
             self.projects_el(&shown, cx)
-        } else if !self.view.columns {
-            self.first_el(&shown, cx)
         } else {
-            let empty = shown.cards.is_empty() && !self.hub.read(cx).reading();
-            let body = if empty {
-                self.empty_el(cx).px(tokens::SPACE_16).pt(tokens::SPACE_8)
-            } else {
-                self.columns_el(&shown, cx)
-            };
-            let head = self.head(&shown, cx);
-            div().flex().flex_col().size_full().child(head).child(body)
+            self.board_el(&shown, cx)
         };
         let close = cx.listener(|b, undo: &bool, _, cx| b.close_note(*undo, cx));
         let note = self.note.el("board-note", close, &c);
@@ -477,7 +460,9 @@ impl Render for Board {
                 }
             }))
             .on_action(cx.listener(Self::back))
+            .map(|d| self.pick_keys(d, cx))
             .size_full()
             .child(kit::noted(page, note))
+            .children(self.ask_el(cx))
     }
 }

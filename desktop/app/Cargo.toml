@@ -58,7 +58,7 @@ serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 # Sketches as descriptions, drawn with the parts of the design system.
 sketch = { path = "../sketch" }
 # The design system: the parts and themes of both apps. Follows main; Cargo.lock keeps the commit until `cargo update -p tilework-gpui`.
-tilework-gpui = { git = "https://github.com/anshuman13/tilework", branch = "main", default-features = false, features = ["charts", "file-icons"] }
+tilework-gpui = { git = "https://github.com/anshuman13/tilework", branch = "main", default-features = false, features = ["charts", "file-icons", "fonts"] }
 ureq = { version = "3.6.0", default-features = false }
 url = "2.5"
 uuid = { version = "1.29.3", features = ["v4"] }

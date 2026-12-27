@@ -456,7 +456,6 @@ impl Shell {
         let travel = cx.new(|cx| Travel::new(store.read(cx).api(), window, cx));
         let deploy = cx.new(|cx| Deploy::new(store.read(cx).api(), store.clone(), window, cx));
         let pulls = cx.new(|cx| Pulls::new(store.read(cx).api(), store.clone(), cx));
-        let board_nav = cx.new(|cx| board::Nav::new(board.clone(), cx));
         let pulls_nav = cx.new(|cx| pulls::Nav::new(pulls.clone(), cx));
         sidebar.update(cx, |s, _| s.pulls = Some(pulls_nav.into()));
         let mcp = cx.new(|cx| McpPage::new(store.read(cx).api(), store.clone(), window, cx));
@@ -526,13 +525,6 @@ impl Shell {
                 s.keep_sidebar(cx);
                 s.follow_page(window, cx);
                 s.trace(window, cx);
-            }),
-            cx.observe(&board, move |s, board, cx| {
-                let on = board.read(cx).lists_tasks();
-                if s.sidebar.read(cx).board.is_some() != on {
-                    let list = on.then(|| board_nav.clone().into());
-                    s.sidebar.update(cx, |b, cx| b.list_board(list, cx));
-                }
             }),
             cx.subscribe_in(&sidebar, window, |_, _, _: &Started, window, cx| {
                 // After the page took the focus.
@@ -992,7 +984,6 @@ impl Shell {
             self.board.update(cx, |b, cx| {
                 b.show_projects(page == Page::Projects, window, cx);
                 b.focus.focus(window, cx);
-                b.look_again(cx);
             });
         }
         if page == Page::Jobs {

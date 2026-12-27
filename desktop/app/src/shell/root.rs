@@ -15,7 +15,7 @@ use crate::store::Store;
 pub struct Root {
     pub shell: Entity<Shell>,
     dir: PathBuf,
-    _picked: [Subscription; 3],
+    _picked: [Subscription; 2],
 }
 
 impl Root {
@@ -33,15 +33,11 @@ impl Root {
         cx.new(|cx| Shell::new(store, quick, dir, window, cx))
     }
 
-    fn follow(shell: &Entity<Shell>, window: &mut Window, cx: &mut Context<Self>) -> [Subscription; 3] {
+    fn follow(shell: &Entity<Shell>, window: &mut Window, cx: &mut Context<Self>) -> [Subscription; 2] {
         let (settings, home) = (shell.read(cx).settings.clone(), shell.read(cx).home.clone());
-        let board = shell.read(cx).board.clone();
         [
             cx.subscribe_in(&settings, window, |r, _, _: &UseMac, window, cx| r.switch(window, cx)),
             cx.subscribe_in(&home, window, |r, _, chat: &OpenElsewhere, window, cx| {
-                r.visit(chat, window, cx)
-            }),
-            cx.subscribe_in(&board, window, |r, _, chat: &OpenElsewhere, window, cx| {
                 r.visit(chat, window, cx)
             }),
         ]

@@ -164,7 +164,14 @@ All other keys go to the shell.
 | r / o / Delete | Routines, on a row or a routine's page | Run now, turn on or off, delete (asks first) |
 | e | A routine's page | Edit the prompt; Escape saves it and gives the keys back to the page |
 | Arrows | Board | Move between the rows, or the cards of the columns |
-| ⌥ and an arrow | Board in columns, Projects | Move the card or the project |
+| ⌥ and an arrow | Board, Projects | Move the task or the project |
+| x / ⌘A | Board | Pick the task, or all |
+| ⌘K | Board, with tasks picked | What to do with them; without, the command palette |
+| s / ⇧P | Board | Change the status, add to a project |
+| ⌘⌫ | Board | Delete the picked tasks |
+| f / ⇧F | Board | Add a filter, take the last one away |
+| ⇧V | Board | Display options |
+| c | Board, a project | New task |
 | Space, Enter | A task to approve, on a meeting's page | Tick it or take the tick away, change it |
 | Tab, then Enter | The summary of a meeting | Reach a sentence, open its menu |
 | Enter / ⇧Enter | The search of a transcript | Next match, the one before |

@@ -37,7 +37,7 @@ and each session reports its driver's capabilities, so another provider can be a
 
 **A project is a name on its cards, with a row only when it needs one.** The row (status `project`) holds the summary and the place in the list. The cards keep the name in `group_name`, so projects from before needed no migration. Subtasks have one level (`parent`), because a page shows a task with its subtasks and nothing deeper (24 Dec 2026).
 
-**Colour on the Board only shows state.** Grey is not started, yellow is in progress and green is done. The coloured project dots are gone, since their colour meant nothing (24 Dec 2026).
+**Colour on the Board only shows state.** Grey is not started, yellow is in progress, and green, in the Mac's Linear theme violet, is done. The coloured project dots are gone, since their colour meant nothing (24 Dec 2026).
 
 **A sketch in a task is a picture, and Larger is the page itself.** A web view is native and paints over everything in its bounds, so it cannot scroll with a description or stand under a menu. The picture is taken of the same page, and Larger, which has the page to itself, shows it live (24 Dec 2026).
 
@@ -257,3 +257,5 @@ build, so Screen Recording and Accessibility were lost. It stays a process of it
 **Tests are for core logic only.** Agents had written over 4,000, many of screens, wording and list order, which slowed every push and caught little. What costs data, money or trust when it breaks keeps its tests, the rest has none (27 Dec 2026).
 
 **The Planner decides how many builders a feature gets, and a builder keeps its chat.** A new agent halfway a feature read everything again, which cost more than it saved. Now a chat is shortened at 350,000 tokens and the same builder goes on. Only a feature too large for one chat is split, into groups of tasks that touch the same code (27 Dec 2026).
+
+**The Board and Projects follow Linear.** The user knows Linear, so both pages copy it on the Mac: what Linear has and Mekk has data for is there in the same place and size, and nothing else. Ids, priority, people and dates are left out because Mekk has none. In progress is yellow and done has the accent, as there. What waits for you stands on Home and in the sidebar only (27 Dec 2026).

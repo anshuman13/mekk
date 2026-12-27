@@ -3,8 +3,9 @@
 use std::collections::HashMap;
 
 use hubstore::sync::{Row, num, parse_times, text};
-use serde_json::{Value, json};
+use serde_json::Value;
 
+use super::looks::done_at;
 use crate::time::month;
 
 // The stored values, in order. A new card lands in the first.
@@ -114,16 +115,6 @@ impl Progress {
     pub fn percent(&self) -> usize {
         (100 * self.done).checked_div(self.total).unwrap_or(0)
     }
-
-    // What stands at the end of a project under the heading of its status.
-    pub fn count(&self) -> String {
-        match (self.state, self.total) {
-            (_, 0) => "No tasks".to_owned(),
-            (State::Going, total) => format!("{} of {total}", self.done),
-            (_, 1) => "1 task".to_owned(),
-            (_, total) => format!("{total} tasks"),
-        }
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -188,69 +179,11 @@ pub fn project_list(rows: &[Row], cards: &[Card]) -> Vec<Project> {
     all
 }
 
-// The Projects page, by the places in `project_list`: what is worked on first, the finished ones last.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum ProjectLine {
-    Head(State, usize),
-    Project(usize),
-}
-
-// More projects than this with one status give each status a heading. With fewer the status stands on the row.
-const FEW: usize = 2;
-
-pub fn project_lines(list: &[Project], done: bool) -> Vec<ProjectLine> {
-    let groups = [State::Going, State::Todo, State::Done].map(|state| {
-        let of = list.iter().enumerate().filter(|(_, p)| p.progress.state == state);
-        (state, of.map(|(at, _)| at).collect::<Vec<_>>())
-    });
-    let heads = groups.iter().any(|(_, of)| of.len() > FEW);
-    let mut lines = Vec::new();
-    for (state, of) in groups.into_iter().filter(|(_, of)| !of.is_empty()) {
-        if heads {
-            lines.push(ProjectLine::Head(state, of.len()));
-        }
-        if !heads || state != State::Done || done {
-            lines.extend(of.into_iter().map(ProjectLine::Project));
-        }
-    }
-    lines
-}
-
-// The projects on the first page of the Board: its open tasks without one come after the open projects.
-pub fn first_projects(list: &[Project], cards: &[Card]) -> Vec<Project> {
-    let mut all = list.to_vec();
-    let loose = |c: &&Card| c.parent.is_none() && c.project.is_none() && c.column != "done";
-    let progress = Progress::of(cards.iter().filter(loose));
-    if progress.total > 0 {
-        let at = list.iter().position(Project::is_done).unwrap_or(list.len());
-        all.insert(
-            at,
-            Project {
-                name: String::new(),
-                row: None,
-                progress,
-            },
-        );
-    }
-    all
-}
-
-// The idea that waits longest: a task that a build put in Unrefined and nobody opened yet.
-pub fn first_idea(cards: &[Card]) -> Option<&Card> {
-    let new = cards.iter().filter(|c| c.idea && c.column == FIRST_COLUMN);
-    new.min_by_key(|c| c.made)
-}
-
 // What the search finds: the open tasks, and the done ones under the month they were done, the last first.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Found {
     pub open: Vec<Card>,
     pub done: Vec<(String, Vec<Card>)>,
-}
-
-fn done_at(c: &Card) -> i64 {
-    let moved = parse_times(c.row.get("field_times")).get("board").copied();
-    moved.unwrap_or_else(|| num(&c.row, "updated_at"))
 }
 
 // Every word has to be in the title or the text. Those with all words in the title come first, then by status.
@@ -297,31 +230,6 @@ pub fn place_of(card: &Card, parent: Option<&str>) -> String {
         (None, Some(parent)) => format!("In {parent}"),
         (project, None) => project.clone().unwrap_or_default(),
     }
-}
-
-// What this Mac remembers of the Board: the project its columns are filtered by, and whether it shows them in place of
-// the list. A view saved before the projects has other fields, which are left out.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct View {
-    pub project: Option<String>,
-    pub columns: bool,
-}
-
-pub fn read_view(t: Option<&str>) -> View {
-    let view: Value = t.and_then(|t| serde_json::from_str(t).ok()).unwrap_or_default();
-    View {
-        project: project_of(view.get("project").and_then(Value::as_str)),
-        columns: view.get("columns") == Some(&json!(true)),
-    }
-}
-
-pub fn view_json(view: &View) -> Value {
-    json!({ "project": view.project, "columns": view.columns })
-}
-
-// The project to filter by: a remembered one that is gone shows all.
-pub fn shown_project(projects: &[String], saved: Option<String>) -> Option<String> {
-    saved.filter(|p| projects.contains(p))
 }
 
 // A card as the board reads it.
@@ -384,22 +292,6 @@ pub fn drop_order(others: &[Card], index: usize) -> f64 {
         at if at >= orders.len() => last + 1.0,
         at => (orders[at - 1] + orders[at]) / 2.0,
     }
-}
-
-// Each column's shown cards in order. Subtasks are on the page of their task. The project "" has the tasks without one.
-pub fn view_cards(cards: &[Card], project: Option<&str>) -> Vec<(&'static str, Vec<Card>)> {
-    let shown = |c: &&Card| project.is_none_or(|p| c.project.as_deref().unwrap_or_default() == p);
-    let column = |col: &'static str| {
-        let mut cards: Vec<Card> = cards
-            .iter()
-            .filter(|c| c.column == col && c.parent.is_none())
-            .filter(shown)
-            .cloned()
-            .collect();
-        sort_cards(&mut cards);
-        (col, cards)
-    };
-    COLUMNS.into_iter().map(column).collect()
 }
 
 pub fn repo_name(repo: &str) -> String {

@@ -8,20 +8,24 @@ use gpui_kit::*;
 use super::projects::task_menu;
 use super::rules::{Card, FIRST_COLUMN, Progress};
 use super::task::{TaskEvent, TaskPage, one_line};
-use super::view::{count_el, status_mark, titled};
+use super::task_view::{LINE_H, part_head};
+use super::view::{status_mark, titled};
 use crate::theme::Colors;
 use crate::theme::kit::Tip as _;
 use crate::theme::{kit, menu, tokens};
+use tilework_gpui::Prop;
 
 fn line(c: &Colors) -> Div {
     div()
         .flex()
         .items_center()
-        .gap(tokens::SPACE_12)
-        .h(tokens::ROW_H)
-        .px(tokens::SPACE_8)
-        .border_b_1()
-        .border_color(c.border)
+        .gap(tokens::SPACE_8)
+        .h(LINE_H)
+        .pl(px(33.))
+        .pr(tokens::SPACE_8)
+        .rounded(tokens::R_CONTROL)
+        .text_size(tokens::TEXT_SMALL)
+        .text_color(c.fg_strong)
 }
 
 impl TaskPage {
@@ -63,7 +67,7 @@ impl TaskPage {
     }
 
     fn subtask_el(&self, card: &Card, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
-        let (hover, id, title) = (c.list_hover, card.id.clone(), titled(card));
+        let (hover, id, title) = (c.background_row_hover, card.id.clone(), titled(card));
         let row = line(c)
             .id(SharedString::from(format!("subtask-{id}")))
             .debug_selector(|| format!("subtask-{title}"))
@@ -92,24 +96,20 @@ impl TaskPage {
             return None;
         }
         let all = &self.seen.subtasks;
-        let arrow = if self.folded { "chevron-right" } else { "chevron-down" };
-        let head = div()
-            .flex()
-            .items_center()
-            .gap(tokens::SPACE_8)
-            .h(tokens::H_LIST)
+        let arrow = if self.folded { "triangle-right" } else { "triangle-down" };
+        let under = Progress::of(all);
+        let ring = (under.total > 0).then(|| {
+            let part = under.done as f32 / under.total as f32;
+            Prop::new("subtasks-done", format!("{}/{}", under.done, under.total)).done(part)
+        });
+        let head = part_head(c)
             .mt(tokens::SPACE_32)
-            .px(tokens::SPACE_2)
-            .border_b_1()
-            .border_color(c.border)
             .child(
                 div()
                     .id("subtasks-fold")
                     .flex()
                     .items_center()
-                    .gap(tokens::SPACE_8)
-                    .text_size(tokens::TEXT_SMALL)
-                    .text_color(c.fg_muted)
+                    .gap(tokens::SPACE_4)
                     .when(!all.is_empty(), |d| {
                         d.cursor_pointer()
                             .child(kit::icon(arrow, tokens::ICON, c.fg_muted))
@@ -118,9 +118,9 @@ impl TaskPage {
                                 cx.notify();
                             }))
                     })
-                    .child("Subtasks")
-                    .children(count_el(Progress::of(all), c)),
+                    .child("Sub-tasks"),
             )
+            .children(ring)
             .child(div().flex_1())
             .child(
                 kit::icon_button("subtask-add", "New subtask", "add", c)

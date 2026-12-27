@@ -533,8 +533,9 @@ build moves its own: to In progress when it starts and to Done when it is built 
 `shared/board/board.ts` and `shared/board/sketch.ts` with `shared/fixtures/board-*.json`. What the
 list shows and the search finds is in both apps (`rules.rs`, `BoardLogic.kt`).
 
-Both apps open it on a list: what waits for you with one button, the tasks in progress (five, then Show all) and the projects.
-The columns, on the phone a tab for each status, are behind its menu, and each device remembers the choice.
+On the Mac it follows Linear: a list of all tasks in groups, or cards in columns. The phone opens on a list of what waits for you
+with one button, the tasks in progress (five, then Show all) and the projects, with a tab for each status behind its menu. Each
+device remembers how it shows them.
 
 - A card is an `items` row with status `card`, so it syncs and shows in Search, as Board, but not in Tasks or Today.
   The search of Tasks finds it too, without a tick: it is done on its own page
@@ -545,7 +546,7 @@ The columns, on the phone a tab for each status, are behind its menu, and each d
 - A project is the card's `group_name`. It can have a row of its own, an `items` row with status `project`: `title` is its name,
   `text` what it is for and `board_order` its place. One that only cards name comes after those, by name, and gets its row when its
   summary or place is changed. The finished ones are last. It is Not started, In progress or Done. A rename writes the new name to all its cards, and Delete leaves them on the board without a project
-- What waits for you comes from `GET /api/board/waits` (`server/src/integrations/waiting/board.ts`): the builds and plans made from
+- What waits for you, on the phone, comes from `GET /api/board/waits` (`server/src/integrations/waiting/board.ts`): the builds and plans made from
   tasks of the Board, on all Macs that answer. A question comes first, then what was not built, what is built and a plan, and of two
   of a kind the one that waits longest. A build that ended goes once its chat was opened. A question of a build for the night is
   there at once, and a muted chat counts too
@@ -557,11 +558,12 @@ The columns, on the phone a tab for each status, are behind its menu, and each d
   status. Done ones are folded under the month they were done, and open when only they match. When nothing matches, the words
   become a task in Unrefined at once, with Undo, or go to Search
 - A card with `parent` is a subtask of that card and has its project. There is one level: a card whose parent is gone or is a
-  subtask itself stands alone. Subtasks are on the page of their task and not on the board. They start in Unrefined
+  subtask itself stands alone. Subtasks are on the page of their task, and on the Mac also in the list and the columns, behind the
+  name of their task. They start in Unrefined
 - A project is as far as its tasks, and a task as its subtasks: the share that is done, rounded down. Its mark is grey before
   anything started, then yellow, and green when all are done. Nothing moves a task to Done by itself
-- The filter of the columns shows one project or all, and a new card gets the filtered project. The desktop keeps it on the Mac in
-  `gpui-board.json`, the phone in its own settings; the `briefs` row `board-view` of older versions is ignored
+- On the phone the filter of the columns shows one project or all, and a new card gets the filtered project. The desktop keeps its
+  view, filters and display options in `gpui-board.json`, the phone in its own settings; the `briefs` row `board-view` of older versions is ignored
 - A card shows its title, its project and how many of its subtasks are done
 - In a card's text a sketch is a line of its own, `![Order](sketch:refunds/order)` (design and screen), and an image is
   `![till](/path/till.png)`. The old line `Drawing: Order in .mekk/designs/refunds` reads as a sketch when it names exactly one
@@ -588,39 +590,47 @@ The columns, on the phone a tab for each status, are behind its menu, and each d
 - A build chat started on a card's spec in the card's repo links itself to the card (`server/src/board/link.ts`) and never
   moves it
 
-**Desktop** (`desktop/app/src/hub/board/`): the list is `first.rs`, with the search, New task and the menu beside the title. What
-waits is read when the Board opens and when the server says that it changed (`waits`), on the phone too. The search (`find.rs`) opens with its icon, ⌘F or /. Its words, marked row
-and place stay until you leave the Board.
+**Desktop** (`desktop/app/src/hub/board/`): the views Active, Backlog and All tasks, with the filters and the display options at the
+right (`bar.rs`, `display.rs`). What they do is in `looks.rs`.
 
-Show in columns brings the four columns (`view.rs`), with the project filter in the header. They are 276 px wide and
-the board scrolls sideways when they do not fit. Each has its status mark, name, count and plus, and scrolls by itself; only the
-cards in view are drawn. A scroll bar always shows in a column with more cards than fit, and under the board when it is wider than
-the page. A card moves by drag, with ⌥ and an arrow, or by Status on its page, and each move has Undo. A drag near an
-edge scrolls the column or the board. Arrows move the cursor. A right click on a card has the four
-statuses and Delete, with Undo.
+- A filter is by status or by project, with several values, as "is" or "is not". The ones that are on stand in a bar under the views,
+  and the end of the list says how many tasks they hide
+- Display options choose the list or the columns, the grouping (status, project or none), the order (by hand, title or created), which
+  done tasks show, subtasks, empty groups, and what a row says. A dot on the button says that something was changed, and Reset puts
+  it back
+- The list (`list.rs`) has the groups In progress, Backlog, Unrefined and Done. A group folds, and its plus makes a task there. A row
+  has its status, title, subtasks, project and the day it was made
+- The columns (`view.rs`) are 340 px wide, each with its count, plus and a menu with Select all, and the board scrolls sideways when
+  they do not fit. A column without tasks shows only while a card is dragged, or with Show empty columns. A card moves by drag or with
+  ⌥ and an arrow. A drag near an edge scrolls the column or the board
+- X, the tick at the left of a row, or a click with ⇧ or ⌘ picks tasks (`picked.rs`). A bar at the foot says how many, and Actions
+  (⌘K) changes their status, adds them to a project or deletes them. A right click has the same for the task under it, or for the picked
+  ones when it is one of them. Every change has Undo
+
+The search (`find.rs`) opens with ⌘F or /. Its words, marked row and place stay until you leave the Board.
 
 A click or Enter opens the task as a page (`task.rs`): title and description, and Status and Project at the right. Its header has
 the way back: the Board, with the project or the search it was opened from, or the page of a result. The list and the columns stand
-where they were on the way back. A task opened from the columns has its place there (`1 / 4`), and Next and Previous. Both texts are saved while you type; when another device changed the same text, a line under the
+where they were on the way back. A task has its place in its list or column (`1 / 4`), and Next and Previous. Both texts are saved while you type; when another device changed the same text, a line under the
 field asks which one stays. The Project menu has New project, which asks for a name; a project
 is there as long as a task is in it. New task is the same page, empty, with Create task, which needs a title and waits while an
 image uploads. An image or a change that is on its way when you leave a task still ends up in it. What was typed there waits on
 this Mac until the task is made. Escape leaves a field first and then the page.
 
-While a task from the columns is open the sidebar lists the tasks (`nav.rs`): the project filter, then the four columns with their counts, one of
-them unfolded. A click opens a task, and up and down go to the next one. A filter that hides the open task opens the
-first it shows. The Mordin icon brings Mordin's pages back. In a page under 820px wide Status and Project stand under the title.
+In a page under 820px wide Status and Project stand under the title.
 
 Under the description are the subtasks, which fold away: a click opens one, a right click has the statuses and Delete, and the
 plus opens a field that makes one with each Enter. A subtask has the way back to its task in the header and no Project.
+Resources lists the sketches of the task and the chats that drew them, and its plus links a sketch, draws one or adds an image.
 
-Projects (`projects.rs`, `projects_view.rs`) is a page under Board in the sidebar: the projects under In progress, Not started and
-Done, each with what it is for and its tasks ("2 of 8"). Done is folded with its count until you press it, unless all are done. When
-no status has more than two projects there are no headings, and the status stands on the row (`project_lines`). Only a done project
-has a coloured mark. A drag or ⌥ with an arrow moves one among those with its status, and a right click has Rename and
-Delete, all with Undo. A click there or on the Board opens the project: its name and what it is for, both to type in, and its open
-tasks, those in progress first, with the done ones folded under Done. Build starts a new chat with the open tasks in its box, not
-sent.
+Projects (`projects.rs`, `projects_view.rs`) is a page under Board in the sidebar: a row for each project with how many tasks it has
+and the share that is done, the finished ones last. Its display options group by status, order by name and leave the finished ones out.
+A drag or ⌥ with an arrow moves one. A right click has Build, Rename and Delete, and the last two have Undo. Build starts a new chat
+with the open tasks in its box, not sent.
+
+A click opens the project. Overview has its name, a summary, its status and a description, all but the status to type in: the summary
+is the first line of the project's `text`, the description the rest. Tasks is the same list as the Board's, without the project. The
+cards at the side, which the button at the right hides, say its status and how many tasks it has, were started and are done.
 
 - A sketch in the description has a bar with its name, its versions and Larger, over a picture of the page in the app's theme
   (`pictures.rs`, made as the pictures of a build's drawings are). It shows the newest version until you pick another, and

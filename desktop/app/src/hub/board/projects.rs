@@ -9,8 +9,9 @@ use gpui_kit::*;
 use hubstore::sync::{Row, new_capture, text};
 use serde_json::{Value, json};
 
-use super::first::At;
-use super::rules::{Card, PROJECT, Project, ProjectLine, State, name_of, project_lines, project_of};
+use super::list::LINE_H;
+use super::looks::{Look, ProjectLine};
+use super::rules::{COLUMNS, Card, PROJECT, Project, State, column_label, name_of, project_of};
 use super::task::one_line;
 use super::view::mark_of;
 use super::{Board, Shown};
@@ -23,8 +24,9 @@ use crate::theme::menu::Entry;
 use crate::theme::tokens;
 use crate::time::now_ms;
 
-pub(super) const ROW_H: Pixels = tokens::ROW_H;
+pub(super) const ROW_H: Pixels = tokens::H_BAR;
 const SUMMARY_LINES: usize = 4;
+const ABOUT_LINES: usize = 200;
 // The open tasks of a project, the ones that are worked on first.
 const ORDER: [&str; 3] = ["building", "planned", "ideas"];
 
@@ -65,8 +67,13 @@ pub(super) struct Projects {
     // The page shows in place of the Board.
     pub on: bool,
     pub open: Option<String>,
-    // Whether its done tasks show, once you pressed their row. They do when all are done.
-    pub done: Option<bool>,
+    // How its tasks are listed.
+    pub look: Rc<Look>,
+    // Its tasks show in place of what is written about it.
+    pub on_tasks: bool,
+    // The cards at the side show, and which of them are folded: its properties, and how far it is.
+    pub side: bool,
+    pub folded: [bool; 2],
     // The open one was read since it was opened or renamed, and its row then. One that is gone after that closes.
     read: bool,
     row: Option<String>,
@@ -75,25 +82,21 @@ pub(super) struct Projects {
     // The name of a new one, while it is typed.
     pub naming: Option<(Entity<InputState>, Subscription)>,
     pub title: Field<TextareaState>,
+    // What it is for: the first line of its text, and the rest.
     pub summary: Field<TextareaState>,
+    pub about: Field<TextareaState>,
     pub list: LongList,
     pub tasks: LongList,
-    // Whether the finished projects show, once you pressed their heading. They do when all are finished.
-    pub finished: Option<bool>,
     // A dragged project is over the list, and the one it would land before, or after when true.
     pub dragging: bool,
     pub over: Option<(String, bool)>,
-    _subs: [Subscription; 2],
+    _subs: [Subscription; 3],
 }
 
 impl Projects {
     pub fn new(window: &mut Window, cx: &mut Context<Board>) -> Self {
-        let mut field = |hint: &'static str| {
-            let input = cx.new(|cx| {
-                TextareaState::new(window, cx)
-                    .auto_grow(1, SUMMARY_LINES)
-                    .placeholder(hint)
-            });
+        let mut field = |hint: &'static str, lines: usize| {
+            let input = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, lines).placeholder(hint));
             let sub = cx.subscribe_in(&input, window, |b, _, ev: &InputEvent, window, cx| {
                 if matches!(ev, InputEvent::Blur) {
                     b.left_field(window, cx);
@@ -101,23 +104,28 @@ impl Projects {
             });
             (Field::new(input), sub)
         };
-        let ((title, a), (summary, b)) = (field("Name"), field("What it is for"));
+        let (title, a) = field("Name", SUMMARY_LINES);
+        let (summary, b) = field("Add a short summary...", SUMMARY_LINES);
+        let (about, c) = field("Add a description...", ABOUT_LINES);
         Self {
             on: false,
             open: None,
-            done: None,
+            look: Rc::new(Look::of_project("")),
+            on_tasks: false,
+            side: true,
+            folded: [false; 2],
             read: false,
             row: None,
             cursor: None,
             naming: None,
             title,
             summary,
-            list: LongList::with_bar(tokens::H_LIST),
-            tasks: LongList::with_bar(ROW_H),
-            finished: None,
+            about,
+            list: LongList::with_bar(ROW_H),
+            tasks: LongList::with_bar(LINE_H),
             dragging: false,
             over: None,
-            _subs: [a, b],
+            _subs: [a, b, c],
         }
     }
 
@@ -138,20 +146,31 @@ impl Projects {
     }
 }
 
-// The tasks of the open project, as its page has them: the open ones, then the done ones.
-pub(super) fn table_tasks(shown: &Shown) -> impl Iterator<Item = &Card> {
-    let of = |col: &'static str| shown.columns.iter().filter(move |(name, _)| *name == col);
-    ORDER.into_iter().flat_map(of).flat_map(|(_, cards)| cards)
+// The text of a project as its page has it: the first line says what it is for, and the rest is its description.
+pub(super) fn split_text(text: &str) -> (&str, &str) {
+    let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+    (first.trim(), rest.trim())
 }
 
-pub(super) fn done_tasks(shown: &Shown) -> &[Card] {
-    let done = shown.columns.iter().find(|(name, _)| *name == "done");
-    done.map_or(&[], |(_, cards)| cards.as_slice())
+pub(super) fn join_text(summary: &str, about: &str) -> String {
+    let (summary, about) = (one_line(summary), about.trim());
+    if about.is_empty() {
+        summary
+    } else {
+        format!("{summary}\n\n{about}")
+    }
+}
+
+// The open tasks of the open project.
+fn open_tasks(shown: &Shown) -> impl Iterator<Item = &Card> {
+    let of = |col: &'static str| shown.columns.iter().filter(move |(name, _)| *name == col);
+    let cards = ORDER.into_iter().flat_map(of).flat_map(|(_, cards)| cards);
+    cards.filter(|card| card.parent.is_none())
 }
 
 // What a chat is asked to build: the tasks that are not done, in the page's order.
 fn build_text(name: &str, shown: &Shown) -> String {
-    let tasks: Vec<String> = table_tasks(shown)
+    let tasks: Vec<String> = open_tasks(shown)
         .enumerate()
         .map(|(i, c)| format!("{}. {}", i + 1, one_line(&c.title)))
         .collect();
@@ -160,6 +179,9 @@ fn build_text(name: &str, shown: &Shown) -> String {
         tasks.join("\n")
     )
 }
+
+// What an item of a menu does with the tasks it is for.
+type CardsAct = Rc<dyn Fn(&mut Board, &[Card], &mut Window, &mut Context<Board>)>;
 
 impl Board {
     // From the window: Projects shows, or the Board. They share the page of a task, so an open one closes.
@@ -175,7 +197,7 @@ impl Board {
         self.find.on = false;
         self.projects.naming = None;
         self.cursor = None;
-        self.unfolded = None;
+        self.picked.clear();
         self.focus.focus(window, cx);
         cx.notify();
     }
@@ -191,22 +213,25 @@ impl Board {
         let p = &mut self.projects;
         p.naming = None;
         p.read = false;
-        p.done = None;
+        p.look = Rc::new(Look::of_project(&name));
+        // Tasks without a project have nothing written about them.
+        p.on_tasks = name.is_empty();
         p.row = row.as_ref().map(|r| text(r, "id").to_owned());
         if !name.is_empty() {
             p.title.fill(format!("project:{name}:title"), &name, window, cx);
-            let summary = row.as_ref().map_or("", |r| text(r, "text"));
+            let (summary, about) = split_text(row.as_ref().map_or("", |r| text(r, "text")));
             p.summary.fill(format!("project:{name}:text"), summary, window, cx);
+            p.about.fill(format!("project:{name}:about"), about, window, cx);
         }
         p.tasks.top();
         p.cursor = Some(name.clone());
         p.open = Some(name);
         self.cursor = None;
+        self.picked.clear();
         cx.notify();
     }
 
     pub(super) fn open_project(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.first.at = Some(At::Project(name.clone()));
         self.set_project(name, window, cx);
         self.focus.focus(window, cx);
     }
@@ -217,6 +242,7 @@ impl Board {
         }
         self.save_project(cx);
         self.projects.open = None;
+        self.picked.clear();
         self.projects.ask();
         self.focus.focus(window, cx);
         cx.notify();
@@ -224,7 +250,11 @@ impl Board {
 
     // Escape without a task open: leaves a field, then the project. False when there is neither.
     pub(super) fn leave_project(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let fields = [&self.projects.title.input, &self.projects.summary.input];
+        let fields = [
+            &self.projects.title.input,
+            &self.projects.summary.input,
+            &self.projects.about.input,
+        ];
         let typing = fields.iter().any(|f| f.focus_handle(cx).is_focused(window));
         if self.projects.naming.take().is_some() || typing {
             self.focus.focus(window, cx);
@@ -254,8 +284,9 @@ impl Board {
             let p = &mut self.projects;
             p.read = true;
             p.title.follow(&name, window, cx);
-            let summary = project.row.as_ref().map_or("", |r| text(r, "text"));
+            let (summary, about) = split_text(project.row.as_ref().map_or("", |r| text(r, "text")));
             p.summary.follow(summary, window, cx);
+            p.about.follow(about, window, cx);
             p.row = project.row.as_ref().map(|r| text(r, "id").to_owned());
             return;
         }
@@ -323,9 +354,12 @@ impl Board {
             return;
         };
         let row = self.project(&name, cx).and_then(|p| p.row);
-        let was = row.as_ref().map_or("", |r| text(r, "text"));
+        let (was, was_about) = split_text(row.as_ref().map_or("", |r| text(r, "text")));
         let mut patch = Row::new();
-        if let Some(typed) = self.projects.summary.take(was, |t| t.trim().to_owned(), cx) {
+        let summary = self.projects.summary.take(was, one_line, cx);
+        let about = self.projects.about.take(was_about, |t| t.trim().to_owned(), cx);
+        if summary.is_some() || about.is_some() {
+            let typed = join_text(summary.as_deref().unwrap_or(was), about.as_deref().unwrap_or(was_about));
             let typed = if typed.is_empty() { Value::Null } else { json!(typed) };
             patch.insert("text".into(), typed);
         }
@@ -349,6 +383,7 @@ impl Board {
         };
         changes.extend(self.regroup(&name, Some(&to), cx));
         self.projects.open = Some(to.clone());
+        self.projects.look = Rc::new(Look::of_project(&to));
         self.projects.cursor = Some(to.clone());
         self.projects.read = false;
         self.say(format!("Renamed to {to}"), changes, cx);
@@ -419,25 +454,73 @@ impl Board {
                 })
             };
         vec![
+            entry("Build", "tools", |b, name, window, cx| {
+                b.set_project(name, window, cx);
+                b.build(cx);
+            }),
             entry("Rename", "edit", |b, name, window, cx| {
                 b.set_project(name, window, cx);
+                b.projects.on_tasks = false;
                 b.projects.title.input.update(cx, |i, cx| i.focus(window, cx));
             }),
             entry("Delete", "trash", |b, name, _, cx| b.delete_project(&name, cx)).danger(),
         ]
     }
 
+    // For the picked tasks when `card` is one of them, else for itself.
     pub(super) fn card_menu(&self, card: &Card, c: &Colors, cx: &Context<Self>) -> Vec<Entry> {
-        let (me, card) = (cx.entity().downgrade(), card.clone());
-        task_menu(card.column, c, move |deed, cx| {
-            let _ = me.update(cx, |b, cx| b.do_deed(&card, deed, cx));
-        })
+        let cards = Rc::new(self.with_picked(card, cx));
+        let act = |run: CardsAct| {
+            let (me, cards) = (cx.entity().downgrade(), cards.clone());
+            move |window: &mut Window, cx: &mut App| {
+                let _ = me.update(cx, |b, cx| run(b, &cards, window, cx));
+            }
+        };
+        let same = |value: &dyn Fn(&Card) -> bool| cards.iter().all(value);
+        let status = COLUMNS.map(|col| {
+            let (icon, color) = mark_of(col, c);
+            let set = act(Rc::new(move |b, cards, _, cx| b.set_status(cards, col, cx)));
+            Entry::toggle(column_label(col), same(&|card| card.column == col), set).mark(icon, color)
+        });
+        let shown = self.shown(cx);
+        let projects = [None].into_iter().chain(shown.projects.iter().cloned().map(Some));
+        let projects = projects.map(|name| {
+            let label = name.clone().unwrap_or_else(|| "No project".to_owned());
+            let on = same(&|card| card.project == name);
+            let set = act(Rc::new(move |b, cards, _, cx| {
+                b.set_projects(cards, name.as_deref(), cx)
+            }));
+            Entry::toggle(label, on, set).mark("cube", c.fg_muted)
+        });
+        let titles: Vec<String> = cards.iter().map(|card| card.title.clone()).collect();
+        let id = card.id.clone();
+        vec![
+            Entry::within("Status", status.into()).mark("mark-half", c.fg_muted),
+            Entry::within("Project", projects.collect()).mark("cube", c.fg_muted),
+            Entry::new("Copy title", "copy", move |_, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(titles.join("\n")));
+            })
+            .apart(),
+            Entry::new(
+                "Open",
+                "link-external",
+                act(Rc::new(move |b, _, window, cx| b.open(&id, window, cx))),
+            ),
+            Entry::new(
+                "Delete",
+                "trash",
+                act(Rc::new(|b, cards, _, cx| b.delete_all(cards, cx))),
+            )
+            .keys("secondary-backspace")
+            .danger()
+            .apart(),
+        ]
     }
 
     pub(super) fn do_deed(&mut self, card: &Card, deed: Deed, cx: &mut Context<Self>) {
         match deed {
             Deed::Column(to) => self.move_to(card, to, cx),
-            Deed::Delete => self.remove(card, cx),
+            Deed::Delete => self.delete_all(std::slice::from_ref(card), cx),
         }
     }
 
@@ -489,10 +572,13 @@ impl Board {
         let (None, Some(name)) = (&self.projects.open, self.projects.cursor.clone()) else {
             return;
         };
+        if self.look.listing.by_name {
+            return;
+        }
         let shown = self.shown(cx);
         let Some(state) = self.state_of(&name, cx) else { return };
-        let same = shown.list.iter().enumerate().filter(|(_, p)| p.progress.state == state);
-        let same: Vec<(usize, &Project)> = same.collect();
+        let among = |p: &Project| self.is_among(p, state);
+        let same: Vec<(usize, &Project)> = shown.list.iter().enumerate().filter(|(_, p)| among(p)).collect();
         let from = same.iter().position(|(_, p)| p.name == name);
         let to = from.and_then(|i| i.checked_add_signed(dy as isize));
         if let Some((at, _)) = to.and_then(|to| same.get(to)) {
@@ -504,18 +590,17 @@ impl Board {
         self.project(name, cx).map(|p| p.progress.state)
     }
 
-    pub(super) fn finished_show(&self, shown: &Shown) -> bool {
-        let all = shown.list.iter().all(Project::is_done);
-        self.projects.finished.unwrap_or(all)
+    // Whether a project with `state` can stand beside `p`: under one heading, or with the finished ones last.
+    pub(super) fn is_among(&self, p: &Project, state: State) -> bool {
+        if self.look.listing.grouped {
+            p.progress.state == state
+        } else {
+            p.is_done() == (state == State::Done)
+        }
     }
 
     pub(super) fn lines(&self, shown: &Shown) -> Vec<ProjectLine> {
-        project_lines(&shown.list, self.finished_show(shown))
-    }
-
-    pub(super) fn done_shows(&self, shown: &Shown) -> bool {
-        let any = table_tasks(shown).next().is_some();
-        self.projects.done.unwrap_or(!any)
+        self.look.listing.lines(&shown.list, &self.look.folded)
     }
 
     pub(super) fn step_table(&mut self, dy: i32, cx: &mut Context<Self>) {
@@ -528,24 +613,15 @@ impl Board {
             ids.get(to).map(|id| (*id).to_owned())
         };
         if self.projects.open.is_some() {
-            let done = if self.done_shows(&shown) {
-                done_tasks(&shown)
-            } else {
-                &[]
-            };
-            let ids = table_tasks(&shown).chain(done).map(|c| c.id.as_str()).collect();
-            if let Some(id) = next(ids, self.cursor.as_deref()) {
-                self.cursor = Some(id);
-            }
-        } else {
-            let name = |line: &ProjectLine| match line {
-                ProjectLine::Project(at) => Some(shown.list[*at].name.as_str()),
-                ProjectLine::Head(..) => None,
-            };
-            let names = self.lines(&shown).iter().filter_map(name).collect();
-            if let Some(name) = next(names, self.projects.cursor.as_deref()) {
-                self.projects.cursor = Some(name);
-            }
+            return self.step_list(dy, cx);
+        }
+        let name = |line: &ProjectLine| match line {
+            ProjectLine::Project(at) => Some(shown.list[*at].name.as_str()),
+            ProjectLine::Head(..) => None,
+        };
+        let names = self.lines(&shown).iter().filter_map(name).collect();
+        if let Some(name) = next(names, self.projects.cursor.as_deref()) {
+            self.projects.cursor = Some(name);
         }
         self.projects.ask();
         cx.notify();
@@ -555,8 +631,6 @@ impl Board {
     pub(super) fn enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.find.on {
             self.enter_find(window, cx);
-        } else if self.projects.open.is_none() && !self.projects.on && !self.view.columns {
-            self.enter_first(window, cx);
         } else if self.projects.on && self.projects.open.is_none() {
             let name = self.projects.cursor.clone();
             if let Some(name) = name.filter(|n| self.project(n, cx).is_some()) {

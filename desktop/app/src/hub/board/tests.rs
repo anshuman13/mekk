@@ -3,10 +3,11 @@ use hubstore::sync::Row;
 use serde_json::{Value, json};
 
 use super::body::{Placed, placed};
+use super::projects::{join_text, split_text};
 use super::refine::kept_text;
 use super::rules::{
-    Card, Grid, State, column_of, drop_order, find, first_idea, first_projects, link_parents, place_of, project_list,
-    project_of, projects, read_view, shown_project, sort_cards, view_cards, view_json,
+    Card, Grid, State, column_of, drop_order, find, link_parents, place_of, project_list, project_of, projects,
+    sort_cards,
 };
 use super::sketch::{DrawnScreen, PartKind, image_line, read_parts, sketch_line, write_parts};
 use super::{Board, OpenTask};
@@ -82,10 +83,6 @@ fn board_view() {
     for c in list(&f["columns"]) {
         assert_eq!(json!(column_of(c["board"].as_str())), c["column"], "{}", c["name"]);
     }
-    for c in list(&f["read"]) {
-        let got = read_view(c["text"].as_str());
-        assert_eq!(view_json(&got), c["expected"], "{}", c["name"]);
-    }
     for c in list(&f["projects"]) {
         let got = projects(&cards(&c["cards"]), &rows(&c["rows"]));
         assert_eq!(json!(got), c["expected"], "{}", c["name"]);
@@ -106,24 +103,6 @@ fn board_view() {
             })
             .collect();
         assert_eq!(json!(got), c["expected"], "{}", c["name"]);
-    }
-    for c in list(&f["first"]) {
-        let cs = cards(&c["cards"]);
-        let got = first_projects(&project_list(&rows(&c["rows"]), &cs), &cs);
-        let got: Vec<Value> = got.iter().map(|p| json!([p.name, p.progress.state.label()])).collect();
-        assert_eq!(json!(got), c["expected"], "{}", c["name"]);
-    }
-    for c in list(&f["idea"]) {
-        let cs = cards(&c["cards"]);
-        assert_eq!(json!(first_idea(&cs).map(|c| &c.id)), c["expected"], "{}", c["name"]);
-    }
-    for c in list(&f["cards"]) {
-        let cs = cards(&c["cards"]);
-        let names = projects(&cs, &rows(&c["rows"]));
-        let project = shown_project(&names, c["project"].as_str().map(str::to_string));
-        for (col, got) in view_cards(&cs, project.as_deref()) {
-            assert_eq!(ids(&got), c["columns"][col], "{} {col}", c["name"]);
-        }
     }
 }
 
@@ -214,6 +193,19 @@ fn a_field_keeps_every_key_but_escape() {
 }
 
 #[test]
+fn a_projects_text_is_a_summary_and_a_description() {
+    for (text, summary, about) in [
+        ("", "", ""),
+        ("For staff", "For staff", ""),
+        ("For staff\n\nA\nB", "For staff", "A\nB"),
+    ] {
+        assert_eq!(split_text(text), (summary, about));
+        assert_eq!(join_text(summary, about), text);
+    }
+    assert_eq!(split_text(&join_text("", "Only this")), ("", "Only this"));
+}
+
+#[test]
 fn the_arrows_walk_the_columns() {
     let col = |name: &'static str, ids: &[&str]| {
         let cs = ids.iter().filter_map(|id| card(&json!({ "id": id, "board": name })));
@@ -245,12 +237,12 @@ fn the_arrows_walk_the_columns() {
 #[test]
 fn a_column_scrolls_into_view_from_either_side() {
     let at = |i, x: f32, view: f32| super::column_x(i, px(x), px(view));
-    // Four columns are 1160 wide with the page's sides.
-    assert_eq!(at(3, 0., 1200.), px(0.));
-    assert_eq!(at(3, 0., 800.), px(-360.));
-    assert_eq!(at(0, -360., 800.), px(0.));
-    assert_eq!(at(1, -360., 800.), px(-284.));
-    assert_eq!(at(2, -360., 800.), px(-360.));
+    // Four columns are 1400 wide with the page's sides.
+    assert_eq!(at(3, 0., 1500.), px(0.));
+    assert_eq!(at(3, 0., 800.), px(-600.));
+    assert_eq!(at(0, -600., 800.), px(0.));
+    assert_eq!(at(1, -600., 800.), px(-348.));
+    assert_eq!(at(2, -600., 800.), px(-600.));
 }
 
 #[test]

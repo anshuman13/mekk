@@ -264,8 +264,6 @@ pub struct Sidebar {
     pub pane: Option<AnyView>,
     // The Pull requests page's own list, in place of the chats while the page shows.
     pub pulls: Option<AnyView>,
-    // The Board's tasks, while one of them is open.
-    pub board: Option<AnyView>,
     // The repos and worktrees, by which the chats stand in projects.
     places: Places,
     read_places: Entity<Reads>,
@@ -516,7 +514,6 @@ impl Sidebar {
             beside: false,
             pane: None,
             pulls: None,
-            board: None,
             places: Places::default(),
             read_places,
             folders: BTreeSet::new(),
@@ -829,7 +826,7 @@ impl Sidebar {
         self.page = page;
         if page.is_hub() {
             self.view = View::Codex;
-            self.ws_panel = page.has_board() && self.board.is_some();
+            self.ws_panel = false;
         }
         if page == Page::AllChats {
             self.poll.update(cx, |p, cx| p.due(cx));
@@ -882,9 +879,8 @@ impl Sidebar {
         }
     }
 
-    // The Board's tasks have the place of Mordin's pages, and open and close with them.
     fn lists_mordin(&self) -> bool {
-        self.view == View::Codex && (self.page.has_board() || !self.pane_shown())
+        self.view == View::Codex && !self.pane_shown()
     }
 
     // With the activity bar, in a window of that width.
@@ -897,20 +893,10 @@ impl Sidebar {
         cx.notify();
     }
 
-    // A task opened on the Board: its list takes the place of Mordin's pages, until it closes or you ask for them.
-    pub fn list_board(&mut self, list: Option<AnyView>, cx: &mut Context<Self>) {
-        if self.page.has_board() {
-            self.ws_panel = list.is_some();
-        }
-        self.board = list;
-        cx.notify();
-    }
-
-    // The page's own list: the workspace pane, the pull requests or the Board's tasks.
+    // The page's own list: the workspace pane or the pull requests.
     fn own_pane(&self) -> Option<&AnyView> {
         match self.page {
             Page::GitHub => self.pulls.as_ref(),
-            Page::Board | Page::Projects => self.board.as_ref(),
             p if p.is_workspace() => self.pane.as_ref(),
             _ => None,
         }
@@ -996,9 +982,6 @@ impl Sidebar {
     // Up and Down open the next page in the Mordin view, and move a cursor over the chats in Sessions, where Enter opens:
     // opening each chat passed would start an agent for it.
     fn select(&mut self, delta: i32, cx: &mut Context<Self>) {
-        if self.page.has_board() && self.pane_shown() {
-            return;
-        }
         if self.view == View::Codex {
             let pages: Vec<Page> = CODEX.iter().flat_map(|(_, rows)| rows.iter().map(|r| r.1)).collect();
             let names: Vec<&str> = pages.iter().map(|p| p.name()).collect();

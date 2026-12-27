@@ -7,7 +7,7 @@ mod reason;
 pub use failed::{again, failed, reason};
 use gpui_kit::{AnyElement, App, Global, Hsla, IntoElement, Rgba, SharedString, Window, WindowAppearance};
 pub use tilework_gpui::{Colors, Rest, chart, dialog, file_icon, in_view, keys, kit, menu, table, themes, tokens};
-use tilework_gpui::{Hooks, Mode, NamedTheme};
+use tilework_gpui::{Hooks, Mode, NamedTheme, Strings};
 
 use crate::settings::prefs::Prefs;
 use crate::shell::{system, words};
@@ -75,6 +75,10 @@ fn start(cx: &mut App) {
         failure: reason::plain,
         day_text: |day, now| crate::time::day_text(day, now),
         now_ms: crate::time::now_ms,
+        strings: Strings {
+            picked: |n| format!("{n} selected"),
+            ..Strings::default()
+        },
         ..Hooks::default()
     };
     tilework_gpui::init_with(hooks, cx);

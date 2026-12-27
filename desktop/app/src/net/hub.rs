@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::Api;
 use super::api::{error_text, read};
-use crate::hub::board::{Wait, Waits};
+
 use crate::hub::heard::{SaidHit, Span, Spot};
 use crate::hub::home::Elsewhere;
 
@@ -18,13 +18,6 @@ impl Api {
     pub fn waits_elsewhere(&self) -> Result<Elsewhere, String> {
         let got = self.json_call("GET", "/api/waiting/others", &[], &Value::Null, Duration::from_secs(10))?;
         serde_json::from_value(got).map_err(|e| e.to_string())
-    }
-
-    // GET /api/board/waits: what of the tasks of the Board waits for you on all Macs, the first one first.
-    pub fn board_waits(&self) -> Result<Vec<Wait>, String> {
-        let got = self.json_call("GET", "/api/board/waits", &[], &Value::Null, Duration::from_secs(10))?;
-        let got: Waits = serde_json::from_value(got).map_err(|e| e.to_string())?;
-        Ok(got.rows)
     }
 
     // POST /api/waiting/press: a button of such a chat. The server keeps it while that Mac is away.

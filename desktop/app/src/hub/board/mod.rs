@@ -1,14 +1,17 @@
-// The planning board over the hub copy's card items. It opens on a list (`first.rs`): what waits for you, the tasks in
-// progress and the projects. Behind its menu are the four columns (`view.rs`) with a project filter, a drag or Alt with an
-// arrow to move a card. A project (`projects.rs`), the search (`find.rs`) and the page of one task open over either. The
-// Projects page is the same tasks by project.
+// The planning board over the hub copy's card items, after Linear: a list in groups (`list.rs`) or cards in columns
+// (`view.rs`), with views, filters and display options over it (`bar.rs`, `looks.rs`) and a bar for what is picked
+// (`picked.rs`). A project (`projects.rs`), the search (`find.rs`) and the page of one task open over it. The Projects
+// page is the same tasks by project.
+mod bar;
 mod body;
+mod display;
 pub(crate) mod figure;
 mod find;
-mod first;
 mod larger;
 mod link;
-mod nav;
+mod list;
+mod looks;
+mod picked;
 pub(crate) mod pictures;
 mod projects;
 mod projects_view;
@@ -32,7 +35,7 @@ use hubstore::sync::{Row, new_capture, text};
 use serde_json::{Value, json};
 
 use super::Hub;
-use super::home::{Go, OpenElsewhere};
+use super::home::Go;
 use super::long::LongList;
 use super::memo::Memo;
 use super::memory::OpenSession;
@@ -40,30 +43,45 @@ use super::rows::deleted;
 use super::undo::{Change, Note};
 use crate::page_text::PageText;
 use crate::shell::history::{Spot, Top};
-use crate::shell::wake::{self, Reads, Scope};
 use crate::sidebar::Page;
-use crate::store::{Changed, SketchDrawn, Stale, Store};
+use crate::store::{Changed, SketchDrawn, Store};
 use crate::theme::tokens;
 use crate::time::now_ms;
 use find::Find;
 pub use find::SearchAll;
-use first::First;
-pub use first::{Wait, Waits};
-pub use nav::Nav;
+use list::LINE_H;
+use looks::{Group, Look};
+use picked::Picked;
 use pictures::Pictures;
 pub use projects::BuildProject;
 use projects::Projects;
 use refine::Pinned;
-use rules::{
-    CARD, COLUMNS, Card, FIRST_COLUMN, Grid, PROJECT, Progress, Project, View, drop_order, first_projects,
-    project_label, read_view, to_card, view_cards, view_json,
-};
+use rules::{CARD, COLUMNS, Card, FIRST_COLUMN, Grid, PROJECT, Progress, Project, drop_order, project_label, to_card};
 use task::{Seen, TaskEvent, TaskPage};
 
 actions!(
     board,
     [
-        Up, Down, Left, Right, MoveUp, MoveDown, MoveLeft, MoveRight, Open, Back, FindTask
+        Up,
+        Down,
+        Left,
+        Right,
+        MoveUp,
+        MoveDown,
+        MoveLeft,
+        MoveRight,
+        Open,
+        Back,
+        FindTask,
+        Pick,
+        PickAll,
+        SetStatus,
+        SetProject,
+        Delete,
+        OpenFilter,
+        OpenDisplay,
+        DropFilter,
+        NewTask
     ]
 );
 
@@ -72,9 +90,7 @@ const CONTEXT: &str = "Board";
 const CARDS_ONLY: &str = "Board && !Input";
 const FILE: &str = "gpui-board.json";
 
-// How often what waits is read while the Board shows.
-
-const COLUMN_W: Pixels = px(276.);
+const COLUMN_W: Pixels = px(340.);
 const COLUMN_GAP: Pixels = tokens::SPACE_8;
 // A card with a title of one line and a project, with the gap under it.
 const CARD_H: Pixels = px(84.);
@@ -87,12 +103,12 @@ pub struct CardDrag {
 
 // How far the columns are scrolled sideways once column `i` is in view, from `x` in a page `view` wide.
 fn column_x(i: usize, x: Pixels, view: Pixels) -> Pixels {
-    let left = tokens::SPACE_16 + (COLUMN_W + COLUMN_GAP) * i as f32;
+    let left = tokens::SPACE_8 + (COLUMN_W + COLUMN_GAP) * i as f32;
     let right = left + COLUMN_W;
-    if left - tokens::SPACE_16 < -x {
-        tokens::SPACE_16 - left
-    } else if right + tokens::SPACE_16 > view - x {
-        view - right - tokens::SPACE_16
+    if left - tokens::SPACE_8 < -x {
+        tokens::SPACE_8 - left
+    } else if right + tokens::SPACE_8 > view - x {
+        view - right - tokens::SPACE_8
     } else {
         x
     }
@@ -110,6 +126,15 @@ fn bindings() -> Vec<KeyBinding> {
         KeyBinding::new("alt-right", MoveRight, Some(CARDS_ONLY)),
         KeyBinding::new("enter", Open, Some(CARDS_ONLY)),
         KeyBinding::new("/", FindTask, Some(CARDS_ONLY)),
+        KeyBinding::new("x", Pick, Some(CARDS_ONLY)),
+        KeyBinding::new("cmd-a", PickAll, Some(CARDS_ONLY)),
+        KeyBinding::new("s", SetStatus, Some(CARDS_ONLY)),
+        KeyBinding::new("shift-p", SetProject, Some(CARDS_ONLY)),
+        KeyBinding::new("cmd-backspace", Delete, Some(CARDS_ONLY)),
+        KeyBinding::new("f", OpenFilter, Some(CARDS_ONLY)),
+        KeyBinding::new("shift-f", DropFilter, Some(CARDS_ONLY)),
+        KeyBinding::new("shift-v", OpenDisplay, Some(CARDS_ONLY)),
+        KeyBinding::new("c", NewTask, Some(CARDS_ONLY)),
         KeyBinding::new("escape", Back, Some(CONTEXT)),
     ]
 }
@@ -121,16 +146,16 @@ pub fn init(cx: &mut App) {
 
 // What the board shows, computed once per change of the rows.
 pub struct Shown {
-    // The open project, else the one the columns are filtered by, and all of them by name.
+    // The open project, and all of them by name.
     pub project: Option<String>,
     pub projects: Vec<String>,
     // The table of projects, in its order.
     list: Vec<Project>,
-    // The projects and the tasks in progress of the first page.
-    first: Vec<Project>,
-    going: Vec<Card>,
     pub cards: Vec<Card>,
     pub columns: Vec<(&'static str, Vec<Card>)>,
+    // The same tasks as the list has them, and how many the filters leave out.
+    groups: Rc<Vec<Group>>,
+    hidden: usize,
     // The subtasks of each task that has any.
     subtasks: HashMap<String, Vec<Card>>,
 }
@@ -153,11 +178,6 @@ impl Shown {
     fn under(&self, id: &str) -> Progress {
         Progress::of(self.subtasks_of(id))
     }
-
-    // The task itself, or the one it is under.
-    fn top_of<'a>(&'a self, id: &'a str) -> &'a str {
-        self.card(id).and_then(|c| c.parent.as_deref()).unwrap_or(id)
-    }
 }
 
 // The task whose page is open.
@@ -171,7 +191,6 @@ pub struct StepBack;
 
 pub struct Board {
     hub: Entity<Hub>,
-    store: Entity<Store>,
     pub focus: FocusHandle,
     // The card the keys act on, by id.
     cursor: Option<String>,
@@ -186,7 +205,10 @@ pub struct Board {
     made: Option<(String, Option<String>)>,
     // The open task was a result on this page, which Back leads to.
     visiting: Option<&'static str>,
-    first: First,
+    list: LongList,
+    picked: Picked,
+    // The menu that is open over the list.
+    opened: Option<bar::Open>,
     find: Find,
     // The page shows and nothing lies over it.
     clear: bool,
@@ -198,22 +220,17 @@ pub struct Board {
     // The hub's count of reads when the keys moved a card: it is in its new place after the next one.
     moved: Option<u64>,
     // What this Mac remembers, and where it is kept.
-    view: View,
+    look: Rc<Look>,
     file: PathBuf,
     projects: Projects,
-    shown: Memo<(u64, Option<String>, bool), Shown>,
+    shown: Memo<(u64, Rc<Look>, Option<String>), Shown>,
     note: Note,
-    // The list of tasks in the side column, and its unfolded column.
-    nav: UniformListScrollHandle,
-    unfolded: Option<&'static str>,
     // The page's width, set by the window.
     pub room: Pixels,
-    look: Entity<Reads>,
-    _subs: [Subscription; 4],
+    _subs: [Subscription; 3],
 }
 
 impl EventEmitter<OpenSession> for Board {}
-impl EventEmitter<OpenElsewhere> for Board {}
 impl EventEmitter<Go> for Board {}
 impl EventEmitter<StepBack> for Board {}
 
@@ -241,16 +258,7 @@ impl Board {
                 open.page.update(cx, |p, cx| p.heard(&ev.card, key, cx));
             }
         });
-        let waits = cx.subscribe(store, |b, _, stale: &Stale, cx| {
-            if *stale == Stale::Waits {
-                b.look.update(cx, Reads::due);
-            }
-        });
-        // What the server said while the link was down is lost.
         let linked = cx.subscribe(store, |b, store, changed: &Changed, cx| {
-            if changed.link {
-                b.look.update(cx, Reads::due);
-            }
             // A build can draw a linked design again.
             if !changed.link && !changed.runs {
                 return;
@@ -263,7 +271,6 @@ impl Board {
         let file = dir.join(FILE);
         Self {
             hub,
-            store: store.clone(),
             focus: cx.focus_handle(),
             cursor: None,
             task: None,
@@ -272,62 +279,60 @@ impl Board {
             pinned: HashMap::new(),
             made: None,
             visiting: None,
-            first: First::default(),
+            list: LongList::with_bar(LINE_H),
+            picked: Picked::default(),
+            opened: None,
             find: Find::new(window, cx),
             clear: false,
             scroll: ScrollHandle::new(),
             lists: COLUMNS.map(|_| LongList::with_bar(CARD_H)),
             over: None,
             moved: None,
-            view: read_view(std::fs::read_to_string(&file).ok().as_deref()),
+            look: Rc::new(Look::read(std::fs::read_to_string(&file).ok().as_deref())),
             file,
             projects: Projects::new(window, cx),
             shown: Memo::default(),
             note: Note::default(),
-            nav: UniformListScrollHandle::new(),
-            unfolded: None,
             room: px(0.),
-            look: wake::reads(Scope::Page(Page::Board), cx, Self::read_waits),
-            _subs: [rows, drawn, waits, linked],
+            _subs: [rows, drawn, linked],
+        }
+    }
+
+    // How the tasks that show are filtered and grouped: those of the open project, or the Board's own way.
+    fn look_now(&self) -> &Rc<Look> {
+        if self.projects.open.is_some() {
+            &self.projects.look
+        } else {
+            &self.look
         }
     }
 
     pub fn shown(&self, cx: &App) -> Rc<Shown> {
-        let open = self.projects.open.clone();
-        let filter = (self.view.columns && !self.projects.on).then(|| self.view.project.clone());
-        let picked = open.clone().or(filter.flatten());
-        self.shown
-            .get((self.hub.read(cx).rev, picked.clone(), open.is_some()), || {
-                let cards = self.cards(cx);
-                let rows: Vec<Row> = self.live(PROJECT, cx).cloned().collect();
-                let projects = rules::projects(&cards, &rows);
-                let project = if open.is_some() {
-                    open.clone()
-                } else {
-                    rules::shown_project(&projects, picked.clone())
-                };
-                let mut subtasks: HashMap<String, Vec<Card>> = HashMap::new();
-                for card in &cards {
-                    if let Some(parent) = &card.parent {
-                        subtasks.entry(parent.clone()).or_default().push(card.clone());
-                    }
+        let (look, open) = (self.look_now().clone(), self.projects.open.clone());
+        self.shown.get((self.hub.read(cx).rev, look.clone(), open.clone()), || {
+            let cards = self.cards(cx);
+            let rows: Vec<Row> = self.live(PROJECT, cx).cloned().collect();
+            let projects = rules::projects(&cards, &rows);
+            let mut subtasks: HashMap<String, Vec<Card>> = HashMap::new();
+            for card in &cards {
+                if let Some(parent) = &card.parent {
+                    subtasks.entry(parent.clone()).or_default().push(card.clone());
                 }
-                subtasks.values_mut().for_each(|cards| rules::sort_cards(cards));
-                let list = rules::project_list(&rows, &cards);
-                let going = view_cards(&cards, None)
-                    .into_iter()
-                    .filter(|(col, _)| *col == "building");
-                Shown {
-                    first: first_projects(&list, &cards),
-                    going: going.flat_map(|(_, cards)| cards).collect(),
-                    list,
-                    projects,
-                    columns: view_cards(&cards, project.as_deref()),
-                    project,
-                    cards,
-                    subtasks,
-                }
-            })
+            }
+            subtasks.values_mut().for_each(|cards| rules::sort_cards(cards));
+            let now = now_ms();
+            let columns = look.cards(&cards, now);
+            Shown {
+                list: rules::project_list(&rows, &cards),
+                groups: Rc::new(look.groups(&columns, &projects)),
+                hidden: look.hidden(&cards, now),
+                columns,
+                projects,
+                project: open,
+                cards,
+                subtasks,
+            }
+        })
     }
 
     // The rows of a kind that are not deleted.
@@ -340,32 +345,26 @@ impl Board {
         rules::link_parents(self.live(CARD, cx).filter_map(to_card).collect())
     }
 
-    // The columns show, not the list, a project or the search. Only there the side bar lists the tasks beside an open one.
-    fn in_columns(&self) -> bool {
-        self.view.columns
-            && !self.projects.on
-            && self.projects.open.is_none()
-            && !self.find.on
-            && self.visiting.is_none()
+    // The Board itself shows, not a project or the search.
+    fn on_board(&self) -> bool {
+        !self.projects.on && self.projects.open.is_none() && !self.find.on && self.visiting.is_none()
     }
 
-    fn keep_view(&self) {
-        if let Err(e) = std::fs::write(&self.file, view_json(&self.view).to_string()) {
+    fn in_columns(&self) -> bool {
+        self.look.columns && self.on_board()
+    }
+
+    fn keep_look(&self) {
+        let written = serde_json::to_string(&*self.look).map_err(std::io::Error::other);
+        if let Err(e) = written.and_then(|text| std::fs::write(&self.file, text)) {
             log::warn!("{} not saved: {e}", self.file.display());
         }
     }
 
-    pub fn show_columns(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.view.columns = on;
-        self.keep_view();
-        cx.notify();
-    }
-
-    fn filter_by(&mut self, project: Option<String>, cx: &mut Context<Self>) {
-        self.view.project = project;
-        self.keep_view();
+    // Another view starts at its top.
+    fn to_start(&self) {
+        self.list.top();
         self.lists.iter().for_each(LongList::top);
-        cx.notify();
     }
 
     // Brings the card the keys act on into view, sideways and in its column.
@@ -373,11 +372,15 @@ impl Board {
         if self.projects.on || self.projects.open.is_some() {
             return self.projects.ask();
         }
+        if !self.look.columns {
+            return self.list.ask();
+        }
         let shown = self.shown(cx);
         let at = self.cursor.as_deref().and_then(|id| Grid::new(&shown.columns).find(id));
         if let Some((column, _)) = at {
             self.lists[column].ask();
-            self.show_column(column);
+            let lanes = self.lanes(&shown, cx);
+            self.show_column(lanes.iter().position(|i| *i == column).unwrap_or_default());
         }
     }
 
@@ -409,6 +412,18 @@ impl Board {
         let order = drop_order(&others, index);
         let moved = to != card.column;
         if !moved && Some(order) == card.board_order {
+            return;
+        }
+        // A subtask keeps its place under its task.
+        if card.parent.is_some() {
+            if moved {
+                self.run(
+                    card,
+                    moved_patch(card, json!({ "board": to })),
+                    rules::moved_text(to),
+                    cx,
+                );
+            }
             return;
         }
         let text = if moved {
@@ -445,20 +460,7 @@ impl Board {
         if to == card.column {
             return;
         }
-        if card.parent.is_some() {
-            self.run(
-                card,
-                moved_patch(card, json!({ "board": to })),
-                rules::moved_text(to),
-                cx,
-            );
-        } else {
-            self.move_card(card, to, usize::MAX, cx);
-        }
-    }
-
-    pub fn remove(&mut self, card: &Card, cx: &mut Context<Self>) {
-        self.run(card, json!({ "deleted": 1 }), "Task deleted".into(), cx);
+        self.move_card(card, to, usize::MAX, cx);
     }
 
     fn close_note(&mut self, undo: bool, cx: &mut Context<Self>) {
@@ -473,19 +475,31 @@ impl Board {
         }
     }
 
+    // The tasks that the arrows of an open one go through: its column, or the list it was opened from.
+    fn beside(&self, id: &str, cx: &App) -> Vec<String> {
+        if self.find.on || self.visiting.is_some() {
+            return Vec::new();
+        }
+        if !self.in_columns() {
+            return self.listed(cx);
+        }
+        let shown = self.shown(cx);
+        let column = Grid::new(&shown.columns).find(id).map(|(column, _)| column);
+        let cards = column.into_iter().flat_map(|i| &shown.columns[i].1);
+        cards.map(|card| card.id.clone()).collect()
+    }
+
     // What an open page knows of its task; none when the card is gone.
     fn seen(&self, id: &str, cx: &App) -> Option<Seen> {
         let shown = self.shown(cx);
         let card = shown.card(id)?.clone();
         let parent = card.parent.as_deref().and_then(|p| shown.card(p)).cloned();
-        let place = if !self.in_columns() {
-            None
-        } else if let Some(parent) = &parent {
+        let place = if let Some(parent) = &parent {
             let all = shown.subtasks_of(&parent.id);
             all.iter().position(|c| c.id == id).map(|at| (at + 1, all.len()))
         } else {
-            let place = Grid::new(&shown.columns).find(id);
-            place.map(|(column, at)| (at + 1, shown.columns[column].1.len()))
+            let all = self.beside(id, cx);
+            all.iter().position(|i| i == id).map(|at| (at + 1, all.len()))
         };
         Some(Seen {
             subtasks: shown.subtasks_of(id).to_vec(),
@@ -549,11 +563,6 @@ impl Board {
         self.cursor = Some(id.to_string());
         if self.find.on {
             self.find.at = Some(id.to_string());
-        } else {
-            self.first.at = Some(first::At::Task(id.to_string()));
-        }
-        if self.in_columns() {
-            self.follow_nav(id, cx);
         }
         let idea = seen.card.clone().filter(|c| c.idea);
         self.show_task(seen, window, cx);
@@ -588,25 +597,26 @@ impl Board {
 
     // Another page took the window.
     pub fn left(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.first.all = false;
+        self.picked = Picked::default();
+        self.opened = None;
         self.visiting = None;
         self.forget_find(window, cx);
         self.follow_task(window, cx);
         cx.notify();
     }
 
-    // The Board shows again: something of what waited may have been opened.
-    pub fn look_again(&mut self, cx: &mut Context<Self>) {
-        self.look.update(cx, Reads::due);
-    }
-
     // The page of a new task, for column `col` and the project that shows.
     pub fn new_task(&mut self, col: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        let project = self.shown(cx).new_in();
+        self.new_task_in(col, project, window, cx);
+    }
+
+    fn new_task_in(&mut self, col: &'static str, project: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         let shown = self.shown(cx);
         let seen = Seen {
             card: None,
             column: col,
-            project: shown.new_in(),
+            project,
             projects: shown.projects.clone(),
             parent: None,
             subtasks: Vec::new(),
@@ -614,16 +624,10 @@ impl Board {
             from: self.from(),
             place: None,
         };
-        self.unfolded = Some(col);
         self.show_task(seen, window, cx);
         if let Some(open) = &self.task {
             open.page.update(cx, |p, cx| p.focus_title(window, cx));
         }
-    }
-
-    // An open task has the list of its column beside it.
-    pub fn lists_tasks(&self) -> bool {
-        self.task.is_some() && self.in_columns()
     }
 
     fn task_id(&self, cx: &App) -> Option<String> {
@@ -676,7 +680,6 @@ impl Board {
                 self.made = self.create(&page, window, cx).map(|id| (id, Some(shows.clone())));
             }
             (TaskEvent::Chat(id), _) => cx.emit(OpenSession(id.clone())),
-            (TaskEvent::Step(_), _) if !self.in_columns() => {}
             (TaskEvent::Step(by), Some(card)) => {
                 let shown = self.shown(cx);
                 if let Some(parent) = &card.parent {
@@ -686,9 +689,13 @@ impl Board {
                     if let Some(next) = next {
                         self.open(&next.id, window, cx);
                     }
-                } else if let Some(id) = Grid::new(&shown.columns).next(&card.id, 0, *by) {
-                    self.open(id, window, cx);
-                    self.show_cursor(cx);
+                } else {
+                    let all = self.beside(&card.id, cx);
+                    let at = all.iter().position(|id| *id == card.id);
+                    if let Some(id) = at.and_then(|at| all.get(at.checked_add_signed(*by as isize)?)) {
+                        self.open(id, window, cx);
+                        self.show_cursor(cx);
+                    }
                 }
             }
             (TaskEvent::Column(to), Some(card)) => {
@@ -869,7 +876,7 @@ impl Board {
         } else if self.find.on {
             self.close_find(window, cx);
         } else if self.leave_project(window, cx) {
-        } else if self.cursor.take().is_some() | self.first.at.take().is_some() {
+        } else if self.picked.clear() | self.cursor.take().is_some() {
             cx.notify();
         }
     }
@@ -888,8 +895,8 @@ impl Board {
         if self.projects.on || self.projects.open.is_some() {
             return self.step_table(dy, cx);
         }
-        if !self.view.columns {
-            return self.step_first(dy, cx);
+        if !self.look.columns {
+            return self.step_list(dy, cx);
         }
         let shown = self.shown(cx);
         let grid = Grid::new(&shown.columns);
@@ -912,7 +919,9 @@ impl Board {
         if self.projects.on {
             return self.shift_project(dy, cx);
         }
-        if !self.in_columns() {
+        // A list goes up and down only, and any other order is not yours to change.
+        let still = self.look.ordering != looks::Ordering::Manual || (!self.look.columns && dy == 0);
+        if !self.on_board() || (still && dx == 0) || (!self.look.columns && dx != 0) {
             return;
         }
         let shown = self.shown(cx);
@@ -936,10 +945,10 @@ impl Board {
                 self.find.list.at()
             } else if self.projects.on || self.projects.open.is_some() {
                 self.projects.at()
-            } else if self.view.columns {
+            } else if self.look.columns {
                 Top::of(&self.scroll)
             } else {
-                self.first.list.at()
+                self.list.at()
             };
             return Spot::new(&item, top);
         };
@@ -995,10 +1004,10 @@ impl Board {
                     self.find.list.put(spot.top);
                 } else if self.projects.on || project.is_some() {
                     self.projects.put(spot.top);
-                } else if self.view.columns {
+                } else if self.look.columns {
                     spot.top.put(&self.scroll);
                 } else {
-                    self.first.list.put(spot.top);
+                    self.list.put(spot.top);
                 }
                 cx.notify();
                 return true;
@@ -1038,9 +1047,6 @@ impl Board {
             let hits = hits.iter().map(|c| format!("{} (id {}, {})", c.title, c.id, c.column));
             return page.on(find::LABEL).fact("Search", self.words(cx)).list("Found", hits);
         }
-        if !self.projects.on && self.projects.open.is_none() && !self.view.columns {
-            return self.first_text(&shown, cx);
-        }
         let project = shown.project.as_deref().map(project_label);
         let mut page = page.on(project.unwrap_or_default());
         if self.projects.on && project.is_none() {
@@ -1050,7 +1056,7 @@ impl Board {
                 list.map(|p| format!("{}: {}", p.name, p.progress.state.label())),
             );
         }
-        page = page.fact("Shows the project", project.unwrap_or("All projects"));
+        page = page.fact("Shows", project.unwrap_or(self.look.tab.label()));
         if let Some(on) = self.cursor.as_deref().and_then(|id| shown.card(id)) {
             page = page.fact("Selected card", format!("{} (id {})", on.title, on.id));
         }
@@ -1069,10 +1075,10 @@ impl Board {
         let shown = self.shown(cx);
         json!({
             "project": shown.project,
-            "shows": if self.view.columns { "columns" } else { "list" },
-            "waits": self.lead_head(&shown, cx),
-            "going": shown.going.iter().map(|c| &c.title).collect::<Vec<_>>(),
-            "first": shown.first.iter().map(|p| json!([p.label(), p.progress.state.label()])).collect::<Vec<_>>(),
+            "shows": if self.look.columns { "columns" } else { "list" },
+            "look": &*self.look,
+            "groups": shown.groups.iter().map(|g| json!([g.key(), g.cards.len()])).collect::<Vec<_>>(),
+            "hidden": shown.hidden,
             "find": self.find.on.then(|| json!({
                 "words": self.words(cx),
                 "hits": self.hits(cx).iter().map(|c| &c.title).collect::<Vec<_>>(),

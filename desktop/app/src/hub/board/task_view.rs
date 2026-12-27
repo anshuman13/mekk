@@ -5,6 +5,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use hubstore::sync::text;
 
+use super::bar::page_head;
 use super::body::Piece;
 use super::rules::{COLUMNS, column_label};
 use super::sketch::PartKind;
@@ -18,9 +19,13 @@ use crate::theme::press::on;
 use crate::theme::{Theme, kit, tokens};
 use crate::time::now_ms;
 use tilework_gpui::Breadcrumbs;
+use tilework_gpui::menu::Choose;
 
-const TEXT_W: Pixels = tokens::W_READING;
-const RAIL_W: Pixels = px(216.);
+const TEXT_W: Pixels = px(782.);
+const RAIL_W: Pixels = px(336.);
+// In a page narrower than this the sides are smaller.
+const MIDDLE: Pixels = px(1050.);
+const RAIL_NARROW_W: Pixels = px(200.);
 const READING: Pixels = tokens::TEXT_READING;
 
 // A field without a frame, whose text starts where the rest of the column does.
@@ -31,24 +36,20 @@ pub(super) fn plain(field: Textarea) -> Div {
         .child(field.appearance(false))
 }
 
-fn add_button(id: &'static str, label: &'static str, icon: &str, c: &Colors) -> Stateful<Div> {
-    let (over, strong) = (c.list_hover, c.fg_strong);
+// The heading of a part under the description.
+pub(super) fn part_head(c: &Colors) -> Div {
     div()
-        .id(id)
-        .debug_selector(move || id.into())
         .flex()
         .items_center()
-        .gap(tokens::SPACE_6)
-        .h(tokens::H_LIST)
-        .px(tokens::SPACE_8)
-        .rounded(tokens::R_CONTROL)
+        .gap(tokens::SPACE_4)
+        .h(tokens::H_CONTROL)
+        .mb(tokens::SPACE_8)
         .text_size(tokens::TEXT_SMALL)
+        .font_weight(FontWeight::MEDIUM)
         .text_color(c.fg_muted)
-        .cursor_pointer()
-        .hover(move |d| d.bg(over).text_color(strong))
-        .child(kit::icon(icon, tokens::ICON_ROW, c.fg_muted))
-        .child(label)
 }
+
+pub(super) const LINE_H: Pixels = px(36.);
 
 impl TaskPage {
     fn head_el(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
@@ -82,7 +83,7 @@ impl TaskPage {
                 on(cx, move |_, _, cx| cx.emit(TaskEvent::Open(id.clone()))),
             );
         }
-        kit::page_bar(c)
+        page_head(c)
             .child(div().flex_1().min_w_0().child(path.here(title.to_owned())))
             .children(
                 self.seen
@@ -167,32 +168,79 @@ impl TaskPage {
         div().children(pieces).children(changed)
     }
 
-    // What the description can get. A task with a sketch has the rest in the sketch's own menu, and still takes images by
-    // paste and drop.
-    fn adds_el(&self, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
-        let body = self.body.input.read(cx);
-        if body.links().any(|(_, kind)| matches!(kind, PartKind::Sketch { .. })) {
-            return None;
+    // The sketches in the description and the chats that drew them, and what the description can get.
+    fn resources_el(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
+        let sketches: Vec<(String, String, String)> = self
+            .body
+            .input
+            .read(cx)
+            .links()
+            .filter_map(|(_, kind)| match kind {
+                PartKind::Sketch { name, slug, screen } => Some((name.clone(), slug.clone(), screen.clone())),
+                _ => None,
+            })
+            .collect();
+        let act = |label: &'static str, icon: &'static str, run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+            let me = cx.entity().downgrade();
+            Entry::new(label, icon, move |window, cx| {
+                let _ = me.update(cx, |p, cx| run(p, window, cx));
+            })
+        };
+        let mut adds = Vec::new();
+        // The menu of a sketch has the rest for a task that has one.
+        if sketches.is_empty() {
+            adds.push(act("Link a sketch", "panels", |p, window, cx| {
+                p.choose_sketch(None, window, cx)
+            }));
+            adds.push(act("Draw one", "edit", |p, window, cx| p.open_first(window, cx)));
         }
-        Some(
+        adds.push(act("Add image", "file-media", |p, window, cx| {
+            p.choose_images(window, cx)
+        }));
+        let line = |id: String, icon: &'static str, label: String| {
+            let over = c.background_row_hover;
             div()
+                .id(SharedString::from(id))
                 .flex()
+                .items_center()
                 .gap(tokens::SPACE_8)
-                .mt(tokens::SPACE_12)
-                .ml(-tokens::SPACE_8)
-                .child(
-                    add_button("task-link", "Link a sketch", "panels", c)
-                        .on_click(cx.listener(|p, _, window, cx| p.choose_sketch(None, window, cx))),
-                )
-                .child(
-                    add_button("task-draw", "Draw one", "edit", c)
-                        .on_click(cx.listener(|p, _, window, cx| p.open_first(window, cx))),
-                )
-                .child(
-                    add_button("task-image", "Add image", "file-media", c)
-                        .on_click(cx.listener(|p, _, window, cx| p.choose_images(window, cx))),
-                ),
-        )
+                .h(LINE_H)
+                .px(tokens::SPACE_4)
+                .rounded(tokens::R_CONTROL)
+                .text_size(tokens::TEXT_SMALL)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(c.fg_strong)
+                .cursor_pointer()
+                .hover(move |d| d.bg(over))
+                .child(kit::icon(icon, tokens::ICON, c.fg_muted))
+                .child(div().min_w_0().truncate().child(label))
+        };
+        let mut rows = Vec::new();
+        for (name, slug, screen) in sketches {
+            let key = (slug, screen);
+            let chat = self
+                .sketches
+                .get(&key)
+                .and_then(|s| s.shown())
+                .and_then(|(s, _)| s.chat.clone());
+            let id = format!("resource-{}-{}", key.0, key.1);
+            let shows = key.clone();
+            rows.push(
+                line(id.clone(), "edit", format!("Sketch: {name}"))
+                    .on_click(cx.listener(move |p, _, window, cx| p.set_larger(Some(shows.clone()), window, cx))),
+            );
+            if let Some(chat) = chat {
+                rows.push(
+                    line(format!("{id}-chat"), "comment-discussion", format!("Chat: {name}"))
+                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(TaskEvent::Chat(chat.clone())))),
+                );
+            }
+        }
+        let adds = menu::icon("task-add", "add", "Add a resource", adds);
+        div()
+            .mt(tokens::SPACE_24)
+            .child(part_head(c).child("Resources").child(div().flex_1()).child(adds))
+            .children(rows)
     }
 
     fn create_el(&self, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
@@ -215,6 +263,7 @@ impl TaskPage {
                 let _ = me.update(cx, |_, cx| cx.emit(event(&value)));
             })
         };
+        let width = if self.room < MIDDLE { RAIL_NARROW_W } else { RAIL_W };
         let status = COLUMNS.into_iter().map(|col| {
             let me = cx.entity().downgrade();
             let (icon, color) = mark_of(col, c);
@@ -229,9 +278,9 @@ impl TaskPage {
         let projects = named.chain(&self.seen.projects).map(|p| {
             // The chosen one again takes the task out of it.
             if chosen == Some(p.as_str()) {
-                entry(p, true, |_| TaskEvent::Project(None)).mark("hexagon", c.fg_muted)
+                entry(p, true, |_| TaskEvent::Project(None)).mark("cube", c.fg_muted)
             } else {
-                entry(p, false, |p| TaskEvent::Project(Some(p.to_owned()))).mark("hexagon", c.fg_muted)
+                entry(p, false, |p| TaskEvent::Project(Some(p.to_owned()))).mark("cube", c.fg_muted)
             }
         });
         let me = cx.entity().downgrade();
@@ -247,12 +296,22 @@ impl TaskPage {
                         .ml(tokens::SPACE_8)
                         .mb(tokens::SPACE_4)
                         .text_size(tokens::TEXT_SMALL)
+                        .font_weight(FontWeight::MEDIUM)
                         .text_color(c.fg_muted)
                         .child(label),
                 )
                 .child(value)
         };
-        let status = menu::choose("task-status", status.collect()).width(RAIL_W);
+        let narrow = self.narrow;
+        // In the page the values are pills beside each other.
+        let look = move |choose: Choose| {
+            if narrow {
+                choose.round()
+            } else {
+                choose.width(width).quiet()
+            }
+        };
+        let status = look(menu::choose("task-status", status.collect()));
         let project = if let Some((input, _)) = &self.naming {
             kit::field(c)
                 .debug_selector(|| "task-new-project".into())
@@ -260,10 +319,7 @@ impl TaskPage {
                 .into_any_element()
         } else {
             let entries = projects.chain([new.apart()]).collect();
-            menu::choose("task-project", entries)
-                .width(RAIL_W)
-                .none("Add to a project")
-                .into_any_element()
+            look(menu::choose("task-project", entries).none("Add to a project")).into_any_element()
         };
         // A subtask is in the project of its task.
         let own = self.seen.parent.is_none();
@@ -271,16 +327,16 @@ impl TaskPage {
             return div()
                 .flex()
                 .flex_wrap()
-                .ml(-tokens::SPACE_8)
+                .gap(tokens::SPACE_8)
                 .mb(tokens::SPACE_16)
                 .child(status)
                 .children(own.then_some(project));
         }
         div()
             .flex_none()
-            .w(RAIL_W)
+            .w(width)
             .pt(tokens::SPACE_4)
-            .child(part("Status", status.into_any_element()))
+            .child(part("Properties", status.into_any_element()))
             .children(own.then(|| part("Project", project)))
     }
 
@@ -317,7 +373,7 @@ impl Render for TaskPage {
         let note = self.note.clone().map(|text| kit::error_line(text, &c).px_0());
         let adding = (self.adding > 0).then(|| kit::hint_line("Adding…", &c).px_0());
         let over = c.list_hover;
-        let narrow = self.narrow;
+        let (narrow, middle) = (self.narrow, self.room < MIDDLE);
         let article = div()
             .flex_1()
             .min_w_0()
@@ -327,9 +383,9 @@ impl Render for TaskPage {
             .child(self.body_el(&c, cx))
             .children(adding)
             .children(note)
-            .children(self.adds_el(&c, cx))
-            .children(self.first_el(&c, cx))
             .children(self.subtasks_el(&c, cx))
+            .child(self.resources_el(&c, cx))
+            .children(self.first_el(&c, cx))
             .children(self.create_el(&c, cx));
         let page = div()
             .id("task-scroll")
@@ -347,9 +403,15 @@ impl Render for TaskPage {
                 div()
                     .flex()
                     .items_start()
-                    .gap(tokens::SPACE_48)
-                    .pt(if narrow { tokens::SPACE_24 } else { tokens::SPACE_48 })
-                    .pl(if narrow { tokens::SPACE_24 } else { px(72.) })
+                    .gap(if middle { px(40.) } else { px(66.) })
+                    .pt(if narrow { tokens::SPACE_24 } else { px(60.) })
+                    .pl(if narrow {
+                        tokens::SPACE_24
+                    } else if middle {
+                        px(60.)
+                    } else {
+                        px(132.)
+                    })
                     .pr(if narrow {
                         tokens::SPACE_24
                     } else {

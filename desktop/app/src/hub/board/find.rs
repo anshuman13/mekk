@@ -4,19 +4,20 @@ use std::rc::Rc;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use tilework_gpui::{Breadcrumbs, Button};
+use tilework_gpui::{Breadcrumbs, Button, GroupHeader};
 
-use super::first::TaskRow;
-use super::rules::{Card, FIRST_COLUMN, Found, column_label, find, place_of};
+use super::bar::{page, page_head};
+use super::looks::Look;
+use super::rules::{Card, FIRST_COLUMN, Found, find};
 use super::task::one_line;
-use super::view::{thin, titled};
-use super::{Board, Down, Open, Shown, Up};
-use crate::hub::lead::{foot, part};
-use crate::hub::long::{LongList, card_row, in_home};
+use super::view::{mark_of, thin};
+use super::{Board, Down, Open, Up};
+use crate::hub::lead::foot;
+use crate::hub::long::LongList;
 use crate::hub::memo::Memo;
 use crate::theme::Colors;
 use crate::theme::press::{edged, on, press};
-use crate::theme::{Theme, keys, kit, tokens};
+use crate::theme::{Theme, kit, tokens};
 use crate::time::now_ms;
 
 pub(super) const LABEL: &str = "Find a task";
@@ -49,8 +50,8 @@ pub(super) struct Find {
 }
 
 enum Line {
-    Task(Box<Card>, bool, bool),
-    Done(bool, bool),
+    Task(Box<Card>),
+    Done(bool, usize),
     Month(String),
     End,
 }
@@ -171,54 +172,47 @@ impl Board {
         self.say("Task added".into(), vec![change], cx);
     }
 
-    fn under(shown: &Shown, card: &Card) -> Option<String> {
-        let parent = card.parent.as_deref().and_then(|id| shown.card(id)).map(titled);
-        Some(place_of(card, parent.as_deref())).filter(|t| !t.is_empty())
-    }
-
-    pub(super) fn find_el(&self, shown: &Rc<Shown>, cx: &mut Context<Self>) -> Div {
+    pub(super) fn find_el(&self, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
         let path = Breadcrumbs::new("find-path")
             .step("Board", on(cx, |b, window, cx| b.close_find(window, cx)))
             .here(LABEL);
         let field = div()
+            .flex_none()
+            .p(tokens::SPACE_8)
             .debug_selector(|| "board-find".into())
             .child(kit::search(&self.find.field, &c));
-        let page = div()
+        let page = page()
             .key_context(CONTEXT)
-            .flex()
-            .flex_col()
-            .size_full()
-            .child(kit::page_bar(&c).child(path))
-            .child(in_home(field, tokens::SPACE_24).flex_none().pb(tokens::SPACE_16));
+            .child(page_head(&c).child(path))
+            .child(field);
         if self.words(cx).is_empty() {
             return page;
         }
         if self.hub.read(cx).reading() {
             let bars = kit::loading_lines("find-loading", 6);
-            return page.child(in_home(bars, px(0.)));
+            return page.child(div().px(tokens::SPACE_16).child(bars));
         }
         let found = self.found(cx);
         if found.open.is_empty() && found.done.is_empty() {
-            return page.child(in_home(self.nothing_el(&c, cx), px(0.)));
+            return page.child(self.nothing_el(&c, cx).px(tokens::SPACE_16));
         }
         let lines = Rc::new(self.find_lines(&found));
         let at = lines.iter().position(|l| match l {
-            Line::Task(card, ..) => Some(&card.id) == self.find.at.as_ref(),
+            Line::Task(card) => Some(&card.id) == self.find.at.as_ref(),
             _ => false,
         });
         let names = lines.iter().map(|l| match l {
-            Line::Task(card, ..) => format!("task:{}", card.id),
+            Line::Task(card) => format!("task:{}", card.id),
             Line::Done(..) => "done".to_owned(),
             Line::Month(name) => format!("month:{name}"),
             Line::End => "end".to_owned(),
         });
         self.find.list.set(names.map(|name| (name, None)).collect(), at);
-        let shown = shown.clone();
-        let list =
-            self.find.list.view(cx.processor(move |b: &mut Self, at: usize, _, cx| {
-                b.find_line(&lines[at], &shown, cx).into_any_element()
-            }));
+        let list = self
+            .find
+            .list
+            .view(cx.processor(move |b: &mut Self, at: usize, _, cx| b.find_line(&lines[at], cx).into_any_element()));
         page.child(
             div()
                 .relative()
@@ -230,50 +224,54 @@ impl Board {
     }
 
     fn find_lines(&self, found: &Found) -> Vec<Line> {
-        let mut lines = Vec::new();
-        let (n, any) = (found.open.len(), !found.done.is_empty());
-        for (i, card) in found.open.iter().enumerate() {
-            lines.push(Line::Task(Box::new(card.clone()), i == 0, i + 1 == n && !any));
-        }
-        if any {
+        let task = |card: &Card| Line::Task(Box::new(card.clone()));
+        let mut lines: Vec<Line> = found.open.iter().map(task).collect();
+        if !found.done.is_empty() {
             let open = self.done_open(found);
-            lines.push(Line::Done(open, n == 0));
+            let n = found.done.iter().map(|(_, cards)| cards.len()).sum();
+            lines.push(Line::Done(open, n));
             for (month, cards) in found.done.iter().filter(|_| open) {
                 lines.push(Line::Month(month.clone()));
-                let rows = cards.iter().enumerate();
-                lines.extend(rows.map(|(i, c)| Line::Task(Box::new(c.clone()), i == 0, i + 1 == cards.len())));
+                lines.extend(cards.iter().map(task));
             }
         }
         lines.push(Line::End);
         lines
     }
 
-    fn find_line(&self, line: &Line, shown: &Shown, cx: &mut Context<Self>) -> Div {
+    fn find_line(&self, line: &Line, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
         let row = match line {
-            Line::Task(card, first, last) => {
-                let row = TaskRow {
-                    name: "found",
-                    card,
-                    under: Self::under(shown, card),
-                    // Those stand under their month.
-                    end: (card.column != "done").then(|| column_label(card.column).to_owned()),
-                    on: self.find.at.as_ref() == Some(&card.id),
-                    ends: (*first, *last),
-                };
-                self.task_row(row, &c, cx)
+            Line::Task(card) => {
+                let here = self.find.at.as_ref() == Some(&card.id);
+                self.line_el(card, &Look::default(), None, here, cx)
             }
-            Line::Done(open, first) => {
+            Line::Done(open, n) => {
                 let open = *open;
-                done_row("found-done", open, (*first, true), &c, cx, move |b, _, cx| {
-                    b.find.done = Some(!open);
-                    cx.notify();
-                })
+                let (icon, color) = mark_of("done", &c);
+                let head = GroupHeader::new("found-done", "Done")
+                    .mark(icon, color)
+                    .count(*n)
+                    .on_fold(
+                        open,
+                        cx.listener(move |b, _, _, cx| {
+                            b.find.done = Some(!open);
+                            cx.notify();
+                        }),
+                    );
+                div().py(tokens::SPACE_2).child(head).into_any_element()
             }
-            Line::Month(name) => part(name.clone(), &c).pb(tokens::SPACE_8),
-            Line::End => div().h(tokens::SPACE_48),
+            Line::Month(name) => div()
+                .px(tokens::SPACE_12)
+                .pt(tokens::SPACE_12)
+                .pb(tokens::SPACE_4)
+                .text_size(tokens::TEXT_META)
+                .text_color(c.fg_muted)
+                .child(name.clone())
+                .into_any_element(),
+            Line::End => div().h(tokens::SPACE_24).into_any_element(),
         };
-        in_home(row, px(0.))
+        div().px(tokens::SPACE_8).child(row)
     }
 
     fn nothing_el(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
@@ -297,23 +295,4 @@ impl Board {
             ))
             .child(foot([make, all]))
     }
-}
-
-// The row that the done tasks are folded under.
-pub(super) fn done_row(
-    id: &'static str,
-    open: bool,
-    ends: (bool, bool),
-    c: &Colors,
-    cx: &mut Context<Board>,
-    press: impl Fn(&mut Board, &mut Window, &mut Context<Board>) + 'static,
-) -> Div {
-    let arrow = if open { "chevron-down" } else { "chevron-right" };
-    let row = keys::stop(kit::row(id, c), c, cx)
-        .debug_selector(|| id.into())
-        .child(kit::icon(arrow, tokens::ICON_ROW, c.fg_muted).flex_none())
-        .child(kit::lines("Done", None, c))
-        .on_click(cx.listener(move |b, _, window, cx| press(b, window, cx)));
-    let row = kit::round_ends(row, ends.0, ends.1).into_any_element();
-    card_row(row, ends.0, ends.1, Some(kit::ROW_PAD), c)
 }

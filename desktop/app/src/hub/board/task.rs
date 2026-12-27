@@ -196,6 +196,8 @@ pub struct TaskPage {
     pub(super) refine: Refine,
     // Status and Project stand under the title.
     pub narrow: bool,
+    // The width of the page.
+    pub room: Pixels,
     // The images that were not added, and how many are on their way.
     pub(super) note: Option<String>,
     pub(super) adding: usize,
@@ -263,6 +265,7 @@ impl TaskPage {
             folded: false,
             refine,
             narrow: false,
+            room: px(0.),
             note: None,
             adding: 0,
             saving: None,
