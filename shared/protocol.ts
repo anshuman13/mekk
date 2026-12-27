@@ -1230,8 +1230,6 @@ export type AttentionItem = {
   since: number;
   prompt: string;
   chatId?: string;
-  sha?: string;
-  fixing?: string;
 };
 
 export const ATTENTION_LABEL: Record<AttentionKind, string> = {

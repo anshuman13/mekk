@@ -28,7 +28,7 @@ import { startSharing } from './board/share.js';
 import { startFinanceSync } from './integrations/finance/financeSync.js';
 import { startSampler } from './usage/sampler.js';
 import { macLabel, peerMacs } from './http/macs.js';
-import type { AttentionItem, ClientMessage, ServerMessage } from '../../shared/protocol.js';
+import type { ClientMessage, ServerMessage } from '../../shared/protocol.js';
 import type { HostLine } from './socket.js';
 import { Ring, frame } from './http/stream.js';
 import { APP_ANSWERS } from './http/chatRoutes.js';
@@ -204,14 +204,8 @@ function attentionSources(extra: string[] = []) {
     edited: idle.map((c) => ({ cwd: c.cwd, chatId: c.id, at: c.lastActive })).sort((a, b) => b.at - a.at),
   };
 }
-const fixChat = (item: AttentionItem) =>
-  host.req<string>({ op: 'ask', cwd: item.cwd, prompt: item.prompt, fresh: true, title: `Fix checks: ${item.title}` });
-const atWork = (chat: string) => {
-  const c = live.chats.get(chat);
-  return !!c && (c.running || c.pending > 0);
-};
 void startFollowing((session) => bySession(session));
-startAttention(attentionSources, fixChat, atWork);
+startAttention(attentionSources);
 startHubBackup();
 // Also without a pull: the APK can be stale from an earlier run. Phones install a new build on app_update.
 const apk = apkShare({

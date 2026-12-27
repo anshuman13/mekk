@@ -18,7 +18,6 @@ import type { PushExtra } from '../../../shared/node/pushPayload.js';
 import { readJson, writeJson } from '../../../shared/node/json.js';
 
 const FILE = path.join(os.homedir(), '.mekk/attention.json');
-const FIXES = path.join(os.homedir(), '.mekk/autofix.json');
 const EVERY = 15 * 60_000;
 const EDIT_AGE = 10 * 60_000;
 const STALE_AFTER = 2 * 24 * 60 * 60_000;
@@ -54,7 +53,7 @@ export function itemsFor(cwd: string, prs: PullRequest[], issues: Issue[], now =
   const out: AttentionItem[] = [];
   const add = (
     kind: Exclude<AttentionKind, 'commit' | 'deploy'>,
-    p: { number: number; title: string; url: string; branch?: string; sha?: string },
+    p: { number: number; title: string; url: string; branch?: string },
   ) =>
     out.push({
       id: `${kind}:${p.url}`,
@@ -66,7 +65,6 @@ export function itemsFor(cwd: string, prs: PullRequest[], issues: Issue[], now =
       url: p.url,
       since: now,
       prompt: promptFor(kind, p),
-      sha: p.sha,
     });
   for (const p of prs) for (const kind of prKinds(p, now)) add(kind, p);
   for (const i of issues) add('issue', i);
@@ -144,13 +142,10 @@ export const pushKind = (kind: AttentionKind) =>
 // One started in Mekk is told by the server that follows it, so it is not told twice.
 const toldByFollow = (it: AttentionItem) => it.kind === 'deploy' && followed(Number(it.id.split(':').pop()));
 
-type Saved = { seen: Record<string, number>; autofix?: string[] | false };
+type Saved = { seen: Record<string, number> };
 
 let items: AttentionItem[] = [];
 let seen = new Map<string, number>();
-let autofix: string[] | false = false;
-let fixer: ((item: AttentionItem) => Promise<string>) | null = null;
-let busy: (chat: string) => boolean = () => false;
 let loaded: Promise<void> | null = null;
 let onChange: (items: AttentionItem[]) => void = () => {
   // Nobody listens until onAttention sets a listener.
@@ -161,8 +156,6 @@ async function load() {
   const saved: Saved | null = await readJson<Saved | null>(FILE, null);
   seeded = saved !== null;
   seen = new Map(Object.entries(saved?.seen ?? {}));
-  autofix = saved?.autofix ?? false;
-  fixes = await loadFixes();
 }
 
 let saving: Promise<void> = Promise.resolve();
@@ -174,7 +167,7 @@ function save() {
       // The previous write already failed and was reported to its caller; this write still runs.
     })
     .then(async () => {
-      await writeJson(FILE, { seen: Object.fromEntries(seen), autofix } satisfies Saved);
+      await writeJson(FILE, { seen: Object.fromEntries(seen) } satisfies Saved);
     });
   return saving;
 }
@@ -206,36 +199,6 @@ export function merge(found: AttentionItem[], now = Date.now()) {
 
 function forgetGone(current: Map<string, AttentionItem>, now: number) {
   for (const id of seen.keys()) if (!current.has(id) && now - (seen.get(id) ?? 0) > FORGET) seen.delete(id);
-}
-
-let fixes = new Map<string, string>();
-
-export async function loadFixes(file = FIXES) {
-  return new Map(Object.entries(await readJson<Record<string, string>>(file, {})));
-}
-
-// One fix chat per failing head commit, and one at a time for a pull request; the commit to chat map is kept in autofix.json. The autofix key in attention.json
-// lists repo names, an empty list means every repo, false or missing turns it off.
-export async function fixCi(
-  list: AttentionItem[],
-  repos: string[] | false,
-  fix: (item: AttentionItem) => Promise<string>,
-  started = fixes,
-  atWork: (chat: string) => boolean = () => false,
-) {
-  if (repos === false) return;
-  const chatFor = async (it: AttentionItem, sha: string) => {
-    if (started.has(sha)) return started.get(sha);
-    // The chat of the commit before still works on it, or waits for you.
-    const before = started.get(it.id);
-    if (before && atWork(before)) return before;
-    if (repos.length && !repos.includes(it.repo)) return '';
-    const chat = await fix(it).catch(() => '');
-    started.set(sha, chat);
-    if (chat) started.set(it.id, chat);
-    return chat;
-  };
-  for (const it of list) if (it.kind === 'ci' && it.sha) it.fixing = (await chatFor(it, it.sha)) || undefined;
 }
 
 // Somebody asks for your review: a press opens the pull request, in a chat of its project.
@@ -299,14 +262,6 @@ async function poll(src: Sources) {
     }),
   ]);
   const fresh = merge(found);
-  if (fixer) {
-    const before = fixes.size;
-    await fixCi(items, autofix, fixer, fixes, busy);
-    if (fixes.size !== before)
-      await writeJson(FIXES, Object.fromEntries([...fixes].filter(([, chat]) => chat))).catch(() => {
-        // The map stays in memory; the next poll that starts a fix writes it again.
-      });
-  }
   if (seeded) for (const it of fresh.filter((i) => !toldByFollow(i))) tell(it, src.chats?.[it.cwd]);
   seeded = true;
   await save().catch(() => {
@@ -316,14 +271,7 @@ async function poll(src: Sources) {
   return items;
 }
 
-// atWork: a fix chat that works or waits for you.
-export function startAttention(
-  src: () => Sources,
-  fix: (item: AttentionItem) => Promise<string>,
-  atWork: (chat: string) => boolean,
-) {
-  fixer = fix;
-  busy = atWork;
+export function startAttention(src: () => Sources) {
   void refreshAttention(src());
   setInterval(() => void refreshAttention(src()), EVERY).unref();
 }

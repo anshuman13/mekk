@@ -1,14 +1,12 @@
 import { afterAll, describe, expect, it, vi } from 'bun:test';
-import { mkdtempSync, promises as realFs, writeFileSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { promises as realFs } from 'node:fs';
 import type { PullRequest } from '../../../shared/protocol.js';
 
 // Bun keeps a module mock for every later test file, so the real module goes back after this one.
 const realFsModule = { ...(await import('node:fs/promises')) };
 afterAll(() => vi.mock('node:fs/promises', () => realFsModule));
 vi.mock('node:fs/promises', () => ({ ...realFs, writeFile: vi.fn(async () => undefined) }));
-const { fixCi, itemsFor, loadFixes, merge, pushKind } = await import('./attention.js');
+const { itemsFor, merge, pushKind } = await import('./attention.js');
 
 const pr = (n: number, p: Partial<PullRequest> = {}): PullRequest => ({
   number: n,
@@ -55,56 +53,6 @@ describe('merge', () => {
     merge(one(), 0);
     merge([], 8 * 24 * 60 * 60_000);
     expect(merge(one(), 8 * 24 * 60 * 60_000 + 1)).toHaveLength(1);
-  });
-});
-
-describe('fixCi', () => {
-  it('starts one fix chat per failing head commit on listed repos', async () => {
-    const fix = vi.fn(async (it: { number: number; id: string }) => `chat${it.number}`);
-    const started = new Map<string, string>();
-    const items = () =>
-      itemsFor('/w/r', [pr(1, { checks: 'failure' }), pr(2, { checks: 'failure', review: 'CHANGES_REQUESTED' })], []);
-    const first = items();
-    await fixCi(first, ['r'], fix, started);
-    expect(fix.mock.calls.map((c) => c[0].id)).toEqual([
-      'ci:https://github.com/o/r/pull/1',
-      'ci:https://github.com/o/r/pull/2',
-    ]);
-    expect(first.map((i) => i.fixing)).toEqual(['chat1', 'chat2', undefined]);
-    const again = items();
-    await fixCi(again, ['r'], fix, started);
-    expect(fix).toHaveBeenCalledTimes(2);
-    expect(again[0].fixing).toBe('chat1');
-    const pushed = itemsFor('/w/r', [pr(1, { checks: 'failure', sha: 'sha1b' })], []);
-    await fixCi(pushed, ['r'], fix, started);
-    expect(fix).toHaveBeenCalledTimes(3);
-  });
-
-  it('keeps to one chat for a pull request while it works or waits for you', async () => {
-    const fix = vi.fn(async () => 'chat1');
-    const started = new Map<string, string>();
-    const failing = (sha: string) => itemsFor('/w/r', [pr(1, { checks: 'failure', sha })], []);
-    let works = true;
-    const run = (list: ReturnType<typeof failing>) => fixCi(list, [], fix, started, () => works);
-    await run(failing('one'));
-    const pushed = failing('two');
-    await run(pushed);
-    expect(fix).toHaveBeenCalledTimes(1);
-    expect(pushed[0].fixing).toBe('chat1');
-    works = false;
-    await run(failing('two'));
-    expect(fix).toHaveBeenCalledTimes(2);
-  });
-
-  it('does not start a second chat for a commit saved before a restart', async () => {
-    const file = path.join(mkdtempSync(path.join(os.tmpdir(), 'autofix-')), 'autofix.json');
-    writeFileSync(file, JSON.stringify({ sha1: 'chat1' }));
-    const fix = vi.fn(async () => 'chat9');
-    const list = itemsFor('/w/r', [pr(1, { checks: 'failure' })], []);
-    await fixCi(list, [], fix, await loadFixes(file));
-    expect(fix).not.toHaveBeenCalled();
-    expect(list[0].fixing).toBe('chat1');
-    expect((await loadFixes(path.join(path.dirname(file), 'none.json'))).size).toBe(0);
   });
 });
 

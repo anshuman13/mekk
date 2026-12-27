@@ -50,7 +50,7 @@ import { savedChanged, remember, saveSoon, saveWhenNew } from './restore/persist
 import type { FreshChat } from './restore/restore.js';
 import type { HostRequest } from './protocol.js';
 import { callTool, toolsFor } from '../agent/tools/index.js';
-import { PROJECT, broadcast, bySession, get, hub, live, push, viewers } from './state.js';
+import { PROJECT, broadcast, bySession, hub, live, push, viewers } from './state.js';
 
 function onChatMessage(chat: AgentSession, m: ServerMessage) {
   broadcast(m, chat);
@@ -521,44 +521,6 @@ export function subtask(chat: AgentSession, text: string, task: string, id: stri
     },
     (err) => chat.system(`Subtask not started: ${errText(err)}`, true),
   );
-}
-
-export async function prompt(
-  cwd: string,
-  text: string,
-  from?: string,
-  fresh = false,
-  choice: Provider = 'claude',
-  model?: string,
-  title = '',
-) {
-  const inherited = from ? get(from)?.state.session : undefined;
-  const runtime = resolveRoute(
-    undefined,
-    choice,
-    inherited?.provider === choice ? inherited.runtime : undefined,
-  ).runtime;
-  const reuse = fresh
-    ? undefined
-    : [...live.values()]
-        .map((l) => l.chat)
-        .filter(
-          (c) =>
-            c.cwd === cwd &&
-            c.driver.provider === choice &&
-            c.state.session.runtime === runtime &&
-            !c.state.session.running &&
-            !c.state.pending.length,
-        )
-        .sort((a, b) => lastActive(b) - lastActive(a))[0];
-  const chat =
-    reuse ??
-    (from
-      ? await newChat(cwd, get(from), undefined, choice, undefined, runtime)
-      : await createChat(cwd, undefined, title, false, choice));
-  if (!reuse) await startModel(chat, model);
-  chat.prompt(text).catch((err) => chat.system(`Not sent: ${errText(err)}`, true));
-  return chat.id;
 }
 
 // Build chat id -> session id of the chat that started it, until the build chat's first session id is known.

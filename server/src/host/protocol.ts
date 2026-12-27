@@ -88,7 +88,6 @@ export type HostRequest =
   | { op: 'delete_old' }
   // The pinned or the muted chats changed.
   | { op: 'pins' }
-  | { op: 'ask'; cwd: string; prompt: string; from?: string; fresh?: boolean; title?: string }
   | { op: 'mcp_add'; id: string; name: string }
   | { op: 'mcp_login'; id: string; name: string }
   | { op: 'rewind_preview'; id: string; prompt: string }
