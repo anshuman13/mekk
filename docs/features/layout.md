@@ -14,8 +14,8 @@ bottom, and the terminal opens over it.
 - **Closing the sidebar**: ⌘B, the toggle, the icon in the Mordin list's title, or a second click on the selected icon. A closed
   Mordin list stays closed on every Mordin page and after a restart, until you open it. The Board's tasks, listed there
   while one is open, close and open with it
-- **Activity bar**: the sidebar toggle, then Mordin, Explorer, Source control, GitHub pull requests and
-  Sessions, then Memory, Sketches, Travel, Finance and Usage, with Settings at the foot. In a low window the
+- **Activity bar**: the sidebar toggle, then Mordin, Explorer, Source control, Going live (only with a deploy service),
+  GitHub pull requests and Sessions, then Memory, Sketches, Travel, Finance and Usage, with Settings at the foot. In a low window the
   icons move closer, and in a very low one the part above Settings scrolls. No page is a web view; only the Sketches preview is
 - **Pages without a list** (Memory, Finance, Travel, Usage, Sketches, Settings, MCP servers, Design system) close the sidebar while
   they show, and it comes back on the next page

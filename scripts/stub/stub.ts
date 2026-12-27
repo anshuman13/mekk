@@ -1508,7 +1508,7 @@ const GET: Record<string, (u: URL) => unknown> = {
     return { who: address === '192.0.2.78' ? 'nobody' : 'stranger' };
   },
   '/api/settings': () => ({
-    deploy: false,
+    deploy: true,
     featureUse: true,
     accountLabels: { main: 'Account 1', alt: 'Account 2', alt2: 'Account 3' },
   }),

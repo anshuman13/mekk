@@ -273,7 +273,12 @@ fn an_icon_shows_its_page_and_is_the_only_one_selected(cx: &mut TestAppContext) 
         (s["page"].clone(), s["sessions"]["icon"].clone())
     };
     let is = |page: &str, icon: &str| (json!(page), json!(icon));
+    assert!(cx.debug_bounds("act-Going live").is_none(), "no deploy service");
+    shell.update(cx, |s, cx| s.sidebar.update(cx, |b, _| b.deploys = true));
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
     for (icon, name) in [
+        ("act-Going live", "deploy"),
         ("act-GitHub pull requests", "github"),
         ("act-memory", "memory"),
         ("act-finance", "finance"),

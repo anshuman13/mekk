@@ -207,10 +207,11 @@ enum Target {
 }
 
 // The activity bar after the sidebar toggle: views, then pages, as web's ActivityBar.
-const VIEWS: [(&str, &str, Target); 5] = [
+const VIEWS: [(&str, &str, Target); 6] = [
     ("sparkle", "Mordin", Target::View(View::Codex)),
     ("files", "Explorer", Target::Page(Page::Files)),
     ("source-control", "Source control", Target::Page(Page::Changes)),
+    ("rocket", "Going live", Target::Page(Page::Deploy)),
     ("github", "GitHub pull requests", Target::Page(Page::GitHub)),
     ("comment-discussion", "Sessions", Target::View(View::Sessions)),
 ];
@@ -268,6 +269,8 @@ pub struct Sidebar {
     // The repos and worktrees, by which the chats stand in projects.
     places: Places,
     _places: Entity<Every>,
+    // The Mac has a deploy service, so Going live has its icon.
+    pub deploys: bool,
     // The personal projects show instead of those of work.
     personal: bool,
     // The archived chats, None until they are read.
@@ -324,6 +327,7 @@ pub struct Listed {
     pins: Vec<String>,
     mutes: Vec<String>,
     places: Places,
+    deploys: bool,
 }
 
 // A chat by name, for the palette.
@@ -499,6 +503,7 @@ impl Sidebar {
             board: None,
             places: Places::default(),
             _places: places,
+            deploys: false,
             personal: false,
             bin: None,
             bin_failed: false,
@@ -530,6 +535,7 @@ impl Sidebar {
             pins: std::mem::take(&mut self.pins),
             mutes: std::mem::take(&mut self.mutes),
             places: std::mem::take(&mut self.places),
+            deploys: self.deploys,
         }
     }
 
@@ -537,6 +543,7 @@ impl Sidebar {
     pub fn bring_back(&mut self, was: Listed, cx: &mut Context<Self>) {
         (self.saved, self.read, self.bin) = (was.saved, was.read, was.bin);
         (self.pins, self.mutes, self.places) = (was.pins, was.mutes, was.places);
+        self.deploys = was.deploys;
         cx.notify();
     }
 
@@ -603,17 +610,19 @@ impl Sidebar {
         cx.spawn(async move |this, cx| {
             let got = cx.background_spawn(async move {
                 let repos = api.repos().ok()?;
-                Some(Places {
+                let settings = api.settings().ok()?;
+                let places = Places {
                     repos,
                     trees: api.worktrees(),
-                    root: api.personal_root(),
-                })
+                    root: settings.personal_root.unwrap_or_default(),
+                };
+                Some((places, settings.deploy))
             });
             let got = got.await;
             let _ = this.update(cx, |s, cx| {
                 // Without an answer the projects stay as they were.
-                if let Some(places) = got.filter(|p| s.places != *p) {
-                    s.places = places;
+                if let Some((places, deploys)) = got.filter(|(p, d)| s.places != *p || s.deploys != *d) {
+                    (s.places, s.deploys) = (places, deploys);
                     cx.notify();
                 }
             });
@@ -1076,7 +1085,10 @@ impl Sidebar {
         let page = self.page;
         if page.is_hub() {
             Some(Target::View(View::Codex))
-        } else if page == Page::GitHub || PAGE_ICONS.iter().any(|(_, p)| *p == page) {
+        } else if page == Page::GitHub
+            || (page == Page::Deploy && self.deploys)
+            || PAGE_ICONS.iter().any(|(_, p)| *p == page)
+        {
             Some(Target::Page(page))
         } else if page.lists_chats() {
             Some(Target::View(View::Sessions))
@@ -1092,7 +1104,8 @@ impl Sidebar {
     fn activity_bar(&self, cx: &Context<Self>) -> Div {
         let c = Theme::of(cx).c;
         let selected = self.selected_icon();
-        let views = VIEWS.iter().map(|&(icon, name, target)| {
+        let shown = |target| self.deploys || target != Target::Page(Page::Deploy);
+        let views = VIEWS.iter().filter(|v| shown(v.2)).map(|&(icon, name, target)| {
             self.activity(name, icon, selected == Some(target), &c)
                 .on_click(cx.listener(move |s, _, _, cx| match target {
                     Target::View(v) => s.show_view(v, cx),

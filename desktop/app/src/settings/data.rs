@@ -16,6 +16,9 @@ pub struct PublicSettings {
     pub providers: Vec<ProviderOption>,
     pub default_provider: Option<String>,
     pub mac_label: Option<String>,
+    pub personal_root: Option<String>,
+    // A deploy service is set up, so Going live has something to show.
+    pub deploy: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
