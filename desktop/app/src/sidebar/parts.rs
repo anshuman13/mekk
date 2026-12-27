@@ -144,15 +144,17 @@ pub fn title(text: &'static str, c: &Colors) -> Div {
         .flex_none()
         .items_center()
         .gap(tokens::SPACE_2)
-        .h(tokens::H_HEADER)
-        .pl(INSET)
+        .h(crate::chat::HEAD_H)
+        .mb(tokens::SPACE_8)
+        .pl(tokens::SPACE_16)
         .pr(tokens::SPACE_8)
+        .border_b_1()
+        .border_color(c.border)
         .child(
             div()
                 .flex_none()
-                .text_size(tokens::TEXT_TITLE)
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(c.fg)
+                .text_color(c.fg_strong)
                 .child(text),
         )
 }
@@ -302,6 +304,90 @@ pub fn nav_row(
                 .whitespace_nowrap()
                 .child(label.into()),
         )
+}
+
+// How far the fill of a row of the window's own list stays from its edges, and its text from that fill.
+pub const EDGE: Pixels = tokens::SPACE_12;
+const PAD: Pixels = tokens::SPACE_8;
+// Where the rows under a folder start, and its sessions.
+pub const UNDER: Pixels = px(31.);
+pub const SESSION: Pixels = px(51.);
+
+// Rows of the list, one under the other.
+pub fn rows() -> Div {
+    div().flex().flex_col().gap(tokens::LINE)
+}
+
+// The quiet name over a section, which folds it.
+pub fn fold_head(id: &'static str, label: &'static str, open: bool, c: &Colors) -> Stateful<Div> {
+    let hover = c.fg;
+    div()
+        .id(id)
+        .debug_selector(move || id.into())
+        .group(kit::ROW_GROUP)
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(tokens::SPACE_4)
+        .h(tokens::H_NAV)
+        .mx(EDGE)
+        .px(PAD)
+        .text_size(tokens::TEXT_META)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(c.fg_muted)
+        .cursor_pointer()
+        .hover(move |d| d.text_color(hover))
+        .child(label)
+        .child(fold(open, c))
+}
+
+pub fn fold(open: bool, c: &Colors) -> Svg {
+    icon(
+        if open { "fold-open" } else { "fold-shut" },
+        tokens::SPACE_12,
+        c.fg_muted,
+    )
+}
+
+// A place to go to, filled when it is open. Without an icon its name stands at the edge of the fill.
+pub fn place_row(
+    id: impl Into<SharedString>,
+    name: Option<&str>,
+    label: impl Into<SharedString>,
+    on: bool,
+    c: &Colors,
+) -> Stateful<Div> {
+    let hover = c.list_hover;
+    let ink = if on { c.fg_strong } else { c.fg_muted };
+    div()
+        .id(id.into())
+        .group(kit::ROW_GROUP)
+        .relative()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(tokens::SPACE_6)
+        .h(tokens::H_NAV)
+        .mx(EDGE)
+        .px(PAD)
+        .rounded(tokens::R_CONTROL)
+        .text_size(tokens::TEXT_SMALL)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(ink)
+        .cursor_pointer()
+        .when(on, |d| d.bg(c.list_selected))
+        .when(!on, |d| d.hover(move |d| d.bg(hover)))
+        .children(name.map(|name| icon(name, tokens::ICON, ink)))
+        .child(kit::cut(label.into()).flex_1().min_w_0())
+}
+
+pub fn count(n: usize, c: &Colors) -> Div {
+    div()
+        .flex_none()
+        .text_size(tokens::TEXT_META)
+        .font_weight(FontWeight::NORMAL)
+        .text_color(c.fg_muted)
+        .child(n.to_string())
 }
 
 // Asks for a folder to start a chat in, and gives its path to `start`.

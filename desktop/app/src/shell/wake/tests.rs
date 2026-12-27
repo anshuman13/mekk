@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::{App, AppContext, Entity, TestAppContext};
 
 use super::{Every, Place, SECOND, Scope, Ticking, every, set, showing, ticking, wait};
-use crate::sidebar::{Page, View};
+use crate::sidebar::Page;
 
 const MINUTE: Duration = Duration::from_secs(60);
 
@@ -17,7 +17,7 @@ fn a_timer_runs_only_while_its_scope_shows() {
         visible,
         active,
         page: Page::Tasks,
-        panel: Some(View::Codex),
+        sidebar: true,
         chat: false,
         shown: Some(t0),
     };
@@ -27,8 +27,12 @@ fn a_timer_runs_only_while_its_scope_shows() {
     assert_eq!(wait(front, Scope::Window), left);
     assert_eq!(wait(front, Scope::Page(Page::Tasks)), left);
     assert_eq!(wait(front, Scope::Page(Page::Home)), None);
-    assert_eq!(wait(front, Scope::Panel(View::Codex)), left);
-    assert_eq!(wait(front, Scope::Panel(View::Sessions)), None);
+    assert_eq!(wait(front, Scope::Sidebar), left);
+    let closed = Place {
+        sidebar: false,
+        ..front
+    };
+    assert_eq!(wait(closed, Scope::Sidebar), None);
     let behind = at(true, false);
     assert_eq!(wait(behind, Scope::Clock), left);
     assert_eq!(wait(behind, Scope::Window), None);
@@ -51,12 +55,12 @@ fn a_timer_runs_only_while_its_scope_shows() {
 fn a_chat_is_watched_only_on_screen_in_the_front_window() {
     let watched = |visible, active, chat| {
         let page = if chat { Page::Chat } else { Page::Home };
-        let (panel, shown) = (None, None);
+        let (sidebar, shown) = (true, None);
         Place {
             visible,
             active,
             page,
-            panel,
+            sidebar,
             chat,
             shown,
         }
@@ -101,7 +105,7 @@ fn a_poll_stops_out_of_sight_and_catches_up_once(cx: &mut TestAppContext) {
     };
     cx.update(front);
     assert_eq!(ran(cx), 0);
-    cx.update(|cx| showing(Page::Board, None, cx));
+    cx.update(|cx| showing(Page::Board, false, cx));
     assert_eq!(ran(cx), 1);
     pass(cx, MINUTE * 2);
     assert_eq!(ran(cx), 3);
@@ -119,8 +123,8 @@ fn a_poll_stops_out_of_sight_and_catches_up_once(cx: &mut TestAppContext) {
     cx.update(front);
     assert_eq!(ran(cx), 5);
     // Another page, and back within the period.
-    cx.update(|cx| showing(Page::Home, None, cx));
-    cx.update(|cx| showing(Page::Board, None, cx));
+    cx.update(|cx| showing(Page::Home, false, cx));
+    cx.update(|cx| showing(Page::Board, false, cx));
     assert_eq!(ran(cx), 5);
     owner.update(cx, |o, cx| o.every.as_ref().unwrap().update(cx, |e, cx| e.due(cx)));
     assert_eq!(ran(cx), 6);
@@ -164,7 +168,7 @@ fn asking_again_waits_for_the_page(cx: &mut TestAppContext) {
     .detach();
     pass(cx, MINUTE);
     assert!(!done.get());
-    cx.update(|cx| showing(Page::Travel, None, cx));
+    cx.update(|cx| showing(Page::Travel, false, cx));
     cx.run_until_parked();
     assert!(done.get());
 }

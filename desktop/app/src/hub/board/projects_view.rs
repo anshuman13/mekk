@@ -480,7 +480,7 @@ impl Board {
 
     fn side_card(&self, at: usize, label: &'static str, rows: Vec<Div>, c: &Colors, cx: &mut Context<Self>) -> Div {
         let folded = self.projects.folded[at];
-        let arrow = if folded { "triangle-right" } else { "triangle-down" };
+        let arrow = if folded { "fold-shut" } else { "fold-open" };
         let head = div()
             .id(label)
             .flex()

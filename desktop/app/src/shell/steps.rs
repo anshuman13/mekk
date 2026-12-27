@@ -122,6 +122,7 @@ impl Shell {
                 .then(|| self.workspace.read(cx).editor.read(cx).walked());
             self.trail.see(here, walked.flatten());
         }
+        self.show_strip(cx);
     }
 
     // False when there is no such place, and then nothing changed.
@@ -134,10 +135,11 @@ impl Shell {
         let mut trail = std::mem::take(&mut self.trail);
         let went = trail.step(back, |to| self.show_place(to, window, cx));
         self.trail = trail;
+        self.show_strip(cx);
         went
     }
 
-    fn show_place(&mut self, to: &Place, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(super) fn show_place(&mut self, to: &Place, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let here = to.chat.is_none() || self.chat_on(to.page, cx) == to.chat.as_deref();
         let open = |id: &String| self.store.read(cx).chats.rows().any(|c| c.id == *id);
         if !here && !to.chat.as_ref().is_some_and(open) {

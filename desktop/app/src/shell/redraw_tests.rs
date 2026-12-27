@@ -10,13 +10,11 @@ use serde_json::{Value, json};
 
 use super::frames::Frames;
 use super::page_text_tests::NOWHERE;
-use super::statusbar::{self, StatusBar};
 use super::titlebar::{self, TitleBar};
 use super::wake;
 use crate::chat::Transcript;
 use crate::net::{Api, StreamEvent};
 use crate::protocol::parse_message;
-use crate::settings::Settings;
 use crate::settings::prefs::{self, Prefs};
 use crate::sidebar::Sidebar;
 use crate::store::{Changed, Drafts, Store};
@@ -26,7 +24,6 @@ struct Root {
     titlebar: Entity<TitleBar>,
     sidebar: Entity<Sidebar>,
     transcript: Entity<Transcript>,
-    statusbar: Entity<StatusBar>,
     frames: Frames,
     // How often the store said that something changed.
     words: usize,
@@ -52,8 +49,7 @@ impl Render for Root {
                     .min_h_0()
                     .child(self.sidebar.clone().cached(fixed().w(side).h_full()))
                     .child(div().flex_1().min_w_0().h_full().child(self.transcript.clone())),
-            )
-            .child(self.statusbar.clone().cached(fixed().w_full().h(statusbar::H)));
+            );
         self.frames.wrap(content)
     }
 }
@@ -83,17 +79,13 @@ impl<'a> Bench<'a> {
         let dir = std::env::temp_dir().join(format!("agentview-redraws-{}", uuid::Uuid::new_v4()));
         let kept = dir.clone();
         let (root, cx) = cx.add_window_view(move |window, cx| {
-            let sidebar = cx.new(|cx| Sidebar::new(s.clone(), window, cx));
+            let sidebar = cx.new(|cx| Sidebar::new(s.clone(), cx));
             let drafts = cx.new(|_| Drafts::open(&dir));
             let transcript = cx.new(|cx| Transcript::new(s.clone(), drafts, window, cx));
-            let (build, setup) = (transcript.read(cx).build(), transcript.read(cx).setup.clone());
-            let settings = cx.new(|cx| Settings::new(s.read(cx).api(), setup, dir.clone(), window, cx));
-            let parts = (sidebar.clone(), build, settings);
             Root {
                 words: 0,
                 _sub: cx.subscribe(&s, |r: &mut Root, _, _: &Changed, _| r.words += 1),
-                titlebar: cx.new(|cx| TitleBar::new(&s, cx)),
-                statusbar: cx.new(|cx| StatusBar::new(s.clone(), parts, window, cx)),
+                titlebar: cx.new(|_| TitleBar::new()),
                 transcript,
                 sidebar,
                 frames: f,
@@ -161,7 +153,7 @@ fn a_tick_draws_only_the_clocks(cx: &mut TestAppContext) {
     b.pass(5000);
     let (frames, drew) = b.drew();
     assert_eq!(frames, 5);
-    assert_eq!(drew, json!({ "working": 5, "statusbar": 5 }));
+    assert_eq!(drew, json!({ "working": 5 }));
 }
 
 #[gpui_kit::test]
@@ -183,7 +175,7 @@ fn an_append_draws_its_row_and_no_other(cx: &mut TestAppContext) {
     }
     let (frames, drew) = b.drew();
     assert!((1..=2).contains(&frames), "{frames} frames");
-    for other in ["sidebar", "titlebar", "statusbar", "composer"] {
+    for other in ["sidebar", "titlebar", "composer"] {
         assert!(drew[other].is_null(), "{drew}");
     }
 }

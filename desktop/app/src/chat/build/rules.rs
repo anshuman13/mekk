@@ -198,7 +198,7 @@ pub struct Notice {
     pub start: bool,
 }
 
-// The build's state, for the list, the line above the box and the status bar.
+// The build's state, for the list, the line above the box and the properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stand {
     Running,

@@ -467,6 +467,13 @@ impl Explorer {
         cx.notify();
     }
 
+    pub fn show_row(&mut self, row: &TreeRow, cx: &mut Context<Self>) {
+        if row.dir && self.expanded.contains(&row.path) {
+            return;
+        }
+        self.click(row, true, cx);
+    }
+
     // A single click previews a file, a double click keeps it open.
     fn click(&mut self, row: &TreeRow, preview: bool, cx: &mut Context<Self>) {
         self.selected = Some(row.path.clone());
@@ -958,7 +965,7 @@ impl Render for Explorer {
             .flex_col()
             .size_full()
             .text_size(tokens::TEXT_BODY)
-            .child(parts::title("Explorer", &c))
+            .child(parts::title("Files", &c))
             .child(files_header)
             .child(repo)
             .children(chosen)

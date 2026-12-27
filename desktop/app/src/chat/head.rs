@@ -308,11 +308,11 @@ pub fn title(store: &Store) -> String {
 }
 
 // The height of the chat's name with the line under it, so nothing moves when a new chat opens.
-pub const HEAD_H: Pixels = px(49.);
+pub const HEAD_H: Pixels = px(45.);
 
 // Find, and the menu of the last reply with the way to All work.
 pub(super) fn tools(work: &Entity<AllWork>, c: &Colors, cx: &Context<Transcript>, store: &Store) -> Vec<AnyElement> {
-    let find = kit::icon_button("chat-find", "search", "Find in chat (⌘F)", c)
+    let find = kit::icon_button("chat-find", "Find in chat (⌘F)", "search", c)
         .debug_selector(|| "chat-find".into())
         .tip("Find in chat (⌘F)")
         .on_click(cx.listener(|t, _, window, cx| t.open_find(window, cx)));
@@ -332,12 +332,16 @@ pub fn header(
     store: &Entity<Store>,
     saved: &[SavedSession],
     tools: Vec<AnyElement>,
+    // It lies over a page, and whether the cards beside it say the branch.
+    (floats, railed): (bool, bool),
     c: &Colors,
     cx: &App,
 ) -> AnyElement {
     let chats = &store.read(cx).chats;
     let me = chats.live.iter().find(|l| l.id == chats.session.id);
     let title = title(store.read(cx));
+    let cwd = chats.session.cwd.as_deref().map(super::start::rules::name);
+    let folder = cwd.filter(|f| !f.is_empty()).map(str::to_owned);
     let from = started_from(
         saved,
         chats.session.session_id.as_deref(),
@@ -383,6 +387,18 @@ pub fn header(
                     .on_click(open(session)),
             )
         })
+        .children(folder.filter(|_| !floats).map(|folder| {
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(tokens::SPACE_8)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(c.fg_strong)
+                .child(icon("folder", tokens::ICON, c.fg_muted))
+                .child(folder)
+                .child(div().text_color(c.fg_muted).child("›"))
+        }))
         .child(
             div().id("chat-title").flex_1().min_w_0().tip(title.clone()).child(
                 div()
@@ -394,7 +410,7 @@ pub fn header(
                     .child(title),
             ),
         )
-        .children(branch_text(&chats.session).map(|text| {
+        .children(branch_text(&chats.session).filter(|_| !railed && !floats).map(|text| {
             let folder = chats.session.rest.get("workDir").and_then(Value::as_str);
             let folder = folder.or(chats.session.cwd.as_deref()).unwrap_or_default().to_owned();
             div()

@@ -1,11 +1,10 @@
 # Layout and grid
 
 ## The window
-- The desktop window has the activity bar, the sidebar (300px, at most 30% of the window), the page or editor,
-  the chat, and a 22px status bar. It is at least 800 by 500px.
-- The title, activity and status bars sit on the chrome surface, the sidebar and tab strips on the sidebar surface, pages
-  and the chat on the page surface, and the terminal and tool output on the panel surface.
-- The chat stays at the right of every page. In a window too narrow for the page or the editor and the chat, it is hidden.
+- The desktop window has a 42px strip of tabs, the sidebar (244px), the page and a 36px footer. It is at least 800 by 500px.
+- The strip, the sidebar and the footer share the chrome surface. The page is a panel on the page surface with rounded corners, a border and 8px
+  beside it. The terminal and tool output are on the panel surface.
+- The chat lies over the page as a panel, 457 by at most 686px, on the card surface. As a page of its own it has the whole panel.
 - The phone has one column with a tab bar of pills (the tabs share one, Sessions has its own), a rail from 600dp, and pages in a centred column of at most 760dp.
 
 ## Narrow pages

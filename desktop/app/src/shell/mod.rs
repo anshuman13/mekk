@@ -2,6 +2,7 @@
 // bridge. Views go inside `Shell`.
 pub mod away;
 pub mod bridge;
+pub mod dock;
 pub mod frame;
 pub mod frames;
 pub mod history;
@@ -9,12 +10,13 @@ pub mod instance;
 pub mod link;
 pub mod menubar;
 mod quick;
+pub mod rail;
 mod repeat;
 mod root;
 mod settle;
-mod statusbar;
 mod steps;
 pub mod system;
+mod tabs;
 mod titlebar;
 pub(crate) mod update;
 pub mod wake;
@@ -64,8 +66,9 @@ use crate::sidebar::{
     self, AllChats, ClickedAgain, ListClicked, ListPage, OpenSelected, PAGES, Page, RowState, Sidebar, Started,
 };
 use crate::sketches::{self, Sketches, rules::is_sketch_path};
-use crate::store::{Changed, Drafts, LookAtPage, ShowFile, ShowRange, Store, UNDO};
+use crate::store::{Changed, Drafts, LookAtPage, ShowFile, ShowRange, Stale, Store, UNDO};
 use crate::theme::{Colors, Theme, keys, kit, tokens};
+use crate::time::now_ms;
 use crate::travel::{self, Travel};
 use crate::workspace::changes::Leads;
 use crate::workspace::editor::Placed;
@@ -79,10 +82,9 @@ use history::{Place, Trail};
 use quick::QuickEntry;
 use root::Root;
 use settle::{Seen, Settle};
-use statusbar::StatusBar;
 use titlebar::TitleBar;
-use update::Restart;
 use update::restart::{self, Return};
+use update::{AppUpdate, Restart};
 use words::Hit;
 
 actions!(
@@ -104,6 +106,14 @@ actions!(
         Back,
         Forward,
         UndoLast,
+        NewTab,
+        CloseTab,
+        CloseOtherTabs,
+        ReopenTab,
+        NextTab,
+        PrevTab,
+        HideChat,
+        ShowFullChat,
         Quit
     ]
 );
@@ -119,7 +129,10 @@ pub struct Shell {
     store: Entity<Store>,
     titlebar: Entity<TitleBar>,
     sidebar: Entity<Sidebar>,
-    statusbar: Entity<StatusBar>,
+    update: Entity<AppUpdate>,
+    // The chat over a page, None while it is closed.
+    dock: Option<dock::Dock>,
+    linked: bool,
     transcript: Entity<Transcript>,
     workspace: Entity<Workspace>,
     hub: Entity<Hub>,
@@ -171,6 +184,7 @@ pub struct Shell {
     save: Option<Task<()>>,
     frames: Frames,
     trail: Trail,
+    tabs: tabs::Tabs,
     // The file Back or Forward shows once its chat is here.
     going: Option<Place>,
     // The edge that shows the swipe's arrow: true for back.
@@ -201,6 +215,12 @@ fn bindings() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-n", NewChat, None),
         KeyBinding::new("cmd-shift-n", NextChat, None),
         // They come before the code editor's outdent and indent, which Tab keeps.
+        KeyBinding::new("cmd-t", NewTab, None),
+        KeyBinding::new("cmd-w", CloseTab, None),
+        KeyBinding::new("cmd-alt-w", CloseOtherTabs, None),
+        KeyBinding::new("cmd-shift-t", ReopenTab, None),
+        KeyBinding::new("ctrl-tab", NextTab, None),
+        KeyBinding::new("ctrl-shift-tab", PrevTab, None),
         KeyBinding::new("cmd-[", Back, None),
         KeyBinding::new("cmd-]", Forward, None),
         // A field, the editor and the terminal keep their own.
@@ -432,12 +452,14 @@ impl Shell {
     }
 
     fn new(store: Entity<Store>, quick: QuickEntry, dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let sidebar = cx.new(|cx| Sidebar::new(store.clone(), window, cx));
+        let sidebar = cx.new(|cx| Sidebar::new(store.clone(), cx));
         let drafts = cx.new(|_| Drafts::open(&dir));
         let needs = cx.new(|cx| Needs::new(store.clone(), sidebar.clone(), cx));
         let transcript = cx.new(|cx| Transcript::new(store.clone(), drafts.clone(), window, cx));
         let build = transcript.read(cx).build();
         let workspace = cx.new(|cx| Workspace::new(store.clone(), dir.clone(), window, cx));
+        let rail = cx.new(|cx| rail::Rail::new(store.clone(), sidebar.clone(), build, workspace.clone(), cx));
+        transcript.update(cx, |t, _| t.rail = Some(rail.into()));
         let hub = Hub::open(store.read(cx).api(), dir.clone(), cx);
         let setup = transcript.read(cx).setup.clone();
         let summary = cx.new(|cx| Summary::new(hub.clone(), cx));
@@ -461,9 +483,13 @@ impl Shell {
         let mcp = cx.new(|cx| McpPage::new(store.read(cx).api(), store.clone(), window, cx));
         let usage = cx.new(|cx| UsagePage::new(store.read(cx).api(), cx));
         let settings = cx.new(|cx| Settings::new(store.read(cx).api(), setup.clone(), dir.clone(), window, cx));
-        let parts = (sidebar.clone(), build, settings.clone());
-        let statusbar = cx.new(|cx| StatusBar::new(store.clone(), parts, window, cx));
-        let update = statusbar.read(cx).update.clone();
+        let update = cx.new(AppUpdate::new);
+        sidebar.update(cx, |s, cx| {
+            s.settings = Some(settings.clone());
+            s.update = Some(update.clone());
+            cx.observe(&update, |_, _, cx| cx.notify()).detach();
+        });
+        let titlebar = cx.new(|_| TitleBar::new());
         let design = cx.new(|cx| Design::new(window, cx));
         let sketches = cx.new(|cx| Sketches::new(store.read(cx).api(), store.clone(), window, cx));
         let chat_list = cx.new(|cx| ListPage::new(sidebar.clone(), window, cx));
@@ -536,6 +562,15 @@ impl Shell {
             cx.subscribe_in(&sidebar, window, |s, _, ev: &ListClicked, window, cx| {
                 s.show_list(ev.0, window, cx)
             }),
+            cx.subscribe_in(&titlebar, window, |s, _, ask: &titlebar::Ask, window, cx| match *ask {
+                titlebar::Ask::Pick(i) => s.pick_tab(i, window, cx),
+                titlebar::Ask::Close(i) => s.close_tab(i, window, cx),
+                titlebar::Ask::CloseOthers(i) => s.close_others(i, window, cx),
+                titlebar::Ask::CloseAfter(i) => s.close_after(i, window, cx),
+                titlebar::Ask::Pin(i) => s.pin_tab(i, cx),
+                titlebar::Ask::Copy(i) => s.copy_tab(i, window, cx),
+                titlebar::Ask::Recent(i) => s.go_recent(i, window, cx),
+            }),
             cx.subscribe_in(&editor, window, |s, _, _: &Placed, window, cx| s.trace(window, cx)),
             cx.subscribe(&explorer, |s, _, ev: &ShowFiles, cx| {
                 let mut prefs = Prefs::of(cx).clone();
@@ -547,8 +582,8 @@ impl Shell {
                 prefs::apply(prefs, cx);
             }),
             cx.subscribe(&explorer, |s, _, ev: &Moved, cx| {
-                let chat = s.workspace.read(cx).chat();
-                s.trail.moved(chat, &ev.from, ev.to.as_deref());
+                let chat = s.workspace.read(cx).chat().to_owned();
+                s.file_moved(&chat, &ev.from, ev.to.as_deref());
             }),
             cx.subscribe_in(&terminal, window, |s, _, _: &Folded, window, cx| {
                 s.leave_terminal(false, window, cx);
@@ -573,6 +608,21 @@ impl Shell {
             cx.subscribe_in(&setup, window, |s, _, show: &ShowSettings, window, cx| {
                 s.show_settings(show.0, window, cx)
             }),
+            cx.subscribe_in(&store, window, |s, store, _: &Changed, window, cx| {
+                let linked = store.read(cx).linked;
+                if !std::mem::replace(&mut s.linked, linked) && linked {
+                    s.settings.update(cx, |p, cx| p.load_macs(window, cx));
+                    s.update.update(cx, |u, cx| u.look(cx));
+                }
+                s.show_strip(cx);
+            }),
+            cx.subscribe(&store, |s, _, stale: &Stale, cx| {
+                if *stale == Stale::DesktopApp {
+                    s.update.update(cx, |u, cx| u.look(cx));
+                }
+            }),
+            cx.observe(&hub, |s, _, cx| s.count_places(cx)),
+            cx.observe(&pulls, |s, _, cx| s.count_places(cx)),
             cx.subscribe(&update, |s, _, ask: &Restart, cx| s.restart(ask.quiet, cx)),
             cx.subscribe_in(&home, window, |s, _, open: &OpenMeeting, window, cx| {
                 s.visit_meeting(open, window, cx)
@@ -798,12 +848,14 @@ impl Shell {
         }));
         Theme::sync_components(window, cx);
         wake::window(window, cx);
-        wake::showing(Page::Chat, sidebar.read(cx).panel(), cx);
+        wake::showing(Page::Chat, sidebar.read(cx).shown, cx);
         Self {
-            titlebar: cx.new(|cx| TitleBar::new(&store, cx)),
+            titlebar,
             store,
             sidebar,
-            statusbar,
+            update,
+            dock: None,
+            linked: false,
             transcript,
             workspace,
             hub,
@@ -849,6 +901,7 @@ impl Shell {
             save: None,
             frames,
             trail: Trail::default(),
+            tabs: tabs::Tabs::default(),
             going: None,
             edge: None,
             _subs: subs,
@@ -886,7 +939,7 @@ impl Shell {
             return;
         };
         let back = Return {
-            built: self.statusbar.read(cx).update.read(cx).built.clone(),
+            built: self.update.read(cx).built.clone(),
             page: self.page.name().into(),
             chat: self.store.read(cx).chat_id().to_owned(),
             quiet,
@@ -900,9 +953,12 @@ impl Shell {
     // The Mordin list and the folds of the projects stay as you left them, also after a restart.
     fn keep_sidebar(&self, cx: &mut Context<Self>) {
         let (sidebar, prefs) = (self.sidebar.read(cx), Prefs::of(cx));
-        if prefs.mordin_closed != sidebar.mordin_closed || prefs.folds != sidebar.folds {
+        if (prefs.mordin_folded, prefs.sessions_folded) != (sidebar.mordin_folded, sidebar.sessions_folded)
+            || prefs.folds != sidebar.folds
+        {
             let prefs = Prefs {
-                mordin_closed: sidebar.mordin_closed,
+                mordin_folded: sidebar.mordin_folded,
+                sessions_folded: sidebar.sessions_folded,
                 folds: sidebar.folds.clone(),
                 ..Prefs::of(cx).clone()
             };
@@ -912,11 +968,11 @@ impl Shell {
     }
 
     fn follow_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (page, panel) = {
+        let (page, shown) = {
             let s = self.sidebar.read(cx);
-            (s.page, s.panel())
+            (s.page, s.shown)
         };
-        wake::showing(page, panel, cx);
+        wake::showing(page, shown, cx);
         let left = std::mem::replace(&mut self.page, page);
         if left == page {
             return;
@@ -927,13 +983,14 @@ impl Shell {
         if left == Page::Board {
             self.board.update(cx, |b, cx| b.left(window, cx));
         }
+        self.fit_dock(cx);
         self.now_on = None;
         self.note.clear();
         if left == Page::Tasks && self.tasks.update(cx, |t, cx| t.leave_add(cx)) {
             self.note.say_kept();
         }
         // The mic button goes off the screen with the chat, so the microphone closes.
-        if !self.chat_in_view(window, cx) {
+        if !self.chat_in_view() {
             let composer = self.transcript.read(cx).composer.clone();
             composer.update(cx, |c, cx| c.stop_voice(cx));
         }
@@ -999,8 +1056,7 @@ impl Shell {
             self.deploy.read(cx).focus.clone().focus(window, cx);
         }
         if page == Page::GitHub {
-            let listed = self.sidebar.read(cx).lists_page();
-            let focus = self.pulls.read(cx).takes_keys(listed);
+            let focus = self.pulls.read(cx).takes_keys(true);
             focus.focus(window, cx);
         }
         if page == Page::Mcp {
@@ -1082,7 +1138,7 @@ impl Shell {
             let sent = sent.await;
             let _ = this.update_in(cx, |s, window, cx| {
                 if sent.is_ok() {
-                    s.sidebar.update(cx, |b, cx| b.open_page(Page::Chat, cx));
+                    s.open_dock(Some(dock::Dock::Chat), window, cx);
                 }
                 done(s, sent, window, cx);
             });
@@ -1208,7 +1264,7 @@ impl Shell {
     fn show_file(&mut self, file: &ShowFile, window: &mut Window, cx: &mut Context<Self>) {
         let chat = matches!(self.page, Page::Chat | Page::Sketches) || self.page.is_workspace();
         let typing = self.transcript.read(cx).composer.read(cx).has_keys(window, cx);
-        if !chat && !(typing && self.chat_in_view(window, cx)) {
+        if !chat && !(typing && self.chat_in_view()) {
             return;
         }
         if !is_sketch_path(&file.path) {
@@ -1368,8 +1424,9 @@ impl Shell {
 
     fn focus_composer(&mut self, _: &FocusComposer, window: &mut Window, cx: &mut Context<Self>) {
         self.close_overlay(window, cx);
-        if !self.chat_in_view(window, cx) {
-            self.sidebar.update(cx, |s, cx| s.open_page(Page::Chat, cx));
+        // The sidebar may have gone to the chat's page before the window has.
+        if !self.chat_alone() && self.sidebar.read(cx).page != Page::Chat {
+            return self.open_dock(None, window, cx);
         }
         self.transcript.update(cx, |t, cx| t.uncover(cx));
         let composer = self.transcript.read(cx).composer.clone();
@@ -1401,7 +1458,7 @@ impl Shell {
 
     // Page Up, Page Down and End for the transcript, when it is what the window shows.
     fn in_chat(&self, cx: &mut Context<Self>, act: impl FnOnce(&mut Transcript, &mut Context<Transcript>)) {
-        if self.chat_alone(cx) {
+        if self.chat_alone() {
             self.transcript.update(cx, act);
         } else {
             cx.propagate();
@@ -1411,11 +1468,11 @@ impl Shell {
     // The editor's own ⌘F comes first when it has the keys, and the chat's beside a page when they are in the chat.
     fn find_in_chat(&mut self, _: &FindInChat, window: &mut Window, cx: &mut Context<Self>) {
         self.close_overlay(window, cx);
-        let first = self.chat_alone(cx) || self.page.is_workspace();
+        let first = self.chat_alone() || self.page.is_workspace();
         if !first && self.find_on_page(window, cx) {
             return;
         }
-        if self.chat_in_view(window, cx) {
+        if self.chat_in_view() {
             self.open_chat_find(window, cx);
         } else {
             cx.propagate();
@@ -1476,7 +1533,7 @@ impl Shell {
             Page::Finance => &self.finance.read(cx).focus,
             Page::Travel => &self.travel.read(cx).focus,
             Page::Deploy => &self.deploy.read(cx).focus,
-            Page::GitHub => return Some(self.pulls.read(cx).takes_keys(self.sidebar.read(cx).lists_page())),
+            Page::GitHub => return Some(self.pulls.read(cx).takes_keys(true)),
             Page::Mcp => &self.mcp.read(cx).focus,
             Page::Usage => &self.usage.read(cx).focus,
             Page::Settings => &self.settings.read(cx).focus,
@@ -1578,25 +1635,13 @@ impl Shell {
         .detach();
     }
 
-    // The chat has the whole page: its own, or a workspace page with nothing open.
-    fn chat_alone(&self, cx: &App) -> bool {
-        self.page == Page::Chat || (self.page.is_workspace() && self.workspace.read(cx).is_bare())
+    // The chat has the whole page.
+    fn chat_alone(&self) -> bool {
+        self.page == Page::Chat
     }
 
-    // The chat's width at the right of the page, none when it has the page to itself or both do not fit.
-    fn chat_beside(&self, room: Pixels, cx: &App) -> Option<f32> {
-        let width = if self.page.is_workspace() {
-            beside_width
-        } else {
-            page_chat_width
-        };
-        width(f32::from(room)).filter(|_| !self.chat_alone(cx) && self.page != Page::Away)
-    }
-
-    fn chat_in_view(&self, window: &Window, cx: &App) -> bool {
-        let wide = window.viewport_size().width;
-        let room = wide - self.sidebar.read(cx).width(wide);
-        self.chat_alone(cx) || self.chat_beside(room, cx).is_some()
+    fn chat_in_view(&self) -> bool {
+        self.chat_alone() || self.docked() == Some(dock::Dock::Chat)
     }
 
     // New sketch: the chat's composer starts the command.
@@ -1623,6 +1668,19 @@ impl Shell {
         }
         self.sidebar.update(cx, |s, cx| s.open_page(Page::Files, cx));
         true
+    }
+
+    // The numbers beside Tasks and Pull requests: due by the end of today, and waiting for your review.
+    fn count_places(&mut self, cx: &mut Context<Self>) {
+        let tasks = tasks::pages::of_today(self.hub.read(cx).rows("items"), now_ms());
+        let asked = self.pulls.read(cx).prs.iter().filter(|p| p.review_requested).count();
+        let counts = [(Page::Tasks.name(), tasks), (Page::GitHub.name(), asked)].into();
+        if self.sidebar.read(cx).counts != counts {
+            self.sidebar.update(cx, |s, cx| {
+                s.counts = counts;
+                cx.notify();
+            });
+        }
     }
 
     fn toggle_sidebar(&mut self, _: &ToggleSidebar, _: &mut Window, cx: &mut Context<Self>) {
@@ -1763,7 +1821,7 @@ impl Shell {
             "running": store.chats.session.running == Some(true),
             "pending": store.chats.pending.iter().map(|p| p.id()).collect::<Vec<_>>(),
             "page": self.page.name(),
-            "chatAlone": self.chat_alone(cx),
+            "chatAlone": self.chat_alone(),
             "rows": store.chats.rows().map(|c| json!({ "id": c.id, "title": c.title, "state": sidebar::row_state(c).map(RowState::name) })).collect::<Vec<_>>(),
             "sessions": self.sidebar.read(cx).bridge_state(cx),
             "pages": std::iter::once("chat").chain(PAGES.iter().map(|p| p.0.name())).collect::<Vec<_>>(),
@@ -1810,7 +1868,7 @@ impl Shell {
         state["allChats"] = self.all_chats.read(cx).bridge_state(cx);
         state["note"] = json!(self.note.text);
         state["palette"] = self.palette.read(cx).bridge_state(cx);
-        state["appUpdate"] = self.statusbar.read(cx).update.read(cx).state_json();
+        state["appUpdate"] = self.update.read(cx).state_json();
         state
     }
 }
@@ -1818,19 +1876,9 @@ impl Shell {
 // Where the command menu and Go to file start.
 const OVER_TOP: Pixels = px(64.);
 
-// Their height: `most`, or what a low window has above the status bar.
+// Their height: `most`, or what a low window has above the footer.
 pub fn over_h(most: Pixels, window: &Window) -> Pixels {
-    most.min(window.viewport_size().height - OVER_TOP - statusbar::H - tokens::SPACE_8)
-}
-
-// The chat's width beside the editor in `room`: 574 with at least 320 left for the editor, none when both do not fit.
-fn beside_width(room: f32) -> Option<f32> {
-    (room >= 640.).then(|| (room - 320.).min(574.))
-}
-
-// The chat's width beside any other page: a good third of `room`, so the page keeps most of it.
-fn page_chat_width(room: f32) -> Option<f32> {
-    (room >= 640.).then(|| (room * 0.38).clamp(300., 480.).floor())
+    most.min(window.viewport_size().height - OVER_TOP - dock::FOOT_H - tokens::SPACE_8)
 }
 
 // Moves the pointer and draws a frame, so the hover is painted before what comes next: menus take the click then, and a
@@ -2035,15 +2083,10 @@ fn open(shell: &Entity<Shell>, id: &str, window: &mut Window, cx: &mut App) -> (
             let pages: Vec<&str> = PAGES.iter().map(|p| p.0.name()).collect();
             return (404, format!("no page or chat {id}. Pages: chat, {}", pages.join(", ")));
         }
-        s.sidebar.update(cx, |b, cx| {
-            match (page, chat) {
-                (Some(page), _) => b.open_page(page, cx),
-                (None, Some(c)) if c.open => b.open_chat(id, cx),
-                (None, _) => b.open_saved(id, cx),
-            }
-            if page.is_none_or(|p| p == Page::Chat) {
-                b.show_chats(cx);
-            }
+        s.sidebar.update(cx, |b, cx| match (page, chat) {
+            (Some(page), _) => b.open_page(page, cx),
+            (None, Some(c)) if c.open => b.open_chat(id, cx),
+            (None, _) => b.open_saved(id, cx),
         });
         (200, format!("opened {id}"))
     })
@@ -2218,11 +2261,11 @@ impl Render for Shell {
         let c = Theme::of(cx).c;
         let wide = window.viewport_size().width;
         let side = self.sidebar.read(cx).width(wide);
-        let room = wide - side;
-        let alone = self.chat_alone(cx);
-        // The chat sits at the right of every page.
-        let width = self.chat_beside(room, cx);
-        let left = room - px(width.unwrap_or(0.));
+        // The page is a panel with a margin around it.
+        let edge = if side == px(0.) { tokens::SPACE_8 } else { px(0.) };
+        let room = wide - side - edge - tokens::SPACE_8 - tokens::LINE * 2.;
+        let alone = self.chat_alone();
+        let left = room;
         let main = match self.page {
             _ if alone => self.transcript.clone().into_any_element(),
             Page::Sketches => self.sketches.clone().into_any_element(),
@@ -2261,7 +2304,27 @@ impl Render for Shell {
             Page::Files | Page::Search | Page::Changes => self.workspace.clone().into_any_element(),
             Page::Away => self.away_page(cx),
         };
-        let shows = alone || width.is_some();
+        // A page's own list stands at its left, and fills it while nothing is open.
+        let bare = self.page.is_workspace() && self.workspace.read(cx).is_bare();
+        let main = match self.sidebar.read(cx).own_pane().cloned() {
+            Some(pane) if bare => pane.into_any_element(),
+            Some(pane) => div()
+                .flex()
+                .size_full()
+                .child(
+                    div()
+                        .flex_none()
+                        .w(tokens::W_LIST.min(left * 0.4))
+                        .h_full()
+                        .border_r_1()
+                        .border_color(c.border)
+                        .child(pane),
+                )
+                .child(div().flex_1().min_w_0().h_full().child(main))
+                .into_any_element(),
+            None => main,
+        };
+        let shows = self.chat_in_view();
         if self.chat_shows != shows {
             self.chat_shows = shows;
             cx.defer(move |cx| wake::showing_chat(shows, cx));
@@ -2287,37 +2350,12 @@ impl Render for Shell {
             let chat = self.transcript.clone();
             cx.defer(move |cx| chat.update(cx, |t, cx| t.set_clear(chat_clear, cx)));
         }
-        let chat = width.map_or(room, px);
         // Only where it shows: a view touched here redraws the window whenever it changes.
-        if shows {
-            self.transcript.update(cx, |t, _| t.room = chat);
+        if alone {
+            self.transcript.update(cx, |t, _| (t.room, t.floats) = (room, false));
         }
-        let beside = width.map(|w| {
-            div()
-                .flex_none()
-                .w(px(w))
-                .h_full()
-                .border_l_1()
-                .border_color(c.border)
-                // With the keys in the chat, its shortcuts come before those of the page.
-                .on_action(cx.listener(|s, _: &FindInChat, window, cx| {
-                    s.close_overlay(window, cx);
-                    s.open_chat_find(window, cx);
-                }))
-                .on_action(cx.listener(|s, _: &chat::PageUp, window, cx| {
-                    s.transcript.update(cx, |t, cx| t.page(true, window, cx))
-                }))
-                .on_action(cx.listener(|s, _: &chat::PageDown, window, cx| {
-                    s.transcript.update(cx, |t, cx| t.page(false, window, cx))
-                }))
-                .on_action(cx.listener(|s, _: &chat::ToLatest, _, cx| s.transcript.update(cx, |t, cx| t.to_latest(cx))))
-                .on_action(cx.listener(|s, _: &chat::Allow, _, cx| s.transcript.update(cx, |t, cx| t.allow(false, cx))))
-                .on_action(
-                    cx.listener(|s, _: &chat::AlwaysAllow, _, cx| s.transcript.update(cx, |t, cx| t.allow(true, cx))),
-                )
-                .on_action(cx.listener(|s, _: &chat::Deny, _, cx| s.transcript.update(cx, |t, cx| t.refuse(cx))))
-                .child(self.transcript.clone())
-        });
+        let over_page = self.dock_el(window, &c, cx);
+        let foot = self.foot_el(&c, cx);
         let switcher = self.workspace.read(cx).switcher.clone();
         let shown = if self.palette.read(cx).open {
             Some(self.palette.clone().into_any_element())
@@ -2342,7 +2380,7 @@ impl Render for Shell {
             .flex()
             .flex_col()
             .size_full()
-            .bg(c.surf_bg)
+            .bg(c.surf_chrome)
             .text_color(c.fg)
             .text_size(tokens::TEXT_BODY)
             .relative()
@@ -2373,6 +2411,14 @@ impl Render for Shell {
             .on_action(cx.listener(Self::undo_last))
             .on_action(cx.listener(Self::on_back))
             .on_action(cx.listener(Self::on_forward))
+            .on_action(cx.listener(Self::hide_chat))
+            .on_action(cx.listener(Self::show_full_chat))
+            .on_action(cx.listener(Self::new_tab))
+            .on_action(cx.listener(Self::close_this_tab))
+            .on_action(cx.listener(Self::close_other_tabs))
+            .on_action(cx.listener(Self::reopen_tab))
+            .on_action(cx.listener(Self::next_tab))
+            .on_action(cx.listener(Self::prev_tab))
             .child(self.gestures(cx))
             // Its own element, so a click beside a control does not take the focus from the page.
             .child(div().absolute().track_focus(&self.focus))
@@ -2389,12 +2435,19 @@ impl Render for Shell {
                             .flex_col()
                             .flex_1()
                             .min_w_0()
+                            .pl(edge)
                             .children(self.line_el(cx))
                             .child(
                                 div()
                                     .flex()
                                     .flex_1()
                                     .min_h_0()
+                                    .mr(tokens::SPACE_8)
+                                    .rounded(tokens::R_CARD)
+                                    .border_1()
+                                    .border_color(c.border)
+                                    .bg(c.surf_bg)
+                                    .overflow_hidden()
                                     .child(
                                         div()
                                             .flex()
@@ -2409,17 +2462,13 @@ impl Render for Shell {
                                                     .min_h_0()
                                                     .child(kit::noted(main, note))
                                                     .children((!alone).then(page_picture::pane).flatten()),
-                                            )
-                                            // Only where the chat has no room. The Board has New task, and a sketch its own field.
-                                            .when(self.page.is_hub() && !self.page.has_board() && !shows, |d| {
-                                                d.child(self.ask.clone())
-                                            }),
-                                    )
-                                    .children(beside),
-                            ),
+                                            ),
+                                    ),
+                            )
+                            .child(foot),
                     ),
             )
-            .child(self.statusbar.clone().cached(fixed().w_full().h(statusbar::H)))
+            .children(over_page)
             .children(overlay)
             .children(self.edge.map(|back| kit::swipe_arrow(back, &c)));
         self.frames.wrap(content)

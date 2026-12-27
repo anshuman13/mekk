@@ -369,7 +369,7 @@ impl Workspace {
 
     // Reads Source control while it shows, else when it does. `now` reads it anyway.
     fn read_changes(&mut self, now: bool, cx: &mut Context<Self>) {
-        self.late = !now && !wake::on_page(Page::Changes, cx);
+        self.late = !now && !wake::on_page(Page::Changes, cx) && !wake::on_page(Page::Chat, cx);
         if !self.late {
             self.changes.update(cx, |c, cx| c.refresh(cx));
         }

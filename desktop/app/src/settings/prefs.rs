@@ -42,8 +42,11 @@ pub struct Prefs {
     pub mac: String,
     // Every Mac this one has used or found.
     pub macs: Vec<KnownMac>,
-    // The Mordin list in the sidebar.
-    pub mordin_closed: bool,
+    // The sections of the sidebar.
+    pub mordin_folded: bool,
+    pub sessions_folded: bool,
+    // The cards at the right of a session.
+    pub rail_hidden: bool,
     // The projects in Sessions you folded or opened, by folder.
     pub folds: BTreeMap<String, bool>,
     // What the Explorer shows of a project, by folder, when it is not every file.
@@ -61,7 +64,9 @@ impl Default for Prefs {
             word_wrap: true,
             mac: String::new(),
             macs: Vec::new(),
-            mordin_closed: false,
+            mordin_folded: false,
+            sessions_folded: false,
+            rail_hidden: false,
             folds: BTreeMap::new(),
             files_shown: BTreeMap::new(),
         }

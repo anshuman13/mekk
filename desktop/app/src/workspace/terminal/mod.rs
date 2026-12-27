@@ -328,6 +328,15 @@ impl Terminal {
         .detach();
     }
 
+    // The end of what the shown terminal has on its screen.
+    pub fn last_lines(&self, most: usize, cx: &App) -> Vec<String> {
+        let mut lines = self.pane(cx).map(|p| p.read(cx).screen(cx)).unwrap_or_default();
+        while lines.last().is_some_and(|l| l.is_empty()) {
+            lines.pop();
+        }
+        lines.split_off(lines.len().saturating_sub(most))
+    }
+
     pub fn bridge_state(&self, cx: &App) -> serde_json::Value {
         let pane = self.pane(cx);
         json!({

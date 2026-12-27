@@ -45,7 +45,7 @@ use composer::ask::{AskCard, Asks};
 use find::{Find, FindPage};
 use findings::Findings;
 use fitted::Fitted;
-pub use head::permission;
+pub use head::{HEAD_H, permission};
 use running::Running;
 use start::Start;
 pub use start::rules::permitted;
@@ -72,7 +72,9 @@ use crate::net::SavedSession;
 use crate::page_picture;
 use crate::page_text::PageText;
 use crate::protocol::{ClientMessage, PendingRequest};
+use crate::settings::prefs::Prefs;
 use crate::shell::frames;
+use crate::shell::rail;
 use crate::shell::wake::{self, Ticking};
 use crate::store::{Changed, Chats, Drafts, Sought, Store};
 use crate::theme::{Colors, Theme, kit, tokens};
@@ -126,6 +128,10 @@ pub struct Transcript {
     // The width the shell gives the chat and its build's list, and what of it the chat has: the heights of its rows and
     // box belong to that.
     pub room: Pixels,
+    // It lies over a page, and has the buttons for that in its header.
+    pub floats: bool,
+    // The session's cards, at the right under the header.
+    pub rail: Option<AnyView>,
     wide: Pixels,
     // How much of the list shows.
     tall: Rc<Cell<Pixels>>,
@@ -334,6 +340,8 @@ impl Transcript {
             composer,
             setup,
             room: px(0.),
+            floats: false,
+            rail: None,
             wide: px(0.),
             tall: Rc::default(),
             rows: Vec::new(),
@@ -1053,6 +1061,10 @@ impl Render for Transcript {
         }
         let beside = (fit == Room::Beside).then(|| list(px(build::PANEL_W).into()));
         let room = total - beside.as_ref().map_or(px(0.), |_| px(build::PANEL_W));
+        let wants_rail = !paged && area.is_none() && beside.is_none() && !self.floats && room >= rail::LEAST;
+        let rail = self.rail.clone().filter(|_| wants_rail && !self.empty(cx));
+        let railed = rail.is_some() && !Prefs::of(cx).rail_hidden;
+        let room = if railed { room - rail::W } else { room };
         self.wide = room.min(tokens::W_COLUMN);
         self.composer.update(cx, |b, cx| b.stand_in(self.wide, cx));
         let line = !paged && self.build_line.view.read(cx).shows();
@@ -1210,12 +1222,27 @@ impl Render for Transcript {
                 true if page.is_some() => None,
                 true => Some(self.back_to_page(&c, cx).into_any_element()),
                 false => {
-                    let tools = head::tools(&self.work, &c, cx, self.store.read(cx));
-                    Some(head::header(&self.store, &self.saved, tools, &c, cx))
+                    let mut tools = head::tools(&self.work, &c, cx, self.store.read(cx));
+                    if self.floats {
+                        tools.extend(crate::shell::dock::buttons(&c));
+                    }
+                    Some(head::header(
+                        &self.store,
+                        &self.saved,
+                        tools,
+                        (self.floats, railed),
+                        &c,
+                        cx,
+                    ))
                 }
             };
             let bar = self.find_bar(cx);
-            chat.children(head)
+            let under = div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .h_full()
                 .child(self.line_keys(cx))
                 .child(
                     div()
@@ -1238,7 +1265,14 @@ impl Render for Transcript {
                         )
                         .children(bar),
                 )
-                .child(foot)
+                .child(foot);
+            // Hidden, only its button stands over the chat.
+            let rail = rail.map(|r| match railed {
+                true => div().flex_none().h_full().child(r),
+                false => div().absolute().top_0().right_0().child(r),
+            });
+            let row = div().relative().flex().flex_1().min_h_0().child(under).children(rail);
+            chat.children(head).child(row)
         };
         // The chat's own width beside the design, which takes the rest.
         let chat = match area {
@@ -1267,6 +1301,7 @@ impl Render for Transcript {
             }))
             .flex()
             .size_full()
+            .rounded(tokens::R_CARD)
             .bg(c.surf_bg)
             .children(page)
             .child(chat)

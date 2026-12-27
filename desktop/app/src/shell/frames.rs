@@ -23,7 +23,7 @@ struct Sample {
     since: Instant,
     ms: VecDeque<f32>,
     frames: u64,
-    // Frames per `Cause`, then the ones nothing here asked for (hover, focus, cursor blink, sidebar, status bar).
+    // Frames per `Cause`, then the ones nothing here asked for (hover, focus, cursor blink, sidebar).
     by: [u64; 4],
     asked: [bool; 3],
     input: Option<Instant>,

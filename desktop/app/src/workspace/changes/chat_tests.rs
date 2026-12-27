@@ -323,7 +323,7 @@ fn a_push_is_asked_about_until_it_has_ended(cx: &mut TestAppContext) {
     let mut pane = Pane::new(cx);
     pane.cx.update(|_, cx| {
         crate::shell::wake::stand(true, true, cx);
-        crate::shell::wake::showing(crate::sidebar::Page::Changes, None, cx);
+        crate::shell::wake::showing(crate::sidebar::Page::Changes, false, cx);
     });
     pane.go("c4");
     assert_eq!(pane.state("box"), "Pushing 1 commit");

@@ -1,9 +1,5 @@
-use serde_json::Value;
-
-use crate::chat::{account, later, names_task, plain_name};
 use crate::net::SavedSession;
-use crate::protocol::{LiveChat, PendingRequest};
-use crate::time::now_ms;
+use crate::protocol::LiveChat;
 
 // What a chat says in every list, in the order of what needs you, as `needsState` in `shared/chat/needsYou.ts`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -201,14 +197,6 @@ pub fn needs_you<'a>(rows: impl Iterator<Item = NeedsRow<'a>>) -> Vec<(NeedsRow<
     out
 }
 
-// How many of them stand on top of the chat list. The rest is behind "All that need you".
-pub const NEEDS_ROWS: usize = 3;
-
-// The first rows, and whether there are more behind the link under them.
-pub fn short<T>(rows: &[T], limit: usize) -> (&[T], bool) {
-    (&rows[..rows.len().min(limit)], rows.len() > limit)
-}
-
 // The chat the line above the box names after the last answer in `here`: the first other one that waits. None while
 // `here` itself still waits. As `nextWaiting` in `shared/chat/needsYou.ts`.
 pub fn next_waiting<'a>(chats: &'a [LiveChat], here: &str) -> Option<&'a LiveChat> {
@@ -231,60 +219,6 @@ pub fn next_need<'a>(order: &[&'a str], seen: &mut Vec<String>) -> Option<&'a st
     })?;
     seen.push((*next).to_owned());
     Some(next)
-}
-
-// The second line of a chat's row, which only one that runs or waits on you has: what it is on, what it asks or when it
-// asks again.
-pub fn doing(c: &LiveChat, state: Option<RowState>) -> Option<String> {
-    let line = match state? {
-        RowState::Running => work_lines(c).join(" · "),
-        RowState::Needs => {
-            let question = match &c.request {
-                Some(PendingRequest::Question { questions, .. }) => questions.first().map(|q| q.question.as_str()),
-                _ => None,
-            };
-            let why = c.rest.get("run").and_then(|r| r["why"].as_str());
-            let said = [question, c.ask.as_deref(), why].into_iter().flatten();
-            let mut lines = said.filter_map(|t| t.lines().map(str::trim).find(|l| !l.is_empty()));
-            lines.next().unwrap_or("Needs you").to_owned()
-        }
-        RowState::Later => later::row(c.later?, now_ms()),
-        RowState::Failed | RowState::Finished => return None,
-    };
-    (!line.is_empty()).then_some(line)
-}
-
-// What a chat that rests waits for with its account.
-pub fn waits(c: &LiveChat) -> Option<String> {
-    let rests = !matches!(
-        row_state(c),
-        Some(RowState::Needs | RowState::Later | RowState::Running)
-    );
-    c.waits.as_ref().filter(|_| rests).map(|w| account::listed(w, now_ms()))
-}
-
-// What a busy chat is on: a build's "7 of 18 done", then its running agents, or its status without any.
-fn work_lines(c: &LiveChat) -> Vec<String> {
-    const SHOWN: usize = 5;
-    let agents = c.rest.get("agentList").and_then(Value::as_array);
-    let mut names: Vec<String> = agents
-        .into_iter()
-        .flatten()
-        .filter_map(|a| a["description"].as_str())
-        .filter(|d| !d.is_empty())
-        .map(|d| if names_task(d, None) { plain_name(d) } else { d })
-        .map(str::to_owned)
-        .collect();
-    let more = names.len().saturating_sub(SHOWN);
-    names.truncate(SHOWN);
-    if more > 0 {
-        names.push(format!("{more} more"));
-    }
-    if names.is_empty() && !c.status.is_empty() {
-        names.push(c.status.clone());
-    }
-    let progress = c.rest.get("run").and_then(|r| r["progress"].as_str());
-    progress.map(|p| format!("{p} done")).into_iter().chain(names).collect()
 }
 
 // The chat Up (-1) or Down (1) from `current`; from none Down takes the first and Up the last, the ends stay put.

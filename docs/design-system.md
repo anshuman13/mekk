@@ -92,7 +92,7 @@ Where Mekk uses which colour. The Colour page of the Design system shows the val
 | --- | --- |
 | Editor, pages, chat | `surf_bg` |
 | Sidebar, tab strips | `surf_sidebar` |
-| Title, activity and status bar | `surf_chrome` |
+| Top strip, sidebar and footer | `surf_chrome` |
 | Terminal, tool output, code | `surf_panel` |
 | Menus, popovers, dialogs | `surf_overlay` |
 | Field fill | `field` |
@@ -115,7 +115,7 @@ Where Mekk uses which colour. The Colour page of the Design system shows the val
 `primary` fills the main button, a done check and a meter. `accent` marks where you are or what you can act on: the open
 tab line, the current diff block, drop lines, links and switches that are on. `accent_soft` is the wash behind a chosen pill
 or chip. While the keys are in use, a line in `focus` marks the row they are at, drawn only through `kit::stop`, `at` and
-`picked`. The open page in the activity bar is an outlined tile, lower in a low window, with a marker at the window edge.
+`picked`.
 
 No repeating animation runs anywhere, so an idle window draws nothing.
 

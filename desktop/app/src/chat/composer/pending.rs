@@ -336,7 +336,7 @@ pub fn sends_on_click(questions: &[PendingQuestion]) -> bool {
 
 // The header, the line of the running turn and a little of the chat stay over the card of a long text.
 const OVER: f32 = 144.;
-// The chat box with nothing typed and the status bar, under the card.
+// The chat box with nothing typed and the footer, under the card.
 const UNDER: f32 = 150.;
 const LEAST: f32 = 48.;
 

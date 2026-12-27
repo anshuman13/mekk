@@ -1,15 +1,14 @@
-// The activity bar and the sidebar beside it: the Mordin view (hub pages), GitHub pull requests, Sessions (what needs you,
-// then the chats by project).
+// The sidebar: the pages, the Mordin section and the sessions by project folder.
 mod all;
 mod folders;
 mod list_page;
+mod nav;
 pub mod parts;
 pub mod projects;
 mod row_menu;
 mod rules;
 mod sessions;
 
-use crate::theme::kit::Tip as _;
 pub use all::AllChats;
 pub(crate) use all::rules::{marks, words};
 pub use folders::{Places, chat_place};
@@ -17,35 +16,37 @@ use projects::Stand;
 use rules::Mark;
 pub use rules::{NeedsRow, RowState, next_waiting, row_state, step};
 
-pub use folders::is_personal;
+pub use folders::{is_ask, is_personal};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 pub use list_page::ListPage;
+pub use nav::page_icon;
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui_kit::component::input::{InputEvent, InputState};
 use serde_json::{Value, json};
 
 use crate::net::{Binned, SavedSession};
 use crate::protocol::LiveChat;
+use crate::settings::Settings;
 use crate::settings::prefs::Prefs;
 use crate::shell::frames;
+use crate::shell::update::AppUpdate;
 use crate::shell::wake::{self, Every, Reads, Scope};
 use crate::store::{Changed, Kept, Marked, Restored, Stale, Store, ToAllChats};
-use crate::theme::{Theme, kit, tokens};
+use crate::theme::{Theme, tokens};
 
 actions!(sidebar, [SelectPrev, SelectNext, OpenSelected]);
 
 const CONTEXT: &str = "Sidebar";
-const ACTIVITY_W: Pixels = px(48.);
-
 // The list's width: at most 30% of a small window, so that the page beside it keeps the most of it.
+pub const W: Pixels = px(244.);
+
 fn list_w(window: Pixels) -> Pixels {
-    tokens::W_LIST.min(window * 0.3)
+    W.min(window * 0.3)
 }
 
 // The page rows in sidebar order with their titles.
@@ -62,9 +63,9 @@ pub const PAGES: [(Page, &str); 24] = [
     (Page::Summary, "Slack summary"),
     (Page::Finance, "Finance"),
     (Page::Travel, "Travel"),
-    (Page::Files, "Explorer"),
+    (Page::Files, "Files"),
     (Page::Search, "Search"),
-    (Page::Changes, "Source control"),
+    (Page::Changes, "Changes"),
     (Page::Deploy, "Going live"),
     (Page::GitHub, "Pull requests"),
     (Page::Mcp, "MCP servers"),
@@ -73,7 +74,7 @@ pub const PAGES: [(Page, &str); 24] = [
     (Page::Design, "Design system"),
     (Page::Sketches, "Sketches"),
     (Page::Needs, "Needs you"),
-    (Page::AllChats, "All chats"),
+    (Page::AllChats, "All sessions"),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -148,21 +149,6 @@ impl Page {
         PAGES.iter().map(|(p, _)| *p).find(|p| p.name() == name)
     }
 
-    // A page with nothing in the side lists: they close while it shows, and come back after it.
-    fn stands_alone(self) -> bool {
-        matches!(
-            self,
-            Page::Memory
-                | Page::Finance
-                | Page::Travel
-                | Page::Usage
-                | Page::Sketches
-                | Page::Settings
-                | Page::Mcp
-                | Page::Design
-        )
-    }
-
     // Hub pages show the Ask bar under them.
     pub fn is_workspace(self) -> bool {
         matches!(self, Page::Files | Page::Search | Page::Changes)
@@ -194,57 +180,7 @@ impl Page {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum View {
-    Codex,
-    Sessions,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Target {
-    View(View),
-    Page(Page),
-}
-
-// The activity bar after the sidebar toggle: views, then pages, as web's ActivityBar.
-const VIEWS: [(&str, &str, Target); 6] = [
-    ("sparkle", "Mordin", Target::View(View::Codex)),
-    ("files", "Explorer", Target::Page(Page::Files)),
-    ("source-control", "Source control", Target::Page(Page::Changes)),
-    ("rocket", "Going live", Target::Page(Page::Deploy)),
-    ("github", "GitHub pull requests", Target::Page(Page::GitHub)),
-    ("comment-discussion", "Sessions", Target::View(View::Sessions)),
-];
-const PAGE_ICONS: [(&str, Page); 6] = [
-    ("lightbulb", Page::Memory),
-    ("paintcan", Page::Sketches),
-    ("briefcase", Page::Travel),
-    ("graph-line", Page::Finance),
-    ("graph", Page::Usage),
-    ("settings-gear", Page::Settings),
-];
-// The Mordin view's rows by section.
-const CODEX: [(&str, &[(&str, Page)]); 2] = [
-    (
-        "",
-        &[
-            ("home", Page::Home),
-            ("tasklist", Page::Tasks),
-            ("calendar", Page::Meetings),
-            ("book", Page::Wiki),
-        ],
-    ),
-    (
-        "Planning",
-        &[
-            ("project", Page::Board),
-            ("hexagon", Page::Projects),
-            ("history", Page::Jobs),
-        ],
-    ),
-];
-
-fn title(page: Page) -> &'static str {
+pub fn title(page: Page) -> &'static str {
     PAGES.iter().find(|(p, _)| *p == page).map_or("", |(_, t)| t)
 }
 
@@ -252,18 +188,20 @@ pub struct Sidebar {
     store: Entity<Store>,
     pub focus: FocusHandle,
     pub page: Page,
-    pub view: View,
     pub shown: bool,
-    // The Mordin list was closed. It has its own state, so an opened editor or chat list does not bring it back.
-    pub mordin_closed: bool,
+    // The two sections, folded or not.
+    pub mordin_folded: bool,
+    pub sessions_folded: bool,
     // Home shows a page that Tasks opened, so the row of Tasks is the marked one.
     under_tasks: bool,
-    // A list was opened beside a page that stands alone, until you go to another page.
-    beside: bool,
-    // The workspace pane (Explorer, Search or Source Control) the shell puts in the panel for workspace pages.
+    // The workspace pane (Explorer, Search or Source Control) the page shows for workspace pages.
     pub pane: Option<AnyView>,
-    // The Pull requests page's own list, in place of the chats while the page shows.
+    // The Pull requests page's own list.
     pub pulls: Option<AnyView>,
+    // The numbers after the pages, by name.
+    pub counts: BTreeMap<&'static str, usize>,
+    pub settings: Option<Entity<Settings>>,
+    pub update: Option<Entity<AppUpdate>>,
     // The repos and worktrees, by which the chats stand in projects.
     places: Places,
     read_places: Entity<Reads>,
@@ -271,13 +209,10 @@ pub struct Sidebar {
     folders: BTreeSet<String>,
     // The Mac has a deploy service, so Going live has its icon.
     pub deploys: bool,
-    // The personal projects show instead of those of work.
-    personal: bool,
     // The archived chats, None until they are read.
     bin: Option<Vec<Binned>>,
     // The last read of them failed.
     bin_failed: bool,
-    ws_panel: bool,
     // The chat last opened here, shown before its init arrives.
     opened: Option<String>,
     saved: Vec<SavedSession>,
@@ -287,9 +222,6 @@ pub struct Sidebar {
     pub read: bool,
     // The last read of them failed.
     failed: bool,
-    filter: Entity<InputState>,
-    // The search field shows over the list.
-    searching: bool,
     // The projects you folded (true) or opened yourself, by folder.
     pub folds: BTreeMap<String, bool>,
     // The folder of the project whose page shows.
@@ -303,7 +235,7 @@ pub struct Sidebar {
     // An arrow key moved the cursor, so its row scrolls into view when it is drawn.
     reveal: Rc<Cell<bool>>,
     scroll: ScrollHandle,
-    _subs: [Subscription; 7],
+    _subs: [Subscription; 6],
     // Reads the saved chats and the bin, also when a live chat changes what is saved.
     poll: Entity<Reads>,
     _minute: Entity<Every>,
@@ -431,11 +363,10 @@ pub struct Started;
 impl EventEmitter<Started> for Sidebar {}
 
 impl Sidebar {
-    pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Search chats"));
+    pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
         let poll = wake::reads(Scope::Window, cx, |s, cx| s.load_saved(cx));
         let minute = wake::every(Duration::from_secs(60), Scope::Window, cx, |s, cx| s.see_ages(cx));
-        let sessions = Scope::Panel(View::Sessions);
+        let sessions = Scope::Sidebar;
         let read_places = wake::reads(sessions, cx, |s, cx| s.load_places(cx));
         Self {
             _subs: [
@@ -489,11 +420,6 @@ impl Sidebar {
                     }
                 }),
                 cx.subscribe(&store, |s, _, _: &ToAllChats, cx| s.open_page(Page::AllChats, cx)),
-                cx.subscribe(&filter, |_, _, e: &InputEvent, cx| {
-                    if matches!(e, InputEvent::Change) {
-                        cx.notify();
-                    }
-                }),
             ],
             poll,
             _minute: minute,
@@ -507,28 +433,26 @@ impl Sidebar {
             store,
             focus: cx.focus_handle(),
             page: Page::Chat,
-            view: View::Sessions,
             shown: true,
-            mordin_closed: Prefs::of(cx).mordin_closed,
+            mordin_folded: Prefs::of(cx).mordin_folded,
+            sessions_folded: Prefs::of(cx).sessions_folded,
             under_tasks: false,
-            beside: false,
             pane: None,
             pulls: None,
+            counts: BTreeMap::new(),
+            settings: None,
+            update: None,
             places: Places::default(),
             read_places,
             folders: BTreeSet::new(),
             deploys: false,
-            personal: false,
             bin: None,
             bin_failed: false,
-            ws_panel: false,
             opened: None,
             saved: Vec::new(),
             new: Vec::new(),
             read: false,
             failed: false,
-            filter,
-            searching: false,
             folds: Prefs::of(cx).folds.clone(),
             project: String::new(),
             pins: Vec::new(),
@@ -664,11 +588,6 @@ impl Sidebar {
         cx.notify();
     }
 
-    // The view the side panel shows, None while it is closed or holds the workspace pane.
-    pub fn panel(&self) -> Option<View> {
-        (self.open() && !self.pane_shown()).then_some(self.view)
-    }
-
     // The chat the main area shows or is about to show.
     pub fn selected<'a>(&'a self, cx: &'a App) -> Option<&'a str> {
         if self.store.read(cx).fresh().is_some() {
@@ -721,11 +640,6 @@ impl Sidebar {
             "renaming": self.renaming.as_ref().map(|r| r.text(cx)),
             "note": self.note.as_ref().map(|n| &n.text),
             "walk": self.walk,
-            "icon": self.selected_icon().map(|t| match t {
-                Target::View(View::Codex) => "mordin",
-                Target::View(View::Sessions) => "sessions",
-                Target::Page(p) => p.name(),
-            }),
         })
     }
 
@@ -811,32 +725,11 @@ impl Sidebar {
             .collect()
     }
 
-    // The chat list beside whatever page shows.
-    pub fn show_chats(&mut self, cx: &mut Context<Self>) {
-        (self.view, self.ws_panel) = (View::Sessions, false);
-        self.set_open(true);
-        cx.notify();
-    }
-
     pub fn open_page(&mut self, page: Page, cx: &mut Context<Self>) {
         self.walk.clear();
-        if self.page != page {
-            self.beside = false;
-        }
         self.page = page;
-        if page.is_hub() {
-            self.view = View::Codex;
-            self.ws_panel = false;
-        }
         if page == Page::AllChats {
             self.poll.update(cx, |p, cx| p.due(cx));
-        }
-        if page.lists_chats() {
-            (self.view, self.ws_panel) = (View::Sessions, false);
-        }
-        if page.is_workspace() || page == Page::GitHub {
-            self.ws_panel = true;
-            self.shown = true;
         }
         cx.notify();
     }
@@ -857,113 +750,23 @@ impl Sidebar {
         }
     }
 
-    fn open(&self) -> bool {
-        if self.page.stands_alone() {
-            self.beside
-        } else if self.lists_mordin() {
-            !self.mordin_closed
-        } else {
-            self.shown
-        }
-    }
-
-    // Closing a list beside a page that stands alone leaves it open for the pages after it.
-    fn set_open(&mut self, on: bool) {
-        self.beside = on;
-        if on || !self.page.stands_alone() {
-            if self.lists_mordin() {
-                self.mordin_closed = !on;
-            } else {
-                self.shown = on;
-            }
-        }
-    }
-
-    fn lists_mordin(&self) -> bool {
-        self.view == View::Codex && !self.pane_shown()
-    }
-
-    // With the activity bar, in a window of that width.
+    // In a window of that width.
     pub fn width(&self, window: Pixels) -> Pixels {
-        ACTIVITY_W + if self.open() { list_w(window) } else { px(0.) }
+        if self.shown { list_w(window) } else { px(0.) }
     }
 
     pub fn toggle(&mut self, cx: &mut Context<Self>) {
-        self.set_open(!self.open());
+        self.shown = !self.shown;
         cx.notify();
     }
 
-    // The page's own list: the workspace pane or the pull requests.
-    fn own_pane(&self) -> Option<&AnyView> {
+    // The page's own list, which stands in the page: the workspace pane or the pull requests.
+    pub fn own_pane(&self) -> Option<&AnyView> {
         match self.page {
             Page::GitHub => self.pulls.as_ref(),
             p if p.is_workspace() => self.pane.as_ref(),
             _ => None,
         }
-    }
-
-    // The panel shows the page's own list instead of a view.
-    fn pane_shown(&self) -> bool {
-        self.ws_panel && self.own_pane().is_some()
-    }
-
-    // That list is on screen.
-    pub fn lists_page(&self) -> bool {
-        self.open() && self.pane_shown()
-    }
-
-    // The list of the view is open, beside a page that goes with it.
-    fn shows_view(&self, view: View) -> bool {
-        self.open() && self.view == view && !self.pane_shown() && self.fits(view)
-    }
-
-    // The Mordin list goes with its pages, the chat lists with the chat and the editor.
-    fn fits(&self, view: View) -> bool {
-        match view {
-            View::Codex => self.page.is_hub(),
-            View::Sessions => self.page == Page::Chat || self.page.is_workspace() || self.page.lists_chats(),
-        }
-    }
-
-    fn show_view(&mut self, view: View, cx: &mut Context<Self>) {
-        if self.shows_view(view) {
-            self.set_open(false);
-        } else {
-            let came = !self.fits(view);
-            if came {
-                self.walk.clear();
-                self.page = if view == View::Codex { Page::Home } else { Page::Chat };
-            }
-            (self.view, self.ws_panel) = (view, false);
-            // Coming to Mordin leaves its list as it was; the next click opens it.
-            if !(came && view == View::Codex) {
-                self.set_open(true);
-            }
-        }
-        cx.notify();
-    }
-
-    // Opens the Sessions view, keeping it open when it already shows.
-    pub fn show_sessions(&mut self, cx: &mut Context<Self>) {
-        if !self.shows_view(View::Sessions) {
-            self.show_view(View::Sessions, cx);
-        }
-    }
-
-    fn footer(&self, cx: &Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(tokens::SPACE_4)
-            .h(tokens::H_HEADER)
-            .px(tokens::SPACE_8)
-            .child(
-                parts::act("foot-help", "question", &c)
-                    .tip("Help")
-                    .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::shell::OpenPalette), cx)),
-            )
     }
 
     // Whether a chat another one started shows under it while folded.
@@ -979,233 +782,48 @@ impl Sidebar {
         row.map(|(id, _)| id.to_owned())
     }
 
-    // Up and Down open the next page in the Mordin view, and move a cursor over the chats in Sessions, where Enter opens:
-    // opening each chat passed would start an agent for it.
+    // Up and Down move a cursor over the pages and the sessions, and Enter opens: opening each session passed would start
+    // an agent for it.
     fn select(&mut self, delta: i32, cx: &mut Context<Self>) {
-        if self.view == View::Codex {
-            let pages: Vec<Page> = CODEX.iter().flat_map(|(_, rows)| rows.iter().map(|r| r.1)).collect();
-            let names: Vec<&str> = pages.iter().map(|p| p.name()).collect();
-            let next = step(&names, Some(self.marked().name()), delta);
-            if let Some(page) = pages.iter().find(|p| Some(p.name()) == next) {
-                // From a page of Tasks up to Home, which is open already.
-                if self.page == *page && self.marked() != *page {
-                    cx.emit(ClickedAgain);
-                }
-                self.open_page(*page, cx);
-            }
-            return;
-        }
-        if self.view != View::Sessions || self.pane_shown() {
-            return;
-        }
         let now = now();
         let live = self.live_rows(cx);
-        let q = self.query(cx);
-        let list = self.listing(&live, &q, cx);
-        let needs = rules::short(&list.needs, Self::needs_shown(&q)).0;
-        let ids = projects::listed(
-            &list.groups,
-            |g| self.group_open(g, &q, now, cx),
-            &self.unfolded,
-            |id| self.calls(id, &live),
-        );
-        let ids: Vec<&str> = needs
+        let mordin = nav::MORDIN.iter().filter(|_| !self.mordin_folded);
+        let mut keys: Vec<String> = nav::TOP
             .iter()
-            .map(|r| r.row)
-            .chain(ids.iter().map(String::as_str))
+            .chain(mordin)
+            .map(|(_, page)| format!("page-{}", page.name()))
             .collect();
-        let held = self.cursor.clone().filter(|c| ids.contains(&c.as_str()));
-        let current = held.or_else(|| self.viewing(cx));
-        self.cursor = step(&ids, current.as_deref(), delta).map(str::to_owned);
+        if !self.sessions_folded {
+            keys.extend(projects::listed(
+                &self.folders_shown(&live),
+                |g| self.group_open(g, now, cx),
+                &self.unfolded,
+                |id| self.calls(id, &live),
+            ));
+        }
+        let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+        let held = self.cursor.clone().filter(|c| keys.contains(&c.as_str()));
+        let page = format!("page-{}", self.marked().name());
+        let current = held.or_else(|| {
+            if self.page == Page::Chat {
+                self.viewing(cx)
+            } else {
+                Some(page)
+            }
+        });
+        self.cursor = step(&keys, current.as_deref(), delta).map(str::to_owned);
         self.reveal.set(true);
         cx.notify();
     }
 
     fn open_cursor(&mut self, cx: &mut Context<Self>) {
-        if self.view == View::Sessions
-            && !self.pane_shown()
-            && let Some(id) = self.cursor.clone()
-        {
-            self.open_saved(&id, cx);
-        }
-    }
-
-    fn icon(name: &str, size: Pixels, color: Hsla) -> Svg {
-        kit::icon(name, size, color)
-    }
-
-    fn activity(&self, id: &str, icon: &str, on: bool, c: &crate::theme::Colors) -> Stateful<Div> {
-        // These glyphs fill their box; the others leave a margin and show 16px of 18.
-        let size = match icon {
-            "files" | "git-branch" | "source-control" | "github" | "settings-gear" => tokens::ICON_ROW,
-            _ => tokens::ICON_LARGE,
+        let Some(at) = self.cursor.clone() else {
+            return;
         };
-        let name = format!("act-{id}");
-        div()
-            .id(SharedString::from(name.clone()))
-            .debug_selector(|| name)
-            .relative()
-            .flex()
-            .items_center()
-            .justify_center()
-            .w_full()
-            .h(tokens::ROW_H)
-            // In a low window the icons move closer before the bar scrolls.
-            .min_h(tokens::H_LIST)
-            .py(tokens::SPACE_2)
-            .cursor_pointer()
-            .group("activity")
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .w(px(36.))
-                    .h_full()
-                    .rounded(tokens::RADIUS_PILL)
-                    .border_1()
-                    .border_color(if on { c.border_strong } else { transparent_black() })
-                    .when(on, |d| d.bg(c.list_selected))
-                    .when(!on, |d| d.group_hover("activity", |d| d.bg(c.list_hover)))
-                    .child(Self::icon(icon, size, if on { c.fg } else { c.fg_muted })),
-            )
-            .when(on, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top(relative(0.25))
-                        .w(tokens::SPACE_4)
-                        .h(relative(0.5))
-                        .rounded_r(tokens::R_ROW)
-                        .bg(c.fg),
-                )
-            })
-    }
-
-    fn divider(c: &crate::theme::Colors) -> Div {
-        div()
-            .flex_none()
-            .w(tokens::SPACE_24)
-            .h(tokens::LINE)
-            .my(tokens::SPACE_4)
-            .mx_auto()
-            .bg(c.border)
-    }
-
-    // The one icon that is selected: the page's own, else the one of the open list.
-    fn selected_icon(&self) -> Option<Target> {
-        let page = self.page;
-        if page.is_hub() {
-            Some(Target::View(View::Codex))
-        } else if page == Page::GitHub
-            || (page == Page::Deploy && self.deploys)
-            || PAGE_ICONS.iter().any(|(_, p)| *p == page)
-        {
-            Some(Target::Page(page))
-        } else if page.lists_chats() {
-            Some(Target::View(View::Sessions))
-        } else if !self.open() {
-            None
-        } else if self.pane_shown() {
-            Some(Target::Page(page))
-        } else {
-            Some(Target::View(self.view))
+        match at.strip_prefix("page-").and_then(Page::named) {
+            Some(page) => self.go(page, cx),
+            None => self.open_saved(&at, cx),
         }
-    }
-
-    fn activity_bar(&self, cx: &Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let selected = self.selected_icon();
-        let shown = |target| self.deploys || target != Target::Page(Page::Deploy);
-        let views = VIEWS.iter().filter(|v| shown(v.2)).map(|&(icon, name, target)| {
-            self.activity(name, icon, selected == Some(target), &c)
-                .on_click(cx.listener(move |s, _, _, cx| match target {
-                    Target::View(v) => s.show_view(v, cx),
-                    Target::Page(p) => {
-                        s.open_page(p, cx);
-                        if matches!(p, Page::Files | Page::Changes) {
-                            cx.emit(ListClicked(p));
-                        }
-                    }
-                }))
-        });
-        let page = |&(icon, page): &(&'static str, Page)| {
-            self.activity(page.name(), icon, selected == Some(Target::Page(page)), &c)
-                .on_click(cx.listener(move |s, _, _, cx| {
-                    if s.page == page {
-                        cx.emit(ClickedAgain);
-                    }
-                    s.open_page(page, cx);
-                }))
-        };
-        let [pages @ .., settings] = &PAGE_ICONS;
-        // Settings stays at the foot; in a very low window the rest scrolls above it.
-        div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .w(ACTIVITY_W)
-            .h_full()
-            .bg(c.surf_chrome)
-            .border_r_1()
-            .border_color(c.border)
-            .child(
-                div()
-                    .id("activity-bar")
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .restrict_scroll_to_axis()
-                    .child(
-                        self.activity("toggle", "layout-sidebar-left", false, &c)
-                            .tip(if self.open() {
-                                "Close sidebar (⌘B)"
-                            } else {
-                                "Open sidebar (⌘B)"
-                            })
-                            .on_click(cx.listener(|s, _, _, cx| s.toggle(cx))),
-                    )
-                    .child(Self::divider(&c))
-                    .children(views)
-                    .child(Self::divider(&c))
-                    .children(pages.iter().map(page)),
-            )
-            .child(page(settings))
-    }
-
-    fn codex_view(&self, focused: bool, cx: &Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let mut list = div().flex().flex_col().gap(tokens::SPACE_2).child(
-            parts::title("Mordin", &c).child(div().flex_1()).child(
-                parts::act("mordin-close", "layout-sidebar-left", &c)
-                    .debug_selector(|| "mordin-close".into())
-                    .tip("Close sidebar (⌘B)")
-                    .on_click(cx.listener(|s, _, _, cx| s.toggle(cx))),
-            ),
-        );
-        for (head, rows) in CODEX {
-            if !head.is_empty() {
-                list = list.child(parts::section(head, head, None, &c).mt(tokens::SPACE_8));
-            }
-            for &(icon, page) in rows {
-                let on = self.marked() == page;
-                list = list.child(
-                    parts::nav_row(format!("page-{}", page.name()), icon, title(page), (on, focused), &c)
-                        .debug_selector(move || format!("page-{}", page.name()))
-                        .on_click(cx.listener(move |s, _, window, cx| {
-                            s.focus.focus(window, cx);
-                            if s.page == page {
-                                cx.emit(ClickedAgain);
-                            }
-                            s.open_page(page, cx);
-                        })),
-                );
-            }
-        }
-        list
     }
 }
 
@@ -1219,28 +837,14 @@ impl Render for Sidebar {
         if store.chats.settled && self.opened.as_deref() == Some(store.chat_id()) {
             self.opened = None;
         }
-        let pane = self.own_pane().cloned().filter(|_| self.pane_shown());
         let list_w = list_w(window.viewport_size().width);
-        let panel = self.open().then(|| {
-            if let Some(pane) = pane {
-                return div()
-                    .flex()
-                    .flex_col()
-                    .w(list_w)
-                    .h_full()
-                    .bg(c.surf_sidebar)
-                    .border_r_1()
-                    .border_color(c.border)
-                    .child(pane);
-            }
+        let panel = self.shown.then(|| {
             div()
                 .flex()
                 .flex_col()
                 .w(list_w)
                 .h_full()
-                .bg(c.surf_sidebar)
-                .border_r_1()
-                .border_color(c.border)
+                .child(self.name_row(&c, cx))
                 .child(
                     div()
                         .relative()
@@ -1256,14 +860,11 @@ impl Render for Sidebar {
                                 .restrict_scroll_to_axis()
                                 .track_scroll(&self.scroll)
                                 .pb(tokens::SPACE_8)
-                                .child(match self.view {
-                                    View::Codex => self.codex_view(focused, cx),
-                                    _ => self.sessions_view(focused, cx),
-                                }),
+                                .child(self.list_view(focused, cx)),
                         )
-                        .when(self.view == View::Sessions, |d| d.children(self.note_el(&c, cx))),
+                        .children(self.note_el(&c, cx)),
                 )
-                .when(self.view == View::Sessions, |d| d.child(self.footer(cx)))
+                .child(self.foot(&c, cx))
         });
         div()
             .id("sidebar")
@@ -1278,7 +879,6 @@ impl Render for Sidebar {
             }))
             .flex()
             .h_full()
-            .child(self.activity_bar(cx))
             .children(panel)
             .children(self.rename_el(cx))
     }

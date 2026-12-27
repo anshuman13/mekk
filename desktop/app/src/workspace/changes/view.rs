@@ -55,7 +55,7 @@ impl Changes {
         let remote = self.next.as_ref().is_some_and(|n| n.remote);
         let pushing = self.pushing().is_some();
         let undoes = !self.can_undo().0.is_empty();
-        parts::title("Source control", c)
+        parts::title("Changes", c)
             .child(div().flex_1())
             .child(menu::more_small("scm-more", {
                 type Run = fn(&mut Changes, &mut Context<Changes>);

@@ -96,7 +96,7 @@ impl TaskPage {
             return None;
         }
         let all = &self.seen.subtasks;
-        let arrow = if self.folded { "triangle-right" } else { "triangle-down" };
+        let arrow = if self.folded { "fold-shut" } else { "fold-open" };
         let under = Progress::of(all);
         let ring = (under.total > 0).then(|| {
             let part = under.done as f32 / under.total as f32;

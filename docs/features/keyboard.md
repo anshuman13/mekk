@@ -20,9 +20,11 @@ In the chat's box ⇧Tab and Enter also act once; a held ⇧Enter goes on adding
 | ⌘P | Go to File |
 | ⇧⌘F | Find in files; ↓ goes to the results, Enter opens one, Escape goes back to the field |
 | ⇧⌘H | Replace in files: Tab goes from the words to the Replace field, ⌘Enter there asks to replace in all files |
-| ⇧⌘E | The Explorer |
-| ⌃⇧G | Source control, with the keys on its list |
+| ⇧⌘E | Files |
+| ⌃⇧G | Changes, with the keys on its list |
 | ⌘B | Close or open the sidebar |
+| ⌘T / ⌘W | A new tab, close the tab; ⇧⌘T opens the last closed one again, ⌥⌘W closes the others |
+| ⌃Tab / ⌃⇧Tab | The next or previous tab |
 | ⌘J | Open the terminal, or close it and go back to where you typed before |
 | ⌘, | Settings |
 | ⌘Q | Quit; what was typed in a field is saved first |
@@ -55,7 +57,7 @@ An opened chat takes the keys: type to answer. An open request takes them first,
 | ⌘F | Find in the whole chat; at a hit Enter and ⇧Enter step, Escape closes |
 | Tab | On to the mode, model, Attach, mic and Send; Space or Enter presses |
 | ⌘V | Attach an image from the clipboard |
-| ↑ / ↓ | Mordin view: move through the pages. Sessions: move over the listed chats, Enter opens |
+| ↑ / ↓ | In the sidebar: move over its pages and sessions, Enter opens |
 
 ## Editor
 

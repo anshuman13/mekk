@@ -134,7 +134,7 @@ fn page(repo: Repo, cx: &mut TestAppContext) -> (Sent, Entity<Deploy>, &mut Visu
     });
     cx.update(|cx| {
         wake::stand(true, true, cx);
-        wake::showing(Page::Deploy, None, cx);
+        wake::showing(Page::Deploy, false, cx);
     });
     store.update(cx, |s, cx| {
         s.unplug();

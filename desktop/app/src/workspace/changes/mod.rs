@@ -980,6 +980,21 @@ impl Changes {
     }
 
     // The tick of a changed file. While git waits for conflicts it is git's own staging, so a part of one counts.
+    // The lines a file gained and lost.
+    pub fn lines_of(&self, path: &str) -> (usize, usize) {
+        self.lines.get(path).copied().unwrap_or_default()
+    }
+
+    // As a click on its row.
+    pub fn open_file(&mut self, path: String, cx: &mut Context<Self>) {
+        self.selected = Some(path.clone());
+        if self.is_torn(&path) {
+            return self.open_torn(path, cx);
+        }
+        cx.emit(OpenDiff { path, stay: false });
+        cx.notify();
+    }
+
     pub fn tick_of(&self, path: &str) -> Option<Tick> {
         if self.halts() {
             return Some(Tick::Half);

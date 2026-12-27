@@ -6,7 +6,7 @@ use gpui_kit::component::Theme as Components;
 use gpui_kit::*;
 
 use super::frames;
-use crate::sidebar::{Page, View};
+use crate::sidebar::Page;
 
 const SECOND: Duration = Duration::from_secs(1);
 // The least time between two redraws for new content in the active window.
@@ -27,8 +27,7 @@ pub enum Scope {
     Page(Page),
     // The Board or Projects, which both open tasks.
     Tasks,
-    // A view of the side panel.
-    Panel(View),
+    Sidebar,
 }
 
 // What the window shows now.
@@ -37,7 +36,7 @@ pub struct Place {
     visible: bool,
     active: bool,
     page: Page,
-    panel: Option<View>,
+    sidebar: bool,
     // The transcript is drawn: on its page or beside the editor.
     chat: bool,
     // When the window last came into view.
@@ -56,7 +55,7 @@ impl Place {
                 Scope::Clock | Scope::Window => true,
                 Scope::Page(p) => self.page == p,
                 Scope::Tasks => self.page.has_board(),
-                Scope::Panel(v) => self.panel == Some(v),
+                Scope::Sidebar => self.sidebar,
             }
     }
 
@@ -90,7 +89,7 @@ fn place(cx: &mut App) -> Entity<Place> {
         visible: false,
         active: false,
         page: Page::Chat,
-        panel: None,
+        sidebar: false,
         chat: false,
         shown: None,
     });
@@ -129,8 +128,8 @@ pub fn window(window: &Window, cx: &mut App) {
     set(cx, |p| (p.visible, p.active) = (visible, active));
 }
 
-pub fn showing(page: Page, panel: Option<View>, cx: &mut App) {
-    set(cx, |p| (p.page, p.panel) = (page, panel));
+pub fn showing(page: Page, sidebar: bool, cx: &mut App) {
+    set(cx, |p| (p.page, p.sidebar) = (page, sidebar));
 }
 
 pub fn showing_chat(on: bool, cx: &mut App) {

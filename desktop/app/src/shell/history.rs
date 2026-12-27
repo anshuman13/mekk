@@ -99,7 +99,7 @@ pub struct Place {
 }
 
 impl Place {
-    fn same(&self, other: &Place) -> bool {
+    pub fn same(&self, other: &Place) -> bool {
         self.key() == other.key()
     }
 
@@ -156,6 +156,10 @@ impl Trail {
     pub fn last_but(&self, page: Page) -> Option<&Place> {
         let to = self.list.get(..=self.at)?;
         to.iter().rev().find(|p| p.page != page)
+    }
+
+    pub fn now(&self) -> Option<&Place> {
+        self.list.get(self.at)
     }
 
     pub fn has(&self, back: bool) -> bool {

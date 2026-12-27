@@ -138,7 +138,7 @@ pub enum MacButton {
     Retry,
 }
 
-// A row of the list of Macs, and of the status bar's menu of them.
+// A row of the list of Macs, and of the menu of them in the sidebar.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MacRow {
     pub name: String,

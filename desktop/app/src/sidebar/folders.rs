@@ -44,6 +44,12 @@ pub fn is_default(branch: &str) -> bool {
     matches!(branch, "" | "main" | "master" | "HEAD")
 }
 
+// The folder of the questions to Mordin, one for each side.
+pub fn is_ask(cwd: &str) -> bool {
+    let (dir, name) = cwd.trim_end_matches('/').rsplit_once('/').unwrap_or_default();
+    name.starts_with("codex-") && (dir.ends_with("/.mekk") || dir.ends_with("/.agentview"))
+}
+
 pub fn is_personal(cwd: &str, root: &str) -> bool {
     let ask = cwd.strip_suffix("/codex-personal").unwrap_or("");
     ask.ends_with("/.mekk") || ask.ends_with("/.agentview") || (!root.is_empty() && inside(cwd, root))

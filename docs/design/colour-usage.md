@@ -43,8 +43,8 @@ example: colour-only
 - No state or interaction role is violet. Replies are `fg`, pure white in dark.
 
 ## Surfaces
-- Two levels keep the panes apart: pages, the editor and the chat; and, darker, the sidebar, tab strips and the title,
-  activity and status bars. The terminal, tool output and code blocks have their own panel tone, and
+- Two levels keep the panes apart: pages, the editor and the chat; and, darker, the sidebar, the strip of tabs and
+  the footer. The terminal, tool output and code blocks have their own panel tone, and
   menus and dialogs an overlay tone.
 - Mordin pages put each group on a card, lighter than the page in dark and slightly darker in light, with hairline separators between the rows.
 - Surfaces and list colours are solid, never see-through layers. Contrast targets are in

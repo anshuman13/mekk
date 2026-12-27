@@ -284,7 +284,7 @@ impl Changes {
                 .on_action(cx.listener(|ch, _: &OpenIt, _, cx| ch.open_pull(cx)))
                 .on_action(cx.listener(|ch, _: &CancelIt, window, cx| ch.close_form(window, cx)))
                 .on_action(cx.listener(|ch, _: &Escape, window, cx| ch.close_form(window, cx)))
-                .child(parts::title("Source control", c))
+                .child(parts::title("Changes", c))
                 .child(form),
         )
     }

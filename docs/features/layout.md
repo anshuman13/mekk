@@ -5,53 +5,39 @@ server, Mordin and the rules in `shared/fixtures`. A feature only one of them ha
 
 ## Desktop
 
-Left to right: the activity bar, the sidebar, the page (or the editor) and the chat, which stays at the right of every page. The status bar runs along the
-bottom, and the terminal opens over it.
+The strip along the top has the tabs, the sidebar stands at the left, and the page is a panel with a margin around it. Under it a
+footer has the way to the chat. The parts, their places and their sizes follow Linear.
 
-- **The chat beside a page** takes a good third of the room, 300 to 480px (`page_chat_width` in `shell/mod.rs`). With less than
-  640px of room beside the sidebar the page stands alone. ⌘F, Page Up, Page Down, End and the answer keys go to the chat while it
-  has the keys, else to the page. A file the agent opens takes the place of the page only while the message box has the keys
-- **Closing the sidebar**: ⌘B, the toggle, the icon in the Mordin list's title, or a second click on the selected icon. A closed
-  Mordin list stays closed on every Mordin page and after a restart, until you open it.
-- **Activity bar**: the sidebar toggle, then Mordin, Explorer, Source control, Going live (only with a deploy service),
-  GitHub pull requests and Sessions, then Memory, Sketches, Travel, Finance and Usage, with Settings at the foot. In a low window the
-  icons move closer, and in a very low one the part above Settings scrolls. No page is a web view; only the Sketches preview is
-- **Pages without a list** (Memory, Finance, Travel, Usage, Sketches, Settings, MCP servers, Design system) close the sidebar while
-  they show, and it comes back on the next page
-- **One icon is selected**: the page's own, else the one of the open list. Sessions opens the chat with its
-  list, but beside the editor it changes only the list; Mordin opens Home. A second click closes the list, and on
-  Sketches it goes from an open sketch to the list
-- **Mordin view**: Home, Tasks, Meetings and Library; Board and Routines under Planning. Up and Down move through the
-  pages (`CODEX` in `desktop/app/src/sidebar/mod.rs`). Search opens from the palette's "Search everything", the Slack summary from
-  its card on Home, MCP servers and Design system from Settings > Tools; the palette finds all four
-- **Sessions view**: **Needs you** on top with the three chats that wait longest, each with what it asks and how long it waits.
-  With more there is a link, All that need you, which opens a page with all of them (`sidebar/list_page.rs`). An answered chat
-  leaves the group at once, and without one the group is gone. Under it the other chats by project (`groups` in `sidebar/projects.rs`), up to five each:
-  pinned ones first, then stopped ones, then the newest. With more, All in <project> opens a page with every chat of it, their
-  state and last use, a search and New chat. A project folds, stays so after a restart, and has a red cross while folded when a chat in it
-  stopped. One you never folded is folded without an open chat and after two quiet days. A chat is one line with its sign and its age at the right; pointing
-  at the sign says its name and since when. Only one you put off has a second line. The builds a chat started fold under it; those that run, wait on
-  you or have news show even when folded. The title has a search
-  over the names of chats and projects, which shows every match, and a plus with New chat here (⌘N), the repos without chats and Other folder,
-  and at the foot is a link to [All chats](#all-chats). Up and Down move over the listed rows, Enter opens. When the saved chats can't be
-  loaded, that is said with Retry under Needs you. The footer has Help, which opens the palette
-- **Projects** are repos: the chats of a repo's worktrees stand under it (`sidebar/folders.rs`). Work or Personal stands beside the name of the group when there
-  are both. Pointing at a project shows a plus for a new chat in it and ···, which a right-click opens too: the folder with its branch and "2 uncommitted", and each worktree
-  with that or "Merged". A click on one starts a chat there
-- **Row menu** (the ··· button that takes the age's place while you point at a chat in Sessions, or a right-click,
+- **Top strip** (`shell/titlebar.rs`): the sidebar toggle, the places used last, Back, Forward, the tabs and a plus. A tab
+  (`shell/tabs.rs`) has a page or a session, with its own Back and Forward. A right-click has Pin, Duplicate, Reopen, Close,
+  Close others and Close after. A pinned one stands first as an icon and stays when others close
+- **Sidebar** (244px, `sidebar/`): Mekk with its menu (Settings, Usage, Switch Mac), search and New session. Then Needs you, Pull requests
+  and All sessions, the section **Mordin** (Home, Tasks, Meetings, Board, Projects, and under More the Library, Routines, Memory, Finance
+  and Travel) and the section **Sessions**. At the foot are the app's update, when there is one, and Help, which opens the palette. Up and Down move
+  over the rows, Enter opens. Both sections fold and stay so after a restart. ⌘B closes the sidebar
+- **Sessions** by project (`groups` in `sidebar/projects.rs`): pinned ones first, then stopped ones, then the newest. A sign at the right says
+  that one works, asks or failed. Under them are Files, Changes with the number of changed files, Sketches and Going live of that project; in a project
+  other than the open session's they open its last session first. The builds a chat started fold under it. What you asked Mordin is not
+  here but in the footer's history
+- **Projects** are repos: the chats of a repo's worktrees stand under it (`sidebar/folders.rs`). Pointing at a project shows a plus for a new
+  session in it and ···, which a right-click opens too: all its sessions, the folder with its branch and "2 uncommitted", and each worktree
+  with that or "Merged". A click on one starts a session there
+- **Footer** (`shell/dock.rs`): Ask Mordin on his pages, Chat on the others, and a history of the last ten questions or sessions by day.
+  The button opens the chat over the page as a panel, up to 457 by 686px, which it covers instead of making it narrower. Its header opens it as a
+  page or closes it. On a page of Mordin it has your last question, or a box for a new one. ⌘F, Page Up, Page Down, End and the answer keys go to the
+  chat while it has the keys, else to the page
+- **Session page** (`shell/rail.rs`): the header has the project and the session's name. At the right, with 900px or more, stand cards for its
+  properties (what it does, its folder and its branch, named without a leading `chat/` and the number at its end), its changes, its files and its
+  terminal. Each folds, and the button over them hides them all
+- **A page's own list** (Files, Changes, Pull requests) fills the page until something is open, then stands at its left
+- **Row menu** (the ··· button that takes the sign's place while you point at a chat in Sessions, or a right-click,
   `sidebar/row_menu.rs`): Rename, Pin, Mute and Archive, the same words in the same order as on the phone
   (`shared/fixtures/chat-menu.json`). Rename asks over the window. Archive happens at once and shows Undo for 8 seconds, which puts the chat back in its place.
   It is greyed out for a chat that runs or waits on you, or that started one that does, also when a search hides that one (`at_rest` in
   `sidebar/projects.rs`). It takes the builds a chat started with it; on such a build it takes only that one. A pin and a crossed out bell stand in place of the age
-- **Editor, Source Control and GitHub**: see [Editor](editor.md) and [Workspace](workspace.md). In a window too narrow
-  for the editor and the chat, the chat beside the editor is hidden
+- **Editor, Source Control and GitHub**: see [Editor](editor.md) and [Workspace](workspace.md)
 - **Terminal** (⌘J): a panel in the open chat's folder. Its bar has the tabs, New and Close, which closes the shown
   terminal and with the last one the panel. A click on the bar folds it
-- **Status bar**: the chat's folder, its branch with what is uncommitted or not merged (both show Sessions) and the turn state
-  on the left, with the turn's time while it works. The branch is named without a leading `chat/` and the number at its end
-  (`short_branch` in `shell/statusbar.rs`); its tip has the full name. The state opens the chat. The page of a new chat has the branch its project is on, and no state until it starts. On the right the update item, how many chats need you (opens the page with all of them; ⇧⌘N opens the next one) and the Mac
-  icon. Its menu has the rows of Settings > Macs, with the one in use ticked. A pick changes the window over to that Mac, which
-  opens on its chats; one that does not answer has Retry
 - **Command palette** (⌘K, ⇧⌘P or F1), the one search. Before you type it lists the 5 rows used last and then the pages. A
   text finds pages first, then actions, open and saved chats, open tasks, meetings, Library pages and routines by title, at
   most 4 of a kind and 12 rows. "New chat in <name>" starts a chat in another project. What a row is and its key stand muted at the right. Under them "Search everything for
@@ -59,8 +45,6 @@ bottom, and the terminal opens over it.
   "Add task: ...", adds the text as a task and stays on the page, which says "Added" with Undo. The date, repeat, tags and
   estimate it read stand at its right. The action "Add task" opens Tasks with its field focused.
   Text in files has its own search (⇧⌘F)
-
-Mordin pages carry the Ask bar under them only where the chat has no room ([Mordin](hub.md)).
 
 ### Menus and dialogs
 
@@ -73,7 +57,7 @@ Stage All & Commit ask this way. Delete for good has Cancel as its filled button
 ### Back and Forward
 
 ⌘[ and ⌘], a mouse's back and forward buttons, a two-finger swipe (fingers to the right go back), the Go menu and the
-command palette step through the last 50 places the window showed. A place is a page with its open item: a chat, a
+command palette step through the last 50 places the tab showed. A place is a page with its open item: a chat, a
 meeting, a task sheet, a stock, a pull request, a file and its line. Typing in a search, sorting, folding and scrolling
 are no steps. A step puts the scroll back too, a new place drops what was ahead, and a place that is gone, such as a
 deleted task or a closed chat, is skipped. Links such as "← Meetings" still go to the page they name, and Escape closes

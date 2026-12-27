@@ -253,7 +253,7 @@ files, the terminal panel's tabs and shown screen lines, Home's open page, what 
 names capitalised, PageUp, PageDown, Home, End, Delete and F1 to F12 included; `keys "hold Escape"` holds one down, as five repeats before it is let go, so a letter held in a field is typed six times), `click 120 340 [right] [double]` clicks at a point in
 window points (a 2x shot's pixels halved), `frames` gives every
 window draw since its last call (count, seconds covered, seconds since the last input, the draws the store, a clock, a page or
-something else asked for, `drew` with how often the chat rows, message box, sidebar, title bar, status bar and working line rendered, and p50, p95 and max in ms of the last 600; a fade counts for the page it is on), and `shot /abs/path.png` saves GPUI's last rendered frame without
+something else asked for, `drew` with how often the chat rows, message box, sidebar, title bar and working line rendered, and p50, p95 and max in ms of the last 600; a fade counts for the page it is on), and `shot /abs/path.png` saves GPUI's last rendered frame without
 the sketch preview's pixels. `hover 120 340`
 moves the pointer there and `scroll 120 340 400` scrolls what is under that point down 400 points (negative goes up); a
 fourth number goes to the right, as in `scroll 120 340 0 300`. `click back` and `click forward` press the mouse's side buttons 4 and 5 (a button named Back is
@@ -425,7 +425,7 @@ changed since the commit in `~/.mekk/app-built.sha`, or no build yet), it builds
 
 The desktop app updates itself. `GET /api/update` answers `{ app: 'ready' | 'building' | 'current' | 'none', built }`
 (`built` is the commit in `app-built.sha`; 'none' without the app or with self-update off). The
-GPUI app asks localhost when its window comes into view, when its server says that a build began or ended (`desktop_app`) and every 30 s during a build, and shows "Desktop update ready" in its status bar when a build failed; clicking it sends `POST /api/update?app=1`, which tries again
+GPUI app asks localhost when its window comes into view, when its server says that a build began or ended (`desktop_app`) and every 30 s during a build, and shows "Desktop update ready" at the foot of its sidebar when a build failed; clicking it sends `POST /api/update?app=1`, which tries again
 (`nice -n 15`, `CARGO_BUILD_JOBS=2`, log in `~/.mekk/app-update.log`), and the item reads "Building desktop app"
 until it finishes, or for at most 30 minutes, after which the build is stopped. Its pid is kept in
 `~/.mekk/app-build.pid`, so a server restarted mid build still reads "building" and starts no second one. The build (`desktop/install.sh`, which stamps the binary with its commit) puts the new bundle

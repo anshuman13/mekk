@@ -100,6 +100,10 @@ impl AskBar {
         }
     }
 
+    pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.input.update(cx, |i, cx| i.focus(window, cx));
+    }
+
     pub fn on_page(&mut self, page: Page, cx: &mut Context<Self>) {
         let day = matches!(page, Page::Home | Page::Tasks);
         if self.day != day || self.note.is_some() || self.added.is_some() {

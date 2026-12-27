@@ -169,7 +169,7 @@ impl<'a> Desk<'a> {
         });
         cx.update(|cx| {
             wake::stand(true, true, cx);
-            wake::showing(Page::GitHub, None, cx);
+            wake::showing(Page::GitHub, false, cx);
         });
         store.update(cx, |s, cx| {
             s.unplug();

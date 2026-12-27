@@ -223,7 +223,7 @@ A build with a stop time has the same page, with what is in `chat/buildpage/nigh
 
 On the phone Run in Chat settings shows a coding job with Stop, its state line and the Now row (`RunNow` in `RunsUi.kt`): the latest status
 or round, whichever is newer, with the steps left. A build has its tasks and the chat's menu instead. The chat header reads "Running · 2 agents" while agents run with no turn, as the
-desktop's status bar does.
+desktop's session properties do.
 
 A run needs you while its last round is blocked or a question, or it is paused for your approval, a choice or a look at the design or the built screens, until a later round
 or a message from you in that chat (the server decides this, so both clients agree). There is no separate list of runs:
@@ -415,7 +415,7 @@ The desktop app has the "Started from" line and its back arrow, but no build car
 and answer there. A build chat has a line above its box, "Build 22 of 35 · Running · <tasks>" or "Build 26 of 35 · Blocked · Task 27: <why>" (whole in a tooltip), with Show and, when the
 build waits for you or for a time, its one button (`desktop/app/src/chat/build/`). Show opens the build's list beside the chat if the chat
 keeps 480 px, else in its place, and the line shrinks to "Build 22 of 35 · Hide". The list's first line has the
-state (Running, Waiting for you, Pausing, Paused, Blocked or Done; `Stand` in `rules.rs`), "22 of 35", the time, Spec, which opens the spec in the editor, and Pause, or Resume once you paused it. The line and the status bar
+state (Running, Waiting for you, Pausing, Paused, Blocked or Done; `Stand` in `rules.rs`), "22 of 35", the time, Spec, which opens the spec in the editor, and Pause, or Resume once you paused it. The line and the session's properties
 say the same state. After Pause all three say "Pausing · 2 tasks finish first" until no task is worked on, then "Paused". A task set aside says "Skipped: needs a sign-in". Under it is what needs you, with the
 question or permission to answer; it shows above the box only while the list is closed. Then come all tasks somebody works
 on ("Main agent", "Helper 2 · Editing view.rs", "Helper done, waiting to merge"), Next by lane, the tasks set aside and

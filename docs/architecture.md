@@ -264,7 +264,7 @@ Energy rules for `desktop/app/src`. A window at rest draws no frames, and a hidd
 - A view of store data subscribes to `Changed` and redraws only for the parts it shows. Nothing observes the whole store.
 - The shell's `render` reads or updates a view only when it shows: gpui redraws the window for every entity a frame
   touched, drawn or not.
-- The title bar, sidebar, status bar, message box and chat rows are cached views. A cached view observes every entity it
+- The title bar, sidebar, message box and chat rows are cached views. A cached view observes every entity it
   reads that is not drawn inside it, or it shows old content.
 - New content starts no fade or glide: the chat jumps to its end, and shows its scrollbar only once scrolled up.
 - A thread that waits for data blocks on it, without a short read timeout.
@@ -523,7 +523,7 @@ replaced by the defaults. Keys, all optional:
 | `hiddenFeatures` | `[]` | Feature ids the user hid from the app (see `shared/workspace/featureUse.ts`, `hideable`). `POST /api/settings` takes `{ hiddenFeatures }`, drops unknown and non-hideable ids and duplicates, and an empty list is valid. Independent of `featureUse`. |
 | `phoneAddress` | `''` | The phone's address on the private network. The Mac that builds the phone app installs each new build there over adb ([macs.md](macs.md)); empty turns that off. |
 | `hubBackup` | `false` | Whether this Mac keeps the daily backup of Mordin ([assistant.md](assistant.md)). Set it on one Mac that is always on. |
-| `macLabel` | `''` | The name this Mac shows in place of its hostname. `/api/connect` answers it as `hostname`, read on each request, so this Mac's status bar and other Macs' lists (within their 5 s probe cache) show it without a restart. `POST /api/settings` takes `{ macLabel }`: trimmed, at most 64 characters, no control characters; empty clears it, anything else is 400. |
+| `macLabel` | `''` | The name this Mac shows in place of its hostname. `/api/connect` answers it as `hostname`, read on each request, so this Mac's and other Macs' lists (within their 5 s probe cache) show it without a restart. `POST /api/settings` takes `{ macLabel }`: trimmed, at most 64 characters, no control characters; empty clears it, anything else is 400. |
 | `ask` | `{ "port": 7791, "model": "haiku", "perHour": 60 }` | The loopback ask endpoint (`POST /api/ask`). `port` is read at start (0 turns it off; only the server on :7777 starts it), `model` and `perHour` on each request. A bad value falls back to its default. Not in the app's settings. |
 | `unattended` | `{ "allowWrite": [], "allowedDomains": ["registry.npmjs.org", "pypi.org", "files.pythonhosted.org"] }` | Limits of a scheduled coding chat: folders it may write besides its worktree and the temp folder, and the hosts its sandbox and WebFetch may reach. `localhost`, IP addresses and `*.netbird.cloud` entries are dropped; github.com is not a default. |
 

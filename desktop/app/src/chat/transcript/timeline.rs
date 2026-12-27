@@ -611,18 +611,6 @@ pub fn stopped(c: &Colors) -> AnyElement {
         .into_any_element()
 }
 
-// How long a turn has worked.
-pub fn meter(ms: i64) -> String {
-    let s = (ms.max(0) + 500) / 1000;
-    if s < 60 {
-        format!("{s}s")
-    } else if s < 3600 {
-        format!("{}m {}s", s / 60, s % 60)
-    } else {
-        format!("{}h {}m", s / 3600, (s % 3600) / 60)
-    }
-}
-
 pub fn code_block(text: &str, color: Hsla, c: &Colors) -> AnyElement {
     let text = match text.char_indices().nth(crate::chat::DETAIL_MAX) {
         Some((i, _)) => format!("{}…", &text[..i]),
