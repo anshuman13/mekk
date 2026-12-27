@@ -47,6 +47,7 @@ import { wholeChat } from './find.js';
 import { broadcastLive, holdsMessage, learning, runs, seenRunning, summaryOf } from './listing.js';
 import { endedFailed, noteSeen, refreshMarks } from './seen.js';
 import { savedChanged, remember, saveSoon, saveWhenNew } from './restore/persist.js';
+import type { FreshChat } from './restore/restore.js';
 import type { HostRequest } from './protocol.js';
 import { callTool, toolsFor } from '../agent/tools/index.js';
 import { PROJECT, broadcast, bySession, get, hub, live, push, viewers } from './state.js';
@@ -166,13 +167,15 @@ export async function createChat(
   inherited?: AgentRuntime,
   tree?: SavedTree,
   how?: StartHow,
+  // One that waited for its account before its first turn keeps its id over a restart.
+  id?: string,
 ) {
   // The account a chat starts on depends on the limit marks, so a wrong one is cleared first.
   const route = resolveRoute(resume, choice ?? (resume ? undefined : loadSettings().defaultProvider), inherited);
   const p = provider(route.provider, route.runtime);
   await moveOpened(cwd);
   await p.verifyLimits(cwd, resume, account);
-  const chat = new AgentSession(cwd, p.driver(cwd, resume, fork, unattended, account), resume ?? null);
+  const chat = new AgentSession(cwd, p.driver(cwd, resume, fork, unattended, account), resume ?? null, null, id);
   chat.state.session.runtime = route.runtime;
   const gone = !(await isDir(cwd));
   if (!gone && how?.place !== 'project') await giveTree(chat, resume, fork, tree);
@@ -201,6 +204,7 @@ export async function createChat(
   chat.approveBuild = approveBuilds;
   chat.startPlan = (slug, how) => startPlan(chat, slug, how);
   chat.builds = chatBuilds(chat);
+  chat.startsBuild = (text) => startsBuild(chat, text);
   chat.phoneAlarm = phoneAlarm;
   chat.lookAtPage = (picture) => lookAtPage(chat.id, picture);
   await chat.loadHistory();
@@ -220,6 +224,23 @@ export async function createChat(
   live.set(chat.id, { chat, watcher });
   if (!gone) void chat.readTree();
   broadcastLive();
+  return chat;
+}
+
+function startsBuild(chat: AgentSession, text: string) {
+  const args = parseBuild(text);
+  if (!args || !onEngine(chat)) return false;
+  void typedBuild(chat, text, args, randomUUID());
+  return true;
+}
+
+// A chat that waited for its account when Mekk ended, and has no saved session yet.
+export async function openFresh(f: FreshChat) {
+  const { cwd, provider: p, account, runtime, how, id } = f;
+  const chat = await createChat(cwd, undefined, f.title, false, p, undefined, account, runtime, undefined, how, id);
+  await startModel(chat, f.model);
+  chat.waiting.restore(f.queued);
+  chat.wait.start(f.wait);
   return chat;
 }
 

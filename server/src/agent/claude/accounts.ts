@@ -112,7 +112,7 @@ function clearLimit(a: Account) {
   saveLimit(a, undefined);
 }
 
-type Window = { utilization: number | null } | null | undefined;
+type Window = { utilization: number | null; resets_at?: string | null } | null | undefined;
 type Windows = {
   five_hour?: Window;
   seven_day?: Window;
@@ -133,6 +133,25 @@ const free = (r: Windows | null | undefined) =>
   ![r.seven_day_opus, r.seven_day_sonnet, r.seven_day_oauth_apps, ...(r.model_scoped ?? [])].some(
     (w) => (w?.utilization ?? 0) >= 100,
   );
+
+const HOUR = 3600_000;
+
+// When the account has room again by its live usage: the last reset of its full windows, null when none is full.
+export function fullUntil(r: Windows | null | undefined, now = Date.now()): number | null {
+  if (!r) return null;
+  const windows = [
+    r.five_hour,
+    r.seven_day,
+    r.seven_day_opus,
+    r.seven_day_sonnet,
+    r.seven_day_oauth_apps,
+    ...(r.model_scoped ?? []),
+  ];
+  const full = windows.filter((w) => (w?.utilization ?? 0) >= 100);
+  if (!full.length) return null;
+  const resets = full.map((w) => (w?.resets_at ? Date.parse(w.resets_at) : 0)).filter((t) => t > now);
+  return resets.length ? Math.max(...resets) : now + HOUR;
+}
 
 // The account's live usage, read from a CLI that gets no prompt, so the check itself uses none.
 export async function liveUsage(a: Account) {
@@ -195,6 +214,32 @@ export function verifyLimit(a: Account, check: (a: Account) => Promise<LiveUsage
   return run;
 }
 
+// A mark that live usage shows to be wrong or out of date goes. The sampler reads every account each few minutes.
+export function noteUsage(a: Account, u: LiveUsage) {
+  if (isLimited(a) && free(u.rate_limits)) clearLimit(a);
+}
+
+const READ_MS = 30_000;
+const rooms = new Map<Account, { at: number; room: Promise<boolean> }>();
+
+// Whether an account whose mark is past has room again, from a fresh read: one for all the chats that ask together. A
+// full one is marked again until its new time. When the usage can't be read it counts as free, and a refusal tells.
+export function hasRoom(a: Account, check: (a: Account) => Promise<LiveUsage> = liveUsage): Promise<boolean> {
+  const now = Date.now();
+  const last = rooms.get(a);
+  if (last && now - last.at < READ_MS) return last.room;
+  const room = check(a).then(
+    (u) => {
+      const until = fullUntil(u.rate_limits);
+      if (until) markLimited(a, until);
+      return !until;
+    },
+    () => true,
+  );
+  rooms.set(a, { at: now, room });
+  return room;
+}
+
 type RateLimitMessage = {
   type: string;
   rate_limit_info?: { status?: string; isUsingOverage?: boolean; overageInUse?: boolean; resetsAt?: number };
@@ -209,11 +254,6 @@ export function limitEventUntil(m: RateLimitMessage, now = Date.now()) {
   if (!r || (r.status !== 'rejected' && !usingOverage(m))) return null;
   return r.resetsAt ? r.resetsAt * 1000 : now + 5 * 3600_000;
 }
-
-export const limitEventText = (m: RateLimitMessage, label: string) =>
-  usingOverage(m)
-    ? `Stopped before using extra usage on the ${label} account`
-    : `The ${label} account hit its usage limit`;
 
 export function guardLimit(a: Account) {
   if (isLimited(a)) throw new Error('The Claude account is at its usage limit');
@@ -231,19 +271,21 @@ export function otherAccount(a: Account, now = Date.now()): Account | null {
   return [...AUTO.slice(i + 1), ...AUTO.slice(0, i)].find((o) => o !== a && usable(o, now)) ?? null;
 }
 
-export const freshAccount = (cwd: string, now = Date.now()): Account => {
-  const a: Account = profileOf(cwd) === 'personal' || !loggedIn('alt') ? 'main' : 'alt';
-  return usable(a, now) ? a : (otherAccount(a, now) ?? a);
-};
+// The account of the folder, full or signed out too: Personal under the personal folder, Work elsewhere. Without a Work
+// account ever set up it is Personal everywhere.
+export const homeAccount = (cwd: string): Account =>
+  profileOf(cwd) === 'personal' || !(loggedIn('alt') || accountUsed('alt')) ? 'main' : 'alt';
 
 // The account each chat was last on, so a reopened chat goes back to it.
 const chatAccounts: Record<string, Account> = readJsonSync<Record<string, Account> | null>(CHATS, null) ?? {};
 
+// Read again from the file, for a process that does not write it.
+export const savedAccounts = () => readJsonSync<Record<string, Account> | null>(CHATS, null) ?? {};
+
 export const chatAccount = (sessionId: string): Account | undefined => chatAccounts[sessionId];
 
 // Whether any chat ran on the account. The agent host writes the file, so it is read again.
-export const accountUsed = (a: Account) =>
-  Object.values(readJsonSync<Record<string, Account> | null>(CHATS, null) ?? {}).includes(a);
+export const accountUsed = (a: Account) => Object.values(savedAccounts()).includes(a);
 
 export function rememberAccount(sessionId: string, a: Account) {
   if (chatAccounts[sessionId] === a) return;
@@ -257,10 +299,8 @@ export function forgetAccount(sessionId: string) {
   save(CHATS, chatAccounts);
 }
 
-export const reopenAccount = (sessionId: string | undefined, cwd: string, now = Date.now()): Account => {
-  const a = sessionId ? chatAccounts[sessionId] : undefined;
-  return a && usable(a, now) ? a : freshAccount(cwd, now);
-};
+export const reopenAccount = (sessionId: string | undefined, cwd: string): Account =>
+  (sessionId && chatAccounts[sessionId]) || homeAccount(cwd);
 
 // Unlike loggedIn, this also reads the main account's own login.
 export function signedIn(account: Account) {

@@ -1,9 +1,9 @@
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
-// "You've hit your session limit · resets 1:50am (Europe/Oslo)" gives the time a loop may go on, plus a minute. A
-// weekly or model limit names the day too: "resets Dec 9, 5pm" or "resets Dec 9 at 5pm".
+// "You've hit your session limit · resets 1:50am (Europe/Oslo)" gives the time of the reset. A weekly or model
+// limit names the day too: "resets Dec 9, 5pm" or "resets Dec 9 at 5pm".
 // The trailing "(Europe/Oslo)" zone sets the clock; without a known zone the server's local time is used.
-// Only a short one-line notice counts, so a normal reply that mentions a limit does not switch accounts.
+// Only a short one-line notice counts, so a normal reply that mentions a limit does not make the chat wait.
 export function limitReset(text: string, now = Date.now()): number | null {
   if (text.length > 160 || text.trim().includes('\n')) return null;
   const m =
@@ -23,12 +23,12 @@ function resetFrom(clock: Clock, monthName: string | undefined, day: number, now
   const { today } = clock;
   if (!monthName) {
     const first = clock.at(today.year, today.month, today.day);
-    return (first > now ? first : clock.at(today.year, today.month, today.day + 1)) + 60_000;
+    return first > now ? first : clock.at(today.year, today.month, today.day + 1);
   }
   const month = MONTHS.indexOf(monthName.toLowerCase());
   if (month < 0) return null;
   const first = clock.at(today.year, month, day);
-  return (first > now ? first : clock.at(today.year + 1, month, day)) + 60_000;
+  return first > now ? first : clock.at(today.year + 1, month, day);
 }
 
 type Clock = { today: { year: number; month: number; day: number }; at: (y: number, mo: number, d: number) => number };

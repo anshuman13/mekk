@@ -66,6 +66,9 @@ export type TurnResult = {
   passing?: string;
 };
 
+// until: null when it is not known, as for an account that is signed out.
+export type Blocked = { why: 'full' | 'signed_out'; until: number | null };
+
 // What a session asks of the agent behind it.
 export interface AgentDriver {
   readonly provider: Provider;
@@ -78,7 +81,12 @@ export interface AgentDriver {
   readonly unattended: boolean;
   accounts(): Account[];
   setAccount(a: Account): void;
-  limitHit(until: number): Account | null;
+  // Marks the account as full until then.
+  limitHit(until: number): void;
+  // Why the account can't take a message now, as far as is known. Without it a full one only shows by a refusal.
+  blocked?(): Blocked | null;
+  // The same from a fresh read of its usage, before a chat that waited goes on.
+  stillBlocked?(): Promise<Blocked | null>;
   start(): void;
   send(text: string, id?: string, priority?: 'next'): void;
   dropInput(): number;
@@ -240,7 +248,9 @@ export interface AgentHost {
   turnEnded(): void;
   turnResult(r: TurnResult): void;
   taken(id: string): void;
-  limit(until: number): boolean;
+  limit(until: number): void;
+  // The account refused its sign-in.
+  signedOut(text: string): void;
   startCompacting(): void;
   compacted(pre: number, post: number | null | undefined): void;
   compactFailed(error: string): void;
@@ -324,7 +334,8 @@ export type Who = { signedIn: boolean; email?: string; org?: string; orgId?: str
 export type ProviderStrategy = {
   driver(cwd: string, resume?: string, fork?: boolean, unattended?: boolean, account?: Account): DriverFactory;
   // Clears a limit mark the provider no longer deserves, so a chat does not start on a wrong one.
-  verifyLimits(cwd: string, resume?: string, account?: Account): Promise<unknown>;
+  // task: a task of a build, which can't start on an account that is signed out.
+  verifyLimits(cwd: string, resume?: string, account?: Account, task?: boolean): Promise<unknown>;
   accounts(): Account[];
   // The sign-ins the setup list shows, one per account.
   logins(): Promise<ProviderLogin[]>;

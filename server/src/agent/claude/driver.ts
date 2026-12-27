@@ -5,16 +5,9 @@ import {
   type PermissionMode,
   type PermissionResult,
 } from '@anthropic-ai/claude-agent-sdk';
-import {
-  ACCOUNT_LABEL,
-  type Account,
-  type Capabilities,
-  type Effort,
-  type Provider,
-  type ToldAt,
-} from '../../../../shared/protocol.js';
+import type { Account, Capabilities, Effort, Provider, ToldAt } from '../../../../shared/protocol.js';
 import { passingFailure } from '../passing.js';
-import type { AgentDriver, AgentHost, BackPoint, DriverFactory, History } from '../types.js';
+import type { AgentDriver, AgentHost, BackPoint, Blocked, DriverFactory, History } from '../types.js';
 import { Handed, type Lifecycle } from './stream/handed.js';
 import { InputQueue } from './stream/inputQueue.js';
 import { LongCommand } from './stream/longCommand.js';
@@ -32,16 +25,16 @@ import { McpControl } from './mcp/mcpControl.js';
 import { loadContextUsage, loadMeta, loadUsage } from './stream/queryInfo.js';
 import {
   configDir,
-  limitEventText,
   limitEventUntil,
   assertSubscriptionEnv,
   assertSubscriptionAccount,
+  hasRoom,
+  limitedUntil,
   loggedInAccounts,
   markLimited,
-  otherAccount,
   reopenAccount,
 } from './accounts.js';
-import { noteSignIn } from './signIn.js';
+import { noteSignIn, signInState } from './signIn.js';
 import { claudeRules } from './unattended.js';
 import { loadSettings, unattendedLimits } from '../../settings.js';
 import { ToolHooks } from './mcp/toolHooks.js';
@@ -62,7 +55,6 @@ export type ClaudeOptions = {
   fork?: boolean;
   openrouter?: boolean;
   account?: Account;
-  pinned?: boolean;
   unattended?: boolean;
 };
 
@@ -109,7 +101,6 @@ export class ClaudeDriver implements AgentDriver {
   // Where the next message goes on when the chat went back.
   private point: BackPoint | null = null;
   account: Account;
-  private pinned: boolean;
   private readonly openrouter: boolean;
   readonly unattended: boolean;
   dirs: string[];
@@ -127,7 +118,6 @@ export class ClaudeDriver implements AgentDriver {
     this.resume = o.resume;
     this.fork = o.fork ?? false;
     this.account = o.account ?? 'main';
-    this.pinned = o.pinned ?? false;
     this.openrouter = o.openrouter ?? false;
     this.unattended = o.unattended ?? false;
     this.dirs = addedDirs(o.resume);
@@ -211,12 +201,25 @@ export class ClaudeDriver implements AgentDriver {
   }
 
   limitHit(until: number) {
+    if (!this.openrouter) markLimited(this.account, until);
+  }
+
+  blocked(): Blocked | null {
     if (this.openrouter) return null;
-    markLimited(this.account, until);
-    if (this.pinned) return null;
-    const next = otherAccount(this.account);
-    if (next) this.setAccount(next);
-    return next;
+    if (signInState(this.account) !== 'in') return { why: 'signed_out', until: null };
+    const until = limitedUntil(this.account);
+    return until > Date.now() ? { why: 'full', until } : null;
+  }
+
+  hasRoom = hasRoom;
+
+  async stillBlocked() {
+    return this.blocked() ?? ((await this.hasRoom(this.account)) ? null : this.blocked());
+  }
+
+  // Nothing can start before the sign-in. What you set until then is used at the start.
+  private get out() {
+    return !this.q && this.blocked()?.why === 'signed_out';
   }
 
   // Ends the CLI process; the next prompt resumes the session in a fresh one with the same settings.
@@ -406,7 +409,8 @@ export class ClaudeDriver implements AgentDriver {
   async setModel(model: string) {
     const openrouter = model.startsWith(OPENROUTER_PREFIX);
     if (openrouter !== this.openrouter) throw new Error('Start a new chat to change provider');
-    this.start();
+    if (this.out) this.restore = { permissionMode: this.state.session.permissionMode, ...this.restore, model };
+    else this.start();
     await this.q?.setModel(cliModel(model));
     return { model };
   }
@@ -429,7 +433,7 @@ export class ClaudeDriver implements AgentDriver {
   }
 
   async addDir(dir: string) {
-    this.start();
+    if (!this.out) this.start();
     const dirs = [...new Set([...this.dirs, dir])];
     await this.q?.applyFlagSettings({
       permissions: { allow: this.allowed, additionalDirectories: [...this.workDirs, dir] },
@@ -452,23 +456,24 @@ export class ClaudeDriver implements AgentDriver {
   }
 
   async setOutputStyle(style: string) {
-    this.start();
+    if (!this.out) this.start();
     await this.q?.applyFlagSettings({ outputStyle: style });
   }
 
   async setEffort(level: Effort) {
-    this.start();
+    if (!this.out) this.start();
     await this.q?.applyFlagSettings({ effortLevel: level });
   }
 
   async setPermissionMode(mode: string) {
-    this.start();
+    if (this.out && this.restore) this.restore.permissionMode = mode;
+    if (!this.out) this.start();
     await this.q?.setPermissionMode(mode as PermissionMode);
   }
 
   async allow(rule: string) {
     const known = this.allowed.includes(rule);
-    this.start();
+    if (!this.out) this.start();
     if (known) return false;
     this.allowed = [...this.allowed, rule];
     await this.q?.applyFlagSettings({ permissions: { allow: this.allowed, additionalDirectories: this.workDirs } });
@@ -619,11 +624,8 @@ export class ClaudeDriver implements AgentDriver {
   private onRateLimit(msg: Extract<SDKMessage, { type: 'rate_limit_event' }>) {
     const until = limitEventUntil(msg);
     if (!until) return;
-    // An idle chat moves to the other account at once; the new CLI must not be interrupted.
-    const q = this.q;
-    const running = this.host.state.session.running;
-    if (this.host.limit(until) && running) this.host.system(limitEventText(msg, ACCOUNT_LABEL[this.account]));
-    if (this.q === q) this.interrupt().catch(() => undefined);
+    this.host.limit(until);
+    this.interrupt().catch(() => undefined);
   }
 
   private onInit(msg: Extract<SystemMessage, { subtype: 'init' }>) {

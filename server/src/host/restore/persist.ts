@@ -4,7 +4,8 @@ import { unlinkSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import type { AgentSession } from '../../session/session.js';
 import { readJson, writeJson, writeJsonSync } from '../../../../shared/node/json.js';
-import { crashSaved, stoppedOf, type PersistedChat } from './restore.js';
+import { crashSaved, stoppedOf, type FreshChat, type PersistedChat } from './restore.js';
+import { howOf } from '../start/how.js';
 import { runs } from '../listing.js';
 import { SOCK } from '../../socket.js';
 import { hostPidFile, removePid } from '../pidFile.js';
@@ -34,6 +35,19 @@ export async function forgetSaved(ids: string[]) {
   saveSoon();
 }
 
+// The new chats that wait for their account and were never sent.
+export function freshChats(): FreshChat[] {
+  const open = [...live.values()].flatMap(({ chat }) => {
+    const { sessionId, provider, runtime, model } = chat.state.session;
+    const wait = chat.wait?.now;
+    if (sessionId || !wait || !chat.queuedMessages.length) return [];
+    const { id, cwd, title, queuedMessages: queued } = chat;
+    const { account } = chat.driver;
+    return [{ id, cwd, title, provider, runtime, account, how: howOf(chat), ...(model && { model }), queued, wait }];
+  });
+  return [...open, ...hub.unstarted.filter((u) => !open.some((c) => c.id === u.id))];
+}
+
 export function saveAndExit() {
   // A host that never got the socket has nothing to save, and the socket and saved chats belong to the one that did.
   if (!hub.serving) process.exit(0);
@@ -51,13 +65,14 @@ export function saveAndExit() {
             crons: chat.crons,
             queued: chat.queuedMessages,
             held: chat.state.session.queueHeld,
+            ...(chat.wait.now && { wait: chat.wait.now }),
             ...(stopped && { stopped }),
           },
         ]
       : [];
   });
   const chats = [...open, ...hub.unrestored.filter((u) => !open.some((c) => c.sessionId === u.sessionId))];
-  writeJsonSync(RESTORE, { view: hub.lastViewed?.state.session.sessionId, chats });
+  writeJsonSync(RESTORE, { view: hub.lastViewed?.state.session.sessionId, chats, fresh: freshChats() });
   runs.flush();
   try {
     unlinkSync(SOCK);
@@ -85,10 +100,12 @@ export function saveSoon() {
         crons: chat.crons,
         queued: chat.queuedMessages,
         held: chat.state.session.queueHeld,
+        wait: chat.wait?.now,
       })),
     );
     const kept = hub.unrestored.filter((u) => !chats.some((c) => c.sessionId === u.sessionId));
-    writeJson(RESTORE, { view: hub.lastViewed?.state.session.sessionId, chats: [...chats, ...kept] }).catch(() => {
+    const view = hub.lastViewed?.state.session.sessionId;
+    writeJson(RESTORE, { view, chats: [...chats, ...kept], fresh: freshChats() }).catch(() => {
       /* best effort: saveAndExit writes the file again on a clean exit */
     });
   }, 1000);
@@ -105,7 +122,7 @@ export function saveWhenNew(chat: AgentSession) {
 // Saves soon when a chat's queued messages or scheduled jobs differ from the last ones seen, so a crash keeps them.
 const seen = new WeakMap<AgentSession, string>();
 export function savedChanged(chat: AgentSession) {
-  const key = JSON.stringify([chat.queuedMessages, chat.state.session.queueHeld, chat.crons]);
+  const key = JSON.stringify([chat.queuedMessages, chat.state.session.queueHeld, chat.wait?.now, chat.crons]);
   if ((seen.get(chat) ?? '') === key) return;
   seen.set(chat, key);
   saveSoon();

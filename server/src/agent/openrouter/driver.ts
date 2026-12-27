@@ -144,7 +144,7 @@ export function nativeDriver(
     setAccount() {
       throw new Error('Unsupported account');
     },
-    limitHit: () => null,
+    limitHit: () => undefined,
     start,
     send(text, userId) {
       if (active || closed) throw new Error('OpenRouter unavailable');

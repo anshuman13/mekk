@@ -5,6 +5,7 @@ import { command } from '../host/commands.js';
 import { prFrom } from './build/pr.js';
 import { busy } from '../host/restore/restore.js';
 import { fireTime } from './wakeups.js';
+import { GO_ON } from './account/accountWait.js';
 import { Runs, WAITING } from './build/runs.js';
 import type { ClaudeDriver } from '../agent/claude/driver.js';
 import { claudeSession } from '../agent/claude/testSession.js';
@@ -23,7 +24,7 @@ function appendTo(ev: ChatEvent, offset: number, text: string): ChatEvent | null
 function fakeSession() {
   const s = claudeSession('/tmp/project');
   const interrupt = vi.fn(async (): Promise<void> => undefined);
-  Object.assign(s.driver, { q: { interrupt } });
+  Object.assign(s.driver, { q: { interrupt, close: () => undefined } });
   const handle = (msg: unknown) => (s.driver as unknown as { handle: (m: unknown) => void }).handle(msg);
   // What the CLI reports about a message it was handed: queued, started, completed or cancelled.
   const report = (id: string, state: string) => {
@@ -492,25 +493,27 @@ describe('AgentSession turns', () => {
     expect(s.state.events.find((e) => e.id === 'q1')).toMatchObject({ queued: false });
   });
 
-  it('continues on the other account when a turn ends on a usage limit', async () => {
+  it('waits on its own account when a turn ends on a usage limit, without a failure', async () => {
     const { s, handle } = fakeSession();
-    const limitHit = vi.fn(() => 'alt' as const);
-    Object.assign(s.driver, { limitHit, accounts: () => ['main', 'alt'] });
+    const limitHit = vi.fn();
+    const setAccount = vi.fn();
+    Object.assign(s.driver, { limitHit, setAccount, accounts: () => ['main', 'alt'] });
     s.sendPrompt('long task');
     limitNotice(handle);
     expect(limitHit).toHaveBeenCalledOnce();
-    expect(s.state.session).toMatchObject({ account: 'alt', running: true });
-    expect(s.state.events.at(-1)).toMatchObject({
-      kind: 'user',
-      text: expect.stringContaining('Continue where you stopped'),
-    });
+    expect(setAccount).not.toHaveBeenCalled();
+    expect(s.state.session).toMatchObject({ account: 'main', running: false });
+    expect(s.wait.now).toMatchObject({ why: 'full', cut: true });
+    expect(s.failed).toBe(false);
+    expect(s.state.events.at(-1)).toMatchObject({ kind: 'result', isError: false, text: '' });
+    s.close();
   });
 
-  it('stops a turn that starts on extra usage and goes on under the other account', async () => {
+  it('stops a turn that starts on extra usage and waits for the reset', async () => {
     const { s, handle } = fakeSession();
-    const limitHit = vi.fn(() => 'alt' as const);
+    const limitHit = vi.fn();
     const interrupt = vi.fn(async (): Promise<void> => undefined);
-    Object.assign(s.driver, { limitHit, interrupt, accounts: () => ['main', 'alt'] });
+    Object.assign(s.driver, { limitHit, interrupt });
     s.sendPrompt('long task');
     handle({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', isUsingOverage: false } });
     expect(interrupt).not.toHaveBeenCalled();
@@ -528,37 +531,18 @@ describe('AgentSession turns', () => {
       is_error: true,
     });
     expect(limitHit).toHaveBeenCalledWith(1_900_000_000_000);
-    expect(s.state.session).toMatchObject({ account: 'alt', running: true });
+    expect(s.wait.now).toEqual({ why: 'full', until: 1_900_000_000_000, cut: true });
+    s.close();
   });
 
   it('takes no usage limit from a normal reply that mentions one', async () => {
     const { s, handle } = fakeSession();
-    const limitHit = vi.fn(() => 'alt' as const);
-    Object.assign(s.driver, { limitHit, accounts: () => ['main', 'alt'] });
+    const limitHit = vi.fn();
+    Object.assign(s.driver, { limitHit });
     s.sendPrompt('check the API');
     limitNotice(handle, 'Your GitHub API rate limit resets at 14:30.', null);
     expect(limitHit).not.toHaveBeenCalled();
     expect(s.state.session).toMatchObject({ account: 'main', running: false });
-  });
-
-  it('waits for the reset when no other account has usage left', async () => {
-    const { s, handle } = fakeSession();
-    Object.assign(s.driver, { limitHit: vi.fn(() => null) });
-    s.sendPrompt('long task');
-    limitNotice(handle);
-    expect(s.state.session).toMatchObject({ account: 'main', running: false });
-    expect(s.state.events.at(-1)).toMatchObject({
-      kind: 'system',
-      text: expect.stringContaining('Claude Account 1 usage limit reached'),
-    });
-    Object.defineProperty(s.driver, 'provider', { value: 'codex' });
-    s.usage.clear();
-    s.sendPrompt('more');
-    limitNotice(handle);
-    expect(s.state.events.at(-1)).toMatchObject({
-      kind: 'system',
-      text: expect.stringContaining('Codex usage limit reached'),
-    });
   });
 
   it('switches account only when idle and logged in', () => {
@@ -646,9 +630,6 @@ describe('waiting messages are kept', () => {
     const sent = () => send.mock.calls.map((c) => c[0]);
     const waiting = () => f.s.state.events.flatMap((e) => (e.kind === 'user' && e.queued ? [e.text] : []));
     return { ...f, send, sent, waiting };
-  };
-  const limitedUntil = (s: AgentSession, reset: number) => {
-    s.usage.reset = reset;
   };
 
   it('Stop keeps a held message and one Claude had not read, in order, and sends nothing', async () => {
@@ -783,7 +764,7 @@ describe('waiting messages are kept', () => {
       const { s, sent, waiting, result } = started();
       building(s);
       await s.prompt('A', 'a');
-      limitedUntil(s, Date.now() + 60_000);
+      s.usage.reset = Date.now() + 60_000;
       result('r1');
       expect(s.runs.buildFor(s.id)?.why).toStartWith('Waiting for the 5-hour reset');
       command(s, { type: 'prompt', text: 'pause', id: 'p' });
@@ -880,36 +861,25 @@ describe('waiting messages are kept', () => {
     expect(send.mock.calls.map((c) => c[0])).toEqual(['task']);
   });
 
-  it('a usage limit with a second account goes on there, then sends both', async () => {
-    const { s, result, sent } = started();
-    Object.assign(s.driver, { limitHit: () => 'alt', accounts: () => ['main', 'alt'] });
-    await s.prompt('A');
-    await s.prompt('B');
-    limitedUntil(s, Date.now() + 3_600_000);
-    result('r1', 'error_during_execution');
-    result('r2');
-    result('r3');
-    expect(sent()).toEqual([expect.stringContaining('Continue where you stopped'), 'A', 'B']);
-  });
-
-  it('a usage limit without another account waits for the reset, then sends them', async () => {
+  it('a usage limit waits for the reset, then goes on with them', async () => {
     vi.useFakeTimers();
     try {
       const { s, result, sent, waiting } = started();
-      Object.assign(s.driver, { limitHit: () => null });
+      Object.assign(s.driver, { limitHit: () => undefined, blocked: undefined, stillBlocked: undefined });
       await s.prompt('A');
       await s.prompt('B');
       const reset = Date.now() + 3_600_000;
-      limitedUntil(s, reset);
+      s.usage.reset = reset;
       result('r1', 'error_max_turns');
       expect(s.state.session.queueHeld).toEqual({ until: reset });
-      vi.advanceTimersByTime(3_600_000);
+      await advanceTimersByTimeAsync(3_600_000);
       expect(sent()).toEqual([]);
       expect(waiting()).toEqual(['A', 'B']);
-      vi.advanceTimersByTime(61_000);
-      expect(sent()).toEqual(['A']);
+      await advanceTimersByTimeAsync(61_000);
+      expect(sent()).toEqual([`${GO_ON}\n\nA`]);
+      expect(waiting()).toEqual(['B']);
       result('r2');
-      expect(sent()).toEqual(['A', 'B']);
+      expect(sent().at(-1)).toBe('B');
     } finally {
       vi.useRealTimers();
     }
@@ -938,8 +908,8 @@ describe('waiting messages are kept', () => {
     await s.queueNext('B', 'b');
     const { s: back } = fakeSession();
     const send = vi.spyOn(back.driver, 'send');
-    back.waiting.restore(s.queuedMessages, null);
-    back.waiting.restore(s.queuedMessages, null);
+    back.waiting.restore(s.queuedMessages);
+    back.waiting.restore(s.queuedMessages);
     expect(back.state.events).toMatchObject([
       { id: 'a', text: 'A', queued: true },
       { id: 'b', text: 'B', queued: true },

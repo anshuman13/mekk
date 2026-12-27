@@ -47,5 +47,8 @@ for (const key of [
 ])
   delete process.env[key];
 process.env.CLAUDE_CONFIG_DIR = path.join(dir, 'claude');
+// The main account is signed in, or every chat would wait for it.
+mkdirSync(process.env.CLAUDE_CONFIG_DIR, { recursive: true });
+writeFileSync(path.join(process.env.CLAUDE_CONFIG_DIR, '.claude.json'), JSON.stringify({ oauthAccount: {} }));
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

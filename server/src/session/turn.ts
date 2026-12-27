@@ -61,12 +61,13 @@ export class Turn {
     const sentNow = this.sendingNow;
     const byYou = this.endedByStop(r);
     this.sendingNow = undefined;
+    r = this.withoutLimit(r);
     const stopped = (Boolean(sentNow) || Boolean(r.interrupted)) && !r.ok;
     if (stopped) r = { ...r, isError: false, ok: true, text: '', interrupted: true };
     const cancelled = stopped ? s.waiting.pending.find((e) => e.id === sentNow) : undefined;
     if (cancelled) s.waiting.pending = s.waiting.pending.filter((e) => e !== cancelled);
     // After a failure they are taken back instead, in ended().
-    if (s.waiting.pending.length && !s.usage.reset && r.ok && !r.isError) this.releaseHeld();
+    if (s.waiting.pending.length && !s.usage.hit && r.ok && !r.isError) this.releaseHeld();
     this.lastResult = r.ok ? r.text : '';
     this.lastError = !r.ok || Boolean(r.isError);
     s.failed = this.lastError;
@@ -89,6 +90,11 @@ export class Turn {
     s.links.record(r);
     if (cancelled) this.resend(cancelled);
     this.ended();
+  }
+
+  // The line above the box says what the chat waits for, so the turn itself did not fail.
+  private withoutLimit(r: TurnResult): TurnResult {
+    return this.s.usage.waits ? { ...r, isError: false, ok: true, text: '' } : r;
   }
 
   // Codex ends a stopped turn without an error and does not say it was interrupted.
@@ -118,14 +124,9 @@ export class Turn {
     this.finish();
     const stopped = this.count === 0 && s.state.session.stopping;
     const idle = this.count === 0 && !s.state.session.stopping;
-    if (idle && s.usage.failOver()) {
-      s.waiting.requeuePending();
-      s.usage.clear();
-      s.setSession({ compacting: false });
-      return;
-    }
-    const failed = this.lastError || s.usage.reset !== null;
+    const failed = this.lastError || s.usage.hit;
     const tookBack = this.settleWaiting(idle, failed);
+    if (idle && s.usage.hit) this.waitForAccount();
     const compact = idle && this.compactOrDequeue(failed);
     s.setSession({ running: this.count > 0 || compact, compacting: false, stopping: false });
     if (tookBack) this.cancelHanded();
@@ -133,7 +134,7 @@ export class Turn {
     else if (stopped) {
       // Messages typed while the stop was in flight go on in a fresh turn.
       s.waiting.dequeue();
-    } else if (idle && s.usage.reset) this.limitReached(s.usage.reset);
+    } else if (idle && s.usage.reset && !s.usage.waits) this.limitReached(s.usage.reset);
     const end = this.takeEnd();
     // A turn that ends without a result (a local command) must not read the last one's.
     s.usage.clear();
@@ -164,18 +165,23 @@ export class Turn {
 
   // Nothing waiting goes into a failed turn. True when the agent had been handed some of it.
   private settleWaiting(idle: boolean, failed: boolean) {
-    const { waiting, usage } = this.s;
+    const { waiting } = this.s;
     if (!idle) {
       if (failed && waiting.pending.length) this.releaseHeld();
       return false;
     }
     if (failed) {
       const tookBack = waiting.requeuePending();
-      waiting.hold(usage.reset ?? waiting.until);
+      waiting.hold();
       return tookBack;
     }
     if (!this.interrupted) waiting.turnWentWell();
     return false;
+  }
+
+  private waitForAccount() {
+    const { reset } = this.s.usage;
+    this.s.wait.start({ why: reset ? 'full' : 'signed_out', until: reset, cut: true });
   }
 
   private limitReached(reset: number) {
@@ -197,7 +203,7 @@ export class Turn {
   // True when the context is compacted first; the waiting messages go after that.
   private compactOrDequeue(failed: boolean) {
     const { context, contextWindow } = this.s.state.session;
-    if (!failed && this.s.compaction.due(context ?? 0, contextWindow)) return true;
+    if (!failed && !this.s.wait.blocked() && this.s.compaction.due(context ?? 0, contextWindow)) return true;
     this.s.waiting.dequeue();
     return false;
   }

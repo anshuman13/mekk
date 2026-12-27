@@ -10,29 +10,29 @@ process.env.AGENTVIEW_LIMITS_DIR = dir;
 const HOME = `${os.homedir()}/workspace_personal/app`;
 
 const {
-  freshAccount,
+  hasRoom,
+  homeAccount,
   isLimited,
   loggedIn,
   loggedInAccounts,
   markLimited,
   otherAccount,
+  rememberAccount,
+  reopenAccount,
   limitEventUntil,
   stopOnOverage,
   verifyLimit,
 } = await import('./accounts.js');
 
 describe('accounts', () => {
-  it('falls back to the second account only once it is logged in and has usage left', () => {
+  it('offers the second account only once it is logged in and has usage left', () => {
     expect(loggedIn('alt')).toBe(false);
     expect(otherAccount('main', 1000)).toBe(null);
     mkdirSync(`${dir}/alt`, { recursive: true });
     writeFileSync(`${dir}/alt/.claude.json`, JSON.stringify({ oauthAccount: { emailAddress: 'a@b.c' } }));
     expect(loggedIn('alt')).toBe(true);
     expect(otherAccount('main', 1000)).toBe('alt');
-    expect(freshAccount(HOME, 1000)).toBe('main');
     markLimited('main', 5000);
-    expect(freshAccount(HOME, 1000)).toBe('alt');
-    expect(freshAccount(HOME, 6000)).toBe('main');
     markLimited('alt', 5000);
     expect(otherAccount('main', 1000)).toBe(null);
     expect(otherAccount('alt', 6000)).toBe('main');
@@ -40,16 +40,48 @@ describe('accounts', () => {
     expect(isLimited('alt', 6000)).toBe(false);
   });
 
-  it('never falls back to a hand-picked account', () => {
+  it('never offers a hand-picked account', () => {
     mkdirSync(`${dir}/alt2`, { recursive: true });
     writeFileSync(`${dir}/alt2/.claude.json`, JSON.stringify({ oauthAccount: { emailAddress: 'a@b.c' } }));
     expect(loggedInAccounts()).toEqual(['main', 'alt', 'alt2']);
     expect(otherAccount('main', 1000)).toBe(null);
-    expect(freshAccount(HOME, 1000)).toBe('main');
     expect(otherAccount('alt2', 6000)).toBe('main');
     expect(otherAccount('main', 6000)).toBe('alt');
     rmSync(`${dir}/alt2`, { recursive: true });
     expect(loggedInAccounts()).toEqual(['main', 'alt']);
+  });
+
+  it('keeps the own account of a chat, full or signed out too', () => {
+    const soon = Date.now() + 3600_000;
+    for (const a of ['main', 'alt'] as const) markLimited(a, soon);
+    expect(homeAccount(HOME)).toBe('main');
+    expect(homeAccount('/work/app')).toBe('alt');
+    rememberAccount('moved', 'main');
+    expect([reopenAccount('moved', '/work/app'), reopenAccount('other', '/work/app')]).toEqual(['main', 'alt']);
+    // Signed out: a Work account that chats have used stays the own one.
+    rmSync(`${dir}/alt/.claude.json`);
+    expect(homeAccount('/work/app')).toBe('main');
+    rememberAccount('worked', 'alt');
+    expect(homeAccount('/work/app')).toBe('alt');
+    writeFileSync(`${dir}/alt/.claude.json`, JSON.stringify({ oauthAccount: { emailAddress: 'a@b.c' } }));
+  });
+
+  it('reads the usage once for all that ask at the reset, and marks an account that is still full until its new time', async () => {
+    const reset = Date.now() + 5 * 3600_000;
+    markLimited('main', Date.now() - 1000);
+    const read = vi.fn(async () => ({
+      rate_limits: {
+        five_hour: { utilization: 100, resets_at: new Date(reset).toISOString() },
+        seven_day: { utilization: 40, resets_at: new Date(reset * 2).toISOString() },
+      },
+    }));
+    expect(await Promise.all([hasRoom('main', read), hasRoom('main', read)])).toEqual([false, false]);
+    expect(read).toHaveBeenCalledOnce();
+    expect(isLimited('main', reset - 1)).toBe(true);
+    expect(isLimited('main', reset)).toBe(false);
+    setSystemTime(Date.now() + 60_000);
+    expect(await hasRoom('main', async () => Promise.reject(new Error('timed out')))).toBe(true);
+    setSystemTime();
   });
 
   it('counts a refused request as hitting the limit, weekly and model limits too', () => {

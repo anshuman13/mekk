@@ -15,7 +15,7 @@ function fakes(limited = false) {
     roots,
     d: {
       personalRoot: () => '/p',
-      freshAccount: (cwd: string): Account => {
+      homeAccount: (cwd: string): Account => {
         roots.push(cwd);
         return 'main';
       },

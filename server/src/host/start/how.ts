@@ -73,5 +73,18 @@ export function setHow(chat: AgentSession, how: StartHow) {
   }
 }
 
+// How a chat works now, to start it again the same way.
+export function howOf(chat: AgentSession): StartHow {
+  const { effort, outputStyle, review, permissionMode } = chat.state.session;
+  return {
+    place: chat.tree ? 'copy' : 'project',
+    start: permissionMode === 'plan' ? 'plan' : 'now',
+    mode: chat.mode.own,
+    ...(review !== undefined && { review }),
+    ...(outputStyle && { style: outputStyle }),
+    ...(effort && { effort }),
+  };
+}
+
 export const howText = (text: string, how: StartHow | undefined) =>
   how?.start === 'build' && !/^\/build\b/.test(text) ? `/build ${text}` : text;

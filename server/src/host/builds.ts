@@ -169,6 +169,8 @@ const planAsk = (request: string, auto: boolean) =>
 // /build typed in a chat. A spec you name is approved as it is, its check command too.
 export async function typedBuild(chat: AgentSession, text: string, args: BuildArgs | 'usage', id: string) {
   if (args !== 'usage' && args.request) {
+    // It waits as you typed it, and comes back here (startsBuild).
+    if (chat.wait.holds(text, id)) return;
     const { auto, helpers, more } = args;
     chat.plans.next = { auto, helpers, more, until: args.until ? untilAt(args.until) : undefined };
     return chat.prompt(planAsk(args.request, auto), id);

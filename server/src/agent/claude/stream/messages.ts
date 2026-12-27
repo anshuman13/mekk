@@ -71,14 +71,16 @@ export class Messages {
       // The CLI marks its own usage-limit notice with error 'rate_limit'; Claude's replies never carry it.
       const until = block.type === 'text' && msg.error === 'rate_limit' ? limitReset(block.text) : null;
       if (until) host.limit(until);
-      if (block.type === 'text' && msg.error === 'authentication_failed') host.system(this.refused(block.text));
+      if (block.type === 'text' && msg.error === 'authentication_failed') this.refused(block.text);
     }
   }
 
   private refused(why: string) {
     const account = this.account();
-    if (!account) return `OpenRouter refused the key (${why}); check it in Settings`;
-    return `Logged out of the ${ACCOUNT_LABEL[account]} Claude account (${why}). Run claude, then /login`;
+    if (!account) return this.host.system(`OpenRouter refused the key (${why}); check it in Settings`);
+    this.host.signedOut(
+      `The ${ACCOUNT_LABEL[account]} account is signed out (${why}). Sign in under Settings > Models`,
+    );
   }
 
   user(msg: UserMessage) {

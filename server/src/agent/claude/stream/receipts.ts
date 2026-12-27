@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import { configDir, freshAccount, stopOnOverage } from '../accounts.js';
+import { configDir, homeAccount, stopOnOverage } from '../accounts.js';
 import {
   parseReceipt,
   parseTrips,
@@ -36,7 +36,7 @@ async function askOnce(content: SDKUserMessage['message']['content'], model: 'ha
   async function* prompt(): AsyncGenerator<SDKUserMessage> {
     yield { type: 'user', parent_tool_use_id: null, session_id: '', message: { role: 'user', content } };
   }
-  const account = freshAccount(path.join(os.homedir(), 'workspace'));
+  const account = homeAccount(path.join(os.homedir(), 'workspace'));
   const dir = configDir(account);
   const abortController = new AbortController();
   const timer = setTimeout(() => abortController.abort(), TIMEOUT);

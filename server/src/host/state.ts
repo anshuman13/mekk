@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { ServerMessage } from '../../../shared/protocol.js';
 import type { AgentSession } from '../session/session.js';
-import type { PersistedChat } from './restore/restore.js';
+import type { FreshChat, PersistedChat } from './restore/restore.js';
 
 export { PORT } from '../config.js';
 // biome-ignore lint/style/noProcessEnv: the host's start folder, defaulting to its cwd unlike index.ts
@@ -26,6 +26,7 @@ export const hub = {
   restarting: null as NodeJS.Timeout | null,
   // Saved chats not reopened yet; an exit during the restore keeps them for the next one.
   unrestored: [] as PersistedChat[],
+  unstarted: [] as FreshChat[],
   // Set by persist.ts, which imports the runs and so cannot be imported by listing.ts.
   runsChanged: (): void => undefined,
   // Set by chats.ts, for a build whose chat was closed.

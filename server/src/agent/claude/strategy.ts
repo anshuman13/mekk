@@ -6,6 +6,7 @@ import {
   assertSubscriptionEnv,
   chatAccount,
   liveUsage,
+  noteUsage,
   loggedInAccounts,
   rememberAccount,
   verifyLimit,
@@ -56,15 +57,15 @@ export function claudeStrategy({ openrouter = false } = {}): ProviderStrategy {
   return {
     driver: openrouter
       ? (cwd, resume, fork, unattended) => claudeDriver(cwd, { resume, fork, openrouter: true, unattended })
-      : (cwd, resume, fork, unattended, account) =>
-          claudeDriver(cwd, { resume, fork, unattended, account, pinned: account != null }),
-    verifyLimits: async (cwd, resume, account) => {
+      : (cwd, resume, fork, unattended, account) => claudeDriver(cwd, { resume, fork, unattended, account }),
+    verifyLimits: async (cwd, resume, account, task) => {
       if (openrouter) {
         if (!loadOpenRouter()) throw new Error('Missing legacy OpenRouter settings');
         return;
       }
       assertSubscriptionEnv();
-      assertSubscriptionAccount(account ?? reopenAccount(resume, cwd));
+      // A chat opens signed out too, and waits for the sign-in.
+      if (task) assertSubscriptionAccount(account ?? reopenAccount(resume, cwd));
       await Promise.all(loggedInAccounts().map((a) => verifyLimit(a)));
     },
     accounts: openrouter ? () => [] : () => loggedInAccounts(),
@@ -74,7 +75,11 @@ export function claudeStrategy({ openrouter = false } = {}): ProviderStrategy {
       ? { keys: async () => [], sample: async () => null, chatKey: () => 'openrouter' }
       : {
           keys: async () => loggedInAccounts(),
-          sample: (key) => liveUsage(key as Account) as Promise<RawUsage>,
+          sample: async (key) => {
+            const u = await liveUsage(key as Account);
+            noteUsage(key as Account, u);
+            return u as RawUsage;
+          },
           chatKey: (id) => (id && chatAccount(id)) || loggedInAccounts()[0],
           backfill: () => backfillOnce(),
         },

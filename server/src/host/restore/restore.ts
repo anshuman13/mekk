@@ -1,7 +1,16 @@
-import type { AgentRuntime, Provider, BusyWhy, ChatEvent, LiveAgent } from '../../../../shared/protocol.js';
+import type {
+  Account,
+  AgentRuntime,
+  Provider,
+  BusyWhy,
+  ChatEvent,
+  LiveAgent,
+  StartHow,
+} from '../../../../shared/protocol.js';
 import type { Cron, RunningTask } from '../../agent/types.js';
 import { RUN_ID } from '../../agent/transcriptText.js';
 import type { Stopped } from '../../session/resume.js';
+import type { Wait } from '../../session/account/accountWait.js';
 import type { AgentSession } from '../../session/session.js';
 
 export type PersistedChat = {
@@ -12,7 +21,23 @@ export type PersistedChat = {
   queued?: { id: string; text: string }[];
   // Why the queue waited when it was saved; without it, a queue behind a turn a crash cut off.
   held?: { until: number | null } | null;
+  // What it waits for, when its account was full or signed out.
+  wait?: Wait;
   stopped?: Stopped;
+};
+
+// A new chat that waits for its account and has no session yet.
+export type FreshChat = {
+  id: string;
+  cwd: string;
+  title: string;
+  provider?: Provider;
+  runtime?: AgentRuntime;
+  account: Account;
+  how: StartHow;
+  model?: string;
+  queued: { id: string; text: string }[];
+  wait: Wait;
 };
 
 export const runningAgents = (chat: AgentSession) => liveAgents(chat.state.events);
@@ -66,8 +91,8 @@ const wellFormed = (s: unknown): s is Stopped => {
   );
 };
 
-export function parseSaved(raw: string): { view?: string; chats: PersistedChat[] } | null {
-  let saved: { view?: unknown; chats?: unknown } | null;
+export function parseSaved(raw: string): { view?: string; chats: PersistedChat[]; fresh: FreshChat[] } | null {
+  let saved: { view?: unknown; chats?: unknown; fresh?: unknown } | null;
   try {
     saved = JSON.parse(raw);
   } catch {
@@ -81,7 +106,10 @@ export function parseSaved(raw: string): { view?: string; chats: PersistedChat[]
       crons: Array.isArray(c.crons) ? c.crons : [],
       ...(wellFormed(stopped) && { stopped }),
     })) as PersistedChat[];
-  return { view: typeof saved.view === 'string' ? saved.view : undefined, chats };
+  const fresh = (Array.isArray(saved.fresh) ? (saved.fresh as FreshChat[]) : []).filter(
+    (c) => typeof c?.id === 'string' && typeof c.cwd === 'string' && Array.isArray(c.queued) && c.wait,
+  );
+  return { view: typeof saved.view === 'string' ? saved.view : undefined, chats, fresh };
 }
 
 // The chats written a second after a change, for a crash that skips saveAndExit: every open chat with its scheduled
@@ -94,9 +122,10 @@ export const crashSaved = (
     crons?: Cron[];
     queued?: { id: string; text: string }[];
     held?: PersistedChat['held'];
+    wait?: Wait | null;
   }[],
 ): PersistedChat[] =>
-  chats.flatMap(({ sessionId, provider, runtime, crons, queued, held }) =>
+  chats.flatMap(({ sessionId, provider, runtime, crons, queued, held, wait }) =>
     sessionId
       ? [
           {
@@ -106,6 +135,7 @@ export const crashSaved = (
             crons: crons ?? [],
             ...(queued?.length && { queued }),
             ...(held && { held }),
+            ...(wait && { wait }),
           },
         ]
       : [],

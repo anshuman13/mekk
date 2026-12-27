@@ -49,8 +49,9 @@ import { SESSION_COMMANDS, sessionCommands, withSessionCommands } from './comman
 import { Runs } from './build/runs.js';
 import { SessionSettings } from './settings.js';
 import { Stopper } from './stopper.js';
+import { AccountWait } from './account/accountWait.js';
 import { Turn } from './turn.js';
-import { UsageLimit } from './usageLimit.js';
+import { UsageLimit } from './account/usageLimit.js';
 import { Wakeups } from './wakeups.js';
 import { codeDirAfterEdit } from '../workspace/codeDir.js';
 import { linkedTree, treeInfo, type ChatTree } from '../workspace/chatTree.js';
@@ -67,7 +68,6 @@ export class AgentSession implements AgentHost {
   readonly driver: AgentDriver;
   closed = false;
   crons: Cron[] = [];
-  id = randomUUID();
   title = '';
   // The first session the chat had; it stays while /clear and build tasks move the chat to new sessions.
   firstSession: string | null = null;
@@ -95,6 +95,7 @@ export class AgentSession implements AgentHost {
   readonly approvals: Approvals;
   readonly log: EventLog;
   readonly waiting = new MessageQueue(this);
+  readonly wait = new AccountWait(this);
   readonly turn = new Turn(this);
   readonly settings = new SessionSettings(this);
   readonly mode = new Mode(this);
@@ -122,6 +123,7 @@ export class AgentSession implements AgentHost {
     sessionId: string | null = null,
     // Set for the session of a build's task.
     readonly task: TaskLink | null = null,
+    readonly id: string = randomUUID(),
   ) {
     this.state = {
       session: {
@@ -267,6 +269,8 @@ export class AgentSession implements AgentHost {
     how: { until?: number; more?: string | true; auto?: boolean; helpers?: number },
   ) => Promise<void>;
   builds?: ChatBuilds;
+  // Starts the build a message that waited asks for. False when it is no /build.
+  startsBuild?: (text: string) => boolean;
 
   private setResumeCommand() {
     const { sessionId, account } = this.state.session;
@@ -388,7 +392,7 @@ export class AgentSession implements AgentHost {
     this.stopper.close();
     this.links.endAll();
     this.wakeups.close();
-    this.waiting.close();
+    this.wait.close();
     this.listeners.clear();
     this.approvals.denyAll();
     this.driver.close();
@@ -399,7 +403,8 @@ export class AgentSession implements AgentHost {
   }
 
   start() {
-    if (this.archived) return;
+    // Signed out, a chat opens to be read and its agent starts after the sign-in.
+    if (this.archived || this.wait.signedOut) return;
     this.driver.start();
   }
 
@@ -529,8 +534,8 @@ export class AgentSession implements AgentHost {
     return Boolean(this.task || this.runs.buildFor(this.id));
   }
 
-  // own: a brief of the build itself, not a message of yours.
-  enqueue(text: string, id?: string, own = false) {
+  // own: a brief of the build itself, not a message of yours. lead: what the agent reads before it.
+  enqueue(text: string, id?: string, own = false, lead = '') {
     const [, name, args = ''] = /^\/([\w-]+)(?:\s+(.*))?$/s.exec(text.trim()) ?? [];
     if (name === 'compact') return this.compact(args);
     if (name === 'clear' && this.clearByDriver()) return;
@@ -542,7 +547,7 @@ export class AgentSession implements AgentHost {
     if (!name) this.driver.setLean?.(this.building);
     this.begin();
     if (name === 'code-review' && /^\d*$/.test(args)) this.driver.review(args ? Number(args) : 'local', id);
-    else this.driver.send(this.promptFor(text, name, args, specReview, own), id);
+    else this.driver.send([lead, this.promptFor(text, name, args, specReview, own)].filter(Boolean).join('\n\n'), id);
   }
 
   private promptFor(text: string, name: string | undefined, args: string, specReview: boolean, own: boolean) {
@@ -572,6 +577,7 @@ export class AgentSession implements AgentHost {
 
   private begin() {
     this.back.leave();
+    this.wait.turnStarts();
     this.build.helpers.allowTurns();
     this.start();
     this.turn.start();
@@ -600,6 +606,7 @@ export class AgentSession implements AgentHost {
   stop() {
     this.build.pause();
     this.turn.stoppedByYou = this.state.session.running;
+    this.wait.stop();
     return this.interrupt();
   }
 
@@ -668,7 +675,11 @@ export class AgentSession implements AgentHost {
   }
 
   limit(until: number) {
-    return this.usage.note(until);
+    this.usage.note(until);
+  }
+
+  signedOut(text: string) {
+    this.usage.out(text);
   }
 
   taken(id: string) {

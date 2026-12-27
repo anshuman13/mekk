@@ -1,7 +1,10 @@
 import type { ChatEvent } from '../../../../../shared/protocol.js';
 import { listAll } from '../../allChats.js';
 import { strategyOf } from '../../registry.js';
-import { freshAccount, isLimited, verifyLimit } from '../accounts.js';
+import type { Account } from '../../../../../shared/protocol.js';
+import { errText } from '../../../../../shared/util.js';
+import { homeAccount, isLimited, savedAccounts, verifyLimit } from '../accounts.js';
+import { signInState } from '../signIn.js';
 import { haiku } from '../haiku.js';
 import { binnedIds } from './bin.js';
 import { readSummaries, saveSummaries, type Summaries } from '../../summaryStore.js';
@@ -45,20 +48,33 @@ export const summaryPrompt = (firstPrompt: string, excerpt: string) =>
 
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, MAX_LINE);
 
+// What a chat said goes only to the account it is on, so the chats of one that is full or signed out wait for a later pass.
+export async function withRoom<T extends { sessionId: string; cwd?: string | null }>(
+  chats: T[],
+  room: (a: Account) => Promise<boolean>,
+) {
+  const saved = savedAccounts();
+  const on = chats.map((x) => ({ x, account: saved[x.sessionId] ?? (x.cwd ? homeAccount(x.cwd) : 'main') }));
+  const free = new Set<Account>();
+  for (const a of new Set(on.map((o) => o.account))) if (await room(a)) free.add(a);
+  return on.filter((o) => free.has(o.account)).map(({ x, account }) => ({ ...x, account }));
+}
+
+const hasRoom = async (a: Account) => signInState(a) === 'in' && !(await verifyLimit(a));
+
 // An empty or failed answer is saved as an empty summary, so the chat is not retried until it changes.
-// Summaries are kept as each chat finishes, so an overage stop only leaves the rest for the next pass.
+// Summaries are kept as each chat finishes, so a limit or a refused sign-in only leaves the rest for the next pass.
 async function summarisePass(running: Set<string>) {
   const [list, bin, summaries] = await Promise.all([listAll(), binnedIds(), readSummaries()]);
   const skip = new Set([...running, ...bin]);
-  for (const x of pickChats(list, summaries, skip)) {
-    const account = x.cwd ? freshAccount(x.cwd) : 'main';
-    if (await verifyLimit(account)) continue;
+  for (const x of pickChats(await withRoom(list, hasRoom), summaries, skip)) {
+    const { account } = x;
     const events = await strategyOf(x.sessionId)
       .transcripts.read(x.sessionId)
       .catch(() => null);
     const text = oneLine(
       await haiku(summaryPrompt(x.firstPrompt ?? '', excerptOf(events ?? [])), account, TIMEOUT).catch((err) => {
-        if (isLimited(account)) throw err;
+        if (isLimited(account) || /\/login|authenticat/i.test(errText(err))) throw err;
         return '';
       }),
     );

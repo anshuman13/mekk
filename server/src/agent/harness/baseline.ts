@@ -60,7 +60,11 @@ if (phase === 'seed') {
   Bun.env.ANTHROPIC_API_KEY = 'fixture';
   await assert.rejects(createChat(cwd, undefined, '', false, 'claude'), /Conflicting Claude/);
   delete Bun.env.ANTHROPIC_API_KEY;
-  await assert.rejects(createChat(cwd, undefined, '', false, 'claude'), /login unavailable/);
+  await assert.rejects(provider('claude').verifyLimits(cwd, undefined, 'main', true), /login unavailable/);
+  // Signed out, a chat opens and waits for the sign-in.
+  const out = await createChat(cwd, undefined, '', false, 'claude');
+  assert.equal(out.wait.signedOut, true);
+  closeChat(out);
   writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: {} }));
   writeFileSync('signed-in', '');
   const key = 'synthetic-router-key';

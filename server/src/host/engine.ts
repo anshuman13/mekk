@@ -86,7 +86,7 @@ async function openTask(b: EngineBuild, task: number, cwd: string, link: TaskLin
   const saved = resume && p.transcripts.path(resume);
   if (resume && (saved ? !existsSync(saved) : b.provider !== 'codex'))
     throw new SessionLost('Its saved session is gone');
-  await p.verifyLimits(cwd, resume, b.account);
+  await p.verifyLimits(cwd, resume, b.account, true);
   const s = new AgentSession(cwd, p.driver(cwd, resume, false, false, b.account), resume ?? null, link);
   s.title = `${specSlug(b.spec)}: ${nameIn(b, task)}`;
   s.state.session.runtime = b.runtime;

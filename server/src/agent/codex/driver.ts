@@ -179,7 +179,7 @@ export class CodexDriver implements AgentDriver {
   }
 
   limitHit() {
-    return null;
+    // The chat waits until the reset, and no other chat has to know.
   }
 
   start() {

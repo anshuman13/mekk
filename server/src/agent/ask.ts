@@ -1,7 +1,7 @@
 import os from 'node:os';
 import { personalRoot } from '../settings.js';
 import { recordCall } from '../usage/calls.js';
-import { freshAccount, verifyLimit } from './claude/accounts.js';
+import { homeAccount, verifyLimit } from './claude/accounts.js';
 import { type OneShotResult, oneShot } from './claude/oneShot.js';
 
 export type AskInput = {
@@ -17,11 +17,11 @@ export type AskInput = {
 // Thrown when the account a new personal chat would use is at its usage limit.
 export class AskLimitError extends Error {}
 
-const deps = { freshAccount, verifyLimit, oneShot, recordCall, personalRoot };
+const deps = { homeAccount, verifyLimit, oneShot, recordCall, personalRoot };
 
 // One read-only Claude query for an app on this Mac, on the account a new personal chat would use; its tokens go to usage.db.
 export async function ask(input: AskInput, d = deps): Promise<OneShotResult> {
-  const account = d.freshAccount(d.personalRoot() || os.homedir());
+  const account = d.homeAccount(d.personalRoot() || os.homedir());
   if (await d.verifyLimit(account)) throw new AskLimitError('The account is at its usage limit');
   const r = await d.oneShot({
     prompt: input.prompt,

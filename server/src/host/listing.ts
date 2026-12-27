@@ -56,6 +56,8 @@ export const learning = new LearnQueue({
 // anything of a build in the chat itself.
 export function holdsMessage(chat: AgentSession, m: ServerMessage) {
   const asks = m.type === 'pending';
+  // It waits for its account, which is no end of the work.
+  if (m.type === 'event' && m.event.kind === 'result' && chat.usage.waits) return true;
   // You put it off, so it rings at its own time.
   if (asks && m.request.until) return true;
   if (!asks && !(m.type === 'event' && m.event.kind === 'result')) return false;

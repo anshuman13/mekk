@@ -117,7 +117,7 @@ export function fakeDriver(agent: Agent, given: (a: Agent, text: string) => () =
     unattended: false,
     attached: true,
     accounts: () => [],
-    limitHit: () => null,
+    limitHit: () => undefined,
     start: () => undefined,
     command: () => false,
     setModel: async () => undefined,

@@ -39,7 +39,8 @@ export class RunLinks {
       sessionId: state.session.sessionId ?? undefined,
     };
     const job = runs.jobOfSession(state.session.sessionId) ?? runs.jobFor(this.s.id);
-    if (job) {
+    // A job whose account is full goes on by itself, and is over then.
+    if (job && !this.s.usage.waits) {
       runs.update(job.id, { chatId: this.s.id });
       runs.addRound(job.id, { n: job.rounds.length + 1, ...result });
       this.s.onJobTurn?.(job.id, turn.lastError);

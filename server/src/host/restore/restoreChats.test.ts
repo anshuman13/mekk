@@ -29,7 +29,7 @@ vi.mock('node:fs/promises', () => ({
 }));
 vi.mock('../listing.js', () => ({ runs: mocks.runs }));
 vi.mock('./persist.js', () => ({ RESTORE: '/nowhere/restore.json', saveSoon: vi.fn() }));
-vi.mock('../chats.js', () => ({ openSaved: mocks.open }));
+vi.mock('../chats.js', () => ({ openSaved: mocks.open, openFresh: vi.fn() }));
 
 const { restoreChats } = await import('./restoreChats.js');
 const { live } = await import('../state.js');
@@ -76,5 +76,26 @@ describe('restoreChats', () => {
     mocks.runs.update(id, { state: 'paused', why: 'Ready for review', review: 'pending' });
     await restoreChats();
     expect(mocks.runs.get(id)).toMatchObject({ state: 'paused', review: 'pending', needsYou: true });
+  });
+
+  it('lets a chat that waited for its account wait again, with its message', async () => {
+    const calls: unknown[] = [];
+    mocks.saved.chats = [
+      {
+        sessionId: 'W',
+        crons: [],
+        queued: [{ id: 'm', text: 'x' }],
+        held: { until: 5 },
+        wait: { why: 'full', until: 5, cut: true },
+      },
+    ];
+    mocks.open.mockImplementation(async () => ({
+      id: 'w',
+      state: { session: { sessionId: 'W' } },
+      waiting: { restore: (q: unknown) => calls.push(q) },
+      wait: { start: (w: unknown) => calls.push(w) },
+    }));
+    await restoreChats();
+    expect(calls).toEqual([[{ id: 'm', text: 'x' }], { why: 'full', until: 5, cut: true }]);
   });
 });

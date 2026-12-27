@@ -24,6 +24,8 @@ const BOOT_CODE = CODE();
 const idle = (chat: AgentSession) =>
   !busy(chat) &&
   chat.crons.length === 0 &&
+  // It goes on by itself at the reset or after the sign-in.
+  !chat.wait.now &&
   !runs.activeFor(chat.id) &&
   chat.state.pending.length === 0 &&
   viewers(chat) === 0 &&

@@ -67,9 +67,10 @@ const { CodexDriver } = await import('../agent/codex/driver.js');
 const { markLimited } = await import('../agent/claude/accounts.js');
 const { jobRepo, withoutPaseo } = await import('../workspace/testRepo.js');
 withoutPaseo();
-const { buildChat, chatTool, closeChat, createChat, jobChat, newInFolder, openSaved, reviewJob, subtask } =
+const { buildChat, chatTool, closeChat, createChat, jobChat, newInFolder, openFresh, openSaved, reviewJob, subtask } =
   await import('./chats.js');
 const { savedChat } = await import('../agent/allChats.js');
+const { freshChats } = await import('./restore/persist.js');
 const { newChatInfo } = await import('./start/how.js');
 const { command } = await import('./commands.js');
 await import('../session/session.js');
@@ -384,12 +385,41 @@ describe('the permission mode of a chat that goes on', () => {
   });
 });
 
+describe('a new chat whose account is full', () => {
+  it('waits with what you typed, and is there again after a restart', async () => {
+    vi.spyOn(files, 'allowedFolder').mockReturnValue(true);
+    const cwd = mkdtempSync(path.join(os.tmpdir(), 'full-'));
+    markLimited('main', Date.now() + 3_600_000);
+    try {
+      const start = (text: string, how: StartHow) =>
+        newInFolder({ op: 'new', cwd, from: '', text, id: randomUUID(), how }).then(chatOf);
+      const chat = await start('List the bikes', { mode: 'default', effort: 'high' });
+      const build = await start('Fix the list', { start: 'build' });
+      expect(build.queuedMessages.map((m) => m.text)).toEqual(['/build Fix the list']);
+      const saved = freshChats().filter((f) => f.cwd === cwd);
+      for (const c of [chat, build]) closeChat(c);
+      expect(saved.map((f) => f.id)).toEqual([chat.id, build.id]);
+      const [back, builds] = await Promise.all(saved.map(openFresh));
+      const send = vi.spyOn(back.driver, 'send').mockImplementation(() => undefined);
+      expect(live.get(chat.id)?.chat).toBe(back);
+      expect(back.state.session).toMatchObject({ permissionMode: 'default', effort: 'high' });
+      expect(back.queuedMessages.map((m) => m.text)).toEqual(['List the bikes']);
+      const asked = vi.spyOn(builds.driver, 'send').mockImplementation(() => undefined);
+      markLimited('main', 0);
+      for (const c of [back, builds]) {
+        Object.assign(c.driver, { hasRoom: async () => true });
+        await c.wait.look();
+      }
+      expect(send.mock.calls.map((c) => c[0])).toEqual(['List the bikes']);
+      expect(asked.mock.calls.map((c) => c[0])).toEqual([expect.stringMatching(/plan its build.*: Fix the list$/s)]);
+    } finally {
+      markLimited('main', 0);
+    }
+  });
+});
+
 describe('jobChat', () => {
-  it("starts the CLI on the job's account and stays on it at the usage limit", async () => {
-    const started: string[] = [];
-    vi.spyOn(ClaudeDriver.prototype, 'start').mockImplementation(function (this: InstanceType<typeof ClaudeDriver>) {
-      started.push(this.account);
-    });
+  it("runs on the job's account and stays on it at the usage limit", async () => {
     const switched = vi.spyOn(ClaudeDriver.prototype, 'setAccount');
     try {
       const picked = chatOf(
@@ -405,23 +435,9 @@ describe('jobChat', () => {
           account: 'alt',
         }),
       ).driver as InstanceType<typeof ClaudeDriver>;
-      expect(started[0]).toBe('alt');
-      expect(picked.limitHit(Date.now() + 60_000)).toBeNull();
+      picked.limitHit(Date.now() + 60_000);
       expect(picked.account).toBe('alt');
       expect(switched).not.toHaveBeenCalled();
-      const auto = chatOf(
-        await jobChat({
-          op: 'job',
-          cwd: '/tmp',
-          title: 'Fix',
-          prompt: 'Fix it',
-          jobId: 'j3',
-          branch: 'jobs/fix-3',
-          repo: '/r',
-          paseo: false,
-        }),
-      ).driver as InstanceType<typeof ClaudeDriver>;
-      expect((auto as unknown as { pinned: boolean }).pinned).toBe(false);
     } finally {
       switched.mockRestore();
       markLimited('alt', 0);

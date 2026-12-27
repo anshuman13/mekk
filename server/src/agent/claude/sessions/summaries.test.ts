@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'bun:test';
-import { excerptOf, pickChats } from './summaries.js';
+import { rememberAccount } from '../accounts.js';
+import { excerptOf, pickChats, withRoom } from './summaries.js';
 
 const H = 3600_000;
 const NOW = 100 * H;
+
+it('leaves out the chats whose own account is full, so they never go to the other one', async () => {
+  rememberAccount('work', 'alt');
+  rememberAccount('moved', 'main');
+  const chats = ['work', 'moved'].map((sessionId) => ({ sessionId, cwd: '/work/app' }));
+  const got = await withRoom(chats, async (a) => a !== 'alt');
+  expect(got.map((x) => [x.sessionId, x.account])).toEqual([['moved', 'main']]);
+});
 
 describe('pickChats', () => {
   const chat = (sessionId: string, ago: number) => ({ sessionId, lastModified: NOW - ago });

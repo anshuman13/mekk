@@ -1,16 +1,11 @@
 import type { ChatEvent } from '../../../shared/protocol.js';
-import { endsByItself } from '../../../shared/build/build.js';
 import type { AgentSession } from './session.js';
-import { after } from './wakeups.js';
 
 export type UserEvent = Extract<ChatEvent, { kind: 'user' }>;
 
-// The provider's own clock can lag the reset time it reports.
-const RESET_MARGIN = 60_000;
-
-// The messages that stay after Stop, a failed turn or a usage limit. `followed` once you sent something newer: that
-// goes first, and these follow after a turn that ends well. With `until` they go by themselves at the reset.
-type Hold = { ids: Set<string>; until: number | null; followed: boolean };
+// The messages that stay after Stop or a failed turn, or while the chat waits for its account (accountWait.ts), which lets
+// them go. `followed` once you sent something newer: that goes first, and these follow after a turn that ends well.
+type Hold = { ids: Set<string>; followed: boolean };
 
 // A message you removed, for Undo, with the hold it was under.
 type Removed = { ev: UserEvent; hold: Hold | null };
@@ -21,7 +16,6 @@ export class MessageQueue {
   // Sent to Claude mid-turn, shown as waiting until Claude reaches its next step.
   pending: UserEvent[] = [];
   private held: Hold | null = null;
-  private timer: NodeJS.Timeout | null = null;
   // The order the messages were written in, so one that comes back finds its place.
   private place = new Map<string, number>();
   private removed = new Map<string, Removed>();
@@ -38,17 +32,12 @@ export class MessageQueue {
     return list.sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0));
   }
 
-  close() {
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
+  hold() {
+    this.setHold(this.queued.length ? { ids: new Set(this.queued.map((e) => e.id)), followed: false } : null);
   }
 
-  hold(until: number | null = null) {
-    this.setHold(this.queued.length ? { ids: new Set(this.queued.map((e) => e.id)), until, followed: false } : null);
-  }
-
-  get until() {
-    return this.held?.until ?? null;
+  letGo() {
+    this.setHold(null);
   }
 
   follow() {
@@ -65,26 +54,16 @@ export class MessageQueue {
   }
 
   private setHold(held: Hold | null) {
-    this.close();
     this.held = held;
-    if (held?.until) this.timer = after(held.until + RESET_MARGIN, () => this.resetReached());
-    const now = held && { until: held.until };
+    const now = held && { until: this.s.wait.now?.until ?? null };
     const before = this.s.state.session.queueHeld ?? null;
     if (now?.until !== before?.until || !now !== !before) this.s.setSession({ queueHeld: now });
   }
 
-  private resetReached() {
-    this.setHold(null);
-    const build = this.s.runs.buildFor(this.s.id);
-    // A build that waits for a time of its own starts its own turn, and these go after it.
-    const building = build?.state === 'running' || endsByItself(build?.why ?? '');
-    if (!this.s.closed && !this.s.state.session.running && !building) this.dequeue();
-  }
-
   // The messages a restart or crash left waiting, shown again without sending any.
-  restore(messages: { id: string; text: string }[], until: number | null) {
+  restore(messages: { id: string; text: string }[]) {
     for (const { id, text } of messages) if (!this.s.log.get(id)) this.queue(text, id);
-    this.hold(until);
+    this.hold();
   }
 
   takeQueued(id: string) {
@@ -221,12 +200,10 @@ export class MessageQueue {
     this.queued = this.inOrder([...this.queued, ...events]);
     const { running } = this.s.state.session;
     if (!running) for (const ev of events) delete ev.midTurn;
-    const hold = back.find((r) => r.hold)?.hold;
     const holding = running ? back.filter((r) => r.hold) : back;
     if (holding.length)
       this.setHold({
         ids: new Set([...(this.held?.ids ?? []), ...holding.map((r) => r.ev.id)]),
-        until: this.held?.until ?? hold?.until ?? null,
         followed: this.held?.followed ?? running,
       });
     await this.handAgain(back.filter((r) => !r.hold && r.ev.midTurn).map((r) => r.ev));
@@ -287,16 +264,26 @@ export class MessageQueue {
     }
   }
 
-  // Sends the next message: a held one only when nothing holds it any more, `first` before the others.
-  dequeue(first?: string) {
-    const ev = this.queued.find((e) => e.id === first) ?? this.fresh();
-    if (!ev) return false;
+  // Takes up a turn that was cut, together with the message that waits first. A command goes alone, after it.
+  takeUp(words: string) {
+    const ev = this.fresh();
+    if (ev && !ev.text.trim().startsWith('/')) this.dequeue(ev.id, words);
+    else this.s.enqueue(words, undefined, true);
+  }
+
+  // Sends the next message: a held one only when nothing holds it any more, `first` before the others. `lead` goes before
+  // it, for the agent only.
+  dequeue(first?: string, lead?: string) {
+    const picked = this.queued.find((e) => e.id === first);
+    const ev = picked ?? this.fresh();
+    if (!ev || (!picked && this.s.wait.holdsQueue())) return false;
     this.queued = this.queued.filter((e) => e !== ev);
     ev.queued = false;
     delete ev.midTurn;
     ev.at = Date.now();
     this.s.log.moveToEnd([ev, ...this.queued]);
-    this.s.enqueue(ev.text, ev.id);
+    if (this.s.startsBuild?.(ev.text)) this.s.log.remove((e) => e === ev);
+    else this.s.enqueue(ev.text, ev.id, false, lead);
     return true;
   }
 }

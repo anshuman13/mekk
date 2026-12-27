@@ -11,8 +11,9 @@ export class Prompts {
   constructor(private s: AgentSession) {}
 
   orQueue(text: string) {
-    if (this.s.state.session.running) this.s.waiting.queue(text, randomUUID());
-    else this.s.sendPrompt(text);
+    const id = randomUUID();
+    if (this.s.state.session.running) this.s.waiting.queue(text, id);
+    else if (!this.s.wait.holds(text, id)) this.s.sendPrompt(text, id);
   }
 
   async prompt(text: string, id: string = randomUUID(), voice = false) {
@@ -20,7 +21,7 @@ export class Prompts {
     if (this.s.log.had(id)) return;
     waiting.follow();
     if (state.session.running) return waiting.queue(text, id, voice);
-    this.s.sendPrompt(text, id, voice);
+    if (!this.s.wait.holds(text, id, voice)) this.s.sendPrompt(text, id, voice);
   }
 
   async retryLast() {
@@ -61,7 +62,8 @@ export class Prompts {
     const held = waiting.takeQueued(id);
     if (held) {
       log.remove((e) => e === held);
-      return this.steer(held.text, undefined, held.voice);
+      if (this.s.startsBuild?.(held.text)) return;
+      return this.sendAtOnce(held.text, undefined, held.voice);
     }
     if (!waiting.hasPending(id) || state.session.stopping) return;
     // Claude already has it, and stopping now would end the turn that answers it.
@@ -76,15 +78,20 @@ export class Prompts {
     const ev = this.s.log.get(id);
     if (ev?.kind !== 'user') return;
     try {
-      if (await this.s.waiting.remove(id)) await this.steer(ev.text, undefined, ev.voice);
+      if (await this.s.waiting.remove(id)) await this.sendAtOnce(ev.text, undefined, ev.voice);
     } catch (err) {
       this.s.system(`Not sent now: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
   async steer(text: string, id: string = randomUUID(), voice = false) {
-    const { state, waiting, approvals, turn, driver } = this.s;
     if (this.s.log.had(id)) return;
+    if (!this.s.wait.holds(text, id, voice)) await this.sendAtOnce(text, id, voice);
+  }
+
+  // Also while the chat waits for its account: you may have picked a model that still has room.
+  private async sendAtOnce(text: string, id: string = randomUUID(), voice = false) {
+    const { state, waiting, approvals, turn, driver } = this.s;
     waiting.follow();
     if (state.session.compacting || (state.session.running && driver.capabilities.steering === false))
       return waiting.queue(text, id, voice);
