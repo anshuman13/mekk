@@ -1356,6 +1356,8 @@ const GET: Record<string, (u: URL) => unknown> = {
       away: { from: '', to: '', backup: '', note: '' },
       escalate: [],
       manager: '',
+      auto_send: false,
+      channels: [],
       dms: false,
       min_confidence: 0.8,
       model: 'sonnet',

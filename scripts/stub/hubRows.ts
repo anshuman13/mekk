@@ -737,23 +737,23 @@ const jobs = () => [
   }),
 ];
 
-const link = (chat: string) => `https://slack.example.com/archives/${chat}/p1`;
+const message = (chat: string, days: number, clock: string) =>
+  `https://slack.example.com/archives/${chat}/p${Math.round(at(days, clock) / 1000)}000100`;
 const brief = () =>
   row('briefs', 'slack-brief', NOW - HOUR, {
     kind: 'slack',
     from_at: at(0),
     to_at: Math.round(NOW - HOUR),
     text: [
-      '**#rollout**',
-      `- Twenty percent of the shops start in January ([Ada](${link('rollout')}))`,
-      `- Ada asks if it can be a Monday, and waits for your answer ([Ada](${link('rollout')}))`,
+      '**Decided**',
+      `- Twenty percent of the shops start in January [Ada](${message('rollout', 0, '08:41')})`,
+      `- The import starts at 01:30 from tonight [Grace](${message('platform', 0, '08:12')})`,
       '',
-      '**#stores**',
-      `- Two shops asked for training in the north ([Edsger](${link('stores')}))`,
-      `- The list for January is ready to read ([Barbara](${link('stores')}))`,
+      '**Said to all**',
+      `- The list of shops for January is ready to read [Barbara](${message('stores', 0, '07:55')})`,
       '',
-      '**#platform**',
-      `- The import starts at 01:30 from tonight ([Grace](${link('platform')}))`,
+      '**Asked, and nobody answered**',
+      `- Who trains the shops in the north? [Edsger](${message('stores', 0, '07:31')})`,
     ].join('\n'),
   });
 

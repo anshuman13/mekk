@@ -63,7 +63,7 @@ on, a switch to turn that off. A switch saves its one key on a tap (`codex/jobs/
 either switch off is a stop: it has Undo, and when Mordin does not answer the phone keeps it, says "The stop waits. Replies may still go
 out until Mordin answers.", and sends it as soon as it can, also after the app is closed (`SlackStops.kt`). During a try the sheet
 lists what would have been sent, and Read what is sent shows both texts with Start for real. A reply that could not be sent says
-"Mordin tries again", with Leave it out on a long press. No client has the other settings. They are read and changed through Mordin: `GET
+"Mordin tries again", with Leave it out on a long press. The Mac's Slack page sets the days away, the person to ask, who never gets a reply and where ([hub.md](features/hub.md#slack)). The other settings are read and changed through Mordin: `GET
 /autopilot`, and `POST /autopilot` with only the keys to change, which the server passes on as `/api/assistant/autopilot`.
 `{"enabled": false}` turns replying off. The keys are `enabled`, `auto_send` (off by default), `away` (`from`, `to`,
 `backup`, `note`; sent as a whole), `escalate` and `manager` (the people it never answers), `channels` and `dms` (what it covers), `model`

@@ -61,7 +61,7 @@ pub const PAGES: [(Page, &str); 25] = [
     (Page::Projects, "Projects"),
     (Page::Jobs, "Routines"),
     (Page::HubSearch, "Search Mordin"),
-    (Page::Summary, "Slack summary"),
+    (Page::Summary, "Slack"),
     (Page::Finance, "Finance"),
     (Page::Travel, "Travel"),
     (Page::Files, "Files"),

@@ -26,7 +26,8 @@ pub(super) const MORDIN: [(&str, Page); 5] = [
     ("cube", Page::Projects),
 ];
 // Behind More.
-const MORE: [(&str, Page); 5] = [
+const MORE: [(&str, Page); 6] = [
+    ("comment", Page::Summary),
     ("book", Page::Wiki),
     ("sync", Page::Jobs),
     ("lightbulb", Page::Memory),

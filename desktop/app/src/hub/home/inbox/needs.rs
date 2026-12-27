@@ -68,6 +68,11 @@ pub fn plain(key: String, kind: Kind, at: i64) -> Need {
     }
 }
 
+// It waits in Needs you and came from Slack.
+pub fn is_slack_ask(r: &Row) -> bool {
+    text(r, "source") == "slack" && need_of(r).is_some() && row_comes_up(r, now_ms()).is_none()
+}
+
 // Why a task that is open may be done.
 pub(super) fn unsure(r: &Row) -> Option<String> {
     let open = !deleted(r) && matches!(text(r, "status"), "open" | "suggested");
@@ -130,6 +135,9 @@ pub fn fault_words(r: &SetupRow, checked: Option<i64>) -> (String, String) {
     (head.to_owned(), line.unwrap_or_else(|| crate::format::capital(why)))
 }
 
+// The keys of what waits, and of what was put off with the time it comes back.
+pub type Listed = (Vec<String>, Vec<(String, i64)>);
+
 impl Home {
     // What waits, and until when each that was put off stays away. None until it is known.
     pub(in crate::hub::home) fn waiting(&self, t: &Today, cx: &App) -> Option<(Waiting, Vec<(String, i64)>)> {
@@ -189,7 +197,7 @@ impl Home {
     }
 
     // The keys of what needs you, the first one on top, and of what comes back later. None until it is known.
-    pub(in crate::hub::home) fn listed(&self, t: &Today, cx: &App) -> Option<(Vec<String>, Vec<(String, i64)>)> {
+    pub(in crate::hub::home) fn listed(&self, t: &Today, cx: &App) -> Option<Listed> {
         let now = now_ms();
         let (waiting, mut later) = self.waiting(t, cx)?;
         let mut keys = order(&waiting, now);

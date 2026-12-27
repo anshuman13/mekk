@@ -382,7 +382,7 @@ impl TaskPage {
     fn activity(&self, row: &Row, cx: &App) -> Option<Div> {
         let (c, now) = (Theme::of(cx).c, now_ms());
         let from = self
-            .from_words(row, cx)
+            .origin(row, cx)
             .filter(|_| asked(row) || !text(row, "meeting_id").is_empty());
         let mut moments = Vec::new();
         if let Some(at) = made(row) {
@@ -418,7 +418,7 @@ impl TaskPage {
         })
     }
 
-    fn from_words(&self, row: &Row, cx: &App) -> Option<String> {
+    fn origin(&self, row: &Row, cx: &App) -> Option<String> {
         let meeting = Some(text(row, "meeting_id")).filter(|m| !m.is_empty());
         let meeting = meeting.map(|m| format!("{}:{m}", text(row, "profile")));
         let title = meeting.and_then(|k| title_of(self.hub.read(cx).rows("meetings"), &k));
@@ -428,7 +428,7 @@ impl TaskPage {
     fn source_el(&self, row: &Row, cx: &mut Context<Self>) -> Option<AnyElement> {
         let c = Theme::of(cx).c;
         let meeting = Some(text(row, "meeting_id")).filter(|m| !m.is_empty());
-        let label = self.from_words(row, cx)?;
+        let label = self.origin(row, cx)?;
         let icon = if meeting.is_some() { "calendar" } else { "comment" };
         let icon = kit::icon(icon, tokens::ICON, c.fg_muted);
         let label = if asked(row) && label.starts_with('#') {

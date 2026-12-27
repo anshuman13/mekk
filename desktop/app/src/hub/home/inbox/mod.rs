@@ -18,6 +18,7 @@ use crate::theme::press::{pill, press};
 use crate::theme::{Colors, Theme, kit, tokens};
 use crate::time::{clock, now_ms};
 pub(super) use card::{Card, MORDIN, chat_like};
+pub use needs::is_slack_ask;
 pub(super) use needs::{BRIEF, fault_words, is_ask, is_fault, need_of, plain};
 pub(super) use pane::{Parts, foot};
 use reply::Change;

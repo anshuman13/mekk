@@ -331,13 +331,17 @@ same in the thread and in Go through (`codex/DraftedReply.kt`) and on the task's
 (`suggestions.json`); Send posts the text as shown. A task or a meeting action to confirm is a row with the ring in the
 colour of what needs you: a tap on the ring or a swipe right adds it, a swipe left is Not mine.
 
-### Slack summary
+### Slack
 
-The desktop page (`desktop/app/src/hub/summary/`) says when Slack was last summarized. Below stand the asks to review under Waiting
-for you, the latest brief with its lines by channel (a heading with #, else the chat a line links to, else the heading above it, `hub/summary/brief.rs`), and Chats read: direct messages, channels, and threads with a mention
-of you, each with its last message. Today, This week, Last week and This month choose the chats by their last message. An
-ask opens the task, and a line or chat opens Slack. Copy takes the brief as Markdown, and Summarize posts
-`/api/assistant/slack/summary`.
+Behind More on the desktop (`desktop/app/src/hub/summary/`) and in the menu of the phone. What was decided, what was said to all, and what was asked
+and nobody answered, each with who said it, where and when. A press opens the message in Slack.
+
+- **Today** and **This week** join the briefs Mordin wrote since then (`briefs` of kind `slack`, headings as in `assistant/src/slack/slack.ts`). A line in two briefs shows
+  once, and what waits for you is only in [Needs you](#needs-you), with the number and a link here. Read again asks for a new brief
+- The side column has the chats Mordin read, the last first. When Slack is signed out a line says so, with when it was last read and Sign in
+- **While you are away** sets the days, who to ask meanwhile, who never gets a reply and where ([autopilot.md](../autopilot.md)). Try it first
+  writes the replies without sending them, Start sends them, and Stop replying goes back to drafts only
+- **Sent for you** has the last replies: what was sent and what was left for you, with why
 
 ### Search
 

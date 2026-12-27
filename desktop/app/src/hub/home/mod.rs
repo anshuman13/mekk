@@ -20,6 +20,7 @@ mod trouble;
 
 pub use day::late_for;
 pub(crate) use first::sentence;
+pub use inbox::is_slack_ask;
 pub use others::{Elsewhere, OpenElsewhere};
 pub use rules::has_time;
 pub use send::{can_reply, draft_of};

@@ -61,7 +61,6 @@ impl Home {
     }
 
     fn deed_button(
-        &self,
         id: &'static str,
         label: &'static str,
         look: crate::theme::press::Look,
@@ -242,7 +241,7 @@ impl Home {
         let say = |answer: Answer| move |r: &Row, _: &[Row]| answer.deed(std::slice::from_ref(r), now_ms());
         let of = (k, r);
         let body = foot([
-            self.deed_button(
+            Self::deed_button(
                 "home-old-today",
                 "Do it today",
                 filled,
@@ -252,7 +251,7 @@ impl Home {
                 cx,
             ),
             day,
-            self.deed_button("home-old-drop", "Drop it", pill, rests, of, say(Answer::Drop), cx),
+            Self::deed_button("home-old-drop", "Drop it", pill, rests, of, say(Answer::Drop), cx),
             div().flex_1().into_any_element(),
             Self::open_task(r, cx),
         ]);
@@ -285,7 +284,7 @@ impl Home {
         if let Some(why) = unsure(r).filter(|_| self.sending(&key(r)).is_none()) {
             let _ = why;
             let body = foot([
-                self.deed_button(
+                Self::deed_button(
                     "home-done",
                     "Done",
                     filled,
@@ -294,7 +293,7 @@ impl Home {
                     |r, rows| actions::done(r, rows, now_ms()),
                     cx,
                 ),
-                self.deed_button(
+                Self::deed_button(
                     "home-not-done",
                     "Not done",
                     pill,
@@ -348,7 +347,7 @@ impl Home {
             let body = div()
                 .child(foot(
                     [
-                        self.deed_button(
+                        Self::deed_button(
                             "home-add",
                             "Add to my tasks",
                             filled,
@@ -357,7 +356,7 @@ impl Home {
                             |r, _| actions::accept(r),
                             cx,
                         ),
-                        self.deed_button(
+                        Self::deed_button(
                             "home-not-mine",
                             "Not mine",
                             pill,

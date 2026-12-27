@@ -232,8 +232,7 @@ and `usage.json`),
 takes a picture of such a page for the build page and the Board, and `step/`, the design of a build beside its
 chat: `mod.rs` holds what the server says and what you are doing, `rules.rs` decides what shows, and the choice, the
 area and the version cards draw in `choice.rs`, `view.rs` and `cards.rs`),
-`hub/summary/` (the Slack summary: the task report with `report.rs`, the latest Slack brief and the Slack chats read
-lately), `sketches/` (the chat's sketches, drawn by the crate `desktop/sketch`; `rules.rs` ports `shared/text/sketches.ts` with the `sketch-*.json`
+`hub/summary/` (the Slack page: the briefs by what they say in `read.rs`, the chats read and the replies while you are away in `away.rs`), `sketches/` (the chat's sketches, drawn by the crate `desktop/sketch`; `rules.rs` ports `shared/text/sketches.ts` with the `sketch-*.json`
 fixtures), `palette/` (the ⌘K command palette over every sidebar page, the workbench actions, the chats and
 Mordin's rows; `rules.rs` ranks them) and
 `theme/` (the design tokens in `tokens.rs`, light and dark from the macOS appearance).

@@ -464,7 +464,7 @@ impl Shell {
         transcript.update(cx, |t, _| t.rail = Some(rail.into()));
         let hub = Hub::open(store.read(cx).api(), dir.clone(), cx);
         let setup = transcript.read(cx).setup.clone();
-        let summary = cx.new(|cx| Summary::new(hub.clone(), cx));
+        let summary = cx.new(|cx| Summary::new(hub.clone(), setup.clone(), cx));
         let (from, lists) = ((hub.clone(), store.clone()), (needs.clone(), setup.clone()));
         let home = cx.new(|cx| Home::new(from, lists, &dir, window, cx));
         transcript.update(cx, |t, cx| t.follow_memory(hub.clone(), cx));
@@ -810,9 +810,6 @@ impl Shell {
                 s.open_hit(open, window, cx);
             }),
             cx.subscribe_in(&meetings, window, |s, _, open: &search::Open, window, cx| {
-                s.open_hit(open, window, cx);
-            }),
-            cx.subscribe_in(&summary, window, |s, _, open: &search::Open, window, cx| {
                 s.open_hit(open, window, cx);
             }),
             cx.subscribe(&summary, |s, _, go: &Go, cx| {
@@ -2282,7 +2279,7 @@ impl Shell {
         self.hub.read(cx).refused()?;
         let what = match self.page {
             // These say it themselves.
-            Page::Home | Page::Needs | Page::Mordin | Page::Memory => return None,
+            Page::Home | Page::Needs | Page::Mordin | Page::Summary | Page::Memory => return None,
             // The line under a task that was added meanwhile says it.
             Page::Tasks if self.hub.read(cx).holds_new() => return None,
             Page::Tasks => "the tasks",
@@ -2292,7 +2289,6 @@ impl Shell {
             Page::Projects => "the projects",
             Page::Jobs => "the routines",
             Page::HubSearch => "anything to search",
-            Page::Summary => "the Slack summary",
             _ => return None,
         };
         let line = if self.hub.read(cx).unread() {
@@ -2351,7 +2347,10 @@ impl Render for Shell {
             }
             Page::Jobs => self.jobs.clone().into_any_element(),
             Page::HubSearch => self.hub_search.clone().into_any_element(),
-            Page::Summary => self.summary.clone().into_any_element(),
+            Page::Summary => {
+                self.summary.update(cx, |p, _| p.room = left);
+                self.summary.clone().into_any_element()
+            }
             Page::Finance => self.finance.clone().into_any_element(),
             Page::Travel => self.travel.clone().into_any_element(),
             Page::Deploy => self.deploy.clone().into_any_element(),

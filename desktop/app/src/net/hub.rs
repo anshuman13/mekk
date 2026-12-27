@@ -247,6 +247,18 @@ impl Api {
         Ok((word("draft"), word("note")))
     }
 
+    // How Mordin replies in Slack while you are away, and what went out.
+    pub fn hub_autopilot(&self) -> Result<Value, String> {
+        let wait = Duration::from_secs(15);
+        self.json_call("GET", "/api/assistant/autopilot", &[], &Value::Null, wait)
+    }
+
+    // Changes only the keys of `patch`, and gives all of it as it is then.
+    pub fn hub_set_autopilot(&self, patch: &Value) -> Result<Value, String> {
+        let wait = Duration::from_secs(15);
+        self.json_call("POST", "/api/assistant/autopilot", &[], patch, wait)
+    }
+
     // GET /api/connect: the name of Mordin's Mac, which can be another one than the Mac in use.
     pub fn mordin_mac(&self) -> Result<String, String> {
         let v = self.json_call("GET", "/api/connect", &[], &Value::Null, Duration::from_secs(15))?;
