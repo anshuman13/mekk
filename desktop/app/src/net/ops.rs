@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::Api;
 use crate::ops::data::{
-    ConnectorGroup, DeployJob, DeployStatus, DeployVersion, McpRow, PrCheck, PullChat, PullDetail, PullRequest,
+    ConnectorGroup, DeployBranch, DeployStatus, DeployVersion, McpRow, PrCheck, PullChat, PullDetail, PullRequest,
     UsageReport,
 };
 
@@ -121,24 +121,48 @@ impl Api {
         }
     }
 
-    // What a deploy of `reference` (main when empty) would send, and what to ask first.
-    pub fn deploy_version(&self, chat: &str, app: &str, env: &str, reference: &str) -> Result<DeployVersion, String> {
-        let query = [("chat", chat), ("app", app), ("env", env), ("ref", reference)];
+    // What a deploy of `reference` (main when empty) would send, and what to ask first. `seen` is the main the page shows:
+    // with another one on GitHub there is no question, only why.
+    pub fn deploy_version(&self, chat: &str, app: &str, to: &DeployTo) -> Result<DeployVersion, String> {
+        let query = [
+            ("chat", chat),
+            ("app", app),
+            ("env", to.env.as_str()),
+            ("ref", to.reference.as_str()),
+            ("seen", to.seen.as_str()),
+        ];
         parse(self.json_call("GET", "/api/deploy/version", &query, &Value::Null, SLOW)?)
     }
 
-    pub fn deploy_run(&self, chat: &str, app: &str, env: &str, v: &DeployVersion) -> Result<DeployJob, String> {
-        let body = json!({ "app": app, "env": env, "ref": v.reference, "sha": v.sha });
-        parse(self.json_call("POST", "/api/deploy/run", &[("chat", chat)], &body, SLOW)?)
+    pub fn deploy_run(&self, chat: &str, app: &str, env: &str, v: &DeployVersion) -> Result<(), String> {
+        let body = json!({ "app": app, "env": env, "ref": v.reference, "sha": v.sha, "checks": v.checks });
+        self.json_call("POST", "/api/deploy/run", &[("chat", chat)], &body, SLOW)?;
+        Ok(())
     }
 
-    pub fn deploy_rollback(&self, chat: &str, app: &str, env: &str, sha: &str) -> Result<DeployJob, String> {
+    pub fn deploy_rollback(&self, chat: &str, app: &str, env: &str, sha: &str) -> Result<(), String> {
         let body = json!({ "app": app, "env": env, "sha": sha });
-        parse(self.json_call("POST", "/api/deploy/rollback", &[("chat", chat)], &body, WAIT)?)
+        self.json_call("POST", "/api/deploy/rollback", &[("chat", chat)], &body, SLOW)?;
+        Ok(())
     }
 
-    pub fn deploy_job(&self, chat: &str, id: &str) -> Result<DeployJob, String> {
-        let path = format!("/api/deploy/job/{id}");
-        parse(self.json_call("GET", &path, &[("chat", chat)], &Value::Null, WAIT)?)
+    // The branches that changed last, or those on GitHub that have `q` in their name.
+    pub fn deploy_branches(&self, chat: &str, app: &str, q: &str) -> Result<Vec<DeployBranch>, String> {
+        let query = [("chat", chat), ("app", app), ("q", q)];
+        let mut v = self.json_call("GET", "/api/deploy/branches", &query, &Value::Null, SLOW)?;
+        parse(v["branches"].take())
     }
+
+    // A folder of its own made from main, and what a chat there has to repair.
+    pub fn deploy_fix(&self, chat: &str, app: &str) -> Result<PullChat, String> {
+        let body = json!({ "app": app });
+        parse(self.json_call("POST", "/api/deploy/fix", &[("chat", chat)], &body, FOLDER)?)
+    }
+}
+
+// Where a deploy would go, and of what.
+pub struct DeployTo {
+    pub env: String,
+    pub reference: String,
+    pub seen: String,
 }

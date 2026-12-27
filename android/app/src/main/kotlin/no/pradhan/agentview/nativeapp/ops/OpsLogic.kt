@@ -13,9 +13,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import no.pradhan.agentview.nativeapp.chat.composer.ACCOUNT_LABEL
 import no.pradhan.agentview.nativeapp.codex.clock
-import no.pradhan.agentview.nativeapp.codex.codexZone
-import no.pradhan.agentview.nativeapp.codex.dayLabel
 import no.pradhan.agentview.nativeapp.codex.dayStart
+import no.pradhan.agentview.nativeapp.codex.tasks.longDate
 import no.pradhan.agentview.nativeapp.net.ChatEvent
 import no.pradhan.agentview.nativeapp.net.Connector
 import no.pradhan.agentview.nativeapp.net.ConnectorGroup
@@ -24,7 +23,6 @@ import no.pradhan.agentview.nativeapp.net.McpTool
 import no.pradhan.agentview.nativeapp.net.protocolJson
 import no.pradhan.agentview.nativeapp.ui.agoShort
 import no.pradhan.agentview.nativeapp.ui.isoMillis
-import java.time.Instant
 
 // shared/protocol.ts Deploy types.
 @Serializable data class DeployRecord(
@@ -105,19 +103,14 @@ fun envBadge(env: DeployEnv): Pair<String, BadgeTone>? {
     }
 }
 
-private fun versionDay(at: Long, now: Long): String {
-    val year = { t: Long -> Instant.ofEpochMilli(t).atZone(codexZone).year }
-    return dayLabel(at) + if (year(at) == year(now)) "" else " ${year(at)}"
-}
-
-// "Put back 6 Jan", with the time where the version that runs now is of the same day.
+// "Put back 6 January", with the time where the version that runs now is of the same day.
 fun putBack(to: Long, runs: Long, now: Long) =
-    "Put back ${versionDay(to, now)}" + if (dayStart(to) == dayStart(runs)) " ${clock(to)}" else ""
+    "Put back ${longDate(to, now)}" + if (dayStart(to) == dayStart(runs)) " ${clock(to)}" else ""
 
 // Which versions are left out because they were taken back, for the question.
 fun leftOut(skipped: List<Long>, now: Long) = when (skipped.size) {
     0 -> ""
-    1 -> "The version of ${versionDay(skipped[0], now)} was taken back once, so it is left out."
+    1 -> "The version of ${longDate(skipped[0], now)} was taken back once, so it is left out."
     else -> "${skipped.size} versions were taken back once, so they are left out."
 }
 

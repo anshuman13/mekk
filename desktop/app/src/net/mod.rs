@@ -29,6 +29,7 @@ pub use language::{
     TsCompletion, TsDetails, TsDiagnostic, TsEdit, TsInfo, TsReply, TsSignature, TsSpan, TsSymbol, has_language,
 };
 pub use memory::{Forgotten, MemoryFile};
+pub use ops::DeployTo;
 pub use sessions::SavedSession;
 pub use sse::{BACKOFF_SECONDS, SseItem, SseParser, backoff_ms};
 pub use stream::{EventStream, StreamEvent};

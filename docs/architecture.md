@@ -218,7 +218,7 @@ or instrument page over the server's `/api/finance*` routes, `net/finance.rs`; `
 `personal/rules.rs` port the shared finance view logic with `finance.json`, `market.json`, `money.json`,
 `personal.json` and `world.json`), `travel/` (the Travel page: the trip list, a trip's itinerary, checklist, receipts and notes over
 `/api/travel*`, `net/travel.rs`; `rules.rs` ports the page's part of `shared/travel/travel.ts` with `travel.json`),
-`ops/` (Deploy, Pull requests, MCP servers and Usage over the chat's ops routes, `net/ops.rs`; `mcp_rules.rs`,
+`ops/` (Going live in `ops/deploy/`, whose `words.rs` runs against `going-live.json`, Pull requests, MCP servers and Usage over the chat's ops routes, `net/ops.rs`; `mcp_rules.rs`,
 `usage.rs` and `github.rs` hold the page rules, run against `mcp-groups.json`, `mcp-detail.json`, `toggle-connector.json`
 and `usage.json`),
 `settings/` (Settings: Appearance, Editor, Models, Macs, Tools and About groups; `prefs.rs` keeps
@@ -510,7 +510,7 @@ replaced by the defaults. Keys, all optional:
 
 | Key | Default | Effect |
 |---|---|---|
-| `deployUrl` | empty | Base URL of the deploy service. Empty hides the Deploy page, its nav item, palette entries and the Android screen, and `/api/deploy/*` answers 404. |
+| `deployUrl` | empty | Base URL of the deploy service. Empty hides the Going live page, its nav item, palette entries and the Android screen, and `/api/deploy/*` answers 404. |
 | `owner` | "the owner" | Name in the Slack auto-reply texts. |
 | `hubUrl` | `http://localhost:7790` | How phones and other Macs reach Mordin; used in push action links and by a server without Mordin's launch agent installed, read per call. |
 | `accountLabels` | Account 1, Account 2, Account 3 | Names of the `main`, `alt` and `alt2` Claude accounts, for example `{ "main": "Personal", "alt": "Work" }`. |

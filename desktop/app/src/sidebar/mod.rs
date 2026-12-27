@@ -65,7 +65,7 @@ pub const PAGES: [(Page, &str); 24] = [
     (Page::Files, "Explorer"),
     (Page::Search, "Search"),
     (Page::Changes, "Source control"),
-    (Page::Deploy, "Deploy"),
+    (Page::Deploy, "Going live"),
     (Page::GitHub, "Pull requests"),
     (Page::Mcp, "MCP servers"),
     (Page::Usage, "Usage"),

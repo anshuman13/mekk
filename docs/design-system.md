@@ -125,7 +125,8 @@ No repeating animation runs anywhere, so an idle window draws nothing.
 Control, Pull requests, Sessions) is built from `sidebar/parts.rs`: `title`, `search`, `section`, `heading`, `link`, `sign` for
 what a chat does, and `chat_row`.
 
-Finance, Travel, Usage, Deploy, MCP servers and Settings start with `kit::title_bar`. Times and dates are written by
+Finance, Travel, Usage, MCP servers and Settings start with `kit::title_bar`; Going live has `kit::page_bar` over a
+`kit::item_title` that says what is so now. Times and dates are written by
 `time.rs`: 24 hours, the day before the month, the year only when it is not this one. What an action did goes in `kit::note`, a
 failed load in `kit::failed`, and a field that also changed on another device gets `kit::changed` through `held::Field`.
 

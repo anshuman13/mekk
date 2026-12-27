@@ -1,9 +1,11 @@
 // What a link names: a notification click or "Open Mekk" in the menu bar app opens the app with a Mekk URL, where a
-// plain `?chat=<id>` from a trusted host opens that chat, on the Mac of that host, `?view=home` opens Home and
-// `?view=go` goes through what waits there.
+// plain `?chat=<id>` from a trusted host opens that chat, on the Mac of that host, with `&page=deploy` Going live in its
+// project, `?view=home` opens Home and `?view=go` goes through what waits there.
 use std::net::Ipv4Addr;
 
 use url::Url;
+
+use crate::sidebar::Page;
 
 fn trusted(url: &Url) -> bool {
     match url.host_str() {
@@ -20,8 +22,12 @@ fn trusted(url: &Url) -> bool {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Target {
-    // mac: the address of the Mac that has it.
-    Chat { id: String, mac: String },
+    // mac: the address of the Mac that has it. page: what shows of its project instead of the chat.
+    Chat {
+        id: String,
+        mac: String,
+        page: Option<Page>,
+    },
     Home,
     // Through what the message of the morning is about.
     Go,
@@ -43,21 +49,35 @@ pub fn target(link: &str) -> Option<Target> {
     ok.then(|| Target::Chat {
         id: id.into_owned(),
         mac: url.origin().ascii_serialization(),
+        page: url
+            .query_pairs()
+            .any(|(k, v)| k == "page" && v == Page::Deploy.name())
+            .then_some(Page::Deploy),
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Target, target};
+    use super::{Page, Target, target};
 
     #[test]
     fn takes_only_a_plain_id_from_agentview() {
-        let on = |mac: &str, id: &str| {
+        let of = |mac: &str, id: &str, page| {
             Some(Target::Chat {
                 id: id.into(),
                 mac: mac.into(),
+                page,
             })
         };
+        let on = |mac, id| of(mac, id, None);
+        assert_eq!(
+            target("http://127.0.0.1:7777/?chat=abc&page=deploy"),
+            of("http://127.0.0.1:7777", "abc", Some(Page::Deploy))
+        );
+        assert_eq!(
+            target("http://127.0.0.1:7777/?chat=abc&page=settings"),
+            on("http://127.0.0.1:7777", "abc")
+        );
         assert_eq!(target("http://127.0.0.1:7777/?view=home"), Some(Target::Home));
         assert_eq!(target("http://127.0.0.1:7777/?view=go"), Some(Target::Go));
         assert_eq!(target("https://example.com/?view=go"), None);

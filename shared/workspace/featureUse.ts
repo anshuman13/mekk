@@ -68,7 +68,7 @@ export const FEATURES: Feature[] = [
   ...make(
     'page',
     [
-      ['deploy', 'Deploy'],
+      ['deploy', 'Going live'],
       ['mcp', 'MCP Servers'],
       ['memory', 'Memory'],
       ['sketches', 'Sketches'],

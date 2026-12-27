@@ -111,6 +111,22 @@ pub fn whole_day(t: i64, now: i64) -> String {
     d.strftime(form).to_string()
 }
 
+// "today", "yesterday", "Monday" in the last week, "6 January" or "6 January 2025", for inside a sentence.
+pub fn day_word(t: i64, now: i64) -> String {
+    let (d, today) = (local(t).date(), local(now).date());
+    match today.since(d).map_or(-1, |s| s.get_days()) {
+        0 => "today".into(),
+        1 => "yesterday".into(),
+        2..=6 => d.strftime("%A").to_string(),
+        _ => day_long(t, now),
+    }
+}
+
+// "6 January", or "6 January 2025".
+pub fn day_long(t: i64, now: i64) -> String {
+    written(local(t).date(), "%-d %B", now)
+}
+
 // "December", or "December 2025".
 pub fn month(t: i64, now: i64) -> String {
     written(local(t).date(), "%B", now)

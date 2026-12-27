@@ -1,0 +1,55 @@
+{
+  "main": "main",
+  "now": "2026-01-14T10:00:00",
+  "days": [
+    ["2026-01-14T00:05:00", "today"],
+    ["2026-01-13T23:59:00", "yesterday"],
+    ["2026-01-12T09:00:00", "Monday"],
+    ["2026-01-08T09:00:00", "Thursday"],
+    ["2026-01-07T09:00:00", "7 January"],
+    ["2025-12-18T09:00:00", "18 December 2025"]
+  ],
+  "changes": [
+    {"by": "Ada", "at": "2026-01-14T09:57:00", "expected": "Ada, today"},
+    {"by": "Lin", "at": "2026-01-14T09:59:40", "expected": "Lin, just now"},
+    {"by": "", "at": "2026-01-13T09:00:00", "expected": "Yesterday"},
+    {"by": "Ada", "at": "", "expected": "Ada"}
+  ],
+  "places": [
+    {"name": "production has a version by its day", "env": {"place": "Production", "words": "production", "production": true, "deployed": {"sha": "a", "branch": "main", "at": "2026-01-06T09:48:00", "by": "Grace", "mine": false}}, "others": [], "runs": "Version of 6 January", "title": "Production has the version of 6 January", "under": "Sent by Grace. Only main goes there."},
+    {"name": "two versions of one day have their time", "env": {"place": "Staging", "words": "Staging", "defaultBranchOnly": true, "deployed": {"sha": "a", "branch": "main", "at": "2026-01-06T09:48:00", "by": "Ada", "mine": true}}, "others": [{"sha": "b", "branch": "main", "at": "2026-01-06T15:00:00", "by": "Grace", "mine": false}], "runs": "Version of 6 January 09:48", "title": "Staging has the version of 6 January 09:48", "under": "Sent by you. Only main goes there."},
+    {"name": "the same version at two places needs no time", "env": {"place": "Staging", "words": "Staging", "deployed": {"sha": "a", "branch": "main", "at": "2026-01-14T09:48:00", "by": "Ada", "mine": false}}, "others": [{"sha": "a", "branch": "main", "at": "2026-01-14T09:10:00", "by": "Grace", "mine": false}], "runs": "Version of today", "title": "Staging has the version of today", "under": "Sent by Ada"},
+    {"name": "a version that was put back keeps its first day", "env": {"place": "Production", "words": "production", "production": true, "deployed": {"sha": "a", "branch": "main", "at": "2026-01-14T09:48:00", "by": "Grace", "mine": false}, "history": [{"sha": "a", "branch": "main", "at": "2026-01-14T09:48:00", "by": "Grace", "mine": false}, {"sha": "b", "branch": "main", "at": "2026-01-08T09:48:00", "by": "Grace", "mine": false}, {"sha": "a", "branch": "main", "at": "2026-01-06T09:48:00", "by": "Grace", "mine": false}]}, "others": [], "runs": "Version of 6 January", "title": "Production has the version of 6 January", "under": "Sent by Grace. Only main goes there."},
+    {"name": "a branch stands by its name", "env": {"place": "Test", "words": "Test", "deployed": {"sha": "c", "branch": "open-saturdays", "at": "2026-01-13T12:00:00", "by": "Ada", "mine": true}}, "others": [], "runs": "open-saturdays, since yesterday", "title": "open-saturdays is on Test", "under": "Since yesterday, sent by you"},
+    {"name": "nobody knows who sent the branch", "env": {"place": "Test", "words": "Test", "deployed": {"sha": "c", "branch": "open-saturdays", "at": "2026-01-06T12:00:00", "by": "", "mine": false}}, "others": [], "runs": "open-saturdays, since 6 January", "title": "open-saturdays is on Test", "under": "Since 6 January"},
+    {"name": "nothing runs there", "env": {"place": "Test", "words": "Test"}, "others": [], "runs": "Nothing runs there yet", "title": "Nothing runs on Test yet", "under": ""}
+  ],
+  "started": [
+    {"by": "Ada", "mine": true, "at": "2026-01-14T09:46:00", "expected": "Started by you at 09:46. You can leave this page."},
+    {"by": "Grace", "mine": false, "at": "2026-01-13T23:50:00", "expected": "Started by Grace yesterday at 23:50. You can leave this page."},
+    {"by": "", "mine": false, "at": "2026-01-14T09:46:00", "expected": "Started at 09:46. You can leave this page."}
+  ],
+  "since": [
+    ["2026-01-14T09:48:00", "Since 09:48"],
+    ["2026-01-12T09:48:00", "Since Monday"]
+  ],
+  "asOf": [
+    ["2026-01-14T09:12:00", "GitHub does not answer. This is from 09:12."],
+    ["2026-01-13T09:12:00", "GitHub does not answer. This is from yesterday at 09:12."]
+  ],
+  "failed": [
+    {"name": "at a step", "place": 0, "failed": {"at": "2026-01-14T09:47:00", "step": "Smoke tests", "why": "", "silent": false}, "expected": "The deploy failed at 09:47, at Smoke tests. Customers still have the version of 6 January."},
+    {"name": "with what the service said, days ago", "place": 4, "failed": {"at": "2026-01-12T09:47:00", "step": "", "why": "No such image", "silent": false}, "expected": "The deploy failed on Monday at 09:47: No such image. Test still has open-saturdays."},
+    {"name": "where nothing ran", "place": 6, "failed": {"at": "2026-01-14T09:47:00", "step": "App", "why": "", "silent": false}, "expected": "The deploy failed at 09:47, at App."},
+    {"name": "without a word", "place": 0, "failed": {"at": "2026-01-14T08:20:00", "step": "", "why": "", "silent": true}, "expected": "The deploy service has not answered about the deploy started at 08:20."}
+  ],
+  "anyway": [
+    {"name": "failed checks", "checks": "failed", "behind": 3, "running": false, "offline": false, "expected": true},
+    {"name": "checks still run", "checks": "running", "behind": 3, "running": false, "offline": false, "expected": true},
+    {"name": "checks passed", "checks": "passed", "behind": 3, "running": false, "offline": false, "expected": false},
+    {"name": "no checks", "checks": "none", "behind": 3, "running": false, "offline": false, "expected": false},
+    {"name": "all is out", "checks": "failed", "behind": 0, "running": false, "offline": false, "expected": false},
+    {"name": "a deploy runs", "checks": "failed", "behind": 3, "running": true, "offline": false, "expected": false},
+    {"name": "GitHub does not answer", "checks": "failed", "behind": 3, "running": false, "offline": true, "expected": false}
+  ]
+}

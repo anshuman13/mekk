@@ -259,10 +259,6 @@ pub fn chart_color(change: Option<f64>, c: &Colors) -> Hsla {
     }
 }
 
-pub fn group(children: impl IntoIterator<Item = impl IntoElement>) -> Div {
-    div().flex().flex_col().mt(tokens::SPACE_12).children(children)
-}
-
 const VALUE_ROW_H: Pixels = tokens::ROW_H;
 
 // A section: its first item is the label row, everything after it sits in a card with hairline separators.

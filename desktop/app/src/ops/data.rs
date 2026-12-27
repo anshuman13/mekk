@@ -1,5 +1,5 @@
 // Wire shapes of the ops routes: usage, MCP servers and connectors, pull requests and deploys.
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -195,92 +195,160 @@ pub struct PullChat {
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
 pub struct DeployRecord {
-    pub id: i64,
     pub sha: String,
-    #[serde(default, rename = "ref")]
-    pub reference: String,
-    #[serde(default)]
+    // The branch that was sent, empty when nothing says it.
+    pub branch: String,
     pub state: String,
-    #[serde(default)]
-    pub description: String,
-    #[serde(default)]
     pub at: String,
-    #[serde(default)]
     pub by: String,
-    #[serde(default)]
+    pub mine: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StepState {
+    Done,
+    Running,
+    Todo,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct DeployStep {
+    pub name: String,
+    pub state: StepState,
+}
+
+// The deploy on its way to a place.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct DeployRunning {
+    pub title: String,
+    pub at: String,
+    pub by: String,
+    pub mine: bool,
+    pub steps: Vec<DeployStep>,
+}
+
+// The newest deploy when it failed, or when nothing was heard of it for an hour.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct DeployFailed {
+    pub at: String,
+    pub step: String,
+    pub why: String,
     pub url: String,
+    pub silent: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct DeployEnv {
     pub name: String,
-    pub label: String,
+    // Its plain name, and that name inside a sentence.
+    pub place: String,
+    pub words: String,
     // Customers use it, so only main goes there.
-    #[serde(default)]
     pub production: bool,
-    #[serde(default)]
     pub default_branch_only: bool,
     pub deployed: Option<DeployRecord>,
-    pub latest: Option<DeployRecord>,
     pub rollback_to: Option<DeployRecord>,
     // When the later versions went out that were taken back, so they are not the one to put back.
-    #[serde(default)]
     pub skipped: Vec<String>,
+    pub history: Vec<DeployRecord>,
     // How many changes main has that are not out here, and the newest of them; none when GitHub cannot say.
     pub behind: Option<usize>,
-    #[serde(default)]
     pub changes: Vec<DeployChange>,
+    // Where it answers, empty when GitHub does not know it.
+    pub address: String,
+    pub running: Option<DeployRunning>,
+    pub failed: Option<DeployFailed>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
 pub struct DeployChange {
     pub title: String,
-    #[serde(default)]
+    pub by: String,
     pub at: String,
 }
 
-// What a deploy would send, and the question before it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChecksState {
+    Passed,
+    Failed,
+    Running,
+    #[default]
+    None,
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct DeployChecks {
+    pub state: ChecksState,
+    pub text: String,
+}
+
+// What a deploy would send, and the question before it. careful: Cancel is the safe answer.
+#[derive(Debug, Clone, Deserialize)]
 pub struct DeployVersion {
     #[serde(rename = "ref")]
     pub reference: String,
     pub sha: String,
     pub question: String,
     pub detail: String,
+    pub action: String,
+    pub careful: bool,
+    pub checks: ChecksState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LiveAct {
+    Deploy,
+    Fix,
+}
+
+// What Going live says of one production place, in the words of the server.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct DeployLive {
+    pub env: String,
+    pub title: String,
+    pub checks: DeployChecks,
+    pub act: Option<LiveAct>,
+    pub button: String,
+}
+
+// A branch that can go to a place, or the commit that was pasted.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct DeployBranch {
+    #[serde(rename = "ref")]
+    pub reference: String,
+    pub title: String,
+    pub at: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
 pub struct DeployHead {
     pub sha: String,
     pub branch: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct DeployStatus {
-    #[serde(default)]
     pub apps: Vec<String>,
     pub app: String,
-    pub repo: String,
     pub service_url: String,
     pub head: DeployHead,
-    #[serde(default)]
     pub envs: Vec<DeployEnv>,
-}
-
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct DeployJob {
-    #[serde(default)]
-    pub id: String,
-    #[serde(default)]
-    pub lines: Vec<String>,
-    #[serde(default)]
-    pub done: bool,
-    #[serde(default)]
-    pub ok: bool,
-    #[serde(default)]
-    pub url: String,
-    pub error: Option<String>,
+    // None for a project without a production place.
+    pub live: Option<DeployLive>,
+    // GitHub does not answer: when this was read.
+    pub as_of: Option<String>,
 }

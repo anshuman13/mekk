@@ -163,7 +163,7 @@ pub const COMPONENTS: [Component; 18] = [
     },
 ];
 
-// What Finance, Deploy, MCP servers and Settings use beside the kit.
+// What Finance, MCP servers and Settings use beside the kit.
 pub const HELPERS: [Component; 9] = [
     Component {
         slug: "pane-section",

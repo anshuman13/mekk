@@ -49,6 +49,13 @@ fn deploy_back_fixture() {
 }
 
 #[test]
+fn setup_prompt_fixture() {
+    for c in cases("setup-prompts").iter().filter(|c| c["kind"] == "deploy") {
+        assert_eq!(super::deploy::setup_prompt(c["repo"].as_str().unwrap()), c["expected"]);
+    }
+}
+
+#[test]
 fn usage_fixture() {
     let fx = fixture("usage");
     let now = fx["now"].as_i64().unwrap();

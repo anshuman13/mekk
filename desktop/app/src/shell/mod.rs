@@ -50,7 +50,7 @@ use crate::hub::wiki::{self, AskChat, OpenMemory, Wiki};
 use crate::needs::Needs;
 use crate::net::in_flight;
 use crate::ops::OpenChat;
-use crate::ops::deploy::Deploy;
+use crate::ops::deploy::{AskAgent, Deploy};
 use crate::ops::mcp::{self, McpPage};
 use crate::ops::pulls::{self, Pulls, StartChat};
 use crate::ops::usage_page::UsagePage;
@@ -349,7 +349,12 @@ pub fn run(dir: PathBuf, raises: async_channel::Receiver<Option<link::Target>>, 
                     }
                     let sidebar = shell.read(cx).sidebar.clone();
                     sidebar.update(cx, |b, cx| match asked {
-                        Some(link::Target::Chat { id, .. }) => b.open_chat(&id, cx),
+                        Some(link::Target::Chat { id, page, .. }) => {
+                            b.open_chat(&id, cx);
+                            if let Some(page) = page {
+                                b.open_page(page, cx);
+                            }
+                        }
                         Some(link::Target::Home) => {
                             // One of Home's pages may be open.
                             cx.emit(ClickedAgain);
@@ -671,14 +676,14 @@ impl Shell {
                 s.sidebar.update(cx, |b, cx| b.open_chat(&open.0, cx));
             }),
             cx.subscribe_in(&pulls, window, |s, _, start: &StartChat, window, cx| {
-                // It took a while, and the window shows something else by now.
-                if s.page != Page::GitHub {
-                    return;
-                }
-                s.sidebar.update(cx, |b, cx| b.new_in(&start.cwd, cx));
-                let composer = s.transcript.read(cx).composer.clone();
-                composer.update(cx, |c, cx| c.start_with(start.text.clone(), cx));
-                s.focus_composer(&FocusComposer, window, cx);
+                s.start_chat(Page::GitHub, start, window, cx);
+            }),
+            cx.subscribe_in(&deploy, window, |s, _, start: &StartChat, window, cx| {
+                s.start_chat(Page::Deploy, start, window, cx);
+            }),
+            cx.subscribe(&deploy, |s, _, ask: &AskAgent, cx| {
+                s.tell_chat(&ask.0, cx);
+                s.sidebar.update(cx, |b, cx| b.open_page(Page::Chat, cx));
             }),
             cx.subscribe_in(&hub_search, window, |s, _, open: &search::Open, window, cx| {
                 s.open_hit(open, window, cx);
@@ -1032,16 +1037,31 @@ impl Shell {
         .detach();
     }
 
+    // A new chat with this in its box, asked for on `from`.
+    fn start_chat(&mut self, from: Page, start: &StartChat, window: &mut Window, cx: &mut Context<Self>) {
+        // It took a while, and the window shows something else by now.
+        if self.page != from {
+            return;
+        }
+        self.sidebar.update(cx, |b, cx| b.new_in(&start.cwd, cx));
+        let composer = self.transcript.read(cx).composer.clone();
+        composer.update(cx, |c, cx| c.start_with(start.text.clone(), cx));
+        self.focus_composer(&FocusComposer, window, cx);
+    }
+
+    // Sends this to the open chat.
+    fn tell_chat(&mut self, text: &str, cx: &mut Context<Self>) {
+        let id = uuid::Uuid::new_v4().to_string();
+        let running = self.store.read(cx).chats.session.running == Some(true);
+        if let Some(msg) = crate::chat::composer::message(text, running, false, id.clone()) {
+            self.store.update(cx, |s, cx| s.say(&id, text, msg, cx)).detach();
+        }
+    }
+
     // What a button of Source control's box leads to.
     fn leave_changes(&mut self, leads: &Leads, window: &mut Window, cx: &mut Context<Self>) {
         match leads {
-            Leads::Say(text) => {
-                let id = uuid::Uuid::new_v4().to_string();
-                let running = self.store.read(cx).chats.session.running == Some(true);
-                if let Some(msg) = crate::chat::composer::message(text, running, false, id.clone()) {
-                    self.store.update(cx, |s, cx| s.say(&id, text, msg, cx)).detach();
-                }
-            }
+            Leads::Say(text) => self.tell_chat(text, cx),
             Leads::Chat => self.sidebar.update(cx, |b, cx| b.open_page(Page::Chat, cx)),
             Leads::Live => self.sidebar.update(cx, |b, cx| b.open_page(Page::Deploy, cx)),
             Leads::Pull(number) => {

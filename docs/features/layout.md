@@ -261,13 +261,14 @@ folds a prompt of more than 6 lines behind Show more.
 ## Links
 
 The server serves no web app: `/` and unknown paths answer 404. A link with `?chat=<id>` from localhost or a NetBird
-host, as in notification clicks, opens that chat in the desktop app (`desktop/app/src/shell/link.rs`); any other link
+host, as in notification clicks, opens that chat in the desktop app (`desktop/app/src/shell/link.rs`), and with
+`&page=deploy` Going live in its project; any other link
 only raises the window.
 
 ## Deploy, Pull requests and MCP servers
 
 **Going live** (only with `deployUrl` set in `~/.mekk/settings.json`) says which changes of main customers do not have yet:
-"3 changes are not out", how the checks went, the changes by title and the places with what runs there. It is about the
+"3 changes are not out", how the checks went, the newest five changes by title with Show all, and the places with what runs there. It is about the
 first production place that main is not out on. An environment is production when its name has `prod` in it, except
 `preprod` and `nonprod`. A project without one shows only its places. With several apps in the project a switch shows.
 
@@ -281,6 +282,7 @@ first production place that main is not out on. An environment is production whe
   worked there. A deploy without a word for an hour is no longer shown as running
 - You are told how each deploy you started in Mekk ended, also after a restart; a press opens Going live
 - When GitHub does not answer, the last state shows with its time and nothing can be sent
+- Without a deploy file, Let the agent write it asks the open chat for one
 
 Each place opens its own page: what runs there, since when and by whom, and in its menu Put back with the day of the version
 before. A version that was taken back is never offered, and the question says what was left out. A place that takes branches
