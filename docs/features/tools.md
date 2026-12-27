@@ -210,7 +210,9 @@ the Charts section of the [design system](../design-system.md).
 `/sketch <what>` (Claude and Codex chats; with no text it sketches the screen being discussed) asks the agent for one
 file, `.mekk/sketches/<name>.sketch.json`: the parts of the screen, for the desktop or the phone, and its other states. The apps draw
 it with the real parts of the design system, so it has no colours or sizes of its own. What a sketch can hold is in
-`server/src/guides/sketch.md`. The agent reads a copy of it in `~/.mekk/sketch-guide.md`, written when the server starts, with the command that checks a sketch.
+`server/src/guides/sketch.md`, the sketching skill: look at the app, pick a shape and the parts, draw, judge the picture, correct it. The Planner of a build gets it
+in its brief (`sketchSkill`). Every other agent, of any provider, reads the copy in `~/.mekk/sketch-guide.md`, written when the server starts.
+It names `~/.mekk/desktop-parts-guide.md` and `phone-parts-guide.md`, an index of Tilework's parts for when the usual ones do not fit: one line each and where its page is (`partsIndex.ts`), from the version in `desktop/Cargo.lock`.
 
 - `bun scripts/sketch.ts <file>` names what is wrong, or saves a picture of each state in light and dark in `.pictures/<name>`
   beside the file. `desktop/sketch` checks every sketch and draws one for the desktop, `android/sketch` draws one for the

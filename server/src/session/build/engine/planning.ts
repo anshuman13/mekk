@@ -9,7 +9,7 @@ import {
   type FeatureSketch,
 } from '../../../../../shared/build/featureFile.js';
 import { readSketch } from '../../../../../shared/build/sketchStates.js';
-import { CHECK, READ_SKETCH_GUIDE } from '../../../guides/guides.js';
+import { CHECK, sketchSkill } from '../../../guides/guides.js';
 import { onDisk } from '../../../workspace/mekk.js';
 import { keepVersion, passed, readState, readVersion, writeState, type SavedDesign } from '../design/designFiles.js';
 import type { EngineBuild } from './runner.js';
@@ -156,10 +156,14 @@ export function planBrief(b: EngineBuild, t: EngineTask) {
     '',
     ...form(sketch),
     '',
-    `Sketch each screen that is new or gets another layout. ${READ_SKETCH_GUIDE} The rough sketch shows what the user wants. Improve on it where you can.`,
+    'Sketch each screen that is new or gets another layout, with the sketching skill below and all its steps. The rough sketch shows what the user wants. Improve on it where you can.',
     '',
     `Decide what is open yourself and go with what is best for the user. Ask with task_blocked only when a wrong choice could lose data or can't be undone.${settledBrief(f.settled)}`,
     '',
     'Change no code. Call plan_done when the file is ready.',
+    '',
+    '<sketching-skill>',
+    sketchSkill(),
+    '</sketching-skill>',
   ].join('\n');
 }
