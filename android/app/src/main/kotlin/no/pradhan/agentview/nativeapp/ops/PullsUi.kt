@@ -42,14 +42,18 @@ import io.github.anshuman13.tilework.color
 import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.plural
 import io.github.anshuman13.tilework.stateLine
+import no.pradhan.agentview.nativeapp.app.Place
 import no.pradhan.agentview.nativeapp.app.TellPage
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.actOnPull
 import no.pradhan.agentview.nativeapp.app.hub.fixPull
+import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.hub.newChat
 import no.pradhan.agentview.nativeapp.app.hub.openPull
 import no.pradhan.agentview.nativeapp.app.hub.pullDetail
 import no.pradhan.agentview.nativeapp.app.hub.pulls
+import no.pradhan.agentview.nativeapp.app.menu.DEPLOY_ROUTE
+import no.pradhan.agentview.nativeapp.app.menu.PULLS_ROUTE
 import no.pradhan.agentview.nativeapp.app.pageText
 import no.pradhan.agentview.nativeapp.chat.transcript.firstLine
 import no.pradhan.agentview.nativeapp.sessions.metaLine
@@ -67,7 +71,10 @@ import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
 import no.pradhan.agentview.nativeapp.ui.shownRows
 import no.pradhan.agentview.nativeapp.workspace.Findings
+import no.pradhan.agentview.nativeapp.workspace.StepDoes
+import no.pradhan.agentview.nativeapp.workspace.StepWords
 import no.pradhan.agentview.nativeapp.workspace.lazyDiffFiles
+import no.pradhan.agentview.nativeapp.workspace.mergedStep
 import no.pradhan.agentview.nativeapp.workspace.patchRows
 import no.pradhan.agentview.nativeapp.workspace.rememberDiffs
 import no.pradhan.agentview.nativeapp.workspace.reviewPrPrompt
@@ -88,9 +95,21 @@ fun PullsScreen(hub: Hub, onBack: () -> Unit, initial: Int? = null) {
     }
     var open by rememberSaveable(chat) { mutableStateOf(initial) }
     val pr = load.data?.firstOrNull { it.number == open }
+    var merged by rememberSaveable(chat) { mutableStateOf<Merged?>(null) }
     TellPage { pullsText(load.data.orEmpty(), pr) }
+    merged?.let { m ->
+        val leave = {
+            merged = null
+            open = null
+        }
+        MergedPage(hub, chat, m, leave, onBack)
+        return
+    }
     if (pr != null) {
-        PullScreen(hub, pr, onBack = { if (initial != null) onBack() else open = null }, onChanged = refresh)
+        PullScreen(hub, pr, onBack = { if (initial != null) onBack() else open = null }, onChanged = { acted ->
+            merged = acted.base?.let { Merged(pr.number, it, acted.live) }
+            refresh()
+        })
         return
     }
     var all by rememberSaveable(chat) { mutableStateOf(listOf<String>()) }
@@ -124,6 +143,26 @@ fun PullsScreen(hub: Hub, onBack: () -> Unit, initial: Int? = null) {
                 item { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
             }
         }
+    }
+}
+
+// A pull request you merged here, and where it went.
+private data class Merged(val number: Int, val base: String, val live: Boolean) : java.io.Serializable
+
+// What comes after a merge, with the words of Source control. Back is the list.
+@Composable
+private fun MergedPage(hub: Hub, chat: String, m: Merged, onBack: () -> Unit, onClose: () -> Unit) {
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize()) {
+        PageHeader("Pull requests", onBack = onBack)
+        StepWords(mergedStep(m.number, m.base, m.live), { does ->
+            when {
+                does == StepDoes.LIVE -> hub.go(Place(DEPLOY_ROUTE))
+                hub.history.value.top.route == PULLS_ROUTE -> hub.showChat(chat)
+                // It stands over the chat already.
+                else -> onClose()
+            }
+        })
     }
 }
 
@@ -170,18 +209,18 @@ private class PullCtx(
     val ui: PullUi,
     val reading: PullReading,
     private val reload: () -> Unit,
-    private val onChanged: () -> Unit
+    private val onChanged: (ActedPull) -> Unit
 ) {
     // Approve and Merge wait until the page is here and has nothing newer to read.
     val ready get() = ui.idle && reading.read != null && reading.waiting == null
 
     fun act(label: String, path: String, body: String, done: () -> Unit = {}) {
         ui.busy = "Running ${label.replace('_', ' ')}"
-        hub.actOnPull(pr.number, path, body, "Could not $label") { ok ->
+        hub.actOnPull(pr.number, path, body, "Could not $label") { acted ->
             ui.busy = ""
-            if (ok) {
+            if (acted != null) {
                 done()
-                onChanged()
+                onChanged(acted)
             }
             // Also after a refusal: it may say that there are commits you have not read.
             reload()
@@ -205,7 +244,7 @@ private class PullCtx(
 }
 
 @Composable
-private fun PullScreen(hub: Hub, pr: PullRequest, onBack: () -> Unit, onChanged: () -> Unit) {
+private fun PullScreen(hub: Hub, pr: PullRequest, onBack: () -> Unit, onChanged: (ActedPull) -> Unit) {
     BackHandler(onBack = onBack)
     val (load, reload) = rememberLoad(pr.number, pr.sha) { hub.pullDetail(pr.number) }
     val ui = remember { PullUi() }

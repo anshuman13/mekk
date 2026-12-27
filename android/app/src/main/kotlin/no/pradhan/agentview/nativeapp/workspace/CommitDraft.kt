@@ -18,6 +18,7 @@ import no.pradhan.agentview.nativeapp.app.hub.stopPush
 import no.pradhan.agentview.nativeapp.app.hub.undoFiles
 import no.pradhan.agentview.nativeapp.app.menu.DEPLOY_ROUTE
 import no.pradhan.agentview.nativeapp.app.menu.PULLS_ROUTE
+import no.pradhan.agentview.nativeapp.codex.setup.GITHUB
 import no.pradhan.agentview.nativeapp.net.ApiError
 import no.pradhan.agentview.nativeapp.net.Reach
 import no.pradhan.agentview.nativeapp.net.attempt
@@ -43,7 +44,7 @@ sealed interface CommitStop {
 data class Amending(val hash: String, val kept: String)
 
 // The commit a chat prepares. It outlives the page, as its message may still be on its way when you leave.
-class CommitDraft(text: String, private val keep: (String) -> Unit) {
+class CommitDraft(text: String, val pull: PullDraft, private val keep: (String) -> Unit) {
     private var typed by mutableStateOf(text)
     var ticks by mutableStateOf(Ticks())
     var busy by mutableStateOf<CommitBusy?>(null)
@@ -85,7 +86,9 @@ class CommitDrafts(private val saved: SavedStateHandle) {
 
     fun of(chat: String) = all.getOrPut(chat) {
         val key = "commit:$chat"
-        CommitDraft(saved.get<String>(key).orEmpty()) { saved[key] = it }
+        val form = "pull:$chat"
+        val pull = PullDraft(saved[form]) { saved[form] = it }
+        CommitDraft(saved.get<String>(key).orEmpty(), pull) { saved[key] = it }
     }
 }
 
@@ -107,7 +110,7 @@ private fun stopOf(title: String, said: String, anyway: (() -> Unit)?): CommitSt
 // What the page of a chat's changes shows and does. `reload` reads the files and what comes next again.
 class Committing(
     val hub: Hub,
-    private val chat: String,
+    val chat: String,
     val draft: CommitDraft,
     val next: GitNext,
     val status: GitStatus,
@@ -270,13 +273,18 @@ class Committing(
             StepDoes.INIT -> run(CommitBusy.OTHER, "Git was not started") { hub.slowGit(chat, "init") }
             StepDoes.PUSH, StepDoes.PULL_THEN_PUSH -> push(pull = does == StepDoes.PULL_THEN_PUSH)
             StepDoes.STOP -> stop()
-            StepDoes.FIX, StepDoes.SOLVE, StepDoes.OPEN_PR, StepDoes.PUBLISH ->
+            StepDoes.FIX, StepDoes.SOLVE, StepDoes.PUBLISH ->
                 chatText(does, next, torn)?.let(hub::askChat)
+            StepDoes.OPEN_PR -> next.push?.let(draft.pull::show)
             StepDoes.FINISH -> end("continue")
             StepDoes.ABORT -> end("abort")
             StepDoes.PR -> hub.go(Place(PULLS_ROUTE, next.push?.pr?.toString().orEmpty()))
             StepDoes.LIVE -> hub.go(Place(DEPLOY_ROUTE))
-            StepDoes.SIGN_IN -> hub.setup.signIn("github", link)
+            StepDoes.SIGN_IN -> {
+                // The form then has Open it again, also when you give up on it.
+                draft.pull.refused = null
+                hub.setup.signIn(GITHUB, link)
+            }
             StepDoes.CHAT -> hub.showChat(chat)
         }
     }

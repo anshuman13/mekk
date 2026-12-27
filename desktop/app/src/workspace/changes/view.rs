@@ -677,7 +677,6 @@ impl Render for Changes {
                 .flex_col()
                 .size_full()
                 .text_size(tokens::TEXT_BODY)
-                .child(parts::title("Source control", &c))
                 .into_any_element();
         }
         let keys = self.focus.is_focused(window);

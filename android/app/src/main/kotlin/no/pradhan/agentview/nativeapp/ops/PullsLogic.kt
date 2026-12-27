@@ -138,6 +138,12 @@ fun fixBody(check: PrCheck) = buildJsonObject {
     put("url", check.url)
 }.toString()
 
+// What a review or a merge answers: after a merge the branch it went into, and whether that can go live from there
+// (shared/protocol.ts MergedPull).
+@Serializable data class ActedPull(val base: String? = null, val live: Boolean = false)
+
+fun parseActedPull(body: String): ActedPull = protocolJson.decodeFromString(ActedPull.serializer(), body)
+
 // The folder and prompt of a chat for a pull request (POST /api/gh/pr/:n/fix and /open).
 @Serializable data class PullChat(val cwd: String, val text: String)
 

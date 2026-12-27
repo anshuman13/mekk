@@ -59,13 +59,15 @@ enum class StepDoes(val word: String) {
     PULL_THEN_PUSH("pull-push"),
     STOP("stop"),
 
-    // These four ask the chat.
+    // These three ask the chat.
     FIX("fix"),
     SOLVE("solve"),
-    OPEN_PR("open-pr"),
     PUBLISH("publish"),
     FINISH("finish"),
     ABORT("abort"),
+
+    // The form of a new pull request.
+    OPEN_PR("open-pr"),
 
     // Shows the open pull request.
     PR("pr"),
@@ -288,8 +290,6 @@ fun chatText(does: StepDoes, next: GitNext, torn: List<String>): String? {
             "$said\n\n```\n${push.tail.orEmpty()}\n```\n\n$then"
         }
         StepDoes.SOLVE -> solveText(push, next.operation, torn)
-        StepDoes.OPEN_PR ->
-            "Open a pull request for the branch ${push.branch}. Its commits are pushed already."
         StepDoes.PUBLISH ->
             "Put this folder on GitHub: make a private repository for it, add it as origin and push this branch."
         else -> null

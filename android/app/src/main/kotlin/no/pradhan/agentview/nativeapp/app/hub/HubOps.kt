@@ -10,6 +10,7 @@ import no.pradhan.agentview.nativeapp.net.McpServer
 import no.pradhan.agentview.nativeapp.net.ReviewFindings
 import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.net.enc
+import no.pradhan.agentview.nativeapp.ops.ActedPull
 import no.pradhan.agentview.nativeapp.ops.DeployJob
 import no.pradhan.agentview.nativeapp.ops.DeployStatus
 import no.pradhan.agentview.nativeapp.ops.DeployVersion
@@ -26,6 +27,7 @@ import no.pradhan.agentview.nativeapp.ops.mcpAuthUrl
 import no.pradhan.agentview.nativeapp.ops.mcpGroupBody
 import no.pradhan.agentview.nativeapp.ops.mcpStatusCmd
 import no.pradhan.agentview.nativeapp.ops.openConnectorsBody
+import no.pradhan.agentview.nativeapp.ops.parseActedPull
 import no.pradhan.agentview.nativeapp.ops.parseConnectorGroups
 import no.pradhan.agentview.nativeapp.ops.parseDeploy
 import no.pradhan.agentview.nativeapp.ops.parseDeployJob
@@ -146,8 +148,9 @@ suspend fun Hub.pulls(fresh: Boolean): List<PullRequest> {
 
 suspend fun Hub.pullDetail(number: Int): PullRequestDetail = parsePullDetail(read("/api/gh/pr/$number"))
 
-fun Hub.actOnPull(number: Int, action: String, body: String, failure: String, done: (Boolean) -> Unit) =
-    write("/api/gh/pr/$number/$action", body, failure, done)
+// Hands over what it answered, or null when it did not go through.
+fun Hub.actOnPull(number: Int, action: String, body: String, failure: String, done: (ActedPull?) -> Unit) =
+    write("/api/gh/pr/$number/$action", body, failure, ::parseActedPull, done)
 
 fun Hub.fixPull(number: Int, check: PrCheck, done: (PullChat?) -> Unit) =
     pullChat("/api/gh/pr/$number/fix", fixBody(check), "Could not start the fix", done)

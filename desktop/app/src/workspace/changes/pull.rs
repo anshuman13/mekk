@@ -13,7 +13,7 @@ use super::{Changes, Leads};
 use crate::hub::setup::{Setup, SignedIn};
 use crate::net::{OpenedPull, PullText};
 use crate::shell::wake;
-use crate::sidebar::Page;
+use crate::sidebar::{Page, parts};
 use crate::theme::{Colors, tokens};
 
 actions!(pull_request, [OpenIt, CancelIt]);
@@ -284,6 +284,7 @@ impl Changes {
                 .on_action(cx.listener(|ch, _: &OpenIt, _, cx| ch.open_pull(cx)))
                 .on_action(cx.listener(|ch, _: &CancelIt, window, cx| ch.close_form(window, cx)))
                 .on_action(cx.listener(|ch, _: &Escape, window, cx| ch.close_form(window, cx)))
+                .child(parts::title("Source control", c))
                 .child(form),
         )
     }

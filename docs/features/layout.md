@@ -309,6 +309,9 @@ On the phone a pull request is in one group only, and a row says the one state t
 the approval. Failed checks are first, and a long press or a swipe right on one asks the agent to fix it. Its menu has the
 agent's review, Fix in chat, Open the branch in a new chat, Open on GitHub and, on another's, Merge.
 
+After Merge the page says where the change is now, with the words of Source Control: See what can go live, when it can, and
+Back to the chat. Back leads to the list.
+
 **MCP servers** lists the servers in two groups: Needs attention (a sign-in or a failure) and Working, seven until Show all.
 Servers that are turned off stand behind one line under them. The search and the filter for Show (all, connected, not
 connected, hidden) and Source show all they find (`shared/fixtures/mcp-groups.json`). The phone has one list by name, with
@@ -344,6 +347,10 @@ the row Files with "6 of 6". The review findings stand under it.
 - **A push** runs on the server and is asked for each second while the page is on screen, so you can leave it. It shows the
   last line the checks printed and Stop. What can stop it is in [workspace.md](workspace.md#source-control). A branch that was never
   pushed has Push too
+- **After a push** the box leads on as on the Mac. With files left, a quiet line under the commit does. Open a pull request opens a
+  form in the place of the box (`PullForm.kt`), which the server fills in from the chat. Back is Cancel. The title and the text are
+  saved per chat until the pull request is open, and you are then on its page. When GitHub refuses, a red line says why, with Retry
+  or Sign in. Sign in opens GitHub's page and shows the code to type there, then brings you back
 - **Stopped on conflicts**: the box lists the files, with Ask the chat to solve them and Abort, or Take the pull back after a pull. A
   long press on one has Mark as solved. A tick is git's own staging then
 - **The page's menu** has Get the newest, Change the last commit, Commits, Review the changes, Refresh and Undo all, which asks

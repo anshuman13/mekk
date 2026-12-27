@@ -1,11 +1,16 @@
 package no.pradhan.agentview.nativeapp.app.hub
 
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import no.pradhan.agentview.nativeapp.net.enc
 import no.pradhan.agentview.nativeapp.net.protocolJson
 import no.pradhan.agentview.nativeapp.workspace.ChangesRead
 import no.pradhan.agentview.nativeapp.workspace.GitNext
 import no.pradhan.agentview.nativeapp.workspace.GitRevFile
 import no.pradhan.agentview.nativeapp.workspace.LastCommit
+import no.pradhan.agentview.nativeapp.workspace.OpenedPull
+import no.pradhan.agentview.nativeapp.workspace.PullText
+import no.pradhan.agentview.nativeapp.workspace.PullWords
 import no.pradhan.agentview.nativeapp.workspace.diffPath
 import no.pradhan.agentview.nativeapp.workspace.parseBranchDiff
 import no.pradhan.agentview.nativeapp.workspace.parseBranchList
@@ -45,6 +50,19 @@ suspend fun Hub.commitDetails(hash: String): LastCommit =
 // A git write that can take minutes, as a hook, the network or the writing of a message does.
 suspend fun Hub.slowGit(chat: String, action: String, body: String = "{}") =
     api.post("/api/git/$action", body, chat, slow = true)
+
+// The title and the text the server writes from the chat for a pull request.
+suspend fun Hub.pullText(chat: String): PullText =
+    protocolJson.decodeFromString(api.get("/api/git/pull-text", chat, slow = true))
+
+suspend fun Hub.openNewPull(chat: String, words: PullWords): OpenedPull {
+    val body = buildJsonObject {
+        put("title", words.title)
+        put("body", words.body)
+        put("branch", words.branch)
+    }
+    return protocolJson.decodeFromString(slowGit(chat, "open-pull", body.toString()))
+}
 
 // Starts a push, which the server runs by itself. With `pull` what others pushed comes in first.
 suspend fun Hub.startPush(chat: String, pull: Boolean) =

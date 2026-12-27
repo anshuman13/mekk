@@ -38,11 +38,10 @@ fun StepBox(
     modifier: Modifier = Modifier
 ) = Column(modifier) {
     val push = c.next.push
-    SectionHeader(s.title)
-    s.under?.let { HintLine(it) }
-    if (s.shows == StepShows.LINE) push?.line?.let { HintLine(it) }
-    if (s.shows == StepShows.TORN) outsideText(c.status.outside.conflicts)?.let { HintLine(it) }
-    StepButtons(s, c.idle, onAct)
+    StepWords(s, onAct, enabled = c.idle) {
+        if (s.shows == StepShows.LINE) push?.line?.let { HintLine(it) }
+        if (s.shows == StepShows.TORN) outsideText(c.status.outside.conflicts)?.let { HintLine(it) }
+    }
     when (s.shows) {
         StepShows.TAIL -> push?.tail?.let {
             LastLines(it, Modifier.padding(horizontal = Tokens.listPad).padding(bottom = Tokens.sp8))
@@ -60,12 +59,23 @@ private fun LastLines(text: String, modifier: Modifier = Modifier) =
         CodeBlock(text, runnable = false)
     }
 
+// The title of a step, its line with `more` under it, and its buttons.
 @Composable
-private fun StepButtons(s: CommitStep, enabled: Boolean, onAct: (StepDoes) -> Unit) =
+fun StepWords(
+    s: CommitStep,
+    onAct: (StepDoes) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    more: @Composable () -> Unit = {}
+) = Column(modifier) {
+    SectionHeader(s.title)
+    s.under?.let { HintLine(it) }
+    more()
     ButtonRow(Modifier.padding(vertical = Tokens.sp4)) {
         s.main?.let { p -> Button(p.label, { onAct(p.does) }, variant = ButtonVariant.Filled, enabled = enabled) }
         s.second?.let { p -> Button(p.label, { onAct(p.does) }, enabled = enabled) }
     }
+}
 
 @Composable
 private fun Unpushed(next: GitNext, onOpen: (String?) -> Unit) {

@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -52,6 +53,8 @@ import no.pradhan.agentview.nativeapp.app.hub.stagedFile
 import no.pradhan.agentview.nativeapp.app.hub.undoChange
 import no.pradhan.agentview.nativeapp.app.hub.undoFiles
 import no.pradhan.agentview.nativeapp.app.pageText
+import no.pradhan.agentview.nativeapp.codex.setup.GITHUB
+import no.pradhan.agentview.nativeapp.codex.setup.SignInPage
 import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.ui.DiffLine
 import no.pradhan.agentview.nativeapp.ui.LoadState
@@ -114,6 +117,7 @@ fun ChangesScreen(hub: Hub, onBack: () -> Unit) {
         Committing(hub, chat, hub.commits.of(chat), next ?: it.next, it.status, reload, link)
     }
     val file = place.file.value
+    val signing = hub.setup.signing?.takeIf { it.id == GITHUB }
     TellPage {
         pageText("Source control", file?.substringAfterLast('/')) {
             fact("Folder", cwd)
@@ -121,11 +125,17 @@ fun ChangesScreen(hub: Hub, onBack: () -> Unit) {
             fact("Line", place.line.value)
             // The place of the first one, then the paths.
             place.pager.value?.let { p -> fact("Open change", p.drop(1).getOrNull(p[0].toInt())) }
-            fact("Next", commit?.step?.title)
+            fact("Next", if (commit?.draft?.pull?.words?.open == true) "New pull request" else commit?.step?.title)
             list("Changed files", commit?.rows.orEmpty().map { it.file.path })
         }
     }
     when {
+        signing != null -> {
+            // What comes next is another thing once you are signed in.
+            DisposableEffect(Unit) { onDispose(reload) }
+            BackHandler(onBack = hub.setup::cancel)
+            SignInPage(hub.setup, signing)
+        }
         file != null -> FileScreen(hub, file, onBack = {
             place.file.value = null
             place.line.value = null
@@ -220,7 +230,9 @@ private fun CommitPages(
         if (commit != null) ChangesMenu(commit, { place.commits.value = "" }) { asksAll = true }
     }
     if (commit == null) return CommitPage(menu, onBack) { item { LoadState("the changes", load, reload) } }
-    if (place.files.value && commit.rows.isNotEmpty()) {
+    if (commit.draft.pull.words.open) {
+        CommitPage(menu, commit.draft.pull::close) { item { PullForm(commit) } }
+    } else if (place.files.value && commit.rows.isNotEmpty()) {
         val lines = rememberLines(commit)
         ChangedFilesPage(commit, lines, { place.review(commit.rows, it) }, menu, { place.files.value = false })
     } else {

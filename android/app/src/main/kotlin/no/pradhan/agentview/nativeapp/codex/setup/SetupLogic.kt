@@ -58,8 +58,12 @@ fun signedInText(accounts: List<ClaudeAccount>?, providers: List<ProviderOption>
     return if (n == 0) "Not signed in" else "$n signed in"
 }
 
+// The sign-in to GitHub, by its id on the server.
+const val GITHUB = "github"
+
 fun signInName(accounts: ClaudeAccounts?, signing: Signing): String = when {
     signing.id == "codex" -> "ChatGPT"
+    signing.id == GITHUB -> "GitHub"
     else -> (signing.step as? Step.Paste)?.slot
         ?: accounts?.accounts?.firstOrNull { it.id == signing.id }?.slot
         ?: "Claude"
