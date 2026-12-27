@@ -9,6 +9,9 @@ const LOCK = path.resolve(import.meta.dir, '../../../desktop/Cargo.lock');
 const CHECKOUTS = path.join(os.homedir(), '.cargo/git/checkouts');
 const WEB = 'https://github.com/anshuman13/tilework';
 const APPS = { desktop: 'gpui/docs/components', phone: 'compose/docs/components' };
+// How the parts go together: a page of rules, then a page on each subject.
+const RULES = { desktop: 'gpui/docs/components.md', phone: 'compose/docs/components.md' };
+const SUBJECTS = { desktop: ['gpui/docs/foundations', 'gpui/docs/patterns'], phone: [] };
 
 function checkout() {
   const commit = /tilework[^"]*#([0-9a-f]{40})/.exec(readFileSync(LOCK, 'utf8'))?.[1];
@@ -37,6 +40,12 @@ export function partsIndex(app: keyof typeof APPS) {
     `The parts of Tilework for the ${app}. Each has its page at \`${dir}/<name>.md\`.`,
     '',
     ...lines(dir),
+    '',
+    `How to choose and combine them: \`${path.join(root, RULES[app])}\`.`,
+    ...SUBJECTS[app].flatMap((sub) => {
+      const at = path.join(root, sub);
+      return ['', `More, each at \`${at}/<name>.md\`:`, '', ...lines(at)];
+    }),
     '',
   ].join('\n');
 }

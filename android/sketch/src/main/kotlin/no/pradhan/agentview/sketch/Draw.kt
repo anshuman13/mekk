@@ -13,9 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
+import io.github.anshuman13.tilework.ActionBar
 import io.github.anshuman13.tilework.AppScaffold
 import io.github.anshuman13.tilework.Banner
 import io.github.anshuman13.tilework.Button
+import io.github.anshuman13.tilework.ButtonRow
 import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.Checkbox
 import io.github.anshuman13.tilework.Chevron
@@ -23,32 +25,34 @@ import io.github.anshuman13.tilework.Choice
 import io.github.anshuman13.tilework.CodeBlock
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.ErrorState
+import io.github.anshuman13.tilework.FloatingBar
+import io.github.anshuman13.tilework.HintLine
 import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.NavBar
 import io.github.anshuman13.tilework.PageHeader
+import io.github.anshuman13.tilework.PageTitle
+import io.github.anshuman13.tilework.Panel
+import io.github.anshuman13.tilework.Progress
 import io.github.anshuman13.tilework.RailItem
 import io.github.anshuman13.tilework.RowLabel
+import io.github.anshuman13.tilework.SearchField
 import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.SegmentedControl
 import io.github.anshuman13.tilework.SkeletonRows
 import io.github.anshuman13.tilework.Status
 import io.github.anshuman13.tilework.Switch
 import io.github.anshuman13.tilework.TabItem
-import io.github.anshuman13.tilework.Tabs
-import io.github.anshuman13.tilework.TileworkIcon
-import io.github.anshuman13.tilework.Toggle
-import io.github.anshuman13.tilework.ButtonRow
-import io.github.anshuman13.tilework.HintLine
-import io.github.anshuman13.tilework.Panel
-import io.github.anshuman13.tilework.Progress
-import io.github.anshuman13.tilework.SearchField
 import io.github.anshuman13.tilework.Table
 import io.github.anshuman13.tilework.TableColumn
+import io.github.anshuman13.tilework.Tabs
 import io.github.anshuman13.tilework.Tag
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.TextField
+import io.github.anshuman13.tilework.TileworkIcon
+import io.github.anshuman13.tilework.Toggle
 import io.github.anshuman13.tilework.Tokens
+import io.github.anshuman13.tilework.color
 import io.github.anshuman13.tilework.palette
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -62,8 +66,13 @@ import kotlinx.serialization.json.jsonPrimitive
 @Composable
 fun SketchScreen(screen: Screen, state: Int = 0) = AppScaffold(
     bottomBar = {
-        if (screen.side.isNotEmpty()) {
-            NavBar(screen.side.map { RailItem(it.name, it.on, {}) { TileworkIcon(it.icon) } })
+        val pages = screen.side.map { RailItem(it.name, it.on, {}) { TileworkIcon(it.icon) } }
+        val actions = screen.parts(state).firstNotNullOfOrNull { it["actions"] }
+        when {
+            actions != null -> actions.read<Actions>().let { ActionBar(it.count, {}) { it.end.forEach { Part(it) } } }
+            pages.isEmpty() -> Unit
+            screen.floating -> FloatingBar(pages.take(FLOATING), more = pages.drop(FLOATING))
+            else -> NavBar(pages)
         }
     }
 ) { inset ->
@@ -71,12 +80,18 @@ fun SketchScreen(screen: Screen, state: Int = 0) = AppScaffold(
         screen.bar?.let { bar ->
             PageHeader(bar.title, onBack = if (bar.back) ({}) else null) { bar.end.forEach { Part(it) } }
         }
-        Placed(screen.parts(state))
+        Placed(screen.parts(state).filter { "actions" !in it })
     }
 }
 
+// The rest of the pages open from the last button of the bar.
+private const val FLOATING = 3
+
 // What reaches the edges of the screen by itself; the rest gets the margin of the page.
-private val WIDE = setOf("title", "section", "list", "row", "tabs", "search", "empty", "failed", "loading")
+private val WIDE = setOf(
+    "title", "section", "list", "row", "tabs", "search", "empty", "failed", "loading",
+    "board", "group", "pills", "filters", "facts"
+)
 
 @Composable
 private fun Placed(parts: List<JsonObject>) = Column(verticalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
@@ -94,11 +109,11 @@ private fun variant(look: String) = when (look) {
     else -> error("There is no button look \"$look\".")
 }
 
-private fun status(tone: String) = Status.entries.find { it.name.equals(tone, ignoreCase = true) }
+internal fun status(tone: String) = Status.entries.find { it.name.equals(tone, ignoreCase = true) }
     ?: error("There is no tone \"$tone\".")
 
 @Composable
-private fun Part(part: JsonObject) {
+internal fun Part(part: JsonObject) {
     val (word, with) = part.entries.single()
     when (word) {
         "section" -> with.read<Section>().let { s ->
@@ -118,9 +133,19 @@ private fun Part(part: JsonObject) {
             }
         }
         "title" -> with.read<Head>().let { head ->
-            SectionHeader(head.title, action = if (head.end.isEmpty()) null else ({ head.end.forEach { Part(it) } }))
+            PageTitle(head.title)
             head.under?.let { HintLine(it) }
+            if (head.end.isNotEmpty()) ButtonRow { head.end.forEach { Part(it) } }
         }
+        "board" -> Lanes(with.read<Board>())
+        "group" -> Rows(with.read<Group>())
+        "props" -> Props(with.read<List<Fact>>())
+        "facts" -> Facts(with.read<List<Fact>>())
+        "pills" -> with.read<Pills>().let { p ->
+            Tabs(p.of.map { TabItem(it.name, it.name, it.count) }, p.of[p.on].name, {}, pills = true)
+        }
+        "filters" -> Filters(with.read<List<On>>())
+        "picker" -> Values(with.read<Values>())
         else -> Small(word, with)
     }
 }
@@ -150,7 +175,11 @@ private fun Small(word: String, with: JsonElement) {
         "segments" -> with.read<Pick>().let { p -> SegmentedControl(p.of.map { Choice(it, it) }, p.of[p.on], {}) }
         "tabs" -> with.read<Pick>().let { p -> Tabs(p.of.map { TabItem(it, it) }, p.of[p.on], {}) }
         "banner" -> with.read<Note>().let { Banner(it.title, status = status(it.tone), action = it.button) }
-        "empty" -> with.read<Nothing>().let { EmptyState(it.title, hint = it.text, icon = it.icon) }
+        "empty" -> with.read<Nothing>().let {
+            EmptyState(it.title, hint = it.text, icon = it.icon, action = it.button?.let { label ->
+                { Button(label, {}, variant = ButtonVariant.Filled) }
+            })
+        }
         "failed" -> ErrorState(with.jsonPrimitive.content, onRetry = {})
         "text" -> Text(with.jsonPrimitive.content)
         "tag" -> with.read<Mark>().let { Tag(it.text, status(it.tone)) }
@@ -190,7 +219,7 @@ private fun changed(code: Code) = if (code.lang != "diff") {
 }
 
 @Composable
-private fun Row(line: Line) {
+internal fun Row(line: Line) {
     // The whole row is the switch, as in the settings.
     val on = line.control?.get("switch")?.jsonPrimitive?.boolean
     ListRow(
@@ -198,10 +227,12 @@ private fun Row(line: Line) {
         meta = line.under,
         leading = when {
             line.tick != null -> ({ Checkbox(line.tick, {}, "", Modifier.width(Tokens.leadWidth)) })
-            line.icon != null -> ({ TileworkIcon(line.icon) })
+            line.icon != null -> ({ TileworkIcon(line.icon, tint = status(line.tone).color()) })
             else -> null
         },
-        state = line.end?.let { { RowLabel(it) } },
+        state = line.end?.let { { RowLabel(it, color = status(line.endTone).color()) } },
+        below = if (line.props.isEmpty()) null else ({ line.props.forEach { Known(it) } }),
+        muted = line.read,
         trailing = when {
             on != null -> null
             line.control != null -> ({ Part(line.control) })

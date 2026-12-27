@@ -219,6 +219,8 @@ It names `~/.mekk/desktop-parts-guide.md` and `phone-parts-guide.md`, an index o
   phone. The first run on a Mac compiles for a few minutes, later ones take seconds.
 - An app draws a sketch for its own kind of screen live. Another one it shows as a page of those pictures, from
   `GET /api/sketches/page` (`shared/build/sketchPage.ts`), and the server makes the pictures when they are missing or old.
+- The parts of a page about work (a board, groups, facts, filters, a picker) are in `work.rs` and `Work.kt`. The phone shows one lane
+  of a board at a time.
 - A part that does not exist is in the sketch as `new`, with a name and what it is.
 - An HTML sketch from before still opens, in a guarded preview.
 

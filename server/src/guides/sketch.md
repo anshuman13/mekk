@@ -23,17 +23,32 @@ What the user agreed on comes before every rule here. Before you draw, answer th
 
 | To show | Take |
 | --- | --- |
-| Things to open or act on | `list`, with an icon for the state and one fact in `end` |
+| Work that moves through states | `board`, on a `wide` desktop page |
+| A long list with states, people or days | one `group` for each, on a `wide` desktop page |
+| A few things to open, or settings | `list`, which puts a box around them |
+| What is known of a row or card | `props`, at most two |
+| What is known of the one thing on the page | `facts`, under its title |
+| The views of one list | `pills` |
+| What a list is filtered by | `filters` |
+| Choosing a state, project or person | `picker`, in a state of its own |
+| Doing one thing to several ticked rows | `actions` |
 | Values to compare across three or more columns, on the desktop | `table` |
-| Two views of the same thing | `segments` |
-| Parts of one page | `tabs` |
+| Parts of one page, or one of a few short values | `tabs`, `segments` |
 | Something wrong that the user can fix | `banner` with a button |
 | A setting that is on or off | a row with a `switch` |
 | What the thing is, in a few words | `under` of the title |
 
-When none of these fits, look in the index of all parts of the design system, one line each: `{desktop-parts}` for the desktop, `{phone-parts}` for the phone. Open only the pages of the parts you may use. They have a picture, and many say when to use the part and when not to.
+When none of these fits, look in the index of all parts of the design system, one line each: `{desktop-parts}` for the desktop, `{phone-parts}` for the phone. Open only the pages of the parts you may use. They have a picture, and many say when to use the part and when not to. The index ends with the guides on how parts go together, colour and layout: open one when the table does not settle it.
 
-A sketch can draw only the parts under "The file". For another one from the index use `new` with its name there, such as `board`, and say in `what` what is in it. Use `new` too for a part nobody has made yet. Do not make do with a list. A board drawn as a list is built as a list.
+A sketch can draw only the parts under "The file". For another one from the index use `new` with its name there, such as `timeline`, and say in `what` what is in it. Use `new` too for a part nobody has made yet.
+
+Colour, which you set with `tone`:
+
+- Everything is grey until it has a reason not to be.
+- One button on the page is `primary`.
+- `warn` is for what needs the user, `err` for what failed or is late, `ok` for what is done.
+- The colour goes on the mark or on one short word beside it. Tint one `group` at most, the one to look at first.
+- What is as it should be has no colour, such as work in progress.
 
 ## 4. Draw
 
@@ -56,7 +71,7 @@ Open the picture and look at it as someone who sees the app for the first time. 
 - Is each word said once? A state that all rows of a group share belongs in its title. When the groups would have one or two rows each, make one list with the state on the row.
 - Does it still work with a long name, one row and fifty rows?
 - On the phone: is the first screen the content, with at most two icons and a menu at the top? No table and no menu at the side.
-- On the desktop: would it still fit with a chat beside it, which takes a third of the window?
+- On the desktop: does it still fit with `chat` beside it?
 - Beside the picture from step 1: is it the same app?
 
 Then draw the other states. Empty says what will be here and offers the first step. Failed says what went wrong and offers a way out. Leave out a state that cannot occur. Look at these pictures too.
@@ -66,7 +81,9 @@ Then draw the other states. Empty says what will be here and offers the first st
 A sketch is a JSON file that Mekk draws with the real parts of the design system. It sets no colours, sizes or spacing.
 
 - `app`: `desktop` or `phone`.
-- `side`: the pages in the menu, each with `name` and `icon`; `on` marks the open one, `count` is what waits there, and `foot` puts it at the bottom. On the phone they are the bar at the bottom. `narrow` beside it shows only the icons.
+- `side`: the pages in the menu, each with `name` and `icon`; `on` marks the open one, `count` is what waits there, and `foot` puts it at the bottom. On the phone they are the bar at the bottom. `narrow` beside it shows only the icons, and `floating` on the phone puts them in a bar without words.
+- `wide`: `true` lets a desktop page fill its width, for a board or a long list. Else it is a column in the middle.
+- `chat`: `true` puts the chat at the right of a desktop page, as in Mekk.
 - `bar`: the line at the top, with `title` and the buttons in `end`. `back` puts a way back before it.
 - `page`: the parts of the screen, from top to bottom.
 - `foot`: the bar at the foot of a window, with `left` and `right`: `{ "left": [{ "label": "main", "icon": "git-branch" }], "right": [{ "label": "Studio", "icon": "vm", "narrow": true }] }`. `narrow` shows only the icon, and `tone` gives a colour. A state can have its own.
@@ -90,7 +107,7 @@ Parts:
 { "tag": { "text": "Delayed", "tone": "warn" } }
 { "banner": { "title": "The calendar is not connected", "tone": "warn", "button": "Connect" } }
 { "progress": { "label": "Loading receipts", "done": 0.4 } }
-{ "empty": { "icon": "briefcase", "title": "No trips yet", "text": "Add your first trip to plan it here." } }
+{ "empty": { "icon": "briefcase", "title": "No trips yet", "text": "Add your first trip to plan it here.", "button": "New trip" } }
 { "failed": "The trips did not load." }
 { "loading": 4 }
 { "field": { "label": "Name", "value": "Oslo in March", "help": "Shown in the list" } }
@@ -98,9 +115,17 @@ Parts:
 { "code": { "text": "-const nights = 1;\n+const nights = 2;", "lang": "diff" } }
 { "row": [{ "button": { "label": "Save", "look": "primary" } }, { "button": { "label": "Cancel" } }] }
 { "card": [{ "text": "Your flight leaves at 09:40." }] }
+{ "board": { "lanes": [{ "title": "Started", "icon": "mark-half", "count": 1, "cards": [{ "title": "Find a ferry", "meta": "Before 3 May", "props": [{ "text": "Lofoten", "icon": "hexagon" }] }] }], "on": 0 } }
+{ "group": { "title": "Needs you", "icon": "mark-question", "tone": "warn", "count": 1, "tinted": true, "rows": [{ "title": "Pay for the cabin", "icon": "mark-question", "tone": "warn", "props": [{ "text": "Lofoten", "icon": "hexagon" }], "end": "Late", "end-tone": "err" }] } }
+{ "props": [{ "text": "2 of 3", "done": 0.66 }] }
+{ "facts": [{ "name": "State", "text": "Started", "icon": "mark-half" }] }
+{ "pills": { "of": [{ "name": "All" }, { "name": "Mine", "count": 4 }], "on": 0 } }
+{ "filters": [{ "name": "Trip", "is": "Lofoten" }] }
+{ "picker": { "title": "State", "search": "Find a state", "values": [{ "name": "Started", "icon": "mark-half", "on": true }] } }
+{ "actions": { "count": 2, "end": [{ "button": { "label": "Archive" } }] } }
 { "new": { "name": "Seat map", "what": "The seats of the plane, where you tap the one you want." } }
 ```
 
-`tick` on a row of a list puts a tick box before it, on or off. `control` is a `switch` or a `button`. `code` is for code, a diff, a log or a terminal; `lang` is a language such as `ts`, or `diff`, and may be left out.
+`tick` on a row of a list puts a tick box before it, on or off. `control` is a `switch` or a `button`. The rows of `list` and `group` take the same words. `read` makes one grey, for what was read or is over. On the phone `on` of a `board` is the lane that shows. `code` is for code, a diff, a log or a terminal; `lang` is a language such as `ts`, or `diff`, and may be left out.
 
-`look` is `plain`, `primary`, `danger` or `quiet`. `off` is for a button that cannot be pressed now. `tone` is `neutral`, `info`, `ok`, `warn` or `err`. Icons are codicons, and for a state `mark-empty`, `mark-dashed`, `mark-half`, `mark-done`, `mark-failed`, and `hexagon` to `hexagon-done` for a project.
+`look` is `plain`, `primary`, `danger` or `quiet`. `off` is for a button that cannot be pressed now. `tone` is `neutral`, `info`, `ok`, `warn` or `err`. Icons are codicons, and for a state `mark-empty`, `mark-dashed`, `mark-half`, `mark-question`, `mark-done`, `mark-failed`, and `hexagon` to `hexagon-done` for a project.

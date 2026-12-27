@@ -2,11 +2,13 @@
 use std::cell::Cell;
 
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, AssetSource, Div, SharedString, div, px};
+use gpui_kit::{AnyElement, App, AssetSource, Div, SharedString, Stateful, div, px, relative};
 use serde::Deserialize;
 use tilework_gpui::prelude::*;
 use tilework_gpui::table::{self, Column, Row, Sort};
 use tilework_gpui::{Assets, code_block, status_bar, status_item};
+
+use crate::work::{self, Fact, Group, Lanes, On, Pill, Values};
 
 /// Which app a sketch is for: that one draws it live, the other shows pictures of it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
@@ -25,6 +27,16 @@ pub struct Screen {
     // Only the icons of the side.
     #[serde(default)]
     narrow: bool,
+    // The page fills the window in place of a column in the middle, for a board or a long list.
+    #[serde(default)]
+    wide: bool,
+    // The chat stands at the right of the page.
+    #[serde(default)]
+    chat: bool,
+    // The pages in `side` are in a bar that floats, on the phone.
+    #[serde(default)]
+    #[expect(dead_code, reason = "android/sketch draws it")]
+    floating: bool,
     // The line over the page: its name and its buttons.
     bar: Option<Head>,
     page: Vec<Part>,
@@ -92,13 +104,23 @@ struct Head {
 
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Line {
+pub struct Line {
     title: String,
     under: Option<String>,
     icon: Option<String>,
+    // The colour of the icon.
+    #[serde(default)]
+    tone: Mood,
     // A tick box before the title.
     tick: Option<bool>,
+    #[serde(default)]
+    props: Vec<Fact>,
     end: Option<String>,
+    #[serde(default, rename = "end-tone")]
+    end_tone: Mood,
+    // It was read, so it steps back.
+    #[serde(default)]
+    read: bool,
     // A control at the end, such as a switch.
     control: Option<Box<Part>>,
     // The row opens something.
@@ -118,7 +140,7 @@ enum Look {
 
 #[derive(Clone, Copy, Default, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-enum Mood {
+pub enum Mood {
     #[default]
     Neutral,
     Info,
@@ -199,6 +221,7 @@ enum Part {
         icon: String,
         title: String,
         text: String,
+        button: Option<String>,
     },
     Failed(String),
     Loading(usize),
@@ -217,6 +240,24 @@ enum Part {
     },
     Row(Vec<Part>),
     Card(Vec<Part>),
+    Board(Lanes),
+    // Rows without a box, under a line with what they have in common.
+    Group(Group),
+    // What is known of one thing: small, or each on a line with its name.
+    Props(Vec<Fact>),
+    Facts(Vec<Fact>),
+    Pills {
+        of: Vec<Pill>,
+        on: usize,
+    },
+    Filters(Vec<On>),
+    // The values of one thing, as they open at its button.
+    Picker(Values),
+    // What can be done with the rows that are ticked, over the foot of the page.
+    Actions {
+        count: usize,
+        end: Vec<Part>,
+    },
     // What the design system does not have yet: a box with its name and what it is.
     New {
         name: String,
@@ -258,49 +299,41 @@ impl Screen {
         let c = Theme::of(cx).c;
         let ids = Ids::default();
         let mut head = None;
-        let mut column = kit::column();
+        let mut floats = None;
+        let mut parts = vec![];
+        // A board fills what the parts over it leave, and scrolls by itself.
+        let full = self.wide && shown.iter().any(|p| matches!(p, Part::Board(_)));
         for part in shown {
             match part {
                 Part::Title(h) if head.is_none() && self.bar.is_none() => head = Some(h.draw(&ids, &c)),
-                part => column = column.child(part.draw(&ids, &c)),
+                Part::Actions { .. } => floats = Some(part.draw(&ids, &c)),
+                Part::Board(board) if full => parts.push(board.draw(true, &ids, &c).into_any_element()),
+                part => parts.push(part.draw(&ids, &c)),
             }
         }
-        if let Some(b) = &self.bar {
-            let end = b.end.iter().map(|p| p.draw(&ids, &c));
-            let back = b.back.then(|| IconButton::new(ids.next(), "Back", "arrow-left"));
-            head = Some(
-                kit::page_bar(&c)
-                    .children(back)
-                    .child(div().flex_1().child(b.title.clone()))
-                    .children(end),
-            );
-        }
-        let page = match head {
-            Some(head) if self.bar.is_some() => div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .child(head)
-                .child(div().flex_1().min_h_0().child(kit::page("page", column))),
-            Some(head) => div()
-                .size_full()
-                .child(kit::page("page", kit::column().child(head).child(column.p_0()))),
-            None => div().size_full().child(kit::page("page", column)),
-        };
-        let side = (!self.side.is_empty()).then(|| {
-            let item = |nav: &Nav| {
-                SideItem::new(ids.next(), nav.name.clone())
-                    .icon(nav.icon.clone())
-                    .on(nav.on)
-                    .count(nav.count)
-            };
-            let side = Sidebar::new("side", "Pages")
-                .narrow(self.narrow)
-                .group("", self.side.iter().filter(|n| !n.foot).map(item));
-            self.side
-                .iter()
-                .filter(|n| n.foot)
-                .fold(side, |side, nav| side.foot(item(nav)))
+        let bar = self.bar.as_ref().map(|b| b.bar(&ids, &c));
+        let page = div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .child(if self.wide {
+                wide(head, parts, full)
+            } else {
+                column(head, parts)
+            })
+            .children(floats);
+        let page = div().size_full().flex().flex_col().children(bar).child(page);
+        let side = (!self.side.is_empty()).then(|| self.side(&ids));
+        let chat = self.chat.then(|| {
+            div()
+                .flex_none()
+                .w(relative(CHAT))
+                .h_full()
+                .border_l_1()
+                .border_color(c.border)
+                .p(tokens::SPACE_16)
+                .text_color(c.fg_muted)
+                .child("Chat")
         });
         let window = div()
             .flex_1()
@@ -308,11 +341,67 @@ impl Screen {
             .w_full()
             .flex()
             .children(side)
-            .child(div().flex_1().min_w_0().h_full().child(page));
+            .child(div().flex_1().min_w_0().h_full().child(page))
+            .children(chat);
         kit::root(&c)
             .flex_col()
             .child(window)
             .children(foot.map(|foot| foot.draw(&ids, &c)))
+    }
+}
+
+// The part of the window the chat has.
+const CHAT: f32 = 0.3;
+
+// The pages of the app at the left. Those at the foot are a list of their own there, since a narrow one draws no foot.
+impl Screen {
+    fn side(&self, ids: &Ids) -> Div {
+        let item = |nav: &Nav| {
+            SideItem::new(ids.next(), nav.name.clone())
+                .icon(nav.icon.clone())
+                .on(nav.on)
+                .count(nav.count)
+        };
+        let list = |id: &'static str, foot: bool| {
+            Sidebar::new(id, "Pages")
+                .narrow(self.narrow)
+                .group("", self.side.iter().filter(move |n| n.foot == foot).map(item))
+        };
+        let foot = self.side.iter().filter(|n| n.foot).count();
+        let side = div().flex().flex_col().flex_none().h_full();
+        if foot == 0 {
+            return side.child(list("side", false));
+        }
+        let height = tokens::H_LIST * foot + tokens::SPACE_24;
+        side.child(div().flex_1().min_h_0().child(list("side", false)))
+            .child(div().flex_none().h(height).child(list("side-foot", true)))
+    }
+}
+
+// The page in a column in the middle. A layout of Tilework can take the place of this and of `wide`.
+fn column(head: Option<Div>, parts: Vec<AnyElement>) -> AnyElement {
+    let column = kit::column().children(parts);
+    let column = match head {
+        Some(head) => kit::column().child(head).child(column.p_0()),
+        None => column,
+    };
+    kit::page("page", column).into_any_element()
+}
+
+// The page over the whole width.
+fn wide(head: Option<Div>, parts: Vec<AnyElement>, full: bool) -> AnyElement {
+    let page = div()
+        .flex()
+        .flex_col()
+        .w_full()
+        .p(tokens::SPACE_16)
+        .gap(tokens::SPACE_16)
+        .children(head)
+        .children(parts);
+    if full {
+        page.h_full().into_any_element()
+    } else {
+        kit::page("page", page).into_any_element()
     }
 }
 
@@ -334,24 +423,39 @@ impl Head {
     fn draw(&self, ids: &Ids, c: &Colors) -> Div {
         kit::title_bar(self.title.clone(), self.under.clone(), c).children(self.end.iter().map(|p| p.draw(ids, c)))
     }
+
+    fn bar(&self, ids: &Ids, c: &Colors) -> Div {
+        let back = self.back.then(|| IconButton::new(ids.next(), "Back", "arrow-left"));
+        kit::page_bar(c)
+            .children(back)
+            .child(div().flex_1().child(self.title.clone()))
+            .children(self.end.iter().map(|p| p.draw(ids, c)))
+    }
 }
 
 // Every part needs an id of its own; nobody reads them.
 #[derive(Default)]
-struct Ids(Cell<usize>);
+pub struct Ids(Cell<usize>);
 
 impl Ids {
-    fn next(&self) -> SharedString {
+    pub fn next(&self) -> SharedString {
         self.0.set(self.0.get() + 1);
         format!("part-{}", self.0.get()).into()
     }
 }
 
-fn icon(name: &str) -> Result<(), String> {
+pub fn icon(name: &str) -> Result<(), String> {
     match Assets.load(&format!("codicons/{name}.svg")) {
         Ok(Some(_)) => Ok(()),
         _ => Err(format!("There is no icon \"{name}\".")),
     }
+}
+
+fn chosen(on: usize, n: usize) -> Result<(), String> {
+    if on < n {
+        return Ok(());
+    }
+    Err(format!("\"on\" is {on}, and there are {n} choices, counted from 0."))
 }
 
 impl Part {
@@ -359,10 +463,12 @@ impl Part {
         match self {
             Part::Title(h) => h.end.iter().try_for_each(Part::check),
             Part::Section { end, body, .. } => end.iter().chain(body).try_for_each(Part::check),
-            Part::List { rows, .. } => rows.iter().try_for_each(|r| {
-                r.icon.as_deref().map_or(Ok(()), icon)?;
-                r.control.as_ref().map_or(Ok(()), |p| p.check())
-            }),
+            Part::List { rows, .. } => rows.iter().try_for_each(Line::check),
+            Part::Board(board) => board.check(),
+            Part::Group(group) => group.check(),
+            Part::Props(facts) | Part::Facts(facts) => work::check_facts(facts),
+            Part::Picker(picker) => picker.check(),
+            Part::Actions { end, .. } => end.iter().try_for_each(Part::check),
             Part::Table { columns, rows } => match rows.iter().find(|r| r.len() != columns.len()) {
                 Some(row) => Err(format!(
                     "The table has {} columns, and one row has {} cells.",
@@ -374,10 +480,8 @@ impl Part {
             Part::Button { icon: Some(name), .. }
             | Part::IconButton { icon: name, .. }
             | Part::Empty { icon: name, .. } => icon(name),
-            Part::Segments { of, on } | Part::Tabs { of, on } if *on >= of.len() => Err(format!(
-                "\"on\" is {on}, and there are {} choices, counted from 0.",
-                of.len()
-            )),
+            Part::Segments { of, on } | Part::Tabs { of, on } => chosen(*on, of.len()),
+            Part::Pills { of, on } => chosen(*on, of.len()),
             Part::Row(parts) | Part::Card(parts) => parts.iter().try_for_each(Part::check),
             _ => Ok(()),
         }
@@ -398,11 +502,18 @@ impl Part {
                 kit::group(head, body).into_any_element()
             }
             Part::List { rows, more } => {
-                let mut rows: Vec<_> = rows.iter().map(|r| r.draw(ids, c)).collect();
-                rows.extend(
-                    more.iter()
-                        .map(|m| kit::more_row(id.clone(), m.clone(), c).into_any_element()),
-                );
+                // The words of `more` stand under the titles, which start at the edge when no row has an icon.
+                let flush = rows.iter().all(|r| r.icon.is_none() && r.tick.is_none());
+                let mut rows: Vec<_> = rows.iter().map(|r| r.fill(kit::row(ids.next(), c), ids, c)).collect();
+                rows.extend(more.iter().map(|m| {
+                    let more = kit::more_row(id.clone(), m.clone(), c);
+                    let more = if flush {
+                        more.pl(kit::ROW_PAD - tokens::LINE)
+                    } else {
+                        more
+                    };
+                    more.into_any_element()
+                }));
                 kit::list(rows, kit::ROW_PAD, c).into_any_element()
             }
             Part::Table { columns, rows } => {
@@ -470,9 +581,27 @@ impl Part {
                 .into_any_element()
             }
             Part::Progress { label, done } => Progress::new(id, label.clone()).done(*done).into_any_element(),
-            Part::Empty { icon, title, text } => {
-                kit::empty_state(icon, title.clone(), text.clone(), c).into_any_element()
-            }
+            Part::Empty {
+                icon,
+                title,
+                text,
+                button,
+            } => kit::empty_state(icon, title.clone(), text.clone(), c)
+                .children(button.as_ref().map(|label| {
+                    let button = Button::new(ids.next(), label.clone()).primary();
+                    div().pt(tokens::SPACE_8).child(button)
+                }))
+                .into_any_element(),
+            Part::Board(board) => board.draw(false, ids, c).into_any_element(),
+            Part::Group(group) => group.draw(ids, c).into_any_element(),
+            Part::Props(facts) => work::props(facts, ids, c).into_any_element(),
+            Part::Facts(facts) => work::facts(facts, ids, c).into_any_element(),
+            Part::Pills { of, on } => work::pills(of, *on, id),
+            Part::Filters(on) => work::filters(on, ids),
+            Part::Picker(picker) => picker.draw(ids, c).into_any_element(),
+            Part::Actions { count, end } => ActionBar::new(id, *count, |_, _, _| ())
+                .children(end.iter().map(|p| p.draw(ids, c)))
+                .into_any_element(),
             Part::Failed(text) => kit::failed(text.clone(), Some(kit::button(id, "Retry", c)), c).into_any_element(),
             Part::Loading(rows) => kit::loading(id, *rows).into_any_element(),
             Part::Field { label, value, help } => {
@@ -518,16 +647,32 @@ impl Part {
 }
 
 impl Line {
-    fn draw(&self, ids: &Ids, c: &Colors) -> AnyElement {
-        kit::row(ids.next(), c)
-            .children(self.tick.map(|on| Checkbox::new(ids.next(), "", on)))
+    pub fn check(&self) -> Result<(), String> {
+        self.icon.as_deref().map_or(Ok(()), icon)?;
+        work::check_facts(&self.props)?;
+        self.control.as_ref().map_or(Ok(()), |p| p.check())
+    }
+
+    // Puts what it says in the empty `row`.
+    pub fn fill(&self, row: Stateful<Div>, ids: &Ids, c: &Colors) -> AnyElement {
+        let title = if self.read {
+            kit::Title::from(div().text_color(c.fg_muted).child(self.title.clone()))
+        } else {
+            self.title.clone().into()
+        };
+        row.children(self.tick.map(|on| Checkbox::new(ids.next(), "", on)))
             .children(
                 self.icon
                     .as_ref()
-                    .map(|name| kit::icon(name, tokens::ICON_ROW, c.fg_muted)),
+                    .map(|name| kit::icon(name, tokens::ICON_ROW, Tone::from(self.tone).color(c))),
             )
-            .child(kit::lines(self.title.clone(), self.under.clone(), c))
-            .children(self.end.as_ref().map(|text| kit::end(text.clone(), c.fg_muted)))
+            .child(kit::lines(title, self.under.clone(), c))
+            .children((!self.props.is_empty()).then(|| work::props(&self.props, ids, c).flex_none()))
+            .children(
+                self.end
+                    .as_ref()
+                    .map(|text| kit::end(text.clone(), Tone::from(self.end_tone).color(c))),
+            )
             .children(self.control.as_ref().map(|part| part.draw(ids, c)))
             .children(
                 self.opens
@@ -581,6 +726,7 @@ mod tests {
                 .contains("no-such")
         );
         assert!(read(r#"{"tabs":{"of":["A"],"on":1}}"#).is_some());
+        assert!(read(r#"{"board":{"lanes":[{"title":"Now","icon":"no-such"}]}}"#).is_some());
         assert!(read(r#"{"text":"Hi"}"#).is_none());
     }
 }

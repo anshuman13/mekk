@@ -1,5 +1,6 @@
 package no.pradhan.agentview.sketch
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -12,6 +13,11 @@ data class Screen(
     val app: String,
     val side: List<Nav> = emptyList(),
     val narrow: Boolean = false,
+    // The pages are icons in a bar that floats.
+    val floating: Boolean = false,
+    // Only a window has room to choose these.
+    val wide: Boolean = false,
+    val chat: Boolean = false,
     val bar: Head? = null,
     val page: List<JsonObject>,
     // Only a window has one.
@@ -53,8 +59,12 @@ data class Line(
     val title: String,
     val under: String? = null,
     val icon: String? = null,
+    val tone: String = "neutral",
     val tick: Boolean? = null,
+    val props: List<Fact> = emptyList(),
     val end: String? = null,
+    @SerialName("end-tone") val endTone: String = "neutral",
+    val read: Boolean = false,
     val control: JsonObject? = null,
     val opens: Boolean = false
 )
@@ -93,6 +103,58 @@ data class Code(val text: String, val lang: String = "")
 data class Fresh(val name: String, val what: String)
 
 @Serializable
-data class Nothing(val icon: String, val title: String, val text: String)
+data class Nothing(val icon: String, val title: String, val text: String, val button: String? = null)
+
+@Serializable
+data class Fact(
+    val text: String,
+    val name: String = "",
+    val icon: String? = null,
+    val tone: String = "neutral",
+    val done: Float? = null
+)
+
+@Serializable
+data class Group(
+    val title: String,
+    val icon: String? = null,
+    val tone: String = "neutral",
+    val count: Int? = null,
+    val tinted: Boolean = false,
+    val rows: List<Line>
+)
+
+@Serializable
+data class Board(val lanes: List<Lane>, val on: Int = 0)
+
+@Serializable
+data class Lane(
+    val title: String,
+    val icon: String? = null,
+    val tone: String = "neutral",
+    val count: Int? = null,
+    val cards: List<Card> = emptyList()
+)
+
+@Serializable
+data class Card(val title: String, val meta: String? = null, val props: List<Fact> = emptyList())
+
+@Serializable
+data class Pill(val name: String, val count: Int? = null)
+
+@Serializable
+data class Pills(val of: List<Pill>, val on: Int)
+
+@Serializable
+data class On(val name: String, @SerialName("is") val value: String)
+
+@Serializable
+data class Values(val title: String, val search: String? = null, val values: List<Value>)
+
+@Serializable
+data class Value(val name: String, val icon: String? = null, val tone: String = "neutral", val on: Boolean = false)
+
+@Serializable
+data class Actions(val count: Int, val end: List<JsonObject> = emptyList())
 
 inline fun <reified T> JsonElement.read(): T = Json.decodeFromJsonElement(kotlinx.serialization.serializer<T>(), this)
