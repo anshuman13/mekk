@@ -1,14 +1,14 @@
 // The search field of the Watchlist. Typing narrows the list to what it finds there; Enter looks the words up at Interactive
 // Brokers, which can take 2 minutes and goes on while another page shows. A click on what IB found adds it.
-use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::finance::Finance;
 use crate::finance::data::{Hit, WatchEntry};
 use crate::finance::market::WatchRow;
-use crate::finance::table::ROW_H;
-use crate::finance::view::{link, section};
+use crate::finance::view::{line, link, muted, named, part, rows, said, section};
+use crate::pane;
 use crate::theme::{Theme, kit, tokens};
 
 enum Answer {
@@ -33,7 +33,7 @@ pub(crate) struct Find {
 
 impl Find {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Finance>) -> Self {
-        let text = cx.new(|cx| InputState::new(window, cx).placeholder("Symbol or company"));
+        let text = cx.new(|cx| InputState::new(window, cx).placeholder("Find or add a stock..."));
         let sub = cx.subscribe(&text, |f, _, ev: &InputEvent, cx| match ev {
             InputEvent::PressEnter { .. } => f.search_ib(cx),
             InputEvent::Change => {
@@ -176,61 +176,59 @@ impl Finance {
         }
     }
 
-    // The field with `beside` at its right, and under it what IB says about the words in it.
-    pub(super) fn find_el(&self, beside: Option<Div>, cx: &mut Context<Self>) -> Div {
+    // The field, and under it what Interactive Brokers says about the words in it.
+    pub(super) fn find_el(&self, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
         let words = self.find.words(cx);
-        let line = |text: String, button: Option<Stateful<Div>>| {
-            let row = kit::still_row("fn-find-line")
-                .child(div().flex_1().min_w_0().text_color(c.fg_muted).child(kit::cut(text)))
-                .children(button);
-            kit::card(&c).child(row)
-        };
         let under = match &self.find.answer {
             Answer::Unasked if words.is_empty() => None,
             Answer::Unasked => {
-                let row = kit::still_row("fn-find-ask")
-                    .child(kit::icon("search", tokens::ICON, c.fg_muted))
-                    .child(kit::cut(format!("Search IB for “{words}”")).flex_1().min_w_0());
+                let row = line("fn-find-ask")
+                    .child(named(format!("Look for “{words}” on Interactive Brokers"), None, &c))
+                    .child(muted("Enter", &c));
                 let row = link(row, &c, cx).on_click(cx.listener(|f, _, _, cx| f.search_ib(cx)));
-                Some(kit::list(vec![row.into_any_element()], kit::ROW_PAD, &c))
+                Some(rows([row.into_any_element()], &c))
             }
             Answer::Waits => {
-                let stop = kit::button("fn-find-stop", "Cancel", &c).on_click(cx.listener(|f, _, _, cx| {
+                let stop = pane::button("fn-find-stop", "Cancel", cx, |f, _, cx| {
                     f.find.forget();
                     cx.notify();
-                }));
-                Some(line("Searching IB, this can take 2 minutes".into(), Some(stop)))
+                });
+                let text = "Looking on Interactive Brokers. Up to 2 minutes, and you can leave";
+                Some(said(text, Some(stop.quiet()), &c))
             }
             Answer::Failed(e) => {
-                let retry =
-                    kit::button("fn-find-retry", "Retry", &c).on_click(cx.listener(|f, _, _, cx| f.search_ib(cx)));
-                Some(crate::theme::failed(
-                    cx,
-                    format!("Could not search IB: {e}"),
-                    Some(retry),
+                let retry = pane::button("fn-find-retry", "Retry", cx, |f, _, cx| f.search_ib(cx));
+                Some(said(
+                    format!("Could not look on Interactive Brokers: {e}"),
+                    Some(retry.quiet()),
                     &c,
                 ))
             }
-            Answer::Hits(hits) if hits.is_empty() => Some(line(format!("IB has nothing for “{words}”"), None)),
+            Answer::Hits(hits) if hits.is_empty() => {
+                Some(said(format!("Interactive Brokers has nothing for “{words}”"), None, &c))
+            }
             Answer::Hits(hits) => {
-                let rows = hits.iter().enumerate().map(|(i, h)| self.hit_row(i, h, cx)).collect();
-                let list = kit::list(rows, kit::ROW_PAD, &c);
-                Some(kit::group(section("Found at IB", None, &c), list))
+                let list: Vec<AnyElement> = hits.iter().enumerate().map(|(i, h)| self.hit_row(i, h, cx)).collect();
+                Some(part(section("On Interactive Brokers", None, &c), rows(list, &c)))
             }
         };
+        let field = div()
+            .flex()
+            .items_center()
+            .gap(tokens::SPACE_4)
+            .child(kit::icon("search", tokens::ICON, c.fg_muted))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(Input::new(&self.find.text).appearance(false)),
+            );
         div()
             .flex()
             .flex_col()
-            .gap(tokens::SPACE_16)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(tokens::SPACE_8)
-                    .child(div().flex_1().min_w_0().child(kit::search(&self.find.text, &c)))
-                    .children(beside.map(|el| el.flex_none())),
-            )
+            .gap(tokens::SPACE_8)
+            .child(field)
             .children(under)
     }
 
@@ -240,15 +238,14 @@ impl Finance {
         let end = if self.is_watched(&h.symbol) {
             "On the watchlist"
         } else if self.find.adding.as_ref() == Some(&h.symbol) {
-            "Adding…"
+            "Adding"
         } else {
             "Add"
         };
         let name = if h.name.is_empty() { &h.symbol } else { &h.name };
-        let row = kit::still_row(("fn-hit", i))
-            .min_h(ROW_H)
-            .child(kit::lines(name.clone(), Some(details(h)), &c))
-            .child(kit::meta(end, c.fg_muted));
+        let row = line(("fn-hit", i))
+            .child(named(name.clone(), Some(details(h)), &c))
+            .child(muted(end, &c));
         let hit = h.clone();
         link(row, &c, cx)
             .on_click(cx.listener(move |f, _, window, cx| {

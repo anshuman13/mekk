@@ -62,7 +62,8 @@ impl Travel {
             .collect();
         let page = div().flex().flex_col().children(also);
         if trip.plan.is_empty() {
-            let find = pane::button("tv-plan-find", "Find in calendar", cx, |t, _, cx| t.find(cx)).loading(self.finding);
+            let find =
+                pane::button("tv-plan-find", "Find in calendar", cx, |t, _, cx| t.find(cx)).loading(self.finding);
             return page.child(pane::empty(
                 "calendar",
                 "Nothing planned yet",

@@ -1,22 +1,24 @@
-// Overview, the first tab: net worth with its line, the four parts it is made of, what is worth a look, where a month's
-// income goes, and this year's net. Every row opens its page. Hidden, only a Show row is left.
+// Overview, the first tab: net worth with its line, one bar of the four parts it is made of with a row for each, what is
+// left of a month, this year's income, and what is good to know. Every row opens its page.
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::edit::{Edit, Form};
+use super::edit::Edit;
 use super::rules::{
-    BudgetSummary, Known, Look, To, Worth, budget_summary, income_totals, month_parts, net_change, paid_in, paid_text,
-    start_day, worth_a_look, worth_days, year_net,
+    Known, Look, To, Worth, budget_summary, income_totals, net_change, paid_in, paid_text, start_day, worth_a_look,
+    worth_days, year_net,
 };
 use crate::finance::Finance;
 use crate::finance::data::{Bar, PersonalData, PersonalPage, WorthDay};
 use crate::finance::market::{cut, period_from};
 use crate::finance::view::{
-    link, list_row, nb, nok, pct1, period_words, section, share, signed, signed_nok, today, tone, trail, whole,
+    chart_card, chevron, colored, line, link, muted, named, nb, nok, part, pct1, period_words, rows, section, share,
+    signed, title, today, value, whole, word,
 };
-use crate::format::jround;
+use crate::pane;
 use crate::theme::Colors;
 use crate::theme::chart::{self, Series};
+use crate::theme::kit::Tip as _;
 use crate::theme::{Theme, kit, tokens};
 use crate::time::now_ms;
 
@@ -64,131 +66,34 @@ const PARTS: [Part; 4] = [
     },
 ];
 
-// Income, outgoings and what is left, over the bar of where the income goes.
-pub(super) fn month_el(d: &PersonalData, b: &BudgetSummary, c: &Colors) -> Div {
-    // Without a line or a loan nobody knows what goes out, so nothing is said to be left either.
-    let spent = !b.lines.is_empty();
-    let left = b.surplus.filter(|_| spent);
-    let short = left.filter(|s| *s < 0.0);
-    let saved = b.savings_rate_pct.filter(|_| spent && short.is_none());
-    let items = [
-        ("Income", b.income.map(whole), c.fg_strong),
-        ("Out", spent.then(|| whole(b.outgoings)), c.fg_strong),
-        (
-            "Left",
-            left.map(whole),
-            if short.is_some() { c.loss } else { c.fg_strong },
-        ),
-        ("Saved", saved.map(|n| format!("{}%", nb(n, 0, 1))), c.fg_strong),
-    ];
-    let numbers = items.into_iter().filter_map(|(label, text, color)| {
-        let number = div().text_color(color).font_weight(FontWeight::MEDIUM).child(text?);
-        let label = div().text_color(c.fg_muted).child(label);
-        Some(
-            div()
-                .flex()
-                .gap(tokens::SPACE_6)
-                .whitespace_nowrap()
-                .child(label)
-                .child(number),
-        )
-    });
-    let m = month_parts(d, b);
-    let parts = [
-        chart::Part::new("Interest", m.interest, c.chart3),
-        chart::Part::new("Principal", m.principal, c.chart4),
-        chart::Part::new("Other outgoings", m.other, c.chart5),
-        chart::Part::new("Left over", m.left, c.chart6),
-    ];
-    div()
-        .flex()
-        .flex_col()
-        .gap(tokens::SPACE_8)
-        .child(div().flex().flex_wrap().gap_x(tokens::SPACE_24).children(numbers))
-        .when(spent, |d| {
-            d.child(chart::split_bar(&parts))
-                .child(chart::split_legend(&parts, whole, c))
-        })
-}
-
-fn chevron(c: &Colors) -> Svg {
-    kit::icon("chevron-right", tokens::ICON, c.fg_muted)
-}
-
 // A row's end where there is no data yet: a click opens its page with the form.
 fn add(c: &Colors) -> Div {
-    div().text_color(c.fg_muted).child("Add")
-}
-
-// A number at the right of a column of its own.
-fn column(width: Pixels, text: String, color: Hsla) -> Div {
-    div()
-        .flex_none()
-        .w(width)
-        .text_right()
-        .whitespace_nowrap()
-        .text_color(color)
-        .child(text)
+    muted("Add", c)
 }
 
 impl Finance {
     pub(crate) fn mine_el(&self, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        if !self.mine() {
-            let hidden = self.hidden_row("fn-hidden-overview", "Overview hidden", cx);
-            return kit::list(vec![hidden.into_any_element()], kit::ROW_PAD, &c);
-        }
         let Some(page) = &self.personal.data else {
             return match &self.personal.error {
                 Some(e) => self.failed(format!("Could not load my finances: {e}"), cx),
-                None => kit::loading("fn-overview-loading", 6),
+                None => kit::loading_lines("fn-overview-loading", 6),
             };
         };
         let d = &page.data;
-        let form = self.open_form();
-        let edit = self.page.and_then(Edit::of);
-        let missing = edit.clone().filter(|e| !e.known(d));
-        let body = match (form, missing, self.page) {
-            (Some(form), _, _) => self.form_el(form, cx).into_any_element(),
-            (None, Some(edit), _) => self.nothing_el(edit, cx).into_any_element(),
-            (_, _, Some("home")) => self.home_el(d, cx),
-            (_, _, Some("cash")) => self.cash_el(d, cx),
-            (_, _, Some("income")) => self.income_el(d, cx),
-            (_, _, Some("budget")) => self.budget_el(d, cx),
-            (_, _, Some("pension")) => self.pension_el(d, cx),
-            _ => return self.worth_el(page, cx),
-        };
-        let title = PAGES.iter().find(|(p, _)| Some(*p) == self.page).map_or("", |p| p.1);
-        let title = form.map_or(title, Form::title);
-        // An empty page has its button in the middle, and a form its own two.
-        let change = edit
-            .filter(|e| form.is_none() && e.known(d))
-            .map(|e| self.edit_button(e, cx));
-        let back = div().flex().child(
-            kit::action("fn-page-back", "Overview", "arrow-left", &c)
-                .ml(-tokens::SPACE_8)
-                .on_click(cx.listener(|f, _, _, cx| f.open_page(None, cx))),
-        );
-        let head = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .min_h(tokens::H_CONTROL)
-            .child(
-                div()
-                    .text_size(tokens::TEXT_HEADLINE)
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(c.fg_strong)
-                    .child(title),
-            )
-            .children(change);
-        div()
-            .flex()
-            .flex_col()
-            .gap(tokens::SPACE_12)
-            .child(back)
-            .child(head)
-            .child(body)
+        if let Some(form) = self.open_form() {
+            return self.form_el(form, cx);
+        }
+        if let Some(edit) = self.page.and_then(Edit::of).filter(|e| !e.known(d)) {
+            return self.nothing_el(edit, cx);
+        }
+        match self.page {
+            Some("home") => self.home_el(d, cx),
+            Some("cash") => self.cash_el(d, cx),
+            Some("income") => self.income_el(d, cx),
+            Some("budget") => self.budget_el(d, cx),
+            Some("pension") => self.pension_el(d, cx),
+            _ => self.worth_el(page, cx),
+        }
     }
 
     // Opens what a line of Overview is about.
@@ -226,16 +131,31 @@ impl Finance {
     }
 
     fn worth_el(&self, page: &PersonalPage, cx: &mut Context<Self>) -> Div {
+        let c = Theme::of(cx).c;
         let d = &page.data;
         let now = Worth::of(d, page.investments);
+        if PARTS.iter().all(|p| (p.now)(&now).is_none()) {
+            let cash = pane::button("fn-first-cash", "Add a cash account", cx, |f, window, cx| {
+                f.open_page(Some("cash"), cx);
+                f.start_edit(Edit::Cash(None), window, cx);
+            });
+            let statement = pane::button("fn-first-statement", "Add a statement", cx, |f, _, cx| {
+                f.open_statement(cx)
+            });
+            let text = "Net worth is the sum of your home, cash, investments and pension. Start with one of them.";
+            return pane::empty("graph-line", "Nothing here yet", text, [statement, cash.primary()], &c);
+        }
+        let month = part(
+            section("Every month", None, &c),
+            rows([self.month_row(d, &c, cx), self.income_row(d, &c, cx)], &c),
+        );
         div()
             .flex()
             .flex_col()
-            .gap(tokens::SPACE_24)
+            .gap(tokens::SPACE_32)
             .child(self.parts_el(d, now, cx))
+            .child(month)
             .children(self.looks_el(d, cx))
-            .child(self.month_row(d, cx))
-            .child(self.income_row(d, cx))
     }
 
     // The number, its line, the bar and its four rows. All of them follow the day the line is pointed at.
@@ -251,20 +171,23 @@ impl Finance {
             };
             cut(&days.iter().map(bar).collect::<Vec<_>>(), from.as_deref())
         };
-        let line = |bars: &[Bar]| Series::new("", c.chart1, bars.iter().map(|b| (b.day.clone(), b.close)));
+        let line_of = |bars: &[Bar]| Series::new("", c.chart1, bars.iter().map(|b| (b.day.clone(), b.close)));
         let total = bars(WorthDay::total);
-        let values = line(&total);
+        let values = line_of(&total);
         let day = self.chart.read(cx).day();
         let reading = values.read(day);
         let first = total.first().map(|b| b.day.as_str());
+        let many = total.len() > 1;
         let words = match reading.and_then(|r| r.day) {
-            Some(day) => chart::day_text(day),
-            None if total.len() > 1 => period_words(self.worth_range, first),
+            Some(day) => format!("on {}", chart::day_text(day)),
+            None if many => period_words(self.worth_range, first),
             None => String::new(),
         };
         let head = reading.map(|r| {
-            let change = (total.len() > 1).then(|| (signed_nok(Some(r.change)), tone(Some(r.change), &c)));
-            chart::head(nok(Some(r.value)), change, words.clone(), &c)
+            let change = many.then(|| colored(signed(r.change), c.fg));
+            let lead = word(if many { "Net worth," } else { "Net worth" });
+            let words = [Some(lead), change, Some(word(words))];
+            title(nok(Some(r.value)), words.into_iter().flatten(), &c)
         });
         let picker = self.seg(
             "fn-worth-range",
@@ -281,7 +204,7 @@ impl Finance {
             .iter()
             .map(|p| {
                 (p.now)(&now)?;
-                line(&bars(p.of)).read(day).map(|r| (r.value, r.change))
+                line_of(&bars(p.of)).read(day).map(|r| (r.value, r.change))
             })
             .collect();
         let sum: f64 = read.iter().flatten().map(|(n, _)| n.max(0.0)).sum();
@@ -293,92 +216,45 @@ impl Finance {
         let pieces = PARTS.iter().zip(&read).zip(colors);
         let pieces = pieces.filter_map(|((p, r), color)| Some(chart::Part::new(p.name, (*r)?.0, color)));
         let bar = chart::split_bar(&pieces.collect::<Vec<_>>());
-        let rows = PARTS
+        let list: Vec<AnyElement> = PARTS
             .into_iter()
             .zip(read)
             .zip(colors)
             .map(|((part, read), color)| {
-                let invested = read.filter(|_| part.to == To::Portfolio);
-                let paid_line = invested.and_then(|(_, change)| Some(paid_text(paid?, change)));
-                let two = paid_line.is_some();
-                // Pointed at, the line keeps its room, so nothing moves.
-                let paid_line = paid_line.map(|text| {
-                    kit::cut(text)
-                        .text_size(tokens::TEXT_SMALL)
-                        .text_color(c.fg_muted)
-                        .when(day.is_some(), |d| d.invisible())
-                });
-                let name = div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .child(div().text_color(c.fg_strong).child(part.name))
-                    .children(paid_line);
-                let row = div()
-                    .id(SharedString::from(format!("fn-part-{}", part.name)))
-                    .flex()
-                    .items_center()
-                    .gap(tokens::SPACE_12)
-                    .min_h(tokens::ROW_H)
-                    .px(kit::ROW_PAD)
-                    .when(two, |d| d.py(tokens::SPACE_6))
-                    .child(chart::swatch(color))
-                    .child(name);
-                let row = match read {
-                    Some((value, change)) => {
-                        let part = (value > 0.0).then(|| share(Some(value / sum)));
-                        let color = tone(Some(jround(change)), &c);
-                        row.child(column(px(96.), whole(value), c.fg_strong))
-                            .child(column(px(48.), part.unwrap_or_default(), c.fg_muted))
-                            .child(column(px(88.), signed(change), color))
-                    }
-                    None => row.child(add(&c)),
+                let about = match (&part.to, read) {
+                    (To::Page(_, "home"), Some(_)) => Some("Value minus the loan".to_owned()),
+                    // Pointed at, it would say what the whole period had.
+                    (To::Portfolio, Some((_, change))) if day.is_none() => paid.map(|paid| paid_text(paid, change)),
+                    _ => None,
                 };
-                let row = row.child(chevron(&c));
-                if read.is_some() {
-                    self.to(row, part.to, cx)
-                } else {
-                    self.to_add(row, part.to, cx)
-                }
+                let row = line(SharedString::from(format!("fn-part-{}", part.name)))
+                    .child(chart::swatch(color))
+                    .child(named(part.name, about, &c));
+                let Some((worth, change)) = read else {
+                    return self.to_add(row.child(add(&c)).child(chevron(&c)), part.to, cx);
+                };
+                let of = (worth > 0.0).then(|| share(Some(worth / sum)));
+                let row = row
+                    .children(many.then(|| muted(signed(change), &c).w(px(88.)).text_right()))
+                    .child(value(whole(worth), &c).w(px(96.)).text_right())
+                    .child(chevron(&c))
+                    .when_some(of, |d, of| d.tip(format!("{of} of what you have")));
+                self.to(row, part.to, cx)
             })
             .collect();
         // One day is no line yet.
-        let line = (total.len() > 1).then(|| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(tokens::SPACE_16)
-                .child(chart::chart("fn-worth", &self.chart, vec![values], |n| nb(n, 0, 2)))
-                .child(picker)
-        });
-        let bar = head.is_some().then_some(bar);
-        // Over the change column, which ends before the chevron. One day has no change to name.
-        let heading = (total.len() > 1).then(|| {
-            div()
-                .flex()
-                .justify_end()
-                .pr(kit::ROW_PAD + px(14.) + tokens::SPACE_12)
-                .whitespace_nowrap()
-                .text_size(tokens::TEXT_META)
-                .text_color(c.fg_muted)
-                .child(words)
+        let card = many.then(|| {
+            let plot = chart::chart("fn-worth", &self.chart, vec![values], |n| nb(n, 0, 2));
+            chart_card(None, [picker], plot, &c)
         });
         div()
             .flex()
             .flex_col()
             .gap(tokens::SPACE_16)
             .children(head)
-            .children(line)
-            .children(bar)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(tokens::SPACE_4)
-                    .children(heading)
-                    .child(kit::list(rows, kit::ROW_PAD, &c)),
-            )
+            .children(card)
+            .child(bar)
+            .child(rows(list, &c))
     }
 
     fn looks_el(&self, d: &PersonalData, cx: &mut Context<Self>) -> Option<Div> {
@@ -390,69 +266,58 @@ impl Finance {
             market: self.market.data.as_ref(),
         };
         let looks = worth_a_look(&known, now_ms());
-        let rows: Vec<AnyElement> = looks
+        let list: Vec<AnyElement> = looks
             .into_iter()
             .enumerate()
             .map(|(i, Look { text, to })| {
-                let row = div()
-                    .id(("fn-look", i))
-                    .flex()
-                    .items_center()
-                    .gap(tokens::SPACE_12)
-                    .h(tokens::ROW_H)
-                    .px(kit::ROW_PAD)
-                    .child(kit::cut(text).flex_1().min_w_0())
-                    .child(chevron(&c));
+                let row = line(("fn-look", i)).child(named(text, None, &c)).child(chevron(&c));
                 self.to(row, to, cx)
             })
             .collect();
-        (!rows.is_empty()).then(|| kit::list(rows, kit::ROW_PAD, &c))
+        (!list.is_empty()).then(|| part(section("Good to know", None, &c), rows(list, &c)))
     }
 
-    fn month_row(&self, d: &PersonalData, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
+    fn month_row(&self, d: &PersonalData, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
         let b = budget_summary(d);
         let to = To::Page("overview", "budget");
-        let row = if Edit::Budget.known(d) {
-            let row = div()
-                .id("fn-month")
-                .flex()
-                .items_center()
-                .gap(tokens::SPACE_12)
-                .px(kit::ROW_PAD)
-                .py(tokens::SPACE_12)
-                .child(month_el(d, &b, &c).flex_1().min_w_0())
-                .child(chevron(&c));
-            self.to(row, to, cx)
-        } else {
-            let end = vec![add(&c).into_any_element(), chevron(&c).into_any_element()];
-            self.to_add(list_row("fn-month", None, "Budget", None, end, &c), to, cx)
+        let row = line("fn-month");
+        if !Edit::Budget.known(d) {
+            return self.to_add(
+                row.child(named("Budget", None, c)).child(add(c)).child(chevron(c)),
+                to,
+                cx,
+            );
+        }
+        // Without a line or a loan nobody knows what goes out, so nothing is said to be left either.
+        let left = b.surplus.filter(|_| !b.lines.is_empty());
+        let row = match (left, b.income) {
+            (Some(left), _) => row
+                .child(named("Left over", Some("In a usual month".into()), c))
+                .child(value(whole(left), c)),
+            (None, income) => row
+                .child(named("Budget", income.map(|_| "Income in a usual month".into()), c))
+                .children(income.map(|n| value(whole(n), c))),
         };
-        kit::group(section("Each month", None, &c), kit::list(vec![row], kit::ROW_PAD, &c))
+        self.to(row.child(chevron(c)), to, cx)
     }
 
     // The newest year's net, and how it differs from the year before.
-    fn income_row(&self, d: &PersonalData, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
+    fn income_row(&self, d: &PersonalData, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
         let newest = income_totals(d).into_iter().next();
         // A year without its net says nothing here; its page has the gross.
         let net = newest
             .as_ref()
             .and_then(|y| Some((y.year, year_net(y, &d.payslips, &today())?)));
-        let meta = net
-            .as_ref()
-            .map(|y| div().child(format!("net in {}", y.0)).into_any_element());
-        let mut end = match net {
-            Some((year, net)) => {
-                let change = net_change(&d.payslips, year);
-                trail(None, Some(nok(Some(net))), change.map(pct1), change, &c)
-            }
-            None if newest.is_some() => vec![],
-            None => vec![add(&c).into_any_element()],
+        let meta = net.as_ref().map(|(year, _)| {
+            let change = net_change(&d.payslips, *year).map(|n| format!(", {} from {}", pct1(n), year - 1));
+            format!("{year}, after tax{}", change.unwrap_or_default())
+        });
+        let row = line("fn-income").child(named("Income", meta, c));
+        let row = match net {
+            Some((_, net)) => row.child(value(whole(net), c)),
+            None if newest.is_some() => row,
+            None => row.child(add(c)),
         };
-        end.push(chevron(&c).into_any_element());
-        let row = list_row("fn-income", None, "Income", meta, end, &c);
-        let row = self.to(row, To::Page("overview", "income"), cx);
-        kit::list(vec![row], kit::ROW_PAD, &c)
+        self.to(row.child(chevron(c)), To::Page("overview", "income"), cx)
     }
 }

@@ -1,13 +1,16 @@
-// Dividends and fees, behind Portfolio: a bar per year, then what every holding paid.
+// Dividends and fees, behind Portfolio: the sum of this year, a bar per year, what went out this year, and what every
+// holding paid.
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::finance::Finance;
 use crate::finance::data::FinanceData;
 use crate::finance::rules::{InstrumentDividends, YearTotals, dividends_and_fees};
-use crate::finance::table::{ROW_H, number};
-use crate::finance::view::{empty_with, list_row, nb, nok, section, today, trail};
+use crate::finance::view::{
+    chart_card, chart_name, fact, nb, nok, note, part, rows, section, title, today, whole, word,
+};
 use crate::format::{jround, plural};
+use crate::pane;
 use crate::theme::Colors;
 use crate::theme::kit::Tip as _;
 use crate::theme::{Theme, kit, tokens};
@@ -55,29 +58,17 @@ fn year_bars(years: &[YearTotals], c: &Colors) -> Div {
             .min_w_0()
             .justify_end()
             .items_center()
+            .text_size(tokens::TEXT_META)
+            .text_color(c.fg_muted)
             .child(
                 div()
                     .pb(tokens::SPACE_4)
                     .whitespace_nowrap()
-                    .text_color(if sum.is_some() { c.fg_strong } else { c.fg_muted })
                     .child(sum.unwrap_or_else(|| "-".into())),
             )
-            .child(
-                div()
-                    .w(px(56.))
-                    .max_w(relative(0.8))
-                    .h(px(h))
-                    .rounded_t(tokens::R_ROW)
-                    .bg(c.chart1),
-            )
+            .child(div().w(px(36.)).max_w(relative(0.8)).h(px(h)).bg(c.chart2))
             .child(div().w_full().h(tokens::LINE).bg(c.chart_grid))
-            .child(
-                div()
-                    .pt(tokens::SPACE_4)
-                    .text_size(tokens::TEXT_SMALL)
-                    .text_color(c.fg_muted)
-                    .child(y.year.clone()),
-            )
+            .child(div().pt(tokens::SPACE_6).child(y.year.clone()))
             .tip(costs(y))
     });
     div().flex().w_full().children(columns)
@@ -90,66 +81,75 @@ impl Finance {
         if all.by_instrument.is_empty() {
             return self.no_dividends_el(&all.years, cx);
         }
-        let this: i32 = today().get(..4).and_then(|y| y.parse().ok()).unwrap_or_default();
-        let years = last_years(&all.years, this);
+        let year = today().get(..4).unwrap_or_default().to_owned();
+        let years = last_years(&all.years, year.parse().unwrap_or_default());
+        let now = all.years.iter().find(|y| y.year == year);
+        let sum = now.map_or(0.0, |y| y.dividends_nok);
+        let head = title(nok(Some(sum)), [word(format!("Dividends in {year}"))], &c);
         let bars = (!years.is_empty()).then(|| {
-            let missing = (!all.note.is_empty()).then(|| kit::hint_line(all.note.clone(), &c).p_0());
-            let body = div()
-                .flex()
-                .flex_col()
-                .gap(tokens::SPACE_8)
-                .child(year_bars(&years, &c))
-                .children(missing);
-            kit::group(section("Dividends per year, NOK", None, &c), body)
-        });
-        let n = all.by_instrument.len();
-        let shown = if self.all_rows { n } else { n.min(kit::FOLD) };
-        let holdings = (n > 0).then(|| {
-            let mut rows: Vec<AnyElement> = vec![];
-            for i in &all.by_instrument[..shown] {
-                rows.push(self.dividend_row(i, cx).into_any_element());
-            }
-            if shown < n {
-                rows.push(self.all_row(n, cx).into_any_element());
-            }
-            kit::group(
-                section("Per holding, all years", None, &c),
-                kit::list(rows, kit::ROW_PAD, &c),
+            chart_card(
+                Some(chart_name("Dividends each year", &c)),
+                [],
+                year_bars(&years, &c),
+                &c,
             )
         });
+        let missing = (!all.note.is_empty()).then(|| note(all.note.clone(), &c));
+        // What is 0 is not known to be, so it is left out.
+        let out = now.map_or([("", 0.0); 3], |y| {
+            [
+                ("Tax", y.tax_nok),
+                ("Fees", y.fees_nok),
+                ("Interest paid", y.interest_nok),
+            ]
+        });
+        let out: Vec<AnyElement> = out
+            .into_iter()
+            .filter(|(_, n)| jround(*n) != 0.0)
+            .map(|(name, n)| fact(format!("fn-out-{name}"), name, None, whole(n), &c).into_any_element())
+            .collect();
+        let out = (!out.is_empty()).then(|| part(section(format!("In {year}"), None, &c), rows(out, &c)));
+        let n = all.by_instrument.len();
+        let shown = if self.all_rows { n } else { n.min(kit::FOLD) };
+        let mut held: Vec<AnyElement> = all.by_instrument[..shown]
+            .iter()
+            .map(|i| self.dividend_row(i, &c, cx).into_any_element())
+            .collect();
+        if shown < n {
+            held.push(self.all_row(n, &c, cx));
+        }
         div()
             .flex()
             .flex_col()
             .gap(tokens::SPACE_24)
+            .child(head)
             .children(bars)
-            .children(holdings)
+            .children(missing)
+            .children(out)
+            .child(part(section("In all years", None, &c), rows(held, &c)))
             .into_any_element()
     }
 
     // The daily sync reads trades only, so without a statement there are fees at most.
     fn no_dividends_el(&self, years: &[YearTotals], cx: &mut Context<Self>) -> AnyElement {
         let c = Theme::of(cx).c;
-        let add = kit::primary("fn-statement-add", "Add statement", "add", &c)
-            .on_click(cx.listener(|f, _, _, cx| f.add_statement(cx)));
-        let none = empty_with("No dividends yet. They come from an IB statement", add, &c);
-        let rows: Vec<AnyElement> = years
+        let add = pane::button("fn-statement-add", "Add a statement", cx, |f, _, cx| {
+            f.open_statement(cx)
+        })
+        .primary();
+        let none = pane::empty(
+            "graph-line",
+            "No dividends yet",
+            "They come from a statement of Interactive Brokers.",
+            [add],
+            &c,
+        );
+        let fees: Vec<AnyElement> = years
             .iter()
             .filter(|y| jround(y.fees_nok) != 0.0)
-            .map(|y| {
-                let end = trail(None, Some(nok(Some(y.fees_nok))), None, None, &c);
-                list_row(
-                    SharedString::from(format!("fn-fees-{}", y.year)),
-                    None,
-                    y.year.clone(),
-                    None,
-                    end,
-                    &c,
-                )
-                .into_any_element()
-            })
+            .map(|y| fact(format!("fn-fees-{}", y.year), &y.year, None, whole(y.fees_nok), &c).into_any_element())
             .collect();
-        let fees = (!rows.is_empty())
-            .then(|| kit::group(section("Fees per year", None, &c), kit::list(rows, kit::ROW_PAD, &c)));
+        let fees = (!fees.is_empty()).then(|| part(section("Fees each year", None, &c), rows(fees, &c)));
         div()
             .flex()
             .flex_col()
@@ -159,28 +159,12 @@ impl Finance {
             .into_any_element()
     }
 
-    fn dividend_row(&self, i: &InstrumentDividends, cx: &mut Context<Self>) -> kit::Stop {
-        let c = Theme::of(cx).c;
+    fn dividend_row(&self, i: &InstrumentDividends, c: &Colors, cx: &mut Context<Self>) -> kit::Stop {
         let name = if i.name.is_empty() { &i.symbol } else { &i.name };
         let last = day_text(&i.last_date, now_ms());
-        let row = div()
-            .id(SharedString::from(format!("fn-div-{}{}", i.symbol, i.name)))
-            .flex()
-            .items_center()
-            .gap(tokens::SPACE_12)
-            .h(ROW_H)
-            .px(kit::ROW_PAD)
-            .child(kit::lines(
-                name.clone(),
-                Some(format!("{}, last {last}", plural(i.count, "payment"))),
-                &c,
-            ))
-            .child(
-                div()
-                    .flex_none()
-                    .child(number(nok(Some(i.dividends_nok)), c.fg_strong, None, &c)),
-            );
-        self.to_stock(row, &i.symbol, cx)
+        let of = format!("{}, last {last}", plural(i.count, "payment"));
+        let id = format!("fn-div-{}{}", i.symbol, i.name);
+        self.to_stock(fact(id, name, Some(of), whole(i.dividends_nok), c), &i.symbol, c, cx)
     }
 }
 
@@ -221,8 +205,8 @@ mod tests {
             fees_nok: 35.0,
             ..Default::default()
         };
-        assert_eq!(costs(&y), "2026, tax 120 NOK, fees 35 NOK");
+        assert_eq!(costs(&y), "2026, tax 120 kr, fees 35 kr");
         (y.tax_nok, y.interest_nok) = (0.0, 42.0);
-        assert_eq!(costs(&y), "2026, fees 35 NOK, interest 42 NOK");
+        assert_eq!(costs(&y), "2026, fees 35 kr, interest 42 kr");
     }
 }

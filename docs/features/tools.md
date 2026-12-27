@@ -41,21 +41,21 @@ Routes are `/api/travel*` (`server/src/http/travelRoutes.ts`); the shared cases 
 
 Finance shows the world's markets and the Interactive Brokers portfolio in NOK. Mekk only reads: nothing on the page
 or in the `finance` tool places, drafts or changes an order. The tabs on the desktop are Overview, Portfolio, Watchlist and Markets, and the last one used
-opens again. Escape and the arrow at the top of a page behind a tab return to the place the tab was at. On the phone the tabs are Overview,
+opens again. A page behind a tab has the way to it at the top, and Escape returns to the place the tab was at. On the phone the tabs are Overview,
 Portfolio and Markets.
 
 **The eye** (Hide amounts, Show amounts) hides every personal number on that device: hidden, the page leaves out totals, holdings, transactions,
-positions and your trade marks, and Ask the agent sends a markets prompt without them. Overview, each page behind it, and
+positions and your trade marks, and Ask an agent sends a markets prompt without them. Overview, each page behind it, and
 Portfolio are then one row with Show. Market data is never hidden. A new device starts hidden. On the phone amounts are hidden each time Finance
 opens, and showing them lasts until you leave Finance or the app goes to the background. The `finance` agent tool is not affected.
 
 **Markets** starts on the desktop with a line per region (US, Europe, Nordics, Asia, Other): its best and worst index today
-(one index alone stands under Worst today when it fell, else under Best today).
-A click opens the region's indexes under the lines, another click closes them. Then come Macro, with USD/NOK and EUR/NOK first, and
-folded Biggest companies (heatmap or table), Movers (top 5 up and down of the latest session) and US sectors. Every table has
-Today, 1M, YTD and 1Y; a narrow window leaves out 1M and 1Y. A heading names the day ("22 Dec", "Best 22 Dec") when
-the newest price under it is not from today, and an older price in the table has its own day under the change. This also
-holds for the holdings and the Watchlist. The page ends with the newest "as of", unless a
+(one index alone stands under Worst when it fell, else under Best).
+A click opens the region's indexes under its line, another click closes them. Then come Currencies and rates, with USD/NOK and EUR/NOK first, and
+folded Biggest companies (table or map), What moved (top 5 up and down of the latest session) and US sectors. Every table has
+Today, Month, This year and Past year; a narrow window leaves out Month and Past year. A heading names the day ("22 Dec") when
+the newest price under it is not from today, and an older price in the table has its own day in its tooltip. This also
+holds for the holdings and the Watchlist. The page ends with the day of its prices, unless a
 failed sync gives the time at the top; a section names its own when it is over an hour from that. An index IB has no
 data for falls back to its proxy ETF ("via EWZ (ETF)");
 an instrument with neither is named under "No data" with the reason, never with a number from elsewhere. Market cap is
@@ -64,13 +64,14 @@ shares outstanding times last times the USD rate. The headings of the companies'
 **An instrument** opens its own page with a price chart, key numbers, and for stocks and ETFs your buys and sells, earnings
 and options (the regular monthly expiry nearest 91 days out). On the desktop it starts with the price, the change since the
 last close (named by its day when the price is not from today) and the period's change. Pointing at a triangle names the
-trade, "Bought 10 at 128,40"; several buys between two closes are one, at their average price. 5Y and 10Y have a Log button,
-remembered for each symbol. Compare, beside the periods, puts S&P 500 or Nasdaq 100 next to the stock as on Portfolio: both
+trade, "Bought 10 at 128,40"; several buys between two closes are one, at their average price. The menu beside the periods compares the
+stock with S&P 500 or Nasdaq 100 and sets the log scale for 5Y and 10Y, which is remembered for each symbol. Compared, both
 lines and the change at the top count from the first day both have ("since 23 Dec 2019" when the index starts later than the
-period), and Log is away meanwhile. The choice stays from stock to stock until the app quits. Rates, the two indexes and
-their funds have no Compare, nor has any stock while your finances are hidden.
-Below stand My position while you hold it, the key numbers with the 52-week range as a bar, earnings, and options, folded;
-open, a stock on the watchlist has Refresh options, which reads them from IB in up to 2 minutes while you do something else.
+period), and the log scale is off meanwhile. The choice stays from stock to stock until the app quits. Rates, the two indexes and
+their funds have no Compare, nor has any stock while your finances are hidden. The menu of the page asks an agent about the
+stock and takes it off the watchlist.
+Below stand My position with your last three trades while you hold it, the key numbers with the 52-week range as a bar, earnings, and options, folded;
+open, a stock on the watchlist has Refresh from Interactive Brokers, which reads them in up to 2 minutes while you do something else.
 A number that is not known is left out on the desktop, as is a change that starts before the stored history; the phone
 shows "-". The VIX page shows the term structure.
 
@@ -83,11 +84,17 @@ since purchase, over the holdings with a known cost. "Line to 19 Dec" beside the
 more than 1% from the total. Compare puts S&P 500 (SPY) or Nasdaq 100 (QQQ) beside the portfolio, both in percent from the
 first day they share.
 
-Under the chart are the holdings, the largest first: click a heading to sort by it, again to turn the order around, and a
-holding to open its stock page. The tooltip of a value in another currency has the price in that currency. A narrow window leaves out the 3-month line and Gain. With two accounts a filter stands
-above the table. From four holdings on, Allocation splits the value by holding, sector (when at least half of it has one),
-currency or account; with fewer, one line names the currencies. Below that are Returns, Transactions with filters, Dividends
-and fees, and Accounts, which is marked only when one is late without a failed sync.
+Under the chart are the first eight holdings, the largest first, with their account, a line of 3 months, today's and this
+year's change, the gain and the value: click a heading to sort by it, again to turn the order around, and a
+holding to open its stock page. The tooltips have the gain in percent, the share of the portfolio and the price in another currency. A narrow window leaves out the account, the line and this year. With two accounts a menu over
+the table picks one. Below that are rows that open Transactions, Returns, Allocation, Dividends and fees, and Accounts. Allocation is a bar for each holding, sector (when at least half of the value has one),
+currency or account.
+
+**Accounts** lists where the numbers come from, with Sync now and Add a statement. A press opens one account: its last sync, the
+day of its first transaction, what was paid in less what was taken out (left out when a sum has no value in NOK), its holdings
+and its latest transactions. Mekk does not know the cash of an account. **Add a statement** has three steps and a place to
+drop files. The files are read one after the other, also while another page shows; each says what it added or what is wrong with it, and
+under them stands what happened to the total. A file of an account that is not here yet is added only after Add the account.
 
 Returns shows the portfolio, S&P 500 (SPY) and Nasdaq 100 (QQQ) in percent from the same first day; the portfolio line uses
 IB's time-weighted returns where they cover the range, so deposits are not gains. Under it are what was realised this year
@@ -97,19 +104,20 @@ is not known, such as a realised gain without any sell, is left out and never sh
 holding has losses to the left and gains to the right of one line; folded, it keeps the seven largest of both together.
 Point at a chart, or click it and use Left and Right (with Shift a week), to read a day's value above it.
 
-Transactions has a card per day, the newest first, with 25 rows or a little more before Show all, since no day is cut. The
-search looks in names and symbols, and the filter button holds one type and one account; what they find shows in full. A
-row opens the page of a stock you hold or watch. Currency exchanges show only with the filter Exchange, and do not count as the
+Transactions is one list with a heading for each month, first this year's, with the year before one press away. The
+search looks in names and symbols of all years, and the filter menu holds one kind and one account, each a chip that can be
+taken off; what they find shows in full. A
+row opens the page of a stock you hold or watch. Currency exchanges show only with the filter Currency exchange, and do not count as the
 latest transaction. The row on Portfolio that opens the page names the last buy or sell with its day, or without one the day
-of the latest transaction. Without a buy or sell the page says since which day none is known, with Add statement.
+of the latest transaction. Without a buy or sell the page says since which day none is known, with Add a statement.
 
-Dividends and fees has a bar per year for the last six, with the year's dividends over it and "-" where none are known; point at a
-year for its tax, fees and interest. The daily sync has no dividends: without a statement the page says so and lists the fees. Under it is what every holding paid in all years.
+Dividends and fees has this year's sum, a bar per year for the last six, with the year's dividends over it and "-" where none are known; point at a
+year for its tax, fees and interest, which this year also has as rows. The daily sync has no dividends: without a statement the page says so and lists the fees. Under it is what every holding paid in all years.
 
 **Watchlist** lives only in Mekk. It holds every current holding, which cannot be removed, plus symbols you add. On the
 desktop its headings sort like those of the holdings, From high being the distance from the 52-week high; a narrow window
-leaves that and the 3-month line out. While the amounts show, a held row says "Held" and All or Held beside the field narrows the
-list to those. Two listings of one company stay two rows, each with its exchange. The cross on hover, or a right click, removes a symbol. The field above the list (⌘F) narrows it
+leaves that and the 3-month line out. While the amounts show, a held row says "Held" and All or Held under the field narrows the
+list to those. Two listings of one company stay two rows, each with its exchange. The menu of a row removes a symbol. The field above the list (⌘F) narrows it
 while you type, and Enter searches Interactive Brokers, which can take 2 minutes: Cancel or Escape gives it up, and it goes on while
 you are on another page. A click on what IB found adds it, and its prices load in the background.
 
@@ -120,31 +128,30 @@ Claude prompts.
 
 **Overview** is the desktop's first tab. It starts with net worth and its change, the line from the stored days up to today
 with 1M, 3M, 1Y and All, and one bar of Home (value minus loan), Cash, Investments and Pension. Their rows give the amount,
-share and change over the period, which a small heading names, and follow the day you point at. A row opens its page. A
+and change over the period, with the share in the tooltip, and follow the day you point at. A row opens its page. A
 part without data says "Add" and is left out of the line, which starts on the first day that has all the others. "Add" opens its page with the form. Investments opens Portfolio on Overview's period; opened by its tab, Portfolio has its own again. When money was paid in or taken out during the period, Investments says how much of its change that is, "20 000
 deposited, 4 300 gain". The line is left out when the split may be wrong: an amount has no value in NOK, an account's
 transactions begin after the period does, or the money paid in differs by over 1% from what the holdings were bought for,
 since cash at the broker does not count as Investments. The daily sync reads no deposits; they come with an activity statement.
 
-Under them come at most three facts, and nothing when there is none (`worth_a_look` in `finance/personal/rules.rs`), in this order:
+Last come at most three facts under Good to know, and nothing when there is none (`worth_a_look` in `finance/personal/rules.rs`), in this order:
 a failed sync with how old the numbers are, a balance older than 45 days, a balance dated in the future, a holding above
 40% of the portfolio, cash for less than 3 months of outgoings, and earnings of a held stock within 14 days. Each opens the
-place it is about. Each month splits the income into interest, principal, other outgoings and what is left, and opens
-Budget. Income gives the newest year's net, compared with the year before only when both have all 12 payslips.
+place it is about. Over them, Every month has what is Left over in a usual month, which opens Budget. Income gives the newest year's net, compared with the year before only when both have all 12 payslips.
 
 - **Home**: equity, loan, value and the loan to value, the monthly payment, and the loan down to 0 with the interest still to
-  pay. What if adds an extra payment each month or changes the rate, and shows the new line, payment, end and interest saved.
+  pay. What if takes a payment on top of each month and another rate, and shows the new line, payment, end and interest saved.
   A new rate changes the payment and keeps the term; an extra payment ends the loan sooner. Nothing of it is stored
 - **Cash**: the total, the months of outgoings it covers, and the accounts, the largest first
-- **Income**: net in front of gross for the last 12 months, then each year's gross, tax, net and tax rate, and the months
+- **Income**: after tax for the last 12 months, then each year before and after tax, with the tax and its rate, and the months
   of the year you press. A year with payslips missing says Not known, with how many there are (`shared/fixtures/personal.json`,
   `yearState`); this year counts as far as it has every month that is over. A year from an annual statement has no net unless
   its 12 payslips are there
-- **Budget**: the month, then the outgoings, the largest first, with their share of the income
-- **Pension**: the balance with its date, and the employer's rate
+- **Budget**: what is left over in a usual month, the income, then the outgoings, the largest first, with their share of the income
+- **Pension**: the balance with its date, the employer's rate and how much it grew in the past year
 
 Edit on Home, Budget and Pension, Add account on Cash and Add a payslip on Income open a form in place of the page, only while the amounts show; a cash
-account or a payslip opens its own form, whose menu has Remove. It asks first, with Cancel as the main button, as the phone does for an account and a payslip. Enter or Save sends it, Escape or Cancel gives it up. In
+account or a payslip opens its own form, which has Remove. A new payslip can also be read from a text file or a PDF with its password. It asks first, with Cancel as the main button, as the phone does for an account and a payslip. Enter or Save sends it, Escape or Cancel gives it up. In
 kroner, here, in What if and in the phone's forms, a point before exactly three digits separates thousands: "2.500" and
 "1.234,50" are 2 500 and 1 234,50, while "2.5" and "1234.50" are decimals and "1234.500" is refused
 (`shared/fixtures/amounts.json`). In a rate and in years a point is always a decimal. Dates are YYYY-MM-DD. Typing over an amount sets its date to today
@@ -158,10 +165,9 @@ most 6 times, and keeps the eye, tab, region, the symbols with Log and the folds
 the older data stays under one line with the error and Retry; a first load that fails shows the same line. The phone's search can also open a hit
 that is not on the watchlist, and its page shows while its history loads.
 
-**A failed sync** is said on the desktop in one line, on the page whose numbers are old because of it: Portfolio for an account,
+**A failed sync** is said on the desktop in one line under the head of the page whose numbers are old because of it: Portfolio for an account,
 Watchlist for the quotes, Markets for a region. "IB is not connected. Prices from 21 Dec 22:41" has the time of the last good
-data, the tooltip says why, and Sync now tries again. Overview's line opens that page, and Accounts says it once above the
-accounts with what helps; an account that failed for another reason says that on its own row.
+data, the tooltip says why, and Sync now tries again. Accounts says what helps, and an account that failed says since when it was not read.
 
 **On the phone** Finance opens on Overview: the net worth, how far it moved since the first stored day, its line, and the
 four parts (Home, Cash, Investments, Pension) as one bar with a row each, then what is Left over this month. The line ends
@@ -179,7 +185,7 @@ then Biggest companies, Movers and US sectors as pages. The Watchlist page sorts
 - **Accounts**: once a day (the first 5-minute tick after 07:00, at most once per 10 minutes, also on Sync now) the mini
   runs one Agent SDK query on the personal account with only the IB connector's read tools allowed (`IB_READ_TOOLS`,
   `server/src/agent/claude/sync/ibSync.ts`). A failure keeps the old data and records the error on the account
-- **Older history** comes from IB activity statement CSVs, added with Add IB statement in the header's … menu (several at a
+- **Older history** comes from IB activity statement CSVs, added on Add a statement (several at a
   time, 20 MB each) and posted to `/api/finance/upload`. Each transaction has a stable
   key, so repeated uploads and syncs add no duplicates (`mergeImport`). A statement never lowers a synced total: the synced
   holdings of the same day stay, and so do they when the newer holdings in the file are worth less or a currency has no rate.

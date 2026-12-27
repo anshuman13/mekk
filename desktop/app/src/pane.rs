@@ -214,7 +214,12 @@ pub fn field(
                     div()
                         .flex_1()
                         .min_w_0()
-                        .child(div().font_weight(FontWeight::MEDIUM).text_color(c.fg_strong).child(label.into()))
+                        .child(
+                            div()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(c.fg_strong)
+                                .child(label.into()),
+                        )
                         .children(
                             (!help.is_empty())
                                 .then(|| div().text_size(tokens::TEXT_META).text_color(c.fg_muted).child(help)),
@@ -234,5 +239,7 @@ pub fn button<T: 'static>(
     act: impl Fn(&mut T, &mut Window, &mut Context<T>) + 'static,
 ) -> Button {
     let act = Rc::new(on(cx, act));
-    Button::new(id, label).on_click(move |_, window, cx| act(window, cx))
+    Button::new(id, label)
+        .round()
+        .on_click(move |_, window, cx| act(window, cx))
 }

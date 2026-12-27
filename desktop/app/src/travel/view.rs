@@ -136,7 +136,12 @@ impl Travel {
         let day = today();
         let trips = rules::sort_trips(&d.trips, &day);
         let mut list = div().flex().flex_col().pt(tokens::SPACE_8).pb(tokens::SPACE_24);
-        for (label, state) in [("Now", "now"), ("Coming", "upcoming"), ("No days yet", ""), ("Past", "past")] {
+        for (label, state) in [
+            ("Now", "now"),
+            ("Coming", "upcoming"),
+            ("No days yet", ""),
+            ("Past", "past"),
+        ] {
             let of: Vec<&Trip> = trips
                 .iter()
                 .filter(|t| rules::trip_state(&t.from, &t.to, &day) == state)
@@ -145,7 +150,11 @@ impl Travel {
                 continue;
             }
             let past = state == "past";
-            let shown = if past && !self.all { of.len().min(FOLD) } else { of.len() };
+            let shown = if past && !self.all {
+                of.len().min(FOLD)
+            } else {
+                of.len()
+            };
             let mut rows: Vec<AnyElement> = of[..shown]
                 .iter()
                 .map(|t| self.trip_row(t.name.clone(), t, cx))
@@ -212,7 +221,10 @@ impl Render for Travel {
             kit::note(n, c.fg_strong, vec![close], &c)
         });
         // The line over every page says it when the Mac does not answer.
-        let stale = self.error.as_ref().filter(|_| self.data.is_some() && !crate::shell::away::is(cx));
+        let stale = self
+            .error
+            .as_ref()
+            .filter(|_| self.data.is_some() && !crate::shell::away::is(cx));
         let stale = stale.map(|e| {
             let retry = pane::button("tv-again", "Retry", cx, |t, _, cx| t.load(cx)).quiet();
             pane::failed(format!("Could not refresh trips: {e}"), [retry], &c)
@@ -224,12 +236,7 @@ impl Render for Travel {
             .child(self.head_el(trip.as_ref(), cx))
             .children(stale)
             .children(tabs)
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .child(kit::page(id, body).track_scroll(scroll)),
-            );
+            .child(div().flex_1().min_h_0().child(kit::page(id, body).track_scroll(scroll)));
         keys::over(div().id("travel"), CONTEXT, Some(scroll))
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::back_key))

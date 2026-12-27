@@ -1,16 +1,14 @@
-// The pieces every Finance view draws with: Norwegian number text, value rows, stat tiles and segmented choices,
-// and the page frame with the view switch and the actions.
+// The pieces every Finance page draws with: Norwegian number text, the big number, headings, flat rows, the card of a
+// chart and its choices. `frame.rs` has the page around them.
 use crate::format::jround;
 use crate::theme::kit::Tip as _;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use tilework_gpui::{Button, Choices};
 
+use super::Finance;
 use super::market::period_from;
-use super::rules::{SyncFailure, VIEWS};
-use super::{CONTEXT, Finance};
-use crate::theme::Colors;
-use crate::theme::menu::{self, Entry};
-use crate::theme::{Theme, keys, kit, tokens};
+use crate::theme::{Colors, kit, tokens};
 use crate::time::{day_text, local, now_ms, stamp};
 
 // A number as nb-NO prints it: a no-break space between thousands and a decimal comma.
@@ -38,7 +36,7 @@ pub fn nb(n: f64, min: usize, max: usize) -> String {
 }
 
 pub fn nok(n: Option<f64>) -> String {
-    n.map_or("-".into(), |n| format!("{} NOK", nb(jround(n), 0, 0)))
+    n.map_or("-".into(), |n| format!("{} kr", nb(jround(n), 0, 0)))
 }
 
 pub fn signed_nok(n: Option<f64>) -> String {
@@ -54,7 +52,7 @@ pub fn pct1(n: f64) -> String {
     format!("{}{}%", if n > 0.0 { "+" } else { "" }, nb(n, 1, 1))
 }
 
-// The words after a period's change: "past year", or "since 3 Mar" when the values start later than the period does.
+// The words after a period's change: "in the past year", or "since 3 Mar" when the values start later than the period does.
 pub fn period_words(period: &str, first: Option<&str>) -> String {
     let today = local(now_ms()).date().to_string();
     let from = period_from(period, &today);
@@ -66,14 +64,14 @@ pub fn period_words(period: &str, first: Option<&str>) -> String {
 
 fn period_name(period: &str) -> &'static str {
     match period {
-        "1M" => "past month",
-        "3M" => "past 3 months",
-        "6M" => "past 6 months",
+        "1M" => "in the past month",
+        "3M" => "in the past 3 months",
+        "6M" => "in the past 6 months",
         "YTD" => "this year",
-        "1Y" => "past year",
-        "5Y" => "past 5 years",
-        "10Y" => "past 10 years",
-        _ => "all time",
+        "1Y" => "in the past year",
+        "5Y" => "in the past 5 years",
+        "10Y" => "in the past 10 years",
+        _ => "in all years",
     }
 }
 
@@ -117,137 +115,272 @@ pub fn signed(n: f64) -> String {
     format!("{}{}", if jround(n) > 0.0 { "+" } else { "" }, whole(n))
 }
 
-// The one line of a page without data, with the page's button.
-pub fn empty_with(text: impl Into<SharedString>, button: Stateful<Div>, c: &Colors) -> Div {
-    kit::card(c).child(
-        div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .justify_center()
-            .gap(tokens::SPACE_12)
-            .min_h(px(64.))
-            .px(kit::ROW_PAD)
-            .py(tokens::SPACE_8)
-            .text_color(c.fg_muted)
-            .child(text.into())
-            .child(button),
-    )
+// How far a row reaches past the text over it, so that its hover has room.
+const REACH: Pixels = tokens::SPACE_8;
+pub const LINE_H: Pixels = px(44.);
+
+// One part of the line under the big number.
+pub struct Word {
+    text: String,
+    color: Option<Hsla>,
 }
 
-// A section label in sentence case, with muted meta or a control at its end.
-pub fn section(label: impl Into<String>, meta: Option<AnyElement>, c: &Colors) -> Div {
-    kit::section(label.into(), c).children(meta.map(|m| div().font_weight(FontWeight::NORMAL).child(m)))
+pub fn word(text: impl Into<String>) -> Word {
+    Word {
+        text: text.into(),
+        color: None,
+    }
 }
 
-pub struct Row {
-    pub label: String,
-    pub meta: String,
-    pub value: String,
-    pub change: Option<String>,
-    pub tone: Option<f64>,
+pub fn colored(text: impl Into<String>, color: Hsla) -> Word {
+    Word {
+        text: text.into(),
+        color: Some(color),
+    }
 }
 
-// The value, its change at a fixed width and an optional chart, as web's ValueRow trailing.
-pub fn trail(
-    chart: Option<AnyElement>,
-    value: Option<String>,
-    change: Option<String>,
-    tone_of: Option<f64>,
+// The top of a page: its number or its name, and the words that go with it.
+pub fn title(value: impl Into<SharedString>, words: impl IntoIterator<Item = Word>, c: &Colors) -> Div {
+    let words = words.into_iter().filter(|w| !w.text.is_empty()).map(|w| {
+        let el = div().child(w.text);
+        match w.color {
+            Some(color) => el.font_weight(FontWeight::MEDIUM).text_color(color),
+            None => el,
+        }
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(tokens::SPACE_2)
+        .min_w_0()
+        .font_features(tokens::even_digits())
+        .child(
+            div()
+                .text_size(tokens::TEXT_PAGE_TITLE)
+                .line_height(tokens::LINE_TITLE)
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(c.fg_strong)
+                .child(value.into()),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_x(tokens::SPACE_4)
+                .min_h(tokens::LINE_BODY)
+                .text_size(tokens::TEXT_SMALL)
+                .text_color(c.fg_muted)
+                .children(words),
+        )
+}
+
+// A title with its buttons at the right.
+pub fn top(title: impl IntoElement, buttons: impl IntoIterator<Item = AnyElement>) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(tokens::SPACE_8)
+        .child(div().flex_1().min_w_0().child(title))
+        .children(buttons)
+}
+
+// The heading of a part, with a control or muted words at its end.
+pub fn section(label: impl Into<SharedString>, end: Option<AnyElement>, c: &Colors) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(tokens::SPACE_8)
+        .min_h(tokens::H_CONTROL)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_size(tokens::TEXT_READING)
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(c.fg_strong)
+                .child(label.into()),
+        )
+        .children(end)
+}
+
+pub fn part(head: Div, body: impl IntoElement) -> Div {
+    div().flex().flex_col().gap(tokens::SPACE_4).child(head).child(body)
+}
+
+// Rows with a line between them.
+pub fn rows(rows: impl IntoIterator<Item = AnyElement>, c: &Colors) -> Div {
+    let line = c.border;
+    let rows = rows.into_iter().enumerate().map(|(i, row)| {
+        div().relative().child(row).when(i > 0, |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left(REACH)
+                    .right(REACH)
+                    .h(tokens::LINE)
+                    .bg(line),
+            )
+        })
+    });
+    div().flex().flex_col().mx(-REACH).children(rows)
+}
+
+// A row of one line; its parts are children.
+pub fn line(id: impl Into<ElementId>) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap(tokens::SPACE_12)
+        .min_h(LINE_H)
+        .px(REACH)
+        .rounded(tokens::R_CONTROL)
+        .text_size(tokens::TEXT_SMALL)
+}
+
+// What a row is about, with muted words after it. It takes the room that is left.
+pub fn named(name: impl Into<SharedString>, meta: Option<String>, c: &Colors) -> Div {
+    div()
+        .flex()
+        .flex_1()
+        .min_w_0()
+        .items_baseline()
+        .gap(tokens::SPACE_8)
+        .child(
+            div()
+                .min_w_0()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(c.fg_strong)
+                .child(kit::cut(name)),
+        )
+        .children(meta.filter(|m| !m.is_empty()).map(|m| {
+            div()
+                .min_w_0()
+                .flex_shrink(2.)
+                .text_size(tokens::TEXT_META)
+                .text_color(c.fg_muted)
+                .child(kit::cut(m))
+        }))
+}
+
+// The number at the end of a row.
+pub fn value(text: impl Into<SharedString>, c: &Colors) -> Div {
+    div()
+        .flex_none()
+        .whitespace_nowrap()
+        .font_features(tokens::even_digits())
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(c.fg)
+        .child(text.into())
+}
+
+pub fn chevron(c: &Colors) -> Svg {
+    kit::icon("chevron-right", tokens::ICON, c.fg_muted)
+}
+
+// A row that says one number.
+pub fn fact(
+    id: impl Into<SharedString>,
+    name: &str,
+    meta: Option<String>,
+    text: impl Into<SharedString>,
     c: &Colors,
-) -> Vec<AnyElement> {
-    let mut out: Vec<AnyElement> = chart.into_iter().collect();
-    out.extend(value.map(|v| {
-        div()
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(c.fg_strong)
-            .whitespace_nowrap()
-            .child(v)
-            .into_any_element()
-    }));
-    out.extend(change.map(|ch| {
-        div()
-            .flex()
-            .justify_end()
-            .min_w(px(72.))
-            .whitespace_nowrap()
-            .text_color(tone(tone_of, c))
-            .child(ch)
-            .into_any_element()
-    }));
-    out
+) -> Stateful<Div> {
+    line(id.into())
+        .child(named(name.to_owned(), meta, c))
+        .child(value(text, c))
 }
 
-// A card row as web's ValueRow: the label with its muted meta inline, then the chart, value and change.
-pub fn value_row(id: impl Into<ElementId>, r: Row, chart: Option<AnyElement>, c: &Colors) -> Stateful<Div> {
-    let meta = (!r.meta.is_empty()).then(|| div().child(r.meta).into_any_element());
-    list_row(
-        id,
-        None,
-        r.label,
-        meta,
-        trail(chart, Some(r.value), r.change, r.tone, c),
-        c,
-    )
+// Makes a row clickable, by the keys too; one without this shows no pointer and no hover.
+pub fn link(el: Stateful<Div>, c: &Colors, cx: &App) -> kit::Stop {
+    let hover = c.background_row_hover;
+    kit::stop(el, c, cx).cursor_pointer().hover(move |d| d.bg(hover))
 }
 
-// Web's StatTile: the muted label, the 16px value, then a coloured change and a muted note.
-pub fn stat_tile(
-    label: &str,
-    value: String,
-    value_color: Hsla,
-    change: Option<(String, Hsla)>,
-    sub: Option<String>,
+// A heading whose part folds.
+pub fn fold_head(id: impl Into<ElementId>, label: &str, meta: Option<String>, open: bool, c: &Colors) -> Stateful<Div> {
+    let name = if open { "chevron-down" } else { "chevron-right" };
+    line(id)
+        .mx(-REACH)
+        .cursor_pointer()
+        .child(
+            div()
+                .flex_1()
+                .text_size(tokens::TEXT_READING)
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(c.fg_strong)
+                .child(label.to_owned()),
+        )
+        .children(meta.map(|m| muted(m, c)))
+        .child(kit::icon(name, tokens::ICON, c.fg_muted))
+}
+
+pub fn muted(text: impl Into<SharedString>, c: &Colors) -> Div {
+    div()
+        .flex_none()
+        .text_size(tokens::TEXT_META)
+        .text_color(c.fg_muted)
+        .child(text.into())
+}
+
+// A muted line under what it explains.
+pub fn note(text: impl Into<SharedString>, c: &Colors) -> Div {
+    div()
+        .py(tokens::SPACE_4)
+        .text_size(tokens::TEXT_SMALL)
+        .text_color(c.fg_muted)
+        .child(text.into())
+}
+
+// A line that says something and has a button for it.
+pub fn said(text: impl Into<SharedString>, button: Option<Button>, c: &Colors) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(tokens::SPACE_12)
+        .min_h(LINE_H)
+        .text_size(tokens::TEXT_SMALL)
+        .text_color(c.fg_muted)
+        .child(div().flex_1().min_w_0().child(text.into()))
+        .children(button)
+}
+
+// The card of a chart: its name or what stands beside its choices, the choices, and the chart.
+pub fn chart_card(
+    lead: Option<AnyElement>,
+    choices: impl IntoIterator<Item = AnyElement>,
+    chart: impl IntoElement,
     c: &Colors,
 ) -> Div {
     div()
         .flex()
         .flex_col()
-        .flex_1()
-        .min_w(px(140.))
-        .gap(tokens::SPACE_2)
+        .gap(tokens::SPACE_12)
+        .p(tokens::SPACE_16)
+        .rounded(tokens::R_CONTROL)
+        .border_1()
+        .border_color(c.border_strong)
         .child(
             div()
-                .text_size(tokens::TEXT_SMALL)
-                .text_color(c.fg_muted)
-                .child(label.to_string()),
+                .flex()
+                .items_center()
+                .gap(tokens::SPACE_6)
+                .min_h(tokens::H_CONTROL)
+                .child(div().flex_1().min_w_0().children(lead))
+                .children(choices.into_iter().map(|el| div().flex_none().child(el))),
         )
-        .child(
-            div()
-                .text_size(tokens::TEXT_HEADING)
-                .line_height(tokens::LINE_TITLE)
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(value_color)
-                .child(value),
-        )
-        .when(change.is_some() || sub.is_some(), |d| {
-            d.child(
-                div()
-                    .flex()
-                    .gap(tokens::SPACE_6)
-                    .children(change.map(|(t, col)| div().text_color(col).child(t)))
-                    .children(sub.map(|s| div().min_w_0().text_color(c.fg_muted).child(s))),
-            )
-        })
+        .child(chart)
 }
 
-pub fn stat(label: &str, value: String, value_tone: Option<f64>, sub: Option<String>, c: &Colors) -> Div {
-    let color = if value_tone.is_some() {
-        tone(value_tone, c)
-    } else {
-        c.fg_strong
-    };
-    stat_tile(label, value, color, None, sub, c)
-}
-
-pub fn stats(tiles: impl IntoIterator<Item = Div>) -> Div {
+// The name of a chart in its card.
+pub fn chart_name(text: impl Into<SharedString>, c: &Colors) -> AnyElement {
     div()
-        .flex()
-        .flex_wrap()
-        .gap(tokens::SPACE_24)
-        .px(tokens::SPACE_16)
-        .py(tokens::SPACE_12)
-        .children(tiles)
+        .text_size(tokens::TEXT_READING)
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(c.fg_strong)
+        .child(text.into())
+        .into_any_element()
 }
 
 // A price line's colour: its period's direction.
@@ -259,302 +392,57 @@ pub fn chart_color(change: Option<f64>, c: &Colors) -> Hsla {
     }
 }
 
-const VALUE_ROW_H: Pixels = tokens::ROW_H;
-
-// A section: its first item is the label row, everything after it sits in a card with hairline separators.
-#[derive(IntoElement, Default)]
-pub struct Group {
-    blocks: Vec<(Option<AnyElement>, Vec<AnyElement>)>,
-}
-
-pub fn card_group(children: impl IntoIterator<Item = impl IntoElement>) -> Group {
-    let mut items = children.into_iter().map(IntoElement::into_any_element);
-    Group {
-        blocks: vec![(items.next(), items.collect())],
-    }
-}
-
-impl Group {
-    pub fn child(mut self, e: impl IntoElement) -> Self {
-        if self.blocks.is_empty() {
-            self.blocks.push((None, vec![]));
-        }
-        if let Some(b) = self.blocks.last_mut() {
-            b.1.push(e.into_any_element());
-        }
-        self
-    }
-
-    pub fn children(self, es: impl IntoIterator<Item = impl IntoElement>) -> Self {
-        es.into_iter().fold(self, Group::child)
-    }
-}
-
-impl RenderOnce for Group {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let c = Theme::of(cx).c;
-        div()
-            .flex()
-            .flex_col()
-            .gap(tokens::SPACE_16)
-            .children(self.blocks.into_iter().map(|(head, body)| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(tokens::SPACE_8)
-                    .children(head)
-                    .when(!body.is_empty(), |d| d.child(kit::list(body, kit::ROW_PAD, &c)))
-            }))
-    }
-}
-
-// Makes a row clickable, by the keys too; one without this shows no pointer and no hover.
-pub fn link(el: Stateful<Div>, c: &Colors, cx: &App) -> kit::Stop {
-    let hover = c.card_hover;
-    kit::stop(el, c, cx).cursor_pointer().hover(move |d| d.bg(hover))
-}
-
-// A card row as web's ListRow: an optional muted icon, the label with its muted description on the same line, then
-// the trailing pieces.
-pub fn list_row(
-    id: impl Into<ElementId>,
-    lead: Option<&str>,
-    label: impl Into<SharedString>,
-    desc: Option<AnyElement>,
-    trail: Vec<AnyElement>,
-    c: &Colors,
-) -> Stateful<Div> {
-    div()
-        .id(id)
-        .flex()
-        .items_center()
-        .gap(tokens::SPACE_8)
-        .min_h(VALUE_ROW_H)
-        .px(kit::ROW_PAD)
-        .py(tokens::SPACE_4)
-        .children(lead.map(|n| kit::icon(n, tokens::ICON_ROW, c.fg_muted)))
-        .child(
-            div()
-                .flex()
-                .flex_1()
-                .min_w_0()
-                .items_baseline()
-                .gap(tokens::SPACE_6)
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .child(div().flex_none().text_color(c.fg_strong).child(label.into()))
-                .children(desc.map(|d| {
-                    div()
-                        .flex()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .text_size(tokens::TEXT_SMALL)
-                        .text_color(c.fg_muted)
-                        .child(d)
-                })),
-        )
-        .when(!trail.is_empty(), |d| {
-            d.child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(tokens::SPACE_8)
-                    .text_color(c.fg_muted)
-                    .children(trail),
-            )
-        })
-}
-
-// A section label that may fold: a chevron when it does, the label, then muted meta at the end.
-pub fn head_row(
-    id: impl Into<ElementId>,
-    label: &str,
-    meta: Option<AnyElement>,
-    open: Option<bool>,
-    c: &Colors,
-) -> Stateful<Div> {
-    let strong = c.fg_strong;
-    div()
-        .id(id)
-        .flex()
-        .items_center()
-        .gap(tokens::SPACE_6)
-        .min_h(tokens::H_TREE)
-        .text_size(tokens::TEXT_SMALL)
-        .text_color(c.fg_muted)
-        .when(open.is_some(), |d| {
-            d.cursor_pointer().hover(move |d| d.text_color(strong))
-        })
-        .children(open.map(|o| {
-            kit::icon(
-                if o { "chevron-down" } else { "chevron-right" },
-                tokens::ICON_SMALL,
-                c.fg_muted,
-            )
-        }))
-        .child(div().font_weight(FontWeight::MEDIUM).child(label.to_string()))
-        .child(div().flex_1())
-        .children(meta.map(|m| {
-            div()
-                .flex()
-                .items_center()
-                .gap(tokens::SPACE_4)
-                .whitespace_nowrap()
-                .child(m)
-        }))
-}
-
 impl Finance {
-    // The row shown in place of hidden figures, with its Show button.
-    pub fn hidden_row(&self, id: &'static str, label: &'static str, cx: &mut Context<Self>) -> Stateful<Div> {
-        let c = Theme::of(cx).c;
-        let show = kit::button(SharedString::from(format!("{id}-show")), "Show", &c)
-            .on_click(cx.listener(|f, _, _, cx| f.set_mine(true, cx)));
-        list_row(id, Some("eye-closed"), label, None, vec![show.into_any_element()], &c)
-    }
-
     // A row that opens its stock's page, where the stock has one.
-    pub(super) fn to_stock(&self, row: Stateful<Div>, symbol: &str, cx: &mut Context<Self>) -> kit::Stop {
+    pub(super) fn to_stock(&self, row: Stateful<Div>, symbol: &str, c: &Colors, cx: &mut Context<Self>) -> kit::Stop {
         if symbol.is_empty() || !self.is_watched(symbol) {
             return row.into();
         }
-        let c = Theme::of(cx).c;
         let symbol = symbol.to_string();
-        link(row, &c, cx).on_click(cx.listener(move |f, _, window, cx| f.open(symbol.clone(), window, cx)))
+        link(row.child(chevron(c)), c, cx)
+            .on_click(cx.listener(move |f, _, window, cx| f.open(symbol.clone(), window, cx)))
     }
 
-    // "Show all 40" under the first rows of a Portfolio sub page.
-    pub(super) fn all_row(&self, n: usize, cx: &mut Context<Self>) -> Stateful<Div> {
-        let c = Theme::of(cx).c;
-        kit::show_all("fn-all-rows", n, &c)
-            .pl(kit::ROW_PAD)
+    // "Show all 40" under the first rows of a page.
+    pub(super) fn all_row(&self, n: usize, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
+        show_more("fn-all-rows", format!("Show all {n}"), c, cx)
             .on_click(cx.listener(|f, _, _, cx| {
                 f.all_rows = true;
                 cx.notify();
             }))
+            .into_any_element()
     }
 
-    // Choices as web's SegmentedControl.
+    // Choices beside a chart or over a list.
     pub fn seg(
         &self,
-        id: &str,
+        id: &'static str,
         options: &[(&'static str, &'static str)],
         picked: &str,
         pick: fn(&mut Finance, &'static str, &mut Context<Finance>),
         cx: &mut Context<Self>,
-    ) -> Div {
-        let c = Theme::of(cx).c;
-        let items = options.iter().map(|(v, label)| {
-            let v = *v;
-            kit::seg_item(SharedString::from(format!("{id}-{v}")), *label, v == picked, &c)
-                .on_click(cx.listener(move |f, _, _, cx| pick(f, v, cx)))
-        });
-        // Many choices in a narrow window take a second line.
-        div()
-            .flex()
-            .max_w_full()
-            .child(kit::segmented(items, &c).flex_wrap().max_w_full())
-    }
-
-    fn syncing(&self) -> bool {
-        self.data.data.as_ref().is_some_and(|d| d.syncing) || self.world.data.as_ref().is_some_and(|w| w.syncing)
-    }
-
-    // A failed sync, on the page whose numbers are old because of it. Why it failed is in the tooltip.
-    pub(super) fn sync_failed_el(&self, f: SyncFailure, cx: &mut Context<Self>) -> Stateful<Div> {
-        let c = Theme::of(cx).c;
-        let again = (!self.syncing())
-            .then(|| kit::button("fn-sync-again", "Sync now", &c).on_click(cx.listener(|f, _, _, cx| f.sync(cx))));
-        div()
-            .id("fn-sync-failed")
-            .child(crate::theme::failed(cx, f.text, again, &c))
-            .tip(f.why)
-    }
-
-    fn actions_el(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let c = Theme::of(cx).c;
-        let mine = self.mine();
-        let syncing = self.syncing();
-        let eye = if mine { "eye-closed" } else { "eye" };
-        let act = |label: &str, icon, run: fn(&mut Finance, &mut Context<Finance>)| {
-            let finance = cx.entity();
-            Entry::new(label.to_owned(), icon, move |_, cx| finance.update(cx, run))
-        };
-        let entries = vec![
-            act("Ask the agent", "sparkle", Finance::ask),
-            act(if syncing { "Syncing…" } else { "Sync now" }, "sync", Finance::sync).disabled(syncing),
-            act("Add IB statement", "file-add", Finance::add_statement),
-        ];
-        let mut out: Vec<AnyElement> = vec![];
-        let hide = if mine { "Hide amounts" } else { "Show amounts" };
-        out.push(
-            kit::icon_button("fn-mine", hide, eye, &c)
-                .tip(hide)
-                .on_click(cx.listener(move |f, _, _, cx| f.set_mine(!mine, cx)))
-                .into_any_element(),
-        );
-        out.push(menu::more("fn-more", entries).into_any_element());
-        out
-    }
-
-    // A load that failed: the error and Retry.
-    pub(super) fn failed(&self, e: String, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let retry = kit::button("fn-retry", "Retry", &c).on_click(cx.listener(|f, _, _, cx| f.load(cx)));
-        crate::theme::failed(cx, e, Some(retry), &c)
-    }
-
-    fn body_el(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        match self.view {
-            "portfolio" => self.portfolio_el(window, cx).into_any_element(),
-            "watchlist" => self.watchlist_el(cx).into_any_element(),
-            "overview" => self.mine_el(cx).into_any_element(),
-            _ => self.markets_el(cx).into_any_element(),
-        }
+    ) -> AnyElement {
+        let at = options.iter().position(|(key, _)| *key == picked);
+        let keys: Vec<&'static str> = options.iter().map(|o| o.0).collect();
+        let me = cx.weak_entity();
+        Choices::pills(id, id, options.iter().map(|o| o.1).collect::<Vec<_>>(), at)
+            .on_pick(move |i, _, cx| {
+                let key = keys[*i];
+                let _ = me.update(cx, |f, cx| pick(f, key, cx));
+            })
+            .into_any_element()
     }
 }
 
-impl Render for Finance {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let c = Theme::of(cx).c;
-        let detail = self.detail.is_some().then(|| self.detail_el(cx));
-        let views = self.seg("fn-view", &VIEWS, self.view, |f, v, cx| f.set_view(v, cx), cx);
-        let actions = self.actions_el(cx);
-        let body = detail.is_none().then(|| self.body_el(window, cx));
-        let note = self.note.clone().map(|n| {
-            let close = kit::icon_button("fn-note-close", "Close", "close", &c).on_click(cx.listener(|f, _, _, cx| {
-                f.note = None;
-                cx.notify();
-            }));
-            kit::note(n, c.fg_strong, vec![close], &c)
-        });
-        let stale = self.stale().map(|e| self.failed(e, cx));
-        let head = div()
-            .flex()
-            .flex_col()
-            .gap(tokens::SPACE_16)
-            .child(kit::title_bar("Finance", None, &c).children(actions))
-            .child(views);
-        let over = keys::over(div().id("finance"), CONTEXT, Some(&self.scroll));
-        let page = match detail {
-            Some((top, body)) => {
-                let scroll = self.detail_scroll.show(
-                    self.detail.as_deref().unwrap_or_default(),
-                    self.stock.data.is_some() || self.instrument.data.is_some(),
-                );
-                let page = kit::page("finance-detail", kit::body().children(stale).child(body));
-                kit::held(top, page.track_scroll(scroll))
-            }
-            None => {
-                let page = kit::page("finance-scroll", kit::body().children(stale).children(body));
-                kit::held(head, page.track_scroll(&self.scroll))
-            }
-        };
-        over.track_focus(&self.focus)
-            .on_action(cx.listener(Self::back_key))
-            .size_full()
-            .child(kit::noted(page, note))
+// The last row of a list that shows only its first ones.
+pub fn show_more(id: &'static str, text: impl Into<SharedString>, c: &Colors, cx: &App) -> kit::Stop {
+    link(line(id).text_color(c.fg_muted).child(text.into()), c, cx)
+}
+
+// A number in a cell or a row that says more under the mouse.
+pub fn told(id: &'static str, el: Div, tip: Option<String>) -> AnyElement {
+    match tip.filter(|t| !t.is_empty()) {
+        Some(tip) => el.id(id).tip(tip).into_any_element(),
+        None => el.into_any_element(),
     }
 }

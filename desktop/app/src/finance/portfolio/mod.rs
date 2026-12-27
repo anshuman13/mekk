@@ -1,9 +1,12 @@
-// Portfolio: the total with its value line, periods and Compare, then the holdings, the allocation, and a row each for
-// Returns, Transactions, Dividends and fees and Accounts, which open as sub pages. Hidden, only a Show row is left.
+// Portfolio: the total with its value line, periods and Compare, then the holdings, and a row each for Transactions,
+// Returns, Allocation, Dividends and fees and Accounts, which open as pages. An account and Add a statement stand behind
+// Accounts.
+mod accounts;
 pub(super) mod allocation;
 mod dividends;
 mod holdings;
 mod returns;
+pub(super) mod statement;
 mod transactions;
 
 use std::collections::BTreeMap;
@@ -11,30 +14,35 @@ use std::collections::BTreeMap;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use super::view::{
+    chart_card, chevron, colored, line, link, named, nb, nok, note, part, pct1, period_words, rows, said, section,
+    signed, signed_nok, title, today, when, word,
+};
 use crate::finance::Finance;
-use crate::finance::data::{Account, Bar, FinanceData, Quote};
-use crate::finance::market::{Line, PERIODS, Period, Today, against, realised_in, today_change};
-use crate::finance::rules::{
-    Share, SyncFailure, YearTotals, account_source, accounts_failure, dividends_and_fees, last_trade, last_txn,
-    older_day, since_purchase, staleness, summary, sync_error_hint,
-};
-use crate::finance::view::{
-    Group, Row, empty_with, link, list_row, nb, nok, pct1, period_words, signed_nok, today, tone, value_row, when,
-};
+use crate::finance::data::{Bar, FinanceData, Quote};
+use crate::finance::market::{Line, PERIODS, Period, Today, against, today_change};
+use crate::finance::rules::{account_source, last_trade, older_day, since_purchase, staleness, summary};
+use crate::pane;
 use crate::theme::Colors;
 use crate::theme::chart::{self, Chart, Cursor, Series};
 use crate::theme::kit::Tip as _;
 use crate::theme::menu::Entry;
+use crate::theme::press::on;
 use crate::theme::{Theme, kit, tokens};
 use crate::time::{day_start, day_text, now_ms};
 use tilework_gpui::Button;
 
-pub(super) const PAGES: [(&str, &str); 4] = [
-    ("returns", "Returns"),
+pub(super) const PAGES: [(&str, &str); 7] = [
     ("transactions", "Transactions"),
+    ("returns", "Returns"),
+    ("allocation", "Allocation"),
     ("dividends", "Dividends and fees"),
     ("accounts", "Accounts"),
+    // Behind Accounts.
+    ("account", "Account"),
+    ("statement", "Add a statement"),
 ];
+const ROWS: usize = 5;
 // What Compare and Returns offer: a fund that follows the index, and the index's name.
 pub(super) const INDEXES: [(&str, &str); 2] = [("SPY", "S&P 500"), ("QQQ", "Nasdaq 100")];
 
@@ -75,23 +83,6 @@ fn last_day(d: &FinanceData, quotes: &BTreeMap<String, Quote>) -> Option<Today> 
     today_change(d, &same.map(|(s, q)| (s.clone(), q.clone())).collect())
 }
 
-// "Today +1 240 NOK  +0,4%", beside the total.
-fn change_el(id: &'static str, label: String, nok: f64, pct: Option<f64>, tip: String, c: &Colors) -> Stateful<Div> {
-    let pct = pct.map_or(String::new(), |p| format!("  {}", pct1(p)));
-    div()
-        .id(id)
-        .flex()
-        .gap(tokens::SPACE_8)
-        .whitespace_nowrap()
-        .child(div().text_color(c.fg_muted).child(label))
-        .child(
-            div()
-                .text_color(tone(Some(nok), c))
-                .child(format!("{}{pct}", signed_nok(Some(nok)))),
-        )
-        .tip(tip)
-}
-
 impl Finance {
     // The total and its line; None while neither a value nor a line is known.
     fn overview_el(&self, d: &FinanceData, cx: &mut Context<Self>) -> Option<Div> {
@@ -115,29 +106,43 @@ impl Finance {
         let at = self.chart.read(cx).day();
         let read = values.read(at);
         let pointed = read.filter(|r| r.day.is_some());
-        let change = read.filter(|_| many).map(|r| {
-            let pct = returns.read(at).and_then(|r| r.pct);
-            let text = pct.map_or(String::new(), |p| format!("{}  ", pct1(p)));
-            // A deposit can lift the kroner while the return falls.
-            let color = match pct {
-                Some(p) if p * r.change < 0.0 => c.fg_strong,
-                _ => tone(Some(r.change), &c),
-            };
-            (format!("{text}{}", signed_nok(Some(r.change))), color)
-        });
-        let words = match pointed.and_then(|r| r.day) {
-            Some(day) => chart::day_text(day),
-            None if !many => String::new(),
-            None => {
-                let period = period_words(self.range, p.values.first().map(|b| b.day.as_str()));
-                match line_to(total, p.values.last(), &today) {
-                    Some(end) => format!("{period}, {end}"),
-                    None => period,
-                }
+        let change = read.filter(|_| many);
+        let pct = change.and_then(|_| returns.read(at)?.pct);
+        let quotes = self.market.data.as_ref().map(|m| &m.quotes);
+        // The total of a failed sync does not have the change of a later day in it.
+        let failed = d.accounts.iter().filter(|a| a.last_error.is_some());
+        let old = failed.map(|a| a.updated_at).min();
+        let counts = |t: &Today| old.is_none_or(|at| day_start(at) >= day_start(t.at));
+        let now = quotes.and_then(|q| last_day(d, q)).filter(counts);
+        let day = match (pointed.and_then(|r| r.day), &now) {
+            (Some(day), _) => Some((None, format!("on {}", chart::day_text(day)))),
+            (None, Some(t)) => {
+                // Prices of another day name it.
+                let now = now_ms();
+                let label = older_day(Some(t.at), now, now).map_or("today".into(), |day| format!("on {day}"));
+                Some((Some(t.change_nok), label))
             }
+            (None, None) => None,
         };
+        let mut words = vec![];
+        if let Some(r) = change {
+            let period = period_words(self.range, p.values.first().map(|b| b.day.as_str()));
+            let end = line_to(total, p.values.last(), &today).filter(|_| pointed.is_none());
+            let period = [Some(period), end].into_iter().flatten().collect::<Vec<_>>().join(", ");
+            words.push(colored(pct.map_or_else(|| signed_nok(Some(r.change)), pct1), c.fg));
+            words.push(word(if day.is_some() { format!("{period},") } else { period }));
+        }
+        if let Some((change, label)) = day {
+            words.extend(change.map(|n| colored(signed(n), c.fg)));
+            words.push(word(label));
+        }
         let mut tip: Vec<String> = vec![];
-        if many {
+        if let Some(r) = change {
+            tip.push(format!(
+                "{} {}",
+                signed_nok(Some(r.change)),
+                period_words(self.range, None)
+            ));
             tip.push(
                 if p.is_twr() {
                     "The percentage leaves deposits out, the kroner count them"
@@ -147,56 +152,37 @@ impl Finance {
                 .into(),
             );
         }
+        if let Some(t) = &now {
+            let pct = t.pct.map_or(String::new(), |p| format!("{}. ", pct1(p)));
+            let (known, held) = (t.known, t.held);
+            tip.push(format!(
+                "Today {pct}{known} of {held} holdings have a price of that day, the newest from {}",
+                when(t.at)
+            ));
+        }
+        if let Some(b) = since_purchase(d) {
+            let pct = b.pct.map_or(String::new(), |p| format!(", {}", pct1(p)));
+            let (known, held) = (b.known, b.held);
+            tip.push(format!(
+                "Since purchase {}{pct}. {known} of {held} holdings have a purchase cost",
+                signed_nok(Some(b.gain_nok))
+            ));
+        }
         if !s.note.is_empty() {
             tip.push(s.note.clone());
         }
         let head = div()
             .id("fn-total")
-            .child(chart::head(
-                nok(Some(pointed.map_or(total, |r| r.value))),
-                change,
-                words,
-                &c,
-            ))
+            .child(title(nok(Some(pointed.map_or(total, |r| r.value))), words, &c))
             .when(!tip.is_empty(), |d| d.tip(tip.join(". ")));
-        let quotes = self.market.data.as_ref().map(|m| &m.quotes);
-        // The total of a failed sync does not have the change of a later day in it.
-        let failed = d.accounts.iter().filter(|a| a.last_error.is_some());
-        let old = failed.map(|a| a.updated_at).min();
-        let counts = |t: &Today| old.is_none_or(|at| day_start(at) >= day_start(t.at));
-        let now = quotes.and_then(|q| last_day(d, q)).filter(counts).map(|t| {
-            // Prices of another day name it.
-            let now = now_ms();
-            let label = older_day(Some(t.at), now, now).unwrap_or_else(|| "Today".into());
-            let tip = format!(
-                "{} of {} holdings have a price of that day, the newest from {}",
-                t.known,
-                t.held,
-                when(t.at)
-            );
-            change_el("fn-today", label, t.change_nok, t.pct, tip, &c)
-        });
-        let bought = since_purchase(d).map(|b| {
-            let tip = format!("{} of {} holdings have a purchase cost", b.known, b.held);
-            change_el("fn-bought", "Since purchase".into(), b.gain_nok, b.pct, tip, &c)
-        });
-        let changes = div()
-            .flex()
-            .flex_col()
-            .items_end()
-            .gap(tokens::SPACE_2)
-            .children(now)
-            .children(bought);
+        if d.snapshots.is_empty() {
+            return Some(div().child(head));
+        }
         let plot = match &against {
-            _ if !many => None,
-            Some(lines) => Some(compare_chart(
-                "fn-value",
-                &self.chart,
-                percent_lines("Portfolio", lines, &c),
-            )),
-            None => Some(chart::chart("fn-value", &self.chart, vec![values], |n| nb(n, 0, 2))),
+            _ if !many => note("No earlier values for this period", &c).into_any_element(),
+            Some(lines) => compare_chart("fn-value", &self.chart, percent_lines("Yours", lines, &c)).into_any_element(),
+            None => chart::chart("fn-value", &self.chart, vec![values], |n| nb(n, 0, 2)).into_any_element(),
         };
-        let none = (!many).then(|| kit::hint_line("No earlier values for this period", &c).p_0());
         let picker = self.seg(
             "fn-range",
             &periods(),
@@ -207,37 +193,14 @@ impl Finance {
             },
             cx,
         );
-        let ends = || {
-            div()
-                .flex()
-                .flex_wrap()
-                .items_end()
-                .justify_between()
-                .gap(tokens::SPACE_8)
-        };
-        // Without a stored day no period has a line.
-        let under = (!d.snapshots.is_empty()).then(|| {
-            let compare = if many {
-                self.compare_el(against.as_deref(), Some("your portfolio in NOK".into()), cx)
-            } else {
-                None
-            };
-            ends().child(picker).children(compare)
-        });
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap(tokens::SPACE_16)
-                .child(ends().child(head).child(changes))
-                .children(plot)
-                .children(none)
-                .children(under),
-        )
+        let compare = many.then(|| self.compare_el(against.as_deref(), Some("your portfolio in NOK".into()), cx));
+        let choices = compare.flatten().map(IntoElement::into_any_element).into_iter();
+        let card = chart_card(None, choices.chain([picker]), plot, &c);
+        Some(div().flex().flex_col().gap(tokens::SPACE_16).child(head).child(card))
     }
 
-    // The button that puts an index beside the page's line; it carries the index's name and change once chosen. `other`
-    // is what the line is in when that is not USD: "your portfolio in NOK".
+    // The button that puts an index beside the page's line; it carries the index's name and change once chosen, and a
+    // press takes the index away again. `other` is what the line is in when that is not USD: "your portfolio in NOK".
     pub(super) fn compare_el(
         &self,
         against: Option<&[Line]>,
@@ -245,211 +208,108 @@ impl Finance {
         cx: &mut Context<Self>,
     ) -> Option<Button> {
         let chosen = self.compared();
-        let known: Vec<(&'static str, &'static str)> = INDEXES
-            .into_iter()
-            .filter(|(symbol, _)| !self.closes(symbol).is_empty())
-            .collect();
+        let known = self.indexes_known();
         if known.is_empty() {
             return None;
         }
-        let name = INDEXES.iter().find(|i| Some(i.0) == chosen).map(|i| i.1);
+        let Some(name) = INDEXES.iter().find(|i| Some(i.0) == chosen).map(|i| i.1) else {
+            let finance = cx.entity();
+            let entries = known.into_iter().map(|(symbol, name)| {
+                let finance = finance.clone();
+                Entry::new(name, "graph-line", move |_, cx| {
+                    finance.update(cx, |f, cx| f.set_compare(Some(symbol), cx));
+                })
+            });
+            return Some(Button::new("fn-compare", "Compare").round().menu(entries.collect()));
+        };
         let change = against
             .and_then(|lines| lines.get(1)?.points.last())
             .map(|b| pct1(b.close - 100.0));
-        let label = match (name, change) {
-            (Some(name), Some(change)) => format!("{name} {change}"),
-            (Some(name), None) => name.to_string(),
-            (None, _) => "Compare".to_string(),
-        };
-        let finance = cx.entity();
-        let choices = std::iter::once((None, "None")).chain(known.into_iter().map(|(s, name)| (Some(s), name)));
-        let entries = choices.map(|(symbol, name)| {
-            let finance = finance.clone();
-            Entry::new(name, "", move |_, cx| {
-                finance.update(cx, |f, cx| f.set_compare(symbol, cx));
-            })
-            .on(chosen == symbol)
-        });
-        let button = Button::new("fn-compare", label).menu(entries.collect());
-        Some(match name.zip(other) {
-            Some((name, other)) => button.tip(format!("{name} is in USD, {other}")),
+        let label = change.map_or_else(|| name.to_owned(), |change| format!("{name} {change}"));
+        let off = on(cx, |f, _, cx| f.set_compare(None, cx));
+        let button = Button::new("fn-compare", label)
+            .icon("close")
+            .round()
+            .on_click(move |_, window, cx| off(window, cx));
+        Some(match other {
+            Some(other) => button.tip(format!("{name} is in USD, {other}")),
             None => button,
         })
     }
 
-    // The way to the sub pages, each with its one number.
+    pub(super) fn indexes_known(&self) -> Vec<(&'static str, &'static str)> {
+        let known = |(symbol, _): &(&'static str, &'static str)| !self.closes(symbol).is_empty();
+        INDEXES.into_iter().filter(known).collect()
+    }
+
+    // The way to the pages behind Portfolio.
     fn more_el(&self, d: &FinanceData, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
-        let year = today().chars().take(4).collect::<String>();
         // One that failed is in the line at the top.
-        let late = |a: &&Account| a.last_error.is_none() && staleness(a.updated_at, now_ms()).stale;
-        let late = d.accounts.iter().filter(late).count();
-        let accounts = (late > 0).then(|| (format!("{late} not updated for over 3 days"), c.warn));
-        let paid = |y: &YearTotals| y.year == year && y.dividends_nok != 0.0;
-        let dividends = dividends_and_fees(d).years.into_iter().find(paid);
-        let of_year = |what: &str| format!("{what} in {year}");
-        let number = |page: &str| match page {
-            "returns" => {
-                let gain = realised_in(&d.txns, &year)?;
-                Some((of_year("realised"), signed_nok(Some(gain)), tone(Some(gain), &c)))
-            }
-            "transactions" => {
-                if let Some(t) = last_trade(&d.txns) {
-                    let done = if t.kind == "buy" { "bought" } else { "sold" };
-                    let what = if t.name.is_empty() { &t.symbol } else { &t.name };
-                    return Some((format!("{done} {what}"), day_text(&t.date, now_ms()), c.fg_strong));
-                }
-                let last = last_txn(&d.txns)?;
-                Some(("latest".into(), day_text(last, now_ms()), c.fg_strong))
-            }
-            "dividends" => {
-                let sum = dividends.as_ref()?.dividends_nok;
-                Some((of_year("dividends"), nok(Some(sum)), c.fg_strong))
-            }
-            _ => accounts.clone().map(|(text, color)| (String::new(), text, color)),
+        let late = d
+            .accounts
+            .iter()
+            .filter(|a| a.last_error.is_none() && staleness(a.updated_at, now_ms()).stale);
+        let late = late.count();
+        let about = |page: &str| match page {
+            "transactions" => last_trade(&d.txns).map(|t| {
+                let done = if t.kind == "buy" { "Bought" } else { "Sold" };
+                let what = if t.name.is_empty() { &t.symbol } else { &t.name };
+                format!("{done} {what} on {}", day_text(&t.date, now_ms()))
+            }),
+            "accounts" if late > 0 => Some(format!("{late} not updated for over 3 days")),
+            "accounts" => d
+                .accounts
+                .iter()
+                .max_by_key(|a| a.updated_at)
+                .map(|a| account_source(a, now_ms())),
+            _ => None,
         };
-        let rows = PAGES
-            .into_iter()
-            .map(|(page, label)| {
-                let (meta, value) = match number(page) {
-                    Some((meta, text, color)) => {
-                        let value = div().whitespace_nowrap().text_color(color).child(text);
-                        (Some(meta).filter(|m| !m.is_empty()), Some(value.into_any_element()))
-                    }
-                    None => (None, None),
-                };
-                let open = kit::icon("chevron-right", tokens::ICON, c.fg_muted).into_any_element();
-                let row = list_row(
-                    SharedString::from(format!("fn-page-{page}")),
-                    None,
-                    label,
-                    meta.map(IntoElement::into_any_element),
-                    value.into_iter().chain([open]).collect(),
-                    &c,
-                );
-                link(row, &c, cx)
-                    .on_click(cx.listener(move |f, _, _, cx| f.open_page(Some(page), cx)))
-                    .into_any_element()
-            })
-            .collect();
-        kit::list(rows, kit::ROW_PAD, &c)
-    }
-
-    // `said` is the error in the line above the accounts, which a row does not repeat.
-    fn account_row(&self, a: &Account, s: Option<&Share>, held: bool, said: Option<&str>, c: &Colors) -> Div {
-        let st = staleness(a.updated_at, now_ms());
-        let label = if a.name == a.id {
-            a.id.clone()
-        } else {
-            format!("{} · {}", a.name, a.id)
-        };
-        let row = value_row(
-            SharedString::from(format!("fn-account-{}", a.id)),
-            Row {
-                label,
-                meta: account_source(a, now_ms()),
-                value: match s {
-                    Some(s) => nok(Some(s.value_nok)),
-                    None if held => "No value in NOK".into(),
-                    None => "No holdings".into(),
-                },
-                change: None,
-                tone: None,
-            },
-            None,
-            c,
-        );
-        let own = a.last_error.as_ref().filter(|e| said != Some(e.message.as_str()));
-        let failed = own.map(|e| {
-            let hint = sync_error_hint(&e.message);
-            let hint = if hint.is_empty() {
-                String::new()
-            } else {
-                format!(". {hint}")
-            };
-            kit::error_line(format!("Last tried {}: {}{hint}", when(e.at), e.message), c)
+        let list = PAGES[..ROWS].iter().map(|(page, label)| {
+            let page = *page;
+            let row = line(SharedString::from(format!("fn-page-{page}")))
+                .child(named(*label, about(page), &c))
+                .child(chevron(&c));
+            link(row, &c, cx)
+                .on_click(cx.listener(move |f, _, _, cx| f.open_page(Some(page), cx)))
+                .into_any_element()
         });
-        div()
-            .child(row)
-            .when(st.stale && a.last_error.is_none(), |d| {
-                d.child(kit::hint_line("Not updated for over 3 days", c))
-            })
-            .children(failed)
+        let list: Vec<AnyElement> = list.collect();
+        part(section("More", None, &c), rows(list, &c))
     }
 
-    pub(super) fn portfolio_el(&self, _: &mut Window, cx: &mut Context<Self>) -> Div {
+    pub(super) fn portfolio_el(&self, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
-        if !self.mine() {
-            let hidden = self.hidden_row("fn-hidden", "Portfolio hidden", cx);
-            return kit::list(vec![hidden.into_any_element()], kit::ROW_PAD, &c);
-        }
         let Some(raw) = &self.data.data else {
             return match &self.data.error {
                 Some(e) => self.failed(format!("Could not load finance: {e}"), cx),
-                None => kit::loading("fn-loading", 6),
+                None => kit::loading_lines("fn-loading", 6),
             };
         };
         let d = self.named(raw);
-        if d.accounts.is_empty() {
-            let add = kit::primary("fn-statement-add", "Add IB statement", "add", &c)
-                .on_click(cx.listener(|f, _, _, cx| f.add_statement(cx)));
-            return empty_with("No accounts yet. The daily IB sync adds them", add, &c);
+        if d.accounts.is_empty() && self.page != Some("accounts") {
+            let add = pane::button("fn-statement-add", "Add a statement", cx, |f, _, cx| {
+                f.open_statement(cx)
+            })
+            .primary();
+            let text = "Add a statement from Interactive Brokers, or wait for the daily sync.";
+            return pane::empty("graph-line", "No holdings yet", text, [add], &c);
         }
-        if let Some(page) = self.page {
-            let title = PAGES.iter().find(|(p, _)| *p == page).map_or("", |p| p.1);
-            let back = div().flex().child(
-                kit::action("fn-page-back", "Portfolio", "arrow-left", &c)
-                    .ml(-tokens::SPACE_8)
-                    .on_click(cx.listener(|f, _, _, cx| f.open_page(None, cx))),
-            );
-            let head = div()
-                .text_size(tokens::TEXT_HEADLINE)
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(c.fg_strong)
-                .child(title.to_string());
-            let s = summary(&d);
-            return div()
-                .flex()
-                .flex_col()
-                .gap(tokens::SPACE_12)
-                .child(back)
-                .child(head)
-                .child(match page {
-                    "accounts" => {
-                        let failure = accounts_failure(&d.accounts, now_ms());
-                        let said = failure.as_ref().map(|f| f.error.as_str());
-                        let rows = Group::default().children(d.accounts.iter().map(|a| {
-                            let held = d.holdings.iter().any(|h| h.account_id == a.id);
-                            let share = s.by_account.iter().find(|x| x.key == a.id);
-                            self.account_row(a, share, held, said, &c)
-                        }));
-                        // Here the line also says what helps.
-                        let line = failure.clone().map(|f| {
-                            let sep = if f.why == f.error { ": " } else { ". " };
-                            let text = format!("{}{sep}{}", f.text, f.why);
-                            self.sync_failed_el(SyncFailure { text, ..f }, cx)
-                        });
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(tokens::SPACE_12)
-                            .children(line)
-                            .child(rows)
-                            .into_any_element()
-                    }
-                    "returns" => self.returns_el(&d, cx),
-                    "transactions" => self.transactions_el(&d, cx),
-                    _ => self.dividends_el(&d, cx),
-                });
+        match self.page {
+            Some("accounts") => return self.accounts_el(&d, cx),
+            Some("account") => return self.account_el(&d, cx),
+            Some("returns") => return div().child(self.returns_el(&d, cx)),
+            Some("transactions") => return div().child(self.transactions_el(&d, cx)),
+            Some("allocation") => return div().child(self.allocation_el(&d, cx)),
+            Some("dividends") => return div().child(self.dividends_el(&d, cx)),
+            _ => {}
         }
         div()
             .flex()
             .flex_col()
-            .gap(tokens::SPACE_24)
-            .children(accounts_failure(&d.accounts, now_ms()).map(|f| self.sync_failed_el(f, cx)))
+            .gap(tokens::SPACE_32)
             .children(self.overview_el(&d, cx))
             .child(self.holdings_el(&d, cx))
-            .children(self.allocation_el(&d, cx))
             .child(self.more_el(&d, cx))
     }
 }

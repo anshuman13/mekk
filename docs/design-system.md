@@ -127,8 +127,8 @@ No repeating animation runs anywhere, so an idle window draws nothing.
 Control, Pull requests, Sessions) is built from `sidebar/parts.rs`: `title`, `search`, `section`, `heading`, `link`, `sign` for
 what a chat does, and `chat_row`.
 
-Travel is a list from edge to edge: `pane.rs` has its head, the headings that fold their rows, the rows, the forms and
-the empty page. Finance, Usage, MCP servers and Settings start with `kit::title_bar`; Going live has `kit::page_bar` over a
+Travel and Finance are lists from edge to edge: `pane.rs` has its head, the headings that fold their rows, the rows, the forms and
+the empty page. Usage, MCP servers and Settings start with `kit::title_bar`; Going live has `kit::page_bar` over a
 `kit::item_title` that says what is so now. Times and dates are written by
 `time.rs`: 24 hours, the day before the month, the year only when it is not this one. What an action did goes in `kit::note`, a
 failed load in `kit::failed`, and a field that also changed on another device gets `kit::changed` through `held::Field`.
@@ -151,10 +151,10 @@ Tilework draws every chart. These are Mekk's rules for what goes in one:
 - Series take `chart1..6` in token order, by entity, never by rank: portfolio `chart1`, SPY `chart2`, QQQ `chart3`; holdings, currencies and sectors in share bars take the same order. A filter that drops a series does not repaint the rest. A 7th row is grey, so long lists should fold into "Other".
 - Gain and loss are `gain` and `loss`, not the status `ok` and `err`, and always carry a sign or a word as well (`+1 240 kr`, `-3.2%`, "Loss"). A stock's or index's line takes them by its period's change. The portfolio's stays `chart1`, and the change above it takes the colour.
 - Stale account data and the VIX stress note use `warn`, always as text.
-- Log scale is offered on price charts only, never on gain bars, rebased lines or anything that crosses zero. The desktop offers it on 5Y and 10Y.
+- Log scale is offered on price charts only, never on gain bars, rebased lines or anything that crosses zero. The desktop offers it on 5Y and 10Y, in the menu of the chart.
 - Under the mouse the page adds a trade to the date ("Bought 10 at 128,40"), and the number above the chart turns into that day's value.
-- Ranges (1M / 6M / 1Y / 2Y, or 1M / 1Y / All) are a segmented control above the chart. An empty range shows one line in place of the plot, and the range buttons stay.
-- The heatmap is Tilework's, with seven steps cut at ±0.25, ±1 and ±2%. Tiles are sized by market cap in USD. A tile without a size is left out and counted in a "N not sized" line under it. A Heatmap / Table toggle sits above, remembered per device. The desktop shows tiles of one size in market-cap order.
+- Ranges (1M / 6M / 1Y / 2Y, or 1M / 1Y / All) are pills above the chart, on the desktop in its card. An empty range shows one line in place of the plot, and the range buttons stay.
+- The heatmap is Tilework's, with seven steps cut at ±0.25, ±1 and ±2%. Tiles are sized by market cap in USD. A tile without a size is left out and counted in a "N not sized" line under it. A Table / Map toggle sits above, remembered per device. The desktop shows tiles of one size in market-cap order.
 
 ## Phone (native Android)
 

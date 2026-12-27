@@ -2,6 +2,7 @@
 // its page and sends one change to `/api/finance/personal`. What is typed stays when a save is refused and when the page is
 // left; Cancel and Escape give it up. It is never written to this Mac's disk.
 use std::collections::HashSet;
+use std::path::PathBuf;
 
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::*;
@@ -12,15 +13,14 @@ use super::month_text;
 use super::rules::budget_summary;
 use crate::finance::Finance;
 use crate::finance::data::{CashAccount, Payslip, PersonalData};
-use crate::finance::view::{empty_with, nb, nok, section, today};
+use crate::finance::view::{nb, nok, today};
+use crate::pane;
 use crate::theme::Colors;
 use crate::theme::dialog::Dialog;
 use crate::theme::kit::Tip as _;
-use crate::theme::menu::{self, Entry};
 use crate::theme::{Theme, dialog, kit, tokens};
+use tilework_gpui::Button;
 
-const LABEL_W: Pixels = px(140.);
-const FIELD_W: Pixels = px(320.);
 const AMOUNT_W: Pixels = px(140.);
 // Decimals a number keeps on its way through a field.
 const PLACES: usize = 6;
@@ -156,13 +156,13 @@ impl Edit {
 
     fn title(&self) -> &'static str {
         match self {
-            Self::Cash(None) => "Add cash account",
-            Self::Cash(Some(_)) => "Edit cash account",
-            Self::Home => "Home and loan",
+            Self::Cash(None) => "Add account",
+            Self::Cash(Some(_)) => "Edit account",
+            Self::Home => "Edit home",
             Self::Slip(None, _) => "Add a payslip",
             Self::Slip(Some(_), _) => "Edit payslip",
-            Self::Budget => "Budget",
-            Self::Pension => "Pension",
+            Self::Budget => "Edit budget",
+            Self::Pension => "Edit pension",
         }
     }
 
@@ -417,6 +417,9 @@ pub(crate) struct Form {
     removing: bool,
     // Asks which payslip of the month stays: the one that is there.
     twice: Option<Payslip>,
+    // A payslip is read from a file, and the PDF that waits for its password.
+    reading: bool,
+    pdf: Option<PathBuf>,
     subs: Vec<Subscription>,
 }
 
@@ -465,24 +468,14 @@ fn input(
     (input, sub)
 }
 
-// A label that puts the focus in its field, the field, and its unit.
-fn field_row(ask: &Ask, input: &Entity<InputState>, c: &Colors) -> Div {
-    let to = input.clone();
-    div()
-        .flex()
-        .items_center()
-        .gap(tokens::SPACE_12)
-        .child(
-            div()
-                .id(ask.key)
-                .flex_none()
-                .w(LABEL_W)
-                .text_color(c.fg_muted)
-                .child(ask.label)
-                .on_click(move |_, window, cx| to.update(cx, |i, cx| i.focus(window, cx))),
-        )
-        .child(div().flex_1().min_w_0().max_w(FIELD_W).child(Input::new(input)))
-        .children((!ask.unit.is_empty()).then(|| div().flex_none().text_color(c.fg_muted).child(ask.unit)))
+// A field of the form; its unit stands under its name.
+fn field_row(ask: &Ask, input: &Entity<InputState>, c: &Colors) -> AnyElement {
+    let unit = match ask.unit {
+        "NOK" => "In NOK",
+        "%" => "In percent",
+        unit => unit,
+    };
+    pane::field(ask.label, unit, Input::new(input), None, c)
 }
 
 impl Finance {
@@ -543,6 +536,8 @@ impl Finance {
             saving: false,
             removing: false,
             twice: None,
+            reading: false,
+            pdf: None,
             subs,
         };
         form.first = form.typed(cx);
@@ -555,7 +550,7 @@ impl Finance {
 
     // The page is left: a form with nothing typed in it goes, another one waits there.
     pub(crate) fn leave_forms(&mut self, cx: &App) {
-        self.forms.retain(|f| f.saving || f.typed(cx) != f.first);
+        self.forms.retain(|f| f.saving || f.reading || f.typed(cx) != f.first);
     }
 
     // Drops the form that shows, for Cancel and Escape.
@@ -728,19 +723,20 @@ impl Finance {
         cx.notify();
     }
 
-    // The quiet button at the title of a page behind Overview.
-    pub(super) fn edit_button(&self, edit: Edit, cx: &mut Context<Self>) -> Stateful<Div> {
-        let c = Theme::of(cx).c;
-        let (label, icon) = match edit {
-            Edit::Cash(_) => ("Add account", "add"),
-            Edit::Slip(..) => ("Add a payslip", "add"),
-            _ => ("Edit", "edit"),
+    // The button at the top of a page behind Overview.
+    pub(super) fn edit_button(&self, edit: Edit, cx: &mut Context<Self>) -> Button {
+        let label = match edit {
+            Edit::Cash(_) => "Add account",
+            Edit::Slip(..) => "Add a payslip",
+            _ => "Edit",
         };
-        kit::action("fn-edit", label, icon, &c)
-            .on_click(cx.listener(move |f, _, window, cx| f.start_edit(edit.clone(), window, cx)))
+        pane::button("fn-edit", label, cx, move |f, window, cx| {
+            f.start_edit(edit.clone(), window, cx)
+        })
+        .round()
     }
 
-    // A page without data: what is missing, and the button that adds it.
+    // A page without data: what is missing and the way to its form.
     pub(super) fn nothing_el(&self, edit: Edit, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
         let (text, label) = match edit {
@@ -750,49 +746,37 @@ impl Finance {
             Edit::Budget => ("No budget yet", "Add budget"),
             Edit::Pension => ("No pension yet", "Add pension"),
         };
-        let add = kit::primary("fn-add", label, "add", &c)
-            .on_click(cx.listener(move |f, _, window, cx| f.start_edit(edit.clone(), window, cx)));
-        empty_with(text, add, &c)
+        let add = pane::button("fn-add", label, cx, move |f, window, cx| {
+            f.start_edit(edit.clone(), window, cx)
+        });
+        pane::empty("graph-line", text, "", [add.primary()], &c)
     }
 
     pub(super) fn form_el(&self, form: &Form, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
         let removes = form.edit.removes();
-        let fields = form.edit.asks().iter().zip(&form.values);
-        let lines = (form.edit == Edit::Budget).then(|| self.budget_lines_el(form, cx));
-        let error = form
-            .error
-            .clone()
-            .map(|e| div().text_size(tokens::TEXT_SMALL).text_color(c.err).child(e));
-        let more = removes.as_ref().filter(|_| !form.saving).map(|_| {
-            let me = cx.entity().downgrade();
-            let remove = Entry::new("Remove", "trash", move |_, cx| {
-                let _ = me.update(cx, |f, cx| {
-                    if let Some(form) = f.form() {
-                        form.removing = true;
-                    }
-                    cx.notify();
-                });
-            });
-            menu::more("fn-form-more", vec![remove.danger()])
+        let mut fields: Vec<AnyElement> = vec![];
+        if matches!(form.edit, Edit::Slip(None, _)) {
+            fields.extend(self.slip_file_el(form, &c, cx));
+        }
+        let asks = form.edit.asks().iter().zip(&form.values);
+        fields.extend(asks.map(|(ask, input)| field_row(ask, input, &c)));
+        if form.edit == Edit::Budget {
+            fields.push(self.budget_lines_el(form, cx).into_any_element());
+        }
+        let remove = removes.as_ref().filter(|_| !form.saving).map(|_| {
+            pane::button("fn-form-remove", "Remove", cx, |f, _, cx| {
+                if let Some(form) = f.form() {
+                    form.removing = true;
+                }
+                cx.notify();
+            })
+            .quiet()
         });
-        let save = if form.saving {
-            kit::primary_off("fn-form-save", "Saving…", "check", &c)
-        } else {
-            kit::primary("fn-form-save", "Save", "check", &c)
-                .on_click(cx.listener(|f, _, window, cx| f.save_form(window, cx)))
-        };
-        let buttons = div()
-            .flex()
-            .items_center()
-            .gap(tokens::SPACE_8)
-            .children(more)
-            .child(div().flex_1())
-            .child(
-                kit::button("fn-form-cancel", "Cancel", &c)
-                    .on_click(cx.listener(|f, _, window, cx| f.close_form(window, cx))),
-            )
-            .child(save);
+        let cancel = pane::button("fn-form-cancel", "Cancel", cx, Self::close_form);
+        let save = pane::button("fn-form-save", "Save", cx, Self::save_form)
+            .primary()
+            .loading(form.saving);
         let ask = removes.filter(|_| form.removing).map(|(title, text)| {
             dialog::dialog(
                 "fn-form-ask",
@@ -809,15 +793,121 @@ impl Finance {
             )
             .for_good()
         });
-        kit::card(&c)
-            .gap(tokens::SPACE_12)
-            .p(tokens::SPACE_16)
-            .children(fields.map(|(ask, input)| field_row(ask, input, &c)))
-            .children(lines)
-            .children(error)
-            .child(buttons)
+        let error = form.error.clone().map(|e| {
+            div()
+                .text_size(tokens::TEXT_SMALL)
+                .text_color(c.err)
+                .px(tokens::SPACE_24)
+                .child(e)
+        });
+        let buttons = remove.into_iter().chain([cancel, save]);
+        div()
+            .child(
+                pane::form(form.edit.title(), "", fields, buttons, &c)
+                    .pt_0()
+                    .pb(tokens::SPACE_16),
+            )
+            .children(error.map(|e| div().w_full().max_w(tokens::W_READING).mx_auto().child(e)))
             .children(ask)
             .children(form.twice.as_ref().map(|p| Self::twice_el(p, cx)))
+    }
+
+    // A payslip read from a file: a text file at once, a PDF with its password, which is not kept.
+    fn slip_file_el(&self, form: &Form, c: &Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let choose = pane::button("fn-slip-file", "Choose a file", cx, |f, _, cx| f.pick_slip(cx));
+        let mut out = vec![pane::field(
+            "Read it from a file",
+            "A text file or a PDF. Its password is not kept.",
+            div().flex().justify_end().child(choose.loading(form.reading)),
+            None,
+            c,
+        )];
+        if let Some(path) = form.pdf.as_ref() {
+            let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let read = pane::button("fn-slip-read", "Read", cx, |f, window, cx| f.read_pdf(window, cx));
+            let row = div()
+                .flex()
+                .items_center()
+                .gap(tokens::SPACE_8)
+                .child(div().flex_1().min_w_0().child(Input::new(&self.slip_password)))
+                .child(read.disabled(form.reading));
+            out.push(pane::field("Password", name, row, None, c));
+        }
+        out
+    }
+
+    fn pick_slip(&mut self, cx: &mut Context<Self>) {
+        let pick = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Read".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = pick.await else { return };
+            let Some(path) = paths.into_iter().next() else { return };
+            let _ = this.update(cx, |f, cx| {
+                let is_pdf = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+                if !is_pdf {
+                    f.read_slip(path, String::new(), cx);
+                } else if let Some(form) = f.form() {
+                    form.pdf = Some(path);
+                    form.error = None;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn read_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let password = self.slip_password.read(cx).value().to_string();
+        let Some(path) = self.form().and_then(|f| f.pdf.clone()) else {
+            return;
+        };
+        self.slip_password.update(cx, |i, cx| i.set_value("", window, cx));
+        self.read_slip(path, password, cx);
+    }
+
+    fn read_slip(&mut self, path: PathBuf, password: String, cx: &mut Context<Self>) {
+        let Some(form) = self.form() else { return };
+        form.reading = true;
+        form.error = None;
+        cx.notify();
+        let api = self.api.clone();
+        cx.spawn(async move |this, cx| {
+            let got = cx
+                .background_spawn(async move {
+                    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    api.finance_payslip(&name, &crate::page_picture::base64(&bytes), &password)
+                })
+                .await;
+            let _ = this.update(cx, |f, cx| {
+                match got {
+                    Ok(n) => {
+                        f.forms.retain(|form| !form.reading);
+                        f.say(
+                            if n == 0 {
+                                "This payslip was here already"
+                            } else {
+                                "Payslip added"
+                            },
+                            cx,
+                        );
+                        f.load_personal(cx);
+                    }
+                    Err(e) => {
+                        if let Some(form) = f.forms.iter_mut().find(|form| form.reading) {
+                            form.reading = false;
+                            form.error = Some(format!("Not read: {e}"));
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     // A month has one payslip, so one of the two goes.
@@ -871,7 +961,13 @@ impl Finance {
             .flex()
             .flex_col()
             .gap(tokens::SPACE_8)
-            .child(section("Outgoings each month", None, &c))
+            .p(kit::ROW_PAD)
+            .child(
+                div()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(c.fg_strong)
+                    .child("Outgoings each month"),
+            )
             .children(rows)
             .child(div().flex().child(add))
     }

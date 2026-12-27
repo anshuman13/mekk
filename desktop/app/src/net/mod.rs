@@ -1,6 +1,6 @@
 mod api;
 mod files;
-mod finance;
+pub mod finance;
 mod findings;
 mod git;
 mod hub;

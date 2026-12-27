@@ -8,13 +8,19 @@ use crate::finance::data::FinanceData;
 use crate::finance::market::{
     GainBar, Line, Period, cut, gain_bars, period_from, realised_gain, realised_in, rebased, tax_estimate,
 };
-use crate::finance::rules::{holding_rows, trade_gap};
-use crate::finance::view::{nok, pct1, section, signed_nok, stat, stats, today, tone};
-use crate::format::plural;
+use crate::finance::rules::{holding_rows, since_purchase, trade_gap};
+use crate::finance::view::{
+    chart_card, fact, line, named, note, part, pct1, period_words, rows, section, signed, title, today, tone, value,
+    whole, word,
+};
+use crate::format::{capital, plural};
+use crate::theme::Colors;
 use crate::theme::chart::{self, Series};
 use crate::theme::kit::Tip as _;
 use crate::theme::{Theme, kit, tokens};
-use crate::time::{day_text, now_ms};
+use crate::time::{day_long, now_ms, parse};
+
+const BAR_W: Pixels = px(260.);
 
 // The `n` holdings that gained or lost most, still from the best to the worst.
 fn largest(mut bars: Vec<GainBar>, n: usize) -> Vec<GainBar> {
@@ -24,8 +30,14 @@ fn largest(mut bars: Vec<GainBar>, n: usize) -> Vec<GainBar> {
     bars
 }
 
+// "19 February" for 2026-02-19.
+fn day_words(day: &str) -> String {
+    parse(&format!("{day}T12:00:00")).map_or_else(|| day.to_owned(), |t| day_long(t, now_ms()))
+}
+
 impl Finance {
     pub(super) fn returns_el(&self, d: &FinanceData, cx: &mut Context<Self>) -> AnyElement {
+        let c = Theme::of(cx).c;
         let today = today();
         let p = Period::new(&d.snapshots, self.range, &today);
         div()
@@ -33,7 +45,8 @@ impl Finance {
             .flex_col()
             .gap(tokens::SPACE_24)
             .child(self.lines_el(&p, &today, cx))
-            .children(self.gains_el(d, &p, &today, cx))
+            .child(rows(self.gain_rows(d, &p, &today, &c), &c))
+            .children(self.left_out(d, &c))
             .children(self.gain_bars_el(d, cx))
             .into_any_element()
     }
@@ -41,9 +54,9 @@ impl Finance {
     fn lines_el(&self, p: &Period, today: &str, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
         let first = p.values.first().map(|b| b.day.clone());
-        let from = first.or_else(|| period_from(self.range, today));
+        let from = first.clone().or_else(|| period_from(self.range, today));
         let mut all = vec![Line {
-            key: "Portfolio".into(),
+            key: "Yours".into(),
             points: p.line.points.clone(),
         }];
         all.extend(INDEXES.iter().map(|(symbol, name)| Line {
@@ -65,12 +78,15 @@ impl Finance {
                 Series::new(l.key.clone(), color, points)
             })
             .collect();
-        let own = lines[0].points.len() > 1;
+        let own = &lines[0].points;
         let source = if p.is_twr() {
-            "Time-weighted return, deposits excluded"
+            "deposits left out"
         } else {
-            "NOK value, deposits count as gains"
+            "deposits count as gains"
         };
+        let gained = own.last().filter(|_| own.len() > 1).map(|b| pct1(b.close - 100.0));
+        let words = format!("{}, {source}", period_words(self.range, first.as_deref()));
+        let words = gained.is_some().then(|| word(capital(&words)));
         let picker = self.seg(
             "fn-rrange",
             &periods(),
@@ -81,113 +97,77 @@ impl Finance {
             },
             cx,
         );
+        let plot = if series.is_empty() {
+            note("No earlier values for this period", &c).into_any_element()
+        } else {
+            let plot = chart::chart("fn-returns", &self.chart, series, pct1).percent();
+            plot.into_any_element()
+        };
+        let missing = (!missing.is_empty()).then(|| note(format!("No history for {} yet", missing.join(" and ")), &c));
         div()
             .flex()
             .flex_col()
             .gap(tokens::SPACE_16)
-            .children((!series.is_empty()).then(|| chart::chart("fn-returns", &self.chart, series, pct1).percent()))
-            .child(picker)
-            .when(own, |d| d.child(kit::hint_line(source, &c).p_0()))
-            .when(!missing.is_empty(), |d| {
-                d.child(kit::hint_line(format!("No history for {} yet", missing.join(" and ")), &c).p_0())
-            })
+            .child(title(gained.unwrap_or_else(|| "Returns".into()), words, &c))
+            .child(chart_card(None, [picker], plot, &c))
+            .children(missing)
     }
 
-    // What was realised, what is not yet, the largest drop of the period and the tax on it all. Four fit in one row. A
-    // number that is not known is left out, since 0 would read as no gain.
-    fn gains_el(&self, d: &FinanceData, p: &Period, today: &str, cx: &mut Context<Self>) -> Option<Div> {
-        let c = Theme::of(cx).c;
-        let rows = holding_rows(d, "value");
-        let gains: Vec<Option<f64>> = rows.iter().map(|r| r.gain_nok).collect();
+    // What was realised, what is not yet, the largest drop of the period and the tax on it all. A number that is not
+    // known is left out, since 0 would read as no gain.
+    fn gain_rows(&self, d: &FinanceData, p: &Period, today: &str, c: &Colors) -> Vec<AnyElement> {
+        let gains: Vec<Option<f64>> = holding_rows(d, "value").iter().map(|r| r.gain_nok).collect();
         let tax = tax_estimate(&gains);
-        let unrealised = tax.gains_nok + tax.losses_nok;
+        let held = gains.iter().any(Option::is_some);
         let drop = p.drawdown();
-        let days = drop
-            .peak_day
-            .as_deref()
-            .zip(drop.trough_day.as_deref())
-            .map(|(from, to)| {
-                let days = format!("{} to {}", day_text(from, now_ms()), day_text(to, now_ms()));
-                match drop.current_pct {
-                    Some(n) if n < 0.0 => format!("{days}, now {}", pct1(n)),
-                    _ => days,
-                }
-            });
+        let days = drop.peak_day.as_deref().zip(drop.trough_day.as_deref());
+        let days = days.map(|(from, to)| format!("{} to {}", day_words(from), day_words(to)));
         let all = realised_gain(&d.txns);
         let year = today.get(..4).unwrap_or_default();
-        // The number of the row that opens this page.
-        let some_sold = !all.rows.is_empty();
-        let realised = match realised_in(&d.txns, year) {
-            Some(gain) => Some(stat(
-                &format!("Realised in {year}"),
-                signed_nok(Some(gain)),
-                Some(gain),
-                Some(format!("{} in all years", signed_nok(Some(all.total_nok)))),
-                &c,
-            )),
-            None => some_sold.then(|| {
-                stat(
-                    "Realised, all years",
-                    signed_nok(Some(all.total_nok)),
-                    Some(all.total_nok),
-                    None,
-                    &c,
+        let row =
+            |id: &str, name: &str, meta: Option<String>, text: String| fact(format!("fn-{id}"), name, meta, text, c);
+        let realised = realised_in(&d.txns, year);
+        let bought = since_purchase(d)
+            .and_then(|b| b.pct)
+            .map(|p| format!("{} since purchase", pct1(p)));
+        [
+            realised.map(|n| row("realised-year", &format!("Realised in {year}"), None, signed(n))),
+            (!all.rows.is_empty()).then(|| row("realised", "Realised in all years", None, signed(all.total_nok))),
+            held.then(|| {
+                row(
+                    "unrealised",
+                    "Not realised",
+                    bought,
+                    signed(tax.gains_nok + tax.losses_nok),
                 )
             }),
-        };
-        let gap = rows.iter().find_map(|r| trade_gap(d, &r.symbol));
-        let left_out = match (gap, all.skipped) {
-            (Some(day), _) => Some(format!(
-                "Trades before {} come from an IB statement",
-                day_text(&day, now_ms())
-            )),
-            (None, 0) => None,
-            (None, n) => Some(format!(
-                "Realised gain leaves out {} without a known cost",
-                plural(n, "sell")
-            )),
-        };
-        let held = gains.iter().any(Option::is_some);
-        let numbers: Vec<Div> = [
-            realised,
+            drop.max_pct.map(|n| row("drop", "Largest drop", days, pct1(n))),
+            drop.current_pct
+                .filter(|n| *n < 0.0)
+                .map(|n| row("below", "Below the highest day", None, pct1(n))),
             held.then(|| {
-                stat(
-                    "Unrealised",
-                    signed_nok(Some(unrealised)),
-                    Some(unrealised),
-                    Some("Current holdings".into()),
-                    &c,
-                )
-            }),
-            drop.max_pct
-                .map(|n| stat(&format!("Largest drop, {}", self.range), pct1(n), Some(n), days, &c)),
-            held.then(|| {
-                let tile = stat(
-                    "Tax estimate",
-                    nok(Some(tax.tax_nok)),
-                    None,
-                    Some("If all is sold today".into()),
-                    &c,
-                );
-                // A tile has no id, which a tooltip needs, so the frame takes its place in the row.
-                div().flex().flex_1().min_w(px(140.)).child(
-                    tile.id("fn-tax")
-                        .tip("22% × 1,72 of unrealised gain, without ASK and shielding"),
-                )
+                let about = Some("An estimate, without the share savings account".to_owned());
+                row("tax", "Tax if you sold it all", about, whole(tax.tax_nok))
+                    .tip("22% × 1,72 of unrealised gain, without ASK and shielding")
             }),
         ]
         .into_iter()
         .flatten()
-        .collect();
-        if numbers.is_empty() {
-            return left_out.map(|text| kit::card(&c).child(kit::hint_line(text, &c)));
+        .map(IntoElement::into_any_element)
+        .collect()
+    }
+
+    fn left_out(&self, d: &FinanceData, c: &Colors) -> Option<Div> {
+        let rows = holding_rows(d, "value");
+        if let Some(day) = rows.iter().find_map(|r| trade_gap(d, &r.symbol)) {
+            let text = format!("Trades before {} come from a statement", day_words(&day));
+            return Some(note(text, c));
         }
-        Some(kit::card(&c).child(stats(numbers)).children(left_out.map(|text| {
-            kit::hint_line(text, &c)
-                .pt_0()
-                .pb(tokens::SPACE_12)
-                .px(tokens::SPACE_16)
-        })))
+        let n = realised_gain(&d.txns).skipped;
+        (n > 0).then(|| {
+            let text = format!("Realised gain leaves out {} without a known cost", plural(n, "sell"));
+            note(text, c)
+        })
     }
 
     fn gain_bars_el(&self, d: &FinanceData, cx: &mut Context<Self>) -> Option<Div> {
@@ -200,23 +180,22 @@ impl Finance {
         let shown = if self.all_rows { n } else { kit::FOLD };
         let bars = largest(all, shown);
         let scale = chart::Scale::of(bars.iter().map(|b| b.gain_nok));
-        let mut card = kit::card(&c).py(tokens::SPACE_6);
-        for b in &bars {
-            let name = if b.name.is_empty() { &b.symbol } else { &b.name };
-            let row = div()
-                .id(SharedString::from(format!("fn-gain-{}{}", b.symbol, b.name)))
-                .flex()
-                .items_center()
-                .gap(tokens::SPACE_12)
-                .h(tokens::ROW_H)
-                .px(kit::ROW_PAD)
-                .child(kit::cut(name.clone()).flex_none().w(px(160.)).text_color(c.fg_strong))
-                .child(chart::bar(b.gain_nok, scale, tone(Some(b.gain_nok), &c), &c))
-                .child(kit::end(signed_nok(Some(b.gain_nok)), tone(Some(b.gain_nok), &c)));
-            card = card.child(self.to_stock(row, &b.symbol, cx));
+        let mut list: Vec<AnyElement> = bars
+            .iter()
+            .map(|b| {
+                let name = if b.name.is_empty() { &b.symbol } else { &b.name };
+                let bar = chart::bar(b.gain_nok, scale, tone(Some(b.gain_nok), &c), &c);
+                let row = line(SharedString::from(format!("fn-gain-{}{}", b.symbol, b.name)))
+                    .child(named(name.clone(), None, &c))
+                    .child(div().flex().flex_none().w(BAR_W).child(bar))
+                    .child(value(signed(b.gain_nok), &c).w(px(88.)).text_right());
+                self.to_stock(row, &b.symbol, &c, cx).into_any_element()
+            })
+            .collect();
+        if bars.len() < n {
+            list.push(self.all_row(n, &c, cx));
         }
-        let card = card.children((bars.len() < n).then(|| self.all_row(n, cx)));
-        Some(kit::group(section("Gain per holding", None, &c), card))
+        Some(part(section("Gain per holding", None, &c), rows(list, &c)))
     }
 }
 

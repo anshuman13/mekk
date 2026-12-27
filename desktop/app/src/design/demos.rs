@@ -7,12 +7,10 @@ use tilework_gpui::{Button, Checkbox, Switch};
 use super::Design;
 use crate::finance::view as finance;
 use crate::ops;
-use crate::theme::{Colors, Theme, chart, kit, tokens};
+use crate::theme::{Colors, Theme, kit, tokens};
 use tilework_gpui::Breadcrumbs;
 
 pub const SEG_OPTIONS: [(&str, &str); 3] = [("day", "Day"), ("week", "Week"), ("month", "Month")];
-
-const SERIES: [f64; 12] = [4., 5., 4.5, 6., 7., 6.5, 8., 7.5, 9., 8.5, 10., 11.];
 
 type Cx<'a> = Context<'a, Design>;
 
@@ -310,16 +308,11 @@ pub fn pane_row(_: &Design, cx: &mut Cx) -> AnyElement {
 
 pub fn value_row(_: &Design, cx: &mut Cx) -> AnyElement {
     let c = colors(cx);
-    finance::value_row(
-        "ds-value",
-        finance::Row {
-            label: "Global index fund".into(),
-            meta: "120 units".into(),
-            value: "48 210".into(),
-            change: Some("+1,4 %".into()),
-            tone: Some(1.),
-        },
-        Some(chart::spark(&SERIES, Some(true), &c)),
+    finance::rows(
+        [
+            finance::fact("ds-value", "Global index fund", Some("120 units".into()), "48 210", &c).into_any_element(),
+            finance::fact("ds-cash", "Savings", None, "12 000", &c).into_any_element(),
+        ],
         &c,
     )
     .into_any_element()
@@ -327,12 +320,12 @@ pub fn value_row(_: &Design, cx: &mut Cx) -> AnyElement {
 
 pub fn stat(_: &Design, cx: &mut Cx) -> AnyElement {
     let c = colors(cx);
-    finance::stats([
-        finance::stat("Net worth", "1 240 000".into(), None, Some("NOK".into()), &c),
-        finance::stat("Today", "+3 100".into(), Some(1.), None, &c),
-        finance::stat("This year", "-1,2 %".into(), Some(-1.), None, &c),
-    ])
-    .into_any_element()
+    let words = [
+        finance::word("Net worth,"),
+        finance::colored("+3 100", c.fg),
+        finance::word("in the past year"),
+    ];
+    finance::title("1 240 000 kr", words, &c).into_any_element()
 }
 
 pub fn note(_: &Design, cx: &mut Cx) -> AnyElement {

@@ -1,8 +1,9 @@
-// Finance: Overview (net worth, with Home, Cash, Income, Budget and Pension behind it), Portfolio (its value line,
-// holdings and allocation, with returns, transactions, dividends and accounts behind it), Watchlist, Markets (macro,
-// indexes, companies, movers, sectors) and a stock or instrument page over the view it was opened from. Data comes from
+// Finance: Overview (net worth, with Home, Cash, Income, Budget and Pension behind it), Portfolio (its value line and
+// holdings, with transactions, returns, allocation, dividends and accounts behind it), Watchlist, Markets (indexes,
+// currencies, companies, movers, sectors) and a stock or instrument page over the view it was opened from. Data comes from
 // the server's finance routes; the eye hides everything personal.
 pub mod data;
+mod frame;
 pub mod market;
 pub mod markets;
 pub mod personal;
@@ -15,7 +16,7 @@ mod told;
 pub(crate) mod view;
 
 use std::collections::{BTreeSet, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -39,26 +40,8 @@ actions!(finance, [Back]);
 
 const CONTEXT: &str = "Finance";
 const FILE: &str = "gpui-finance.json";
-// What the server takes.
-const MAX_STATEMENT: u64 = 20_000_000;
-
 pub fn init(cx: &mut App) {
     cx.bind_keys([KeyBinding::new("escape", Back, Some(CONTEXT))]);
-}
-
-// Sends one statement file, and says what came of it.
-fn send_statement(api: &Api, path: &Path) -> String {
-    let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
-    let read = || -> std::io::Result<Vec<u8>> {
-        if std::fs::metadata(path)?.len() > MAX_STATEMENT {
-            return Err(std::io::Error::other("larger than 20 MB"));
-        }
-        std::fs::read(path)
-    };
-    let sent = read()
-        .map_err(|e| e.to_string())
-        .and_then(|csv| api.finance_upload(&name, &csv));
-    format!("{name}: {}", sent.unwrap_or_else(|e| e))
 }
 
 // One route's data, its error and whether a fetch runs.
@@ -118,6 +101,9 @@ pub struct Finance {
     // The account whose holdings show, empty for all.
     pub account: String,
     pub all_holdings: bool,
+    // The account whose own page is open, and the statements that were added last.
+    one_account: String,
+    statement: portfolio::statement::Statement,
     // What Allocation is split by.
     pub split: &'static str,
     // The index beside the portfolio's line and the one beside a stock's.
@@ -136,8 +122,12 @@ pub struct Finance {
     lent: Option<(&'static str, &'static str)>,
     // Overview's period, which offers fewer than the portfolio's.
     pub worth_range: &'static str,
-    what_if: personal::home_loan::WhatIf,
+    // What if shows on Home, with what is paid more each month and another rate.
+    what_if: bool,
     pub extra_text: Entity<InputState>,
+    rate_text: Entity<InputState>,
+    // The password of a payslip that is a PDF. It is emptied once it was used.
+    slip_password: Entity<InputState>,
     // The open forms, at most one for each page behind Overview.
     forms: Vec<personal::edit::Form>,
     // The year whose payslips Income lists, the newest without one.
@@ -148,6 +138,8 @@ pub struct Finance {
     pub all_companies: bool,
     pub txn: TxnFilter,
     pub txn_text: Entity<InputState>,
+    // How many years the transactions show, from the newest one.
+    txn_years: usize,
     pub note: Option<String>,
     // The day the shown chart points at; one page shows one chart.
     pub chart: Entity<chart::Cursor>,
@@ -169,8 +161,19 @@ impl Finance {
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_default();
         let view = rules::VIEWS.iter().map(|v| v.0).find(|v| *v == prefs.view);
-        let txn_text = cx.new(|cx| InputState::new(window, cx).placeholder("Name or symbol"));
-        let extra_text = cx.new(|cx| InputState::new(window, cx).placeholder("NOK a month"));
+        let txn_text = cx.new(|cx| InputState::new(window, cx).placeholder("Search all years..."));
+        let extra_text = cx.new(|cx| InputState::new(window, cx).placeholder("0"));
+        let rate_text = cx.new(|cx| InputState::new(window, cx));
+        let slip_password = cx.new(|cx| {
+            InputState::new(window, cx)
+                .masked(true)
+                .placeholder("Password of the PDF")
+        });
+        let what_if = |_: &mut Self, _: Entity<InputState>, ev: &InputEvent, cx: &mut Context<Self>| {
+            if matches!(ev, InputEvent::Change) {
+                cx.notify();
+            }
+        };
         let subs = vec![
             cx.subscribe(&txn_text, |f, i, ev: &InputEvent, cx| {
                 if matches!(ev, InputEvent::Change) {
@@ -178,11 +181,8 @@ impl Finance {
                     cx.notify();
                 }
             }),
-            cx.subscribe(&extra_text, |_, _, ev: &InputEvent, cx| {
-                if matches!(ev, InputEvent::Change) {
-                    cx.notify();
-                }
-            }),
+            cx.subscribe(&extra_text, what_if),
+            cx.subscribe(&rate_text, what_if),
         ];
         Self {
             api,
@@ -203,6 +203,8 @@ impl Finance {
             holding_sort: Sort::down("value"),
             account: String::new(),
             all_holdings: false,
+            one_account: String::new(),
+            statement: Default::default(),
             split: "holdings",
             compare: None,
             stock_compare: None,
@@ -214,8 +216,10 @@ impl Finance {
             range: "1Y",
             lent: None,
             worth_range: "1Y",
-            what_if: Default::default(),
+            what_if: false,
             extra_text,
+            rate_text,
+            slip_password,
             forms: vec![],
             income_year: None,
             stock_range: "1Y",
@@ -224,6 +228,7 @@ impl Finance {
             all_companies: false,
             txn: TxnFilter::default(),
             txn_text,
+            txn_years: 1,
             note: None,
             chart: chart::cursor(cx),
             scroll: ScrollHandle::new(),
@@ -525,10 +530,16 @@ impl Finance {
         self.page = page;
         self.leave_forms(cx);
         self.all_rows = false;
-        self.what_if = Default::default();
+        self.what_if = false;
+        self.txn_years = 1;
         top.put(&self.scroll);
         self.load_indexes(cx);
         cx.notify();
+    }
+
+    pub fn open_account(&mut self, id: String, cx: &mut Context<Self>) {
+        self.one_account = id;
+        self.open_page(Some("account"), cx);
     }
 
     pub fn open(&mut self, key: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -543,9 +554,12 @@ impl Finance {
     }
 
     pub fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.detail.take().is_none() && self.page.take().is_some() {
-            self.leave_forms(cx);
-            self.view_top.put(&self.scroll);
+        if self.detail.take().is_none() {
+            // An account and a statement stand behind Accounts.
+            let over = matches!(self.page, Some("account" | "statement")).then_some("accounts");
+            if self.page.is_some() {
+                self.open_page(over, cx);
+            }
         }
         self.focus.focus(window, cx);
         cx.notify();
@@ -575,32 +589,6 @@ impl Finance {
                     f.load(cx);
                 }
                 Err(e) => f.say(format!("Sync not started: {e}"), cx),
-            });
-        })
-        .detach();
-    }
-
-    // Asks for IB activity statements and adds them one after the other.
-    pub fn add_statement(&mut self, cx: &mut Context<Self>) {
-        let pick = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: true,
-            prompt: Some("Add".into()),
-        });
-        let api = self.api.clone();
-        cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = pick.await else { return };
-            let _ = this.update(cx, |f, cx| f.say("Adding the statement…", cx));
-            let said = cx
-                .background_spawn(async move {
-                    let said = paths.iter().map(|p| send_statement(&api, p));
-                    said.collect::<Vec<_>>().join("\n")
-                })
-                .await;
-            let _ = this.update(cx, |f, cx| {
-                f.say(said, cx);
-                f.load(cx);
             });
         })
         .detach();
@@ -671,11 +659,26 @@ impl Finance {
             };
         }
         match self.view {
+            _ if self.page == Some("statement") => None,
             "overview" | "portfolio" if !self.mine() => None,
             "overview" => of("my finances", &self.personal),
             "portfolio" => of("the portfolio", &self.data),
             "watchlist" => of("the watchlist", &self.market),
             _ => of("markets", &self.world).or_else(|| of("the watchlist", &self.market)),
+        }
+    }
+
+    // The failed sync that makes the numbers of this page old.
+    fn sync_failure(&self) -> Option<rules::SyncFailure> {
+        let now = now_ms();
+        if self.detail.is_some() || self.page == Some("statement") {
+            return None;
+        }
+        match self.view {
+            "overview" | "portfolio" if self.mine() => rules::accounts_failure(&self.data.data.as_ref()?.accounts, now),
+            "watchlist" => market::market_failure(self.market.data.as_ref()?, now),
+            "markets" => markets::world::world_failure(self.world.data.as_ref()?, now),
+            _ => None,
         }
     }
 
@@ -687,12 +690,17 @@ impl Finance {
         } else {
             self.detail_scroll.at(detail)
         };
-        Spot::new(&[self.view, self.page.unwrap_or_default(), detail], top)
+        let account = if self.page == Some("account") {
+            self.one_account.as_str()
+        } else {
+            ""
+        };
+        Spot::new(&[self.view, self.page.unwrap_or_default(), detail, account], top)
     }
 
     pub fn go_to(&mut self, spot: &Spot, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let parts = spot.parts();
-        let [view, page, detail] = parts.as_slice() else {
+        let [view, page, detail, account] = parts.as_slice() else {
             return false;
         };
         let Some(view) = rules::VIEWS.iter().map(|v| v.0).find(|v| v == view) else {
@@ -703,7 +711,8 @@ impl Finance {
         if self.view != view {
             self.set_view(view, cx);
         }
-        if self.page != page {
+        if self.page != page || self.one_account != *account && page == Some("account") {
+            (*account).clone_into(&mut self.one_account);
             self.open_page(page, cx);
         }
         if detail.is_empty() {

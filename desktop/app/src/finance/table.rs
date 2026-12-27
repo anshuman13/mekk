@@ -7,15 +7,16 @@ use gpui_kit::component::ElementExt;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use crate::theme::in_view::card_rows;
+use crate::finance::view::{LINE_H, told};
+use crate::theme::in_view::rows_in_view;
 use crate::theme::menu::{Entry, on_right_click};
 use crate::theme::{Colors, tokens};
 use crate::theme::{Theme, kit};
 
 const WIDE: Pixels = px(700.);
-// A row of two lines, on every tab of Finance; one of a single line is `tokens::ROW_H`.
-pub const ROW_H: Pixels = tokens::H_ROW_TWO;
 const GAP: Pixels = tokens::SPACE_16;
+// How far a row reaches past the headings, for its hover.
+const REACH: Pixels = tokens::SPACE_8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Sort {
@@ -41,7 +42,7 @@ impl Sort {
             up: if self.by == col.key {
                 !self.up
             } else {
-                col.width.is_none()
+                col.width.is_none() || col.words
             },
         }
     }
@@ -69,6 +70,7 @@ pub struct Column {
     // None for the first column, whose text stands at the left.
     width: Option<Pixels>,
     wide_only: bool,
+    words: bool,
 }
 
 impl Column {
@@ -78,6 +80,7 @@ impl Column {
             key,
             width: None,
             wide_only: false,
+            words: false,
         }
     }
 
@@ -87,12 +90,19 @@ impl Column {
             key,
             width: Some(width),
             wide_only: false,
+            words: false,
         }
     }
 
     // Left out of a narrow table.
     pub const fn wide_only(mut self) -> Self {
         self.wide_only = true;
+        self
+    }
+
+    // Its text stands at the left, as no number does.
+    pub const fn words(mut self) -> Self {
+        self.words = true;
         self
     }
 
@@ -107,6 +117,7 @@ impl Column {
     fn cell(&self) -> Div {
         let cell = div().flex().items_center().min_w_0();
         match self.width {
+            Some(w) if self.words => cell.flex_none().w(w),
             Some(w) => cell.flex_none().w(w).justify_end(),
             None => cell.flex_1(),
         }
@@ -119,16 +130,14 @@ pub struct Row {
     pub cells: Vec<AnyElement>,
 }
 
-// A number at the right of its column, with a muted one under it.
-pub fn number(text: impl Into<SharedString>, color: Hsla, under: Option<String>, c: &Colors) -> AnyElement {
-    div()
-        .flex()
-        .flex_col()
-        .items_end()
+// A number at the right of its column. What it leaves out is under the mouse.
+pub fn number(text: impl Into<SharedString>, color: Hsla, more: Option<String>) -> AnyElement {
+    let el = div()
         .whitespace_nowrap()
-        .child(div().text_color(color).child(text.into()))
-        .children(under.map(|u| div().text_size(tokens::TEXT_SMALL).text_color(c.fg_muted).child(u)))
-        .into_any_element()
+        .font_features(tokens::even_digits())
+        .text_color(color)
+        .child(text.into());
+    told("fn-number", div().child(el), more)
 }
 
 type Pick = Rc<dyn Fn(Sort, &mut Window, &mut App)>;
@@ -184,7 +193,7 @@ impl Table {
         self
     }
 
-    // A last line in the card, such as "Show all 40".
+    // A last line under the rows, such as "Show all 40".
     pub fn foot(mut self, el: Option<impl IntoElement>) -> Self {
         self.foot = el.map(IntoElement::into_any_element);
         self
@@ -202,7 +211,7 @@ fn heading(col: &Column, sort: Sort, pick: &Pick, day: Option<&str>, c: &Colors)
         kit::icon(name, tokens::ICON_SMALL, c.fg_strong)
     });
     // The arrow stands on the side away from the numbers, so the label keeps their edge.
-    let (before, after) = if col.width.is_some() {
+    let (before, after) = if col.width.is_some() && !col.words {
         (arrow, None)
     } else {
         (None, arrow)
@@ -225,31 +234,32 @@ impl RenderOnce for Table {
         let c = Theme::of(cx).c;
         let wide = window.use_keyed_state(self.id.clone(), cx, |_, _| true);
         let is_wide = *wide.read(cx);
-        let (columns, draw, menu, n) = (self.columns, self.draw, self.menu, self.n);
+        let (columns, draw, menu) = (self.columns, self.draw, self.menu);
         let head = columns
             .iter()
             .filter(|col| is_wide || !col.wide_only)
             .map(|col| heading(col, self.sort, &self.pick, self.day.as_deref(), &c));
-        let rows = card_rows(self.n, ROW_H, kit::ROW_PAD, true, &c, move |i, window, cx| {
+        let rows = rows_in_view(self.n, LINE_H, move |i, window, cx| {
             let row = draw(i, window, cx);
             let cells = columns
                 .iter()
                 .zip(row.cells)
-                .filter(|(col, _)| is_wide || !col.wide_only)
-                .map(|(col, cell)| col.cell().child(cell));
+                .enumerate()
+                .filter(|(_, (col, _))| is_wide || !col.wide_only)
+                // Each cell has a name of its own for what is under the mouse.
+                .map(|(at, (col, cell))| col.cell().id(("fn-cell", at)).child(cell));
             let row = row
                 .frame
                 .flex()
                 .items_center()
                 .gap(GAP)
-                .h(ROW_H)
-                .px(kit::ROW_PAD)
+                .h(LINE_H)
+                .px(REACH)
+                .rounded(tokens::R_CONTROL)
+                .text_size(tokens::TEXT_SMALL)
                 .children(cells);
             match menu.as_ref().and_then(|of| of(i)) {
-                // The card rounds only a row that stands in it by itself.
-                Some((key, entries)) => {
-                    on_right_click(&key, kit::round_ends(row, i == 0, i + 1 == n), Rc::new(entries))
-                }
+                Some((key, entries)) => on_right_click(&key, row, Rc::new(entries)),
                 None => row.into_any_element(),
             }
         });
@@ -257,28 +267,21 @@ impl RenderOnce for Table {
             .id(self.id)
             .flex()
             .flex_col()
-            .gap(tokens::SPACE_4)
+            .mx(-REACH)
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(GAP)
-                    // The rows' padding and the card's border.
-                    .px(kit::ROW_PAD + px(1.))
+                    .h(tokens::H_LIST)
+                    .px(REACH)
                     .whitespace_nowrap()
-                    .text_size(tokens::TEXT_SMALL)
+                    .text_size(tokens::TEXT_META)
                     .text_color(c.fg_muted)
                     .children(head),
             )
-            .child(kit::card(&c).child(rows).children(self.foot.map(|foot| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .when(self.n > 0, |d| {
-                        d.child(div().ml(kit::ROW_PAD).h(tokens::LINE).bg(c.border))
-                    })
-                    .child(foot)
-            })))
+            .child(rows)
+            .children(self.foot)
             .on_prepaint(move |b, _, cx| {
                 let now = b.size.width >= WIDE;
                 if *wide.read(cx) != now {

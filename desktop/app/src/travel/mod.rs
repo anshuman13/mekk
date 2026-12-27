@@ -2,10 +2,10 @@
 // home address, Find in calendar and Ask an agent. Data comes from the server's travel routes; the
 // page opens on the trip under way or the next one until Back shows the list.
 pub mod data;
+mod forms;
 pub mod rules;
 #[cfg(test)]
 mod tests;
-mod forms;
 mod trip;
 mod view;
 

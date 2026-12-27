@@ -384,7 +384,7 @@ pub fn no_trades(txns: &[Txn], now: i64) -> Option<String> {
     }
     let since = txns.iter().map(|t| t.date.as_str()).min();
     let since = since.map_or(" yet".into(), |day| format!(" since {}", day_text(day, now)));
-    Some(format!("No buys or sells{since}. Older ones come from an IB statement"))
+    Some(format!("No buys or sells{since}. Older ones come from a statement"))
 }
 
 fn nok_rate(t: &Txn) -> Option<f64> {
