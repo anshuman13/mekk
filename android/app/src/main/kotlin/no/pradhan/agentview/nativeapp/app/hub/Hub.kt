@@ -82,6 +82,7 @@ import no.pradhan.agentview.nativeapp.codex.ReplyDesk
 import no.pradhan.agentview.nativeapp.codex.SendWait
 import no.pradhan.agentview.nativeapp.codex.Unsaved
 import no.pradhan.agentview.nativeapp.codex.board.BoardPlace
+import no.pradhan.agentview.nativeapp.codex.board.BoardWaits
 import no.pradhan.agentview.nativeapp.codex.board.SketchChanges
 import no.pradhan.agentview.nativeapp.codex.meetings.after.AfterState
 import no.pradhan.agentview.nativeapp.codex.meetings.parseResolved
@@ -352,6 +353,9 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
     val setup = SetupState(viewModelScope, SetupApi(api))
 
     val elsewhere = ElsewhereNow({ origin.value }) { api.waitsElsewhere() }
+
+    // What of the tasks of the Board waits for you.
+    val boardWaits = BoardWaits({ origin.value }) { api.boardWaits() }
 
     // The notification kinds that are on, read from Android's channels; notifyOn is any of them.
     val noticesOn = MutableStateFlow(notifier.kindsOn())

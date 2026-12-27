@@ -4,7 +4,7 @@ use hubstore::sync::{new_capture, text};
 use serde_json::{Value, json};
 
 use super::Shell;
-use super::board_tests::{cards, on_board, open};
+use super::board_tests::{cards, in_columns, on_board, open};
 use super::open_file_tests::{go, window};
 use crate::hub::tasks;
 use crate::sidebar::Page;
@@ -31,6 +31,7 @@ fn has(answer: &Value, parts: &[&str]) {
 #[gpui_kit::test]
 fn an_open_card_reads_with_its_id(cx: &mut TestAppContext) {
     let (shell, cx) = on_board(&["Print labels", "Read the opening hours"], cx);
+    in_columns(&shell, cx);
     let id = |title: &str, cx: &mut VisualTestContext| {
         let all = cards(&shell, cx);
         text(all.iter().find(|r| text(r, "title") == title).unwrap(), "id").to_owned()

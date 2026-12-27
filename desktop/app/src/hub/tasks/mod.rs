@@ -38,12 +38,14 @@ use hubstore::sync::{Row, text};
 use serde_json::{Value, json};
 
 use super::Hub;
+use super::board::rules::CARD;
 use super::home::{OpenMeeting, sentence};
 use super::long::LongList;
 use super::memo::Memo;
 use super::memory::OpenSession;
 use super::rows::{deleted, key, live, title_of};
 use super::search::recent::Recents;
+use super::search::{Open, rules::Kind};
 use super::undo::Note;
 use super::wiki::AskChat;
 use crate::held::Field;
@@ -182,6 +184,7 @@ pub fn pickable(r: &Row) -> bool {
 
 impl EventEmitter<AllOfToday> for Tasks {}
 impl EventEmitter<OpenMeeting> for Tasks {}
+impl EventEmitter<Open> for Tasks {}
 impl EventEmitter<OpenSession> for Tasks {}
 impl EventEmitter<AskChat> for Tasks {}
 
@@ -450,6 +453,16 @@ impl Tasks {
         self.note.clear();
         if let Some(q) = self.query(cx).filter(|q| !q.trim().is_empty()) {
             self.recent.update(cx, |r, cx| r.searched(&q, cx));
+        }
+        // A task of the Board has its page there.
+        if text(row, "status") == CARD {
+            cx.emit(Open {
+                kind: Kind::Board,
+                profile: text(row, "profile").to_owned(),
+                id: text(row, "id").to_owned(),
+                said: None,
+            });
+            return cx.notify();
         }
         self.leave_task(cx);
         let over = self.path().into_iter().chain([(self.title(), self.view)]).collect();

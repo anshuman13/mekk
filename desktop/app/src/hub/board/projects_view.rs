@@ -1,22 +1,24 @@
-// How the Projects page draws: the table of projects, and one project with the table of its tasks.
+// How the Projects page draws, and the page of one project with its tasks.
 use std::rc::Rc;
 
 use gpui_kit::component::input::{Enter, Input, Textarea};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::projects::{ProjectDrag, ROW_H, table_tasks};
-use super::rules::{Card, FIRST_COLUMN, Progress, Project, State};
+use super::find::done_row;
+use super::first::TaskRow;
+use super::projects::{ProjectDrag, ROW_H, done_tasks, table_tasks};
+use super::rules::{Card, FIRST_COLUMN, NO_PROJECT, Progress, Project, State, column_label, project_label};
 use super::task_view::plain;
-use super::view::{nudge, status_mark, thin, titled};
+use super::view::{nudge, thin};
 use super::{Board, Shown};
+use crate::hub::lead::foot;
+use crate::hub::long::in_home;
 use crate::theme::Colors;
-use crate::theme::press::on;
+use crate::theme::press::{Look, edged, on, press};
 use crate::theme::{Theme, kit, menu, tokens};
-use tilework_gpui::Breadcrumbs;
+use tilework_gpui::{Breadcrumbs, Button};
 
-const TASKS_W: Pixels = px(70.);
-const STATUS_W: Pixels = px(98.);
 const HEAD_H: Pixels = tokens::ROW_H;
 
 // The hexagon of a project, which fills as its tasks get done.
@@ -46,28 +48,29 @@ fn line() -> Div {
         .rounded(tokens::R_CONTROL)
 }
 
-// The cells after the name: a number, then the status.
-fn cells(n: impl IntoElement, status: impl IntoElement) -> [Div; 2] {
-    [
-        div().flex().flex_none().justify_end().w(TASKS_W).child(n),
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(tokens::SPACE_8)
-            .w(STATUS_W)
-            .pl(tokens::SPACE_24)
-            .child(status),
-    ]
+// The status of a project: its mark and the word.
+pub(super) fn state_el(p: &Progress, c: &Colors) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(tokens::SPACE_8)
+        .text_color(c.fg)
+        .child(project_mark(p, c))
+        .child(p.state.label())
 }
 
-fn table_head(count: &'static str, c: &Colors) -> Div {
-    line()
+// The heads of a table of projects, whose rows have `side` at both ends.
+pub(super) fn table_head(side: Pixels, c: &Colors) -> Div {
+    div()
+        .flex()
+        .items_center()
         .h(HEAD_H)
+        .px(side)
         .text_size(tokens::TEXT_SMALL)
         .text_color(c.fg_muted)
         .child(div().flex_1().child("Name"))
-        .children(cells(count, "Status"))
+        .child("Status")
 }
 
 fn name_el(name: String, c: &Colors) -> Div {
@@ -80,8 +83,13 @@ fn name_el(name: String, c: &Colors) -> Div {
         .child(name)
 }
 
-fn percent_el(p: &Progress) -> Div {
-    div().child(format!("{}%", p.percent()))
+// A row of a project's page. A task and the row over the done ones know whether they are the first and the last.
+enum Line {
+    Top,
+    Task(Box<Card>, bool, bool),
+    Done(bool, bool, bool),
+    Empty,
+    End,
 }
 
 impl Board {
@@ -168,24 +176,26 @@ impl Board {
             .projects
             .list
             .view(cx.processor(move |b: &mut Self, at: usize, _, cx| b.project_line(&all.list[at], at, cx)));
-        page.child(table_head("Tasks", &c).flex_none()).children(field).child(
-            div()
-                .relative()
-                .flex_1()
-                .min_h_0()
-                // Before the rows see the move, so the place is the end while the pointer is under them all.
-                .on_drag_move(cx.listener(move |b, e: &DragMoveEvent<ProjectDrag>, _, cx| {
-                    let p = e.event.position;
-                    b.projects.over = e.bounds.contains(&p).then_some(n);
-                    if b.projects.over.is_some() {
-                        b.projects.list.scroll_by(nudge(p.y, e.bounds.top(), e.bounds.bottom()));
-                    }
-                    cx.notify();
-                }))
-                .on_drop(cx.listener(|b, d: &ProjectDrag, _, cx| b.drop_project(d, cx)))
-                .child(list)
-                .child(thin("projects-bar", self.projects.list.bar(), &c)),
-        )
+        page.child(table_head(tokens::SPACE_8 + tokens::SPACE_12, &c).flex_none())
+            .children(field)
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    // Before the rows see the move, so the place is the end while the pointer is under them all.
+                    .on_drag_move(cx.listener(move |b, e: &DragMoveEvent<ProjectDrag>, _, cx| {
+                        let p = e.event.position;
+                        b.projects.over = e.bounds.contains(&p).then_some(n);
+                        if b.projects.over.is_some() {
+                            b.projects.list.scroll_by(nudge(p.y, e.bounds.top(), e.bounds.bottom()));
+                        }
+                        cx.notify();
+                    }))
+                    .on_drop(cx.listener(|b, d: &ProjectDrag, _, cx| b.drop_project(d, cx)))
+                    .child(list)
+                    .child(thin("projects-bar", self.projects.list.bar(), &c)),
+            )
     }
 
     fn project_line(&self, p: &Project, at: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -199,15 +209,7 @@ impl Board {
             .when(on, |d| kit::picked(d, false, &c))
             .when(!on, |d| d.hover(move |d| d.bg(hover)))
             .child(name_el(p.name.clone(), &c))
-            .children(cells(
-                p.progress.total.to_string(),
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(tokens::SPACE_8)
-                    .child(project_mark(&p.progress, &c))
-                    .child(percent_el(&p.progress)),
-            ))
+            .child(state_el(&p.progress, &c))
             .on_drag(ProjectDrag(name.clone()), |d, _, _, cx| {
                 let name = d.0.clone();
                 cx.new(|_| kit::Dragged::new(name))
@@ -238,40 +240,52 @@ impl Board {
 
     fn project_el(&mut self, name: &str, shown: &Rc<Shown>, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
-        let progress = Progress::of(table_tasks(shown));
-        let left = progress.total > progress.done;
-        let build = left.then(|| {
-            kit::button("project-build", "Build", &c)
-                .debug_selector(|| "project-build".into())
-                .on_click(cx.listener(|b, _, _, cx| b.build(cx)))
-        });
+        let root = if self.projects.on { "Projects" } else { "Board" };
         let path = Breadcrumbs::new("project-path")
-            .step("Projects", on(cx, |b, window, cx| b.close_project(window, cx)))
-            .here(name.to_owned());
-        let place = div()
-            .flex()
-            .items_center()
-            .gap(tokens::SPACE_8)
-            .min_w_0()
-            .child(path)
-            .child(project_mark(&progress, &c).flex_none());
-        let head = kit::page_bar(&c).child(place).children(build);
-        let tasks: Rc<Vec<Card>> = Rc::new(table_tasks(shown).cloned().collect());
+            .step(root, on(cx, |b, window, cx| b.close_project(window, cx)))
+            .here(project_label(name).to_owned());
+        let named = !name.is_empty();
+        let more = named.then(|| menu::more("project-more", self.project_menu(name, cx)));
+        let head = kit::page_bar(&c).child(div().min_w_0().child(path)).children(more);
+        let open: Vec<Card> = table_tasks(shown).cloned().collect();
+        let done = done_tasks(shown);
+        let shows = self.done_shows(shown);
+        let n = open.len();
+        let mut lines: Vec<Line> = vec![Line::Top];
+        let last = n + if done.is_empty() {
+            0
+        } else {
+            1 + if shows { done.len() } else { 0 }
+        };
+        let task = |i: usize, card: &Card| Line::Task(Box::new(card.clone()), i == 0, i + 1 == last);
+        lines.extend(open.iter().enumerate().map(|(i, card)| task(i, card)));
+        if !done.is_empty() {
+            lines.push(Line::Done(shows, n == 0, n + 1 == last));
+            let rows = done.iter().filter(|_| shows).enumerate();
+            lines.extend(rows.map(|(i, card)| task(n + 1 + i, card)));
+        }
+        if last == 0 {
+            lines.push(Line::Empty);
+        }
+        lines.push(Line::End);
         let title = self.projects.title.input.focus_handle(cx);
-        let mut rows = vec![("head".to_owned(), Some(title))];
-        rows.extend(tasks.iter().map(|card| (format!("task:{}", card.id), None)));
-        rows.push(("new".to_owned(), None));
-        let at = tasks.iter().position(|card| self.cursor.as_ref() == Some(&card.id));
-        self.projects.tasks.set(rows, at.map(|i| i + 1));
+        let rows = lines.iter().map(|l| match l {
+            Line::Top => ("head".to_owned(), named.then(|| title.clone())),
+            Line::Task(card, ..) => (format!("task:{}", card.id), None),
+            Line::Done(..) => ("done".to_owned(), None),
+            Line::Empty => ("empty".to_owned(), None),
+            Line::End => ("end".to_owned(), None),
+        });
+        let at = lines
+            .iter()
+            .position(|l| matches!(l, Line::Task(card, ..) if self.cursor.as_ref() == Some(&card.id)));
+        self.projects.tasks.set(rows.collect(), at);
+        let (lines, build) = (Rc::new(lines), named && n > 0);
         let list = self
             .projects
             .tasks
-            .view(cx.processor(move |b: &mut Self, at: usize, _, cx| match at {
-                0 => b.project_top(!tasks.is_empty(), cx),
-                at => match tasks.get(at - 1) {
-                    Some(card) => b.task_line(card, cx),
-                    None => b.new_line(cx),
-                },
+            .view(cx.processor(move |b: &mut Self, at: usize, _, cx| {
+                b.project_row(&lines[at], named, build, last > 0, cx).into_any_element()
             }));
         div().flex().flex_col().size_full().child(head).child(
             div()
@@ -283,8 +297,52 @@ impl Board {
         )
     }
 
-    // The name, what the project is for and the head of the table.
-    fn project_top(&self, any: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn project_row(&self, line: &Line, named: bool, build: bool, any: bool, cx: &mut Context<Self>) -> Div {
+        let c = Theme::of(cx).c;
+        let row = match line {
+            Line::Top => self.project_top(named, build, any, cx),
+            Line::Task(card, first, last) => {
+                let row = TaskRow {
+                    name: "project-task",
+                    card,
+                    under: None,
+                    end: Some(column_label(card.column).to_owned()),
+                    on: self.cursor.as_ref() == Some(&card.id),
+                    ends: (*first, *last),
+                };
+                self.task_row(row, &c, cx)
+            }
+            Line::Done(open, first, last) => {
+                let open = *open;
+                done_row("project-done", open, (*first, *last), &c, cx, move |b, _, cx| {
+                    b.projects.done = Some(!open);
+                    cx.notify();
+                })
+            }
+            Line::Empty => {
+                let new = self.new_in_project(Button::primary, cx);
+                div()
+                    .child(kit::empty_state(
+                        "project",
+                        "No tasks in this project",
+                        "A task here is something you want built.",
+                        &c,
+                    ))
+                    .child(foot([new]))
+            }
+            Line::End => div().h(tokens::SPACE_48),
+        };
+        in_home(row, px(0.))
+    }
+
+    fn new_in_project(&self, look: Look, cx: &mut Context<Self>) -> AnyElement {
+        press("project-new-task", "New task", look, false, cx, |b, window, cx| {
+            b.new_task(FIRST_COLUMN, window, cx);
+        })
+    }
+
+    // The name, what the project is for and what can be done with it.
+    fn project_top(&self, named: bool, build: bool, any: bool, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
         let field = |id: &'static str, field: Textarea, cx: &mut Context<Self>| {
             div()
@@ -297,64 +355,26 @@ impl Board {
                 }))
                 .child(plain(field))
         };
-        let title = Textarea::new(&self.projects.title.input)
-            .text_size(tokens::TEXT_PAGE_TITLE)
-            .line_height(tokens::LINE_TITLE)
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(c.fg_strong);
-        let summary = Textarea::new(&self.projects.summary.input).text_color(c.fg_muted);
+        let words = if named {
+            let title = Textarea::new(&self.projects.title.input)
+                .text_size(tokens::TEXT_PAGE_TITLE)
+                .line_height(tokens::LINE_TITLE)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(c.fg_strong);
+            let summary = Textarea::new(&self.projects.summary.input).text_color(c.fg_muted);
+            div()
+                .child(field("project-title", title, cx))
+                .child(field("project-summary", summary, cx).mt(tokens::SPACE_6))
+        } else {
+            div().child(kit::item_title(NO_PROJECT, &c))
+        };
+        let build = build.then(|| press("project-build", "Build", edged, false, cx, |b, _, cx| b.build(cx)));
+        // Without tasks the button stands under what says so.
+        let new = any.then(|| self.new_in_project(edged, cx));
         div()
-            .child(
-                div()
-                    .px(tokens::SPACE_16)
-                    .pt(tokens::SPACE_32)
-                    .pb(tokens::SPACE_24)
-                    .child(field("project-title", title, cx))
-                    .child(field("project-summary", summary, cx).mt(tokens::SPACE_6)),
-            )
-            .children(any.then(|| table_head("Subtasks", &c)))
-            .into_any_element()
-    }
-
-    fn task_line(&self, card: &Card, cx: &mut Context<Self>) -> AnyElement {
-        let c = Theme::of(cx).c;
-        let on = self.cursor.as_ref() == Some(&card.id);
-        let under = self.shown(cx).under(&card.id);
-        let (hover, id, title) = (c.list_hover, card.id.clone(), titled(card));
-        let any = under.total > 0;
-        let row = line()
-            .id(SharedString::from(format!("project-task-{id}")))
-            .debug_selector(|| format!("project-task-{title}"))
-            .cursor_pointer()
-            .when(on, |d| kit::picked(d, false, &c))
-            .when(!on, |d| d.hover(move |d| d.bg(hover)))
-            .child(name_el(title.clone(), &c))
-            .children(cells(
-                if any { under.total.to_string() } else { String::new() },
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(tokens::SPACE_8)
-                    .child(status_mark(card.column, &c))
-                    .children(any.then(|| percent_el(&under))),
-            ))
-            .on_click(cx.listener(move |b, _, window, cx| b.open(&id, window, cx)));
-        menu::on_right_click(&card.id, row, Rc::new(self.card_menu(card, &c, cx)))
-    }
-
-    fn new_line(&self, cx: &mut Context<Self>) -> AnyElement {
-        let c = Theme::of(cx).c;
-        let hover = c.list_hover;
-        let row = line()
-            .id("project-new-task")
-            .debug_selector(|| "project-new-task".into())
-            .gap(tokens::SPACE_8)
-            .text_color(c.fg_muted)
-            .cursor_pointer()
-            .hover(move |d| d.bg(hover))
-            .child(kit::icon("add", tokens::ICON_ROW, c.fg_muted))
-            .child("New task")
-            .on_click(cx.listener(|b, _, window, cx| b.new_task(FIRST_COLUMN, window, cx)));
-        div().pb(tokens::SPACE_24).child(row).into_any_element()
+            .pt(tokens::SPACE_32)
+            .pb(tokens::SPACE_24)
+            .child(words)
+            .children(any.then(|| foot(build.into_iter().chain(new))))
     }
 }

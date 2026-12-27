@@ -1,4 +1,4 @@
-// How the Board draws: the head with the project filter and the columns of cards, or the open task in their place.
+// How the Board draws: the page that is open, and the columns of cards with their head and project filter.
 use std::rc::Rc;
 
 use gpui_kit::base::{Scrollbar, ScrollbarMode};
@@ -7,10 +7,13 @@ use gpui_kit::*;
 
 use super::rules::{COLUMNS, Card, FIRST_COLUMN, Progress, column_label};
 use super::{Board, COLUMN_GAP, COLUMN_W, CONTEXT, CardDrag, Shown};
+use crate::hub::lead::foot;
 use crate::theme::Colors;
 use crate::theme::kit::Tip as _;
 use crate::theme::menu::{self, Entry};
+use crate::theme::press::{edged, press};
 use crate::theme::{Theme, kit, tokens};
+use tilework_gpui::Button;
 
 const HEAD_H: Pixels = tokens::ROW_H;
 // In a page narrower than this a task has its status and project under the title.
@@ -98,14 +101,12 @@ impl Board {
             let me = cx.entity().downgrade();
             Entry::toggle(label.to_string(), shown.project == project, move |window, cx| {
                 let _ = me.update(cx, |b, cx| {
-                    b.filter_by(project.clone(), window, cx);
+                    b.filter_by(project.clone(), cx);
                     b.keep_shown(window, cx);
                 });
             })
         };
-        // On Projects the tasks are those of one.
-        let all = (!self.projects.on).then(|| choice("All projects", None));
-        let mut entries: Vec<Entry> = all.into_iter().collect();
+        let mut entries = vec![choice("All projects", None)];
         entries.extend(
             shown
                 .projects
@@ -115,21 +116,36 @@ impl Board {
         menu::choose("board-filter", entries).round()
     }
 
+    // The search, a new task, and the menu with the other way to show the tasks.
+    pub(super) fn acts_el(&self, c: &Colors, cx: &mut Context<Self>) -> [AnyElement; 3] {
+        let find = kit::icon_button("board-search", "Find a task", "search", c)
+            .debug_selector(|| "board-search".into())
+            .tip("Find a task (/)")
+            .on_click(cx.listener(|b, _, window, cx| b.open_find(window, cx)));
+        let new = press("board-new", "New task", edged, false, cx, |b, window, cx| {
+            b.new_task(FIRST_COLUMN, window, cx);
+        });
+        let columns = self.view.columns;
+        let (label, icon) = if columns {
+            ("Show as a list", "list-unordered")
+        } else {
+            ("Show in columns", "project")
+        };
+        let me = cx.entity().downgrade();
+        let other = Entry::new(label, icon, move |_, cx| {
+            let _ = me.update(cx, |b, cx| b.show_columns(!columns, cx));
+        });
+        let more = menu::more("board-more", vec![other]);
+        [find.into_any_element(), new, more.into_any_element()]
+    }
+
     fn head(&self, shown: &Shown, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
-        let new = kit::action("board-new", "New task", "add", &c)
-            .h(tokens::H_LIST)
-            .pr(tokens::SPACE_12)
-            .gap(tokens::SPACE_6)
-            .border_1()
-            .border_color(c.border_strong)
-            .font_weight(FontWeight::MEDIUM)
-            .on_click(cx.listener(|b, _, window, cx| b.new_task(FIRST_COLUMN, window, cx)));
         div()
             .flex()
             .flex_none()
             .items_center()
-            .gap(tokens::SPACE_12)
+            .gap(tokens::SPACE_8)
             .h(tokens::H_ROW_TWO)
             .pl(tokens::SPACE_16)
             .pr(tokens::SPACE_16)
@@ -142,7 +158,7 @@ impl Board {
             )
             .child(self.filter_el(shown, cx))
             .child(div().flex_1())
-            .child(new)
+            .children(self.acts_el(&c, cx))
     }
 
     fn card_el(&self, card: &Card, cx: &mut Context<Self>) -> AnyElement {
@@ -387,23 +403,28 @@ impl Board {
         ))
     }
 
-    fn empty_el(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn empty_el(&self, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
         let hub = self.hub.read(cx);
         let failed = hub.unsynced.is_some();
-        let text = "New tasks land in Unrefined backlog.";
-        let state = hub.empty_state("project", "No tasks yet", text, &c);
-        div()
-            .px(tokens::SPACE_16)
-            .pt(tokens::SPACE_8)
-            .child(state.when(!failed, |d| {
-                d.child(
-                    div().pt(tokens::SPACE_8).child(
-                        kit::primary("board-first", "New task", "add", &c)
-                            .on_click(cx.listener(|b, _, window, cx| b.new_task(FIRST_COLUMN, window, cx))),
-                    ),
-                )
-            }))
+        let state = hub.empty_state(
+            "project",
+            "No tasks yet",
+            "A task here is something you want built.",
+            &c,
+        );
+        div().child(state).children((!failed).then(|| {
+            foot([press(
+                "board-first",
+                "New task",
+                Button::primary,
+                false,
+                cx,
+                |b, window, cx| {
+                    b.new_task(FIRST_COLUMN, window, cx);
+                },
+            )])
+        }))
     }
 }
 
@@ -415,12 +436,16 @@ impl Render for Board {
             let narrow = self.room < NARROW;
             open.page.update(cx, |p, _| p.narrow = narrow);
             div().size_full().child(open.page.clone())
-        } else if self.projects.on {
+        } else if self.find.on {
+            self.find_el(&shown, cx)
+        } else if self.projects.on || self.projects.open.is_some() {
             self.projects_el(&shown, cx)
+        } else if !self.view.columns {
+            self.first_el(&shown, cx)
         } else {
             let empty = shown.cards.is_empty() && !self.hub.read(cx).reading();
             let body = if empty {
-                self.empty_el(cx)
+                self.empty_el(cx).px(tokens::SPACE_16).pt(tokens::SPACE_8)
             } else {
                 self.columns_el(&shown, cx)
             };
@@ -433,10 +458,10 @@ impl Render for Board {
             .id("board")
             .key_context(CONTEXT)
             .track_focus(&self.focus)
-            .on_action(cx.listener(|b, _: &super::Up, _, cx| b.step(0, -1, cx)))
-            .on_action(cx.listener(|b, _: &super::Down, _, cx| b.step(0, 1, cx)))
-            .on_action(cx.listener(|b, _: &super::Left, _, cx| b.step(-1, 0, cx)))
-            .on_action(cx.listener(|b, _: &super::Right, _, cx| b.step(1, 0, cx)))
+            .on_action(cx.listener(|b, _: &super::Up, window, cx| b.step(0, -1, window, cx)))
+            .on_action(cx.listener(|b, _: &super::Down, window, cx| b.step(0, 1, window, cx)))
+            .on_action(cx.listener(|b, _: &super::Left, window, cx| b.step(-1, 0, window, cx)))
+            .on_action(cx.listener(|b, _: &super::Right, window, cx| b.step(1, 0, window, cx)))
             .on_action(cx.listener(|b, _: &super::MoveUp, _, cx| b.shift(0, -1, cx)))
             .on_action(cx.listener(|b, _: &super::MoveDown, _, cx| b.shift(0, 1, cx)))
             .on_action(cx.listener(|b, _: &super::MoveLeft, _, cx| b.shift(-1, 0, cx)))
@@ -444,6 +469,11 @@ impl Render for Board {
             .on_action(cx.listener(|b, _: &super::Open, window, cx| {
                 if b.task.is_none() {
                     b.enter(window, cx);
+                }
+            }))
+            .on_action(cx.listener(|b, _: &super::FindTask, window, cx| {
+                if !b.projects.on {
+                    b.open_find(window, cx);
                 }
             }))
             .on_action(cx.listener(Self::back))

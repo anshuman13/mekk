@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use hubstore::sync::{Row, text};
 use serde_json::Value;
 
+use crate::hub::board::rules::{CARD, column_of};
 use crate::hub::heard::SaidHit;
 use crate::hub::jobs::rules::job_name;
 use crate::hub::meetings::decisions::{self, with_words};
@@ -157,6 +158,8 @@ pub struct Hit {
     pub when: Option<String>,
     pub state: Option<String>,
     pub done: bool,
+    // A task of the Board.
+    pub card: bool,
     pub title_hits: Vec<usize>,
     pub snippet_hits: Vec<usize>,
 }
@@ -209,7 +212,11 @@ pub struct Data<'a> {
 }
 
 pub fn is_task(r: &Row) -> bool {
-    !deleted(r) && (finished(r) || !["dismissed", "point", "raised", "goal", "project"].contains(&text(r, "status")))
+    // Dropped tasks of the Board show nowhere.
+    let dropped = text(r, "status") == CARD && column_of(r.get("board").and_then(Value::as_str)).is_none();
+    !deleted(r)
+        && !dropped
+        && (finished(r) || !["dismissed", "point", "raised", "goal", "project"].contains(&text(r, "status")))
 }
 
 fn task_hit(r: &Row, query: &str, now: i64) -> Hit {
@@ -225,6 +232,7 @@ fn task_hit(r: &Row, query: &str, now: i64) -> Hit {
         when: None,
         state: hit_state(r, now, |at| due_when(at, now), |at| day(at, now)),
         done: finished(r),
+        card: text(r, "status") == CARD,
         title_hits,
         snippet_hits,
     }
@@ -419,6 +427,8 @@ pub fn transcript_hits(said: &[SaidHit], meetings: &[Row], plain: &str, people: 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
     Task,
+    // A task of the Board.
+    Board,
     Meeting,
     // A meeting, at one of its decisions.
     Decision,
@@ -432,6 +442,7 @@ impl Kind {
     pub fn name(self) -> &'static str {
         match self {
             Kind::Task => "task",
+            Kind::Board => "board",
             Kind::Meeting => "meeting",
             Kind::Decision => "decision",
             Kind::Wiki => "wiki",
@@ -443,6 +454,7 @@ impl Kind {
     pub fn from_name(name: &str) -> Option<Self> {
         [
             Kind::Task,
+            Kind::Board,
             Kind::Meeting,
             Kind::Decision,
             Kind::Wiki,

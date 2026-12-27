@@ -71,8 +71,7 @@ impl TaskPage {
             step("task-next", "arrow-down", "Next", 1, at < n),
             step("task-previous", "arrow-up", "Previous", -1, at > 1),
         ];
-        let root = if self.seen.on_projects { "Projects" } else { "Board" };
-        let mut path = Breadcrumbs::new("task-path").step(root, on(cx, |_, _, cx| cx.emit(TaskEvent::Root)));
+        let mut path = Breadcrumbs::new("task-path").step(self.seen.root, on(cx, |_, _, cx| cx.emit(TaskEvent::Root)));
         if let Some(name) = &self.seen.from {
             path = path.step(name.clone(), on(cx, |_, _, cx| cx.emit(TaskEvent::Close)));
         }
@@ -90,7 +89,7 @@ impl TaskPage {
                     .place
                     .map(|(at, n)| div().flex_none().text_color(c.fg_muted).child(format!("{at} / {n}"))),
             )
-            .children((!self.is_new()).then_some(steps).into_iter().flatten())
+            .children(self.seen.place.is_some().then_some(steps).into_iter().flatten())
     }
 
     fn written(&self, field: &str) -> String {

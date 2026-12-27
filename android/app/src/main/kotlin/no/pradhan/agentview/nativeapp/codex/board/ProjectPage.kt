@@ -1,16 +1,14 @@
 package no.pradhan.agentview.nativeapp.codex.board
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -18,10 +16,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -31,9 +28,7 @@ import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.InlineField
 import io.github.anshuman13.tilework.MenuItem
-import io.github.anshuman13.tilework.OneLine
 import io.github.anshuman13.tilework.PageHeader
-import io.github.anshuman13.tilework.ROW_TITLE_LINES
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
@@ -43,7 +38,6 @@ import kotlinx.coroutines.delay
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.openNew
 import no.pradhan.agentview.nativeapp.codex.CodexState
-import no.pradhan.agentview.nativeapp.ui.StageMark
 import no.pradhan.agentview.nativeapp.codex.Row as ItemRow
 
 // What the project is for. It is saved after a pause in the typing and when the page closes, and follows another device
@@ -78,47 +72,15 @@ private fun Summary(stored: String, readOnly: Boolean, onSave: (String) -> Unit)
     )
 }
 
-// A task with its status at the end, which opens the statuses, and how far its subtasks are.
-@Composable
-private fun ProjectTask(card: ItemRow, under: List<ItemRow>, onMove: (() -> Unit)?, onOpen: () -> Unit) = Row(
-    Modifier.fillMaxWidth().heightIn(min = Tokens.rowOne),
-    verticalAlignment = Alignment.CenterVertically
-) {
-    Box(
-        Modifier.weight(1f).heightIn(min = Tokens.rowOne)
-            .clickable(role = Role.Button, onClickLabel = "Open", onClick = onOpen)
-            .padding(horizontal = Tokens.listPad, vertical = Tokens.sp4),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        OneLine(
-            card.title?.ifBlank { null } ?: "Untitled",
-            inRow = true,
-            popup = false,
-            lines = ROW_TITLE_LINES
-        )
-    }
-    val column = card.column ?: Column.Unrefined
-    val tap = if (onMove == null) {
-        Modifier
-    } else {
-        Modifier.clickable(role = Role.Button, onClickLabel = "Change status", onClick = onMove)
-    }
-    Box(tap.heightIn(min = Tokens.rowOne).padding(end = Tokens.listPad), contentAlignment = Alignment.CenterStart) {
-        StatusCell(if (under.isEmpty()) null else progressOf(under).percent) {
-            StageMark(column.stage, desc = column.label)
-        }
-    }
-}
-
-// One project: its name, what it is for, its tasks and Build, which writes the prompt in a new chat and leaves sending
-// it to you.
+// The page of a project, or of the tasks without one, whose name is "": what it is for, its open tasks with the done
+// ones folded under them, and Build, which writes the prompt in a new chat and leaves sending it to you.
 @Composable
 internal fun ProjectPage(hub: Hub, st: CodexState, name: String, to: ProjectLinks) {
     val act = remember(hub) { ProjectActions(hub.codex, hub::notify) }
     val cards = remember(hub) { BoardActions(hub.codex, hub::notify) }
     val rows = hub.board.rows(st.items)
     val project = rows.list.firstOrNull { it.name == name }
-    if (project == null) {
+    if (project == null && name.isNotEmpty()) {
         Column(Modifier.fillMaxSize()) {
             PageHeader("Project", onBack = to.back)
             EmptyState("This project is gone", small = false)
@@ -127,7 +89,7 @@ internal fun ProjectPage(hub: Hub, st: CodexState, name: String, to: ProjectLink
     }
     var renaming by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf<String?>(null) }
-    val tasks = rows.tasksOf(name)
+    val (tasks, done) = rows.tasksOf(name) to rows.doneOf(name)
     val menu: @Composable (() -> Unit) -> Unit = { close ->
         MenuItem("Rename", "edit", {
             close()
@@ -139,20 +101,16 @@ internal fun ProjectPage(hub: Hub, st: CodexState, name: String, to: ProjectLink
         }
     }
     Column(Modifier.fillMaxSize()) {
-        ItemHeader(to.back, menu.takeUnless { hub.readOnly })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = Tokens.sp12)) {
-            Column(Modifier.padding(horizontal = Tokens.listPad)) {
-                Text(name, Modifier.semantics { heading() }, style = Type.title, color = palette.fgStrong)
+        ItemHeader(to.back, menu.takeUnless { hub.readOnly || project == null })
+        val move = { card: ItemRow -> moving = card.key }
+        val add = { to.add(name) }.takeUnless { hub.readOnly }
+        ProjectTasks(tasks, done, move.takeUnless { hub.readOnly }, to.open, add, Modifier.weight(1f)) {
+            Text(projectLabel(name), Modifier.semantics { heading() }, style = Type.title, color = palette.fgStrong)
+            if (project != null) {
                 Summary(rows.rowOf(project)?.text.orEmpty(), hub.readOnly) { act.summary(name, it) }
             }
-            val add = { to.add(name) }
-            ListHead("Tasks", "New task", add.takeUnless { hub.readOnly })
-            tasks.forEach { card ->
-                val move = { moving = card.key }
-                ProjectTask(card, rows.subtasks(card), move.takeUnless { hub.readOnly }) { to.open(card) }
-            }
         }
-        if (!hub.readOnly) {
+        if (project != null && !hub.readOnly && tasks.isNotEmpty()) {
             Box(
                 Modifier.aboveSnacks(hub.shell.snackFloor)
                     .padding(start = Tokens.listPad, top = Tokens.sp4, end = Tokens.listPad, bottom = Tokens.sp8)
@@ -162,14 +120,57 @@ internal fun ProjectPage(hub: Hub, st: CodexState, name: String, to: ProjectLink
                     { hub.openNew { buildText(name, tasks) } },
                     Modifier.fillMaxWidth(),
                     ButtonVariant.Filled,
-                    ButtonSize.Lg,
-                    enabled = tasks.any { it.column != Column.Done }
+                    ButtonSize.Lg
                 )
             }
         }
     }
     if (renaming) RenameDialog(name, act, { renaming = false }, to.renamed)
-    tasks.firstOrNull { it.key == moving }?.let { card ->
+    (tasks + done).firstOrNull { it.key == moving }?.let { card ->
         StatusSheet(card.column, { cards.move(card, it) }) { moving = null }
     }
 }
+
+// The done tasks are folded away each time the project opens, unless all are done.
+@Composable
+private fun ProjectTasks(
+    tasks: List<ItemRow>,
+    done: List<ItemRow>,
+    onMove: ((ItemRow) -> Unit)?,
+    onOpen: (ItemRow) -> Unit,
+    onAdd: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    head: @Composable () -> Unit
+) {
+    var shows by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val open = shows ?: tasks.isEmpty()
+    val row = @Composable { card: ItemRow ->
+        val column = card.column ?: Column.Unrefined
+        BoardRow(card, column, null, onMove?.let { { it(card) } }, { onOpen(card) }, end = column.label, opens = true)
+    }
+    val none = tasks.isEmpty() && done.isEmpty()
+    LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = Tokens.sp12)) {
+        item(key = "head") {
+            Column(Modifier.padding(horizontal = Tokens.listPad).padding(bottom = Tokens.sp8)) {
+                head()
+                if (onAdd != null && !none) {
+                    Button("New task", onAdd, Modifier.padding(top = Tokens.sp6), ButtonVariant.Outlined)
+                }
+            }
+        }
+        if (none) item(key = "none") { NoTasks(onAdd) }
+        items(tasks, key = { it.key }) { row(it) }
+        if (done.isEmpty()) return@LazyColumn
+        item(key = "done") { DoneRow(open) { shows = !open } }
+        if (open) items(done, key = { it.key }) { row(it) }
+    }
+}
+
+@Composable
+private fun NoTasks(onAdd: (() -> Unit)?) = EmptyState(
+    "No tasks in this project",
+    Modifier.padding(top = Tokens.sp24),
+    hint = "A task here is something you want built.",
+    icon = "project",
+    action = onAdd?.let { add -> { Button("New task", add, variant = ButtonVariant.Filled) } }
+)

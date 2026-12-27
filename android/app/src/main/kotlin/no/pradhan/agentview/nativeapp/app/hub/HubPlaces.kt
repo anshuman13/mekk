@@ -1,12 +1,17 @@
 package no.pradhan.agentview.nativeapp.app.hub
 
+import no.pradhan.agentview.nativeapp.app.CARD_ROUTE
 import no.pradhan.agentview.nativeapp.app.CHAT_ROUTE
+import no.pradhan.agentview.nativeapp.app.History
+import no.pradhan.agentview.nativeapp.app.PROJECT_ROUTE
 import no.pradhan.agentview.nativeapp.app.Place
 import no.pradhan.agentview.nativeapp.app.Tab
+import no.pradhan.agentview.nativeapp.app.menu.listRoute
 import no.pradhan.agentview.nativeapp.chat.buildpage.hasBuildPage
 import no.pradhan.agentview.nativeapp.chat.work.buildView
 import no.pradhan.agentview.nativeapp.chat.work.chatBuild
 import no.pradhan.agentview.nativeapp.codex.CodexState
+import no.pradhan.agentview.nativeapp.codex.Row
 
 fun Hub.go(to: Place) = move { it.go(to) }
 
@@ -64,3 +69,15 @@ internal fun isGone(route: String, st: CodexState): Boolean {
     val key = route.substringAfter(':').substringBefore('#')
     return st.loaded && rows.none { it.key == key && !it.deleted }
 }
+
+private val BOARD = Place(listRoute("board"))
+
+// A task that is done closes to the Board, wherever it was opened, and a subtask to its task, which is not done yet.
+fun Hub.cardDone(parent: Row?) = move { it.doneTo(parent?.key) }
+
+internal fun History.doneTo(parent: String?) =
+    if (parent == null) {
+        backTo(BOARD) { it.route.startsWith(CARD_ROUTE) || it.route.startsWith(PROJECT_ROUTE) }
+    } else {
+        closeTo(Place(CARD_ROUTE + parent))
+    }

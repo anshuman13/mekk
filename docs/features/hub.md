@@ -529,26 +529,36 @@ To review also has the actions nobody took. There is no Not mine list, and a per
 
 A planning board of tasks in Unrefined, Backlog, In progress and Done. You move them by hand, and a
 build moves its own: to In progress when it starts and to Done when it is built (`server/src/board/builds.ts`). The rules are in
-`shared/board/board.ts` and `shared/board/sketch.ts` with `shared/fixtures/board-*.json`.
+`shared/board/board.ts` and `shared/board/sketch.ts` with `shared/fixtures/board-*.json`. What the
+list shows and the search finds is in both apps (`rules.rs`, `BoardLogic.kt`).
 
-- A card is an `items` row with status `card`, so it syncs and shows in Search but not in Tasks or Today
+Both apps open it on a list: what waits for you with one button, the tasks in progress (five, then Show all) and the projects.
+The columns, on the phone a tab for each status, are behind its menu, and each device remembers the choice.
+
+- A card is an `items` row with status `card`, so it syncs and shows in Search, as Board, but not in Tasks or Today
 - The stored columns are `ideas`, `planned`, `building` and `done`. A missing or unknown value is Unrefined, `check` from
   before is In progress, and a card stored as `dropped` is not on the board
 - A new card lands in Unrefined, also when an agent makes it with the `board` tool; the plus of a column makes it there
 - The board has every card, work and personal; Show does not apply to it
 - A project is the card's `group_name`. It can have a row of its own, an `items` row with status `project`: `title` is its name,
   `text` what it is for and `board_order` its place. One that only cards name comes after those, by name, and gets its row when its
-  summary or place is changed. A rename writes the new name to all its cards, and Delete leaves them on the board without a project
+  summary or place is changed. The finished ones are last. It is Not started, In progress or Done. A rename writes the new name to all its cards, and Delete leaves them on the board without a project
 - What waits for you comes from `GET /api/board/waits` (`server/src/integrations/waiting/board.ts`): the builds and plans made from
   tasks of the Board, on all Macs that answer. A question comes first, then what was not built, what is built and a plan, and of two
   of a kind the one that waits longest. A build that ended goes once its chat was opened. A question of a build for the night is
   there at once, and a muted chat counts too
-- A task that a build put in Unrefined by itself has `idea` 1, until you open or move it
+- A task that a build put in Unrefined by itself has `idea` 1, until you open or move it. The one that waits longest is on top
+  when nothing else waits. While the Mac does not answer the top part is left out
+- Open tasks without a project stand under No project, after the open projects
+- Done, picked on the page of a task, closes it to the Board with Undo, wherever it was opened. A subtask goes back to its task
+- Find a task has every typed word in the title or the text, subtasks too. Those with all words in the title come first, then by
+  status. Done ones are folded under the month they were done, and open when only they match. When nothing matches, the words
+  become a task in Unrefined at once, with Undo, or go to Search
 - A card with `parent` is a subtask of that card and has its project. There is one level: a card whose parent is gone or is a
   subtask itself stands alone. Subtasks are on the page of their task and not on the board. They start in Unrefined
 - A project is as far as its tasks, and a task as its subtasks: the share that is done, rounded down. Its mark is grey before
   anything started, then yellow, and green when all are done. Nothing moves a task to Done by itself
-- The filter shows one project or all, and a new card gets the filtered project. The desktop keeps it on the Mac in
+- The filter of the columns shows one project or all, and a new card gets the filtered project. The desktop keeps it on the Mac in
   `gpui-board.json`, the phone in its own settings; the `briefs` row `board-view` of older versions is ignored
 - A card shows its title, its project and how many of its subtasks are done
 - In a card's text a sketch is a line of its own, `![Order](sketch:refunds/order)` (design and screen), and an image is
@@ -576,32 +586,37 @@ build moves its own: to In progress when it starts and to Done when it is built 
 - A build chat started on a card's spec in the card's repo links itself to the card (`server/src/board/link.ts`) and never
   moves it
 
-**Desktop** (`desktop/app/src/hub/board/`): the header has the project filter and New task. The four columns are 276 px wide and
+**Desktop** (`desktop/app/src/hub/board/`): the list is `first.rs`, with the search, New task and the menu beside the title. What
+waits is read every five seconds while the Board shows. The search (`find.rs`) opens with its icon, ⌘F or /. Its words, marked row
+and place stay until you leave the Board.
+
+Show in columns brings the four columns (`view.rs`), with the project filter in the header. They are 276 px wide and
 the board scrolls sideways when they do not fit. Each has its status mark, name, count and plus, and scrolls by itself; only the
 cards in view are drawn. A scroll bar always shows in a column with more cards than fit, and under the board when it is wider than
 the page. A card moves by drag, with ⌥ and an arrow, or by Status on its page, and each move has Undo. A drag near an
 edge scrolls the column or the board. Arrows move the cursor. A right click on a card has the four
 statuses and Delete, with Undo.
 
-A click or Enter opens the task as a page in place of the columns (`task.rs`): title and description, and Status and Project at
-the right. Its header has Board as the way back, the place in the column (`1 / 4`), and Next and Previous. The columns stand
-where they were on the way back. Both texts are saved while you type; when another device changed the same text, a line under the
+A click or Enter opens the task as a page (`task.rs`): title and description, and Status and Project at the right. Its header has
+the way back: the Board, with the project or the search it was opened from, or the page of a result. The list and the columns stand
+where they were on the way back. A task opened from the columns has its place there (`1 / 4`), and Next and Previous. Both texts are saved while you type; when another device changed the same text, a line under the
 field asks which one stays. The Project menu has New project, which asks for a name; a project
 is there as long as a task is in it. New task is the same page, empty, with Create task, which needs a title and waits while an
 image uploads. An image or a change that is on its way when you leave a task still ends up in it. What was typed there waits on
 this Mac until the task is made. Escape leaves a field first and then the page.
 
-While a task is open the sidebar lists the tasks (`nav.rs`): the project filter, then the four columns with their counts, one of
+While a task from the columns is open the sidebar lists the tasks (`nav.rs`): the project filter, then the four columns with their counts, one of
 them unfolded. A click opens a task, and up and down go to the next one. A filter that hides the open task opens the
 first it shows. The Mordin icon brings Mordin's pages back. In a page under 820px wide Status and Project stand under the title.
 
 Under the description are the subtasks, which fold away: a click opens one, a right click has the statuses and Delete, and the
 plus opens a field that makes one with each Enter. A subtask has the way back to its task in the header and no Project.
 
-Projects (`projects.rs`, `projects_view.rs`) is a page under Board in the sidebar: a table with the name, the number of tasks and
-the status of each. A drag or ⌥ with an arrow moves one, and a right click has Rename and Delete, all with Undo. A click opens
-the project: its name and what it is for, both to type in, and a table of its tasks, those in progress first. Build starts a new
-chat with the open tasks in its box, not sent.
+Projects (`projects.rs`, `projects_view.rs`) is a page under Board in the sidebar: a table with the name and
+the status of each. A drag or ⌥ with an arrow moves one, a finished one only among the finished, and a right click has Rename and
+Delete, all with Undo. A click there or on the Board opens the project: its name and what it is for, both to type in, and its open
+tasks, those in progress first, with the done ones folded under Done. Build starts a new chat with the open tasks in its box, not
+sent.
 
 - A sketch in the description has a bar with its name, its versions and Larger, over a picture of the page in the app's theme
   (`pictures.rs`, made as the pictures of a build's drawings are). It shows the newest version until you pick another, and
@@ -622,10 +637,13 @@ chat with the open tasks in its box, not sent.
   a paste or a drop; a right click on one takes it out. Each goes under the line with the caret and the links already there, and
   typing goes on where it was (`shared/fixtures/task-line.json`)
 
-**Phone** (`codex/board/`): four tabs under the title (Unrefined, Backlog, In progress, Done) and one list of the chosen one, with
+**Phone** (`codex/board/`): the list is `BoardFirst.kt`, with the search, New task and the menu in the header. The search
+(`BoardFind.kt`) is a page of its own, whose words and place stay while a task is open over it.
+
+Show by status brings four tabs under the title (Unrefined, Backlog, In progress, Done) and one list of the chosen one, with
 only the rows in view drawn. The filter icon opens the projects in a sheet. The chosen one stands beside the title, and rows then
-leave their project out. A tap on a row's status mark opens the four statuses; a pick moves the task to the end of that tab, with
-Undo. The tab is remembered on the phone, and each tab keeps its scroll place while the app runs. Read-only mode only opens tasks.
+leave their project out. A tap on a row's status mark, or a long press on the row, opens the four statuses; a pick moves the task to the end of
+that status, with Undo. The tab is remembered on the phone, and each tab keeps its scroll place while the app runs. Read-only mode only opens tasks.
 
 A tap on the row opens the task as a page without the bottom bar (`TaskPage.kt`): title, Status and Project as chips that open a
 sheet, and the description. New project is on top of the Project sheet. Delete is in the menu, with Undo. Both texts are saved while you type, with the same question as on the
@@ -636,8 +654,8 @@ typed there waits on this phone until the task is made, which then shows on top 
 Under the description are the subtasks (`Subtasks.kt`): a tap opens one, a tap on its mark has the statuses, and the plus asks for
 a name.
 
-Projects (`ProjectsPage.kt`) is in the menu under Board: a list with the mark and percent of each. A long press has Move up, Move
-down, Rename and Delete. A tap opens the project (`ProjectPage.kt`): its name, what it is for, its tasks with a plus, and Build,
+Projects (`ProjectsPage.kt`) is in the menu under Board: a list with the mark and status of each. A long press has Move up, Move
+down, Rename and Delete. A tap opens the project (`ProjectPage.kt`): its name, what it is for, New task, its open tasks with the done ones folded under Done, and Build,
 which opens a new chat with the open tasks in its box, not sent. Rename and Delete are in its menu.
 
 - A sketch shows its top in a square, live in the web view that a design has there (`SketchFigure.kt`), with the same versions,

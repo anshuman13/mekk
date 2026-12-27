@@ -223,15 +223,7 @@ impl LongList {
 // A row in the page's centred column, `above` below the one before it. The outer block takes the list's width, which a
 // flex row does not.
 pub fn in_column(row: impl IntoElement, above: Pixels) -> Div {
-    div().child(
-        div()
-            .w_full()
-            .max_w(kit::COLUMN_W)
-            .mx_auto()
-            .px(tokens::SPACE_32)
-            .pt(above)
-            .child(row),
-    )
+    within(kit::COLUMN_W, row, above)
 }
 
 // The column of a page that is read: its text, and the sides of the page.
@@ -239,9 +231,18 @@ pub const TEXT_W: Pixels = px(640. + 2. * 32.);
 
 // The same in the narrower column of a page that is read.
 pub fn in_text(row: impl IntoElement, above: Pixels) -> Div {
+    within(TEXT_W, row, above)
+}
+
+// The same as wide as Home.
+pub fn in_home(row: impl IntoElement, above: Pixels) -> Div {
+    within(tokens::W_READING, row, above)
+}
+
+fn within(width: Pixels, row: impl IntoElement, above: Pixels) -> Div {
     let row = div()
         .w_full()
-        .max_w(TEXT_W)
+        .max_w(width)
         .mx_auto()
         .px(tokens::SPACE_32)
         .pt(above)

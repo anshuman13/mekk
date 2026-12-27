@@ -13,6 +13,7 @@ use super::repeat::{is_repeat, repeat_words};
 use super::rules::{check_items, task_origin};
 use super::search::search_tasks;
 use crate::format::capital;
+use crate::hub::board::rules::CARD;
 use crate::hub::home::{draft_of, due_at, has_time, late_for};
 use crate::hub::rows::{asked, deleted, finished, key, shown_title, status_time, who};
 use crate::hub::search::rules::is_task;
@@ -584,6 +585,9 @@ pub fn row_end(r: &Row, end: End, now: i64) -> Option<String> {
     }
     if text(r, "status") == "note" {
         return Some("Note".into());
+    }
+    if text(r, "status") == CARD {
+        return Some("Board".into());
     }
     if end == End::First {
         let first = old::since(r);

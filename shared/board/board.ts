@@ -1,5 +1,6 @@
 // The planning board's rules, also in Android (codex/board/BoardLogic.kt) and the desktop app (hub/board/rules.rs).
-// Cases in shared/fixtures/board-moves.json and board-view.json run on all sides.
+// Cases in shared/fixtures/board-moves.json and board-view.json run on all sides,
+// those of `first`, `idea` and board-find.json only in the two apps.
 
 // The stored values, in order: Unrefined, Backlog, In progress, Done.
 export const COLUMNS = ['ideas', 'planned', 'building', 'done'] as const;
@@ -65,7 +66,8 @@ export const percentOf = (p: Progress) => (p.total ? Math.floor((100 * p.done) /
 export type ProjectRow = { id: string; title: string | null; board_order: number | null; made: number };
 export type Project = { name: string; row: string | null; progress: Progress };
 
-// The list of projects: those with a row in their order, then the others by name. Subtasks do not count.
+// The list of projects: those with a row in their order, then the others by name, and the finished ones
+// last. Subtasks do not count.
 export function projectList(rows: ProjectRow[], cards: BoardCard[]): Project[] {
   const tasks = cards.filter((c) => columnOf(c.board) && !parentOf(cards, c));
   const at = (r: ProjectRow) => r.board_order ?? 0;
@@ -75,27 +77,30 @@ export function projectList(rows: ProjectRow[], cards: BoardCard[]): Project[] {
     if (name && !own.has(name)) own.set(name, r.id);
   }
   const names = [...own.keys(), ...projects(tasks).filter((n) => !own.has(n))];
-  return names.map((name) => ({
+  const all = names.map((name) => ({
     name,
     row: own.get(name) ?? null,
     progress: progressOf(tasks.filter((c) => projectOf(c.group_name) === name)),
   }));
+  const over = (p: Project) => Number(p.progress.state === 'done');
+  return all.sort((a, b) => over(a) - over(b));
 }
 
 // What a device remembers of the Board. A view saved before the projects has other fields, which are left out.
-export type BoardView = { project: string | null };
+// columns: it shows the columns (the tabs on the phone) in place of the list.
+export type BoardView = { project: string | null; columns: boolean };
 
 export function readView(text: string | null | undefined): BoardView {
   try {
-    const project = JSON.parse(text ?? '{}')?.project;
-    return { project: typeof project === 'string' ? projectOf(project) : null };
+    const { project, columns } = JSON.parse(text ?? '{}') ?? {};
+    return { project: typeof project === 'string' ? projectOf(project) : null, columns: columns === true };
   } catch {
-    return { project: null };
+    return { project: null, columns: false };
   }
 }
 
 // The project to filter by: a remembered one that is gone shows all.
-export const shownProject = (cards: BoardCard[], view: BoardView, rows: string[] = []) =>
+export const shownProject = (cards: BoardCard[], view: Pick<BoardView, 'project'>, rows: string[] = []) =>
   view.project && projects(cards, rows).includes(view.project) ? view.project : null;
 
 export const sortCards = <C extends BoardCard>(cards: C[]): C[] =>
@@ -112,7 +117,11 @@ export function dropOrder(others: BoardCard[], index: number): number {
 }
 
 // Each column's shown cards in order. Subtasks are on the page of their task.
-export function viewCards<C extends BoardCard>(cards: C[], view: BoardView, rows: string[] = []): Record<Column, C[]> {
+export function viewCards<C extends BoardCard>(
+  cards: C[],
+  view: Pick<BoardView, 'project'>,
+  rows: string[] = [],
+): Record<Column, C[]> {
   const project = shownProject(cards, view, rows);
   const columns: Record<Column, C[]> = { ideas: [], planned: [], building: [], done: [] };
   for (const c of sortCards(cards)) {

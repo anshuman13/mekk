@@ -344,6 +344,7 @@ impl HubSearch {
             Pick::Hit(group, h) => {
                 let h = *h;
                 match (group, h.page.clone()) {
+                    ("tasks", _) if h.card => (Kind::Board, h),
                     ("tasks", Some(page)) => (Kind::Meeting, Hit { id: page, ..h }),
                     ("tasks", None) => (Kind::Task, h),
                     ("wiki", Some(page)) => (Kind::Wiki, Hit { id: page, ..h }),

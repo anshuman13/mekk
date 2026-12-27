@@ -51,56 +51,80 @@
       "name": "nothing saved shows all",
       "text": null,
       "expected": {
-        "project": null
+        "project": null,
+        "columns": false
       }
     },
     {
       "name": "a remembered project",
       "text": "{\"project\":\"Checkout\"}",
       "expected": {
-        "project": "Checkout"
+        "project": "Checkout",
+        "columns": false
+      }
+    },
+    {
+      "name": "the columns are kept",
+      "text": "{\"project\":\"Checkout\",\"columns\":true}",
+      "expected": {
+        "project": "Checkout",
+        "columns": true
+      }
+    },
+    {
+      "name": "columns that are not true",
+      "text": "{\"columns\":\"yes\"}",
+      "expected": {
+        "project": null,
+        "columns": false
       }
     },
     {
       "name": "a view from before the projects",
       "text": "{\"layout\":\"list\",\"rows\":\"repo\",\"order\":\"priority\",\"period\":\"all\",\"fields\":[\"tags\"],\"hidden\":[\"check\"],\"limits\":{\"ideas\":3},\"repo\":\"/src/app\"}",
       "expected": {
-        "project": null
+        "project": null,
+        "columns": false
       }
     },
     {
       "name": "a blank project",
       "text": "{\"project\":\" \"}",
       "expected": {
-        "project": null
+        "project": null,
+        "columns": false
       }
     },
     {
       "name": "a project that is not text",
       "text": "{\"project\":4}",
       "expected": {
-        "project": null
+        "project": null,
+        "columns": false
       }
     },
     {
       "name": "a list",
       "text": "[1]",
       "expected": {
-        "project": null
+        "project": null,
+        "columns": false
       }
     },
     {
       "name": "null",
       "text": "null",
       "expected": {
-        "project": null
+        "project": null,
+        "columns": false
       }
     },
     {
       "name": "unreadable text",
       "text": "{not json",
       "expected": {
-        "project": null
+        "project": null,
+        "columns": false
       }
     }
   ],
@@ -366,7 +390,7 @@
   ],
   "overview": [
     {
-      "name": "rows in their order, then names without a row",
+      "name": "rows in their order, then names without a row, the finished ones last",
       "rows": [
         {
           "id": "r1",
@@ -434,14 +458,6 @@
       ],
       "expected": [
         {
-          "name": "Prices",
-          "row": "r2",
-          "done": 1,
-          "total": 1,
-          "state": "done",
-          "percent": 100
-        },
-        {
           "name": "Till",
           "row": "r1",
           "done": 2,
@@ -472,6 +488,14 @@
           "total": 1,
           "state": "todo",
           "percent": 0
+        },
+        {
+          "name": "Prices",
+          "row": "r2",
+          "done": 1,
+          "total": 1,
+          "state": "done",
+          "percent": 100
         }
       ]
     },
@@ -507,6 +531,177 @@
       "rows": [],
       "cards": [],
       "expected": []
+    }
+  ],
+  "first": [
+    {
+      "name": "open projects, tasks without one, then the finished projects",
+      "rows": [
+        {
+          "id": "r1",
+          "title": "Price tags",
+          "board_order": 0
+        },
+        {
+          "id": "r2",
+          "title": "Till",
+          "board_order": 1
+        },
+        {
+          "id": "r3",
+          "title": "New",
+          "board_order": 2
+        }
+      ],
+      "cards": [
+        {
+          "id": "a",
+          "board": "done",
+          "group_name": "Price tags"
+        },
+        {
+          "id": "b",
+          "board": "done",
+          "group_name": "Till"
+        },
+        {
+          "id": "c",
+          "board": "planned",
+          "group_name": "Till"
+        },
+        {
+          "id": "d",
+          "board": "planned",
+          "group_name": null
+        },
+        {
+          "id": "e",
+          "board": "done",
+          "group_name": " "
+        },
+        {
+          "id": "f",
+          "board": "ideas",
+          "group_name": null,
+          "parent": "c"
+        }
+      ],
+      "expected": [
+        [
+          "Till",
+          "In progress"
+        ],
+        [
+          "New",
+          "Not started"
+        ],
+        [
+          "",
+          "Not started"
+        ],
+        [
+          "Price tags",
+          "Done"
+        ]
+      ]
+    },
+    {
+      "name": "a task without a project is worked on",
+      "rows": [],
+      "cards": [
+        {
+          "id": "a",
+          "board": "check",
+          "group_name": null
+        },
+        {
+          "id": "b",
+          "board": "ideas",
+          "group_name": null
+        }
+      ],
+      "expected": [
+        [
+          "",
+          "In progress"
+        ]
+      ]
+    },
+    {
+      "name": "only done ones without a project",
+      "rows": [],
+      "cards": [
+        {
+          "id": "a",
+          "board": "done",
+          "group_name": null
+        },
+        {
+          "id": "b",
+          "board": "ideas",
+          "group_name": "Till"
+        }
+      ],
+      "expected": [
+        [
+          "Till",
+          "Not started"
+        ]
+      ]
+    },
+    {
+      "name": "nothing yet",
+      "rows": [],
+      "cards": [],
+      "expected": []
+    }
+  ],
+  "idea": [
+    {
+      "name": "the oldest one that is still in Unrefined",
+      "cards": [
+        {
+          "id": "a",
+          "board": "planned",
+          "idea": 1,
+          "made": 1
+        },
+        {
+          "id": "b",
+          "board": "ideas",
+          "idea": 1,
+          "made": 5
+        },
+        {
+          "id": "c",
+          "board": "ideas",
+          "idea": 1,
+          "made": 3
+        },
+        {
+          "id": "d",
+          "board": "ideas",
+          "made": 2
+        }
+      ],
+      "expected": "c"
+    },
+    {
+      "name": "without a mark there is none",
+      "cards": [
+        {
+          "id": "a",
+          "board": "ideas",
+          "made": 1
+        },
+        {
+          "id": "b",
+          "board": "ideas",
+          "idea": 0,
+          "made": 2
+        }
+      ],
+      "expected": null
     }
   ]
 }

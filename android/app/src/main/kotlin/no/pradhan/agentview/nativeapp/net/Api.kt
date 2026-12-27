@@ -431,6 +431,7 @@ class Api(
 
     // What waits on the other Macs and what ended on all, for the cards of the brief, and a press on such a card.
     suspend fun waitsElsewhere(): String = get("/api/waiting/others")
+    suspend fun boardWaits(): String = get("/api/board/waits")
     suspend fun pressElsewhere(body: String) = post("/api/waiting/press", body)
 
     // The message of the morning goes from your other devices.

@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 use super::body::{Placed, placed};
 use super::refine::kept_text;
 use super::rules::{
-    Card, Grid, State, column_of, drop_order, link_parents, project_list, project_of, projects, read_view,
-    shown_project, sort_cards, view_cards, view_json,
+    Card, Grid, State, column_of, drop_order, find, first_idea, first_projects, link_parents, place_of, project_list,
+    project_of, projects, read_view, shown_project, sort_cards, view_cards, view_json,
 };
 use super::sketch::{DrawnScreen, PartKind, image_line, read_parts, sketch_line, write_parts};
 use super::{Board, OpenTask};
@@ -30,14 +30,15 @@ fn card(v: &Value) -> Option<Card> {
     let board = v["board"].as_str().map(str::to_string);
     Some(Card {
         id: v["id"].as_str().unwrap_or_default().to_string(),
-        row: Default::default(),
-        title: String::new(),
+        row: v.as_object().cloned().unwrap_or_default(),
+        title: v["title"].as_str().unwrap_or_default().to_string(),
         column: column_of(board.as_deref())?,
         board,
         board_order: v["board_order"].as_f64(),
         project: project_of(v["group_name"].as_str()),
         parent: v["parent"].as_str().map(str::to_string),
         made: v["made"].as_i64().unwrap_or(0),
+        idea: v["idea"] == 1,
     })
 }
 
@@ -83,7 +84,7 @@ fn board_view() {
     }
     for c in list(&f["read"]) {
         let got = read_view(c["text"].as_str());
-        assert_eq!(view_json(got.as_deref()), c["expected"], "{}", c["name"]);
+        assert_eq!(view_json(&got), c["expected"], "{}", c["name"]);
     }
     for c in list(&f["projects"]) {
         let got = projects(&cards(&c["cards"]), &rows(&c["rows"]));
@@ -106,6 +107,16 @@ fn board_view() {
             .collect();
         assert_eq!(json!(got), c["expected"], "{}", c["name"]);
     }
+    for c in list(&f["first"]) {
+        let cs = cards(&c["cards"]);
+        let got = first_projects(&project_list(&rows(&c["rows"]), &cs), &cs);
+        let got: Vec<Value> = got.iter().map(|p| json!([p.name, p.progress.state.label()])).collect();
+        assert_eq!(json!(got), c["expected"], "{}", c["name"]);
+    }
+    for c in list(&f["idea"]) {
+        let cs = cards(&c["cards"]);
+        assert_eq!(json!(first_idea(&cs).map(|c| &c.id)), c["expected"], "{}", c["name"]);
+    }
     for c in list(&f["cards"]) {
         let cs = cards(&c["cards"]);
         let names = projects(&cs, &rows(&c["rows"]));
@@ -113,6 +124,27 @@ fn board_view() {
         for (col, got) in view_cards(&cs, project.as_deref()) {
             assert_eq!(ids(&got), c["columns"][col], "{} {col}", c["name"]);
         }
+    }
+}
+
+#[test]
+fn board_find() {
+    let f = fixture("board-find");
+    let all = cards(&f["cards"]);
+    for c in list(&f["find"]) {
+        let got = find(&all, c["query"].as_str().unwrap(), f["now"].as_i64().unwrap());
+        let title = |id: &Option<String>| {
+            let parent = all.iter().find(|c| Some(&c.id) == id.as_ref());
+            parent.map(|p| p.title.clone())
+        };
+        let open: Vec<Value> = got
+            .open
+            .iter()
+            .map(|c| json!([c.id, place_of(c, title(&c.parent).as_deref())]))
+            .collect();
+        assert_eq!(json!(open), c["open"], "{}", c["name"]);
+        let done: Vec<Value> = got.done.iter().map(|(month, cs)| json!([month, ids(cs)])).collect();
+        assert_eq!(json!(done), c["done"], "{}", c["name"]);
     }
 }
 

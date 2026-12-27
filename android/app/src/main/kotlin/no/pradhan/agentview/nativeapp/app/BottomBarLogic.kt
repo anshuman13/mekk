@@ -30,7 +30,10 @@ const val SAVED_ROUTE = "saved"
 const val CARD_ROUTE = "card:"
 const val NEW_CARD = CARD_ROUTE + "new"
 
-// A project by its name.
+// The search for a task of the Board.
+const val FIND_CARD = CARD_ROUTE + "find"
+
+// A project by its name, without one the tasks that have none.
 const val PROJECT_ROUTE = "project:"
 
 // A chat and the pages over it.

@@ -8,6 +8,9 @@ use serde_json::{Value, json};
 use super::Shell;
 use super::open_file_tests::{go, state, window};
 use crate::hub::board;
+use crate::hub::board::rules::read_view;
+use crate::hub::search::Open;
+use crate::hub::search::rules::Kind;
 use crate::sidebar::Page;
 
 const LINK: &str = "![Order](sketch:refunds/order)";
@@ -28,6 +31,13 @@ pub fn on_board<'a>(titles: &[&str], cx: &'a mut TestAppContext) -> (Entity<Shel
 fn new_task(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     let board = shell.read_with(cx, |s, _| s.board.clone());
     cx.update(|window, cx| board.update(cx, |b, cx| b.new_task("ideas", window, cx)));
+    cx.run_until_parked();
+}
+
+// The columns in place of the list, as its menu does.
+pub fn in_columns(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+    let board = shell.read_with(cx, |s, _| s.board.clone());
+    board.update(cx, |b, cx| b.show_columns(true, cx));
     cx.run_until_parked();
 }
 
@@ -125,6 +135,7 @@ fn the_text_around_a_sketch_is_kept(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn next_and_previous_walk_the_column(cx: &mut TestAppContext) {
     let (shell, cx) = on_board(&["Second", "First"], cx);
+    in_columns(&shell, cx);
     open(&shell, "First", cx);
     assert_eq!(task(&shell, cx)["place"], json!([1, 2]));
     click("task-next", cx);
@@ -137,6 +148,7 @@ fn next_and_previous_walk_the_column(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_tasks_are_listed_beside_an_open_one(cx: &mut TestAppContext) {
     let (shell, cx) = on_board(&["Second", "First"], cx);
+    in_columns(&shell, cx);
     assert!(cx.debug_bounds("board-nav-Second").is_none());
     open(&shell, "First", cx);
     click("board-nav-Second", cx);
@@ -183,7 +195,7 @@ fn a_task_made_in_a_project_is_in_it(cx: &mut TestAppContext) {
     cx.simulate_input("Work without a network");
     click("task-create", cx);
     let list = state(&shell, cx)["board"]["projects"]["list"].clone();
-    assert_eq!(list, json!([{ "name": "Till", "tasks": 1, "percent": 0 }]));
+    assert_eq!(list, json!([{ "name": "Till", "status": "Not started" }]));
     // The way back from the task is its project, and from there the table.
     click("project-task-Work without a network", cx);
     assert_eq!(task(&shell, cx)["project"], "Till");
@@ -227,6 +239,7 @@ fn projects_move_and_a_new_name_goes_to_the_tasks(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_subtask_is_under_its_task_and_not_on_the_board(cx: &mut TestAppContext) {
     let (shell, cx) = on_board(&["Print labels"], cx);
+    in_columns(&shell, cx);
     open(&shell, "Print labels", cx);
     click("subtask-add", cx);
     cx.simulate_input("Pick the products");
@@ -253,4 +266,148 @@ fn a_subtask_is_under_its_task_and_not_on_the_board(cx: &mut TestAppContext) {
     assert_eq!(task(&shell, cx)["title"], "Print labels");
     press("escape", cx);
     assert_eq!(task(&shell, cx), Value::Null);
+}
+
+fn board(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Value {
+    state(shell, cx)["board"].clone()
+}
+
+fn done(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+    let board = shell.read_with(cx, |s, _| s.board.clone());
+    cx.update(|window, cx| board.update(cx, |b, cx| b.choose_status("done", window, cx)));
+    cx.run_until_parked();
+}
+
+fn undo(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+    let board = shell.read_with(cx, |s, _| s.board.clone());
+    board.update(cx, |b, cx| b.undo_last(cx));
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn done_goes_to_the_board_and_undo_brings_the_task_back(cx: &mut TestAppContext) {
+    let (shell, cx) = on_projects(cx);
+    new_project("Till", cx);
+    click("project-new-task", cx);
+    cx.simulate_input("Print a receipt");
+    click("task-create", cx);
+    click("project-task-Print a receipt", cx);
+    done(&shell, cx);
+    let now = state(&shell, cx);
+    assert_eq!((&now["page"], &now["board"]["task"]), (&json!("board"), &Value::Null));
+    assert_eq!(now["board"]["projects"]["open"], Value::Null);
+    assert_eq!(now["board"]["note"], "Moved to Done");
+    assert_eq!(now["board"]["first"], json!([["Till", "Done"]]));
+    undo(&shell, cx);
+    assert_eq!(board(&shell, cx)["first"], json!([["Till", "Not started"]]));
+}
+
+#[gpui_kit::test]
+fn a_subtask_that_is_done_goes_back_to_its_task(cx: &mut TestAppContext) {
+    let (shell, cx) = on_board(&["Print labels"], cx);
+    open(&shell, "Print labels", cx);
+    click("subtask-add", cx);
+    cx.simulate_input("Pick the products");
+    press("enter", cx);
+    press("escape", cx);
+    click("subtask-Pick the products", cx);
+    done(&shell, cx);
+    assert_eq!(task(&shell, cx)["title"], "Print labels");
+}
+
+#[gpui_kit::test]
+fn back_from_a_found_task_keeps_the_words(cx: &mut TestAppContext) {
+    let (shell, cx) = on_board(&["Print labels", "Print prices", "Open on Sunday"], cx);
+    press("/", cx);
+    cx.simulate_input("print");
+    let hits = json!({ "words": "print", "hits": ["Print prices", "Print labels"] });
+    assert_eq!(board(&shell, cx)["find"], hits);
+    press("down down enter", cx);
+    assert_eq!(task(&shell, cx)["title"], "Print labels");
+    press("escape", cx);
+    assert_eq!((&board(&shell, cx)["find"], &task(&shell, cx)), (&hits, &Value::Null));
+    // The words become a task when none has them.
+    click("board-find", cx);
+    press("cmd-a", cx);
+    cx.simulate_input("Voucher by phone");
+    click("find-make", cx);
+    assert_eq!(task(&shell, cx)["title"], "Voucher by phone");
+    undo(&shell, cx);
+    assert_eq!(task(&shell, cx), Value::Null);
+    assert_eq!(cards(&shell, cx).len(), 3);
+}
+
+#[gpui_kit::test]
+fn a_result_of_search_opens_on_the_board_and_back_returns(cx: &mut TestAppContext) {
+    let (shell, cx) = on_board(&["Print labels"], cx);
+    let id = text(&cards(&shell, cx)[0], "id").to_owned();
+    cx.update(|_, cx| crate::hub::search::init(cx));
+    go(&shell, Page::HubSearch, cx);
+    cx.simulate_input("labels");
+    press("enter", cx);
+    let now = state(&shell, cx);
+    assert_eq!(
+        (&now["page"], &now["board"]["task"]["title"]),
+        (&json!("board"), &json!("Print labels"))
+    );
+    press("escape", cx);
+    let now = state(&shell, cx);
+    assert_eq!(
+        (&now["page"], &now["hubSearch"]["query"]),
+        (&json!("hub-search"), &json!("labels"))
+    );
+    assert_eq!(now["board"]["task"], Value::Null);
+    // One that is gone says so, and the results stay.
+    let gone = Open {
+        kind: Kind::Board,
+        profile: "work".into(),
+        id: format!("{id}-gone"),
+        said: None,
+    };
+    shell.update_in(cx, |s, window, cx| s.open_hit(&gone, window, cx));
+    cx.run_until_parked();
+    let now = state(&shell, cx);
+    assert_eq!(
+        (&now["page"], &now["note"]),
+        (&json!("hub-search"), &json!("This task was deleted"))
+    );
+}
+
+#[gpui_kit::test]
+fn a_task_without_a_project_is_two_presses_away(cx: &mut TestAppContext) {
+    let (shell, cx) = on_board(&["Change the lamp"], cx);
+    click("board-project-No project", cx);
+    click("project-task-Change the lamp", cx);
+    assert_eq!(task(&shell, cx)["title"], "Change the lamp");
+    // The list has no tasks in the side bar, and Back goes the same way.
+    assert!(cx.debug_bounds("board-nav-Change the lamp").is_none());
+    press("escape", cx);
+    assert_eq!(board(&shell, cx)["projects"]["open"], "");
+    press("escape", cx);
+    assert_eq!(board(&shell, cx)["projects"]["open"], Value::Null);
+}
+
+#[gpui_kit::test]
+fn a_task_opened_from_the_board_is_no_idea_any_more(cx: &mut TestAppContext) {
+    let (shell, cx) = on_board(&["Remind the customer"], cx);
+    let hub = shell.read_with(cx, |s, _| s.hub.clone());
+    let row = cards(&shell, cx).remove(0);
+    let patch = json!({ "idea": 1 }).as_object().cloned().unwrap();
+    hub.update(cx, |h, cx| h.update(row, patch, cx));
+    cx.run_until_parked();
+    open(&shell, "Remind the customer", cx);
+    assert_eq!(cards(&shell, cx)[0]["idea"], Value::Null);
+}
+
+#[gpui_kit::test]
+fn the_columns_are_remembered_beside_the_project(cx: &mut TestAppContext) {
+    let (shell, cx) = on_board(&["Print labels"], cx);
+    assert_eq!(board(&shell, cx)["shows"], "list");
+    in_columns(&shell, cx);
+    let kept = shell.read_with(cx, |s, _| {
+        std::fs::read_to_string(s.dir.join("gpui-board.json")).unwrap()
+    });
+    assert!(read_view(Some(&kept)).columns);
+    open(&shell, "Print labels", cx);
+    assert!(cx.debug_bounds("board-nav-Print labels").is_some());
 }

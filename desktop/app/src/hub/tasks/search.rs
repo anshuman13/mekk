@@ -216,6 +216,7 @@ pub fn match_hits(text: &str, query: &str) -> Vec<usize> {
 pub fn hit_state(row: &Row, now: i64, due: impl Fn(i64) -> String, day: impl Fn(i64) -> String) -> Option<String> {
     match text(row, "status") {
         "done" | "dismissed" => return Some(format!("Done {}", day(status_time(row)))),
+        "card" => return Some("Board".into()),
         "note" => return Some("Note".into()),
         "suggested" => return Some("To review".into()),
         "unassigned" => return Some("Unassigned".into()),

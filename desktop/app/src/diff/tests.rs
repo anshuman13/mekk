@@ -214,11 +214,13 @@ fn unchanged_lines_fold_away_from_the_changes() {
 
 #[test]
 fn a_patch_keeps_the_numbers_of_its_lines() {
+    // The mark, the line numbers of both sides and the text.
+    type Line = (String, Option<usize>, Option<usize>, String);
     #[derive(Deserialize)]
     struct Case {
         name: String,
         patch: String,
-        rows: Vec<Option<(String, Option<usize>, Option<usize>, String)>>,
+        rows: Vec<Option<Line>>,
     }
     for c in fixture::<Vec<Case>>("patch-rows") {
         let mark = |m| match m {

@@ -24,11 +24,14 @@ import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.IconBtn
+import io.github.anshuman13.tilework.MenuItem
+import io.github.anshuman13.tilework.MoreButton
 import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.TabItem
 import io.github.anshuman13.tilework.Tabs
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.palette
+import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.neverSynced
 import no.pradhan.agentview.nativeapp.ui.RetryLoad
@@ -40,10 +43,17 @@ private const val BONE_SHORT = 0.55f
 private const val BONE_PROJECT = 0.2f
 private const val BONE_PAIRS = 4
 
-private val TABS = Column.entries.map { TabItem(it.key, if (it == Column.Unrefined) "Unrefined" else it.label) }
+private val TABS = Column.entries.map { TabItem(it.key, it.label) }
 
-// Where the Board leads: a task, and a new one.
-class BoardLinks(val open: (ItemRow) -> Unit, val add: () -> Unit, val retry: () -> Unit)
+// Where the Board leads: a task, a new one, the search, a project, and the build or plan that waits.
+class BoardLinks(
+    val open: (ItemRow) -> Unit,
+    val add: () -> Unit,
+    val retry: () -> Unit,
+    val find: () -> Unit,
+    val project: (String) -> Unit,
+    val wait: (BoardWait) -> Unit
+)
 
 // Where a project leads: back, itself under a new name, a task, and a new task in it.
 class ProjectLinks(
@@ -53,18 +63,34 @@ class ProjectLinks(
     val add: (String) -> Unit
 )
 
+// Where the search leads. make is null when nothing may change.
+class FindLinks(
+    val back: () -> Unit,
+    val open: (ItemRow) -> Unit,
+    val make: ((String) -> Unit)?,
+    val everything: (String) -> Unit
+)
+
 @Composable
 internal fun BoardHeader(
     items: List<ItemRow>,
     place: BoardPlace,
     sheets: BoardSheets,
+    onFind: () -> Unit,
     onAdd: (() -> Unit)?,
     onMenu: () -> Unit
 ) {
     val project = place.rows(items).project
     PageHeader("Board", onMenu = onMenu, trailing = project) {
-        IconBtn("filter", "Filter by project", { sheets.filter = true }, on = project != null)
+        if (place.tabs) IconBtn("filter", "Filter by project", { sheets.filter = true }, on = project != null)
+        IconBtn("search", "Find a task", onFind)
         if (onAdd != null) IconBtn("add", "New task", onAdd)
+        MoreButton { close ->
+            MenuItem(if (place.tabs) "Show as a list" else "Show by status", "list-unordered", {
+                close()
+                place.showTabs(!place.tabs)
+            })
+        }
     }
 }
 
@@ -92,7 +118,7 @@ internal fun LoadingRows(what: String) = Column(
 
 // A list keeps its first row in place, so a task that lands above it at the top would stay out of sight.
 @Composable
-private fun StayAtTop(first: String?, list: LazyListState) = DisposableEffect(first, list) {
+internal fun StayAtTop(first: String?, list: LazyListState) = DisposableEffect(first, list) {
     if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0)
     onDispose {}
 }
@@ -124,19 +150,21 @@ private fun BoardList(
     }
 }
 
-// The Board: a tab for each status and one list of the tasks in it.
+// The Board: the list, or a tab for each status and one list of the tasks in it.
 @Composable
 internal fun BoardPage(
+    hub: Hub,
     st: CodexState,
-    readOnly: Boolean,
-    place: BoardPlace,
     act: BoardActions,
     sheets: BoardSheets,
     links: BoardLinks
 ) {
+    val (place, readOnly) = hub.board to hub.readOnly
     val rows = place.rows(st.items)
+    val lead = if (place.tabs) null else rememberLead(hub, rows, links)
+    val move = { card: ItemRow -> sheets.moving = card.key }
     Column(Modifier.fillMaxSize()) {
-        Tabs(TABS, place.tab.key, { key -> Column.of(key)?.let(place::open) }, pills = true)
+        if (place.tabs) Tabs(TABS, place.tab.key, { key -> Column.of(key)?.let(place::open) }, pills = true)
         when {
             !st.loaded -> LoadingRows("Loading tasks")
             neverSynced(
@@ -144,9 +172,10 @@ internal fun BoardPage(
             ) -> EmptyState("The Board could not be loaded", hint = "Your tasks are safe.", small = false) {
                 RetryLoad(links.retry)
             }
-            rows.all.isEmpty() -> EmptyState(
+            rows.all.isEmpty() && rows.list.isEmpty() -> EmptyState(
                 "No tasks yet",
-                hint = "New tasks land in Unrefined backlog.",
+                hint = "A task here is something you want built.",
+                icon = "project",
                 small = false,
                 action = if (readOnly) {
                     null
@@ -154,7 +183,8 @@ internal fun BoardPage(
                     { Button("New task", links.add, variant = ButtonVariant.Filled) }
                 }
             )
-            else -> BoardList(rows, place, readOnly, { sheets.moving = it.key }, links.open)
+            place.tabs -> BoardList(rows, place, readOnly, move, links.open)
+            else -> BoardFirst(rows, place, lead, move.takeUnless { readOnly }, links)
         }
     }
     if (sheets.filter) ProjectSheet(rows.projects, rows.project, place::filter, { sheets.filter = false })

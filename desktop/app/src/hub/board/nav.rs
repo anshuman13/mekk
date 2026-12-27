@@ -59,8 +59,6 @@ impl Board {
             self.open(&id, window, cx);
         } else if let Some(next) = grid.first() {
             self.open(next, window, cx);
-        } else if self.projects.on {
-            self.close_task(window, cx);
         }
     }
 

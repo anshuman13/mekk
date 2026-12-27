@@ -47,7 +47,7 @@ pub type Key = (String, String);
 
 pub enum TaskEvent {
     Close,
-    // Back to all tasks, or to all projects.
+    // Back to the page itself.
     Root,
     // Its task, or one of its subtasks.
     Open(String),
@@ -75,10 +75,11 @@ pub struct Seen {
     // The task it is under, and those under it.
     pub parent: Option<Card>,
     pub subtasks: Vec<Card>,
-    // Opened from Projects, there from this one.
-    pub on_projects: bool,
+    // The page it is on, and there the project or the search it was opened from.
+    pub root: &'static str,
     pub from: Option<String>,
-    // Its place in the column or among the subtasks and how many are there, none when the filter leaves it out.
+    // Its place in the column or among the subtasks and how many are there. Only a task opened from the columns has one,
+    // when the filter does not leave it out.
     pub place: Option<(usize, usize)>,
 }
 

@@ -9,8 +9,8 @@ ConfirmDialog and Toast on the phone.
   A whole empty page on the phone may use the centred form with a grey icon and one hint line.
 - A block on a page with nothing in it is not rendered at all; only the page itself says it is empty.
 - The empty state says what shows here and how it gets here, never how the feature works.
-- The phone's Board: a tab without tasks shows the one line "No tasks here"; an empty Board shows the centred "No tasks yet"
-  with the hint "New tasks land in Unrefined backlog." and one action, New task (none in read-only mode).
+- The phone's Board: a tab without tasks shows the one line "No tasks here", and the list leaves out a part without rows; an empty Board shows the centred "No tasks yet"
+  with the hint "A task here is something you want built." and one action, New task (none in read-only mode).
 
 ```do
 example: empty-one-line

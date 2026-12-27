@@ -66,6 +66,12 @@ data class History(val places: List<Place> = listOf(HOME)) {
         return if (rest.places.lastOrNull()?.same(under) == true) rest else rest.go(under)
     }
 
+    // Back to a page that is under this one. When it is not there, it comes in the place of those that `passed` names.
+    fun backTo(to: Place, passed: (Place) -> Boolean): History {
+        val i = places.indexOfFirst { it.same(to) }
+        return if (i >= 0) History(places.take(i + 1)) else History(places.dropLastWhile(passed)).go(to)
+    }
+
     // To a chat or agent beside this one. Back goes to where you were before the first such step.
     fun aside(to: Place): History {
         val from = if (top.aside) History(places.dropLast(1).ifEmpty { listOf(HOME) }) else this

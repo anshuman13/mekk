@@ -1,6 +1,7 @@
 package no.pradhan.agentview.nativeapp.codex
 
 import no.pradhan.agentview.nativeapp.app.CARD_ROUTE
+import no.pradhan.agentview.nativeapp.app.FIND_CARD
 import no.pradhan.agentview.nativeapp.app.NEW_CARD
 import no.pradhan.agentview.nativeapp.app.PROJECT_ROUTE
 import no.pradhan.agentview.nativeapp.app.PageText
@@ -11,6 +12,7 @@ import no.pradhan.agentview.nativeapp.app.pageText
 import no.pradhan.agentview.nativeapp.app.routeTitle
 import no.pradhan.agentview.nativeapp.codex.board.BoardPlace
 import no.pradhan.agentview.nativeapp.codex.board.column
+import no.pradhan.agentview.nativeapp.codex.board.projectLabel
 import no.pradhan.agentview.nativeapp.codex.jobs.jobsOf
 import no.pradhan.agentview.nativeapp.codex.meetings.jsonList
 import no.pradhan.agentview.nativeapp.codex.meetings.peopleOf
@@ -91,6 +93,12 @@ private class CodexLists(val st: CodexState, val profile: String?, val board: Bo
 
     fun board(): PageText {
         val rows = board.rows(st.items)
+        if (!board.tabs) {
+            return pageText("Board") {
+                list("In progress", rows.going.map(::taskLine))
+                list("Projects", rows.first.map { "${it.label}: ${it.progress.state.label}" })
+            }
+        }
         return pageText("Board") {
             fact("Shows the project", rows.project ?: "all")
             fact("Open column", board.tab.label)
@@ -103,10 +111,12 @@ private class CodexLists(val st: CodexState, val profile: String?, val board: Bo
         val key = route.substringAfter(':')
         return when {
             route == NEW_CARD -> pageText("Board", "a new card") { line("It is not made yet.") }
+            route == FIND_CARD -> pageText("Board", "find a task") {}
             route.startsWith(CARD_ROUTE) -> opened("Board", "a card", st.items, key) { card(it) }
-            route.startsWith(PROJECT_ROUTE) -> pageText("Projects", key) {
-                fact("Open project", key)
-                list("Cards", board.rows(st.items).tasksOf(key).map(::taskLine))
+            route.startsWith(PROJECT_ROUTE) -> pageText("Projects", projectLabel(key)) {
+                val rows = board.rows(st.items)
+                fact("Open project", projectLabel(key))
+                list("Cards", (rows.tasksOf(key) + rows.doneOf(key)).map(::taskLine))
             }
             route.startsWith("meeting:") ->
                 opened("Meetings", "a meeting", st.meetings, key.substringBefore('#')) { meeting(it) }

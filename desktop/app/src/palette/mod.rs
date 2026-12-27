@@ -14,6 +14,7 @@ use hubstore::sync::{Row as HubRow, text};
 use serde_json::{Value, json};
 
 use crate::hub::Hub;
+use crate::hub::board::rules::CARD;
 use crate::hub::jobs::rules::job_name;
 use crate::hub::meetings::rules::starts;
 use crate::hub::plan::split_estimate;
@@ -129,7 +130,11 @@ pub fn hub_commands(hub: &Hub) -> Vec<Command> {
     let tasks = hub.rows("items").iter();
     let tasks = tasks.filter(|r| is_task(r) && !finished(r));
     let mut out: Vec<Command> = tasks
-        .map(|r| hit(Kind::Task, Hit::Task, r, task_label(r), String::new()))
+        .map(|r| {
+            let card = text(r, "status") == CARD;
+            let (of, more) = if card { (Hit::Board, "Board") } else { (Hit::Task, "") };
+            hit(Kind::Task, of, r, task_label(r), more.to_owned())
+        })
         .collect();
     let mut meetings: Vec<&HubRow> = live(hub.rows("meetings")).collect();
     meetings.sort_by_key(|m| std::cmp::Reverse(starts(m)));

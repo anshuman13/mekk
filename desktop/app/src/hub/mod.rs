@@ -5,6 +5,7 @@ pub mod board;
 pub mod heard;
 pub mod home;
 pub mod jobs;
+pub mod lead;
 pub mod long;
 pub mod meetings;
 pub mod memo;

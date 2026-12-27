@@ -69,6 +69,7 @@ class OpenPageTest {
             assertTrue(text, part in text)
         }
         assertFalse(text, "a3" in text)
+        board.showTabs(true)
         val all = codex(History().go(list).go(chat))
         assertEquals("Board", all.name)
         assertTrue(all.text, "Opening hours (id a3" in all.text)

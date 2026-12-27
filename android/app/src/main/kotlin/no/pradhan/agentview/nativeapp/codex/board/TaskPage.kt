@@ -98,26 +98,32 @@ internal class TaskWork(
     }
 }
 
-// A task of the Board, or the one that is being written, on a page of its own. onOpen opens the task
-// that Draw one made in its place, onSubtask one over it.
+// Where a task leads. onOpen opens the one that Draw one made in its place, onSubtask one over it, and onDone closes it
+// to the Board or to the task it is under.
+class CardLinks(
+    val onBack: () -> Unit,
+    val onOpen: (ItemRow) -> Unit,
+    val onSubtask: (ItemRow) -> Unit,
+    val onDone: (parent: ItemRow?) -> Unit
+)
+
+// A task of the Board, or the one that is being written, on a page of its own.
 @Composable
 internal fun CardScreen(
     hub: Hub,
     st: CodexState,
     route: String,
-    onBack: () -> Unit,
-    onOpen: (ItemRow) -> Unit,
-    onSubtask: (ItemRow) -> Unit
+    to: CardLinks
 ) {
     val api = remember(hub) { BoardApi(hub.api) }
     val act = remember(hub) { BoardActions(hub.codex, hub::notify) }
     val rows = hub.board.rows(st.items)
-    if (route == NEW_CARD) return NewTaskPage(hub, api, act, rows.projects, onBack, onOpen)
+    if (route == NEW_CARD) return NewTaskPage(hub, api, act, rows.projects, to.onBack, to.onOpen)
     val key = route.removePrefix(CARD_ROUTE)
     val card = rows.all.firstOrNull { it.key == key }
-    if (card != null) return TaskPage(hub, api, act, card, rows, onBack, onSubtask)
+    if (card != null) return TaskPage(hub, api, act, card, rows, to)
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Task", onBack = onBack)
+        PageHeader("Task", onBack = to.onBack)
         EmptyState("This task is gone", small = false)
     }
 }
@@ -131,15 +137,24 @@ private fun SaveWhileTyping(field: HeldField) = LaunchedEffect(field) {
 }
 
 @Composable
+private fun SeenOnce(hub: Hub, act: BoardActions, card: ItemRow) =
+    LaunchedEffect(card.key) { if (!hub.readOnly) act.seen(card) }
+
+// Done closes the page; any other status leaves it open.
+private fun BoardActions.close(card: ItemRow, to: Column, onDone: () -> Unit) {
+    if (move(card, to) && to == Column.Done) onDone()
+}
+
+@Composable
 private fun TaskPage(
     hub: Hub,
     api: BoardApi,
     act: BoardActions,
     card: ItemRow,
     rows: BoardRows,
-    onBack: () -> Unit,
-    onSubtask: (ItemRow) -> Unit
+    to: CardLinks
 ) {
+    SeenOnce(hub, act, card)
     val title = rememberHeld(hub, card, "title")
     val text = rememberHeld(hub, card, "text")
     SaveWhileTyping(title)
@@ -163,17 +178,17 @@ private fun TaskPage(
     TaskOver(work, work::drawFirst) {
         val delete = {
             act.remove(card)
-            onBack()
+            to.onBack()
         }
         val menu: @Composable (() -> Unit) -> Unit = { close -> DeleteItem(close, delete) }
-        ItemHeader(onBack, menu.takeUnless { hub.readOnly })
+        ItemHeader(to.onBack, menu.takeUnless { hub.readOnly })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = Tokens.sp20)) {
             Column(Modifier.padding(horizontal = Tokens.listPad)) {
                 val body = remember { FocusRequester() }
                 TitleField(title.typed, title::type, hub.readOnly, onNext = { body.requestFocus() })
                 ChangedElsewhere(title)
                 val column = card.column ?: Column.Unrefined
-                val onMove = { to: Column -> act.move(card, to) }
+                val onMove = { column: Column -> act.close(card, column) { to.onDone(parent) } }
                 val onProject = { to: String? -> act.toProject(card, to) }
                 // A subtask goes with the project of its task.
                 val own = if (parent == null) {
@@ -192,7 +207,7 @@ private fun TaskPage(
                 // A task with a sketch has the rest in the sketch's own menu.
                 if (!hub.readOnly && work.text.sketches.isEmpty()) AddRow(work)
             }
-            if (parent == null) Subtasks(hub, card, rows, act, onSubtask)
+            if (parent == null) Subtasks(hub, card, rows, act, to.onSubtask)
         }
     }
 }

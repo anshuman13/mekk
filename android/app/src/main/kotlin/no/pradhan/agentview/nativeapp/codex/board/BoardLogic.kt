@@ -3,13 +3,15 @@ package no.pradhan.agentview.nativeapp.codex.board
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
+import no.pradhan.agentview.nativeapp.codex.dayIn
 
 // shared/board/board.ts: the planning board's rules. Cases in shared/fixtures/board-*.json run in BoardCasesTest.
 
 // The stored values, in order. A new card lands in Unrefined.
 enum class Column(val key: String, val label: String) {
-    Unrefined("ideas", "Unrefined backlog"),
+    Unrefined("ideas", "Unrefined"),
     Backlog("planned", "Backlog"),
     InProgress("building", "In progress"),
     Done("done", "Done");
@@ -29,6 +31,9 @@ const val CARD = "card"
 // The row of a project: title is its name, text its summary, board_order its place in the list.
 const val PROJECT = "project"
 
+// The tasks without a project stand together under this name, as a project named "".
+const val NO_PROJECT = "No project"
+
 // What a card needs for its place: made is its creation time, project its group_name.
 data class BoardCard(
     val id: String,
@@ -38,6 +43,12 @@ data class BoardCard(
     // The task it is a subtask of.
     val parent: String? = null,
     val made: Long = 0,
+    val title: String = "",
+    val text: String = "",
+    // A build made it and nobody opened it yet.
+    val idea: Boolean = false,
+    // When it was moved to the column it is in.
+    val moved: Long = 0,
 )
 
 fun projectOf(group: String?): String? = group?.trim()?.ifEmpty { null }
@@ -59,7 +70,12 @@ fun linkParents(cards: List<BoardCard>): List<BoardCard> {
     }
 }
 
-enum class ProgressState(val key: String) { Todo("todo"), Going("going"), Done("done") }
+// label is the status of a project.
+enum class ProgressState(val key: String, val label: String) {
+    Todo("todo", "Not started"),
+    Going("going", "In progress"),
+    Done("done", "Done")
+}
 
 // How far a project is by its tasks, or a task by its subtasks.
 data class Progress(val done: Int, val total: Int, val state: ProgressState) {
@@ -84,9 +100,15 @@ data class Progress(val done: Int, val total: Int, val state: ProgressState) {
 class ProjectRow(val id: String, val title: String?, val order: Double? = null, val made: Long = 0)
 
 // row is null for one that only its cards name.
-data class Project(val name: String, val row: String?, val progress: Progress)
+data class Project(val name: String, val row: String?, val progress: Progress) {
+    val isDone get() = progress.state == ProgressState.Done
+    val label get() = projectLabel(name)
+}
 
-// The list of projects: those with a row in their order, then the others by name. Subtasks do not count.
+fun projectLabel(name: String) = name.ifEmpty { NO_PROJECT }
+
+// The list of projects: those with a row in their order, then the others by name, and the finished ones last. Subtasks
+// do not count.
 fun projectList(rows: List<ProjectRow>, cards: List<BoardCard>): List<Project> {
     val tasks = linkParents(cards).filter { it.parent == null }
     val own = LinkedHashMap<String, String>()
@@ -95,18 +117,62 @@ fun projectList(rows: List<ProjectRow>, cards: List<BoardCard>): List<Project> {
     }
     val columns = tasks.groupBy({ projectOf(it.project) }, { Column.of(it.board) ?: Column.Unrefined })
     return (own.keys + projects(tasks)).map { Project(it, own[it], Progress.of(columns[it].orEmpty())) }
+        .sortedBy { it.isDone }
 }
 
-// What is remembered of the Board. A view saved before the projects has other fields, which are left out.
-data class BoardView(val project: String? = null)
+// The projects on the first page of the Board: its open tasks without one come after the open projects.
+fun firstProjects(list: List<Project>, cards: List<BoardCard>): List<Project> {
+    val loose = linkParents(cards).filter { it.parent == null && projectOf(it.project) == null }
+        .mapNotNull { Column.of(it.board) }.filter { it != Column.Done }
+    if (loose.isEmpty()) return list
+    val (done, open) = list.partition { it.isDone }
+    return open + Project("", null, Progress.of(loose)) + done
+}
+
+// The idea that waits longest: a task that a build put in Unrefined and nobody opened yet.
+fun firstIdea(cards: List<BoardCard>): BoardCard? =
+    cards.filter { it.idea && Column.of(it.board) == Column.Unrefined }.minByOrNull { it.made }
+
+// What the search finds: the open tasks, and the done ones under the month they were done, the last first.
+data class Found(val open: List<BoardCard> = emptyList(), val done: List<Pair<String, List<BoardCard>>> = emptyList())
+
+// Every word has to be in the title or the text. Those with all words in the title come first, then by status.
+fun findCards(cards: List<BoardCard>, query: String, now: Long): Found {
+    val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (words.isEmpty()) return Found()
+    val named = { c: BoardCard -> c.title.lowercase().let { t -> words.all { it in t } } }
+    val hits = linkParents(cards).filter { c ->
+        val (title, text) = c.title.lowercase() to c.text.lowercase()
+        words.all { it in title || it in text }
+    }
+    val (done, open) = hits.partition { Column.of(it.board) == Column.Done }
+    val byStatus = compareByDescending<BoardCard> { named(it) }.thenByDescending { Column.of(it.board) }
+    return Found(
+        sortCards(open).sortedWith(byStatus),
+        done.sortedByDescending { it.moved }.groupBy { dayIn(it.moved, now, "MMMM") }.toList()
+    )
+}
+
+// Under a found task: its project, and the task it is in.
+fun placeOf(project: String?, parent: String?): String = when {
+    parent == null -> project.orEmpty()
+    project == null -> "In $parent"
+    else -> "$project, in $parent"
+}
+
+// What is remembered of the Board: the project its tabs are filtered by, and whether it shows them (the columns on the
+// Mac) in place of the list. A view saved before the projects has other fields, which are left out.
+data class BoardView(val project: String? = null, val columns: Boolean = false)
 
 fun readView(text: String?): BoardView {
     val o = runCatching { Json.parseToJsonElement(text ?: "{}").jsonObject }.getOrNull()
     val project = (o?.get("project") as? JsonPrimitive)?.takeIf { it.isString }?.content
-    return BoardView(projectOf(project))
+    val columns = (o?.get("columns") as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true
+    return BoardView(projectOf(project), columns)
 }
 
-fun viewJson(v: BoardView): String = JsonObject(mapOf("project" to JsonPrimitive(v.project))).toString()
+fun viewJson(v: BoardView): String =
+    JsonObject(mapOf("project" to JsonPrimitive(v.project), "columns" to JsonPrimitive(v.columns))).toString()
 
 // The project to filter by: a remembered one that is gone shows all.
 fun shownProject(cards: List<BoardCard>, view: BoardView, rows: List<String> = emptyList()): String? =

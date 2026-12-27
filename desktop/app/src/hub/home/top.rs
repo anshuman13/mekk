@@ -23,6 +23,7 @@ use super::{Home, OpenMeeting, OpenTask, Said, View};
 use crate::chat::{answered_line, decided_line};
 use crate::format::{count_word, plural};
 use crate::hub::Full;
+pub use crate::hub::lead::{foot, words};
 use crate::hub::meetings::deeds::points_for;
 use crate::hub::rows::{asked, deleted, key, meeting_title, person, who};
 use crate::hub::setup::rules::{Kind as Does, SetupRow};
@@ -44,8 +45,6 @@ use crate::time::{at_time, clock, now_ms};
 use tilework_gpui::Button;
 
 const MIN: i64 = 60_000;
-// More of a message or a reply is read on its own page, so Home stays one page.
-const LINES: usize = 4;
 // The same as in shared/chat/waitingWords.ts.
 const READ_IT: &str = "Read it before it starts.";
 pub const REPLY_H: Pixels = px(200.);
@@ -804,22 +803,6 @@ pub fn small(text: impl Into<SharedString>, color: Hsla) -> Div {
     div().text_size(tokens::TEXT_SMALL).text_color(color).child(text.into())
 }
 
-pub fn words(head: impl Into<SharedString>, line: impl Into<SharedString>, c: &Colors) -> Div {
-    let line: SharedString = line.into();
-    let line = (!line.is_empty()).then(|| {
-        div()
-            .pt(tokens::SPACE_4)
-            .text_color(c.fg_muted)
-            .line_clamp(LINES)
-            .child(line)
-    });
-    div()
-        .flex()
-        .flex_col()
-        .child(kit::item_title(head, c).line_clamp(2))
-        .children(line)
-}
-
 pub fn reply_card(label: impl Into<SharedString>, c: &Colors) -> Div {
     kit::card(c)
         .mt(tokens::SPACE_12)
@@ -840,14 +823,4 @@ pub fn shown(reply: &str) -> Stateful<Div> {
 // Why the buttons over it are off.
 pub fn waits(why: Option<String>, c: &Colors) -> Option<Div> {
     why.map(|why| small(why, c.fg_muted).pt(tokens::SPACE_12))
-}
-
-pub fn foot(buttons: impl IntoIterator<Item = AnyElement>) -> Div {
-    div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(tokens::SPACE_8)
-        .pt(tokens::SPACE_12)
-        .children(buttons)
 }

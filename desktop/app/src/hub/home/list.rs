@@ -8,6 +8,7 @@ use super::plan::no_tasks;
 use super::rules::has_time;
 use super::today::{Today, span_of};
 use super::{Home, OpenMeeting, OpenTask, TickTask, View};
+pub use crate::hub::lead::part;
 use crate::hub::rows::meeting_title;
 use crate::hub::tasks::parts::task_title;
 use crate::theme::Colors;
@@ -29,15 +30,6 @@ pub fn lined(row: impl IntoElement, c: &Colors) -> AnyElement {
 
 pub fn row(id: impl Into<ElementId>, c: &Colors) -> Stateful<Div> {
     kit::row(id, c).min_h(ROW).mx(-kit::ROW_PAD).rounded(tokens::R_ROW)
-}
-
-pub fn part(label: impl Into<SharedString>, c: &Colors) -> Div {
-    div()
-        .pt(tokens::SPACE_24)
-        .pb(tokens::SPACE_4)
-        .text_color(c.fg_strong)
-        .font_weight(FontWeight::MEDIUM)
-        .child(label.into())
 }
 
 impl Home {

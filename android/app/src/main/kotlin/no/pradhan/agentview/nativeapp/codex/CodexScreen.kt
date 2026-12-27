@@ -45,6 +45,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import no.pradhan.agentview.nativeapp.app.CARD_ROUTE
 import no.pradhan.agentview.nativeapp.app.DeepLink
 import no.pradhan.agentview.nativeapp.app.ExtraContent
+import no.pradhan.agentview.nativeapp.app.FIND_CARD
 import no.pradhan.agentview.nativeapp.app.LibraryMenu
 import no.pradhan.agentview.nativeapp.app.NEW_CARD
 import no.pradhan.agentview.nativeapp.app.PROJECT_ROUTE
@@ -55,6 +56,7 @@ import no.pradhan.agentview.nativeapp.app.codexPlace
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.Undoable
 import no.pradhan.agentview.nativeapp.app.hub.askCodex
+import no.pradhan.agentview.nativeapp.app.hub.cardDone
 import no.pradhan.agentview.nativeapp.app.hub.codexText
 import no.pradhan.agentview.nativeapp.app.hub.follow
 import no.pradhan.agentview.nativeapp.app.hub.go
@@ -76,7 +78,11 @@ import no.pradhan.agentview.nativeapp.codex.board.BoardHeader
 import no.pradhan.agentview.nativeapp.codex.board.BoardLinks
 import no.pradhan.agentview.nativeapp.codex.board.BoardPage
 import no.pradhan.agentview.nativeapp.codex.board.BoardSheets
+import no.pradhan.agentview.nativeapp.codex.board.CARD
+import no.pradhan.agentview.nativeapp.codex.board.CardLinks
 import no.pradhan.agentview.nativeapp.codex.board.CardScreen
+import no.pradhan.agentview.nativeapp.codex.board.FindLinks
+import no.pradhan.agentview.nativeapp.codex.board.FindPage
 import no.pradhan.agentview.nativeapp.codex.board.ProjectActions
 import no.pradhan.agentview.nativeapp.codex.board.ProjectLinks
 import no.pradhan.agentview.nativeapp.codex.board.ProjectPage
@@ -150,6 +156,7 @@ import no.pradhan.agentview.nativeapp.net.PrefsKeyValue
 import no.pradhan.agentview.nativeapp.ops.CONNECTORS_URL
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
 import no.pradhan.agentview.nativeapp.ui.openLink
+import no.pradhan.agentview.nativeapp.codex.board.Column as BoardColumn
 
 // What a Mordin screen shows and has open: a page, or a route of ExtraRoutes.kt.
 private class CodexNav(val page: CodexPage, val route: String?, val push: (String) -> Unit, val pop: () -> Unit) {
@@ -169,7 +176,8 @@ private class CodexNav(val page: CodexPage, val route: String?, val push: (Strin
     // A task or a project you type in has no pull: the scroll to the cursor as the keyboard opens counts as one.
     val typed get() = route?.startsWith(CARD_ROUTE) == true || route?.startsWith(PROJECT_ROUTE) == true
 
-    fun openRow(r: Row) { editKey = r.key }
+    // A task of the Board has its page there.
+    fun openRow(r: Row) = if (r.status == CARD) push(CARD_ROUTE + r.key) else editKey = r.key
 
     fun add(day: Long? = null) {
         addDay = day
@@ -362,7 +370,8 @@ private fun CodexHeader(
     val page = nav.page
     if (onBoard(nav)) {
         val add = { newTask(hub, st, nav) }
-        return BoardHeader(st.items, hub.board, nav.board, add.takeUnless { hub.readOnly }, hub::openMenu)
+        val find = { nav.push(FIND_CARD) }
+        return BoardHeader(st.items, hub.board, nav.board, find, add.takeUnless { hub.readOnly }, hub::openMenu)
     }
     if (onProjects(nav)) return ProjectsHeader(st.items, hub, nav.board, hub::openMenu)
     val extra = nav.extra
@@ -461,10 +470,8 @@ private fun CodexBody(
         onBoard(nav) -> BoardScreen(hub, st, nav)
         onProjects(nav) -> ProjectsScreen(hub, st, nav)
         !st.loaded -> PageLoading(nav, st)
-        extra?.startsWith(CARD_ROUTE) == true -> CardScreen(hub, st, extra, nav.pop, { row ->
-            nav.pop()
-            nav.push(CARD_ROUTE + row.key)
-        }) { nav.push(CARD_ROUTE + it.key) }
+        extra == FIND_CARD -> FindScreen(hub, st, nav, profile, now)
+        extra?.startsWith(CARD_ROUTE) == true -> CardScreen(hub, st, extra, cardLinks(hub, nav))
         extra?.startsWith(PROJECT_ROUTE) == true -> ProjectScreen(hub, st, extra.removePrefix(PROJECT_ROUTE), nav)
         extra?.startsWith("search") == true -> SearchPage(
             st,
@@ -634,8 +641,43 @@ private fun taskLinks(hub: Hub, nav: CodexNav, found: (String, Row) -> Unit, rea
 @Composable
 private fun BoardScreen(hub: Hub, st: CodexState, nav: CodexNav) {
     val act = remember(hub) { BoardActions(hub.codex, hub::notify) }
-    val links = BoardLinks({ nav.push(CARD_ROUTE + it.key) }, { newTask(hub, st, nav) }, nav.onRefresh)
-    BoardPage(st, hub.readOnly, hub.board, act, nav.board, links)
+    val opens = opensOf(hub, nav, openLink())
+    val links = BoardLinks(
+        nav::openRow,
+        { newTask(hub, st, nav) },
+        nav.onRefresh,
+        find = { nav.push(FIND_CARD) },
+        project = { nav.push(PROJECT_ROUTE + it) },
+        wait = { opens.chat(it.chat, it.from, it.run) }
+    )
+    BoardPage(hub, st, act, nav.board, links)
+}
+
+private fun cardLinks(hub: Hub, nav: CodexNav) = CardLinks(
+    nav.pop,
+    onOpen = {
+        nav.pop()
+        nav.openRow(it)
+    },
+    onSubtask = nav::openRow,
+    onDone = hub::cardDone
+)
+
+// The search for a task. One made of its words opens at once, and its Undo closes that page.
+@Composable
+private fun FindScreen(hub: Hub, st: CodexState, nav: CodexNav, profile: String?, now: Long) {
+    val act = remember(hub) { BoardActions(hub.codex, hub::notify) }
+    val make = { words: String ->
+        val undone = { r: Row -> hub.move { if (it.top.route == CARD_ROUTE + r.key) it.back() else it } }
+        act.addFound(words, profile ?: WORK, undone)?.let(nav::openRow)
+        Unit
+    }
+    val move = { card: Row, to: BoardColumn ->
+        act.move(card, to)
+        Unit
+    }
+    val links = FindLinks(nav.pop, nav::openRow, make.takeUnless { hub.readOnly }) { nav.push("search#$it") }
+    FindPage(hub.board.rows(st.items), now, move.takeUnless { hub.readOnly }, links)
 }
 
 @Composable
@@ -654,8 +696,9 @@ private fun ProjectScreen(hub: Hub, st: CodexState, name: String, nav: CodexNav)
         },
         open = { nav.push(CARD_ROUTE + it.key) },
         add = {
-            hub.board.new.begin(it)
-            hub.board.new.project(it)
+            val project = it.ifEmpty { null }
+            hub.board.new.begin(project)
+            hub.board.new.project(project)
             nav.push(NEW_CARD)
         }
     )

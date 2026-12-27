@@ -1,0 +1,180 @@
+{
+  "now": 1798372800000,
+  "cards": [
+    {
+      "id": "mail",
+      "title": "Send a gift card by mail",
+      "board": "planned",
+      "group_name": "Gift cards",
+      "board_order": 1
+    },
+    {
+      "id": "left",
+      "title": "Show what is left",
+      "text": "What a gift card still has, at the till",
+      "board": "building",
+      "group_name": "Gift cards",
+      "parent": "pay"
+    },
+    {
+      "id": "pay",
+      "title": "Pay with a gift card",
+      "board": "building",
+      "group_name": "Gift cards",
+      "board_order": 2
+    },
+    {
+      "id": "wrap",
+      "title": "Wrap a gift",
+      "text": "In the shop",
+      "board": "ideas",
+      "group_name": null
+    },
+    {
+      "id": "wrap-paper",
+      "title": "Choose the paper",
+      "text": "For a gift",
+      "board": "ideas",
+      "parent": "wrap"
+    },
+    {
+      "id": "print",
+      "title": "Print a gift card",
+      "board": "done",
+      "group_name": "Gift cards",
+      "field_times": {
+        "board": 1797249600000
+      },
+      "updated_at": 1797768000000
+    },
+    {
+      "id": "design",
+      "title": "Design of the gift card",
+      "board": "done",
+      "group_name": "Gift cards",
+      "updated_at": 1794657600000
+    },
+    {
+      "id": "price",
+      "title": "Price of a gift card",
+      "board": "done",
+      "group_name": "Gift cards",
+      "field_times": {
+        "board": 1797422400000
+      },
+      "updated_at": 1797422400000
+    },
+    {
+      "id": "old",
+      "title": "Sell a gift card",
+      "board": "done",
+      "group_name": null,
+      "field_times": {
+        "board": 1765713600000
+      },
+      "updated_at": 1796212800000
+    },
+    {
+      "id": "dropped",
+      "title": "A gift for free",
+      "board": "dropped",
+      "group_name": "Gift cards"
+    }
+  ],
+  "find": [
+    {
+      "name": "titles first, then by status, and done ones under their month",
+      "query": "gift",
+      "open": [
+        [
+          "pay",
+          "Gift cards"
+        ],
+        [
+          "mail",
+          "Gift cards"
+        ],
+        [
+          "wrap",
+          ""
+        ],
+        [
+          "left",
+          "Gift cards, in Pay with a gift card"
+        ],
+        [
+          "wrap-paper",
+          "In Wrap a gift"
+        ]
+      ],
+      "done": [
+        [
+          "December",
+          [
+            "price",
+            "print"
+          ]
+        ],
+        [
+          "November",
+          [
+            "design"
+          ]
+        ],
+        [
+          "December 2025",
+          [
+            "old"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "every word, in the title or the text",
+      "query": "  LEFT till ",
+      "open": [
+        [
+          "left",
+          "Gift cards, in Pay with a gift card"
+        ]
+      ],
+      "done": []
+    },
+    {
+      "name": "a part of a word in the middle of a text",
+      "query": "till ha",
+      "open": [
+        [
+          "left",
+          "Gift cards, in Pay with a gift card"
+        ]
+      ],
+      "done": []
+    },
+    {
+      "name": "only done ones",
+      "query": "design",
+      "open": [],
+      "done": [
+        [
+          "November",
+          [
+            "design"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "a word that no task has",
+      "query": "gift voucher",
+      "open": [],
+      "done": []
+    },
+    {
+      "name": "nothing typed",
+      "query": "  ",
+      "open": [],
+      "done": []
+    }
+  ]
+}

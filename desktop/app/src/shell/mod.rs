@@ -34,7 +34,7 @@ use crate::finance::{self, Finance};
 use crate::held::Unsaved;
 use crate::hub::Hub;
 use crate::hub::ask::AskBar;
-use crate::hub::board::{self, Board, BuildProject};
+use crate::hub::board::{self, Board, BuildProject, SearchAll};
 use crate::hub::home::{self, Go, GoThrough, Home, OpenMeeting, OpenTask, Said, Ticked};
 use crate::hub::jobs::{self, Jobs};
 use crate::hub::meetings::{self, Meetings};
@@ -528,7 +528,7 @@ impl Shell {
                 s.trace(window, cx);
             }),
             cx.observe(&board, move |s, board, cx| {
-                let on = board.read(cx).has_task();
+                let on = board.read(cx).lists_tasks();
                 if s.sidebar.read(cx).board.is_some() != on {
                     let list = on.then(|| board_nav.clone().into());
                     s.sidebar.update(cx, |b, cx| b.list_board(list, cx));
@@ -675,6 +675,18 @@ impl Shell {
             cx.subscribe(&board, |s, _, open: &OpenSession, cx| {
                 s.sidebar.update(cx, |b, cx| b.open_saved(&open.0, cx));
             }),
+            cx.subscribe(&board, |s, _, go: &Go, cx| {
+                let page = go.0;
+                s.sidebar.update(cx, |b, cx| b.open_page(page, cx));
+            }),
+            cx.subscribe_in(&board, window, |s, _, search: &SearchAll, window, cx| {
+                s.search_all(search.0.clone(), window, cx);
+            }),
+            // Past the tasks that were opened from the result, to the results.
+            cx.subscribe_in(&board, window, |s, _, _: &board::StepBack, window, cx| {
+                while s.travel(true, window, cx) && s.page.has_board() {}
+                s.board.update(cx, |b, cx| b.visited(cx));
+            }),
             cx.subscribe_in(&ask, window, |s, _, ask: &AskChat, window, cx| {
                 s.ask_chat(ask, window, cx, |s, sent, window, cx| {
                     s.ask.update(cx, |p, cx| p.asked(sent, window, cx));
@@ -720,6 +732,9 @@ impl Shell {
                 s.sidebar.update(cx, |b, cx| b.open_page(Page::Chat, cx));
             }),
             cx.subscribe_in(&hub_search, window, |s, _, open: &search::Open, window, cx| {
+                s.open_hit(open, window, cx);
+            }),
+            cx.subscribe_in(&tasks, window, |s, _, open: &search::Open, window, cx| {
                 s.open_hit(open, window, cx);
             }),
             cx.subscribe_in(&meetings, window, |s, _, open: &search::Open, window, cx| {
@@ -910,6 +925,9 @@ impl Shell {
         if left == Page::Home {
             self.home.update(cx, |h, cx| h.left(cx));
         }
+        if left == Page::Board {
+            self.board.update(cx, |b, cx| b.left(window, cx));
+        }
         self.now_on = None;
         self.note.clear();
         if left == Page::Tasks && self.tasks.update(cx, |t, cx| t.leave_add(cx)) {
@@ -967,6 +985,7 @@ impl Shell {
             self.board.update(cx, |b, cx| {
                 b.show_projects(page == Page::Projects, window, cx);
                 b.focus.focus(window, cx);
+                b.look_again(cx);
             });
         }
         if page == Page::Jobs {
@@ -1115,6 +1134,26 @@ impl Shell {
         self.memory.update(cx, |m, cx| m.open(k, window, cx));
     }
 
+    fn search_all(&mut self, words: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.sidebar.update(cx, |s, cx| s.open_page(Page::HubSearch, cx));
+        self.hub_search.update(cx, |s, cx| s.set_query(words, window, cx));
+    }
+
+    // A task of the Board among the results. One that was deleted meanwhile says so, and the results stay.
+    fn visit_card(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let from = match self.page {
+            Page::HubSearch => "Search",
+            Page::Tasks => "Tasks",
+            _ => "Back",
+        };
+        if !self.board.update(cx, |b, cx| b.visit(id, from, window, cx)) {
+            self.note.say("This task was deleted", Vec::new());
+            self.close_note_later(cx);
+            return cx.notify();
+        }
+        self.sidebar.update(cx, |b, cx| b.open_page(Page::Board, cx));
+    }
+
     // A Search hit opens its page: a task, a meeting, a Library page or a routine.
     fn open_hit(&mut self, open: &search::Open, window: &mut Window, cx: &mut Context<Self>) {
         let k = format!("{}:{}", open.profile, open.id);
@@ -1136,6 +1175,7 @@ impl Shell {
                     self.tasks.update(cx, |t, cx| t.open(&r, window, cx));
                 }
             }
+            Kind::Board => self.visit_card(&open.id, window, cx),
             Kind::Meeting => {
                 self.sidebar.update(cx, |b, cx| b.open_page(Page::Meetings, cx));
                 let said = open.said.clone();
@@ -1223,9 +1263,7 @@ impl Shell {
         } else if let Some(cwd) = id.strip_prefix(palette::NEW_IN) {
             self.sidebar.update(cx, |s, cx| s.new_in(cwd, cx));
         } else if let Some(text) = id.strip_prefix(palette::EVERYTHING) {
-            self.sidebar.update(cx, |s, cx| s.open_page(Page::HubSearch, cx));
-            self.hub_search
-                .update(cx, |s, cx| s.set_query(text.to_owned(), window, cx));
+            self.search_all(text.to_owned(), window, cx);
         } else if let Some(typed) = id.strip_prefix(palette::ADD) {
             self.add_task(typed, cx);
         } else if let Some(hit) = id.strip_prefix("hit:") {
@@ -1394,6 +1432,7 @@ impl Shell {
         let own: Option<(FocusHandle, Box<dyn Action>)> = match self.page {
             Page::Tasks => Some((self.tasks.read(cx).focus.clone(), Box::new(tasks::SearchTasks))),
             Page::Meetings => Some((self.meetings.read(cx).focus.clone(), Box::new(meetings::SearchMeetings))),
+            Page::Board => Some((self.board.read(cx).focus.clone(), Box::new(board::FindTask))),
             Page::Design => Some((self.design.read(cx).focus.clone(), Box::new(crate::design::FocusSearch))),
             _ => None,
         };

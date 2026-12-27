@@ -37,6 +37,10 @@ class BoardCasesTest {
         project = o.optStr("group_name"),
         parent = o.optStr("parent"),
         made = o.optLong("made") ?: 0,
+        title = o.optStr("title").orEmpty(),
+        text = o.optStr("text").orEmpty(),
+        idea = o.optLong("idea") == 1L,
+        moved = (o.opt("field_times") as? JsonObject)?.optLong("board") ?: o.optLong("updated_at") ?: 0,
     )
 
     @Test fun sort() {
@@ -61,7 +65,9 @@ class BoardCasesTest {
     @Test fun read() {
         for (c in fixture("board-view").list("read")) {
             val v = readView(c.optStr("text"))
-            assertEquals(c.str("name"), c.getValue("expected").jsonObject.optStr("project"), v.project)
+            val want = c.getValue("expected").jsonObject
+            assertEquals(c.str("name"), want.optStr("project"), v.project)
+            assertEquals(c.str("name"), want.getValue("columns").jsonPrimitive.content, "${v.columns}")
             assertEquals("${c.str("name")} round trip", v, readView(viewJson(v)))
         }
     }
@@ -74,13 +80,48 @@ class BoardCasesTest {
         }
     }
 
+    private fun JsonObject.projectRows() = list("rows").map {
+        val order = it.opt("board_order")?.jsonPrimitive?.double
+        ProjectRow(it.str("id"), it.optStr("title"), order, it.optLong("made") ?: 0)
+    }
+
+    @Test fun first() {
+        for (c in fixture("board-view").list("first")) {
+            val cards = c.list("cards").map(::card)
+            val got = firstProjects(projectList(c.projectRows(), cards), cards).map {
+                listOf(it.name, it.progress.state.label)
+            }
+            val want = c.getValue("expected").jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.content } }
+            assertEquals(c.str("name"), want, got)
+        }
+    }
+
+    @Test fun idea() {
+        for (c in fixture("board-view").list("idea")) {
+            assertEquals(c.str("name"), c.optStr("expected"), firstIdea(c.list("cards").map(::card))?.id)
+        }
+    }
+
+    @Test fun find() {
+        val f = fixture("board-find")
+        val cards = f.list("cards").map(::card)
+        val linked = linkParents(cards).associateBy { it.id }
+        for (c in f.list("find")) {
+            val got = findCards(cards, c.str("query"), f.optLong("now") ?: 0)
+            val open = got.open.map { listOf(it.id, placeOf(it.project, it.parent?.let(linked::get)?.title)) }
+            val want = c.getValue("open").jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.content } }
+            assertEquals(c.str("name"), want, open)
+            val done = c.getValue("done").jsonArray.map { m ->
+                val (month, ids) = m.jsonArray
+                month.jsonPrimitive.content to ids.jsonArray.map { it.jsonPrimitive.content }
+            }
+            assertEquals(c.str("name"), done, got.done.map { (month, hits) -> month to hits.map { it.id } })
+        }
+    }
+
     @Test fun overview() {
         for (c in fixture("board-view").list("overview")) {
-            val rows = c.list("rows").map {
-                val order = it.opt("board_order")?.jsonPrimitive?.double
-                ProjectRow(it.str("id"), it.optStr("title"), order, it.optLong("made") ?: 0)
-            }
-            val got = projectList(rows, c.list("cards").map(::card)).map { (name, row, p) ->
+            val got = projectList(c.projectRows(), c.list("cards").map(::card)).map { (name, row, p) ->
                 listOf(name, row, p.done, p.total, p.state.key, p.percent)
             }
             val want = c.list("expected").map {

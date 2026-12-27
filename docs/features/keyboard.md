@@ -106,7 +106,7 @@ All other keys go to the shell.
 | ↑ / ↓ | Every page with rows | Move between the rows; from the search field ↓ goes to the first one. Back marks the row that was opened |
 | j / k | Tasks, Meetings, Search Mordin | The same |
 | Enter | Every page with rows, Board | Open the row or card |
-| ⌘F or / | Tasks, Meetings, Library, Memory, Search Mordin, Finance's Watchlist and transactions, MCP servers, Sketches, Settings, Design system | Focus the search field |
+| ⌘F or / | Tasks, Board, Meetings, Library, Memory, Search Mordin, Finance's Watchlist and transactions, MCP servers, Sketches, Settings, Design system | Focus the search field |
 | Tab, then Enter or Space | Every page with a view switch | Reach the switch, pick a view; on Meetings ↑ and ↓ then move in it |
 | ↑ / ↓, Enter | A Library page | Move over its claims, edit one or approve a proposal |
 | ↑ / ↓, Enter | Library's Review | Move over the claims, open the claim's page |
@@ -163,13 +163,13 @@ All other keys go to the shell.
 | n | Routines | New routine: type the name, Enter, then the prompt |
 | r / o / Delete | Routines, on a row or a routine's page | Run now, turn on or off, delete (asks first) |
 | e | A routine's page | Edit the prompt; Escape saves it and gives the keys back to the page |
-| Arrows | Board | Move between cards |
-| ⌥ and an arrow | Board | Move the card |
+| Arrows | Board | Move between the rows, or the cards of the columns |
+| ⌥ and an arrow | Board in columns, Projects | Move the card or the project |
 | Space, Enter | A task to approve, on a meeting's page | Tick it or take the tick away, change it |
 | Tab, then Enter | The summary of a meeting | Reach a sentence, open its menu |
 | Enter / ⇧Enter | The search of a transcript | Next match, the one before |
 | Escape | All pages with a detail | Close a field or sheet, then go back |
-| Escape | A meeting opened from another page | Back to that page, as ⌘[ |
+| Escape | A meeting, or a task of the Board, opened from another page | Back to that page, as ⌘[ |
 
 Escape also goes back on Pull requests, MCP servers, Finance, Travel, Sketches and Design system.
 

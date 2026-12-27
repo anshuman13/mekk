@@ -2,6 +2,7 @@ package no.pradhan.agentview.nativeapp.codex.tasks
 
 import no.pradhan.agentview.nativeapp.codex.DAYS_PER_WEEK
 import no.pradhan.agentview.nativeapp.codex.Row
+import no.pradhan.agentview.nativeapp.codex.board.CARD
 import no.pradhan.agentview.nativeapp.codex.checkItems
 import no.pradhan.agentview.nativeapp.codex.clock
 import no.pradhan.agentview.nativeapp.codex.closedByCodex
@@ -95,6 +96,7 @@ private fun dayAndTime(at: Long, now: Long): String {
 fun taskEnd(row: Row, end: End, now: Long): String? = when {
     isClosed(row) -> pastDay(row.statusTime, now)
     row.status == "note" -> "Note"
+    row.status == CARD -> "Board"
     end == End.First -> oldDate(slidSince(row), now)
     else -> taskLate(row, now) ?: whenOf(row, end, now)
 }
