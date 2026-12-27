@@ -20,6 +20,8 @@ use it and its options:
   Mekk keeps only what knows about chats, tasks and agents, built from Tilework's parts.
 - **Themes** are Violet, Rose, Blue, Teal, Orange, Linear and Ink, each complete in light and dark. Settings picks one and
   light, dark or the system. Ink, black and white, is the first one. An id that no theme has gives Ink.
+  On the phone a theme has a shape too, the sizes and looks of its pills, chips and pickers (`themeShape`), so these parts
+  look like Linear's only in the Linear theme.
 - **Mekk follows Tilework's `main`.** Work goes on Tilework's `dev` branch and is merged to `main` when its checks pass.
   Tilework makes a release only for a large set of fixes or features, and Mekk does not wait for one.
 - **Take the newest `main`, desktop**: run `cargo update -p tilework-gpui` in `desktop/`. `Cargo.lock` keeps the commit.

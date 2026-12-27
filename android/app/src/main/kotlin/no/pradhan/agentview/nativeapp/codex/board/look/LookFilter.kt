@@ -34,6 +34,7 @@ import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
+import io.github.anshuman13.tilework.themeShape
 import no.pradhan.agentview.nativeapp.codex.board.Column
 import no.pradhan.agentview.nativeapp.codex.board.PROJECT_ICON
 import no.pradhan.agentview.nativeapp.codex.board.mark
@@ -165,7 +166,7 @@ private fun AppliedRow(label: String, pass: Pass, picked: List<Value>, onTurn: (
 
 @Composable
 private fun Part(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) = Row(
-    Modifier.clip(CircleShape).background(palette.fill).then(modifier).heightIn(min = Tokens.prop)
+    Modifier.clip(CircleShape).background(palette.fill).then(modifier).heightIn(min = themeShape.chip.height)
         .padding(horizontal = Tokens.sp3),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(Tokens.sp2),

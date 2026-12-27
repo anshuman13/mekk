@@ -58,11 +58,11 @@
         {
           "name": "tilework-compose-0.6.0-dev.aar",
           "url": "tilework-compose-0.6.0-dev.aar",
-          "size": 1782736,
-          "sha512": "b54656726c1bcb9649c174fba56d9c3581a67ff44a6de51dedc6851debce4ab20734d5cd587942605200fe284c3495912f525112ce3f2189d51cbf50ab149cbf",
-          "sha256": "c87789df87efe5df509ee05a957c66672f9dc0c89b91bf867228fd0b63d38774",
-          "sha1": "c9ffdcc711aaff2ed6288fa3d5ba7e7a535c4c02",
-          "md5": "26088cef5052d9aebf56112c49c350f8"
+          "size": 1848413,
+          "sha512": "c103956f4eb0bc5a018a698fd1b3d3f0dc14dd109a188ccdd0b71b1d53ed9350fd270b31e0c042e925429b74fe32a43a9da7eeb6884af4db18d346e7a530d1bc",
+          "sha256": "19589be4c34acfa5a5af8122cfab449f589faffdbddcc05260888eebca615ed8",
+          "sha1": "e77b117da70a0bbdcbeb6b89b0b8c3c27582a51a",
+          "md5": "69a07f361b4110603f745abc4e16017f"
         }
       ]
     },
@@ -156,11 +156,11 @@
         {
           "name": "tilework-compose-0.6.0-dev.aar",
           "url": "tilework-compose-0.6.0-dev.aar",
-          "size": 1782736,
-          "sha512": "b54656726c1bcb9649c174fba56d9c3581a67ff44a6de51dedc6851debce4ab20734d5cd587942605200fe284c3495912f525112ce3f2189d51cbf50ab149cbf",
-          "sha256": "c87789df87efe5df509ee05a957c66672f9dc0c89b91bf867228fd0b63d38774",
-          "sha1": "c9ffdcc711aaff2ed6288fa3d5ba7e7a535c4c02",
-          "md5": "26088cef5052d9aebf56112c49c350f8"
+          "size": 1848413,
+          "sha512": "c103956f4eb0bc5a018a698fd1b3d3f0dc14dd109a188ccdd0b71b1d53ed9350fd270b31e0c042e925429b74fe32a43a9da7eeb6884af4db18d346e7a530d1bc",
+          "sha256": "19589be4c34acfa5a5af8122cfab449f589faffdbddcc05260888eebca615ed8",
+          "sha1": "e77b117da70a0bbdcbeb6b89b0b8c3c27582a51a",
+          "md5": "69a07f361b4110603f745abc4e16017f"
         }
       ]
     },
@@ -176,11 +176,11 @@
         {
           "name": "tilework-compose-0.6.0-dev-sources.jar",
           "url": "tilework-compose-0.6.0-dev-sources.jar",
-          "size": 145093,
-          "sha512": "ea9e6fadd0d2423822e17395b2dc03edda73bf7129f855e0efd1d8bc86ad400590c7a866ddce23d60d7cf2a5af821356644f9a8d954894d7eda0bae33d324511",
-          "sha256": "82eba3653b0a719c6a8b2edc56d4056aacf8e9f38bc50c5934fb587e79dfdbd5",
-          "sha1": "139958a75e75e0ed460aba3082849f68656667b1",
-          "md5": "16df0b0d32f68a82ea5720e448612322"
+          "size": 149981,
+          "sha512": "1edc63a291b3d8bc3f61e641268a59bb2c683147877e5d5956b1e4f1c5572f181d641c2f194318eedb4a50c5fd13a3b029ea1ef544f2021e676e386db0b882f8",
+          "sha256": "b1194a5bfdf739299c6472e7403d71526593156eded33d040e2dac53144ec822",
+          "sha1": "dc2bbb8d56ad85e4d6b9dbf4d756a8a0ba40e567",
+          "md5": "5fb974c43d75876cff1bf3e93ebf9e2a"
         }
       ]
     }

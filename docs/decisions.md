@@ -39,7 +39,7 @@ and each session reports its driver's capabilities, so another provider can be a
 
 **Colour on the Board only shows state.** Grey is not started, yellow is in progress, and green, in the Mac's Linear theme violet, is done. The coloured project dots are gone, since their colour meant nothing (24 Dec 2026).
 
-**The phone's Board and Projects follow Linear's phone app.** What Linear has there and Mekk has data for is in the same place and size, and nothing else (27 Dec 2026).
+**The phone's Board and Projects follow Linear's phone app.** What Linear has there and Mekk has data for is in the same place, and nothing else. In the Linear theme it has the same size and look too; in another theme the pills, chips and pickers keep that theme's shape (27 Dec 2026).
 
 **A sketch in a task is a picture, and Larger is the page itself.** A web view is native and paints over everything in its bounds, so it cannot scroll with a description or stand under a menu. The picture is taken of the same page, and Larger, which has the page to itself, shows it live (24 Dec 2026).
 

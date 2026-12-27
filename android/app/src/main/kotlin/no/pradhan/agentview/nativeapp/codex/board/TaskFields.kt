@@ -57,10 +57,11 @@ internal fun TitleField(
         "Title",
         place.focusRequester(asks),
         placeholder = "Task title",
-        style = Type.pageTitle.copy(color = palette.fgStrong),
+        style = Type.pageTitle,
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
         keyboardActions = KeyboardActions(onNext = { onNext() }),
-        inset = Tokens.sp2
+        inset = Tokens.sp2,
+        color = palette.fgStrong
     )
 }
 
