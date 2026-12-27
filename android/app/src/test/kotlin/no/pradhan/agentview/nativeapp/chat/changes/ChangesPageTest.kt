@@ -1,6 +1,7 @@
 package no.pradhan.agentview.nativeapp.chat.changes
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -41,6 +42,18 @@ class ChangesPageTest {
             """{"type":"review","id":"r1","action":"undo","file":"src/a.ts","hunk":1}""",
             fx.sent.single { "review" in it }
         )
+    }
+
+    @Test fun keepWaitsForTheEndOfALongChange() {
+        val long = ReviewHunk(1, listOf("a"), (1..200).map { "line $it" }, name = "Long")
+        fx.show(listOf(ChatEvent("r1", "review", files = listOf(ReviewFile("src/a.ts", listOf(long))))))
+        rule.setContent { AgentViewTheme("light") { ChangesPage(fx.hub, "c1", "r1") {} } }
+        rule.waitUntilAtLeastOneExists(hasText("Go to the end"), WAIT_MS)
+        rule.onNodeWithText("Undo it").assertIsDisplayed()
+        rule.onNodeWithText("Keep").assertDoesNotExist()
+        rule.onNodeWithText("Go to the end").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Keep"), WAIT_MS)
+        rule.onNodeWithText("line 200").assertIsDisplayed()
     }
 
     private companion object {

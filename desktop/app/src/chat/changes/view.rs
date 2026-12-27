@@ -1,3 +1,4 @@
+use gpui_kit::component::ElementExt;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -131,7 +132,19 @@ impl Changes {
             .track_scroll(&self.scroll)
             .child(body);
         let foot = self.can(cx).then(|| self.foot(at, all, c, cx));
-        div().flex().flex_col().size_full().child(page).children(foot)
+        let this = cx.entity().downgrade();
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(page)
+            .children(foot)
+            .on_prepaint(move |_, window, cx| {
+                window.defer(cx, move |_, cx| {
+                    let _ = this.update(cx, |w, cx| w.look(cx));
+                });
+            })
     }
 
     fn foot(&self, at: usize, all: &[Change], c: &Colors, cx: &Context<Self>) -> Div {
@@ -141,9 +154,15 @@ impl Changes {
                 .debug_selector(|| "change-undo".into())
                 .on_click(cx.listener(|w, _, _, cx| w.decide("undo", cx)))
         });
-        let keep = kit::primary("change-keep", "Keep", "", c)
-            .debug_selector(|| "change-keep".into())
-            .on_click(cx.listener(|w, _, _, cx| w.decide("keep", cx)));
+        let go = if self.waits() && self.below {
+            kit::primary("change-end", "Go to the end", "", c)
+                .debug_selector(|| "change-end".into())
+                .on_click(cx.listener(|w, _, _, cx| w.to_end(cx)))
+        } else {
+            kit::primary("change-keep", "Keep", "", c)
+                .debug_selector(|| "change-keep".into())
+                .on_click(cx.listener(|w, _, _, cx| w.decide("keep", cx)))
+        };
         let row = div()
             .flex()
             .items_center()
@@ -155,7 +174,7 @@ impl Changes {
                     .child(format!("{} of {}", at + 1, all.len())),
             )
             .children(undo)
-            .child(keep);
+            .child(go);
         div().flex_none().border_t_1().border_color(c.border).child(
             column()
                 .py(tokens::SPACE_12)
@@ -250,18 +269,20 @@ impl Render for Changes {
         });
         div()
             .track_focus(&self.keys)
-            // Enter keeps, one press for each change.
-            .on_key_down(cx.listener(|w, e: &KeyDownEvent, _, cx| {
-                if w.asks || e.keystroke.modifiers.modified() {
-                    return;
+            .on_key_down(cx.listener(|w, e: &KeyDownEvent, window, cx| {
+                if w.key(e, window, cx) {
+                    cx.stop_propagation();
                 }
-                match e.keystroke.key.as_str() {
-                    "enter" if !e.is_held && w.at.is_some() => w.decide("keep", cx),
-                    "escape" => w.close(cx),
-                    _ => return,
-                }
-                cx.stop_propagation();
             }))
+            // A click on a button leaves the keys with the page.
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|w, _, window, cx| {
+                    if w.is_open() && !w.asks {
+                        w.keys.focus(window, cx);
+                    }
+                }),
+            )
             .flex()
             .flex_col()
             .size_full()

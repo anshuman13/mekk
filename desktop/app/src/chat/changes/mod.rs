@@ -12,9 +12,11 @@ use serde_json::{Value, json};
 
 use rules::{Change, changes, next};
 
+use super::composer::ask::{KEPT, STEP};
 use crate::diff::Snippet;
 use crate::protocol::{ChatEvent, ClientMessage, ReviewFile};
 use crate::store::{Changed, Store};
+use crate::theme::Rest;
 use crate::workspace::editor::{code_lang, grammar};
 
 // How long "is undone" shows.
@@ -35,6 +37,12 @@ pub struct Changes {
     at: Option<usize>,
     // Its lines, drawn from once.
     code: Option<(usize, Snippet)>,
+    // The last line of the change was on screen. Keep waits for it.
+    seen: bool,
+    // The change goes on below the screen, so Go to the end stands in the place of Keep.
+    below: bool,
+    // Keep just took that place.
+    rest: Rest,
     // An answer is on its way to the server.
     going: Option<Task<()>>,
     failed: Option<String>,
@@ -76,6 +84,9 @@ impl Changes {
             review: None,
             at: None,
             code: None,
+            seen: false,
+            below: false,
+            rest: Rest::default(),
             going: None,
             failed: None,
             note: None,
@@ -133,9 +144,80 @@ impl Changes {
     // To a change, or to all of them.
     fn go(&mut self, at: Option<usize>, cx: &mut Context<Self>) {
         let code = at.and_then(|i| changes(self.files(cx)).get(i).and_then(code_of).map(|s| (i, s)));
+        (self.seen, self.below, self.rest) = (code.is_none(), false, Rest::default());
         (self.at, self.code, self.failed) = (at, code, None);
         self.scroll.set_offset(point(px(0.), px(0.)));
         cx.notify();
+    }
+
+    fn waits(&self) -> bool {
+        self.at.is_some() && !self.seen
+    }
+
+    // After each layout: whether the end is on screen.
+    fn look(&mut self, cx: &mut Context<Self>) {
+        if !self.waits() || self.scroll.bounds().size.height <= px(0.) {
+            return;
+        }
+        let ended = self.scroll.max_offset().y + self.scroll.offset().y <= px(1.);
+        if ended {
+            self.seen = true;
+            if self.below {
+                self.rest.start(cx);
+            }
+        } else if self.below {
+            return;
+        }
+        self.below = !ended;
+        cx.notify();
+    }
+
+    fn scroll_by(&self, by: Pixels, cx: &mut Context<Self>) {
+        let mut at = self.scroll.offset();
+        at.y = (at.y - by).max(-self.scroll.max_offset().y).min(px(0.));
+        self.scroll.set_offset(at);
+        cx.notify();
+    }
+
+    fn to_end(&self, cx: &mut Context<Self>) {
+        self.scroll_by(self.scroll.max_offset().y, cx);
+    }
+
+    // The keys of the page. A button with the focus gets Enter and Space itself.
+    fn key(&mut self, e: &KeyDownEvent, window: &Window, cx: &mut Context<Self>) -> bool {
+        let (key, m) = (e.keystroke.key.as_str(), e.keystroke.modifiers);
+        let back = m == Modifiers::shift() && key == "space";
+        if self.asks || (m.modified() && !back) {
+            return false;
+        }
+        if key == "escape" {
+            self.close(cx);
+            return true;
+        }
+        if self.at.is_none() || (matches!(key, "enter" | "space") && !self.keys.is_focused(window)) {
+            return false;
+        }
+        let page = (self.scroll.bounds().size.height - KEPT).max(STEP);
+        let end = self.scroll.max_offset().y;
+        let by = match key {
+            "enter" if e.is_held => return false,
+            "enter" if self.waits() => end,
+            "enter" => {
+                self.decide("keep", cx);
+                return true;
+            }
+            "pageup" => -page,
+            "pagedown" => page,
+            "space" if back => -page,
+            "space" => page,
+            "up" => -STEP,
+            "down" => STEP,
+            "home" => -end,
+            "end" => end,
+            _ => return false,
+        };
+        self.scroll_by(by, cx);
+        true
     }
 
     // From all of them to the one you are at, or the first once each is decided.
@@ -180,6 +262,9 @@ impl Changes {
 
     // Keep or Undo it. Both lead to the next one, and the last one back to the chat.
     fn decide(&mut self, action: &'static str, cx: &mut Context<Self>) {
+        if action == "keep" && (self.waits() || self.rest.now(cx)) {
+            return;
+        }
         let Some(at) = self.at else { return };
         let Some(on) = self.place(at, cx) else { return };
         let name = changes(self.files(cx))[at].name();
@@ -243,6 +328,7 @@ impl Changes {
         json!({
             "open": self.is_open(),
             "at": self.at,
+            "waits": self.waits(),
             "changes": all.iter().map(|c| json!([c.name(), c.file.path, c.state()])).collect::<Vec<_>>(),
             "failed": self.failed,
             "note": self.note.as_ref().map(|n| &n.text),
@@ -324,5 +410,37 @@ mod tests {
             sent,
             [act("undo", "a.ts", 0), act("keep", "a.ts", 1), act("keep", "b.ts", 0)]
         );
+    }
+
+    #[gpui_kit::test]
+    fn keep_waits_for_the_end_of_a_long_change(cx: &mut TestAppContext) {
+        let mut page = Page::at(&serve(Answers::default()), cx);
+        let long =
+            |line: usize, s: Option<&str>| json!({ "line": line, "del": ["a"], "add": vec!["b"; 200], "state": s });
+        let review = |s: Option<&str>| {
+            let files = json!([{ "path": "a.ts", "hunks": [long(1, s), long(900, None)] }]);
+            json!({ "id": "r1", "kind": "review", "files": files, "at": 2 })
+        };
+        let session = json!({ "id": "c1", "sessionId": "s-c1", "cwd": "/w" });
+        let state_ = json!({ "session": session, "status": "", "events": [review(None)], "pending": [] });
+        page.say(&json!({ "type": "init", "state": state_ }));
+        page.follow("look-through");
+        assert_eq!(state(&mut page)["waits"], true);
+        assert!(page.cx.debug_bounds("change-keep").is_none());
+
+        page.follow("change-undo");
+        page.say(&json!({ "type": "event", "event": review(Some("undone")) }));
+        until(&mut page, |s| s["at"] == 1);
+        assert_eq!(state(&mut page)["waits"], true);
+        assert!(page.cx.debug_bounds("change-end").is_some());
+
+        // The second Enter comes too early to be meant for Keep.
+        page.cx.simulate_keystrokes("enter");
+        page.cx.simulate_keystrokes("enter");
+        assert_eq!(state(&mut page)["waits"], false);
+        assert_eq!(page.sent().len(), 1);
+        page.cx.executor().advance_clock(Duration::from_secs(1));
+        page.cx.simulate_keystrokes("enter");
+        assert_eq!(serde_json::to_value(&page.sent()[1]).unwrap()["action"], "keep");
     }
 }

@@ -56,8 +56,8 @@ const PREVIEW_H: Pixels = px(194.);
 const ROWS: Pixels = px(76.);
 const LEAST: Pixels = px(64.);
 // How far an arrow scrolls a text, and what stays on screen of the page before.
-const STEP: Pixels = px(40.);
-const KEPT: Pixels = px(32.);
+pub(in crate::chat) const STEP: Pixels = px(40.);
+pub(in crate::chat) const KEPT: Pixels = px(32.);
 
 // What has the keys in a question: its field, or one of its choices.
 type Spot = (usize, Option<usize>);

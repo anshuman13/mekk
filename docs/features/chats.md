@@ -406,7 +406,9 @@ the agents and memory lists, a running subagent's progress and the context panel
 - **Review each turn** (I check after each answer, under Permission) lets Claude edit freely, and after a turn that changed
   files the line over the box says "It changed 3 files". Look through them (Look on the phone) opens the first change
   you have not decided as a page: its name, its file and its lines, with Undo it and Keep, which both lead to the next.
-  Enter keeps on the Mac. After Undo it a note offers Undo for a few seconds. All changes lists them with their state,
+  A change longer than the screen has Go to the end in the place of Keep until its last line was on screen; Undo it is
+  always there. On the Mac Enter presses that button, Go to the end and then Keep, and Space, the arrows, Page Up,
+  Page Down, Home and End scroll the change. After Undo it a note offers Undo for a few seconds. All changes lists them with their state,
   Keep all, and Undo all, which asks and takes the kept ones along. An earlier turn has its line in the chat instead
   (`chat/changes/` in both apps, `shared/fixtures/change-steps.json`). A small model names the changes right after the
   turn (`changeNames.ts`); until then, or without it, one is called after its line. The server reads a file's text in a PreToolUse hook before the first

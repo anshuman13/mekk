@@ -1,8 +1,10 @@
 package no.pradhan.agentview.nativeapp.chat.changes
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,14 +15,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import io.github.anshuman13.tilework.Button
@@ -37,13 +42,19 @@ import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.aboveSnacks
 import io.github.anshuman13.tilework.palette
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.CHANGES_ROUTE
 import no.pradhan.agentview.nativeapp.app.Place
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.hub.post
+import no.pradhan.agentview.nativeapp.chat.composer.EndButton
+import no.pradhan.agentview.nativeapp.chat.composer.Primary
 import no.pradhan.agentview.nativeapp.net.reviewCmd
 import no.pradhan.agentview.nativeapp.ui.ChatSign
+import no.pradhan.agentview.nativeapp.ui.DiffLine
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.select
@@ -125,35 +136,60 @@ private fun OneChange(
     PageHeader(change.file.path.substringAfterLast('/'), onBack = onBack, subtitle = sub) {
         IconBtn("list-unordered", "All changes", onAll)
     }
+    // Each change starts anew.
     key(change.file.path, change.k) {
+        val lines = remember(change) { change.lines }
+        val scroll = rememberScrollState()
+        val end = rememberEnd(scroll, lines == null)
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(Tokens.listPad),
+            Modifier.weight(1f).verticalScroll(scroll).padding(Tokens.listPad),
             verticalArrangement = Arrangement.spacedBy(Tokens.sp6)
         ) {
             Text(change.name, style = Type.title, color = palette.fg)
-            Lines(change)
+            Lines(change, lines)
         }
-    }
-    if (!hub.readOnly) {
-        ButtonRow(Modifier.aboveSnacks(hub.shell.snackFloor).padding(vertical = Tokens.sp6)) {
-            if (!change.file.binary && change.state != "undone") {
-                Button("Undo it", { onDecide("undo") }, Modifier.weight(1f), size = ButtonSize.Lg, fill = true)
+        if (!hub.readOnly) {
+            ButtonRow(Modifier.aboveSnacks(hub.shell.snackFloor).padding(vertical = Tokens.sp6)) {
+                if (!change.file.binary && change.state != "undone") {
+                    Button("Undo it", { onDecide("undo") }, Modifier.weight(1f), size = ButtonSize.Lg, fill = true)
+                }
+                Box(Modifier.weight(1f)) { KeepAtEnd(end, scroll) { onDecide("keep") } }
             }
-            Button(
-                "Keep",
-                { onDecide("keep") },
-                Modifier.weight(1f),
-                variant = ButtonVariant.Filled,
-                size = ButtonSize.Lg,
-                fill = true
-            )
         }
     }
 }
 
+private enum class End { Unknown, Below, Reached, Fits }
+
+// Whether the last line was on screen. It stays so while you scroll back up.
 @Composable
-private fun Lines(change: Change) {
-    val lines = remember(change) { change.lines }
+private fun rememberEnd(scroll: ScrollState, nothingToRead: Boolean): End {
+    var end by remember { mutableStateOf(if (nothingToRead) End.Fits else End.Unknown) }
+    LaunchedEffect(scroll) {
+        if (end == End.Fits) return@LaunchedEffect
+        // maxValue is Int.MAX_VALUE until it is measured.
+        snapshotFlow { (scroll.value >= scroll.maxValue - 1).takeIf { scroll.maxValue != Int.MAX_VALUE } }
+            .filterNotNull()
+            .first { atEnd ->
+                end = if (!atEnd) End.Below else if (end == End.Below) End.Reached else End.Fits
+                atEnd
+            }
+    }
+    return end
+}
+
+@Composable
+private fun KeepAtEnd(end: End, scroll: ScrollState, onKeep: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    when (end) {
+        End.Below -> Primary("Go to the end") { scope.launch { scroll.scrollTo(scroll.maxValue) } }
+        End.Reached -> EndButton("Keep", onClick = onKeep)
+        else -> Primary("Keep", enabled = end == End.Fits, onClick = onKeep)
+    }
+}
+
+@Composable
+private fun Lines(change: Change, lines: List<DiffLine>?) {
     if (lines == null) {
         val why = if (change.file.large) "Too large to show, see Changes" else "This file has no lines to show"
         return Text(why, style = Type.body, color = palette.fgMuted)
