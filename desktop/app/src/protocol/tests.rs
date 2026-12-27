@@ -219,6 +219,10 @@ fn client_messages_as_web_sends_them() {
         json(ClientMessage::View { id: "c".into() }),
         r#"{"type":"view","id":"c"}"#
     );
+    assert_eq!(
+        json(ClientMessage::Front { on: false }),
+        r#"{"type":"front","on":false}"#
+    );
     assert_eq!(json(ClientMessage::Interrupt), r#"{"type":"interrupt"}"#);
     assert_eq!(
         json(ClientMessage::SetPermissionMode { mode: "plan".into() }),

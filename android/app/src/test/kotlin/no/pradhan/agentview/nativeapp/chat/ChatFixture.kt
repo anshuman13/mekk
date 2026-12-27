@@ -19,6 +19,7 @@ import no.pradhan.agentview.nativeapp.net.QueueHeld
 import no.pradhan.agentview.nativeapp.net.ServerMessage
 import no.pradhan.agentview.nativeapp.net.SessionInfo
 import no.pradhan.agentview.nativeapp.net.TurnTokens
+import no.pradhan.agentview.nativeapp.net.frontCmd
 import org.robolectric.RuntimeEnvironment
 import java.net.InetSocketAddress
 import java.net.URI
@@ -31,6 +32,7 @@ const val EDITED = "src/Greeting.kt"
 // A file whose name holds this reads as the server answers for one that is not there.
 const val GONE = "gone"
 private val POSTS = setOf("/api/cmd", "/api/build/design")
+private val FRONTS = setOf(frontCmd(true), frontCmd(false))
 const val FILE_TEXT = "fun greet(name: String) = \"Hello, \$name!\""
 
 // A chat for the screen tests: a Hub on a local stand-in server (only /api/file, /api/cmd and `answers` by path), so
@@ -40,7 +42,8 @@ class ChatFixture(
     readOnly: Boolean = true,
     private val files: (URI) -> ByteArray? = { null }
 ) {
-    // The commands and the answers to a design the app posted. The server adds to it while a test reads it.
+    // The commands and the answers to a design the app posted, without what it says by itself of the chat in front. The
+    // server adds to it while a test reads it.
     val sent = CopyOnWriteArrayList<String>()
 
     // While this is on every call fails, as without a connection.
@@ -49,7 +52,9 @@ class ChatFixture(
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             val posts = ex.requestMethod == "POST" && ex.requestURI.path in POSTS
-            if (posts) sent += ex.requestBody.readBytes().decodeToString()
+            val posted = if (posts) ex.requestBody.readBytes().decodeToString() else ""
+            val front = posted in FRONTS
+            if (posts && !front) sent += posted
             val body = if (GONE in ex.requestURI.query.orEmpty()) {
                 """{"content":"","original":"","mtime":0}"""
             } else if (ex.requestURI.path == "/api/file") {
@@ -59,7 +64,8 @@ class ChatFixture(
             } else {
                 answers[ex.requestURI.path] ?: "{}"
             }
-            val file = files(ex.requestURI)
+            // A test that holds back its commands does not mean this one.
+            val file = if (front) null else files(ex.requestURI)
             val bytes = file ?: body.toByteArray()
             val known = file != null || ex.requestURI.path in answers.keys + listOf("/api/file", "/api/cmd")
             val code = if (down) 503 else if (known) 200 else 404

@@ -150,8 +150,9 @@ The desktop app has no switch for this; macOS settings turn the notifications of
 
 Chats that wait for you have two places on the Mac (`server/src/integrations/waiting/`): the one that has waited longest,
 titled with the chat and its Mac, and one line that names the others ("2 more chats wait: Gift cards and Winter prices",
-`shared/fixtures/waiting-line.json`). They are the chats of Needs you, in its order, without muted ones, ones on a screen
-and builds before their stop time. An answer anywhere removes the chat and the next one moves up. Each request rings
+`shared/fixtures/waiting-line.json`). They are the chats of Needs you, in its order, without muted ones, ones you look at
+and builds before their stop time. Each app tells the server when its open chat comes in front and when you leave it (the
+`front` command, and `front=` on the event stream), so a chat you leave without answering comes back without a sound. An answer anywhere removes the chat and the next one moves up. Each request rings
 once, when it comes, in the place where it shows; everything else changes without a sound. `~/.mekk/rang.json` keeps
 what has rung, so a restart does not ring again. Both places are sent again after the server starts.
 

@@ -72,6 +72,7 @@ const COMMANDS: Record<ClientMessage['type'], true> = {
   stop_task: true,
   clear_shells: true,
   view: true,
+  front: true,
   retry: true,
   close: true,
   open_session: true,
@@ -87,8 +88,8 @@ const COMMANDS: Record<ClientMessage['type'], true> = {
 };
 // A picture of the open page is 2 MB before base64.
 const MAX_COMMAND = 3_000_000;
-// What an app sends by itself to answer a question of an agent.
-export const APP_ANSWERS = new Set<ClientMessage['type']>(['phone_alarm_result', 'look_at_page_result']);
+// What an app sends by itself, not you.
+export const APP_ANSWERS = new Set<ClientMessage['type']>(['phone_alarm_result', 'look_at_page_result', 'front']);
 const commandBody = z.looseObject({
   type: z.string().refine((t) => Object.hasOwn(COMMANDS, t), 'Unknown command'),
 });

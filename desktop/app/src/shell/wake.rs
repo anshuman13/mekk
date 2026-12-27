@@ -159,14 +159,14 @@ pub fn on_sight<T: 'static>(cx: &mut Context<T>, f: impl Fn(&mut T, &mut Context
     })
 }
 
-// Runs `f` when the open chat comes in front of the user.
-pub fn on_watch<T: 'static>(cx: &mut Context<T>, f: impl Fn(&mut T, &mut Context<T>) + 'static) -> Subscription {
+// Runs `f` when the open chat comes in front of the user, and when it no longer is.
+pub fn on_watch<T: 'static>(cx: &mut Context<T>, f: impl Fn(&mut T, bool, &mut Context<T>) + 'static) -> Subscription {
     let place = place(cx);
-    let was = std::cell::Cell::new(false);
+    let was = std::cell::Cell::new(place.read(cx).watches());
     cx.observe(&place, move |t, place, cx| {
         let now = place.read(cx).watches();
-        if !was.replace(now) && now {
-            f(t, cx);
+        if was.replace(now) != now {
+            f(t, now, cx);
         }
     })
 }

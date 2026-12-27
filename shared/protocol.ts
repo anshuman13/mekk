@@ -1387,6 +1387,8 @@ export type ClientMessage =
   | { type: 'stop_task'; toolUseId: string }
   | { type: 'clear_shells' }
   | { type: 'view'; id: string }
+  // Whether you look at the open chat now. The app also says it in the address of its stream (`front=1`).
+  | { type: 'front'; on: boolean }
   | { type: 'retry' }
   | { type: 'close'; id: string }
   | { type: 'open_session'; sessionId: string }

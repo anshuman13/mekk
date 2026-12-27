@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.net.ServerMessage
 import no.pradhan.agentview.nativeapp.net.attempt
+import no.pradhan.agentview.nativeapp.net.frontCmd
 import no.pradhan.agentview.nativeapp.sessions.withMark
 
 // Which chats you have seen. The server decides and keeps it; the phone only says which chat is on screen.
@@ -22,6 +23,15 @@ internal fun Hub.watchSeen() {
             if (now != null && reportsSeen(before, now) && !readOnly) launch { attempt { api.markSeen(now.session) } }
             before = now
         }
+    }
+}
+
+// Tells the server when you look at the open chat and when you leave it, so one you left can notify. One word at a
+// time, so the last one counts, and once more on a new link, as it may have changed while the stream opened.
+internal fun Hub.watchFront() {
+    viewModelScope.launch {
+        combine(foregroundNow, shell.chatShows, connected) { up, shows, on -> (up && shows).takeIf { on } }
+            .distinctUntilChanged().collect { front -> if (front != null) trySend(frontCmd(front), store.wanted) }
     }
 }
 

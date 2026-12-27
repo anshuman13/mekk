@@ -122,6 +122,10 @@ pub enum ClientMessage {
     View {
         id: String,
     },
+    // Whether the open chat is in front of the user.
+    Front {
+        on: bool,
+    },
     Close {
         id: String,
     },

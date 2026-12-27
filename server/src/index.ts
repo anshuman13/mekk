@@ -31,7 +31,7 @@ import type { AttentionItem, ClientMessage, ServerMessage } from '../../shared/p
 import type { HostLine } from './socket.js';
 import { Ring, frame } from './http/stream.js';
 import { APP_ANSWERS } from './http/chatRoutes.js';
-import { alarmPhone, createClients, pageClient, type Client, type Live } from './http/clients.js';
+import { alarmPhone, createClients, inFront, pageClient, type Client, type Live } from './http/clients.js';
 import { createRoutes, writers } from './http/routes.js';
 import { Peer, type SocketData } from './peer.js';
 import { allowedPeer, allowedRequest, appOrigin, listenOn, requester } from '../../shared/node/access.js';
@@ -155,7 +155,7 @@ const { clients, gate, runsMessage, broadcast, reportViewers, view, greet } = cr
 const showsBanners = PORT === 7777 || os.homedir() !== os.userInfo().homedir;
 const waiting = new Waiting({
   live,
-  onScreen: () => new Set([...clients].map((c) => c.view)),
+  onScreen: () => inFront(clients),
   host,
   muted: isMuted,
   mac: () => macLabel(),
@@ -377,6 +377,7 @@ function openEvents(req: Request, url: URL, chat: string, found = true) {
     send: (m) => client.sendRaw(JSON.stringify(m), ring.seq),
     sendRaw: (data, id) => write(frame(data, id)),
     view: chat,
+    front: url.searchParams.has('front') ? url.searchParams.get('front') === '1' : undefined,
     close,
     phone: isPhone(url.searchParams.get('client'), req.headers.get('user-agent') ?? undefined),
     app: url.searchParams.get('client') === 'phone',
@@ -456,6 +457,10 @@ function handleCommand(client: Client, msg: ClientMessage, target?: string): Pro
       // A chat this client already views passes: right after new_session the debounced live list may not have it yet.
       if (live.chats.has(msg.id) || client.view === msg.id) view(client, msg.id);
       else fail(new Error('This chat was closed'));
+      break;
+    case 'front':
+      client.front = msg.on === true;
+      waiting.changed();
       break;
     case 'open_session':
       host.req<string>({ op: 'open', sessionId: msg.sessionId }).then((c) => view(client, c), fail);

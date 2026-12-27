@@ -14,6 +14,8 @@ export type Client = {
   send: (m: ServerMessage) => void;
   sendRaw: (data: string, id?: number) => void;
   view: string;
+  // Whether you look at that chat. An app from before this does not say.
+  front?: boolean;
   waiting?: boolean;
   close?: () => void;
   phone?: boolean;
@@ -36,6 +38,10 @@ export function pageClient(clients: Iterable<Client>, chat: string) {
   const showing = [...clients].filter((c) => c.view === chat && !c.readOnly);
   return showing.sort((a, b) => b.used - a.used || b.opened - a.opened).at(0);
 }
+
+// The chats you look at now, on any device.
+export const inFront = (clients: Iterable<Client>) =>
+  new Set([...clients].filter((c) => c.front !== false).map((c) => c.view));
 
 // What the host last told this process about its chats.
 export type Live = {

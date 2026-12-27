@@ -36,6 +36,7 @@ class ProtocolTest {
         assertEquals("""{"type":"queue","text":"b","id":"i"}""", promptCmd("b", true, "i"))
         assertEquals("""{"type":"queue","text":"c","id":"i","voice":true}""", promptCmd("c", true, "i", voice = true))
         assertEquals("""{"type":"view","id":"c"}""", viewCmd("c"))
+        assertEquals("""{"type":"front","on":false}""", frontCmd(false))
     }
 
     @Test

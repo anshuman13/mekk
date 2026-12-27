@@ -22,6 +22,8 @@ pub enum StreamEvent {
 pub struct EventStream {
     stop: Arc<AtomicBool>,
     chat: Arc<Mutex<String>>,
+    // Whether that chat is in front of the user, which a reconnect says too.
+    front: Arc<AtomicBool>,
     // When the server last sent anything, a ping too. 0 before it did.
     seen: Arc<AtomicI64>,
     // Its thread, which waits between two tries.
@@ -36,11 +38,13 @@ impl EventStream {
             base: api.base().to_owned(),
             cid: uuid::Uuid::new_v4().to_string(),
             chat: Arc::new(Mutex::new(chat.to_owned())),
+            front: Arc::default(),
             stop: Arc::default(),
             seen: Arc::default(),
             tx,
         };
         let (stop, chat, seen, cid) = (run.stop.clone(), run.chat.clone(), run.seen.clone(), run.cid.clone());
+        let front = run.front.clone();
         let thread = std::thread::Builder::new()
             .name("events".into())
             .spawn(move || run.run())
@@ -49,6 +53,7 @@ impl EventStream {
         let stream = Self {
             stop,
             chat,
+            front,
             seen,
             waits,
             cid,
@@ -70,6 +75,10 @@ impl EventStream {
         *self.chat.lock().unwrap_or_else(|e| e.into_inner()) = chat.to_owned();
     }
 
+    pub fn set_front(&self, on: bool) {
+        self.front.store(on, Ordering::Relaxed);
+    }
+
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Relaxed);
     }
@@ -85,6 +94,7 @@ struct Run {
     base: String,
     cid: String,
     chat: Arc<Mutex<String>>,
+    front: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     seen: Arc<AtomicI64>,
     tx: async_channel::Sender<StreamEvent>,
@@ -119,7 +129,8 @@ impl Run {
 
     fn connect(&self, agent: &ureq::Agent, api: &Api, last: &mut String, attempt: &mut usize) -> NetResult<()> {
         let chat = self.chat.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let url = api.url("/api/events", &[("cid", &self.cid), ("chat", &chat)]);
+        let front = if self.front.load(Ordering::Relaxed) { "1" } else { "0" };
+        let url = api.url("/api/events", &[("cid", &self.cid), ("chat", &chat), ("front", front)]);
         let mut req = agent.get(&url).header("accept", "text/event-stream");
         if !last.is_empty() {
             req = req.header("last-event-id", last.as_str());

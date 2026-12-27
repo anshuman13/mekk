@@ -79,6 +79,9 @@ pub struct Store {
     asked: bool,
     // The session last reported as seen.
     looked: Option<String>,
+    // What this link last heard of whether the open chat is in front, and the words on their way.
+    front: Option<bool>,
+    fronts: Task<()>,
     // The answers that can be undone or are on their way, oldest first.
     held: Vec<Held>,
     // What was sent to a chat, for the tests.
@@ -169,13 +172,15 @@ impl Store {
                 hold: None,
                 asked: false,
                 looked: None,
+                front: None,
+                fronts: Task::ready(()),
                 held: Vec::new(),
                 #[cfg(test)]
                 sent: Vec::new(),
                 api,
                 stream,
                 _pump: pump,
-                _sight: [wake::on_sight(cx, Self::flush), wake::on_watch(cx, Self::look_again)],
+                _sight: [wake::on_sight(cx, Self::flush), wake::on_watch(cx, Self::watched)],
             }
         })
     }
@@ -286,6 +291,7 @@ impl Store {
     // Says what changed: at once with `now` or after a quiet spell, else with what follows shortly. A hidden window
     // hears it when it shows.
     fn tell(&mut self, changed: Changed, now: bool, cx: &mut Context<Self>) {
+        self.say_front(cx);
         self.changed.merge(changed);
         if now || self.hold.is_none() {
             self.flush(cx);

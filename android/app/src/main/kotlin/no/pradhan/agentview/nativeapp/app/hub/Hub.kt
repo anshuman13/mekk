@@ -478,6 +478,7 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
         streamMac = origin.value
         val resumes = last.isNotEmpty() && (chat.isEmpty() || store.state.value.settled)
         return "${origin.value}/api/events?cid=$cid&client=phone" +
+            "&front=${if (foreground && shell.chatShows.value) 1 else 0}" +
             (if (readOnly) "&readonly=1" else "") +
             (if (chat.isNotEmpty()) "&chat=${enc(chat)}" else "") +
             (if (resumes) "&last=$last" else "")
@@ -603,6 +604,7 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
         watchPaused()
         watchChannels()
         watchSeen()
+        watchFront()
         watchWaiting()
     }
 

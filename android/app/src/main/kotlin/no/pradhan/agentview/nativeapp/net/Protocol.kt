@@ -781,6 +781,9 @@ fun appendTo(ev: ChatEvent, offset: Int, text: String): ChatEvent? {
 // shared/protocol.ts ClientMessage 'prompt' | 'queue' | 'view' as the JSON the app posts to /api/cmd.
 fun viewCmd(id: String) = """{"type":"view","id":${quote(id)}}"""
 
+// Whether you look at the open chat now.
+fun frontCmd(on: Boolean) = """{"type":"front","on":$on}"""
+
 // A message sent while Claude runs is queued for its next step, otherwise it is a prompt.
 fun promptCmd(text: String, running: Boolean, id: String, voice: Boolean = false) =
     buildJsonObject {
