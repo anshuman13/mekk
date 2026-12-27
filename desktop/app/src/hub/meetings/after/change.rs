@@ -1,6 +1,6 @@
 // The two dialogs of a task that waits for a yes: Change the task, with its words, its day and who does it, and Who does
 // this?, which gives it to somebody at once.
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{Input, InputEvent, InputState, Position};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use hubstore::sync::{Row, text};
@@ -60,7 +60,12 @@ impl Meetings {
             return;
         };
         let words = task_title(r);
-        let title = cx.new(|cx| InputState::new(window, cx).default_value(words));
+        let end = words.encode_utf16().count() as u32;
+        let title = cx.new(|cx| {
+            let mut title = InputState::new(window, cx).default_value(words);
+            title.set_cursor_position(Position::new(0, end), window, cx);
+            title
+        });
         let find = cx.new(|cx| InputState::new(window, cx).placeholder("Find or add a person"));
         let subs = [
             cx.subscribe_in(&title, window, |p: &mut Self, _, ev: &InputEvent, _, cx| match ev {
