@@ -13,6 +13,7 @@ pub mod ops;
 pub mod page_picture;
 pub mod page_text;
 pub mod palette;
+pub mod pane;
 pub mod protocol;
 pub mod settings;
 pub mod shell;

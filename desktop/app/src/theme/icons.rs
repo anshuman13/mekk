@@ -24,11 +24,37 @@ const OWN: [(&str, &str); 6] = [
     ("codicons/fold-down.svg", FOLD_DOWN),
 ];
 
+// What a trip is made of: a flight, a train, a night, a ticket and a receipt.
+const TRIP: [(&str, &str); 5] = [
+    (
+        "plane",
+        r##"<svg width="16" height="16" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" fill="currentColor"><path d="M14.3 1.7c-.7-.7-1.9-.5-2.7.3L9.3 4.3 3 2.7 1.8 3.9 7 6.6 4.5 9.1l-1.9-.3-.9.9 2.6 1.5 1.5 2.6.9-.9-.3-1.9L8.9 8.5l2.7 5.2 1.2-1.2-1.6-6.3 2.3-2.3c.8-.8 1.5-1.5.8-2.2z"/></svg>"##,
+    ),
+    (
+        "train",
+        r##"<svg width="16" height="16" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13.8l1.2-2M11 13.8l-1.2-2M3.5 7.5h9"/><rect x="3.5" y="2.2" width="9" height="9.6" rx="2.2"/></svg>"##,
+    ),
+    (
+        "bed",
+        r##"<svg width="16" height="16" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12.5v-9M2 10.5h12v2M14 10.5V8.7a2.2 2.2 0 0 0-2.2-2.2H7.2v4"/><circle cx="4.6" cy="7.6" r="1.1"/></svg>"##,
+    ),
+    (
+        "ticket",
+        r##"<svg width="16" height="16" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6V4.5h12V6a2 2 0 0 0 0 4v1.5H2V10a2 2 0 0 0 0-4zM9.5 4.8v6.4"/></svg>"##,
+    ),
+    (
+        "receipt",
+        r##"<svg width="16" height="16" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 2v12l1.5-1 1.5 1L8 13l1.5 1 1.5-1 1.5 1V2zM6 5.5h4M6 8.5h4"/></svg>"##,
+    ),
+];
+
 pub struct Icons;
 
 impl AssetSource for Icons {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        match OWN.iter().find(|(name, _)| *name == path) {
+        let trip = |(name, _): &&(&str, &str)| path == format!("codicons/{name}.svg");
+        let own = OWN.iter().find(|(name, _)| *name == path);
+        match own.or_else(|| TRIP.iter().find(trip)) {
             Some((_, svg)) => Ok(Some(Cow::Borrowed(svg.as_bytes()))),
             None => Assets.load(path),
         }

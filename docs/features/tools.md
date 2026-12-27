@@ -3,22 +3,21 @@
 ## Travel
 
 Travel is a page for trips, work or leisure. It opens on the current trip, else the next one, and Back shows the list:
-every trip under way under Now, then upcoming, then undated, with past trips folded under Archived ("Show N past trips" on the phone). Mekk keeps them on the server Mac
+the trips under way under Now, then Coming, No days yet, and Past, which starts folded ("Show N past trips" on the phone). Mekk keeps them on the server Mac
 in `~/.mekk/travel` (`travel.json` and `files/`); a deleted trip's or receipt's files go to `trash/` for 7 days.
 
-- **A trip** has its itinerary, one group per day with the next timed item marked, a Checklist, Receipts and Notes. A tick
-  flips one item (`POST /api/travel/check`), so items the travel tool added meanwhile stay. On the desktop a trip under
-  way starts at today, with the days that are over folded under Earlier days. The rows of the Checklist, Receipts and
-  Notes say what is in them ("4 of 9 done", "12 480,50 EUR", the first line), and a click on a booking code copies it. Two trips at
-  the same time lead to each other with Also now. Receipts show on a work trip and on a trip that has one; elsewhere only
-  the phone's + offers them
+- **A trip** has four tabs: Plan, Checklist, Receipts and Notes. The plan has one group for each day with the next timed item
+  marked, and the days that are over folded under Earlier days. A tick
+  flips one item (`POST /api/travel/check`), so items the travel tool added meanwhile stay. A click on a booking code copies it.
+  Receipts start with those that have no amount yet, under To fill in, and end with the total. Two trips at
+  the same time lead to each other with Also now
 - **Find in calendar** sends Mordin's events from 30 days back to 120 ahead to Claude (Sonnet, work account, no tools),
   which groups flights, trains, hotels and events away from home into trips. A found trip is one you have when they share days
   and the destination in the name, a booking code or a place; else it is a trip of its own. The next Find changes its name, days
   and plan. A name or days you changed stay yours, and so do your notes, ticks, own items and items you changed or took
   out. A deleted trip is not found again (`mergeTrips` in `shared/travel/travel.ts`,
   `POST /api/travel/scan`)
-- **Ask the agent** sends a pre-trip brief to a new chat: getting to the airport, packing and weather, open items. It uses the
+- **Ask an agent** sends a pre-trip brief to a new chat: getting to the airport, packing and weather, open items. It uses the
   Home address, and what is settled is written back with `mcp__mekk__travel`
 - **Receipts** are read by Claude (Haiku, work account, no tools, up to 90 s) for merchant, amount, currency, date and
   category; a field you typed meanwhile wins, and an amount without a currency is NOK. On the phone a line
@@ -26,14 +25,14 @@ in `~/.mekk/travel` (`travel.json` and `files/`); a deleted trip's or receipt's 
   filed under the trip whose dates include it, else the current one, else the nearest. A read still pending after 5
   minutes shows as failed
 
-On the desktop, notes that the server does not have yet are kept over a restart, the trip's Notes row then says "Not saved
+On the desktop, notes that the server does not have yet are kept over a restart, the trip's Notes then say "Not saved
 yet", and notes changed elsewhere are not written over ([the rule](hub.md#mordin)).
 
 Both clients have New trip, Edit, Delete (asks first) and Copy summary, and Home address in the menu of the list. The desktop page
 (`desktop/app/src/travel/`) shows receipts but cannot open, add or edit them, and has no plan item editing or CSV export.
 The phone adds receipts with Take photo (Google's document scanner, else the camera), Choose photo or Add file, scaled to
 2048px, edits them and plan items in sheets, and exports the receipts as CSV. A trip's + adds a plan item or a receipt, and
-its menu has Ask the agent, Edit, Copy summary, the export and Delete. The forms pick days, times and the kind
+its menu has Ask an agent, Edit, Copy summary, the export and Delete. The forms pick days, times and the kind
 of an item from a row. Deleting an item or a receipt asks first.
 
 Routes are `/api/travel*` (`server/src/http/travelRoutes.ts`); the shared cases are in `shared/fixtures/travel.json`.

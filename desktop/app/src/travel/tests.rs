@@ -57,16 +57,11 @@ fn sort_and_split_trips() {
 }
 
 #[test]
-fn trip_state_and_facts() {
+fn trip_state() {
     each("tripState", |n, c| {
         let (from, to, today) = (s(&c["trip"]["from"]), s(&c["trip"]["to"]), s(&c["today"]));
         assert_eq!(rules::trip_state(from, to, today), s(&c["state"]), "{n}");
         assert_eq!(rules::trip_state_text(from, to, today), s(&c["text"]), "{n}");
-    });
-    each("tripFacts", |n, c| {
-        let r: Vec<Receipt> = de(&c["receipts"]);
-        let got = rules::trip_facts(s(&c["trip"]["from"]), s(&c["trip"]["to"]), &r, s(&c["today"]));
-        assert_eq!(serde_json::to_value(got).unwrap(), c["expected"], "{n}");
     });
 }
 
@@ -114,15 +109,7 @@ fn a_trip_under_way_starts_at_today() {
 }
 
 #[test]
-fn receipts_and_trips_at_the_same_time() {
-    each("wantsReceipts", |n, c| {
-        let count = c["receipts"].as_u64().unwrap() as usize;
-        assert_eq!(
-            json!(rules::wants_receipts(&de(&c["trip"]), count)),
-            c["expected"],
-            "{n}"
-        );
-    });
+fn trips_at_the_same_time() {
     each("alsoNow", |n, c| {
         let trips: Vec<Trip> = de(&c["trips"]);
         let trip = trips.iter().find(|t| t.id == s(&c["trip"])).unwrap();

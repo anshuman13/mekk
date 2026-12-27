@@ -1,12 +1,15 @@
-// Travel: the trips (current and upcoming, then archived), a trip's itinerary, checklist, receipts and notes, the
-// trip and home address sheets, Find in calendar and Ask Claude. Data comes from the server's travel routes; the
+// Travel: the trips by when they are, a trip with its plan, checklist, receipts and notes, the forms of a trip and the
+// home address, Find in calendar and Ask an agent. Data comes from the server's travel routes; the
 // page opens on the trip under way or the next one until Back shows the list.
 pub mod data;
 pub mod rules;
 #[cfg(test)]
 mod tests;
+mod forms;
+mod trip;
 mod view;
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
@@ -27,8 +30,8 @@ use data::{CheckItem, Receipt, TravelData, Trip};
 actions!(travel, [Back]);
 
 const CONTEXT: &str = "Travel";
-pub const FOLD: usize = crate::theme::kit::FOLD;
-// A trip's own pages.
+const FOLD: usize = crate::theme::kit::FOLD;
+// The tabs of a trip after its plan.
 const SUBS: [&str; 3] = ["Checklist", "Receipts", "Notes"];
 
 pub fn init(cx: &mut App) {
@@ -55,16 +58,15 @@ pub struct Travel {
     // The trip picked; with none, the trip under way or the next one shows until `listed`.
     open: Option<String>,
     listed: bool,
-    // The trip's Checklist, Receipts or Notes page.
+    // The trip's Checklist, Receipts or Notes, in place of its plan.
     pub sub: Option<&'static str>,
-    pub all: bool,
-    pub archived_open: bool,
-    pub receipts_all: bool,
+    // The groups that are folded or opened against how they start, by their key.
+    turned: HashSet<String>,
+    // The past trips show without an end.
+    all: bool,
     pub finding: bool,
     // Asks before the open trip is deleted.
     pub confirm: bool,
-    // The days of a trip under way that are over show too.
-    pub over_open: bool,
     pub sheet: Option<Sheet>,
     // The sheet's save runs; it stays open until the server took it.
     saving: bool,
@@ -89,9 +91,9 @@ impl Travel {
         let field = |p: &'static str, window: &mut Window, cx: &mut Context<Self>| {
             cx.new(|cx| InputState::new(window, cx).placeholder(p))
         };
-        let name = field("Trip, such as Stockholm offsite", window, cx);
-        let from = field("From, YYYY-MM-DD", window, cx);
-        let to = field("To, YYYY-MM-DD", window, cx);
+        let name = field("Where to, or what for", window, cx);
+        let from = field("YYYY-MM-DD", window, cx);
+        let to = field("YYYY-MM-DD", window, cx);
         let home = field("Street, city", window, cx);
         let notes = cx.new(|cx| {
             TextareaState::new(window, cx)
@@ -134,12 +136,10 @@ impl Travel {
             open: None,
             listed: false,
             sub: None,
+            turned: HashSet::new(),
             all: false,
-            archived_open: false,
-            receipts_all: false,
             finding: false,
             confirm: false,
-            over_open: false,
             sheet: None,
             saving: false,
             name: Field::new(name),
@@ -205,28 +205,29 @@ impl Travel {
     pub fn open_trip(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         self.open = Some(id);
         self.sub = None;
-        self.receipts_all = false;
-        self.over_open = false;
+        self.turned.clear();
         self.confirm = false;
         self.focus.focus(window, cx);
         cx.notify();
     }
 
-    pub fn open_sub(&mut self, sub: &'static str, window: &mut Window, cx: &mut Context<Self>) {
-        if sub == "Notes" {
+    pub fn open_sub(&mut self, sub: Option<&'static str>, window: &mut Window, cx: &mut Context<Self>) {
+        self.save_notes(cx);
+        if sub == Some("Notes") {
             let (id, notes) = self.trip().map(|t| (t.id.clone(), t.notes.clone())).unwrap_or_default();
             self.notes.fill(notes_key(&id), &notes, window, cx);
         }
-        self.sub = Some(sub);
+        self.sub = sub;
         cx.notify();
     }
 
     pub fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.save_notes(cx);
         self.stash_sheet(cx);
-        if self.sheet.take().is_none() && self.sub.take().is_none() {
+        if self.sheet.take().is_none() {
             self.open = None;
             self.listed = true;
+            self.sub = None;
             self.confirm = false;
             self.note = None;
         }
@@ -241,6 +242,14 @@ impl Travel {
         } else {
             self.back(window, cx);
         }
+    }
+
+    // Folds or opens a group.
+    fn turn(&mut self, key: String, cx: &mut Context<Self>) {
+        if !self.turned.remove(&key) {
+            self.turned.insert(key);
+        }
+        cx.notify();
     }
 
     pub fn say(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
@@ -609,7 +618,7 @@ impl Travel {
 
     pub fn copy_code(&mut self, code: &str, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(code.to_owned()));
-        self.say(format!("Copied {code}"), cx);
+        self.say(format!("{code} copied"), cx);
     }
 
     // The trip and its page, each with a scroll place of its own.
@@ -653,7 +662,7 @@ impl Travel {
                     self.confirm = false;
                 }
             }
-            if let Some(sub) = sub {
+            if sub.is_some() {
                 self.open_sub(sub, window, cx);
             }
         }

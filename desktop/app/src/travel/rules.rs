@@ -100,24 +100,6 @@ pub fn trip_state_text(from: &str, to: &str, today: &str) -> String {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TripFacts {
-    pub state: &'static str,
-    pub state_text: String,
-    pub totals: String,
-    pub receipts: usize,
-}
-
-pub fn trip_facts(from: &str, to: &str, receipts: &[Receipt], today: &str) -> TripFacts {
-    TripFacts {
-        state: trip_state(from, to, today),
-        state_text: trip_state_text(from, to, today),
-        totals: totals_text(receipts),
-        receipts: receipts.len(),
-    }
-}
-
 // Now, then upcoming by start, past with the latest end first, undated last.
 pub fn sort_trips(trips: &[Trip], today: &str) -> Vec<Trip> {
     let rank = |t: &Trip| {
@@ -212,11 +194,6 @@ pub fn trip_kind(trip: &Trip) -> &'static str {
             .any(|w| WORK_WORDS.contains(&w))
     });
     if work { "work" } else { "leisure" }
-}
-
-// Receipts are for a work trip, and for any trip that has one.
-pub fn wants_receipts(trip: &Trip, receipts: usize) -> bool {
-    receipts > 0 || trip_kind(trip) == "work"
 }
 
 // The other trips under way while this one is.
@@ -328,50 +305,87 @@ pub fn scan_text(added: u64, updated: u64) -> String {
     }
 }
 
-// "24 Nov", or "Tue 24 Nov" with the weekday.
-fn short_day(d: &str, weekday: bool) -> String {
-    d.parse::<Date>().map_or(d.to_string(), |d| {
-        d.strftime(if weekday { "%a %-d %b" } else { "%-d %b" }).to_string()
-    })
+// "24 November".
+fn day_name(d: &str) -> String {
+    let day = d.parse::<Date>();
+    day.map_or(d.to_string(), |d| d.strftime("%-d %B").to_string())
 }
 
+// "24 to 27 November", or "30 November to 2 December".
 pub fn trip_dates(t: &Trip) -> String {
     if t.from.is_empty() {
         String::new()
     } else if t.to.is_empty() || t.to == t.from {
-        short_day(&t.from, false)
+        day_name(&t.from)
+    } else if t.from.get(..7) == t.to.get(..7) {
+        let first = t.from.get(8..).unwrap_or_default().trim_start_matches('0');
+        format!("{first} to {}", day_name(&t.to))
     } else {
-        format!("{} to {}", short_day(&t.from, false), short_day(&t.to, false))
+        format!("{} to {}", day_name(&t.from), day_name(&t.to))
     }
 }
 
-pub fn day_label(day: &str, today: &str) -> String {
-    format!("{}{}", short_day(day, true), if day == today { " · Today" } else { "" })
+// The dates, and how long until a trip that comes.
+pub fn trip_when(t: &Trip, today: &str) -> String {
+    let until = match trip_state(&t.from, &t.to, today) {
+        "upcoming" => trip_state_text(&t.from, &t.to, today),
+        _ => String::new(),
+    };
+    joined(&[&trip_dates(t), &until], " · ")
 }
 
-pub fn trip_meta(t: &Trip, f: &TripFacts) -> String {
-    let count = if f.totals.is_empty() && f.receipts > 0 {
-        plural(f.receipts, "receipt")
-    } else {
-        f.totals.clone()
-    };
-    joined(&[&trip_dates(t), &count], " · ")
+pub fn day_label(day: &str, today: &str) -> String {
+    if day == today {
+        return "Today".into();
+    }
+    let at = day.parse::<Date>();
+    at.map_or(day.to_string(), |d| d.strftime("%A %-d %B").to_string())
+}
+
+// "10:31 – 10:52".
+pub fn item_time(i: &PlanItem) -> String {
+    match (i.start.is_empty(), i.end.is_empty()) {
+        (true, _) => "All day".into(),
+        (_, true) => i.start.clone(),
+        _ => format!("{} – {}", i.start, i.end),
+    }
 }
 
 pub fn receipt_meta(r: &Receipt) -> String {
     let date = if r.date.is_empty() {
         String::new()
     } else {
-        short_day(&r.date, false)
+        day_name(&r.date)
     };
-    joined(&[&date, &r.category], " · ")
+    joined(&[&r.category, &date], " · ")
+}
+
+// The shop, else what was added and when.
+pub fn receipt_name(r: &Receipt, today: &str) -> String {
+    if !r.merchant.is_empty() {
+        return r.merchant.clone();
+    }
+    if !r.mime.starts_with("image/") {
+        return r.name.clone();
+    }
+    let day = crate::time::local(r.added_at as i64).date().to_string();
+    if day == today {
+        "Photo from today".into()
+    } else {
+        format!("Photo from {}", day_name(&day))
+    }
+}
+
+// It has no amount yet, so the total leaves it out.
+pub fn to_fill_in(r: &Receipt) -> bool {
+    r.read == "pending" || r.amount.is_none()
 }
 
 pub fn receipt_amount(r: &Receipt) -> String {
     match (r.read.as_str(), r.amount) {
-        ("pending", _) => "Reading…".into(),
+        ("pending", _) => "Reading".into(),
         (_, Some(a)) => format!("{} {}", format_amount(a), r.currency),
-        ("failed", None) => "Could not read".into(),
+        ("failed", None) => "Could not be read".into(),
         _ => "No amount".into(),
     }
 }
