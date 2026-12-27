@@ -19,8 +19,6 @@ pub struct PublicSettings {
     pub personal_root: Option<String>,
     // A deploy service is set up, so Going live has something to show.
     pub deploy: bool,
-    // A chat starts by itself for a pull request whose checks fail.
-    pub fix_checks: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]

@@ -130,7 +130,6 @@ data class AppSettings(
     val personalRoot: String = "",
     val defaultProvider: String = "claude",
     val featureUse: Boolean = false,
-    val fixChecks: Boolean = false,
     val hiddenFeatures: List<String> = emptyList()
 )
 

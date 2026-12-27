@@ -229,8 +229,6 @@ export type PublicSettings = {
   hiddenFeatures?: string[];
   // The name this Mac shows instead of its hostname; empty uses the hostname.
   macLabel?: string;
-  // A chat starts by itself for each of your pull requests whose checks fail.
-  fixChecks?: boolean;
 };
 
 // GET /api/apk/version: the newest phone APK on this Mac or its peers (versionCode null when none is built) and whether

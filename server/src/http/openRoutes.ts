@@ -43,7 +43,6 @@ import { groupOf, listLinks, roundOf } from '../agent/subChats.js';
 import { wholeOutput } from '../agent/steps.js';
 import { readSummaries } from '../agent/summaryStore.js';
 import { assistantRoute } from '../integrations/assistant.js';
-import { fixesChecks, setFixesChecks } from '../integrations/attention.js';
 import { linkTitleRoute } from '../integrations/linkTitle.js';
 import { hubMac, macLabel, otherMacs, peerMacs, peerPhone, validMacLabel, whoIsAt } from './macs.js';
 import { loginOf, readClaudeAccounts, readSetup, signInTo } from './setup.js';
@@ -545,7 +544,6 @@ const connectorProvider = (url: URL) => {
 const settingsNow = async () => ({
   ...publicSettings(),
   providers: await providerOptions(),
-  fixChecks: await fixesChecks(),
 });
 
 export function systemRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
@@ -614,9 +612,9 @@ export function systemRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
     'ANY /api/mcp/groups': entry(() => mcpGroups()),
     'POST /api/settings': entry(
       async ({ body }) => {
-        const { defaultProvider, featureUse, hiddenFeatures, macLabel, fixChecks } = body;
-        if ([defaultProvider, featureUse, hiddenFeatures, macLabel, fixChecks].every((v) => v === undefined))
-          return failed(400, 'defaultProvider, featureUse, hiddenFeatures, macLabel or fixChecks is required');
+        const { defaultProvider, featureUse, hiddenFeatures, macLabel } = body;
+        if ([defaultProvider, featureUse, hiddenFeatures, macLabel].every((v) => v === undefined))
+          return failed(400, 'defaultProvider, featureUse, hiddenFeatures or macLabel is required');
         if (defaultProvider !== undefined && !isProvider(defaultProvider))
           return failed(400, 'defaultProvider is not a provider');
         if (featureUse !== undefined && typeof featureUse !== 'boolean')
@@ -636,7 +634,6 @@ export function systemRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
           ...(macLabel !== undefined && { macLabel: macLabel.trim() }),
         });
         if (featureUse === false) await clearFeatureUse();
-        if (fixChecks !== undefined) await setFixesChecks(fixChecks);
         return settingsNow();
       },
       z.object({
@@ -644,7 +641,6 @@ export function systemRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
         featureUse: z.unknown().optional(),
         hiddenFeatures: z.unknown().optional(),
         macLabel: z.unknown().optional(),
-        fixChecks: z.boolean().optional(),
       }),
     ),
     'POST /api/feature-use': entry(

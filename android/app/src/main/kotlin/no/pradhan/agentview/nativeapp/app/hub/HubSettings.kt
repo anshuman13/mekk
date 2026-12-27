@@ -26,18 +26,7 @@ suspend fun Hub.refreshSettings() {
     providers.value = s.providers
     defaultProvider.value = s.defaultProvider
     featureUse.value = s.featureUse
-    fixChecks.value = s.fixChecks
     hiddenFeatures.value = s.hiddenFeatures
-}
-
-// A chat starts by itself for your pull request whose checks fail.
-fun Hub.setFixChecks(on: Boolean) {
-    if (readOnly) return
-    viewModelScope.launch {
-        attempt { api.setFixChecks(on) }
-            .onSuccess { fixChecks.value = it }
-            .onFailure { notify("Could not change Fix my failing checks. Try again.") }
-    }
 }
 
 fun Hub.setFeatureUse(on: Boolean) {

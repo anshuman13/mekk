@@ -17,8 +17,6 @@ use super::{Board, Shown};
 use crate::held::Field;
 use crate::hub::long::LongList;
 use crate::hub::undo::Change;
-use crate::net::Api;
-use crate::settings::data::PublicSettings;
 use crate::shell::history::Top;
 use crate::theme::Colors;
 use crate::theme::menu::Entry;
@@ -159,35 +157,6 @@ fn build_text(name: &str, shown: &Shown) -> String {
 }
 
 impl Board {
-    fn read_fixes(&mut self, cx: &mut Context<Self>) {
-        self.ask_fixes(|api| api.settings(), cx);
-    }
-
-    pub(super) fn set_fixes(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.fixes = Some(on);
-        self.ask_fixes(move |api| api.save_setting(json!({ "fixChecks": on })), cx);
-        cx.notify();
-    }
-
-    // The switch goes back to what the Mac has when it does not answer.
-    fn ask_fixes(
-        &mut self,
-        call: impl Fn(&Api) -> Result<PublicSettings, String> + Send + 'static,
-        cx: &mut Context<Self>,
-    ) {
-        let api = self.hub.read(cx).api();
-        cx.spawn(async move |this, cx| {
-            let got = cx
-                .background_spawn(async move { call(&api).or_else(|_| api.settings()) })
-                .await;
-            let _ = this.update(cx, |b, cx| {
-                b.fixes = got.ok().map(|s| s.fix_checks);
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
     // From the window: Projects shows, or the Board. They share the page of a task, so an open one closes.
     pub fn show_projects(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.projects.on == on {
@@ -196,9 +165,6 @@ impl Board {
         self.save_project(cx);
         self.leave_task(cx);
         self.projects.on = on;
-        if on {
-            self.read_fixes(cx);
-        }
         // Each page starts on its own first one.
         self.projects.open = None;
         self.find.on = false;

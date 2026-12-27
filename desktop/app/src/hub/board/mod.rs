@@ -203,8 +203,6 @@ pub struct Board {
     view: View,
     file: PathBuf,
     projects: Projects,
-    // Whether a chat starts for checks that fail, None until the Mac has said.
-    fixes: Option<bool>,
     shown: Memo<(u64, Option<String>, bool), Shown>,
     note: Note,
     // The list of tasks in the side column, and its unfolded column.
@@ -280,7 +278,6 @@ impl Board {
             view: read_view(std::fs::read_to_string(&file).ok().as_deref()),
             file,
             projects: Projects::new(window, cx),
-            fixes: None,
             shown: Memo::default(),
             note: Note::default(),
             nav: UniformListScrollHandle::new(),

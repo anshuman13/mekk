@@ -316,19 +316,6 @@ async function poll(src: Sources) {
   return items;
 }
 
-export async function fixesChecks() {
-  loaded ??= load();
-  await loaded;
-  return autofix !== false;
-}
-
-// The switch. On keeps the repos the file names, else it is for every one.
-export async function setFixesChecks(on: boolean) {
-  if ((await fixesChecks()) === on) return;
-  autofix = on ? [] : false;
-  await save();
-}
-
 // atWork: a fix chat that works or waits for you.
 export function startAttention(
   src: () => Sources,
