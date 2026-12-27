@@ -4,12 +4,14 @@ import { ownStream } from '../integrations/waiting/stream.js';
 import { entry, type Ctx, type Entry, type RouteDeps } from './routeTypes.js';
 
 const press = z.object({
-  place: z.enum(['waiting-first', 'waiting-line']),
+  place: z.enum(['waiting-first', 'waiting-line', 'morning']),
   row: z.string().max(500).optional(),
   request: z.string().max(500).optional(),
   button: z.string().min(1).max(50),
   text: z.string().max(100_000).optional(),
 });
+
+const words = z.object({ title: z.string().min(1).max(500), text: z.string().max(2000) });
 
 const fromHere = (ip: string) => ip === '127.0.0.1' || ip === '::1';
 
@@ -30,5 +32,20 @@ export function waitingRoutes(d: RouteDeps): Record<string, Entry<Ctx>> {
       if (!fromHere(ip)) return failed(403, 'Only from this Mac');
       return d.waiting.press(body) ? { ok: true } : failed(410, 'This request is gone');
     }, press),
+    // What waits and what ended on all Macs, for Mordin's message of the morning.
+    'GET /api/morning': entry(
+      ({ url }) =>
+        d.waiting.forMorning(Number(url.searchParams.get('since')) || 0) ?? failed(503, 'Mekk is still starting'),
+    ),
+    // That message, from Mordin on this Mac. Every Mac shows it.
+    'POST /api/morning/say': entry(async ({ ip, body }) => {
+      if (!fromHere(ip)) return failed(403, 'Only from this Mac');
+      await d.waiting.say(body);
+      return { ok: true };
+    }, words),
+    'POST /api/morning/opened': entry(() => {
+      d.waiting.opened();
+      return { ok: true };
+    }),
   };
 }

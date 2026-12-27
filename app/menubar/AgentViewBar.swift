@@ -200,7 +200,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     post.setValue("application/json", forHTTPHeaderField: "Content-Type")
     post.httpBody = try? JSONSerialization.data(withJSONObject: press)
     URLSession.shared.dataTask(with: post) { _, res, _ in
-      if res == nil, press["button"] != "open" { self.notSent(r.notification.request) }
+      if res == nil, !["open", "dismiss"].contains(press["button"]) { self.notSent(r.notification.request) }
       DispatchQueue.main.async(execute: done)
     }.resume()
   }

@@ -6,9 +6,10 @@ import { clock, isBlock, shownTitle, ymd } from '../../../shared/util.js';
 import type { Profile } from '../core/db.js';
 import { comesUp, focusOf, isAsk, type Item, personOf, sameOf } from '../focus/rules.js';
 import { readJson } from '../thread/card.js';
-import { briefId, nightFrom, nightTo } from './told.js';
+import { briefId, nightOf } from './told.js';
 
-// The brief: at most this many things, whatever is open.
+// The brief: at most this many asks, tasks and meetings, whatever is open. The chats and builds of the night are all in
+// it, as the message stands for their own notifications.
 const MOST = 3;
 const LONG = 20 * 60 * MIN;
 const HALF = 30 * MIN;
@@ -20,7 +21,8 @@ export type BriefEntry = {
   meta: string;
   item: string;
   meeting: string;
-  // The card it is on Home and in the thread: "task:<profile>:<id>", "same:<key>", "chats" or "after:<profile>:<id>".
+  // The card it is on Home and in the thread: "task:<profile>:<id>", "same:<key>",
+  // "after:<profile>:<id>", "chat:<id>", "failed:<chat>" or "built:<run>".
   key: string;
   // Its place in the brief, over work and personal.
   n: number;
@@ -30,7 +32,9 @@ export type BriefEntry = {
   reason: string;
   // The free time a task fits in.
   slot?: Span;
+  // The chat it is about, and the name of its Mac.
   chats?: string[];
+  mac?: string;
 };
 // lead is how the notification starts with it, next how it goes on with it.
 export type Pick = BriefEntry & { profile: Profile; lead: string; next: string };
@@ -185,33 +189,47 @@ const dueTasks = (all: Thing[], now: number) =>
     })
     .sort((a, b) => Number(a.rolled_from ?? a.at) - Number(b.rolled_from ?? b.at));
 
-const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+const waits = (key: string, title: string, why: string, mac: string, chat: string, profile: Profile): Found => ({
+  ...blank,
+  section: 'chats',
+  title,
+  key,
+  why,
+  reason: '',
+  mac,
+  chats: [chat],
+  profile,
+  lead: title,
+  next: '',
+});
+const HAS = { question: 'has a question', plan: 'has a plan', request: 'needs you' };
 
-function chatsFound({ chats }: MorningChats, profile: Profile, seen: Set<string>): Found[] {
-  const reason = (c: MorningChats['chats'][number]) => `${c.id}:${c.ask}`;
-  const fresh = chats.filter((c) => !seen.has(reason(c)));
-  if (!fresh.length) return [];
-  const titles = names(fresh.map((c) => c.title));
-  const many = `${COUNT[fresh.length] ?? fresh.length} chats`;
-  const stopped = fresh.every((c) => c.question)
-    ? 'stopped at a question'
-    : fresh[1]
-      ? 'wait for you'
-      : 'waits for you';
-  const title = `${fresh[1] ? many : titles} ${stopped}`;
+// The chats that wait, those that failed and the builds that ended, each on its own.
+function chatsFound({ chats, failed, built }: MorningChats, profile: Profile): Found[] {
   return [
-    {
-      ...blank,
-      section: 'chats',
-      title,
-      key: 'chats',
-      why: `${fresh[1] ? titles : 'It'} can't go on without you.`,
-      reason: fresh.map(reason).join(' '),
-      chats: fresh.map((c) => c.id),
-      profile,
-      lead: title,
-      next: fresh[1] ? `${lower(many)} that wait` : `${titles}, which waits`,
-    },
+    ...chats.map((c) => {
+      const why = c.ask === 'plan' ? 'Read it before it starts.' : c.text;
+      const found = waits(`chat:${c.id}`, `${c.title} ${HAS[c.ask]}`, why, c.mac, c.id, profile);
+      return { ...found, next: `${c.title}, which waits` };
+    }),
+    ...failed.map((c) => {
+      const why = `It stopped at ${clock(c.at)}.${c.line && ` ${end(c.line)}`}`;
+      return {
+        ...waits(`failed:${c.chat}`, `${c.title} failed`, why, c.mac, c.chat, profile),
+        next: `${c.title}, which failed`,
+      };
+    }),
+    ...built.map((b) => ({
+      ...waits(
+        `built:${b.run}`,
+        `${b.title} is built`,
+        b.line || `It ended at ${clock(b.at)}.`,
+        b.mac,
+        b.chat,
+        profile,
+      ),
+      next: `${b.title}, which is built`,
+    })),
   ];
 }
 
@@ -221,7 +239,7 @@ export const summedUp = (db: Database, profile: Profile, now: number) =>
     .prepare(
       "SELECT m.id, m.profile, m.title, m.ends_at FROM meetings m WHERE m.deleted = 0 AND m.profile = ? AND m.transcript = 'done' AND m.ends_at > ? AND CAST(json_extract(m.field_times, '$.transcript') AS INTEGER) > ? AND CAST(json_extract(m.field_times, '$.transcript') AS INTEGER) <= ? AND EXISTS (SELECT 1 FROM items i WHERE i.deleted = 0 AND i.profile = m.profile AND i.meeting_id = m.id AND i.status IN ('open', 'suggested')) ORDER BY m.ends_at",
     )
-    .all(profile, now - DAY, nightFrom(now), nightTo(now)) as {
+    .all(profile, now - DAY, nightOf(now).from, nightOf(now).to) as {
     id: string;
     profile: Profile;
     title: string | null;
@@ -266,7 +284,8 @@ function before(db: Database, profile: Profile, now: number) {
   return entriesOf(row?.rows ?? null);
 }
 
-// Who needs an answer today goes first. Then each kind has its first one before any has its second.
+// People first, who needs an answer today before the others, then the chats, the tasks and the meetings. Each kind has
+// its first one before any has its second.
 function choose(asks: Found[], tasks: Found[], chats: Found[], meetings: Found[]) {
   const urgent = asks.filter((a) => a.reason.startsWith('by:'));
   const others = asks.filter((a) => !urgent.includes(a));
@@ -274,23 +293,20 @@ function choose(asks: Found[], tasks: Found[], chats: Found[], meetings: Found[]
     ...urgent,
     ...(urgent.length ? [] : others.slice(0, 1)),
     ...tasks.slice(0, 1),
-    ...chats,
     ...meetings.slice(0, 1),
     ...others,
     ...tasks,
     ...meetings,
   ];
   const chosen = new Set([...new Set(line)].slice(0, MOST));
-  return [...urgent, ...others, ...tasks, ...chats, ...meetings].filter((f) => chosen.has(f));
+  const own = (list: Found[]) => list.filter((f) => chosen.has(f));
+  return [...own(urgent), ...own(others), ...chats, ...own(tasks), ...own(meetings)];
 }
 
-export function pick(db: Database, profiles: Profile[], waits: MorningChats, now: number): Pick[] {
+export function pick(db: Database, profiles: Profile[], news: MorningChats, now: number): Pick[] {
   const old = profiles.map((p) => before(db, p, now));
   const seen = new Set(old.flat().map((e) => `${e.key} ${e.reason}`));
   const fresh = (f: Found) => !seen.has(`${f.key} ${f.reason}`);
-  const seenChats = new Set(
-    old.flat().flatMap((e) => (e.key === 'chats' && typeof e.reason === 'string' ? e.reason.split(' ') : [])),
-  );
   const free = new Free(db, now);
   const all = profiles.flatMap((p) => things(db, p));
   // Only a task that is chosen takes its time.
@@ -301,7 +317,7 @@ export function pick(db: Database, profiles: Profile[], waits: MorningChats, now
   const found = choose(
     asksOf(all, now).filter(fresh),
     tasks.slice(0, MOST).map((r) => taskFound(r, free, now)),
-    chatsFound(waits, profiles[0], seenChats),
+    chatsFound(news, profiles[0]),
     profiles.flatMap((p) => meetingsFound(db, p, now)).filter(fresh),
   );
   return found.map((f, n) => ({ ...f, meta: f.why, n }));

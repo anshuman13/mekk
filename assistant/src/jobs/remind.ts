@@ -9,9 +9,8 @@ import { HUB_URL } from '../slack/slack.js';
 import { webUrl } from '../slack/slackSave.js';
 import { loop } from '../core/once.js';
 import { applyChanges } from '../core/sync.js';
-import { morningTold, nightTo } from '../morning/told.js';
+import { nightOf, remindersRest } from '../morning/told.js';
 import { DAY } from '../../../shared/time.js';
-import { quiet } from '../../../shared/tasks/rules.js';
 
 const BEFORE = 10 * 60_000;
 // A task's remind is minutes before its due time to push; none is at the due time and a negative one is never.
@@ -19,8 +18,8 @@ const EARLY = 'IFNULL(CAST(remind AS INTEGER), 0)';
 const ALERT = `(CAST(at AS INTEGER) - ${EARLY} * 60000)`;
 const LATE = 5 * 60_000;
 const FRESH = 2 * 3600_000;
-// No pushes from 17:00 to 08:00. What came in that time is in the morning's one notification (morning/).
-const since = (now: number) => Math.max(now - FRESH, nightTo(now));
+// No pushes from 17:00 until the night ends. What came in that time is in the morning's one notification (morning/).
+const since = (now: number) => Math.max(now - FRESH, nightOf(now).to);
 
 type Meeting = {
   id: string;
@@ -292,8 +291,8 @@ export function startReminders(db: () => Database, every = 60_000) {
   loop('reminders', every, async () => {
     rollOver(db());
     pruneMeta(db(), 'remind:', Date.now() - 2 * DAY);
-    if (quiet(Date.now())) return;
-    if (morningTold(db())) await flushHeld(db());
+    if (remindersRest(db())) return;
+    await flushHeld(db());
     for (const r of dueReminders(db())) await send(db(), r);
   });
 }

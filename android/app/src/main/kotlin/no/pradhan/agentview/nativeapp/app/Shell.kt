@@ -224,7 +224,7 @@ private fun FollowLinks(hub: Hub) {
 
 // The sheets a link opens over the thread.
 private fun openSheets(shell: ShellState, l: DeepLink) {
-    if (l.view == "brief") shell.openBrief.value = true
+    if (l.view == "brief" || l.view == "go") shell.openBrief.value = true
     if (l.action == Shortcut.ADD_TASK) shell.addTask.value = true
 }
 

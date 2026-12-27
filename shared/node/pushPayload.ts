@@ -2,11 +2,14 @@ import type { BuildNeeds, PendingRequest } from '../protocol.js';
 import type { Quiet } from '../quiet.js';
 import { MAX_CONTENT } from './webPush.js';
 
-// What a push says besides its text, read by the phone. A view's id is its name: tasks, sessions, mordin or brief.
+// What a push says besides its text, read by the phone. A view's id is its name: tasks, sessions, mordin, brief
+// or go, which goes through what the brief has.
 export type PushExtra = {
   // answered: what `ask` names waits no longer. quiet: the new hours of the quiet nights. Both have no words.
   kind: 'needs' | 'finished' | 'failed' | 'answered' | 'quiet';
   hours?: Quiet;
+  // The message of the morning. An `answered` push with the ask `morning:<its day>` takes it away.
+  morning?: true;
   target?: { type: 'chat' | 'task' | 'meeting' | 'routine' | 'view'; id: string; profile?: string };
   // The run a push reports on. A turn that ended inside an active run has inRun instead: the run reports.
   run?: string;
@@ -25,7 +28,7 @@ export type PushExtra = {
   question?: BuildNeeds & { task: number; check?: true; line?: string };
 };
 
-export const view = (id: 'tasks' | 'sessions' | 'mordin' | 'brief') => ({ type: 'view' as const, id });
+export const view = (id: 'tasks' | 'sessions' | 'mordin' | 'brief' | 'go') => ({ type: 'view' as const, id });
 
 type PushAction = { type: 'view' | 'http'; label: string; url: string; method?: string };
 

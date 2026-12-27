@@ -67,29 +67,47 @@ class WaitingChats(private val app: Application) {
     fun moved(mac: String) = change { it.onlyOf(mac, ::pushes) }
 
     // It stays away until something new waits.
-    fun swiped(place: Int, asks: List<String>) = change { it.swipedAway(place, asks) }
+    fun swiped(place: Int, asks: List<String>, now: Long = System.currentTimeMillis()) = change(at = now) {
+        if (place != MORNING_PLACE) return@change it.swipedAway(place, asks)
+        it.copy(morning = it.morning.copy(said = it.morning.said?.copy(swiped = true)))
+    }
+
+    // Mordin's message of the morning, and that you opened it on one of your devices.
+    fun said(title: String, text: String, at: Long, now: Long = System.currentTimeMillis()) =
+        change(at = now) { it.copy(morning = it.morning.told(title, text, at)) }
+
+    fun opened(at: Long = System.currentTimeMillis(), now: Long = System.currentTimeMillis()) =
+        change(at = now) { it.copy(morning = it.morning.opened(at)) }
 
     fun show() = change { it }
 
     // Only one place rings: the first when its own chat is new, else the line. In the night both stand empty, and what
-    // came up then is new when it ends.
+    // waited then stays away after it while the message of the morning stands for it.
     @Synchronized private fun change(
-        quiet: Boolean = false,
+        silent: Boolean = false,
         at: Long = System.currentTimeMillis(),
         step: (WaitingState) -> WaitingState
     ) {
         val was = state()
-        val next = step(was).let { s -> s.copy(note = s.note?.takeIf { it.until > at }) }
-        val news = next.chats.filter(next::rings)
-        val shows = waitsShow(quietOf(app).now.value, at)
-        val now = if (shows) next.told(news) else next
+        val quiet = quietOf(app).now.value
+        val after = step(was).let { s -> s.copy(note = s.note?.takeIf { it.until > at }) }.afterNight(quiet, at)
+        val next = after.state
+        val news = after.chats.filter(next::rings)
+        val shows = waitsShow(quiet, at)
+        val told = if (shows) next.told(after.chats, news) else next
+        val now = if (after.post?.let(notifier::morning) == true) told.posted() else told
         if (now != was) kv.put(KEY, protocolJson.encodeToString(WaitingState.serializer(), now))
-        if (now.note != null && now.note != was.note) wake(now.note.until - at)
+        if (now.morning.said?.opened == true && was.morning.said?.opened != true) notifier.morningOver()
+        val due = listOfNotNull(now.note?.until, after.wake).minOrNull()
+        if (due != null && now != was) wake(due - at)
 
+        place(after, now, shows, if (silent) emptyList() else news.map { it.ask })
+    }
+
+    private fun place(after: AfterNight, now: WaitingState, shows: Boolean, loud: List<String>) {
         if (!shows) return listOf(FIRST_PLACE, LINE_PLACE).forEach { notifier.place(it, null, loud = false) }
-        val loud = if (quiet) emptyList() else news.map { it.ask }
         val given = keptOf(app).all().map { it.notice.waits }.toSet()
-        val places = placesOf(now.chats.filterNot { it.ask in given }, keptOf(app).waiting(), now.note)
+        val places = placesOf(after.chats.filterNot { it.ask in given }, keptOf(app).waiting(), now.note)
         val rings = places.entries.firstOrNull { (_, p) -> p.asks.any { it in loud } }?.key
         for (id in listOf(FIRST_PLACE, LINE_PLACE)) {
             val hidden = now.swiped[id].orEmpty()

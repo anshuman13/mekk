@@ -39,7 +39,8 @@ class PushPayloadTest {
         PushPayload(1, 1000, "T", HUB, actions = actions.toList(), target = target)
 
     @Test fun theSharedPayloadsBecomeNotices() {
-        assertEquals(9, cases.size)
+        assertEquals(10, cases.size)
+        assertTrue(shared("the message of the morning").morning)
         val done = notice(shared("a finished chat"))
         val texts = done.run { listOf(title, body, sub) }
         assertEquals(listOf("Finished in repo", "All 12 tests pass.", "Fix the tests"), texts)
@@ -91,7 +92,7 @@ class PushPayloadTest {
             assertTrue(type, isGone(link.row!!, CodexState(loaded = true)))
         }
         assertEquals("work:x", taskOf(opens(PushTarget("task", "x", "work"))))
-        val thread = listOf("mordin", "brief", "new").associateWith { "assistant" }
+        val thread = listOf("mordin", "brief", "go", "new").associateWith { "assistant" }
         val views = mapOf("tasks" to "tasks", "sessions" to "sessions") + thread
         for ((id, to) in views) assertEquals(id, to, route(opens(PushTarget("view", id))))
         assertEquals("assistant", route(opens(null)))

@@ -26,6 +26,7 @@ afterEach(() => {
   for (const s of stops.splice(0)) s();
 });
 
+let clock = new Date(2027, 0, 13, 12).getTime();
 function mac(name: string, chats: LiveChat[], peers: string[], seen: string[] = []) {
   const live = { chats: new Map(chats.map((c) => [c.id, c])), runs: [] };
   const sent: BannerLine[] = [];
@@ -42,7 +43,7 @@ function mac(name: string, chats: LiveChat[], peers: string[], seen: string[] = 
     desktop: () => false,
     dir,
     quiet: path.join(dir, 'quiet.json'),
-    now: () => new Date(2027, 0, 13, 12).getTime(),
+    now: () => clock,
     phoneSeen: () => true,
     peers: async () => peers,
   });
@@ -115,4 +116,23 @@ it('takes newer hours from another Mac, never older ones, and names a Mac that i
   await studio.w.hours.change({ ...DEFAULT_QUIET, to: 6 });
   expect(studio.w.hours.behind()).toEqual(['Your phone', 'Laptop']);
   expect(studio.w.hours.read().at).toBeGreaterThan(9);
+});
+
+it('shows the message of the morning on each Mac once, also one that wakes later, until it is opened on one', async () => {
+  const shown = (m: ReturnType<typeof mac>) =>
+    m.sent.flatMap((l) =>
+      'title' in l && l.id === 'morning' ? [l.title] : 'remove' in l && l.remove === 'morning' ? ['gone'] : [],
+    );
+  clock = new Date(2027, 0, 14, 7).getTime();
+  const mini = mac('Mini', [], []);
+  const laptop = mac('Laptop', [], [mini.url]);
+  await mini.w.say({ title: 'Lin waits for your answer', text: 'Then a chat.' });
+  expect(shown(mini)).toEqual(['Lin waits for your answer']);
+  clock = new Date(2027, 0, 14, 9).getTime();
+  laptop.w.start();
+  await until(() => shown(laptop).length === 1);
+  mini.w.opened();
+  await mini.w.update();
+  await until(() => shown(laptop).length === 2);
+  expect([shown(mini), shown(laptop)]).toEqual(Array(2).fill(['Lin waits for your answer', 'gone']));
 });

@@ -51,3 +51,6 @@ export const meetingTitle = (m: { title?: string | null }) => m.title?.trim() ||
 export function assertNever(x: never): never {
   throw new Error(`Unhandled case: ${JSON.stringify(x)}`);
 }
+
+const NUMBERS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+export const numberWord = (n: number) => NUMBERS[n] ?? String(n);

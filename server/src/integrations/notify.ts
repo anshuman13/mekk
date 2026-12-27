@@ -12,8 +12,8 @@ import { providerLabel } from '../../../shared/workspace/providers.js';
 import { type NoticeKinds, noticeKinds } from '../settings.js';
 
 // Whether a notification may show on this Mac now: not at night, and not of a kind you turned off.
-export const mayShow = (kind: keyof NoticeKinds, chat = false) =>
-  noticeKinds()[kind] && showsNow(readQuiet(), kind, chat, Date.now());
+export const mayShow = (kind: keyof NoticeKinds, chat = false, at?: number) =>
+  noticeKinds()[kind] && showsNow(readQuiet(), kind, chat, Date.now(), at);
 
 const last = new Map<string, number>();
 // biome-ignore lint/style/noProcessEnv: only the link in a notification; tests clear both ports
@@ -63,7 +63,8 @@ export function notifyRunEnded(run: ChatRun, repo: string, push: boolean, failed
     target: { type: 'chat', id: run.chatId },
     run: run.id,
     ...(run.sessionId && { sessionId: run.sessionId }),
-    ...(run.endedAt && { at: run.endedAt }),
+    // One that ended before its stop time is told then. A stop time at the end of the night still belongs to the night.
+    ...(run.endedAt && { at: Math.max(run.endedAt, (run.until ?? 0) - 1) }),
   };
   post(`${title}${repo ? ` in ${repo}` : ''}`, run.title, run.why, extra, `${APP}/?chat=${run.chatId}`, push);
 }
@@ -89,7 +90,11 @@ export function post(
   void silenced(extra).then((quiet) => {
     if (quiet) return;
     if (toPhone) void pushNtfy(title, subtitle, body, url, '', extra);
-    if (extra.kind !== 'answered' && extra.kind !== 'quiet' && mayShow(extra.kind, extra.target?.type === 'chat'))
+    if (
+      extra.kind !== 'answered' &&
+      extra.kind !== 'quiet' &&
+      mayShow(extra.kind, extra.target?.type === 'chat', extra.at)
+    )
       banner(title, subtitle, body, url);
   });
 }

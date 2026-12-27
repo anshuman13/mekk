@@ -147,19 +147,22 @@ row then changes its `kind`. An app that does not know the new kind skips the ro
 
 ### Morning brief
 
-`assistant/src/morning/`. From 08:00 each day, or later that day when the hub was down, `morning` makes one brief and sends one
-notification, to the phone and as a banner on the hub's Mac. The weekend leaves out work. When nothing waits there is a brief without rows
-and no notification.
+`assistant/src/morning/`. When the night ends (To in Settings, or 08:00 with Quiet nights off), or up to 9 hours later when the hub was
+down, `morning` makes one brief and sends one notification. The weekend leaves out work. When nothing waits there is a brief without rows
+and no notification. The hours come from `~/.mekk/quiet.json` on each use (`told.ts`).
 
-- `pick.ts` takes at most three things, whatever is open: who needs an answer today first, else each kind gets its first before any
-  gets its second (asks, tasks due today or late, chats that wait on this Mac, meetings that left something for me in the night).
-  Each has why it matters today. The `reason` keeps it out of the next brief unless there is a new one
+- `pick.ts` puts people first, who needs an answer today before the others, then the chats that wait, the chats that failed, the builds
+  that ended, and last tasks due and meetings that left something for me in the night. Of people, tasks and meetings it takes at most
+  three, and their `reason` keeps them out of the next brief unless there is a new one. The chats and builds are all in it, each day again
+- `words` names the first and at most two more, and puts several chats or builds of one kind together
 - Each profile has a `briefs` row `morning:<ymd>`. `rows` is a JSON list with per thing its `key` (the card in the apps), `n` (its place over both
-  profiles), `title`, `why`, `slot` (free time a task fits in) and `chats`. The chats are in both rows, so an app shows them once
-- The server gives the chats and the features built in the night (`GET /api/morning?since=`)
+  profiles), `title`, `why`, `slot` (free time a task fits in), `chats` (the chat it is about) and `mac` (the name of its Mac). The chats are in both rows, so an app shows them once
+- The server gives the chats of all Macs, and those that failed and the builds that ended since the evening before and that you have not opened
+  (`GET /api/morning?since=`). While it does not answer the message waits up to 3 minutes
+- The Macs get the message through that server (`POST /api/morning/say`), the phone as a push with `morning`
 - What the scans, the reminders and the held asks would have sent in the night waits for this notification and is dropped with it.
   An urgent ask that comes up later that day keeps its own push (`dropNight` in `slack/hold.ts`).
-  Only the phone's push is tried again, with the same words
+  What the phone or the Macs did not take is tried again, with the same words
 
 ### Changing a draft and sending a mail reply
 

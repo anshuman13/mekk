@@ -44,7 +44,8 @@ data class WaitingState(
     val rang: List<String> = emptyList(),
     val answered: Map<String, Long> = emptyMap(),
     val swiped: Map<Int, List<String>> = emptyMap(),
-    val note: Note? = null
+    val note: Note? = null,
+    val morning: Morning = Morning()
 ) {
     private fun isOver(ask: String, at: Long) = answered[ask]?.let { at <= it } == true
 
@@ -88,7 +89,7 @@ data class WaitingState(
     }
 
     // They show now. A new one brings back what you swiped away.
-    fun told(news: List<WaitingChat>) = noted(chats.flatMap { it.asks })
+    fun told(shown: List<WaitingChat>, news: List<WaitingChat>) = noted(shown.flatMap { it.asks })
         .let { if (news.isEmpty()) it else it.copy(swiped = emptyMap()) }
 
     fun rings(c: WaitingChat) = c.asks.any { it !in rang }

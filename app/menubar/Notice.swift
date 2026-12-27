@@ -46,7 +46,8 @@ struct NoticeLine: Decodable, Equatable {
   var category: UNNotificationCategory? {
     guard let buttons, !buttons.isEmpty else { return nil }
     let name = buttons.map { "\($0.id)=\($0.label)" }.joined(separator: "|")
-    return UNNotificationCategory(identifier: name, actions: buttons.map(\.action), intentIdentifiers: [], options: [])
+    // Only the message of the morning wants to know that you cleared it.
+    return UNNotificationCategory(identifier: name, actions: buttons.map(\.action), intentIdentifiers: [], options: id == "morning" ? .customDismissAction : [])
   }
 }
 
@@ -57,7 +58,7 @@ func shown(_ c: UNNotificationContent) -> UNNotificationPresentationOptions {
 // The body of POST /api/waiting/answer for a press; nil for a notification without a place, which only opens Mekk.
 func pressed(_ info: [AnyHashable: Any], action: String, text: String?) -> [String: String]? {
   guard let place = info["place"] as? String else { return nil }
-  let button = action == UNNotificationDefaultActionIdentifier ? "open" : action
+  let button = [UNNotificationDefaultActionIdentifier: "open", UNNotificationDismissActionIdentifier: "dismiss"][action] ?? action
   let body: [String: String?] = ["place": place, "row": info["row"] as? String, "request": info["request"] as? String, "button": button, "text": text]
   return body.compactMapValues { $0 }
 }

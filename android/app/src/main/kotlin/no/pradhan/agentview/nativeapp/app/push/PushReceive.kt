@@ -32,12 +32,17 @@ fun receivePush(
 ) {
     val push = parsePush(content) ?: return
     when (push.kind) {
-        ANSWERED_KIND -> waitingOf(app).over(push.ask, push.sent, now)
+        ANSWERED_KIND ->
+            if (push.ask.startsWith(MORNING_ASK)) {
+                waitingOf(app).opened(push.sent, now)
+            } else {
+                waitingOf(app).over(push.ask, push.sent, now)
+            }
         QUIET_KIND -> if (push.hours != null) {
             quietOf(app).take(push.hours)
             took(push.origin)
         }
-        else -> show(app, push, now)
+        else -> if (push.morning) waitingOf(app).said(push.title, push.text, push.sent, now) else show(app, push, now)
     }
 }
 

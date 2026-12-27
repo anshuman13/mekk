@@ -11,6 +11,9 @@ import no.pradhan.agentview.nativeapp.codex.clock
 
 const val FIRST_PLACE = 1
 const val LINE_PLACE = 2
+
+// The message of the morning, which is no place for chats.
+const val MORNING_PLACE = 3
 private const val NAMED = 3
 
 // How long a note stands.

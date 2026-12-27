@@ -29,6 +29,9 @@ const val ANSWERED_KIND = "answered"
 // New hours of the quiet nights, without words too.
 const val QUIET_KIND = "quiet"
 
+// An answered push with this before its day says that you opened the message of the morning.
+const val MORNING_ASK = "morning:"
+
 @Serializable
 data class PushTarget(val type: String, val id: String, val profile: String? = null)
 
@@ -59,7 +62,9 @@ data class PushPayload(
     val at: Long = 0,
     val quiet: Boolean = false,
     val ofTask: Boolean = false,
-    val hours: Quiet? = null
+    val hours: Quiet? = null,
+    // The message of the morning.
+    val morning: Boolean = false
 ) {
     val chat get() = target?.takeIf { it.type == "chat" }?.id
 }
@@ -135,7 +140,8 @@ private fun mordinNotice(p: PushPayload, hub: String): Notice {
 }
 
 private val ROWS = setOf("task", "meeting", "routine")
-private val VIEWS = mapOf("tasks" to "tasks", "sessions" to "sessions", "mordin" to "assistant", "brief" to "brief")
+private val VIEWS =
+    listOf("tasks", "sessions", "brief", "go").associateWith { it } + ("mordin" to "assistant")
 
 private fun targetLink(t: PushTarget?, mordin: Boolean) = when {
     t != null && t.type in ROWS && t.profile != null -> rowLink(t.type, "${t.profile}:${t.id}")

@@ -33,6 +33,12 @@ export type ScanHealth = {
 export type FullWait = { what: string; since?: number; due?: number };
 export type FullAccounts = { until: number; accounts: number; waits: FullWait[] };
 
-// What the server tells the hub for the morning (GET /api/morning): the chats that wait for you, longest first, and the
-// builds that were built since the evening before. ask changes when a chat asks something else.
-export type MorningChats = { chats: { id: string; title: string; ask: string; question: boolean }[]; built: string[] };
+// What the server tells the hub for the morning (GET /api/morning), of all Macs: the chats that wait for you, longest
+// first, and since the evening before the chats that failed and the builds that ended, each only until you opened it.
+// mac is the name of its Mac, and line one sentence about it, or empty.
+export type MorningEnd = { chat: string; title: string; mac: string; line: string; at: number };
+export type MorningChats = {
+  chats: { id: string; title: string; mac: string; ask: 'question' | 'plan' | 'request'; text: string }[];
+  failed: MorningEnd[];
+  built: (MorningEnd & { run: string })[];
+};

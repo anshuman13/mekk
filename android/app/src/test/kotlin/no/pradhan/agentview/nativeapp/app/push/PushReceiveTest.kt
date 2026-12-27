@@ -10,6 +10,8 @@ import no.pradhan.agentview.nativeapp.app.NoticeKind
 import no.pradhan.agentview.nativeapp.app.Notifier
 import no.pradhan.agentview.nativeapp.app.noticeId
 import no.pradhan.agentview.nativeapp.app.quiet.quietOf
+import no.pradhan.agentview.nativeapp.app.waiting.MORNING_PLACE
+import no.pradhan.agentview.nativeapp.app.waiting.waitingOf
 import no.pradhan.agentview.nativeapp.net.protocolJson
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -107,8 +109,47 @@ class PushReceiveTest {
         assertEquals(listOf(false, true), shown().map { it.isLoud() })
         receive(question("q4", "c4", 1003), NIGHT)
         assertEquals(0, shown().size)
-        // The night is over, and what came up in it is new.
+        // The night is over, and no message came in the five minutes after the phone looked.
         receive(question("q3", "c3", 1002), today(8, 14))
+        assertEquals(0, shown().size)
+        waitingOf(app).opened(1, today(8, 14) + 5 * 60_000)
+        assertEquals(listOf(false, true), shown().map { it.isLoud() })
+    }
+
+    private val morning = """{"v":1,"sent":${today(7, 14)},"origin":"$HUB","title":"Lin waits for your answer",
+        "text":"Then two chats that wait.","kind":"needs","morning":true,"target":{"type":"view","id":"go"}}"""
+    private val opened = """{"v":1,"sent":${today(7, 14) + 60_000},"origin":"$MAC","title":"","text":"",
+        "kind":"answered","ask":"morning:2027-01-14"}"""
+
+    @Test fun oneMessageStandsForTheNightUntilItIsOpened() {
+        receive(question("q1"), NIGHT)
+        receive(question("q2", "c2", 1001), NIGHT)
+        receive(failed("c3", NIGHT), NIGHT)
+        receive(morning, today(7, 14))
+        assertEquals(listOf("Lin waits for your answer"), titles())
+        assertEquals(listOf("Go through it"), shown().single().buttons())
+        assertEquals(true, shown().single().isLoud())
+        // Also long after it.
+        waitingOf(app).opened(1, today(9, 14))
+        assertEquals(1, shown().size)
+        receive(question("q4", "c4", 1003), today(9, 14))
+        assertEquals(listOf("Which q4?", "Then two chats that wait."), says())
+        receive(opened, today(9, 14) + 1)
+        assertEquals(listOf("Which q1?", "2 more chats wait: Fix c2 and Fix c4"), says())
+        assertEquals(false, shown()[0].isLoud())
+        // The message can come after it was opened on a Mac.
+        receive(morning, today(9, 14) + 2)
+        assertEquals(2, shown().size)
+    }
+
+    @Test fun aMessageYouSwipeAwayBringsTheChatsBackWithTheNextOne() {
+        receive(question("q1"), NIGHT)
+        receive(morning, today(7, 14))
+        manager.cancelAll()
+        waitingOf(app).swiped(MORNING_PLACE, emptyList(), today(7, 14) + 1)
+        assertEquals(0, shown().size)
+        receive(question("q2", "c2", 1001), today(8, 14))
+        assertEquals(listOf("Which q1?", "Fix c2 waits too"), says())
         assertEquals(listOf(false, true), shown().map { it.isLoud() })
     }
 

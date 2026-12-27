@@ -35,6 +35,11 @@ const REPLY: Button = { id: 'reply', label: 'Reply', reply: true };
 
 export const PLAN_READY = 'The plan is ready to read';
 export const readPlan = (): Ask => ({ text: PLAN_READY, buttons: [OPEN] });
+// What it asks for: to answer, to read a plan, or anything else.
+export const askKind = ({ text, buttons }: Ask) => {
+  if (text === PLAN_READY) return 'plan';
+  return buttons.some((b) => b.id === 'reply') ? 'question' : 'request';
+};
 export const onlyOpen = (text: string): Ask => ({ text, buttons: [OPEN] });
 
 const numbered = (all: string[]) => all.map((a, i) => `${i + 1}. ${a}`);

@@ -24,7 +24,7 @@ A press on a button goes to `POST /api/waiting/answer`, which only this Mac may 
 
 Each server follows the waiting chats of the other Macs over `GET /api/waiting?peer=1`, an event stream that sends the
 whole list on each change (`server/src/integrations/waiting/peers.ts`). It carries only that Mac's own chats and counts as
-no viewer. `GET /api/waiting/answered?id=` says how a request that is gone was answered.
+no viewer. The stream also carries the hours of the quiet nights, the message of the morning and what ended since the evening before. `GET /api/waiting/answered?id=` says how a request that is gone was answered.
 
 Quit in its menu asks `GET /api/busy` which chats are at work (`busyList()`), names them and offers "Keep Mekk open" first (`app/menubar/Quit.swift`).
 With none at work it closes at once. When the server does not answer while an agent host runs, it asks too. Signing out never asks. The app

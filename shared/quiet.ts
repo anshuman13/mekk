@@ -33,6 +33,30 @@ export function atNight(q: Quiet, now: number) {
   return !!night && now < night.to;
 }
 
-// Whether a notification may show now. chat: it is about a chat.
-export const showsNow = (q: Quiet, kind: string, chat: boolean, now: number) =>
-  !atNight(q, now) || (q.ring && chat && (kind === 'needs' || kind === 'failed'));
+// Mordin's own reminders stay away from this hour.
+export const EVENING = 17;
+// When the morning begins while the nights are off.
+const MORNING = 8;
+
+const atHour = (day: Date, hour: number) => new Date(day).setHours(hour, 0, 0, 0);
+
+// The last morning that has come. Its message is about what happened between the two: from 17:00 the day before, or
+// when the night began if that was earlier, until the night ended.
+export function lastMorning(q: Quiet, now: number): Span {
+  const nights = q.on && q.from !== q.to;
+  const day = new Date(now);
+  const hour = nights ? q.to : MORNING;
+  if (atHour(day, hour) > now) day.setDate(day.getDate() - 1);
+  const to = atHour(day, hour);
+  day.setDate(day.getDate() - 1);
+  const evening = atHour(day, EVENING);
+  return { from: nights ? Math.min(evening, lastNight(q, to)?.from ?? evening) : evening, to };
+}
+
+// Whether a notification may show now. chat: it is about a chat. at: when it happened. What happened in the night is in
+// the message of the morning, so it does not come alone after it either.
+export function showsNow(q: Quiet, kind: string, chat: boolean, now: number, at = now) {
+  if (q.ring && chat && (kind === 'needs' || kind === 'failed')) return true;
+  const night = lastNight(q, now);
+  return !night || (now >= night.to && !(at >= night.from && at < night.to));
+}

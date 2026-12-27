@@ -175,6 +175,112 @@ describe('a quiet night', () => {
   });
 });
 
+describe('the morning after a quiet night', () => {
+  const at = (day: number, h: number, m = 0) => new Date(2027, 0, day, h, m).getTime();
+  const say = (w: Waiting) => w.say({ title: 'Lin waits for your answer', text: 'Then two chats that wait.' });
+  const failed = chat(7, {
+    pending: 0,
+    asks: undefined,
+    request: undefined,
+    failed: true,
+    unseen: true,
+    running: false,
+  });
+  const run = { id: 'r', kind: 'build', engine: true, chatId: 'c8', state: 'done', title: 'Build: Shop' } as ChatRun;
+
+  // Two chats wait and one failed, a build ended, and it is 07:00.
+  async function night() {
+    now = at(13, 23);
+    const w = server();
+    set(chat(1), chat(2));
+    await w.update();
+    now = at(14, 7);
+    set(
+      chat(1),
+      chat(2),
+      { ...failed, lastActive: at(14, 2) },
+      { ...failed, id: 'c8', failed: false, lastActive: at(14, 3) },
+    );
+    live.runs = [{ ...run, endedAt: at(14, 3) }];
+    return w;
+  }
+
+  it('shows one message and nothing else, also after a restart', async () => {
+    view = {
+      screens: [{ real: {} }, { real: {} }, { real: {}, accepted: true }, {}] as BuildView['screens'],
+      tasks: [{ state: 'aside' }, { state: 'done' }] as BuildView['tasks'],
+    };
+    const w = await night();
+    expect(await look(w)).toEqual([]);
+    expect(w.forMorning(at(13, 17))).toEqual({
+      chats: [
+        { id: 'c1', title: 'Chat 1', mac: 'Studio', ask: 'request', text: 'Can it run this command?' },
+        { id: 'c2', title: 'Chat 2', mac: 'Studio', ask: 'request', text: 'Can it run this command?' },
+      ],
+      failed: [{ chat: 'c7', title: 'Chat 7', mac: 'Studio', line: '', at: at(14, 2) }],
+      built: [
+        {
+          chat: 'c8',
+          run: 'r',
+          title: 'Shop',
+          mac: 'Studio',
+          line: 'Two screens to look at. One task was set aside.',
+          at: at(14, 3),
+        },
+      ],
+    });
+    kinds.needs = false;
+    sent = [];
+    await say(w);
+    expect(sent).toMatchObject([{ id: 'morning', url: 'http://app/?view=go' }]);
+    kinds.needs = true;
+    expect(await look(w)).toEqual([]);
+    expect(await look(server())).toEqual(['waiting-first: gone', 'waiting-line: gone']);
+  });
+
+  it('puts the chats back without a sound once you opened it, and tells the phone', async () => {
+    const w = await night();
+    await say(w);
+    pushed = [];
+    expect(w.press({ place: 'morning', button: 'open' })).toBe(true);
+    expect(await look(w)).toEqual([
+      'morning: gone',
+      'waiting-first: Chat 1, on Studio',
+      'waiting-line: Chat 2 waits too',
+    ]);
+    expect(pushed).toMatchObject([{ kind: 'answered', ask: 'morning:2027-01-14' }]);
+    w.opened();
+    expect(pushed).toHaveLength(1);
+  });
+
+  it('shows a new request by day, and after a swipe the others with it', async () => {
+    const w = await night();
+    await say(w);
+    set(chat(1, { asks: ['p1', 'new'] }), chat(2));
+    expect(await look(w)).toEqual(['waiting-first!: Chat 1, on Studio']);
+    set(chat(1), chat(2));
+    expect(await look(w)).toEqual(['waiting-first: gone']);
+    w.press({ place: 'morning', button: 'dismiss' });
+    expect(await look(w)).toEqual([]);
+    set(chat(1), chat(2), chat(3));
+    expect(await look(w)).toEqual([
+      'waiting-first: Chat 1, on Studio',
+      'waiting-line!: 2 more chats wait: Chat 2 and Chat 3',
+    ]);
+  });
+
+  it('rings for the chats by itself when no message comes within five minutes', async () => {
+    const w = await night();
+    for (now = at(14, 7); now < at(14, 7, 4); now += 5000) expect(await look(w)).toEqual([]);
+    // The Mac slept.
+    now = at(14, 9);
+    expect(await look(w)).toEqual([]);
+    const all: string[] = [];
+    for (; now < at(14, 9, 2); now += 5000) all.push(...(await look(w)));
+    expect(all).toEqual(['waiting-first!: Chat 1, on Studio', 'waiting-line: Chat 2 waits too']);
+  });
+});
+
 it('shows nothing while Needs you is off, and no old sound when it is on again', async () => {
   const w = server();
   kinds.needs = false;

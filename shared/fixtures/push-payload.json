@@ -36,6 +36,11 @@
     "payload": { "v": 1, "sent": 1000, "origin": "http://100.64.0.1:7777", "title": "Claude needs you in shop", "text": "Winter prices\nThe plan is ready to read", "url": "", "actions": [], "kind": "needs", "ask": "plan:winter:5", "asks": ["plan:winter:5"], "target": { "type": "chat", "id": "c1" }, "sessionId": "s1", "at": 900, "quiet": true }
   },
   {
+    "name": "the message of the morning",
+    "push": { "title": "Lin waits for your answer", "text": "Then two chats that wait.", "url": "", "actions": "", "extra": { "kind": "needs", "morning": true, "target": { "type": "view", "id": "go" } } },
+    "payload": { "v": 1, "sent": 1000, "origin": "http://100.64.0.1:7777", "title": "Lin waits for your answer", "text": "Then two chats that wait.", "url": "", "actions": [], "kind": "needs", "morning": true, "target": { "type": "view", "id": "go" } }
+  },
+  {
     "name": "a request that was answered",
     "push": { "title": "", "text": "", "url": "", "actions": "", "extra": { "kind": "answered", "ask": "p1", "target": { "type": "chat", "id": "c1" } } },
     "payload": { "v": 1, "sent": 1000, "origin": "http://100.64.0.1:7777", "title": "", "text": "", "url": "", "actions": [], "kind": "answered", "ask": "p1", "target": { "type": "chat", "id": "c1" } }

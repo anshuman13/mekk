@@ -24,8 +24,10 @@ import no.pradhan.agentview.nativeapp.app.hub.notify
 import no.pradhan.agentview.nativeapp.app.hub.permission
 import no.pradhan.agentview.nativeapp.app.quiet.atNight
 import no.pradhan.agentview.nativeapp.app.quiet.quietOf
+import no.pradhan.agentview.nativeapp.app.waiting.MORNING_PLACE
 import no.pradhan.agentview.nativeapp.app.waiting.Offer
 import no.pradhan.agentview.nativeapp.app.waiting.Place
+import no.pradhan.agentview.nativeapp.app.waiting.Said
 import no.pradhan.agentview.nativeapp.net.READ_ONLY_SENT
 import no.pradhan.agentview.nativeapp.net.protocolJson
 
@@ -60,6 +62,7 @@ private const val MORDIN_TAG = "mordin"
 
 // The two notifications of app/waiting, and what one of them shows now.
 private const val WAITS_TAG = "waits"
+private const val MORNING_TAG = "morning"
 private const val SHOWS = "shows"
 
 // Notification.FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY, which the SDK hides.
@@ -397,9 +400,9 @@ class Notifier(private val app: Application) {
     }
 
     // When the app opens. Mordin's stay, so a reminder keeps its buttons, and so do the two about
-    // waiting chats.
+    // waiting chats and the message of the morning.
     fun clearChats() = manager.activeNotifications.filter {
-        it.tag !in setOf(MORDIN_TAG, WAITS_TAG) &&
+        it.tag !in setOf(MORDIN_TAG, WAITS_TAG, MORNING_TAG) &&
             !(it.notification.channelId == RUNNING_CHANNEL && it.isOngoing)
     }.forEach {
         manager.cancel(
@@ -484,6 +487,28 @@ class Notifier(private val app: Application) {
         p.notice?.let { offers(p, it) }?.forEach(builder::addAction)
         manager.notify(WAITS_TAG, id, builder.build())
     }
+
+    // It always rings, also while Needs you is off, then as another kind. False when Android shows none.
+    @android.annotation.SuppressLint("MissingPermission")
+    fun morning(said: Said): Boolean {
+        val kind = kindsOn().minOrNull() ?: return false
+        val go = open(viewLink("go"), MORNING_PLACE)
+        val builder = builder(kind.channel)
+            .setContentTitle(said.title)
+            .setContentText(said.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(said.text))
+            .setContentIntent(go)
+            .setDeleteIntent(swiped(MORNING_PLACE, emptyList()))
+            .setAutoCancel(true)
+            .setWhen(said.at)
+            .setShowWhen(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .addAction(NotificationCompat.Action.Builder(0, "Go through it", go).build())
+        manager.notify(MORNING_TAG, MORNING_PLACE, builder.build())
+        return true
+    }
+
+    fun morningOver() = manager.cancel(MORNING_TAG, MORNING_PLACE)
 
     private fun offers(p: Place, n: Notice) = when (p.offer) {
         Offer.Answers -> buttons(n)

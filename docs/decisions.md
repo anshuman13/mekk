@@ -211,7 +211,9 @@ and each session reports its driver's capabilities, so another provider can be a
 
 **An answer waits 5 seconds on the device you gave it on.** An agent acts on an answer at once, so nothing can be taken back once the server has it. The app keeps it until its Undo is over, as it does with a reply, and the server needs no change. Another device shows the card during those seconds (25 Dec 2026).
 
-**The morning has one notification, at 08:00.** It names who waits first, and what the scans, the reminders and the runs had to say in the night is in it and in the brief it opens. The brief does not wait for the done check, so its time is always the same (26 Dec 2026).
+**The morning has one notification, when the quiet night ends.** It stands for everything the night kept silent, so the chats and builds of all Macs are in it and send nothing of their own. A chat that waited yesterday is named again for the same reason. When Mordin sends nothing within 5 minutes the chats show by themselves, so a Mordin that is off hides nothing. It replaces the one at 08:00 (27 Dec 2026).
+
+**The hours of the quiet nights travel between the Macs, without Mordin.** Every device keeps them itself and the newest change wins, so a night is silent also when Mordin or a Mac is off. A device that was away takes them when it is back (27 Dec 2026).
 
 **Mordin closes a task by itself only once.** A task you open again after Mordin closed it is never closed by Mordin again; before, that ended after 14 days. A chat that works on a task leaves it open too (26 Dec 2026).
 

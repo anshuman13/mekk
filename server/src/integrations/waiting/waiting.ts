@@ -9,9 +9,13 @@ import { log } from '../../log.js';
 import { phoneSeen } from '../../presence.js';
 import { type NoticeKinds, noticeKinds } from '../../settings.js';
 import { Answers } from './answers.js';
+import { askKind } from './asks.js';
 import { wasCut } from './cutInput.js';
-import { atNight, type Quiet } from '../../../../shared/quiet.js';
+import type { MorningChats } from '../../../../shared/hub/types.js';
+import { atNight, lastMorning, type Quiet } from '../../../../shared/quiet.js';
+import { Endings, NOTHING_ENDED, type Ended } from './ended.js';
 import { Hours } from './hours.js';
+import { Morning, morningId, type Said } from './morning.js';
 import { Peers, type OwnRows } from './peers.js';
 import { Places, type PlaceId } from './places.js';
 import { Pushes, type ToldRow } from './pushes.js';
@@ -53,7 +57,7 @@ type Deps = {
   phoneSeen?: () => boolean;
 };
 
-type Press = { place: PlaceId; row?: string; request?: string; button: string; text?: string };
+type Press = { place: PlaceId | 'morning'; row?: string; request?: string; button: string; text?: string };
 
 // The chats that wait for you, of this Mac and of the others, and the notifications about them.
 export class Waiting {
@@ -72,10 +76,13 @@ export class Waiting {
   private followers = new Set<(own: OwnRows) => void>();
   private peers: Peers;
   private answers: Answers;
+  private morning: Morning;
+  private endings: Endings;
   readonly hours: Hours;
   // Whether it was night at the last look.
   private night = false;
   private all: WaitingRow[] = [];
+  private ended: Ended = NOTHING_ENDED;
   // What the places showed lately, for a press that comes when its request has just gone.
   private lately = new Map<string, WaitingRow>();
 
@@ -91,10 +98,15 @@ export class Waiting {
     this.hours = new Hours(dir, d.phoneSeen ?? phoneSeen, this.changed, d.quiet, (hours) => {
       void d.push('', '', '', '', '', { kind: 'quiet', hours });
     });
+    this.morning = new Morning(dir);
+    this.endings = new Endings(d.host, d.muted);
     this.peers = new Peers({
       find: d.peers ?? (async () => []),
       changed: this.changed,
-      heard: (url, { mac, quiet, phone }) => mac && quiet && this.hours.heard(url, mac, quiet, phone),
+      heard: (url, { mac, quiet, phone, said }) => {
+        if (mac && quiet) this.hours.heard(url, mac, quiet, phone);
+        if (said) this.morning.take(said);
+      },
       back: (url) => void this.answers.sendAll(url, true),
     });
     this.places = new Places(d.banner, d.app);
@@ -137,6 +149,8 @@ export class Waiting {
     return this.busy;
   }
 
+  private now = () => (this.d.now ?? Date.now)();
+
   private async look() {
     const waits = this.settled(waitsOf(this.d.live.chats, this.d.live.runs));
     const away: Waits[] = [];
@@ -150,19 +164,27 @@ export class Waiting {
     const rows = asked.map((a) => a.row);
     this.pushes.tell({ rows: asked, silent, rings: this.rang.rings, desktop: this.d.desktop() });
     const phone = this.hours.phoneAt();
+    const quiet = this.hours.read();
+    const now = this.now();
+    const { chats, runs } = this.d.live;
+    const ended = await this.endings.since(lastMorning(quiet, now).from, chats, runs, this.d.mac(), now);
+    this.ended = ended;
+    const { said } = this.morning;
     this.tell({
       rows,
       seen: silent.flatMap((w) => w.asks),
       mac: this.d.mac(),
-      quiet: this.hours.read(),
+      quiet,
       ...(phone !== undefined && { phone }),
+      ended,
+      ...(said && { said }),
     });
     // One you looked at comes back without a sound.
     this.rang.note([...silent, { asks: this.peers.seen() }]);
     this.show([...rows, ...this.peers.rows()].sort((a, b) => a.since - b.since));
   }
 
-  // At night, and while Needs you is off, the places stand empty. A chat that came up at night rings when it ends.
+  // At night, and while Needs you is off, the places stand empty. What waited at night is in the message of the morning.
   private show(all: WaitingRow[]) {
     const rows = all.filter((r) => !this.answers.has(r));
     this.all = rows;
@@ -172,6 +194,9 @@ export class Waiting {
     const dark = this.nightFalls(quiet) && !quiet.ring;
     const off = !(this.d.kinds ?? noticeKinds)().needs;
     if (off) this.rang.note(rows);
+    const morning = this.morning.look({ now: this.now(), quiet, rows });
+    this.rang.note(morning.silent);
+    this.sayMorning(morning);
     if (dark || off) {
       this.answers.takePop();
       this.places.show({ rows: [], kept: [], up: () => true }, this.rang.rings);
@@ -179,19 +204,64 @@ export class Waiting {
     }
     const note = this.answers.noteNow();
     const up = (r: WaitingRow) => !r.from || this.peers.up(r.from);
-    this.places.show({ rows, kept: this.answers.waiting(), note, up }, this.rang.rings, this.answers.takePop());
-    this.rang.note(rows);
+    this.places.show(
+      { rows: morning.rows, kept: this.answers.waiting(), note, up },
+      this.rang.rings,
+      this.answers.takePop(),
+    );
+    this.rang.note(morning.rows);
   }
 
   // When the night begins Mekk's older notifications go. Tried again until the menu bar app took it.
   private nightFalls(quiet: Quiet) {
-    const night = atNight(quiet, (this.d.now ?? Date.now)());
+    const night = atNight(quiet, this.now());
     if (!night) this.night = false;
     else if (!this.night && this.d.banner({ clear: true })) {
       this.night = true;
       this.places.cleared();
     }
     return night;
+  }
+
+  // It always rings, also while Needs you is off. Tried again until the menu bar app took it.
+  private sayMorning({ show, remove }: ReturnType<Morning['look']>) {
+    if (remove && this.d.banner({ remove: 'morning' })) this.morning.wasRemoved();
+    if (!show) return;
+    const line: BannerLine = {
+      id: 'morning',
+      title: show.title,
+      subtitle: '',
+      body: show.text,
+      url: `${this.d.app}/?view=go`,
+      buttons: [{ id: 'open', label: 'Go through it', open: true }],
+    };
+    if (this.d.banner(line)) this.morning.wasShown(show);
+  }
+
+  // Mordin's message, which all Macs show.
+  async say(words: Pick<Said, 'title' | 'text'>) {
+    this.morning.take({ ...words, at: this.now() });
+    await this.update();
+  }
+
+  // You opened the message on a device, or started the day, so it goes from all of them.
+  opened = () => {
+    const said = this.morning.open();
+    if (!said) return;
+    void this.d.push('', '', '', '', '', { kind: 'answered', ask: morningId(said) });
+    this.changed();
+  };
+
+  // What the message of the morning is made of, from all Macs. Undefined until the host has told what there is.
+  forMorning(since: number): MorningChats | undefined {
+    if (!this.own) return undefined;
+    const all = [this.ended, ...this.peers.ended()];
+    const late = <E extends { at: number }>(list: E[]) => list.filter((e) => e.at >= since).sort((a, b) => a.at - b.at);
+    return {
+      chats: this.all.map((r) => ({ id: r.chat, title: r.title, mac: r.mac, ask: askKind(r), text: r.text })),
+      failed: late(all.flatMap((e) => e.failed)),
+      built: late(all.flatMap((e) => e.built)),
+    };
   }
 
   // What the menu of the menu bar app lists, the longest wait first.
@@ -217,6 +287,11 @@ export class Waiting {
 
   // A press on a notification. False when nobody knows its request, as after a restart: it is shown again then.
   press({ place, row, request, button, text }: Press): boolean {
+    if (place === 'morning') {
+      if (button === 'open') this.opened();
+      else this.morning.swipe();
+      return true;
+    }
     this.places.pressed(place);
     if (button === 'open' || !row || !request) return true;
     if (button === 'retry') void this.answers.retry(request);

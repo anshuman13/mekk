@@ -55,7 +55,9 @@ let buttons = [shown(asked.content) == [.banner, .list], asked.content.categoryI
   asked.category?.actions.contains { $0.options.contains(.foreground) } == false,
   words == ["place": "waiting-first", "row": "r", "request": "q", "button": "reply", "text": "No"],
   pressed(asked.content.userInfo, action: UNNotificationDefaultActionIdentifier, text: nil)?["button"] == "open",
-  pressed(old[0].content.userInfo, action: UNNotificationDefaultActionIdentifier, text: nil) == nil]
+  pressed(old[0].content.userInfo, action: UNNotificationDefaultActionIdentifier, text: nil) == nil,
+  asked.category?.options == [], NoticeLine(id: "morning", buttons: [NoticeButton(id: "open", label: "Go through it")]).category?.options == .customDismissAction,
+  pressed(["place": "morning"], action: UNNotificationDismissActionIdentifier, text: nil) == ["place": "morning", "button": "dismiss"]]
 if buttons.contains(false) {
   print("FAIL the buttons of a notification: \(buttons)")
   failed += 1

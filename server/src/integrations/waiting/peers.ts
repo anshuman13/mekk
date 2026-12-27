@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { type Quiet, quietShape } from '../../../../shared/quiet.js';
+import { type Ended, NOTHING_ENDED } from './ended.js';
+import { saidShape, type Said } from './morning.js';
 import type { WaitingRow } from './rows.js';
 
 const FIND_MS = 60_000;
@@ -33,6 +35,7 @@ const row = z.object({
   build: z.object({ run: text, task: z.number().optional(), line: text.optional() }).optional(),
   ofTask: z.literal(true).optional(),
 });
+const end = z.object({ chat: text, title: text, mac: text, line: text, at: z.number() });
 // An older Mac sends only its rows and what is seen there.
 const list = z.object({
   rows: z.array(row).max(500),
@@ -40,19 +43,30 @@ const list = z.object({
   mac: text.optional(),
   quiet: quietShape.optional(),
   phone: z.number().optional(),
+  ended: z.object({ failed: z.array(end).max(500), built: z.array(end.extend({ run: text })).max(500) }).optional(),
+  said: saidShape.optional(),
 });
 
 // What a Mac tells the others: its chats that wait, and the requests you look at there, which ring nowhere.
 // quiet: the hours of the quiet nights it has. phone: the `at` of those the phone has.
-export type OwnRows = { rows: WaitingRow[]; seen: string[]; mac?: string; quiet?: Quiet; phone?: number };
+// ended: what ended there since the evening before. said: the message of the morning it has.
+export type OwnRows = {
+  rows: WaitingRow[];
+  seen: string[];
+  mac?: string;
+  quiet?: Quiet;
+  phone?: number;
+  ended?: Ended;
+  said?: Said;
+};
 
-type Peer = { rows: WaitingRow[]; seen: string[]; up: boolean };
+type Peer = { rows: WaitingRow[]; seen: string[]; ended: Ended; up: boolean };
 type Deps = {
   find: () => Promise<string[]>;
   changed: () => void;
   // The Mac is back, with its list.
   back: (url: string) => void;
-  heard: (url: string, own: Pick<OwnRows, 'mac' | 'quiet' | 'phone'>) => void;
+  heard: (url: string, own: Pick<OwnRows, 'mac' | 'quiet' | 'phone' | 'said'>) => void;
 };
 
 // The chats that wait on the other Macs, each over a stream of its own.
@@ -71,13 +85,14 @@ export class Peers {
   // One that went away keeps its rows, so you can still answer them.
   rows = () => [...this.all.values()].flatMap((p) => p.rows);
   seen = () => [...this.all.values()].flatMap((p) => p.seen);
+  ended = () => [...this.all.values()].map((p) => p.ended);
   up = (url: string) => this.all.get(url)?.up === true;
   urls = () => [...this.all.keys()];
 
   private async look() {
     for (const url of await this.d.find().catch(() => [])) {
       if (this.all.has(url)) continue;
-      const peer: Peer = { rows: [], seen: [], up: false };
+      const peer: Peer = { rows: [], seen: [], ended: NOTHING_ENDED, up: false };
       this.all.set(url, peer);
       void this.follow(url, peer);
     }
@@ -101,6 +116,9 @@ export class Peers {
     if (!got.success) return;
     peer.rows = got.data.rows.map((r) => ({ ...r, from: url }));
     peer.seen = got.data.seen;
+    const { failed, built } = got.data.ended ?? NOTHING_ENDED;
+    const from = <E extends object>(e: E) => ({ ...e, from: url });
+    peer.ended = { failed: failed.map(from), built: built.map(from) };
     this.d.heard(url, got.data);
     const back = !peer.up;
     peer.up = true;
