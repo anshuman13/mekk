@@ -9,6 +9,7 @@ import no.pradhan.agentview.nativeapp.finance.Snapshot
 import no.pradhan.agentview.nativeapp.finance.SyncError
 import no.pradhan.agentview.nativeapp.finance.Txn
 import no.pradhan.agentview.nativeapp.finance.holdingRows
+import no.pradhan.agentview.nativeapp.finance.periodFrom
 import no.pradhan.agentview.nativeapp.finance.summary
 import no.pradhan.agentview.nativeapp.net.protocolJson
 import java.math.BigDecimal
@@ -23,6 +24,7 @@ import java.time.format.DateTimeFormatter
 private const val HUNDRED = 100
 private const val HUNDRED_D = 100.0
 private const val MICRO = 1e6
+private const val YEAR_CHARS = 4
 private const val DAYS_1M = 30L
 private const val DAYS_6M = 182L
 private const val DAYS_1Y = 365L
@@ -148,6 +150,13 @@ data class VixSymbol(val symbol: String, val label: String)
 val VIX_SYMBOLS =
     listOf(VixSymbol("VIX9D", "9D"), VixSymbol("VIX", "30D"), VixSymbol("VIX3M", "3M"), VixSymbol("VIX6M", "6M"))
 val INDEX_SYMBOLS = listOf("SPY", "QQQ")
+
+// The index that a fund follows.
+internal fun indexName(symbol: String) = when (symbol) {
+    "SPY" -> "S&P 500"
+    "QQQ" -> "Nasdaq 100"
+    else -> symbol
+}
 const val TAX_RATE = 0.22 * 1.72
 const val TAX_NOTE = "Estimate: 22% × 1.72 on unrealised gain, ignoring ASK and shielding deduction"
 const val STRESS_NOTE = "Stress: short end above 3M"
@@ -426,20 +435,20 @@ fun sparkline(bars: List<Bar>, today: String): Sparkline {
 @Serializable
 data class Line(val key: String, val points: List<Bar>)
 
-private val SERIES_DAYS = mapOf("1M" to DAYS_1M, "1Y" to DAYS_1Y, "All" to 0L)
-private fun seriesFrom(range: String, today: String): String? = (SERIES_DAYS[range] ?: 0L).let {
-    if (it > 0) {
-        addDays(
-            today,
-            -it
-        )
-    } else {
-        null
-    }
+// The points of a line and an index from the first day both have, 100 there; none without two of each.
+internal fun against(own: List<Bar>, symbol: String, index: List<Bar>, today: String): List<Line>? {
+    val from = own.firstOrNull()?.day ?: return null
+    val before = index.lastOrNull { it.day <= from }
+    val since = listOfNotNull(before) + index.filter { it.day > from }
+    return rebased(
+        listOf(Line("", own), Line(symbol, since)),
+        "All",
+        today
+    ).takeIf { l -> l.all { it.points.size > 1 } }
 }
 
 fun rebased(series: List<Line>, range: String, today: String): List<Line> {
-    val from = seriesFrom(range, today) ?: ""
+    val from = periodFrom(range, today) ?: ""
     val sorted = series.map { s -> Line(s.key, s.points.filter { it.day <= today }.sortedBy { it.day }) }
     val firsts = sorted.mapNotNull { s -> s.points.firstOrNull { it.day >= from }?.day }
     if (firsts.isEmpty()) return sorted.map { Line(it.key, emptyList()) }
@@ -465,7 +474,7 @@ data class PortfolioLine(val source: String, val points: List<Bar>)
 // when twr
 // points reach back to the range start and up to the last snapshot day, else the summed NOK value series.
 fun portfolioLine(snapshots: List<Snapshot>, values: List<SeriesPoint>, range: String, today: String): PortfolioLine {
-    val from = seriesFrom(range, today) ?: values.firstOrNull()?.day ?: ""
+    val from = periodFrom(range, today) ?: values.firstOrNull()?.day ?: ""
     val byDay = linkedMapOf<String, Pair<Double, Double>>()
     for (s in snapshots) {
         val twr = s.twr ?: continue
@@ -610,6 +619,16 @@ fun realisedGain(txns: List<Txn>): Realised {
         )
     }.sortedWith(compareByDescending<RealisedRow> { it.gainNok }.thenBy { it.symbol })
     return Realised(round2(rows.fold(0.0) { s, r -> s + r.gainNok }), rows, skipped)
+}
+
+// What was gained on the sells of one year, against the average cost of all buys before them. Null without a sell whose
+// cost is known.
+internal fun realisedIn(txns: List<Txn>, year: String): Double? {
+    fun of(t: Txn) = t.date.take(YEAR_CHARS)
+    val sold = txns.count { it.type == "sell" && of(it) == year }
+    val before = realisedGain(txns.filter { of(it) < year })
+    val with = realisedGain(txns.filter { of(it) <= year })
+    return round2(with.totalNok - before.totalNok).takeIf { sold > with.skipped - before.skipped }
 }
 
 @Serializable

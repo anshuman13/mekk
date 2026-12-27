@@ -57,7 +57,7 @@ class HiddenAmountsTest {
         rule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides app) {
                 AgentViewTheme("light") {
-                    key(shown) { if (shown.isNotEmpty()) FinanceScreen(fixture.hub, {}, FinanceFixture.now) }
+                    key(shown) { if (shown.isNotEmpty()) FinanceScreen(fixture.hub, FinanceFixture.now) }
                 }
             }
         }

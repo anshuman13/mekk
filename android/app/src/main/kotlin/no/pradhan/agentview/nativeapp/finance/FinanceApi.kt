@@ -3,10 +3,13 @@ package no.pradhan.agentview.nativeapp.finance
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.finance.markets.Opened
 import no.pradhan.agentview.nativeapp.finance.markets.OptionSnap
@@ -21,6 +24,10 @@ import no.pradhan.agentview.nativeapp.net.Api
 import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.net.enc
 import no.pradhan.agentview.nativeapp.net.protocolJson
+
+// What one statement added, and what it did to the total.
+@Serializable
+internal data class Added(val added: Int = 0, val skipped: Int = 0, val total: String = "")
 
 @Serializable
 private data class OptionsReply(val options: OptionSnap? = null)
@@ -49,8 +56,22 @@ internal class FinanceApi(private val api: Api) {
         messageOf(api.post(if (markets) "/api/finance/sync?view=markets" else "/api/finance/sync", "{}"))
     }
 
-    suspend fun upload(name: String, csv: ByteArray): Result<String> = attempt {
-        messageOf(api.postBytes("/api/finance/upload?name=${enc(name)}", "text/csv", csv, slow = true))
+    /** Adds a statement. With ask a file of an account that is not here yet is refused. */
+    suspend fun upload(name: String, csv: ByteArray, ask: Boolean): Result<Added> = attempt {
+        val path = "/api/finance/upload?name=${enc(name)}&ask=${if (ask) 1 else 0}"
+        protocolJson.decodeFromString(Added.serializer(), api.postBytes(path, "text/csv", csv, slow = true))
+    }
+
+    /** Reads a payslip, which the hub does not keep, and returns how many are new. */
+    suspend fun payslip(name: String, data: String, password: String): Result<Int> = attempt {
+        val body = buildJsonObject {
+            put("name", name)
+            put("data", data)
+            put("password", password)
+        }
+        val read = api.post("/api/finance/personal/import", body.toString(), slow = true)
+        val counts = protocolJson.parseToJsonElement(read).jsonObject
+        listOf("added", "replaced", "annual").sumOf { counts[it]?.jsonPrimitive?.intOrNull ?: 0 }
     }
 
     suspend fun savePersonal(change: JsonObject): Result<String> = attempt {

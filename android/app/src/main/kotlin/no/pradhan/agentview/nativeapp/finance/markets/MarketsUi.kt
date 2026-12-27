@@ -1,25 +1,24 @@
 package no.pradhan.agentview.nativeapp.finance.markets
 
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import io.github.anshuman13.tilework.HintLine
 import io.github.anshuman13.tilework.MoreRow
-import io.github.anshuman13.tilework.SectionHeader
-import io.github.anshuman13.tilework.SettingsRow
 import io.github.anshuman13.tilework.Tokens
+import no.pradhan.agentview.nativeapp.finance.Fact
+import no.pradhan.agentview.nativeapp.finance.Facts
 import no.pradhan.agentview.nativeapp.finance.FinancePage
-import no.pradhan.agentview.nativeapp.finance.PriceRow
+import no.pradhan.agentview.nativeapp.finance.MoneyRow
+import no.pradhan.agentview.nativeapp.finance.Under
 import no.pradhan.agentview.nativeapp.finance.Waiting
-import no.pradhan.agentview.nativeapp.ui.GROUP_ROWS
+import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.Loaded
-import no.pradhan.agentview.nativeapp.ui.itemGroup
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -29,8 +28,8 @@ import java.util.Locale
 private const val SMALL_PRICE = 10
 private const val SMALL_PRICE_DECIMALS = 4
 private const val WATCH_ROWS = 5
-private const val INDEXES = "Indexes"
-private const val MACRO = "Macro"
+private const val FEW = 3
+private const val MACRO = "Currencies and rates"
 
 // The Markets tab: the first rows of your watchlist, the first index of each region, three macro numbers, and a row
 // for each list of stocks. The pages behind them are in WatchlistUi.kt and MarketPages.kt.
@@ -58,85 +57,77 @@ internal class MarketActs(
 )
 
 @Composable
-internal fun MarketsTab(world: Loaded<WorldView>, market: Loaded<MarketData>, acts: MarketActs) {
-    var opened by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    LazyColumn(Modifier.fillMaxSize()) {
+internal fun MarketsTab(world: Loaded<WorldView>, market: Loaded<MarketData>, acts: MarketActs) =
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
         if (world.data == null && market.data == null) {
             val error = if (world.busy || market.busy) "" else world.error.ifEmpty { market.error }
             item(key = "wait") { Waiting("the markets", error, acts.onRetry) }
             return@LazyColumn
         }
-        market.data?.let { watchGroup(it, acts) }
-        world.data?.let { w ->
-            indexGroup(w.regions, INDEXES in opened, { opened = opened + INDEXES }, acts)
-            macroGroup(w.macro.rows, MACRO in opened, { opened = opened + MACRO }, acts)
-            stockPages(w, acts)
-        }
         val troubles = marketTroubles(world, market)
         if (troubles.isNotEmpty()) {
             item(key = "troubles") {
-                MoreRow(
-                    "Some prices are not updated",
-                    { acts.onHint(troubles.joinToString("\n")) },
-                    start = Tokens.listPad
-                )
+                val hint = { acts.onHint(troubles.joinToString("\n")) }
+                MoreRow("Some prices are not updated", hint, start = Tokens.listPad)
+            }
+        }
+        market.data?.let { watchGroup(it, acts) }
+        world.data?.let { w ->
+            priceGroup("Indexes", indexRows(w.regions).take(FEW), acts) { acts.onPage(FinancePage.Indexes) }
+            priceGroup(MACRO, pricedFirst(w.macro.rows).take(FEW), acts) { acts.onPage(FinancePage.Rates) }
+            item(key = "lists") {
+                val pages = listOf(FinancePage.Companies, FinancePage.Movers, FinancePage.Sectors)
+                val shown = pages.filter { w.section(it).rows.isNotEmpty() }
+                Facts(shown.map { p -> Fact(p.title, onClick = { acts.onPage(p) }) })
+                marketsAsOf(w)?.let { HintLine("Prices from ${marketsTime(it)}") }
             }
         }
     }
-}
 
 private fun LazyListScope.watchGroup(market: MarketData, acts: MarketActs) {
     val rows = watchRows(market, WATCH_SORTS[0])
-    item(key = "watch") { SectionHeader("Watchlist") }
-    items(rows.take(WATCH_ROWS), key = { "watch:${it.symbol}" }) { r ->
-        PriceRow(r.name.ifEmpty { r.symbol }, watchLine(r), r.dayPct) { acts.onOpen(r.symbol) }
-    }
-    val more = when {
-        rows.isEmpty() -> "Add a symbol"
-        rows.size > WATCH_ROWS -> "Show all ${rows.size}"
-        else -> "Edit watchlist"
-    }
+    item(key = "watch") { GroupName("Watchlist", true, Tokens.listPad) }
+    items(rows.take(WATCH_ROWS), key = { "watch:${it.symbol}" }) { WatchLine(it, market, acts.onOpen) }
+    val more = if (rows.isEmpty()) "Add a stock" else "All ${rows.size}"
     item(key = "watch-more") { MoreRow(more, { acts.onPage(FinancePage.Watchlist) }, start = Tokens.listPad) }
 }
 
-private fun LazyListScope.indexGroup(
-    regions: List<WorldSection>,
-    open: Boolean,
-    onMore: () -> Unit,
-    acts: MarketActs
-) = itemGroup(
-    INDEXES,
-    indexRows(regions),
-    { "index:${it.key}" },
-    open,
-    onMore,
-    limit = maxOf(GROUP_ROWS, regions.count { r -> r.rows.any(::hasPrice) }),
-    start = Tokens.listPad
-) { r -> PriceRow(r.name, indexLine(r), r.changes.day.takeIf { hasPrice(r) }) { acts.onOpen(r.key) } }
+@Composable
+internal fun WatchLine(
+    r: WatchRow,
+    market: MarketData,
+    onOpen: (String) -> Unit,
+    line: String? = null,
+    menu: (@Composable ColumnScope.(dismiss: () -> Unit) -> Unit)? = null
+) {
+    val currency = market.watchlist.firstOrNull { it.symbol == r.symbol }?.currency.orEmpty()
+    MoneyRow(
+        r.name.ifEmpty { r.symbol },
+        line ?: r.symbol.takeIf { r.name.isNotEmpty() },
+        r.last?.let { "${priceNumber(it)} $currency".trim() } ?: "No price yet",
+        r.dayPct?.let { Under(percent(it), it) },
+        menu = menu,
+        dots = menu != null && r.source != "holding",
+        onClick = { onOpen(r.symbol) }
+    )
+}
 
-private fun indexLine(r: WorldRow): String =
-    if (hasPrice(r)) listOf(lastPrice(r), priceTags(r)).filter { it.isNotEmpty() }.joinToString(" · ") else noPrice(r)
+private fun LazyListScope.priceGroup(label: String, rows: List<WorldRow>, acts: MarketActs, onAll: () -> Unit) {
+    if (rows.isEmpty()) return
+    item(key = "group:$label") { GroupName(label, false, Tokens.listPad) }
+    items(rows, key = { "$label:${it.key}" }) { WorldLine(it, acts.onOpen) }
+    item(key = "all:$label") { MoreRow("All ${label.lowercase()}", onAll, start = Tokens.listPad) }
+}
 
-private fun LazyListScope.macroGroup(rows: List<WorldRow>, open: Boolean, onMore: () -> Unit, acts: MarketActs) =
-    itemGroup(
-        MACRO,
-        pricedFirst(rows),
-        { "macro:${it.key}" },
-        open,
-        onMore,
-        start = Tokens.listPad
-    ) { r ->
-        SettingsRow(
-            r.name,
-            value = if (hasPrice(r)) lastPrice(r) else "No data",
-            onClick = { acts.onOpen(r.key) }
-        )
-    }
-
-private fun LazyListScope.stockPages(world: WorldView, acts: MarketActs) {
-    val pages = listOf(FinancePage.Companies, FinancePage.Movers, FinancePage.Sectors)
-        .filter { world.section(it).rows.isNotEmpty() }
-    if (pages.isEmpty()) return
-    item(key = "stocks") { SectionHeader("Stocks") }
-    items(pages, key = { it.name }) { p -> SettingsRow(p.title, value = "", onClick = { acts.onPage(p) }) }
+// An index, a currency or a rate with how it moved today, or why there is no number.
+@Composable
+internal fun WorldLine(r: WorldRow, onOpen: (String) -> Unit, line: String? = null) {
+    val has = hasPrice(r)
+    MoneyRow(
+        r.name.ifEmpty { r.symbol },
+        line ?: if (has) priceTags(r) else noPrice(r),
+        if (has) lastPrice(r) else "No data",
+        r.changes.day?.takeIf { has }?.let { Under(percent(it), it) },
+        onClick = { onOpen(r.key) }
+    )
 }

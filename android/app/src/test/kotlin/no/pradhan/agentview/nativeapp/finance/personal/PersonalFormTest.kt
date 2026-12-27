@@ -20,12 +20,12 @@ class PersonalFormTest {
 
     @Test fun newCashNeedsNameAndNumber() {
         val edit = PersonalEdit.Cash()
-        assertEquals("Add cash account", editTitle(edit))
+        assertEquals("Add account", editTitle(edit))
         assertNull(removeChange(edit))
         val empty = initialForm(edit, data)
         assertEquals("Name is needed", formChange(edit, empty).error)
         val bad = empty.copy(values = empty.values + ("name" to "Savings") + ("balance" to "12x"))
-        assertEquals("Balance (NOK) must be a number", formChange(edit, bad).error)
+        assertEquals("Balance must be a number", formChange(edit, bad).error)
         val ok = formChange(edit, empty.copy(values = empty.values + ("name" to "Savings") + ("balance" to "−200")))
         assertEquals(json("""{"kind":"cash","name":"Savings","bank":"","balance":-200.0}"""), ok.change)
     }
@@ -84,7 +84,7 @@ class PersonalFormTest {
             val want = c.jsonObject.getValue("expected").jsonPrimitive.doubleOrNull
             val field = cash(text)
             assertEquals(text, want, field.change?.get("balance")?.jsonPrimitive?.doubleOrNull)
-            assertEquals(text, if (want == null) "Balance (NOK) must be a number" else null, field.error)
+            assertEquals(text, if (want == null) "Balance must be a number" else null, field.error)
             val row = line(text)
             val amount = row.change?.get("lines")?.jsonArray?.single()?.jsonObject?.get("amount")
             assertEquals(text, want, amount?.jsonPrimitive?.doubleOrNull)
@@ -168,7 +168,7 @@ class PersonalFormTest {
             removeAsk(account)
         )
         assertEquals(
-            RemoveAsk("Remove the payslip for Jun 2026?", "2026 then misses a month. You can add it again."),
+            RemoveAsk("Remove the payslip for June 2026?", "2026 then misses a month. You can add it again."),
             removeAsk(PersonalEdit.Slip(Payslip(month = "2026-06")))
         )
         // What can be removed has a question, and nothing else has one.

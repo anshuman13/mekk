@@ -1,381 +1,236 @@
 package no.pradhan.agentview.nativeapp.finance.portfolio
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
-import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.ButtonSize
-import io.github.anshuman13.tilework.Chip
-import io.github.anshuman13.tilework.ChipRow
-import io.github.anshuman13.tilework.DateDialog
+import io.github.anshuman13.tilework.BarChart
+import io.github.anshuman13.tilework.BarRow
+import io.github.anshuman13.tilework.ButtonsAcross
+import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.HintLine
-import io.github.anshuman13.tilework.ListRow
-import io.github.anshuman13.tilework.Menu
-import io.github.anshuman13.tilework.MenuItem
-import io.github.anshuman13.tilework.MoreRow
-import io.github.anshuman13.tilework.SearchField
-import io.github.anshuman13.tilework.SectionHeader
-import io.github.anshuman13.tilework.Text
-import io.github.anshuman13.tilework.TileworkIcon
+import io.github.anshuman13.tilework.RoundAction
 import io.github.anshuman13.tilework.Tokens
-import io.github.anshuman13.tilework.Type
-import io.github.anshuman13.tilework.lazyGroup
-import io.github.anshuman13.tilework.palette
+import io.github.anshuman13.tilework.plural
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.finance.Account
+import no.pradhan.agentview.nativeapp.finance.BigNumber
+import no.pradhan.agentview.nativeapp.finance.ChartRoom
+import no.pradhan.agentview.nativeapp.finance.Fact
+import no.pradhan.agentview.nativeapp.finance.Facts
 import no.pradhan.agentview.nativeapp.finance.FinanceData
 import no.pradhan.agentview.nativeapp.finance.FinancePage
-import no.pradhan.agentview.nativeapp.finance.HOLDING_SORTS
-import no.pradhan.agentview.nativeapp.finance.HoldingRow
-import no.pradhan.agentview.nativeapp.finance.TXN_TYPES
+import no.pradhan.agentview.nativeapp.finance.SyncError
+import no.pradhan.agentview.nativeapp.finance.Txn
 import no.pradhan.agentview.nativeapp.finance.TxnFilter
 import no.pradhan.agentview.nativeapp.finance.Waiting
 import no.pradhan.agentview.nativeapp.finance.accountSource
 import no.pradhan.agentview.nativeapp.finance.dayText
 import no.pradhan.agentview.nativeapp.finance.dividendsAndFees
-import no.pradhan.agentview.nativeapp.finance.factsMenu
-import no.pradhan.agentview.nativeapp.finance.filterTxns
 import no.pradhan.agentview.nativeapp.finance.holdingRows
+import no.pradhan.agentview.nativeapp.finance.kroner
 import no.pradhan.agentview.nativeapp.finance.localDay
+import no.pradhan.agentview.nativeapp.finance.longDay
 import no.pradhan.agentview.nativeapp.finance.nokText
 import no.pradhan.agentview.nativeapp.finance.staleness
 import no.pradhan.agentview.nativeapp.finance.summary
 import no.pradhan.agentview.nativeapp.finance.syncErrorHint
-import no.pradhan.agentview.nativeapp.finance.tone
+import no.pradhan.agentview.nativeapp.ui.FootButton
+import no.pradhan.agentview.nativeapp.ui.GroupName
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
+import no.pradhan.agentview.nativeapp.ui.WhereHeader
 import java.text.NumberFormat
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private const val HUNDRED = 100
 private const val QTY_DECIMALS = 4
-private const val TXN_PAGE = 100
+private const val LATEST = 5
+private const val YEAR_CHARS = 4
+private const val YEARS = 6
 
-// The pages under Portfolio: accounts, holdings with their returns, transactions, and dividends and fees.
 private val NB = Locale.forLanguageTag("nb-NO")
-private val tnum = TextStyle(fontFeatureSettings = "tnum")
-private fun pct(share: Double) = "${Math.round(share * HUNDRED)}%"
-internal fun qty(
-    n: Double
-) = NumberFormat.getNumberInstance(NB).apply { maximumFractionDigits = QTY_DECIMALS }.format(n)
+internal fun qty(n: Double): String =
+    NumberFormat.getNumberInstance(NB).apply { maximumFractionDigits = QTY_DECIMALS }.format(n)
 internal fun price(n: Double): String =
     NumberFormat.getNumberInstance(NB).apply { maximumFractionDigits = 2 }.format(n)
 internal fun money(n: Double, currency: String) = "${price(n)} $currency"
-private fun plus(n: Double) = if (n > 0) "+" else ""
 
-private fun accountName(a: Account) = if (a.name == a.id || a.name.isEmpty()) a.id else "${a.name} · ${a.id}"
-private val SHORT_DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
-private fun shortDay(day: String) = runCatching { LocalDate.parse(day).format(SHORT_DAY) }.getOrDefault(day)
-private fun errorTime(t: Long) = Instant.ofEpochMilli(
-    t
-).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.ENGLISH))
-private val SORT_LABEL = mapOf("value" to "Value", "gain" to "Gain", "weight" to "Weight")
+// What the pages behind Portfolio can do.
+internal class PageActs(
+    val onBack: () -> Unit,
+    val onRetry: () -> Unit,
+    val onStock: (String) -> Unit,
+    val onAccount: (String) -> Unit,
+    val onPage: (FinancePage) -> Unit,
+    val onSync: () -> Unit
+)
 
+// The pages behind Portfolio: transactions, returns, allocation, dividends and fees, the accounts and one account.
 @Composable
-internal fun PortfolioList(
+internal fun PortfolioPage(hub: Hub, page: FinancePage, account: String, view: PortfolioView, acts: PageActs) {
+    val data = view.load.data
+    val own = data?.accounts?.firstOrNull { it.id == account }
+    val list = rememberTxnList(if (page == FinancePage.Transactions) account else "")
+    Column(Modifier.fillMaxSize()) {
+        WhereHeader(null, page.under, acts.onBack) {
+            if (page == FinancePage.Transactions && data != null) {
+                RoundAction("filter", "Filter", { list.picking = true })
+            }
+        }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
+            val name = own?.takeIf { page == FinancePage.Account }?.let(::accountName)
+            item(key = "title") { LargeTitle(name ?: page.title) }
+            if (data == null) {
+                item(key = "wait") { Waiting("your portfolio", view.load.error, acts.onRetry) }
+            } else {
+                pageRows(hub, page, PageData(data, own, list), view, acts)
+            }
+        }
+        if (page == FinancePage.Accounts) AccountButtons(data?.syncing == true, acts)
+    }
+    if (list.picking && data != null) FilterSheet(data, list)
+}
+
+private class PageData(val all: FinanceData, val account: Account?, val list: TxnList)
+
+private fun LazyListScope.pageRows(
     hub: Hub,
     page: FinancePage,
+    of: PageData,
     view: PortfolioView,
-    onRetry: () -> Unit,
-    onOpen: (String) -> Unit
+    acts: PageActs
 ) {
-    var sort by rememberSaveable { mutableStateOf(HOLDING_SORTS[0]) }
-    var filter by remember { mutableStateOf(TxnFilter()) }
-    var limit by remember { mutableIntStateOf(TXN_PAGE) }
-    val data = view.load.data
-    LazyColumn(Modifier.fillMaxSize()) {
-        if (data == null) {
-            item(key = "wait") { Waiting("your portfolio", view.load.error, onRetry) }
-            return@LazyColumn
-        }
-        when (page) {
-            FinancePage.Accounts -> accounts(data, view.mine, view.now)
-            FinancePage.Holdings -> {
-                item(key = "allocation") { Allocation(data, view.market) }
-                holdings(data, sort, onOpen) { sort = it }
-                item(key = "returns") { Returns(hub, data, view.now) }
-            }
-            FinancePage.Transactions -> {
-                val narrow = { f: TxnFilter ->
-                    filter = f
-                    limit = TXN_PAGE
-                }
-                val today = localDay(view.now)
-                transactions(data, TxnView(filter, limit, today, narrow, onOpen)) { limit += TXN_PAGE }
-            }
-            else -> dividendsFees(data, localDay(view.now))
-        }
+    val today = localDay(view.now)
+    when (page) {
+        FinancePage.Accounts -> item(key = "accounts") { Accounts(of.all, view.mine, view.now, acts) }
+        FinancePage.Account -> of.account?.let { oneAccount(it, of.all, view, acts) }
+        FinancePage.Transactions -> transactions(of.all, of.list, today, acts.onStock)
+        FinancePage.Returns -> item(key = "returns") { Returns(hub, of.all, today) }
+        FinancePage.Allocation -> item(key = "allocation") { Allocation(of.all, view.market) }
+        else -> item(key = "dividends") { Dividends(of.all, today) }
     }
 }
 
-private fun LazyListScope.accounts(data: FinanceData, mine: Boolean, now: Long) {
+@Composable
+private fun AccountButtons(syncing: Boolean, acts: PageActs) = ButtonsAcross(
+    Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp4)
+) {
+    FootButton(if (syncing) "Syncing" else "Sync now", acts.onSync, enabled = !syncing)
+    FootButton("Upload a statement", { acts.onPage(FinancePage.Statement) }, filled = true)
+}
+
+private fun isLate(a: Account, now: Long) = a.lastError != null || staleness(a.updatedAt, now).stale
+
+@Composable
+private fun Accounts(data: FinanceData, mine: Boolean, now: Long, acts: PageActs) = Column {
+    val errors = data.accounts.mapNotNull { it.lastError?.message }.distinct()
+    Facts(errors.map { Fact(it, line = syncErrorHint(it).ifEmpty { null }) })
+    if (data.accounts.isEmpty()) EmptyState("No accounts yet", hint = "They come with the first statement or sync.")
     val shares = summary(data).byAccount.associateBy { it.key }
-    lazyGroup(data.accounts, { "account:${it.id}" }) { a ->
-        val value = if (mine) shares[a.id]?.let { nokText(it.valueNok) } ?: "No holdings" else null
-        AccountRow(a, value, now)
+    Facts(
+        data.accounts.map { a ->
+            val worth = shares[a.id]?.let { kroner(it.valueNok) } ?: "No holdings"
+            val open = { acts.onAccount(a.id) }
+            Fact(
+                accountName(a),
+                if (mine) worth else "",
+                sourceLine(a, now),
+                warn = isLate(a, now),
+                onClick = open.takeIf { mine }
+            )
+        }
+    )
+}
+
+private fun sourceLine(a: Account, now: Long) = if (a.lastError == null) {
+    accountSource(a, now)
+} else {
+    "Not read since ${dayText(localDay(a.updatedAt), localDay(now))}"
+}
+
+private fun why(e: SyncError) = listOf(
+    e.message,
+    syncErrorHint(e.message)
+).filter { it.isNotEmpty() }.joinToString(". ")
+
+// What was paid in less what was taken out, in all years. Null when a sum has no value in NOK.
+internal fun paidIn(txns: List<Txn>, account: String): Double? {
+    val moved = txns.filter { it.accountId == account && (it.type == "deposit" || it.type == "withdrawal") }
+    return moved.takeIf { it.isNotEmpty() && it.all { t -> t.amountNok != null } }?.sumOf { it.amountNok ?: 0.0 }
+}
+
+private fun LazyListScope.oneAccount(a: Account, data: FinanceData, view: PortfolioView, acts: PageActs) {
+    val today = localDay(view.now)
+    val worth = summary(data).byAccount.firstOrNull { it.key == a.id }?.valueNok
+    val txns = shownTxns(data.txns, TxnFilter(account = a.id))
+    val first = data.txns.filter { it.accountId == a.id }.minOfOrNull { it.date }
+    item(key = "account") {
+        BigNumber(worth?.let(::nokText) ?: "No holdings", accountSource(a, view.now))
+        a.lastError?.let { HintLine(why(it), error = true) }
+        Facts(
+            listOfNotNull(
+                paidIn(data.txns, a.id)?.let { Fact("Paid in, all years", kroner(it)) },
+                first?.let { Fact("Transactions from", longDay(it, today)) },
+                Fact("Account number", a.id).takeIf { a.name.isNotEmpty() && a.name != a.id }
+            )
+        )
+    }
+    val rows = holdingRows(data).filter { it.accountId == a.id }
+    if (rows.isNotEmpty()) item(key = "account-holdings") { GroupName("Holdings", true, Tokens.listPad) }
+    items(rows, key = { "holding:${it.symbol.ifEmpty { it.name }}" }) {
+        HoldingLine(it, data.copy(accounts = listOf(a)), view.market, acts.onStock)
+    }
+    if (txns.isEmpty()) return
+    item(key = "account-txns") { GroupName("Latest transactions", rows.isEmpty(), Tokens.listPad) }
+    items(txns.take(LATEST), key = { "txn:${it.key}" }) { TxnRow(it, data, today, acts.onStock) }
+    item(key = "account-all") {
+        Facts(listOf(Fact("All transactions", onClick = { acts.onPage(FinancePage.Transactions) })))
     }
 }
 
 @Composable
-private fun updatedLine(a: Account, now: Long): AnnotatedString {
-    val st = staleness(a.updatedAt, now)
-    val color = if (st.stale) palette.warn else palette.metaFg
-    return buildAnnotatedString { withStyle(SpanStyle(color)) { append(accountSource(a, now)) } }
-}
-
-@Composable
-private fun AccountRow(a: Account, value: String?, now: Long) = ListRow(
-    accountName(a),
-    updatedLine(a, now),
-    state = value?.let { { Text(it, style = Type.subheadline.merge(tnum), color = palette.fg) } },
-    fitState = true,
-    below = a.lastError?.let { e ->
-        {
-            val hint = syncErrorHint(e.message)
-            TileworkIcon("error", null, Tokens.iconSm, tint = palette.err)
-            Text(
-                "Sync failed ${errorTime(e.at)}: ${e.message}${if (hint.isNotEmpty()) ". $hint" else ""}",
-                style = Type.caption,
-                color = palette.err
+private fun Dividends(data: FinanceData, today: String) = Column {
+    val df = dividendsAndFees(data)
+    val year = today.take(YEAR_CHARS)
+    val now = df.years.firstOrNull { it.year == year }
+    BigNumber(nokText(now?.dividendsNok ?: 0.0), "Dividends in $year", df.note.ifEmpty { null })
+    val years = df.years.filter { it.dividendsNok != 0.0 }.take(YEARS)
+    if (years.isNotEmpty()) {
+        ChartRoom {
+            BarChart(
+                years.map { BarRow(it.year, it.year, it.dividendsNok) },
+                ::kroner,
+                "Dividends each year",
+                plain = true
             )
         }
     }
-)
-
-private fun LazyListScope.holdings(
-    data: FinanceData,
-    sort: String,
-    onOpen: (String) -> Unit,
-    onSort: (String) -> Unit
-) {
-    val rows = holdingRows(data, sort)
-    val many = data.accounts.size > 1
-    item(key = "holdings-sort") {
-        ChipRow { HOLDING_SORTS.forEach { s -> Chip(SORT_LABEL[s] ?: s, { onSort(s) }, on = s == sort) } }
-    }
-    if (rows.isEmpty()) {
-        item(key = "holdings-none") { HintLine("No holdings") }
-        return
-    }
-    lazyGroup(rows, { "holding:${it.accountId}:${it.symbol.ifEmpty { it.name }}" }) { r ->
-        val meta = listOfNotNull(
-            r.symbol.takeIf { r.name.isNotEmpty() && it.isNotEmpty() },
-            if (many) r.accountId else "${qty(r.quantity)} held",
-        ).joinToString(" · ")
-        ListRow(
-            r.name.ifEmpty { r.symbol },
-            meta,
-            fitState = true,
-            menu = factsMenu(
-                "${qty(r.quantity)} held",
-                r.costNok?.let { "cost ${nokText(it)}" },
-                r.weight?.let { "weight ${pct(it)}" }
-            ),
-            state = { HoldingValue(r, sort == "weight") },
-            onClick = r.symbol.takeIf { it.isNotEmpty() }?.let { s -> { onOpen(s) } },
-        )
-    }
-}
-
-@Composable
-private fun HoldingValue(r: HoldingRow, byWeight: Boolean) {
-    Column(horizontalAlignment = Alignment.End) {
-        Text(
-            if (r.valueNok == null) money(r.valueLocal, r.currency) else nokText(r.valueNok),
-            style = Type.subheadline.merge(tnum),
-            color = palette.fg
-        )
-        val pctText = r.gainPct?.let { " ${plus(it)}${Math.round(it)}%" } ?: ""
-        val gain = r.gainNok?.let { g -> plus(g) + nokText(g) + pctText }
-        Text(
-            (if (byWeight) r.weight?.let { pct(it) } else gain) ?: "-",
-            style = Type.caption.merge(tnum),
-            color = if (byWeight) palette.fgMuted else tone(r.gainNok)
-        )
-    }
-}
-
-private class TxnView(
-    val filter: TxnFilter,
-    val limit: Int,
-    val today: String,
-    val onFilter: (TxnFilter) -> Unit,
-    val onOpen: (String) -> Unit
-)
-
-private fun LazyListScope.transactions(data: FinanceData, v: TxnView, onMore: () -> Unit) {
-    val (f, limit, onFilter) = Triple(v.filter, v.limit, v.onFilter)
-    val rows = filterTxns(data.txns, f)
-    val many = data.accounts.size > 1
-    val filtered =
-        f.account.isNotEmpty() || f.type.isNotEmpty() || f.text.isNotBlank() || f.from.isNotEmpty() || f.to.isNotEmpty()
-    item(key = "txns-filter") { TxnFilters(data, f, many, onFilter) }
-    if (filtered) {
-        item(key = "txns-match") {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = Tokens.listPad, vertical = Tokens.sp2),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("${rows.size} of ${data.txns.size}", style = Type.caption.merge(tnum), color = palette.fgMuted)
-                Button("Clear", { onFilter(TxnFilter()) }, size = ButtonSize.Sm)
-            }
+    df.years.forEachIndexed { i, y ->
+        val costs = listOf("Tax" to y.taxNok, "Fees" to y.feesNok, "Interest paid" to y.interestNok)
+        val known = costs.filter { Math.round(it.second) != 0L }
+        if (i == 0) {
+            Facts(known.map { (name, n) -> Fact(name, kroner(n)) }, y.year.takeIf { known.isNotEmpty() })
         }
     }
-    if (rows.isEmpty()) {
-        item(
-            key = "txns-none"
-        ) { HintLine(if (data.txns.isEmpty()) "No transactions" else "No transactions match") }
-        return
-    }
-    lazyGroup(rows.take(limit), { "txn:${it.key}" }) { t ->
-        ListRow(
-            t.name.ifEmpty { t.symbol.ifEmpty { "-" } },
-            txnLine(t, v.today),
-            fitState = true,
-            menu = factsMenu(
-                t.symbol.takeIf { t.name.isNotEmpty() },
-                money(t.amount, t.currency).takeIf { t.currency != "NOK" },
-                t.fee.takeIf { it > 0 }?.let { "fee ${money(it, t.currency)}" },
-                t.accountId.takeIf { many }
-            ),
-            state = { Text(txnAmount(t), style = Type.subheadline.merge(tnum), color = palette.fg) },
-            onClick = stockOf(t)?.let { s -> { v.onOpen(s) } }
+    val earlier = df.years.drop(1)
+    if (earlier.isNotEmpty()) {
+        Facts(
+            earlier.map { y ->
+                val line = "Tax ${kroner(y.taxNok)}, fees ${kroner(y.feesNok)}, interest ${kroner(y.interestNok)}"
+                Fact(y.year, kroner(y.dividendsNok), line)
+            },
+            "Earlier years"
         )
     }
-    if (rows.size > limit) {
-        item(key = "txns-more") {
-            MoreRow("Show ${minOf(TXN_PAGE, rows.size - limit)} more", onMore, start = Tokens.listPad)
-        }
-    }
-}
-
-@Composable
-private fun TxnFilters(data: FinanceData, f: TxnFilter, many: Boolean, onFilter: (TxnFilter) -> Unit) {
-    Column {
-        SearchField(f.text, { onFilter(f.copy(text = it)) }, "Name or symbol")
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(
-                rememberScrollState()
-            ).padding(horizontal = Tokens.listPad, vertical = Tokens.sp2),
-            horizontalArrangement = Arrangement.spacedBy(Tokens.sp4),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (many) {
-                PickChip(
-                    data.accounts.firstOrNull { it.id == f.account }?.let { accountName(it) } ?: "All accounts",
-                    f.account.isNotEmpty(),
-                    listOf("" to "All accounts") + data.accounts.map { it.id to accountName(it) },
-                    f.account,
-                ) { onFilter(f.copy(account = it)) }
-            }
-            PickChip(
-                if (f.type.isEmpty()) "All types" else f.type.replaceFirstChar { it.uppercase() },
-                f.type.isNotEmpty(),
-                listOf("" to "All types") + TXN_TYPES.map { it to it.replaceFirstChar { c -> c.uppercase() } },
-                f.type,
-            ) { onFilter(f.copy(type = it)) }
-            DateChip("From", f.from) { onFilter(f.copy(from = it)) }
-            DateChip("To", f.to) { onFilter(f.copy(to = it)) }
-        }
-    }
-}
-
-@Composable
-private fun PickChip(
-    text: String,
-    on: Boolean,
-    options: List<Pair<String, String>>,
-    value: String,
-    onPick: (String) -> Unit
-) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Chip(text, { open = true }, on = on, trailingIcon = "chevron-down")
-        Menu(open, { open = false }) {
-            options.forEach { (v, label) ->
-                MenuItem(label, "", {
-                    open = false
-                    onPick(v)
-                }, checked = v == value)
-            }
-        }
-    }
-}
-
-@Composable
-private fun DateChip(label: String, value: String, onPick: (String) -> Unit) {
-    var picking by remember { mutableStateOf(false) }
-    Chip(
-        if (value.isEmpty()) label else "$label ${shortDay(value)}",
-        { picking = true },
-        on = value.isNotEmpty(),
-        icon = "calendar"
+    Facts(
+        df.byInstrument.map { d ->
+            val line = "${plural(d.count, "payment")}, last ${dayText(d.lastDate, today)}"
+            Fact(d.name.ifEmpty { d.symbol }, kroner(d.dividendsNok), line)
+        },
+        "In all years".takeIf { df.byInstrument.isNotEmpty() }
     )
-    if (picking) {
-        DateDialog(
-            runCatching { LocalDate.parse(value) }.getOrDefault(LocalDate.now()),
-            "OK",
-            "Clear",
-            onConfirm = { d ->
-                onPick(d?.toString() ?: "")
-                picking = false
-            },
-            onDismissButton = {
-                onPick("")
-                picking = false
-            },
-            onDismiss = { picking = false },
-        )
-    }
-}
-
-private fun LazyListScope.dividendsFees(data: FinanceData, today: String) {
-    val df = dividendsAndFees(data)
-    if (df.years.isEmpty()) return
-    if (df.note.isNotEmpty()) item(key = "df-note") { HintLine(df.note) }
-    lazyGroup(df.years, { "year:${it.year}" }) { y ->
-        ListRow(
-            y.year,
-            "Tax ${nokText(y.taxNok)} · Fees ${nokText(y.feesNok)}",
-            fitState = true,
-            menu = factsMenu("Interest ${nokText(y.interestNok)}"),
-            state = { Text(nokText(y.dividendsNok), style = Type.subheadline.merge(tnum), color = palette.fg) }
-        )
-    }
-    if (df.byInstrument.isEmpty()) return
-    item(key = "df-inst-h") { SectionHeader("Dividends per holding") }
-    lazyGroup(df.byInstrument, { "div:${it.symbol.ifEmpty { it.name }}" }) { d ->
-        ListRow(
-            d.name.ifEmpty { d.symbol },
-            "${d.count} ${if (d.count == 1) "payment" else "payments"} · last ${dayText(d.lastDate, today)}",
-            fitState = true,
-            menu = factsMenu(d.symbol.takeIf { d.name.isNotEmpty() }),
-            state = { Text(nokText(d.dividendsNok), style = Type.subheadline.merge(tnum), color = palette.fg) }
-        )
-    }
 }

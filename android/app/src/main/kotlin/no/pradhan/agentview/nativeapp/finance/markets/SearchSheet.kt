@@ -167,44 +167,40 @@ fun SearchSheet(hub: Hub, onClose: () -> Unit, onOpen: (String) -> Unit) {
     }
 }
 
-// The Watchlist view's Add symbol: a tapped match goes on the watchlist, which starts its backfill.
+// What Interactive Brokers found for the watchlist: a tap adds it, which starts to load its prices.
 @Composable
-internal fun AddSymbolSheet(hub: Hub, held: List<String>, onClose: () -> Unit, onAdded: () -> Unit) {
-    var adding by remember { mutableStateOf<String?>(null) }
+internal fun HitRow(hub: Hub, h: SearchHit, listed: Boolean, onAdded: () -> Unit) {
+    var adding by remember(h) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val add = { h: SearchHit ->
+    val add = {
         if (hub.readOnly) {
             hub.notify(READ_ONLY_SENT)
-        } else if (adding == null) {
-            adding = h.symbol
+        } else {
+            adding = true
             scope.launch {
-                hub.finance.watch(h).fold(
-                    { added ->
-                        val already = "${h.symbol} is already on the watchlist"
-                        hub.notify(if (added) "Added ${h.symbol}, loading 2 years of prices" else already)
-                        onAdded()
-                        onClose()
-                    },
-                    { hub.notify("Could not add ${h.symbol}: ${it.message}") },
-                )
-                adding = null
+                hub.finance.watch(h).fold({ added ->
+                    val name = h.name.ifEmpty { h.symbol }
+                    hub.notify("$name is ${if (added) "" else "already "}on your watchlist")
+                    onAdded()
+                }, { hub.notify("Could not add ${h.symbol}: ${it.message}") })
+                adding = false
             }
         }
+        Unit
     }
-    HitSearch(hub, "Add symbol", "Symbol or company", onClose, hit = { h ->
-        val on = h.symbol in held
-        ListRow(
-            "${h.symbol} ${h.name}".trim(),
-            hitMeta(h.exchange, h.secType),
-            muted = on,
-            state = when {
-                on -> busy("On watchlist")
-                adding == h.symbol -> busy("Adding…")
-                else -> null
-            },
-            onClick = if (on || adding != null) null else { { add(h) } },
-        )
-    })
+    val end = when {
+        listed -> "On the watchlist"
+        adding -> "Adding"
+        else -> "Add"
+    }
+    ListRow(
+        h.name.ifEmpty { h.symbol },
+        hitMeta(h.symbol, h.exchange, h.currency),
+        dense = true,
+        muted = listed,
+        state = busy(end),
+        onClick = add.takeUnless { listed || adding }
+    )
 }
 
 suspend fun addToWatchlist(hub: Hub, e: WatchEntry): String {

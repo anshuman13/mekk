@@ -170,16 +170,23 @@ that is not on the watchlist, and its page shows while its history loads.
 Watchlist for the quotes, Markets for a region. "IB is not connected. Prices from 21 Dec 22:41" has the time of the last good
 data, the tooltip says why, and Sync now tries again. Accounts says what helps, and an account that failed says since when it was not read.
 
-**On the phone** Finance opens on Overview: the net worth, how far it moved since the first stored day, its line, and the
-four parts (Home, Cash, Investments, Pension) as one bar with a row each, then what is Left over this month. The line ends
+**On the phone** Finance opens on Overview: the net worth, how far it moved in the chosen period (1M, 3M, 1Y, All), its line, and the
+four parts (Home, Cash, Investments, Pension) as one bar with a row each, then what is Left over and the Income. The line ends
 in today's number, and with no earlier day there is no change and no line yet. A part's row opens its page, Investments
-opens Portfolio, and Left over opens the budget, with Pay under it. A failed IB sync is a red line on Investments, with the
-day its number is from. Hidden, Overview and Portfolio keep their shape with dots for the numbers and one Show button; Hide
-amounts is in the More menu, and with amounts hidden the phone does not ask for `/api/finance/personal`. Markets has the
-first five rows of the watchlist, the first index of each region and three macro numbers, each with the rest one tap away,
-then Biggest companies, Movers and US sectors as pages. The Watchlist page sorts, adds and removes. A link with
-`view=watchlist` opens Markets, and `view=personal` opens Overview.
+opens Portfolio, Left over opens Budget and Income its own page. After a failed IB sync Investments says the day its number is
+from. Hidden, Overview and Portfolio keep their names with dots for the numbers and one Show amounts button; Hide
+amounts is in the menu, and with amounts hidden the phone does not ask for `/api/finance/personal`. The menu also finds any stock or index.
 
+Portfolio has the value with its line, the first five holdings, which one small menu sorts, and rows for the pages behind it:
+Transactions, Returns, Allocation, Dividends and fees and Accounts, with a page for each account. A long press on a holding or a
+transaction shows its other facts. Upload a statement has the same steps as on the desktop. The forms of your own numbers are sheets,
+and What if on Home is one too. Add a payslip reads a file or takes what you type.
+
+Markets has the first five rows of the watchlist, three indexes and three currencies and rates, each with all of them one tap away,
+then Biggest companies, What moved and US sectors as pages. The Watchlist finds a stock while you type, looks it up on Interactive Brokers,
+sorts, and removes one from the menu of its row. A stock has its line with your trades, your position, its key numbers and its
+options; its menu compares it with an index and sets the log scale for 5Y and 10Y. A link with
+`view=watchlist` opens Markets, and `view=personal` opens Overview.
 
 ### Syncs
 

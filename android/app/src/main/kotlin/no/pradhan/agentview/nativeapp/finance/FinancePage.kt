@@ -27,17 +27,38 @@ internal enum class FinancePage(
     Home("Home", FinanceArea.Money),
     Cash("Cash", FinanceArea.Money),
     Pension("Pension", FinanceArea.Money),
-    Month("This month", FinanceArea.Money),
-    Pay("Pay", FinanceArea.Money),
-    Accounts("Accounts", FinanceArea.Portfolio, mine = false),
-    Holdings("Holdings", FinanceArea.Portfolio),
+    Budget("Budget", FinanceArea.Money),
+    Income("Income", FinanceArea.Money),
     Transactions("Transactions", FinanceArea.Portfolio),
+    Returns("Returns", FinanceArea.Portfolio),
+    Allocation("Allocation", FinanceArea.Portfolio),
     Dividends("Dividends and fees", FinanceArea.Portfolio),
+    Accounts("Accounts", FinanceArea.Portfolio, mine = false),
+    Account("Account", FinanceArea.Portfolio),
+    Statement("Upload a statement", FinanceArea.Portfolio, mine = false),
     Watchlist("Watchlist", FinanceArea.Markets),
+    Indexes("Indexes", FinanceArea.Markets),
+    Rates("Currencies and rates", FinanceArea.Markets),
     Companies("Biggest companies", FinanceArea.Markets),
-    Movers("Movers", FinanceArea.Markets),
+    Movers("What moved", FinanceArea.Markets),
     Sectors("US sectors", FinanceArea.Markets);
 
     // Where Back goes; null is the tab.
-    val up: FinancePage? get() = if (this == Pay) Month else null
+    val up: FinancePage? get() = if (this == Account || this == Statement) Accounts else null
+
+    // The name of the page or tab under it.
+    val under: String
+        get() = up?.title ?: when (area) {
+            FinanceArea.Money -> "Finance"
+            FinanceArea.Portfolio -> "Portfolio"
+            FinanceArea.Markets -> "Markets"
+        }
 }
+
+internal val PORTFOLIO_PAGES = listOf(
+    FinancePage.Transactions,
+    FinancePage.Returns,
+    FinancePage.Allocation,
+    FinancePage.Dividends,
+    FinancePage.Accounts
+)

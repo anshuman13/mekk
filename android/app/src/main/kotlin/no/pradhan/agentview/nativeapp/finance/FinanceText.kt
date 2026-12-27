@@ -21,14 +21,26 @@ internal fun financeText(tab: String, page: FinancePage?, market: MarketData?, w
         if (page?.area?.let { it != FinanceArea.Markets } ?: (tab != MARKETS)) {
             return@pageText line("Your amounts are not shared from the phone.")
         }
-        if (page == null || page == FinancePage.Watchlist) list("Watchlist", market?.let(::watched).orEmpty())
-        if (page != null) world?.section(page)?.let { section(page.title, it) }
-        if (page != null || world == null) return@pageText
-        section("Macro", world.macro)
-        world.regions.forEach { section(it.name.orEmpty().ifEmpty { "Indexes" }, it) }
-        section("Biggest companies", world.companies)
-        section("US sectors", world.sectors)
+        when (page) {
+            null -> {
+                list("Watchlist", market?.let(::watched).orEmpty())
+                world?.let { whole(it) }
+            }
+            FinancePage.Watchlist -> list("Watchlist", market?.let(::watched).orEmpty())
+            FinancePage.Indexes -> world?.let { regions(it) }
+            else -> world?.section(page)?.let { section(page.title, it) }
+        }
     }
+}
+
+private fun PageWriter.regions(world: WorldView) =
+    world.regions.forEach { section(it.name.orEmpty().ifEmpty { "Indexes" }, it) }
+
+private fun PageWriter.whole(world: WorldView) {
+    section("Macro", world.macro)
+    regions(world)
+    section("Biggest companies", world.companies)
+    section("US sectors", world.sectors)
 }
 
 private fun watched(m: MarketData) = m.watchlist.map { e ->

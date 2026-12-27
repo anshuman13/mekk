@@ -3,6 +3,7 @@ package no.pradhan.agentview.nativeapp.finance
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
@@ -19,44 +20,44 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.anshuman13.tilework.IconBtn
+import io.github.anshuman13.tilework.FloatingHeader
 import io.github.anshuman13.tilework.LocalFlatGroups
 import io.github.anshuman13.tilework.MenuItem
-import io.github.anshuman13.tilework.MoreButton
-import io.github.anshuman13.tilework.PageHeader
-import io.github.anshuman13.tilework.SlotText
-import io.github.anshuman13.tilework.Tabs
+import io.github.anshuman13.tilework.OneLine
+import io.github.anshuman13.tilework.Tokens
+import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.TellPage
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.askCodex
+import no.pradhan.agentview.nativeapp.app.menu.openMenu
 import no.pradhan.agentview.nativeapp.finance.markets.DetailScreen
 import no.pradhan.agentview.nativeapp.finance.markets.MarketActs
 import no.pradhan.agentview.nativeapp.finance.markets.MarketData
-import no.pradhan.agentview.nativeapp.finance.markets.MarketList
+import no.pradhan.agentview.nativeapp.finance.markets.MarketPage
 import no.pradhan.agentview.nativeapp.finance.markets.MarketsTab
 import no.pradhan.agentview.nativeapp.finance.markets.SearchSheet
 import no.pradhan.agentview.nativeapp.finance.markets.WatchlistPage
 import no.pradhan.agentview.nativeapp.finance.markets.WorldView
-import no.pradhan.agentview.nativeapp.finance.markets.marketsAsOf
 import no.pradhan.agentview.nativeapp.finance.markets.marketsAsk
-import no.pradhan.agentview.nativeapp.finance.markets.marketsTime
 import no.pradhan.agentview.nativeapp.finance.markets.namedHoldings
-import no.pradhan.agentview.nativeapp.finance.markets.section
 import no.pradhan.agentview.nativeapp.finance.personal.MoneyPage
 import no.pradhan.agentview.nativeapp.finance.personal.OverviewLinks
 import no.pradhan.agentview.nativeapp.finance.personal.PersonalPage
-import no.pradhan.agentview.nativeapp.finance.personal.hiddenOverview
+import no.pradhan.agentview.nativeapp.finance.personal.WorthPart
 import no.pradhan.agentview.nativeapp.finance.personal.overview
+import no.pradhan.agentview.nativeapp.finance.portfolio.PageActs
 import no.pradhan.agentview.nativeapp.finance.portfolio.PortfolioActs
-import no.pradhan.agentview.nativeapp.finance.portfolio.PortfolioList
+import no.pradhan.agentview.nativeapp.finance.portfolio.PortfolioPage
 import no.pradhan.agentview.nativeapp.finance.portfolio.PortfolioView
 import no.pradhan.agentview.nativeapp.finance.portfolio.portfolio
+import no.pradhan.agentview.nativeapp.finance.portfolio.rememberHoldingList
 import no.pradhan.agentview.nativeapp.net.READ_ONLY_SENT
 import no.pradhan.agentview.nativeapp.ui.Loaded
-import no.pradhan.agentview.nativeapp.ui.PageBody
+import no.pradhan.agentview.nativeapp.ui.PageTabs
+import no.pradhan.agentview.nativeapp.ui.RoundMore
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 
@@ -65,20 +66,24 @@ private const val SYNC_POLL_MS = 2500L
 // Finance: your money (OverviewUi.kt), the Interactive Brokers portfolio (PortfolioUi.kt) and the markets
 // (MarketsUi.kt) as three tabs, and over them the pages of FinancePage and the page of one stock or instrument.
 @Composable
-fun FinanceScreen(hub: Hub, onBack: () -> Unit, now: Long = System.currentTimeMillis()) {
+fun FinanceScreen(hub: Hub, now: Long = System.currentTimeMillis()) {
     // On leaving the page, and when the app goes to the background.
     LifecycleStartEffect(hub) { onStopOrDispose { hub.portfolio.set(false) } }
-    CompositionLocalProvider(LocalFlatGroups provides true) { FinancePages(hub, now, onBack) }
+    CompositionLocalProvider(LocalFlatGroups provides true) { FinancePages(hub, now) }
 }
 
 // Where the user is: a tab, a page over it, and an instrument over both.
 private class FinancePlace(
     tab: MutableState<String>,
     page: MutableState<FinancePage?>,
+    account: MutableState<String>,
     symbol: MutableState<String?>
 ) {
     var tab by tab
     var page by page
+
+    // The one whose page is open, and whose transactions show when they are opened from it.
+    var account by account
     var symbol by symbol
 }
 
@@ -86,8 +91,9 @@ private class FinancePlace(
 private fun rememberPlace(hub: Hub): FinancePlace {
     val tab = rememberSaveable { mutableStateOf(OVERVIEW) }
     val page = rememberSaveable { mutableStateOf<FinancePage?>(null) }
+    val account = rememberSaveable { mutableStateOf("") }
     val symbol = rememberSaveable { mutableStateOf<String?>(null) }
-    val place = remember { FinancePlace(tab, page, symbol) }
+    val place = remember { FinancePlace(tab, page, account, symbol) }
     val link by hub.financeLink.collectAsStateWithLifecycle()
     LaunchedEffect(link) {
         link?.let {
@@ -155,13 +161,12 @@ private fun PollSync(data: Any?, syncing: Boolean, reload: () -> Unit) = WhileSt
 }
 
 // What the More menu and a tab without data can do. sync takes the tab, because the markets sync on their own.
-private class FinanceActs(val show: (Boolean) -> Unit, val upload: () -> Unit, val sync: (String) -> Unit)
+private class FinanceActs(val show: (Boolean) -> Unit, val sync: (String) -> Unit)
 
 @Composable
 private fun rememberActs(hub: Hub, loads: FinanceLoads): FinanceActs {
     val scope = rememberCoroutineScope()
-    val upload = rememberStatementUpload(hub, loads.reload::all)
-    return FinanceActs(hub.portfolio::set, upload) { tab ->
+    return FinanceActs(hub.portfolio::set) { tab ->
         if (hub.readOnly) {
             hub.notify(READ_ONLY_SENT)
         } else {
@@ -174,7 +179,7 @@ private fun rememberActs(hub: Hub, loads: FinanceLoads): FinanceActs {
 }
 
 @Composable
-private fun FinancePages(hub: Hub, now: Long, onBack: () -> Unit) {
+private fun FinancePages(hub: Hub, now: Long) {
     val mine by hub.portfolio.shown.collectAsStateWithLifecycle()
     val loads = rememberFinance(hub, mine)
     val acts = rememberActs(hub, loads)
@@ -194,38 +199,35 @@ private fun FinancePages(hub: Hub, now: Long, onBack: () -> Unit) {
             loads.market.data,
             loads.reload.market
         ) { place.symbol = null }
-        page != null -> kept.SaveableStateProvider(page.name) { PageOver(hub, loads, place, page, mine, now) }
+        page != null -> kept.SaveableStateProvider(page.name) {
+            PageOver(hub, loads, place, page, now) { acts.sync(PORTFOLIO) }
+        }
         else -> kept.SaveableStateProvider("tabs") {
-            FinanceTabs(hub, loads, place, acts, now, onBack)
+            FinanceTabs(hub, loads, place, acts, now)
         }
     }
 }
 
 @Composable
-private fun FinanceTabs(
-    hub: Hub,
-    loads: FinanceLoads,
-    place: FinancePlace,
-    acts: FinanceActs,
-    now: Long,
-    onBack: () -> Unit
-) {
+private fun FinanceTabs(hub: Hub, loads: FinanceLoads, place: FinancePlace, acts: FinanceActs, now: Long) {
     val mine by hub.portfolio.shown.collectAsStateWithLifecycle()
     var searching by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        PageHeader(
-            "Finance",
-            onBack = onBack,
-            subtitle = asOfLine(loads.world.data?.takeIf { place.tab == MARKETS }?.let(::marketsAsOf))
-        ) {
-            IconBtn("search", "Search", { searching = true })
-            MoreButton { close ->
+        FloatingHeader(onMenu = hub::openMenu, shown = { 1f }, title = {
+            OneLine("Finance", Modifier.weight(1f, fill = false), style = Type.headline, color = palette.fgStrong)
+        }, actions = {
+            RoundMore { close ->
                 val ask = askText(loads, mine, now)?.takeIf { !hub.readOnly }
-                FinanceMenu(loads, place.tab, mine, acts, ask?.let { { hub.askCodex(it, "personal") } }, close)
+                val open = MenuOpens(
+                    onAsk = ask?.let { { hub.askCodex(it, "personal") } },
+                    onFind = { searching = true },
+                    onStatement = { place.page = FinancePage.Statement }
+                )
+                FinanceMenu(loads, place.tab, mine, acts, open, close)
             }
-        }
-        Tabs(FINANCE_TABS, place.tab, { place.tab = it }, plain = true)
-        PageBody { FinanceTab(hub, loads, place, acts, mine, now) }
+        })
+        PageTabs(FINANCE_TABS, place.tab) { place.tab = it }
+        FinanceTab(hub, loads, place, acts, mine, now)
         if (searching) SearchSheet(hub, { searching = false }) { place.symbol = it }
     }
 }
@@ -240,37 +242,43 @@ private fun FinanceTab(
     now: Long
 ) {
     val show = { acts.show(true) }
-    val open = { p: FinancePage -> place.page = p }
+    val open = { p: FinancePage ->
+        place.account = ""
+        place.page = p
+    }
+    val stock = { s: String -> place.symbol = s }
+    val holdings = rememberHoldingList()
+    val end = PaddingValues(bottom = Tokens.sp16)
     when (place.tab) {
-        PORTFOLIO -> LazyColumn(Modifier.fillMaxSize()) {
+        PORTFOLIO -> LazyColumn(Modifier.fillMaxSize(), contentPadding = end) {
             val view = PortfolioView(loads.money, loads.market.data, mine, now)
-            portfolio(view, PortfolioActs(open, show, acts.upload, loads.reload.money))
+            portfolio(view, holdings, PortfolioActs(open, show, stock, loads.reload.money))
         }
         MARKETS -> MarketsTab(
             loads.world,
             loads.market,
-            MarketActs({ place.symbol = it }, open, { hub.notify(it) }, loads.reload::markets)
+            MarketActs(stock, open, { hub.notify(it) }, loads.reload::markets)
         )
-        else -> LazyColumn(Modifier.fillMaxSize()) {
+        else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = end) {
             if (mine) {
                 val links = OverviewLinks(open, { place.tab = PORTFOLIO }, loads.reload.personal)
                 overview(loads.personal, loads.money.data?.accounts.orEmpty(), localDay(now), links)
             } else {
-                hiddenOverview(show)
+                hiddenTab("Net worth", WorthPart.entries.map { it.title }, show)
             }
         }
     }
 }
 
-private fun asOfLine(at: Long?): (@Composable () -> Unit)? =
-    at?.let { t -> { SlotText("as of ${marketsTime(t)}", color = palette.fgMuted) } }
-
-// What Ask the agent sends: with amounts hidden it is about the markets only. Null when there is nothing to ask about.
+// What Ask an agent sends: with amounts hidden it is about the markets only. Null when there is nothing to ask about.
 private fun askText(loads: FinanceLoads, mine: Boolean, now: Long): String? {
     val data = loads.money.data?.takeIf { it.accounts.isNotEmpty() } ?: return null
     val world = loads.world.data
     return if (mine || world == null) financeAsk(data, now, !mine) else marketsAsk(world)
 }
+
+// What the menu opens. onAsk is null when there is nothing to ask about.
+private class MenuOpens(val onAsk: (() -> Unit)?, val onFind: () -> Unit, val onStatement: () -> Unit)
 
 @Composable
 private fun ColumnScope.FinanceMenu(
@@ -278,7 +286,7 @@ private fun ColumnScope.FinanceMenu(
     tab: String,
     mine: Boolean,
     acts: FinanceActs,
-    onAsk: (() -> Unit)?,
+    opens: MenuOpens,
     onClose: () -> Unit
 ) {
     val syncing = loads.money.data?.syncing == true
@@ -286,16 +294,17 @@ private fun ColumnScope.FinanceMenu(
         onClose()
         run()
     }
-    MenuItem("Refresh", "refresh", item(loads.reload::all))
-    if (onAsk != null) MenuItem("Ask the agent", "sparkle", item(onAsk))
-    // Overview and Portfolio have their own Show button.
     if (mine) {
         MenuItem("Hide amounts", "eye-closed", item { acts.show(false) })
     } else if (tab == MARKETS) {
+        // Overview and Portfolio have their own Show button.
         MenuItem("Show amounts", "eye", item { acts.show(true) })
     }
-    MenuItem(if (syncing) "Syncing…" else "Sync now", "sync", item { acts.sync(tab) }, enabled = !syncing)
-    MenuItem("Upload statement", "cloud-upload", item(acts.upload))
+    MenuItem("Find a stock or index", "search", item(opens.onFind))
+    MenuItem(if (syncing) "Syncing" else "Sync now", "sync", item { acts.sync(tab) }, enabled = !syncing)
+    MenuItem("Load again", "refresh", item(loads.reload::all))
+    MenuItem("Upload a statement", "add", item(opens.onStatement))
+    if (opens.onAsk != null) MenuItem("Ask an agent", "comment", item(opens.onAsk))
 }
 
 // A page over the tabs. Its amounts are gone with it when they are hidden.
@@ -305,26 +314,30 @@ private fun PageOver(
     loads: FinanceLoads,
     place: FinancePlace,
     page: FinancePage,
-    mine: Boolean,
-    now: Long
+    now: Long,
+    onSync: () -> Unit
 ) {
-    val back = { place.page = page.up }
+    val mine by hub.portfolio.shown.collectAsStateWithLifecycle()
+    // The transactions of an account go back to it.
+    val up = if (page == FinancePage.Transactions && place.account.isNotEmpty()) FinancePage.Account else page.up
+    val back = { place.page = up }
     val open = { p: FinancePage -> place.page = p }
-    val openSymbol = { s: String -> place.symbol = s }
-    val acts = MarketActs(openSymbol, open, { hub.notify(it) }, loads.reload::markets)
+    val stock = { s: String -> place.symbol = s }
+    val acts = MarketActs(stock, open, { hub.notify(it) }, loads.reload::markets)
     BackHandler(onBack = back)
     when {
         page == FinancePage.Watchlist -> WatchlistPage(hub, loads.market, mine, acts, back)
+        page == FinancePage.Statement -> StatementPage(hub, back, loads.reload::all)
         page.area == FinanceArea.Money ->
-            MoneyPage(hub, loads.personal, page, localDay(now), loads.reload.personal, open, back)
-        page.area == FinanceArea.Portfolio -> Column(Modifier.fillMaxSize()) {
+            MoneyPage(hub, loads.personal, page, localDay(now), loads.reload.personal, back)
+        page.area == FinanceArea.Portfolio -> {
             val view = PortfolioView(loads.money, loads.market.data, mine, now)
-            PageHeader(page.title, onBack = back)
-            PageBody { PortfolioList(hub, page, view, loads.reload.money, openSymbol) }
+            val one = { id: String ->
+                place.account = id
+                place.page = FinancePage.Account
+            }
+            PortfolioPage(hub, page, place.account, view, PageActs(back, loads.reload.money, stock, one, open, onSync))
         }
-        else -> Column(Modifier.fillMaxSize()) {
-            PageHeader(page.title, onBack = back, subtitle = asOfLine(loads.world.data?.section(page)?.asOf))
-            PageBody { MarketList(hub, page, loads.world, loads.market.data, acts) }
-        }
+        else -> MarketPage(hub, page, loads.world, loads.market.data, acts, back)
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,12 +20,10 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.BarChart
 import io.github.anshuman13.tilework.BarRow
-import io.github.anshuman13.tilework.Chip
-import io.github.anshuman13.tilework.ChipRow
 import io.github.anshuman13.tilework.HeatLegend
 import io.github.anshuman13.tilework.HeatTile
 import io.github.anshuman13.tilework.HintLine
-import io.github.anshuman13.tilework.SectionHeader
+import io.github.anshuman13.tilework.TabItem
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Treemap
@@ -32,9 +31,13 @@ import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.finance.FinancePage
-import no.pradhan.agentview.nativeapp.finance.PriceRow
 import no.pradhan.agentview.nativeapp.finance.Waiting
+import no.pradhan.agentview.nativeapp.ui.GroupName
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
 import no.pradhan.agentview.nativeapp.ui.Loaded
+import no.pradhan.agentview.nativeapp.ui.PageLine
+import no.pradhan.agentview.nativeapp.ui.PageTabs
+import no.pradhan.agentview.nativeapp.ui.WhereHeader
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -49,54 +52,68 @@ private const val BILLION = 1e9
 private val NB = Locale.forLanguageTag("nb-NO")
 
 @Composable
-internal fun MarketList(
+internal fun MarketPage(
     hub: Hub,
     page: FinancePage,
     load: Loaded<WorldView>,
     market: MarketData?,
-    acts: MarketActs
-) {
+    acts: MarketActs,
+    onBack: () -> Unit
+) = Column(Modifier.fillMaxSize()) {
     val look by hub.companiesView.view.collectAsStateWithLifecycle()
     val world = load.data
-    LazyColumn(Modifier.fillMaxSize()) {
+    WhereHeader(null, page.under, onBack)
+    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
+        item(key = "title") {
+            LargeTitle(page.title)
+            world?.section(page)?.asOf?.let { PageLine("Prices from ${marketsTime(it)}") }
+        }
         if (world == null) {
             item(key = "wait") { Waiting("the markets", load.error, acts.onRetry) }
             return@LazyColumn
         }
         when (page) {
+            FinancePage.Indexes -> indexes(world.regions, acts)
+            FinancePage.Rates ->
+                items(pricedFirst(world.macro.rows), key = { it.key }) { WorldLine(it, acts.onOpen) }
             FinancePage.Movers -> moverLists(world, market, acts)
             FinancePage.Sectors -> item(key = "sectors") { SectorChanges(world, acts.onOpen) }
             else -> {
-                item(key = "look") { LookChips(look, hub.companiesView::set) }
+                item(key = "look") { PageTabs(LOOKS, look, hub.companiesView::set) }
                 companies(world.companies, look, acts)
             }
         }
     }
 }
 
+private val LOOKS = listOf(TabItem("table", "Table"), TabItem("heatmap", "Map"))
+
+private fun LazyListScope.indexes(regions: List<WorldSection>, acts: MarketActs) =
+    regions.filter { it.rows.isNotEmpty() }.forEachIndexed { i, r ->
+        val name = r.name.orEmpty().ifEmpty { "Other" }
+        item(key = "region:$name") { GroupName(name, i == 0, Tokens.listPad) }
+        items(pricedFirst(r.rows), key = { "$name:${it.key}" }) { WorldLine(it, acts.onOpen) }
+    }
+
 private fun LazyListScope.moverLists(world: WorldView, market: MarketData?, acts: MarketActs) {
     val watched = market?.let { watchMoverRows(it.watchlist, it.quotes) }.orEmpty()
     val m = movers(world, MOVERS_SHOWN, watched)
-    listOf("Top gainers" to m.gainers, "Top losers" to m.losers).forEach { (label, rows) ->
-        item(key = label) { SectionHeader(label) }
+    listOf("Up" to m.gainers, "Down" to m.losers).forEachIndexed { i, (label, rows) ->
+        item(key = label) { GroupName(label, i == 0, Tokens.listPad) }
         if (rows.isEmpty()) item(key = "$label-none") { HintLine("None") }
-        items(rows, key = { "$label:${it.key}" }) { r ->
-            PriceRow(r.name.ifEmpty { r.symbol }, "${r.symbol} · ${lastPrice(r)} ${r.currency}", r.changes.day) {
-                acts.onOpen(r.key)
-            }
-        }
+        items(rows, key = { "$label:${it.key}" }) { WorldLine(it, acts.onOpen, "${it.symbol} · ${it.currency}") }
     }
 }
 
-private val SECTOR_RANGES = listOf("day" to "Day", "m1" to "1M", "ytd" to "YTD")
+private val SECTOR_RANGES = listOf("day" to "Today", "m1" to "Month", "ytd" to "This year")
 
 @Composable
 private fun SectorChanges(world: WorldView, onOpen: (String) -> Unit) {
     var range by rememberSaveable { mutableStateOf("day") }
     val rows = sectorRows(world, range)
     Column {
-        ChipRow { SECTOR_RANGES.forEach { (v, label) -> Chip(label, { range = v }, on = range == v) } }
-        Box(Modifier.padding(horizontal = Tokens.listPad)) {
+        PageTabs(SECTOR_RANGES.map { (v, label) -> TabItem(v, label) }, range) { range = it }
+        Box(Modifier.padding(horizontal = Tokens.headPad)) {
             BarChart(
                 rows.mapNotNull { r -> r.value?.let { BarRow(r.key, r.name, it) } },
                 format = { percent(it).removePrefix("+") },
@@ -129,18 +146,11 @@ private fun heatTile(r: WorldRow) = HeatTile(
     "${r.name}: ${r.last?.let { "${priceNumber(it)} ${r.currency}" } ?: "-"}, ${percent(r.changes.day)}",
 )
 
-@Composable
-private fun LookChips(look: String, onLook: (String) -> Unit) = ChipRow {
-    listOf("heatmap" to "Heatmap", "table" to "Table").forEach { (v, label) ->
-        Chip(label, { onLook(v) }, on = look == v)
-    }
-}
-
 private fun LazyListScope.companies(s: WorldSection, look: String, acts: MarketActs) {
     val rows = s.rows.sortedByDescending { it.cap ?: -1.0 }
     if (look == "table") {
         items(rows.filter(::hasPrice), key = { "company:${it.key}" }) { r ->
-            PriceRow(r.name, companyLine(r), r.changes.day) { acts.onOpen(r.key) }
+            WorldLine(r, acts.onOpen, companyLine(r))
         }
         item(key = "companies-nodata") { NoDataLine(rows.filterNot(::hasPrice), acts.onHint) }
     } else {
@@ -149,7 +159,7 @@ private fun LazyListScope.companies(s: WorldSection, look: String, acts: MarketA
 }
 
 private fun companyLine(r: WorldRow): String =
-    listOf(capText(r.cap), "${lastPrice(r)} ${r.currency}", r.country, priceTags(r)).filter { it.isNotEmpty() }
+    listOf(capText(r.cap), r.currency, r.country, priceTags(r)).filter { it.isNotEmpty() }
         .joinToString(" · ")
 
 @Composable

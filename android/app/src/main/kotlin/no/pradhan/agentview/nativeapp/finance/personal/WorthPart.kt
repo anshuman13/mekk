@@ -3,8 +3,6 @@ package no.pradhan.agentview.nativeapp.finance.personal
 import io.github.anshuman13.tilework.ChartPoint
 import no.pradhan.agentview.nativeapp.finance.Account
 import no.pradhan.agentview.nativeapp.finance.FinancePage
-import no.pradhan.agentview.nativeapp.finance.dayText
-import no.pradhan.agentview.nativeapp.finance.signedKroner
 
 // What Overview says about your money, from the data the personal route already sends.
 
@@ -25,6 +23,13 @@ internal enum class WorthPart(val title: String, val hue: Int, val page: Finance
         Investments -> page.investments
         Pension -> page.data.pension.balance
     }
+
+    fun stored(day: NetWorthSnapshot): Double = when (this) {
+        Home -> day.equity
+        Cash -> day.cash
+        Investments -> day.investments
+        Pension -> day.pension
+    }
 }
 
 // How wide each part is in the bar. A part that is empty or a debt has no place in it.
@@ -43,11 +48,6 @@ internal fun worthLine(snapshots: List<NetWorthSnapshot>, total: Double, today: 
 // How far the line went, null while it is one day long and there is nothing to compare with.
 internal fun lineChange(line: List<ChartPoint>): Double? =
     if (line.size < 2) null else line.last().value - line.first().value
-
-internal fun changeSince(line: List<ChartPoint>, today: String): String? = lineChange(line)?.let { by ->
-    val change = if (Math.round(by) == 0L) "No change" else signedKroner(by)
-    "$change since ${dayText(line.first().day, today)}"
-}
 
 // The account that is furthest behind because its last sync failed.
 internal fun failedSync(accounts: List<Account>): Account? =

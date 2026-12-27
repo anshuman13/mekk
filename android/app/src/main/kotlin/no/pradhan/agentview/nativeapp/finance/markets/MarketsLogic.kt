@@ -26,8 +26,11 @@ internal fun indexRows(regions: List<WorldSection>): List<WorldRow> {
 }
 
 // The movers are picked from the biggest companies, so they are as old as those.
-internal fun WorldView.section(page: FinancePage): WorldSection =
-    if (page == FinancePage.Sectors) sectors else companies
+internal fun WorldView.section(page: FinancePage): WorldSection = when (page) {
+    FinancePage.Sectors -> sectors
+    FinancePage.Rates -> macro
+    else -> companies
+}
 
 // Why some numbers of the markets are old or missing, each reason once.
 internal fun marketTroubles(world: Loaded<WorldView>, market: Loaded<MarketData>): List<String> {

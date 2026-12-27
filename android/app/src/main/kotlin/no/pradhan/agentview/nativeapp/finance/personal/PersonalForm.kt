@@ -46,31 +46,31 @@ sealed interface PersonalEdit {
 private val CASH = listOf(
     FormField("name", "Name", FieldKind.Text, true),
     FormField("bank", "Bank", FieldKind.Text),
-    FormField("balance", "Balance (NOK)", FieldKind.Kroner, true, dated = "asOf"),
-    FormField("asOf", "As of", FieldKind.Day),
+    FormField("balance", "Balance", FieldKind.Kroner, true, dated = "asOf"),
+    FormField("asOf", "From", FieldKind.Day),
 )
 private val PAYSLIP = listOf(
     FormField("month", "Month", FieldKind.Month, true),
     FormField("payDate", "Pay date", FieldKind.Day),
-    FormField("gross", "Gross (NOK)", FieldKind.Kroner),
-    FormField("tax", "Tax withheld (NOK)", FieldKind.Kroner),
-    FormField("net", "Net (NOK)", FieldKind.Kroner),
-    FormField("base", "Base salary (NOK)", FieldKind.Kroner),
+    FormField("gross", "Before tax", FieldKind.Kroner),
+    FormField("tax", "Tax", FieldKind.Kroner),
+    FormField("net", "After tax", FieldKind.Kroner),
+    FormField("base", "Base salary", FieldKind.Kroner),
 )
 private val MORTGAGE = listOf(
-    FormField("propertyValue", "Property value (NOK)", FieldKind.Kroner, dated = "valueAsOf"),
-    FormField("valueAsOf", "Value as of", FieldKind.Day),
-    FormField("balance", "Balance (NOK)", FieldKind.Kroner, dated = "asOf"),
-    FormField("asOf", "Balance as of", FieldKind.Day),
-    FormField("ratePct", "Yearly rate (%)", FieldKind.Number),
+    FormField("propertyValue", "Value", FieldKind.Kroner, dated = "valueAsOf"),
+    FormField("valueAsOf", "Value from", FieldKind.Day),
+    FormField("balance", "Loan", FieldKind.Kroner, dated = "asOf"),
+    FormField("asOf", "Loan from", FieldKind.Day),
+    FormField("ratePct", "Interest rate, %", FieldKind.Number),
     FormField("termYears", "Years left", FieldKind.Number),
 )
 private val BUDGET =
-    listOf(FormField("income", "Monthly income (NOK), empty for the payslip average", FieldKind.Kroner))
+    listOf(FormField("income", "Income each month, empty for the average of the payslips", FieldKind.Kroner))
 private val PENSION = listOf(
-    FormField("ratePct", "Employer rate (%)", FieldKind.Number),
-    FormField("balance", "Balance (NOK)", FieldKind.Kroner, dated = "asOf"),
-    FormField("asOf", "As of", FieldKind.Day),
+    FormField("ratePct", "Employer pays in, %", FieldKind.Number),
+    FormField("balance", "Balance", FieldKind.Kroner, dated = "asOf"),
+    FormField("asOf", "From", FieldKind.Day),
 )
 
 fun editFields(edit: PersonalEdit): List<FormField> = when (edit) {
@@ -82,15 +82,15 @@ fun editFields(edit: PersonalEdit): List<FormField> = when (edit) {
 }
 
 fun editTitle(edit: PersonalEdit): String = when (edit) {
-    is PersonalEdit.Cash -> edit.account?.let { "Edit ${it.name}" } ?: "Add cash account"
-    is PersonalEdit.Slip -> edit.payslip?.let { "Edit payslip ${it.month}" } ?: "Add payslip month"
-    PersonalEdit.MortgageEdit -> "Edit mortgage"
-    PersonalEdit.BudgetEdit -> "Edit budget"
-    PersonalEdit.PensionEdit -> "Edit pension"
+    is PersonalEdit.Cash -> edit.account?.let { it.name } ?: "Add account"
+    is PersonalEdit.Slip -> edit.payslip?.let { "Payslip for ${monthLabel(it.month)}" } ?: "Payslip"
+    PersonalEdit.MortgageEdit -> "Home"
+    PersonalEdit.BudgetEdit -> "Budget"
+    PersonalEdit.PensionEdit -> "Pension"
 }
 
 fun linesLabel(edit: PersonalEdit): String? = when (edit) {
-    PersonalEdit.BudgetEdit -> "Outgoings per month"
+    PersonalEdit.BudgetEdit -> "Outgoings each month"
     is PersonalEdit.Slip -> "Extras"
     else -> null
 }
@@ -181,7 +181,7 @@ fun readNumber(s: String): Result<Double?> {
 // An amount in kroner: a point before exactly three digits separates thousands, and one that can be read two ways fails
 // (`shared/fixtures/amounts.json`, desktop `finance/personal/edit.rs`).
 private val THOUSANDS = Regex("\\d{3}(\\.\\d{3})*")
-private fun readAmount(s: String): Result<Double?> {
+internal fun readAmount(s: String): Result<Double?> {
     val t = s.trim()
     val whole = t.substringBefore(',')
     val after = whole.substringAfter('.', "")

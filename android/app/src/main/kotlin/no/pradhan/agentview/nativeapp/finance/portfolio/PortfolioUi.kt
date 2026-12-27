@@ -1,12 +1,15 @@
 package no.pradhan.agentview.nativeapp.finance.portfolio
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,75 +17,56 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
-import io.github.anshuman13.tilework.BarChart
-import io.github.anshuman13.tilework.BarRow
 import io.github.anshuman13.tilework.Button
+import io.github.anshuman13.tilework.ButtonSize
+import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.ChartPoint
 import io.github.anshuman13.tilework.ChartSeries
-import io.github.anshuman13.tilework.Chip
-import io.github.anshuman13.tilework.ChipRow
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.LineChart
-import io.github.anshuman13.tilework.SectionHeader
-import io.github.anshuman13.tilework.SettingsRow
-import io.github.anshuman13.tilework.ShareBar
-import io.github.anshuman13.tilework.ShareSlice
-import io.github.anshuman13.tilework.StatTile
-import io.github.anshuman13.tilework.Text
+import io.github.anshuman13.tilework.Menu
+import io.github.anshuman13.tilework.MenuItem
+import io.github.anshuman13.tilework.MoreRow
 import io.github.anshuman13.tilework.Tokens
-import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.chartColor
 import io.github.anshuman13.tilework.palette
-import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.finance.BigNumber
+import no.pradhan.agentview.nativeapp.finance.ChartRoom
+import no.pradhan.agentview.nativeapp.finance.Fact
+import no.pradhan.agentview.nativeapp.finance.Facts
 import no.pradhan.agentview.nativeapp.finance.FinanceData
 import no.pradhan.agentview.nativeapp.finance.FinancePage
-import no.pradhan.agentview.nativeapp.finance.HiddenNumber
+import no.pradhan.agentview.nativeapp.finance.HoldingRow
+import no.pradhan.agentview.nativeapp.finance.MoneyRow
 import no.pradhan.agentview.nativeapp.finance.NotUpdated
+import no.pradhan.agentview.nativeapp.finance.PORTFOLIO_PAGES
+import no.pradhan.agentview.nativeapp.finance.Periods
 import no.pradhan.agentview.nativeapp.finance.SERIES_RANGES
+import no.pradhan.agentview.nativeapp.finance.Under
 import no.pradhan.agentview.nativeapp.finance.Waiting
+import no.pradhan.agentview.nativeapp.finance.dayText
 import no.pradhan.agentview.nativeapp.finance.dividendsAndFees
-import no.pradhan.agentview.nativeapp.finance.finance
+import no.pradhan.agentview.nativeapp.finance.factsMenu
+import no.pradhan.agentview.nativeapp.finance.hiddenTab
 import no.pradhan.agentview.nativeapp.finance.holdingRows
 import no.pradhan.agentview.nativeapp.finance.kroner
 import no.pradhan.agentview.nativeapp.finance.localDay
-import no.pradhan.agentview.nativeapp.finance.markets.INDEX_SYMBOLS
 import no.pradhan.agentview.nativeapp.finance.markets.Line
 import no.pradhan.agentview.nativeapp.finance.markets.MarketData
-import no.pradhan.agentview.nativeapp.finance.markets.drawdown
-import no.pradhan.agentview.nativeapp.finance.markets.gainBars
+import no.pradhan.agentview.nativeapp.finance.markets.percent
 import no.pradhan.agentview.nativeapp.finance.markets.portfolioLine
-import no.pradhan.agentview.nativeapp.finance.markets.realisedGain
 import no.pradhan.agentview.nativeapp.finance.markets.rebased
-import no.pradhan.agentview.nativeapp.finance.markets.sectorShares
-import no.pradhan.agentview.nativeapp.finance.markets.taxEstimate
-import no.pradhan.agentview.nativeapp.finance.markets.tradeGapNote
 import no.pradhan.agentview.nativeapp.finance.nokText
-import no.pradhan.agentview.nativeapp.finance.personal.changeSince
-import no.pradhan.agentview.nativeapp.finance.personal.lineChange
-import no.pradhan.agentview.nativeapp.finance.slices
-import no.pradhan.agentview.nativeapp.finance.statTone
+import no.pradhan.agentview.nativeapp.finance.periodWords
+import no.pradhan.agentview.nativeapp.finance.signedKroner
 import no.pradhan.agentview.nativeapp.finance.summary
-import no.pradhan.agentview.nativeapp.finance.tone
-import no.pradhan.agentview.nativeapp.finance.tradeGap
 import no.pradhan.agentview.nativeapp.finance.valueSeries
+import no.pradhan.agentview.nativeapp.finance.words
+import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.Loaded
-import no.pradhan.agentview.nativeapp.ui.rememberLoad
-import java.text.NumberFormat
-import java.util.Locale
 
-private const val REBASE_START = 100
-
-// The Portfolio tab, and the allocation and returns of its Holdings page.
-private val NB = Locale.forLanguageTag("nb-NO")
-private val tnum = TextStyle(fontFeatureSettings = "tnum")
-private fun signedNok(n: Double) = "${if (n > 0) "+" else ""}${nokText(n)}"
-private fun one(n: Double): String = NumberFormat.getNumberInstance(NB).apply { maximumFractionDigits = 1 }.format(n)
-private val SOURCE_LABEL = mapOf(
-    "twr" to "Time-weighted return, deposits excluded",
-    "value" to "NOK value, deposits count as gains"
-)
+private const val FIRST = 5
+private const val PERCENT = 100
 
 // What the Portfolio tab and its pages read. While mine is false no amount is shown.
 internal class PortfolioView(
@@ -95,212 +79,166 @@ internal class PortfolioView(
 internal class PortfolioActs(
     val onPage: (FinancePage) -> Unit,
     val onShow: () -> Unit,
-    val onUpload: () -> Unit,
+    val onStock: (String) -> Unit,
     val onRetry: () -> Unit
 )
 
-// The Interactive Brokers portfolio: its value with the line, then a row for each page.
-internal fun LazyListScope.portfolio(view: PortfolioView, acts: PortfolioActs) {
-    val data = view.load.data
-    if (data == null) {
-        item(key = "wait") { Waiting("your portfolio", view.load.error, acts.onRetry) }
-        return
-    }
-    if (view.load.error.isNotEmpty()) item(key = "old") { NotUpdated(acts.onRetry) }
-    if (data.accounts.isEmpty()) {
-        item(key = "none") {
-            EmptyState("No portfolio yet", small = false, action = { Button("Upload statement", acts.onUpload) })
-        }
-        return
-    }
-    item(key = "value") {
-        if (view.mine) ValueOverTime(data, localDay(view.now)) else HiddenNumber(acts.onShow)
-    }
-    item(key = "rows") { PortfolioRows(data, view.mine, acts.onPage) }
+internal enum class HoldingSort(val label: String) {
+    Value("Largest first"),
+    Today("Today"),
+    Gain("Gain"),
+    Name("Name")
+}
+
+// How the holdings are listed, kept while the tab is.
+@Stable
+internal class HoldingList(sort: MutableState<HoldingSort>, all: MutableState<Boolean>) {
+    var sort by sort
+    var all by all
 }
 
 @Composable
-private fun ValueOverTime(data: FinanceData, today: String) {
+internal fun rememberHoldingList(): HoldingList {
+    val sort = rememberSaveable { mutableStateOf(HoldingSort.Value) }
+    val all = rememberSaveable { mutableStateOf(false) }
+    return remember { HoldingList(sort, all) }
+}
+
+// The Interactive Brokers portfolio: its value with the line, the holdings, then a row for each page.
+internal fun LazyListScope.portfolio(view: PortfolioView, list: HoldingList, acts: PortfolioActs) {
+    val data = view.load.data
+    if (view.load.error.isNotEmpty() && data != null) item(key = "old") { NotUpdated(acts.onRetry) }
+    when {
+        data == null -> item(key = "wait") { Waiting("your portfolio", view.load.error, acts.onRetry) }
+        data.accounts.isEmpty() -> item(key = "none") { NoHoldings { acts.onPage(FinancePage.Statement) } }
+        view.mine -> held(data, view, list, acts)
+        else -> hiddenTab("Investments", listOf("Holdings", "Transactions", "Returns"), acts.onShow)
+    }
+}
+
+private fun LazyListScope.held(data: FinanceData, view: PortfolioView, list: HoldingList, acts: PortfolioActs) {
+    item(key = "value") { ValueOverTime(data, view.market, localDay(view.now)) }
+    val rows = sortedHoldings(holdingRows(data), view.market, list.sort)
+    item(key = "holdings") { HoldingsHead(list.sort) { list.sort = it } }
+    val shown = if (list.all) rows else rows.take(FIRST)
+    items(shown, key = { "holding:${it.accountId}:${it.symbol.ifEmpty { it.name }}" }) { r ->
+        HoldingLine(r, data, view.market, acts.onStock)
+    }
+    if (shown.size < rows.size) {
+        item(key = "holdings-more") {
+            MoreRow("Show ${rows.size - shown.size} more", { list.all = true }, start = Tokens.listPad)
+        }
+    }
+    item(key = "rows") {
+        val pages = PORTFOLIO_PAGES.filter {
+            it != FinancePage.Dividends || dividendsAndFees(data).years.isNotEmpty()
+        }
+        Facts(pages.map { p -> Fact(p.title, onClick = { acts.onPage(p) }) })
+    }
+}
+
+@Composable
+private fun NoHoldings(onStatement: () -> Unit) = EmptyState(
+    "No holdings yet",
+    hint = "They come with the daily sync, or from a statement.",
+    small = false,
+    action = { Button("Upload a statement", onStatement, variant = ButtonVariant.Filled) }
+)
+
+internal fun dayOf(market: MarketData?, symbol: String): Double? = market?.quotes?.get(symbol)?.dayPct
+
+// Unknown numbers come last.
+internal fun sortedHoldings(rows: List<HoldingRow>, market: MarketData?, sort: HoldingSort): List<HoldingRow> =
+    when (sort) {
+        HoldingSort.Value -> rows.sortedByDescending { it.valueNok ?: Double.NEGATIVE_INFINITY }
+        HoldingSort.Gain -> rows.sortedByDescending { it.gainNok ?: Double.NEGATIVE_INFINITY }
+        HoldingSort.Today -> rows.sortedByDescending { dayOf(market, it.symbol) ?: Double.NEGATIVE_INFINITY }
+        HoldingSort.Name -> rows.sortedBy { it.name.ifEmpty { it.symbol }.lowercase() }
+    }
+
+// What the holdings gained or lost on the newest day of their prices, over those with a quote of it.
+private fun todayChange(rows: List<HoldingRow>, market: MarketData?): Pair<Double, String>? {
+    val moved = rows.mapNotNull { r ->
+        val q = market?.quotes?.get(r.symbol)
+        val rate = if (r.valueNok != null && r.valueLocal != 0.0) r.valueNok / r.valueLocal else null
+        if (q?.dayAbs == null || rate == null) null else localDay(q.at) to q.dayAbs * r.quantity * rate
+    }
+    val day = moved.maxOfOrNull { it.first } ?: return null
+    return moved.filter { it.first == day }.sumOf { it.second } to day
+}
+
+@Composable
+private fun ValueOverTime(data: FinanceData, market: MarketData?, today: String) {
     var range by rememberSaveable { mutableStateOf("1Y") }
     val s = remember(data) { summary(data) }
-    val line = remember(data.snapshots, range, today) {
-        valueSeries(data.snapshots, range, today).map { ChartPoint(it.day, it.valueNok) }
+    val values = remember(data.snapshots, range, today) { valueSeries(data.snapshots, range, today) }
+    val returned = remember(values) {
+        val own = Line("", portfolioLine(data.snapshots, values, range, today).points)
+        val line = rebased(listOf(own), range, today).first().points
+        if (line.size < 2) null else line.last().close - PERCENT
     }
+    val now = remember(data, market) { todayChange(holdingRows(data), market) }
+    val period = periodWords(range, values.firstOrNull()?.day, today)
+    val day = now?.second?.let { if (it == today) "today" else "on ${dayText(it, today)}" }
+    val line = words(
+        returned?.let(::percent).orEmpty() to true,
+        (if (returned == null) "" else if (now == null) period else "$period,") to false,
+        now?.first?.let(::signedKroner).orEmpty() to true,
+        day.orEmpty() to false,
+        strong = palette.fg
+    )
     Column {
-        BigNumber(kroner(s.totalNok), changeSince(line, today), lineChange(line), s.note.ifEmpty { null })
-        Column(Modifier.padding(horizontal = Tokens.listPad)) {
+        BigNumber(nokText(s.totalNok), line, s.note.ifEmpty { null })
+        ChartRoom {
             LineChart(
-                listOf(ChartSeries("value", color = chartColor(0), points = line)),
+                listOf(
+                    ChartSeries("value", color = chartColor(0), points = values.map { ChartPoint(it.day, it.valueNok) })
+                ),
                 ::nokText,
-                "Total value in NOK, $range"
+                "Total value in NOK, $range",
+                area = true
             )
         }
-        ChipRow { SERIES_RANGES.forEach { r -> Chip(r, { range = r }, on = r == range) } }
+        Periods(SERIES_RANGES, range) { range = it }
     }
 }
 
 @Composable
-private fun PortfolioRows(data: FinanceData, mine: Boolean, onPage: (FinancePage) -> Unit) = Column {
-    val row = @Composable { page: FinancePage, value: String ->
-        SettingsRow(page.title, value = value, onClick = { onPage(page) })
-    }
-    val failed = data.accounts.any { it.lastError != null }
-    row(FinancePage.Accounts, if (failed) "Sync failed" else "${data.accounts.size}")
-    if (mine) {
-        row(FinancePage.Holdings, "${holdingRows(data).size}")
-        row(FinancePage.Transactions, "${data.txns.size}")
-        if (dividendsAndFees(data).years.isNotEmpty()) row(FinancePage.Dividends, "")
-    }
-}
-
-@Composable
-private fun VsIndexes(hub: Hub, data: FinanceData, range: String, today: String) {
-    val (spy) = rememberLoad("stock", "SPY") { hub.finance.stock("SPY") }
-    val (qqq) = rememberLoad("stock", "QQQ") { hub.finance.stock("QQQ") }
-    val line = remember(
-        data.snapshots,
-        range,
-        today
-    ) { portfolioLine(data.snapshots, valueSeries(data.snapshots, range, today), range, today) }
-    val lines = remember(line, spy.data, qqq.data, range, today) {
-        rebased(
-            listOf(
-                Line("Portfolio", line.points),
-                Line("SPY", spy.data?.bars ?: emptyList()),
-                Line("QQQ", qqq.data?.bars ?: emptyList())
-            ),
-            range,
-            today
-        )
-    }
-    val missing = INDEX_SYMBOLS.filterIndexed { i, _ -> lines[i + 1].points.isEmpty() }
-    Column {
-        Column(verticalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
-            Text(SOURCE_LABEL[line.source] ?: "", style = Type.caption, color = palette.fgMuted)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Tokens.sp6),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                lines.forEach { l ->
-                    val last = l.points.lastOrNull()?.close ?: return@forEach
-                    val d = last - REBASE_START
-                    Text(
-                        "${l.key} ${if (d > 0) "+" else ""}${one(d)}%",
-                        style = Type.callout.merge(tnum),
-                        color = tone(d)
-                    )
-                }
-            }
-            LineChart(
-                lines.mapIndexed { i, l ->
-                    ChartSeries(
-                        l.key,
-                        l.key,
-                        chartColor(i),
-                        l.points.map { ChartPoint(it.day, it.close) }
-                    )
-                },
-                ::one,
-                "Portfolio vs SPY and QQQ, rebased to 100, $range",
-                baseline = 100.0,
-            )
-            if (missing.isNotEmpty()) {
-                Text(
-                    "No price history for ${missing.joinToString(" and ")} yet",
-                    style = Type.caption,
-                    color = palette.fgMuted
-                )
+private fun HoldingsHead(sort: HoldingSort, onSort: (HoldingSort) -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(end = Tokens.listPad),
+    verticalAlignment = Alignment.CenterVertically
+) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.weight(1f)) { GroupName("Holdings", true, Tokens.listPad) }
+    Box {
+        Button(sort.label, { open = true }, variant = ButtonVariant.Plain, size = ButtonSize.Sm)
+        Menu(open, { open = false }, round = true) {
+            HoldingSort.entries.forEach { s ->
+                MenuItem(s.label, "", {
+                    open = false
+                    onSort(s)
+                }, checked = s == sort)
             }
         }
     }
 }
 
-private fun pctText(n: Double?) = if (n == null) "-" else "${one(n)}%"
-
-private class Split(val label: String, val noun: String, val rows: List<ShareSlice>)
-
 @Composable
-fun Allocation(data: FinanceData, market: MarketData?, modifier: Modifier = Modifier) {
-    val splits = remember(data, market) {
-        val s = summary(data)
-        listOf(
-            Split("Accounts", "accounts", s.byAccount.slices().takeIf { it.size > 1 } ?: emptyList()),
-            Split("Currencies", "currencies", s.byCurrency.slices()),
-            Split("Sectors", "sectors", sectorShares(data, market ?: MarketData()).slices()),
-        ).filter { it.rows.isNotEmpty() }
-    }
-    var open by rememberSaveable { mutableStateOf<String?>(null) }
-    val first = splits.firstOrNull() ?: return
-    val pad = Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp4)
-    Column(modifier.fillMaxWidth()) {
-        ShareBar(first.label, first.rows, ::nokText, pad, min = 1)
-        splits.drop(1).forEach { sp ->
-            SettingsRow(
-                sp.label,
-                hint = "${sp.rows.size} ${sp.noun}",
-                onClick = { open = sp.label.takeIf { it != open } }
-            )
-            if (open == sp.label) ShareBar(sp.label, sp.rows, ::nokText, pad, min = 1)
-        }
-    }
-}
-
-@Composable
-fun Returns(hub: Hub, data: FinanceData, now: Long, modifier: Modifier = Modifier) {
-    var range by rememberSaveable { mutableStateOf("1Y") }
-    val today = localDay(now)
-    val gains = remember(data) { gainBars(data) }
-    val dd = remember(data.snapshots, range, today) { drawdown(valueSeries(data.snapshots, range, today)) }
-    val realised = remember(data.txns) { realisedGain(data.txns) }
-    val gap = remember(data) { holdingRows(data).firstNotNullOfOrNull { tradeGap(data, it.symbol) } }
-    val tax = remember(data) { taxEstimate(holdingRows(data).map { it.gainNok }) }
-    val unrealised = tax.gainsNok + tax.lossesNok
-    Column(modifier) {
-        SectionHeader("Returns", action = { SERIES_RANGES.forEach { r -> Chip(r, { range = r }, on = r == range) } })
-        Column(
-            Modifier.padding(horizontal = Tokens.listPad),
-            verticalArrangement = Arrangement.spacedBy(Tokens.sp8)
-        ) {
-            VsIndexes(hub, data, range, today)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.sp6)) {
-                StatTile("From peak", pctText(dd.currentPct), Modifier.weight(1f), tone = statTone(dd.currentPct))
-                StatTile(
-                    "Largest drop, $range",
-                    pctText(dd.maxPct),
-                    Modifier.weight(1f),
-                    note = if (dd.peakDay != null && dd.troughDay != null) "${dd.peakDay} to ${dd.troughDay}" else null,
-                    tone = statTone(dd.maxPct)
-                )
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.sp6)) {
-                StatTile(
-                    "Realised",
-                    signedNok(realised.totalNok),
-                    Modifier.weight(1f),
-                    note = when {
-                        gap != null -> tradeGapNote(gap)
-                        realised.skipped > 0 -> "${realised.skipped} sells without cost skipped"
-                        else -> "Sells against average cost"
-                    },
-                    tone = statTone(realised.totalNok)
-                )
-                StatTile(
-                    "Unrealised",
-                    signedNok(unrealised),
-                    Modifier.weight(1f),
-                    note = "Current holdings",
-                    tone = statTone(unrealised)
-                )
-            }
-            StatTile("Tax estimate", nokText(tax.taxNok), note = tax.note.ifEmpty { null })
-        }
-        SectionHeader("Gain per holding")
-        Column(Modifier.padding(horizontal = Tokens.listPad)) {
-            BarChart(
-                gains.map { BarRow(it.symbol.ifEmpty { it.name }, it.symbol.ifEmpty { it.name }, it.gainNok) },
-                ::nokText,
-                "Gain per holding in NOK"
-            )
-        }
-    }
+internal fun HoldingLine(r: HoldingRow, data: FinanceData, market: MarketData?, onStock: (String) -> Unit) {
+    val account = data.accounts.firstOrNull { it.id == r.accountId }?.let { it.name.ifEmpty { it.id } }
+    val day = dayOf(market, r.symbol)
+    MoneyRow(
+        r.name.ifEmpty { r.symbol },
+        if (data.accounts.size > 1) account else r.symbol.takeIf { r.name.isNotEmpty() },
+        r.valueNok?.let(::kroner) ?: money(r.valueLocal, r.currency),
+        day?.let { Under(percent(it), it) },
+        menu = factsMenu(
+            r.symbol.takeIf { r.name.isNotEmpty() },
+            "${qty(r.quantity)} held",
+            r.costNok?.let { "Cost ${nokText(it)}" },
+            r.gainNok?.let { g -> "Gain ${signedKroner(g)}${r.gainPct?.let { ", ${percent(it)}" }.orEmpty()}" },
+            r.weight?.let { "${Math.round(it * PERCENT)}% of the portfolio" }
+        ),
+        onClick = r.symbol.takeIf { it.isNotEmpty() }?.let { s -> { onStock(s) } }
+    )
 }

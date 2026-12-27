@@ -404,7 +404,7 @@ private fun MorePage(page: String, id: String, hub: Hub, onBack: () -> Unit) = w
     "mcp" -> McpScreen(hub, onBack)
     "sketches" -> SketchesScreen(hub, id, onBack)
     "travel" -> TravelScreen(hub)
-    "finance" -> FinanceScreen(hub, onBack)
+    "finance" -> FinanceScreen(hub)
     "memory" -> MemoryScreen(hub, id, onBack)
     "usage" -> UsageScreen(hub, onBack)
     else -> SettingsScreen(hub, onBack, { hub.go(Place(ORIGIN_ROUTE)) }, id)

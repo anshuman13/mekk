@@ -20,6 +20,7 @@ private const val MINUTES_PER_DAY = 1440
 private const val YEAR_CHARS = 4
 private const val DAYS_1M = 30L
 private const val DAYS_1Y = 365L
+private const val DAYS_3M = 91L
 private const val MAX_EXACT_WHOLE = 1e15
 private const val QTY_SCALE = 10_000
 private const val QTY_SCALE_D = 10_000.0
@@ -293,14 +294,38 @@ fun dividendsAndFees(data: FinanceData): DividendsAndFees {
     )
 }
 
-val SERIES_RANGES = listOf("1M", "1Y", "All")
-private val RANGE_DAYS = mapOf("1M" to DAYS_1M, "1Y" to DAYS_1Y, "All" to 0L)
+val SERIES_RANGES = listOf("1M", "3M", "YTD", "1Y", "All")
+private val RANGE_DAYS = mapOf("1M" to DAYS_1M, "3M" to DAYS_3M, "1Y" to DAYS_1Y)
+
+// The day a period is measured from: the last one of the year before for YTD, none for All.
+internal fun periodFrom(range: String, today: String): String? = if (range == "YTD") {
+    "${LocalDate.parse(today).year - 1}-12-31"
+} else {
+    RANGE_DAYS[range]?.let { LocalDate.parse(today).minusDays(it).toString() }
+}
+
+// The words after a period's change: "in the past year", or "since 3 Mar" when the values start later than it does.
+internal fun periodWords(range: String, first: String?, today: String): String {
+    val from = periodFrom(range, today)
+    if (first != null && (from == null || first > from)) return "since ${dayText(first, today)}"
+    return PERIOD_WORDS[range] ?: "in all years"
+}
+
+private val PERIOD_WORDS = mapOf(
+    "1M" to "in the past month",
+    "3M" to "in the past 3 months",
+    "6M" to "in the past 6 months",
+    "YTD" to "this year",
+    "1Y" to "in the past year",
+    "2Y" to "in the past 2 years",
+    "5Y" to "in the past 5 years",
+    "10Y" to "in the past 10 years"
+)
 
 data class SeriesPoint(val day: String, val valueNok: Double)
 
 fun valueSeries(snapshots: List<Snapshot>, range: String, today: String): List<SeriesPoint> {
-    val n = RANGE_DAYS[range] ?: 0L
-    val from = if (n > 0) LocalDate.parse(today).minusDays(n).toString() else ""
+    val from = periodFrom(range, today).orEmpty()
     val days = snapshots.map { it.day }.toSortedSet()
     if (from.isNotEmpty() && days.isNotEmpty() && days.first() < from) days += from
     val sorted = snapshots.sortedBy { it.day }

@@ -1,8 +1,8 @@
 package no.pradhan.agentview.nativeapp.finance.markets
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,41 +13,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.ButtonSize
-import io.github.anshuman13.tilework.ChartPoint
-import io.github.anshuman13.tilework.ChartSeries
-import io.github.anshuman13.tilework.Group
 import io.github.anshuman13.tilework.HintLine
-import io.github.anshuman13.tilework.KeyValueItem
-import io.github.anshuman13.tilework.KeyValueList
-import io.github.anshuman13.tilework.KeyValueTone
-import io.github.anshuman13.tilework.LineChart
 import io.github.anshuman13.tilework.Loading
-import io.github.anshuman13.tilework.PageHeader
-import io.github.anshuman13.tilework.SectionHeader
-import io.github.anshuman13.tilework.SlotText
-import io.github.anshuman13.tilework.Text
+import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.Tokens
-import io.github.anshuman13.tilework.Type
-import io.github.anshuman13.tilework.chartColor
-import io.github.anshuman13.tilework.palette
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import no.pradhan.agentview.nativeapp.app.TellPage
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.finance.Fact
+import no.pradhan.agentview.nativeapp.finance.Facts
 import no.pradhan.agentview.nativeapp.finance.FinanceData
 import no.pradhan.agentview.nativeapp.finance.finance
 import no.pradhan.agentview.nativeapp.finance.instrumentText
-import no.pradhan.agentview.nativeapp.finance.kvTone
 import no.pradhan.agentview.nativeapp.finance.localDay
-import no.pradhan.agentview.nativeapp.finance.tone
 import no.pradhan.agentview.nativeapp.net.protocolJson
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
 import no.pradhan.agentview.nativeapp.ui.LocalAway
-import no.pradhan.agentview.nativeapp.ui.PageBody
+import no.pradhan.agentview.nativeapp.ui.PageLine
 import no.pradhan.agentview.nativeapp.ui.RetryLoad
+import no.pradhan.agentview.nativeapp.ui.RoundMore
+import no.pradhan.agentview.nativeapp.ui.WhereHeader
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import java.text.NumberFormat
@@ -65,7 +54,6 @@ private const val SYNC_POLL_MS = 5000L
 // over
 // up to 10 years and key numbers, no earnings or options.
 private val NB = Locale.forLanguageTag("nb-NO")
-private val tnum = TextStyle(fontFeatureSettings = "tnum")
 private fun fixed(n: Double, d: Int) = NumberFormat.getNumberInstance(
     NB
 ).apply {
@@ -74,7 +62,6 @@ private fun fixed(n: Double, d: Int) = NumberFormat.getNumberInstance(
 }.format(n)
 private fun num(n: Double) = fixed(n, if (Math.abs(n) < SMALL_PRICE) SMALL_PRICE_DECIMALS else 2)
 private fun sign(n: Double) = "${if (n > 0) "+" else ""}${num(n)}"
-private fun pct(n: Double?) = if (n == null) "-" else "${if (n > 0) "+" else ""}${fixed(n, 2)}%"
 private fun time(t: Long) = Instant.ofEpochMilli(
     t
 ).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.ENGLISH))
@@ -138,155 +125,92 @@ fun DetailScreen(
         }
     }
     val r = page?.row
-    val title = r?.symbol?.takeIf { it.isNotEmpty() } ?: symbol
-    val name = r?.name?.takeIf { it.isNotEmpty() } ?: page?.opened?.name
+    val name = r?.name?.takeIf { it.isNotEmpty() } ?: page?.opened?.name ?: symbol
     Column(Modifier.fillMaxSize()) {
-        PageHeader(title, onBack = onBack, subtitle = name?.takeIf { it != title }?.let { n -> { SlotText(n) } })
-        PageBody {
-            LazyColumn(Modifier.fillMaxSize()) {
-                item { HintLine(load.error.takeUnless { LocalAway.current }.orEmpty(), error = true) }
-                if (page == null) {
-                    if (load.error.isEmpty()) {
-                        item { Loading("Loading $symbol…") }
-                    } else {
-                        item {
-                            RetryLoad(
-                                reload,
-                                Modifier.padding(horizontal = Tokens.listPad),
-                                size = ButtonSize.Sm
-                            )
-                        }
-                    }
-                } else if (page.status != "ok") {
-                    item {
-                        HintLine(
-                            when {
-                                page.status == "unavailable" -> "No data from IB${page.reason?.let { " ($it)" } ?: ""}"
-                                page.loading -> "Loading history"
-                                else -> "Not synced yet"
-                            }
-                        )
-                    }
-                } else {
-                    instrument(hub, page, market)
-                }
+        WhereHeader(null, "Markets", onBack) {
+            if (page?.status == "ok") RoundMore { close -> ScaleItem(hub, close) }
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
+            item(key = "title") {
+                LargeTitle(name)
+                val tags = listOfNotNull(r?.symbol?.takeIf { it != name }, r?.via, r?.label)
+                val line = tags.filter { it.isNotEmpty() }.joinToString(" · ")
+                if (line.isNotEmpty()) PageLine(line)
+            }
+            when {
+                page == null -> item(key = "wait") { NoInstrument(symbol, load.error, reload) }
+                page.status != "ok" -> item(key = "none") { HintLine(whyNone(page)) }
+                else -> item(key = "instrument") { Instrument(hub, page, market) }
             }
         }
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.instrument(
-    hub: Hub,
-    page: InstrumentPage,
-    market: MarketData?
-) {
-    val r = page.row
-    val tags = listOfNotNull(r?.via, r?.label).filter { it.isNotEmpty() }.joinToString(" · ")
-    if (tags.isNotEmpty()) item(key = "tags") { HintLine(tags) }
-    if (page.key == VIX_KEY && market != null) item(key = "vix") { VixTerm(market) }
-    item(key = "price") { InstrumentPrice(hub, page) }
-    item(key = "keys") { InstrumentKeys(page) }
+@Composable
+private fun NoInstrument(symbol: String, error: String, onRetry: () -> Unit) {
+    if (error.isEmpty()) return Loading("Loading $symbol")
+    HintLine(error.takeUnless { LocalAway.current }.orEmpty(), error = true)
+    RetryLoad(onRetry, Modifier.padding(horizontal = Tokens.listPad), size = ButtonSize.Sm)
 }
 
-private fun valueText(page: InstrumentPage): (Double) -> String = if (page.row?.kind == "rate") {
-    { v ->
-        "${fixed(
-            v,
-            2
-        )}%"
-    }
-} else {
-    ::num
+private fun whyNone(page: InstrumentPage) = when {
+    page.status == "unavailable" -> "No data from IB${page.reason?.let { " ($it)" }.orEmpty()}"
+    page.loading -> "Loading history"
+    else -> "Not synced yet"
 }
 
 @Composable
-private fun InstrumentPrice(hub: Hub, page: InstrumentPage) {
+private fun ScaleItem(hub: Hub, close: () -> Unit) {
+    val log by hub.priceScale.log.collectAsStateWithLifecycle()
+    MenuItem("Log scale", "graph", {
+        close()
+        hub.priceScale.set(!log)
+    }, checked = log)
+}
+
+private fun valueText(page: InstrumentPage): (Double) -> String =
+    if (page.row?.kind == "rate") ({ v -> "${fixed(v, 2)}%" }) else ::num
+
+@Composable
+private fun Instrument(hub: Hub, page: InstrumentPage, market: MarketData?) = Column {
     var range by rememberSaveable { mutableStateOf("1Y") }
     val log by hub.priceScale.log.collectAsStateWithLifecycle()
-    val title = page.row?.symbol?.takeIf { it.isNotEmpty() } ?: page.key
     val n = remember(page) { instrumentNumbers(page.input(), System.currentTimeMillis()) }
     val today = localDay(System.currentTimeMillis())
     TellPage { instrumentText(page.key, page, range, today) }
     val series = remember(n, range, today) { priceSeries(n.bars, range, today) }
     val value = valueText(page)
-    Column {
-        SectionHeader("Price")
-        PriceControls(range, log, { range = it }, hub.priceScale::set)
-        Group {
-            Column(Modifier.padding(Tokens.sp6), verticalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
-                series.changeAbs?.let { c ->
-                    Text(
-                        "${sign(c)}${series.changePct?.let { " ${pct(it)}" } ?: ""}",
-                        style = Type.callout.merge(tnum),
-                        color = tone(c)
-                    )
-                }
-                if (series.points.isEmpty()) {
-                    if (page.loading) {
-                        Loading(
-                            "Loading history…"
-                        )
-                    } else {
-                        Text("No closes stored yet", style = Type.caption, color = palette.fgMuted)
-                    }
-                } else {
-                    LineChart(
-                        listOf(
-                            ChartSeries(
-                                page.key,
-                                color = chartColor(0),
-                                points = scalePoints(range, series.points).map { ChartPoint(it.day, it.close) }
-                            )
-                        ),
-                        value,
-                        "$title closes, $range${if (log) ", log scale" else ""}",
-                        log = log,
-                    )
-                }
-                n.historyFrom?.let {
-                    Text(
-                        "History from ${longDay(it)}",
-                        style = Type.caption,
-                        color = palette.fgMuted
-                    )
-                }
-            }
-        }
+    PriceHead(n.last?.let(value) ?: "-", n.changes.day, n.at, series, range, today)
+    if (series.points.isEmpty()) {
+        HintLine(if (page.loading) "Loading history" else "No closes stored yet")
+    } else {
+        val line = PriceLine(page.row?.symbol?.ifEmpty { null } ?: page.key, series.points, range, log)
+        PriceHistory(line, value, { range = it }) { hub.priceScale.set(false) }
     }
+    n.historyFrom?.let { HintLine("History from ${longDay(it)}") }
+    if (page.key == VIX_KEY && market != null) VixTerm(market)
+    Facts(instrumentFacts(page, n, value), "Key numbers")
+}
+
+private fun instrumentFacts(page: InstrumentPage, n: InstrumentNumbers, value: (Double) -> String): List<Fact> {
+    val r = page.row
+    val c = n.changes
+    val old = if (r?.stale == true && r.day != null) ", quote from ${r.day}" else ""
+    val from = listOfNotNull(
+        n.fromHighPct?.let { "${percent(it)} from the high" },
+        n.fromLowPct?.let { "${percent(it)} from the low" }
+    ).joinToString(", ")
+    val span = if (n.high52 != null && n.low52 != null) "${value(n.low52)} to ${value(n.high52)}" else "-"
+    val moved = listOf(
+        "In the past month" to c.m1,
+        "This year" to c.ytd,
+        "In the past year" to c.y1,
+        "In the past 5 years" to c.y5,
+        "In the past 10 years" to c.y10
+    )
+    return listOf(
+        Fact("Last day", n.dayAbs?.let(::sign) ?: "-", n.at?.let { "Price from ${time(it)}$old" }, tone = n.dayAbs)
+    ) + moved.map { (name, change) -> Fact(name, percent(change), tone = change) } + Fact("In a year", span, from)
 }
 
 private fun InstrumentPage.input() = InstrumentInput(key, row, quote, bars, historyFrom)
-
-@Composable
-private fun InstrumentKeys(page: InstrumentPage) {
-    val n = remember(page) { instrumentNumbers(page.input(), System.currentTimeMillis()) }
-    val r = page.row
-    val value = valueText(page)
-    val range52 = if (n.high52 != null && n.low52 != null) "${value(n.low52)} - ${value(n.high52)}" else "-"
-    val c = n.changes
-    Column {
-        SectionHeader("Key numbers")
-        KeyValueList(
-            listOf(
-                KeyValueItem(
-                    "Last",
-                    listOfNotNull(
-                        n.last?.let(value) ?: "-",
-                        n.at?.let { time(it) + if (r?.stale == true && r.day != null) ", quote from ${r.day}" else "" }
-                    ).joinToString(" · ")
-                ),
-                KeyValueItem("Day", pct(c.day) + (n.dayAbs?.let { " (${sign(it)})" } ?: ""), kvTone(c.day)),
-                KeyValueItem("1M", pct(c.m1), kvTone(c.m1)),
-                KeyValueItem("YTD", pct(c.ytd), kvTone(c.ytd)),
-                KeyValueItem("1Y", pct(c.y1), kvTone(c.y1)),
-                KeyValueItem("5Y", pct(c.y5), kvTone(c.y5)),
-                KeyValueItem("10Y", pct(c.y10), kvTone(c.y10)),
-                KeyValueItem("52-week range", range52),
-            ) + listOfNotNull(
-                n.fromHighPct?.let {
-                    KeyValueItem("From high / low", "${pct(it)} / ${pct(n.fromLowPct)}", KeyValueTone.Muted)
-                }
-            )
-        )
-    }
-}
