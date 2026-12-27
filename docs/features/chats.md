@@ -551,7 +551,7 @@ two repos with the same PR number never open each other's chat.
 
 ## Context
 
-The meter shows the share of the context in use. Past 200k tokens, or past 80% of the model's window when the agent
+The meter shows the share of the context in use. Past 350k tokens, or past 80% of the model's window when the agent
 reports one, Mekk compacts the conversation when the turn ends. A failed compact is retried once the context has
 grown by another 20k tokens. Nothing in a chat says how full it is until 80% of that point. From then on, while the chat rests, a line
 above the box says it is almost full and Compact shortens it, in both apps (`almost-full.json`). On the phone the Context row in Chat settings opens a panel with the CLI's rows (messages,

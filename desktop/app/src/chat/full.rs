@@ -9,15 +9,15 @@ use crate::protocol::{ChatEvent, SessionInfo};
 use crate::store::Store;
 use crate::theme::{Colors, kit, tokens};
 
-// Shared `COMPACT_AT`, for an agent that does not report its window.
-const COMPACT_AT: f64 = 200_000.;
+// Shared `COMPACT_AT`.
+const COMPACT_AT: f64 = 350_000.;
 const ALMOST: f64 = 80.;
 
 // The share is of the size at which Mekk shortens the chat by itself (shared `compactAt`).
 pub fn almost_full(s: &SessionInfo) -> bool {
     let number = |key: &str| s.rest.get(key).and_then(Value::as_f64).filter(|n| *n > 0.);
     let Some(used) = number("context") else { return false };
-    let full = number("contextWindow").map_or(COMPACT_AT, |w| (w * 0.8).round());
+    let full = number("contextWindow").map_or(COMPACT_AT, |w| (w * 0.8).round().min(COMPACT_AT));
     let rests = [s.running, s.compacting, s.read_only]
         .iter()
         .all(|on| *on != Some(true));

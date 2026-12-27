@@ -1276,11 +1276,15 @@ describe('compacting', () => {
     expect(s.state.session.running).toBe(true);
   });
 
-  it('compacts automatically when a turn ends past 200k, once', () => {
+  it('compacts automatically when a turn ends past 350k, once', () => {
     const { s, result } = fakeSession();
     const compact = vi.spyOn(s.driver, 'compact');
+    s.sendPrompt('small task');
+    s.state.session.context = 300_000;
+    result('r0');
+    expect(compact).not.toHaveBeenCalled();
     s.sendPrompt('big task');
-    s.state.session.context = 210_000;
+    s.state.session.context = 350_000;
     result('r1');
     expect(compact).toHaveBeenCalledOnce();
     expect(s.state.session.compacting).toBe(true);
@@ -1320,7 +1324,7 @@ describe('compacting', () => {
   it('retries a failed auto-compact once the context grows 20k', () => {
     const { s, handle, result } = fakeSession();
     s.sendPrompt('big task');
-    s.state.session.context = 210_000;
+    s.state.session.context = 360_000;
     result('r1');
     handle({
       type: 'system',
@@ -1331,11 +1335,11 @@ describe('compacting', () => {
     });
     result('rc');
     s.sendPrompt('more');
-    s.state.session.context = 225_000;
+    s.state.session.context = 375_000;
     result('r2');
     expect(s.state.session.compacting).toBe(false);
     s.sendPrompt('more');
-    s.state.session.context = 231_000;
+    s.state.session.context = 381_000;
     result('r3');
     expect(s.state.session.compacting).toBe(true);
   });

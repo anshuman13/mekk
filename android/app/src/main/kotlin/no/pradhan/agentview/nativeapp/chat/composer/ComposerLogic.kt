@@ -17,7 +17,7 @@ const val MAX_SAVED_PROMPTS = 50
 
 fun rememberPrompt(text: String, stored: List<String>, max: Int = MAX_SAVED_PROMPTS) =
     if (text.isBlank()) stored else (stored.filter { it != text } + text).takeLast(max)
-const val COMPACT_AT = 200_000
+const val COMPACT_AT = 350_000
 private const val COMPACT_SHARE = 0.8
 private const val USAGE_HIGH_PCT = 80
 
@@ -126,10 +126,11 @@ fun appendWord(text: String, add: String): String {
     return "$text$gap$add"
 }
 
-// 80% of the model's window, or COMPACT_AT when the agent does not report it (shared/protocol.ts compactAt).
+// 80% of the model's window, at most COMPACT_AT (shared/protocol.ts compactAt).
 fun compactAt(
     contextWindow: Long?
-): Long = contextWindow?.takeIf { it > 0 }?.let { Math.round(it * COMPACT_SHARE) } ?: COMPACT_AT.toLong()
+): Long = contextWindow?.takeIf { it > 0 }?.let { Math.round(it * COMPACT_SHARE).coerceAtMost(COMPACT_AT.toLong()) }
+    ?: COMPACT_AT.toLong()
 
 data class ContextRow(
     val name: String,

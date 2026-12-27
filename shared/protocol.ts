@@ -1296,10 +1296,11 @@ export type SpawnedBuild = {
 
 export type Continuation = { sessionId: string; title: string; lastActive: number };
 
-export const COMPACT_AT = 200_000;
+// The most tokens a chat holds before Mekk shortens it at the end of a turn.
+export const COMPACT_AT = 350_000;
 
 export const compactAt = (contextWindow?: number | null) =>
-  contextWindow ? Math.round(contextWindow * 0.8) : COMPACT_AT;
+  contextWindow ? Math.min(Math.round(contextWindow * 0.8), COMPACT_AT) : COMPACT_AT;
 
 export const BIN_MS = 7 * 24 * 60 * 60 * 1000;
 
