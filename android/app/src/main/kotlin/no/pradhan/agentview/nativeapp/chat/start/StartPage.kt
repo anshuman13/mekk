@@ -58,6 +58,7 @@ import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.projects
@@ -80,8 +81,10 @@ import no.pradhan.agentview.nativeapp.chat.transcript.UserBubble
 import no.pradhan.agentview.nativeapp.chat.voice.Dictation
 import no.pradhan.agentview.nativeapp.chat.voice.VoiceControl
 import no.pradhan.agentview.nativeapp.chat.voice.rememberVoice
+import no.pradhan.agentview.nativeapp.codex.MINUTE_MS
 import no.pradhan.agentview.nativeapp.net.StartHow
 import no.pradhan.agentview.nativeapp.sessions.folderName
+import no.pradhan.agentview.nativeapp.ui.WhileStarted
 
 private const val STOP_CORNER_PERCENT = 25
 private const val ADD = "Add files"
@@ -148,7 +151,13 @@ private fun ProjectFacts(hub: Hub, cwd: String?) {
     LaunchedEffect(cwd, ws) {
         if (cwd == null) hub.projects().firstOrNull()?.let { hub.fresh.pick(it.cwd) }
     }
-    LaunchedEffect(cwd, connected) { if (cwd != null) hub.readNewInfo(cwd) }
+    // Its account can get full, or room again, while the page stands open.
+    WhileStarted(cwd, connected) {
+        while (cwd != null) {
+            hub.readNewInfo(cwd)
+            delay(MINUTE_MS)
+        }
+    }
 }
 
 @Composable

@@ -98,7 +98,7 @@ signed out later. When that account is full or signed out, the chat waits (`sess
   your message and says "Went on at 12:10". Still full, the line takes the new time. The wait survives a restart, and Stop ends it
 - Go on, and another account in the Account menu, ask first, because everything in the chat goes there. It counts for that chat
   only. The line then has Go back to Work, and says when Work is back. When going back fails it says why, with Retry
-- A new chat says the same before you send
+- A new chat says the same before you send, and its page asks again every minute while it is open
 - Summaries, names and commit messages wait for the account too, and never use the other one
 - Without a Work account ever set up, everything runs on Personal. The third account is picked by hand only. Codex has no
   other account, so its chats only wait

@@ -4,6 +4,8 @@ mod more;
 mod project;
 pub mod rules;
 
+use std::time::Duration;
+
 use crate::theme::menu::Entry;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
@@ -16,6 +18,7 @@ use super::transcript::timeline;
 use super::{Composer, Transcript};
 use crate::net::SavedSession;
 use crate::protocol::Sending;
+use crate::shell::wake::{self, Every, Scope};
 use crate::sidebar::Places;
 use crate::store::{Changed, How, NEW, Store};
 use crate::theme::{Colors, Theme, kit, tokens};
@@ -38,6 +41,8 @@ pub struct Start {
     // Permission and how it writes, of the chat it stands open for. A chat that runs has it too.
     more: Option<String>,
     more_keys: FocusHandle,
+    // Its account can get full, or room again, while the page stands open.
+    _minute: Entity<Every>,
     _subs: Vec<Subscription>,
 }
 
@@ -75,6 +80,9 @@ impl Start {
             chats: Vec::new(),
             more: None,
             more_keys: cx.focus_handle(),
+            _minute: wake::every(Duration::from_secs(60), Scope::Window, cx, |s, cx| {
+                s.store.update(cx, |s, cx| s.read_fresh(cx));
+            }),
             _subs: subs,
         }
     }
