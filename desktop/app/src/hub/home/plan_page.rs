@@ -6,7 +6,7 @@ use gpui_kit::*;
 use hubstore::sync::{Row, text};
 use serde_json::{Value, json};
 
-use super::plan::{ASKED, DEFAULT_MIN, HOUR_MIN, Job, MINUTE, On, Plan, Slot, Span, not_saved, plan, short_length};
+use super::plan::{ASKED, DEFAULT_MIN, Job, MINUTE, On, Plan, Slot, Span, not_saved, plan, short_length};
 use super::rules::has_time;
 use super::today::{Today, due_of, span_of, today};
 use super::{Home, Ticked};
@@ -73,16 +73,10 @@ impl Home {
             .filter_map(|e| {
                 let set = on == On::Today && has_time(Some(e.at)) && e.at >= day_start(now);
                 let row = t.tasks.get(&e.key)?;
-                // One that got an hour of it still has that while it has the time.
-                let hour = set && self.kept.has_hour(&e.key, e.at);
                 Some(Job {
                     key: e.key.clone(),
                     at: set.then_some(e.at),
-                    min: if hour {
-                        Some(HOUR_MIN)
-                    } else {
-                        minutes_of(row).or(Some(DEFAULT_MIN))
-                    },
+                    min: minutes_of(row).unwrap_or(DEFAULT_MIN),
                 })
             })
             .collect()
@@ -154,15 +148,8 @@ impl Home {
         let times = slots.iter().filter_map(|s| edit(&s.key, s.at));
         let gone = out.iter().filter_map(|k| edit(k, at_hour(now, 1, MORNING)));
         let changes: Vec<Change> = times.chain(gone).collect();
-        let hours = &self.planning.said(on).hours;
-        let hours: HashMap<String, i64> = slots
-            .iter()
-            .filter(|s| hours.contains(&s.key))
-            .map(|s| (s.key.clone(), s.at))
-            .collect();
         let had = |(k, r): (&String, &Row)| Some((k.clone(), at_time(r.get("at"))?));
         let had: HashMap<String, i64> = t.tasks.iter().filter_map(had).collect();
-        self.kept.put_hours(&had, hours);
         if on == On::Today {
             // One that had its time before the plan does not count, as it has it after Undo too.
             let new = |s: &&Slot| changes.is_empty() || changes.iter().any(|c| key(&c.row) == s.key);
@@ -316,7 +303,7 @@ impl Home {
 
     fn slot_el(s: &Slot, r: &Row, on: On, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
         let k = s.key.clone();
-        let min = s.min.unwrap_or(DEFAULT_MIN);
+        let min = s.min;
         let mut lengths = ASKED.to_vec();
         if !lengths.contains(&min) {
             lengths.push(min);

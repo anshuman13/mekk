@@ -11,19 +11,11 @@ import no.pradhan.agentview.nativeapp.codex.dayStart
 import no.pradhan.agentview.nativeapp.net.protocolJson
 import java.time.Instant
 
-// What stands first, until when it can be put off, and the words of an ask. The desktop has the same in
+// What needs you first, until when it can be put off, and the words of an ask. The desktop has the same in
 // hub/home/first.rs; both run shared/fixtures/home-first.json.
-
-// A meeting that starts within this time comes first.
-private const val SOON_MS = 30 * MINUTE_MS
 
 private const val HALF_HOUR_MS = 30 * MINUTE_MS
 
-// How long after its start one you have not joined keeps its place.
-private const val LATE_JOIN_MS = 10 * MINUTE_MS
-
-// The word is the one in shared/fixtures/home-first.json.
-const val REFUSED = "offline"
 const val FULL = "full"
 
 // In the order of what waits. Failed is a chat and Built a build that ended, which only the brief makes cards. After is
@@ -42,25 +34,13 @@ data class Waiter(
     val brief: Int? = null
 )
 
-data class Meet(val key: String, val starts: Long, val ends: Long, val link: Boolean, val joined: Boolean)
-
 // connections is what needs a new sign-in or fails, away what was put off and until when.
 class Waiting(
-    val offline: Boolean = false,
     val full: Boolean = false,
     val connections: List<String> = emptyList(),
-    val meetings: List<Meet> = emptyList(),
     val needs: List<Waiter> = emptyList(),
     val away: Map<String, Long> = emptyMap()
 )
-
-private fun Meet.isSoon(now: Long): Boolean {
-    val left = starts - now
-    // Without a link there is nothing to join late.
-    return !joined && (left in 1..SOON_MS || (link && ends > now && left in -LATE_JOIN_MS..0))
-}
-
-private fun Meet.isOn(now: Long) = joined && starts <= now + SOON_MS && ends > now
 
 private fun inOrder(needs: List<Waiter>): List<Waiter> {
     val sorted = needs.sortedWith(
@@ -74,12 +54,9 @@ private fun inOrder(needs: List<Waiter>): List<Waiter> {
 
 // The keys of what needs you now, the first one on top. A meeting you joined comes last while it is on.
 fun firstOf(w: Waiting, now: Long): List<String> {
-    if (w.offline) return listOf(REFUSED)
-    val meetings = w.meetings.sortedWith(compareBy({ it.starts }, { it.key }))
     val here = { key: String -> (w.away[key] ?: 0L) <= now }
     val needs = inOrder(w.needs.filter { here(it.key) })
-    return meetings.filter { it.isSoon(now) }.map { it.key } + listOf(FULL).filter { w.full } +
-        w.connections.filter(here) + needs.map { it.key } + meetings.filter { it.isOn(now) }.map { it.key }
+    return listOf(FULL).filter { w.full } + w.connections.filter(here) + needs.map { it.key }
 }
 
 private const val NOON_HOUR = 13
@@ -120,10 +97,6 @@ private fun timesBefore(by: Long, now: Long): List<Pair<String, Long>> {
     val just = "Just before ${hourWord(by)}" to last
     return soon + listOf(just).filter { last > (soon.lastOrNull()?.second ?: now) }
 }
-
-// "Until when? Ada needs it by noon".
-fun laterTitle(who: String, by: Long?, now: Long) =
-    if (by != null && by > now && sameDate(by, now)) "Until when? $who needs it by ${hourWord(by)}" else "Until when?"
 
 // The choices of Later. A part of today that is less than an hour away is left out.
 fun laterTimes(now: Long): List<Pair<String, Long>> {

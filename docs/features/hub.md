@@ -9,7 +9,7 @@ exist on both sides are checked by one `shared/fixtures/*.json` list. Rows belon
 On the desktop the pages are rows of the Mordin view in the sidebar (`desktop/app/src/hub/`). On the phone Library, Routines and Board open from the [menu](layout.md#phone). Show (All, Work, Personal) is behind the Search page's filter icon and in Status under Settings,
 and holds for every page.
 
-The phone's Status sheet (`codex/overview/StatusSheet.kt`) opens from the menu and from the thread's line about what is broken, over the page it was
+The phone's Status sheet (`codex/overview/StatusSheet.kt`) opens from the menu, over the page it was
 opened on, and Back from a routine opened there returns to that page. It starts
 with the Setup rows, then has Activity, Routines and Settings with Sync now, a paused scan's reason and each scan, where
 the failed scans come first and a calendar has Reconnect. While Mordin cannot be reached a banner says how old the data
@@ -61,6 +61,9 @@ meetings and tasks of the day by time, then those without a time.
   - When the meetings fill the day, or it is over, the window offers Plan tomorrow instead, which leaves the rest where it is
   - No task starts at 09:00 sharp, which is how a day without a time is saved. A 09:00 that you type is
     saved a second later (`TYPED`), so it shows as a time
+- On the phone the list stands under what needs you (`codex/today/`): meetings, late tasks with the day they were due, then the other tasks. Join
+  is there from 30 minutes before a meeting until 10 minutes after its start. Plan my day is the last row and opens a page (`codex/plan/`), where
+  a tap on a task gives its length and Not today
 - A day without anything says so, with the first meeting after it. When Mordin does not take the sync a line says from when the day is
 - An event on both calendars shows once. One that lasts all day does not show
 - **Titles**: a task shows its title, else the first non-blank line of its text (120 characters), else "Untitled"
@@ -71,11 +74,16 @@ meetings and tasks of the day by time, then those without a time.
 
 ### Needs you
 
-One list of everything that waits (`desktop/app/src/hub/home/inbox/`): the morning brief, full accounts, sign-ins and connections
+One list of everything that waits (`desktop/app/src/hub/home/inbox/`, on the phone `codex/needs/`): the morning brief, full accounts, sign-ins and connections
 that fail, sessions that wait on this Mac or another one, finished meetings with tasks for you, asks, tasks to confirm, tasks that may be
 done and tasks that kept moving. The number of them stands beside Needs you in the list of the window. A dot marks what you did not look at yet.
 
 - The chosen one shows beside the list with its buttons. Down and Up go through the list
+- **On the phone** the first three stand on Today, with the pull requests that can be merged, and the rest behind "4 more". Each opens on its own page, with
+  its buttons at the foot and Later at the top (`NeedPage.kt`). Next goes to the one after it. Buttons that just came up rest for half a second.
+  Change opens a drafted reply as a field, where Mordin can change it too (`DraftChange.kt`). The phone does the 5 seconds of waiting
+  (`codex/SendWait.kt`): if the app closes during it, nothing is sent, the draft stays, and the app says so when it opens again. What was put off is
+  not listed there
 - **After an answer** the page says what happened, with Next and Undo. When another page shows, the window says it
 - **A reply** is a field under the message, with Mordin's draft in it. The spark asks Mordin to write it another way. After Send it waits 5
   seconds, in which Undo puts the words back in the field; several replies can wait at the same time. One that failed is in the list
@@ -91,16 +99,15 @@ done and tasks that kept moving. The number of them stands beside Needs you in t
 - **Morning brief** (`home/brief.rs`, `home/rules.rs`): the first row until Start the day. Each thing has why it matters today, and what was handled
   since is left out. What ended in the night stands under Since yesterday. A task that Mordin found time for has Keep 14:00 for it. What could
   not be read stands over them with the button that mends it. On a quiet day it says so with the first meeting, until noon
-- **Go through it** on the message of the morning ([workspace.md](workspace.md#notifications)) opens the page with the first thing that waits
+- **Go through it** on the message of the morning ([workspace.md](workspace.md#notifications)) opens the page with the first thing that waits, on the phone the brief
 - Display options show work, personal or both
 - **Setup** (`desktop/app/src/hub/setup/`, on the phone `codex/setup/`): what Mekk still needs, on Home as the one
-  thing, on the phone in the thread and the Status sheet, where alone a part that was never set up shows: each row of `GET /api/setup` that is not ok, as one sentence with one button. A calendar whose account is signed out has Sign in. It is read when Home
+  thing, on the phone on Today and in the Status sheet, where alone a part that was never set up shows: each row of `GET /api/setup` that is not ok, as one sentence with one button. A calendar whose account is signed out has Sign in. It is read when Home
   opens and when the window becomes the active one, at most once a minute, and again after Retry,
   Check again or a sign-in. Reconnect opens the connectors on claude.ai, a terminal action runs in the chat's terminal,
   Show address opens Settings > Macs, and Show accounts, on the row for two Claude accounts with the same login, opens
   Settings > Models. On the phone Reconnect opens claude.ai on the Mac and a terminal action copies its
-  command. A message then says to go on at the Mac, in the morning brief in place of the button and in the Status sheet under
-  the row
+  command. A message then says to go on at the Mac, in the Status sheet under the row
 - **Sign in** on the desktop: Claude shows Open page and Copy link, with which browser to open it in: the browser approves the account
   it is already signed in to, so nothing opens on its own, and the row names the address of before. The page then shows a code to paste in the row. For Codex its
   page opens at once and asks for the code the row shows. The code is on the clipboard already, and a press on it copies it again. The row goes on by itself.
@@ -112,65 +119,14 @@ done and tasks that kept moving. The number of them stands beside Needs you in t
   row. The sign-in page opens in the browser at once, and Copy link is for another browser or a private window. For Claude,
   Paste code takes the code from the clipboard and sends it; a link or a sentence is not sent. For ChatGPT the page shows the
   code to type and asks the server every 3 seconds while it is on screen. The code is in no saved state, log or error
-- **Phone**: the [thread](#thread) is in place of Home. What needs you, there and in Go through (`codex/overview/HomeLists.kt`), is
-  the chats that wait for an answer, open Slack and mail asks without a date, and tasks to confirm, in that order with the asks
-  that have a drafted reply first, and the newest first in each. Failed and finished chats are only in Sessions, and a task
-  or ask with an `assignee` is on Tasks under Waiting on others
-- **Go through** (phone, `codex/overview/GoThrough.kt`) shows what needs you one at a time over the whole screen, in the
-  thread's order as it was when it opened. An ask has its message, the drafted reply with Edit and Send, or Write a reply (in the
-  app for Slack, in Gmail for mail), and Done, Later and Not mine; a chat has its own answers and Open chat; a task to
-  confirm Add and Not mine. After an action the next slides in, and Undo slides back. A swipe goes on without deciding.
-  The buttons of the one that came up rest for half a second, as in [chats](chats.md).
-  Only a tap on Send posts a reply, 5 seconds later so that Undo can stop it; text typed and not sent is kept as the draft. From Tasks it goes through
-  every row of From people, also one that was put off before it was confirmed. The Memory page opens it with only the
-  memories that wait for approval; the thread does not count those
-
 ### Thread
 
 The phone's conversation with Mordin is one thread (`codex/thread/`), which his box opens, the oldest message at the top. It opens at the bottom, and older
-messages come 50 at a time as you scroll up. Each day starts with its date and time. The hub's side is in
+messages come 50 at a time as you scroll up. Each day starts with its name. The hub's side is in
 [assistant.md](../assistant.md#thread).
 
-- **Today** opens with "Good morning." when its morning brief has something in it, and the row under it opens the sheet. Earlier
-  mornings do not stay in the thread
-- **One card at a time** (`CardLogic.kt`, `CardText.kt`): after the last message Mordin says one sentence and shows one card. The
-  order is the one of [Home](#home), and its buttons stand in the card. No model runs for it. Over it is the time it
-  first came up, kept on the phone
-  - A meeting has Join, after which the next card comes, and it comes back last while it is on. Above it are up to two lines (`MeetingCards.kt`): the first decision of
-    the last meeting in the series, and what you still owe someone who attends. A meeting with a link keeps the card for
-    10 minutes after its start, another goes when it starts
-  - A meeting that is over comes back once, when its summary is ready and for a day after. Mordin says what was decided, and
-    the card lists the actions for you: Not mine and Add for one, Choose and Add both (Add all from three) for more. Actions
-    left out of a choice come as tasks to confirm. Those Mordin was sure of are tasks already; with nothing to add the button
-    is OK. Then "Added 2 tasks" with Undo keeps its place over the next card that day, until something newer is said
-  - A task Mordin found done without proof it can use asks "Is this done?" with the reason, Not done and Done
-  - A task that kept sliding, or the line about more than ten of them, as on [Tasks](#tasks)
-  - A drafted reply has Later, Edit and Send. When the ask needs your own decision the card says
-    "Suggested reply, you decide", and Edit is the filled button. An ask without a draft has Write a reply, a chat the one or two short
-    answers of its question, Read the plan for a plan, Deny and Allow for a permission (Open instead of Allow when it can't be undone or is too long), else Open chat, and
-    a task to confirm Not mine, Later and Add. A tap on the card opens what it is about
-  - A reply that waits on a question to somebody has Ask Alan first in place of Edit, which is then on the task. It shows the
-    question for 5 seconds with Undo. Once the question went out the reply says that you asked, with the time under it. When it could
-    not be sent the reply stays as it was and says why (`codex/AskFirst.kt`)
-  - While a drafted reply is the card, text in the box changes it ("make it the 18th", `DraftChange.kt`): the same card shows the
-    new draft and what changed, and the draft is saved on the task. The chip says Change draft, and a tap on it picks Task or
-    Ask instead. A text that is a question or a task goes its usual way. A failure is a line on the card, and the text stays
-    in the box
-  - After a tap on Send the card says "Goes out in 5 seconds" with Undo (`codex/SendWait.kt`), then "Sent to Ada" with the time and a
-    link, over the next card until something newer is said. The phone does the waiting: if the app closes during it, nothing is
-    sent, the draft stays, and the app says so when it opens again
-  - A reply that did not go out says why over its card, with "It is still here.", Copy it and Retry. A tap on its text edits it
-  - Later asks "Until when?" in a sheet, and a line over the next card says when it comes back, with Undo.
-    What the other buttons did and why a reply did not go out is said there too (`LastDone.kt`), only the last of them. A reply you are writing keeps its card in place
-  - Without a card it says "Nothing needs you now.", with how many tasks are late, the next meeting and All of today
-    (`codex/overview/DayPages.kt`). While a question waits for its answer the card is away
-- **The morning brief** is a sheet over nearly the whole thread, with its button at the bottom (`BriefLogic.kt`, `BriefSheet.kt`, `codex/overview/BriefRules.kt`), for work and
-  personal together when both show. It has what Home on the Mac has. Start closes it, and a row puts its
-  card on top until that is handled
-  - Go through it on the message of the morning shows the first card without the sheet. When the brief is not there yet it is read first, for
-    at most 15 seconds
-  - The cards of a chat on another Mac, a chat that failed and a build that ended are in `Elsewhere.kt`, with the same rules as on the Mac.
-    Opening a chat on another Mac changes over to that Mac, with the line that leads back
+- **Today** opens with "Good morning." when its morning brief has something in it, and the row under it opens the brief
+- What needs you is not in it, it stands on [Today](#needs-you)
 - **A question** gets its answer in the thread. Until then a spinner says what Mordin is doing, and Send is Stop, except
   while a task is typed. The phone syncs every 2 seconds while a question is open or a job runs, else every 30
 - **An answer** has up to three rows for what it rests on: a task, meeting or Library page opens in the app, a link in the
@@ -184,7 +140,7 @@ messages come 50 at a time as you scroll up. Each day starts with its date and t
   "Waiting for you", up to two choices and Stop beside its title. Meanwhile the box answers it, also with a photo in it,
   as the Answer to Mordin chip shows; a tap on the chip goes to Ask something new and Task. The result has Open, and Make a task until one is made. A failed or stopped
   job has Try again. Work on code has Start session, which opens a new session on the Mac with the text filled in; when it
-  comes beside a result the button is in the open result. A job holds back neither questions nor Mordin's next card
+  comes beside a result the button is in the open result. A job holds back no questions
 - **A proposed routine** (`RoutineCard.kt`) has its name, its time in words and when it tells you, with Change and Start. Nothing is
   saved before Start or the form's Create. Change opens the routine form filled in, without tools. A started one has Open routine
 - **A routine that found something or failed** is one card with Open routine; a long result has Open, a failed one Try again
@@ -325,7 +281,7 @@ Rules Mordin and server keep:
 - Goal rows and the tasks' `goal` links stay in the database but show nowhere
 
 **Approvals** on the phone: a drafted reply shows the exact text that goes out with Edit and one button that sends it, the
-same in the thread and in Go through (`codex/DraftedReply.kt`) and on the task's page (`codex/sheets/TaskAsk.kt`). All send through `ReplyEdit.send`, which waits
+same on the page of what needs you (`codex/needs/NeedBody.kt`) and on the task's page (`codex/sheets/TaskAsk.kt`). All send through `ReplyEdit.send`, which waits
 5 seconds for Undo. A mail is answered in its own thread, from the account it came to
 ([assistant.md](../assistant.md#changing-a-draft-and-sending-a-mail-reply)). An ask can have up to 3 suggestions
 (`suggestions.json`); Send posts the text as shown. A task or a meeting action to confirm is a row with the ring in the

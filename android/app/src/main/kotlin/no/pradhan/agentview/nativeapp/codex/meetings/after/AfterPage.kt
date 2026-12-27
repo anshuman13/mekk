@@ -53,8 +53,8 @@ import no.pradhan.agentview.nativeapp.codex.meetings.displayName
 import no.pradhan.agentview.nativeapp.codex.meetings.docLinks
 import no.pradhan.agentview.nativeapp.codex.meetings.peopleOf
 import no.pradhan.agentview.nativeapp.codex.meetings.rememberNotes
+import no.pradhan.agentview.nativeapp.codex.needs.decisionsOf
 import no.pradhan.agentview.nativeapp.codex.overview.actionsOf
-import no.pradhan.agentview.nativeapp.codex.thread.decisionsOf
 import no.pradhan.agentview.nativeapp.ui.itemGroup
 
 // The page of a meeting that is over: the summary, what was decided, the tasks to approve and the words that lead to

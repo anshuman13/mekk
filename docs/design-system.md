@@ -220,7 +220,7 @@ Every public composable in `nativeapp/ui/`. The rest is Tilework's.
 - `LoadState`: one page request as `Loading`, `ErrorState` or a retry line over data already there
 - `AskCard`: the card a chat asks with: a permission, a plan, a question, a block or a review of changes
 
-Elsewhere: `MordinSays` and `RowCardView` (`codex/thread/`) are Mordin's sentence with a `Panel` under it, and `HeldLine` is what
+Elsewhere: `RowCardView` (`codex/thread/`) is Mordin's sentence with a `Panel` under it, `ui/PageParts.kt` has the header, texts and foot buttons of a page about one thing, and `HeldLine` is what
 you answered, in the place of its card, with Undo for 5 seconds.
 
 ### Worked example: Wiki page

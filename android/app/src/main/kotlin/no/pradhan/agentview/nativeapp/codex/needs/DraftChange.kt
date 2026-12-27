@@ -1,23 +1,17 @@
-package no.pradhan.agentview.nativeapp.codex.thread
+package no.pradhan.agentview.nativeapp.codex.needs
 
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-import no.pradhan.agentview.nativeapp.chat.composer.IMAGE_MARK
-import no.pradhan.agentview.nativeapp.codex.AskMode
+import no.pradhan.agentview.nativeapp.chat.transcript.Working
 import no.pradhan.agentview.nativeapp.codex.CodexStore
 import no.pradhan.agentview.nativeapp.codex.ReplyEdit
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.SendTo
-import no.pradhan.agentview.nativeapp.codex.askMode
 import no.pradhan.agentview.nativeapp.codex.errorLine
 import no.pradhan.agentview.nativeapp.codex.replyDrafts
 import no.pradhan.agentview.nativeapp.net.attempt
@@ -25,7 +19,7 @@ import no.pradhan.agentview.nativeapp.net.protocolJson
 
 private const val NO_CHANGE = "Mordin could not change this draft."
 
-// The drafted reply on the thread's card.
+// The drafted reply that is shown.
 internal data class OpenDraft(val row: Row, val reply: ReplyEdit)
 
 @Serializable
@@ -40,7 +34,7 @@ private sealed interface ChangeStep {
     data class Failed(val why: String) : ChangeStep
 }
 
-// Changes the open draft as the text in the box says. ask is POST /draft/change with the task, its draft and the text.
+// Changes a draft as you say. ask is POST /draft/change with the task, its draft and the text.
 internal class DraftChange(
     private val scope: CoroutineScope,
     private val store: CodexStore,
@@ -50,11 +44,6 @@ internal class DraftChange(
 ) {
     private val steps = mutableStateMapOf<String, ChangeStep>()
     private val changed = HashSet<String>()
-
-    // Null while the thread shows another card or none.
-    var open by mutableStateOf<OpenDraft?>(null)
-
-    val held get() = steps.filterValues { it == ChangeStep.Working }.keys
 
     fun works(key: String) = steps[key] == ChangeStep.Working
 
@@ -71,11 +60,6 @@ internal class DraftChange(
 
     fun forget(key: String) {
         if (!works(key)) steps.remove(key)
-    }
-
-    // The open draft that text for this profile filter is about; one that was closed meanwhile is not.
-    fun openFor(profile: String?) = open?.takeIf {
-        (profile == null || it.row.profile == profile) && replyDrafts(store.current(it.row)).isNotEmpty()
     }
 
     // done gets where the text goes when it is not about the draft, else null. It does not run after a failure, so the
@@ -137,19 +121,4 @@ internal fun draftPatch(row: Row, pick: Int, draft: String): Map<String, Any?> {
         }
     )
     return mapOf("draft" to draft, "solutions" to json.toString())
-}
-
-// Whether Send in the box changes the open draft. A tap on the chip wins, and a photo is for a chat.
-fun changesDraft(text: String, picked: AskMode?, open: Boolean) =
-    open && picked == null && text.isNotBlank() && !IMAGE_MARK.containsMatchIn(text)
-
-// What a tap on the chip picks: Task or Ask, and with an open draft also the draft again, which is null.
-fun nextPick(text: String, picked: AskMode?, open: Boolean): AskMode? {
-    val guess = askMode(text, null)
-    return when {
-        !open -> askMode(text, picked).other
-        picked == null -> guess
-        picked == guess -> guess.other
-        else -> null
-    }
 }

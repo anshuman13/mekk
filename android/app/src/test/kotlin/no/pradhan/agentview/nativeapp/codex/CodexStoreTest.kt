@@ -581,14 +581,13 @@ class CodexStoreTest {
             override fun put(key: String, value: String?) { kept[key] = value }
         }
         val desk = DayPlan(kv) { NOW }
-        desk.takeHour(a, On.Today)
         desk.put(listOf(Slot(a, NOW, 60)), rows(), On.Today, actions)
         desk.leaveOut(rows().getValue(a), On.Today)
         desk.put(emptyList(), rows(), On.Today, actions)
         assertFalse(desk.isPlanned(s.state.value.items))
         undo!!()
         for (plan in listOf(desk, DayPlan(kv) { NOW })) {
-            assertTrue(plan.isPlanned(s.state.value.items) && plan.hasHour(rows().getValue(a)))
+            assertTrue(plan.isPlanned(s.state.value.items))
         }
     }
 
@@ -608,15 +607,11 @@ class CodexStoreTest {
             override fun put(key: String, value: String?) { kept[key] = value }
         }
         val desk = DayPlan(kv) { NOW }
-        desk.takeHour(a, On.Today)
         desk.put(listOf(Slot(a, nine, 60), Slot(b, ten, 60)), rows, On.Today, actions)
-        // After a restart the hour is still an hour.
         val again = DayPlan(kv) { NOW }
-        assertEquals(listOf(true, false), s.state.value.items.map(again::hasHour))
         assertTrue(again.isPlanned(s.state.value.items))
         snacks.single()!!()
         assertFalse(again.isPlanned(s.state.value.items))
-        assertFalse(s.state.value.items.any(again::hasHour))
     }
 
     @Test fun anEditThePhoneCouldNotWriteDownIsSaid() = runTest {

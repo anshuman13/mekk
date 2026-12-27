@@ -61,16 +61,15 @@ import no.pradhan.agentview.nativeapp.codex.SendTo
 import no.pradhan.agentview.nativeapp.codex.askIn
 import no.pradhan.agentview.nativeapp.codex.askMode
 import no.pradhan.agentview.nativeapp.codex.guessProfile
+import no.pradhan.agentview.nativeapp.codex.meetings.meetings
 import no.pradhan.agentview.nativeapp.codex.sendTo
 import no.pradhan.agentview.nativeapp.codex.showsStop
 import no.pradhan.agentview.nativeapp.codex.tasks.ReadChips
 import no.pradhan.agentview.nativeapp.codex.tasks.SideChip
 import no.pradhan.agentview.nativeapp.codex.tasks.parseNewTask
 import no.pradhan.agentview.nativeapp.codex.tasks.sideOf
-import no.pradhan.agentview.nativeapp.codex.thread.OpenDraft
 import no.pradhan.agentview.nativeapp.codex.thread.ThreadOps
 import no.pradhan.agentview.nativeapp.codex.thread.answersJob
-import no.pradhan.agentview.nativeapp.codex.thread.changesDraft
 import no.pradhan.agentview.nativeapp.codex.thread.jobTitle
 import no.pradhan.agentview.nativeapp.codex.thread.nextPick
 import no.pradhan.agentview.nativeapp.codex.thread.runningQuestion
@@ -104,15 +103,14 @@ fun AskBar(
     }
     val ops = remember(hub) { ThreadOps(hub.codex) }
     val running = remember(st.thread, profile, st.reached) { runningQuestion(st.thread, profile, st.reached) }
-    val box = rememberBox(hub, st, text, pickedMode, profile)
+    val box = rememberBox(st, text, pickedMode, profile)
     val target = profile ?: picked ?: guessed(hub, st, box)
     // A canned question is for Claude, whatever its words are.
     val fill = { t: String ->
         pickedMode = AskMode.Ask
         hub.setCodexDraft(t)
     }
-    val send = { way: SendTo -> Sender(hub, st, ops, target, off).send(box, way) }
-    val usual: () -> Unit = { send(box.to) }
+    val send: () -> Unit = { Sender(hub, st, ops, target, off).send(box, box.to) }
     Column(modifier.aboveSnacks(hub.shell.snackFloor)) {
         if (!blank) {
             AskChips(box.chip, { pickedMode = box.next }, box.hint) {
@@ -120,12 +118,8 @@ fun AskBar(
             }
         }
         AskRecipes(text, fill)
-        NotSent(hub, text, usual)
-        if (box.changes != null) {
-            AskField(hub, text, box.to, PLACEHOLDER, null, changeDraft(hub, box.changes, text, send))
-        } else {
-            AskField(hub, text, box.to, box.placeholder, stopOf(ops, running, box), usual)
-        }
+        NotSent(hub, text, send)
+        AskField(hub, text, box.to, box.placeholder, stopOf(ops, running, box), send)
     }
 }
 
@@ -144,37 +138,33 @@ private fun ReadFrom(box: Box, off: String?, now: Long, onOff: (String) -> Unit,
     }
 }
 
-// What the box does with its text. A job that waits for an answer goes before the open draft, and only the box under
-// the thread answers or changes either.
-private data class Box(val text: String, val picked: AskMode?, val job: HubRow?, val draft: OpenDraft?) {
+// What the box does with its text. A job that waits for an answer goes first.
+private data class Box(val text: String, val picked: AskMode?, val job: HubRow?) {
     private val mode = askMode(text, picked)
     private val answers = answersJob(picked, job)
     val to = if (answers) SendTo.Answer else sendTo(text, mode)
-    val changes = draft?.takeIf { changesDraft(text, picked, true) }
     val chip = when {
         answers -> "Answer to Mordin"
-        changes != null -> "Change draft"
         job != null && mode == AskMode.Ask -> "Ask something new"
         else -> mode.label
     }
-    val next get() = if (job != null) nextPick(text, picked, job) else nextPick(text, picked, draft != null)
+    val next get() = nextPick(text, picked, job)
 
     val placeholder = if (job == null) PLACEHOLDER else "Answer Mordin"
 
     val hint = if (answers) job?.let { jobTitle(it) }.orEmpty() else ""
-    val adds = changes == null && to == SendTo.Task
+    val adds = to == SendTo.Task
 }
 
 @Composable
 private fun rememberBox(
-    hub: Hub,
     st: CodexState,
     text: String,
     picked: AskMode?,
     profile: String?
 ): Box {
     val job = remember(st.thread, profile) { waitingJob(st.thread, profile) }
-    return Box(text, picked, job, if (job == null) hub.replies.change.openFor(profile) else null)
+    return Box(text, picked, job)
 }
 
 private fun stopOf(ops: ThreadOps, running: HubRow?, box: Box): (() -> Unit)? =
@@ -220,14 +210,6 @@ private class Sender(
     }
 }
 
-// Null while the draft is being changed or goes out. send takes a text that was not about the draft its usual way.
-private fun changeDraft(hub: Hub, draft: OpenDraft, text: String, send: (SendTo) -> Boolean): (() -> Unit)? {
-    if (draft.reply.busy) return null
-    return {
-        hub.replies.change.write(draft, text.trim()) { way -> if (way == null) clearBox(hub, text) else send(way) }
-    }
-}
-
 @Composable
 private fun NotSent(hub: Hub, text: String, onRetry: () -> Unit) {
     val send by hub.askSend.collectAsStateWithLifecycle()
@@ -242,7 +224,7 @@ private fun NotSent(hub: Hub, text: String, onRetry: () -> Unit) {
     }
 }
 
-// Changing a draft takes a while, so what was typed since stays.
+// What was typed since stays.
 private fun clearBox(hub: Hub, sent: String) {
     if (hub.codexDraft.value == sent) hub.setCodexDraft("")
 }

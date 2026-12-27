@@ -29,15 +29,14 @@ import no.pradhan.agentview.nativeapp.codex.overview.briefToGreet
 private const val NEAR_OLDEST = 10
 
 // The thread with Mordin, the oldest message at the top. The list is laid out from the bottom, so it opens there and
-// stays there when older messages are added. foot is what stands under the last message, which it is given.
+// stays there when older messages are added.
 @Composable
 fun ThreadPage(
     st: CodexState,
     profile: String?,
     now: Long,
     does: ThreadDoes,
-    modifier: Modifier = Modifier,
-    foot: @Composable (last: Message?) -> Unit = {}
+    modifier: Modifier = Modifier
 ) {
     val messages = remember(st.thread, st.items, st.briefs, profile, dayStart(now)) {
         threadOf(st.thread, st.items, profile, briefToGreet(st.briefs, profile, now))
@@ -59,7 +58,6 @@ fun ThreadPage(
             reverseLayout = true,
             verticalArrangement = Arrangement.spacedBy(Tokens.sp6, Alignment.Bottom)
         ) {
-            item(key = "foot") { foot(messages.lastOrNull()) }
             items(shown, key = { it.key }) { MessageView(it, st, now, profile == null, does) }
         }
     }
@@ -75,7 +73,7 @@ private fun ShowNewest(list: LazyListState, newest: Message?) {
         val at = newest?.at ?: return@LaunchedEffect
         if (at <= seen) return@LaunchedEffect
         seen = at
-        // The foot is the first item from the bottom. A request holds until the new rows are laid out.
+        // A request holds until the new rows are laid out.
         list.requestScrollToItem(0)
     }
 }

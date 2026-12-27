@@ -27,10 +27,10 @@ import no.pradhan.agentview.nativeapp.chat.ChatFixture
 import no.pradhan.agentview.nativeapp.chat.composer.CardChat
 import no.pradhan.agentview.nativeapp.chat.composer.LocalCardChat
 import no.pradhan.agentview.nativeapp.chat.composer.PendingAsk
+import no.pradhan.agentview.nativeapp.codex.needs.Card
+import no.pradhan.agentview.nativeapp.codex.needs.Press
+import no.pradhan.agentview.nativeapp.codex.needs.buttonsOf
 import no.pradhan.agentview.nativeapp.codex.overview.Need
-import no.pradhan.agentview.nativeapp.codex.thread.Card
-import no.pradhan.agentview.nativeapp.codex.thread.buttonsOf
-import no.pradhan.agentview.nativeapp.codex.thread.cardWords
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.net.Pending
 import no.pradhan.agentview.nativeapp.net.parsePending
@@ -104,8 +104,7 @@ class AskWordsTest {
             assertEquals(c.elsewhere.first() == "Allow", ask.allow)
             assertEquals(c.question, c.live.askText())
             val card = Card.Waits(Need.Chat(c.live))
-            assertEquals(c.elsewhere.toSet() + "Later", buttonsOf(card, false).map { it.label }.toSet())
-            assertEquals(c.question, cardWords(card, 0, false) { null }?.text?.lines()?.first())
+            assertEquals(ask.allow, Press.Allow in buttonsOf(card, false))
         }
     }
 

@@ -241,7 +241,7 @@ When the night ends one message comes to the phone and to every Mac, with a soun
 
 - A Mac that is off or asleep shows it when it wakes that day. The Macs pass it on over the stream of waiting chats.
 - The chats that waited in the night stay out of the two places while the message stands. A new request shows as by day.
-- Go through it, a click on it and Start on the brief open it (`POST /api/morning/opened`). Then it goes from every device, and what still waits takes the two places without a sound.
+- Go through it, a click on it and Start the day on the brief open it (`POST /api/morning/opened`). Then it goes from every device, and what still waits takes the two places without a sound.
 - Swiping it away removes it there. The chats come back when something new waits.
 - When none comes within 5 minutes, the chats show and ring once as by day. A Mac or phone that slept counts from when it woke.
 

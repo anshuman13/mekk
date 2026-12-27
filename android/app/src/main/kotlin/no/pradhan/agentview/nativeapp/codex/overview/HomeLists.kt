@@ -2,9 +2,7 @@ package no.pradhan.agentview.nativeapp.codex.overview
 
 import no.pradhan.agentview.nativeapp.codex.HOUR_MS
 import no.pradhan.agentview.nativeapp.codex.Row
-import no.pradhan.agentview.nativeapp.codex.TaskActions
 import no.pradhan.agentview.nativeapp.codex.meetings.isBlock
-import no.pradhan.agentview.nativeapp.codex.snoozeLaterAt
 import no.pradhan.agentview.nativeapp.codex.tasks.fromPeople
 import no.pradhan.agentview.nativeapp.codex.tasks.matchesProfile
 import no.pradhan.agentview.nativeapp.codex.uniqueEvents
@@ -12,7 +10,7 @@ import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.sessions.ChatState
 import no.pradhan.agentview.nativeapp.sessions.needsState
 
-// What needs you and in what order, for the thread's cards and Go through, and the meetings to come.
+// What needs you and in what order, and the meetings to come.
 
 private fun rank(n: Need.Home) = when (n) {
     is Need.Chat -> 0
@@ -33,10 +31,6 @@ fun homeNeeds(chats: List<LiveChat>, items: List<Row>, profile: String?, now: Lo
         compareBy<Need.Home> { rank(it) }.thenByDescending { it.at }.thenBy { it.key }
     )
 }
-
-// Later moves an open task to the next morning. A suggested one keeps no date, so it only stays away until then.
-fun TaskActions.putOff(r: Row, now: Long) =
-    if (r.status == "suggested") snoozeAsk(r, snoozeLaterAt(r.at, now, r.profile)) else snoozeLater(r)
 
 private const val ALL_DAY_MS = 20 * HOUR_MS
 

@@ -20,14 +20,12 @@ import no.pradhan.agentview.nativeapp.codex.ReplyOps
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.SendWait
 import no.pradhan.agentview.nativeapp.codex.Sending
+import no.pradhan.agentview.nativeapp.codex.board.key
+import no.pradhan.agentview.nativeapp.codex.needs.Card
+import no.pradhan.agentview.nativeapp.codex.needs.CardRows
+import no.pradhan.agentview.nativeapp.codex.needs.LastDone
+import no.pradhan.agentview.nativeapp.codex.needs.needsOf
 import no.pradhan.agentview.nativeapp.codex.overview.HomeFixture
-import no.pradhan.agentview.nativeapp.codex.thread.Card
-import no.pradhan.agentview.nativeapp.codex.thread.CardRows
-import no.pradhan.agentview.nativeapp.codex.thread.LastDone
-import no.pradhan.agentview.nativeapp.codex.thread.cardWords
-import no.pradhan.agentview.nativeapp.codex.thread.doneShown
-import no.pradhan.agentview.nativeapp.codex.thread.frontOf
-import no.pradhan.agentview.nativeapp.codex.thread.sentenceOf
 import no.pradhan.agentview.nativeapp.net.ApiError
 import no.pradhan.agentview.nativeapp.net.FakeKv
 import no.pradhan.agentview.nativeapp.net.Writes
@@ -75,13 +73,11 @@ class SameAskTest {
     private val three = listOf(ask("a", "Ada"), ask("b", "Alan"), ask("c", "Barbara"))
     private val grace = ask("d", "Grace", more = 1)
 
-    private fun front(items: List<Row>) = frontOf(CardRows(emptyList(), items, emptyList()), null, now)
+    private fun front(items: List<Row>) = needsOf(CardRows(emptyList(), items, emptyList()), null, now).firstOrNull()
 
     @Test fun severalPeopleAreOneCardAndWhoAsksForMoreIsTheNext() {
         val card = front(three + grace) as Card.Same
         assertEquals(three.map { it.key }.toSet(), card.rows.send.map { it.key }.toSet())
-        assertEquals("Four people ask the same.", sentenceOf(card, now) { null })
-        assertEquals("Who can open them?", cardWords(card, now, false) { null }?.title)
         assertEquals("task:${grace.key}", front(listOf(grace))?.key)
     }
 
@@ -166,7 +162,7 @@ class SameAskTest {
         advanceTimeBy(6_000)
         runCurrent()
         // Also over the card of one of them.
-        val shown = doneShown(p.last.line, null, front(listOf(three[0])), now)
+        val shown = p.last.line
         assertEquals("Ada and Barbara did not get the reply", shown?.text)
         assertEquals(emptyList<String>(), p.notices)
         p.last.open = false

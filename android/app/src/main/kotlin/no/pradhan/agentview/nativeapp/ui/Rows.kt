@@ -90,6 +90,8 @@ fun ItemRow(
     trailing: (@Composable () -> Unit)? = null,
     // A long press opens the menu, or what this shows in its place.
     onHold: (() -> Unit)? = null,
+    // The lowest row, for a list with much in it.
+    low: Boolean = false,
     menu: (@Composable ColumnScope.(dismiss: () -> Unit) -> Unit)? = null,
 ) = Swiped(start, end, modifier) {
     ListRow(
@@ -102,6 +104,7 @@ fun ItemRow(
         clamp = ROW_TITLE_LINES,
         metaClamp = if (wraps) Int.MAX_VALUE else 1,
         selected = selected,
+        compact = low,
         onClick = onClick,
         onLongClick = onHold
     )

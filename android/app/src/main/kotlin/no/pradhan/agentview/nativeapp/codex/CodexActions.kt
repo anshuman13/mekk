@@ -200,6 +200,20 @@ class TaskActions(
     // A meeting's tasks that wait for a yes.
     fun approve(rows: List<Row>) = several(rows.map { it to acceptPatch(it) }) { "${plural(it, "task")} added" }
 
+    // The actions of a meeting that are yours and those that are not, with one Undo. False when none could be saved.
+    fun settle(mine: List<Row>, others: List<Row>, said: String, back: () -> Unit): Boolean {
+        val changes = mine.map { it to acceptPatch(it) } + others.map { it to mapOf("status" to "dismissed") }
+        val saved = changes.mapNotNull { (r, patch) ->
+            Applied(r, patch, patch.keys.associateWith { r.col(it) }, null).takeIf { store.update(r, patch) }
+        }
+        if (saved.isEmpty() && changes.isNotEmpty()) return false
+        snack(said) {
+            takeBack(saved)
+            back()
+        }
+        return true
+    }
+
     fun noneMine(rows: List<Row>) =
         several(rows.map { it to mapOf("status" to "dismissed") }) { "None are yours" }
 

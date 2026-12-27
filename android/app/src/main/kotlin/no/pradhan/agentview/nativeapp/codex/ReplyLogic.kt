@@ -2,11 +2,12 @@ package no.pradhan.agentview.nativeapp.codex
 
 import kotlinx.serialization.Serializable
 import no.pradhan.agentview.nativeapp.codex.meetings.safeHref
+import no.pradhan.agentview.nativeapp.codex.needs.Here
+import no.pradhan.agentview.nativeapp.codex.needs.LastDone
 import no.pradhan.agentview.nativeapp.codex.overview.shortPerson
 import no.pradhan.agentview.nativeapp.codex.same.missedLine
 import no.pradhan.agentview.nativeapp.codex.tasks.tagList
 import no.pradhan.agentview.nativeapp.codex.tasks.taskTitle
-import no.pradhan.agentview.nativeapp.codex.thread.LastDone
 import no.pradhan.agentview.nativeapp.net.ApiError
 import no.pradhan.agentview.nativeapp.net.Writes
 import no.pradhan.agentview.nativeapp.net.protocolJson

@@ -1,4 +1,4 @@
-package no.pradhan.agentview.nativeapp.codex.thread
+package no.pradhan.agentview.nativeapp.codex.needs
 
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.CoroutineScope
@@ -11,7 +11,6 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import no.pradhan.agentview.nativeapp.codex.AskFirst
-import no.pradhan.agentview.nativeapp.codex.AskMode
 import no.pradhan.agentview.nativeapp.codex.CodexStore
 import no.pradhan.agentview.nativeapp.codex.FakeRemote
 import no.pradhan.agentview.nativeapp.codex.HOUR_MS
@@ -245,35 +244,10 @@ class DraftReplyTest {
         assertEquals(mapOf("draft" to "Sure."), draftPatch(row, 0, "Sure."))
     }
 
-    @Test fun theBoxChangesTheDraftUntilAnotherWayIsPicked() {
-        val text = "make it the 18th"
-        assertTrue(changesDraft(text, null, open = true))
-        assertFalse(changesDraft(text, null, open = false))
-        assertFalse(changesDraft(text, AskMode.Task, open = true))
-        assertFalse(changesDraft(" ", null, open = true))
-        assertEquals(AskMode.Task, nextPick(text, null, open = true))
-        assertEquals(AskMode.Ask, nextPick(text, AskMode.Task, open = true))
-        assertNull(nextPick(text, AskMode.Ask, open = true))
-        assertEquals(AskMode.Ask, nextPick(text, null, open = false))
-    }
-
-    @Test fun onlyAnOpenDraftOfTheShownProfileIsChanged() = phone { p ->
-        val open = OpenDraft(p.shown, p.reply)
-        assertNull(p.change.openFor(null))
-        p.change.open = open
-        assertEquals(open, p.change.openFor(null))
-        assertEquals(open, p.change.openFor("work"))
-        assertNull(p.change.openFor(PERSONAL))
-        p.store.update(p.shown, mapOf("status" to "done"))
-        assertNull(p.change.openFor(null))
-    }
-
     @Test fun aReplyGoesOutFiveSecondsAfterSend() = phone { p ->
         p.clock = at("16:06")
         p.send()
         assertEquals("Sending to Ada", sendingTitle(p.reply.sending!!, slack))
-        assertEquals("Goes out in 5 seconds", sendingLine(p.reply.sending!!))
-        assertEquals(listOf(Press.Undo), sendingButtons(p.reply.sending!!))
         assertEquals(setOf(slack.key), p.wait.held)
         advanceTimeBy(4_999)
         assertEquals("Goes out in 1 second", sendingLine(p.reply.sending!!))
@@ -282,22 +256,11 @@ class DraftReplyTest {
         assertEquals(listOf("send:rollout:false:${slack.draft}"), p.remote.calls)
         val sent = p.wait.sent!!
         assertEquals("Sent to Ada", sendingTitle(sent, sent.row))
-        assertEquals("16:06 · Open in Slack", sentLine(sent))
         assertEquals(HomeFixture.LINK, sent.url)
         // A second tap before the sync closed the task sends nothing more.
         p.send()
         advanceTimeBy(10_000)
         assertEquals(1, p.remote.calls.size)
-    }
-
-    @Test fun theSentCardStaysUntilSomethingNewerIsSaid() {
-        val sent = Sending.Sent(slack, now, null)
-        val said = { at: Long -> Message(newQuestion("When?", "work", at)) }
-        assertEquals(sent, sentShown(sent, null, null))
-        assertEquals(sent, sentShown(sent, said(now - 1), "work"))
-        assertNull(sentShown(sent, said(now + 1), null))
-        assertNull(sentShown(sent, null, PERSONAL))
-        assertEquals("16:05", sentLine(sent))
     }
 
     @Test fun undoWithinTheFiveSecondsSendsNothing() = phone { p ->
@@ -349,7 +312,6 @@ class DraftReplyTest {
         p.send()
         advanceTimeBy(5_001)
         assertEquals(listOf("mail:personal:gmail:thread-0001:Friday suits me."), p.remote.calls)
-        assertEquals("14:02 · Open in Gmail", sentLine(p.wait.sent!!))
         assertEquals("https://mail.example.com/sent", p.wait.sent!!.url)
     }
 

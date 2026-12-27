@@ -11,11 +11,9 @@ import no.pradhan.agentview.nativeapp.codex.tasks.taskOrigin
 import no.pradhan.agentview.nativeapp.codex.tasks.withoutEstimate
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.sessions.askText
-import no.pradhan.agentview.nativeapp.sessions.folderName
 import no.pradhan.agentview.nativeapp.ui.UNTITLED
-import no.pradhan.agentview.nativeapp.ui.agoShort
 
-// The words for what needs you, in the thread, the morning brief and Go through.
+// The words for what needs you.
 
 fun needTitle(n: Need) = when (n) {
     is Need.Chat -> n.chat.title.ifBlank { UNTITLED }
@@ -33,19 +31,7 @@ fun shortPerson(r: Row) = askPerson(r).let { if (r.source == "slack") it.substri
 fun originOf(r: Row, titles: (String) -> String?) =
     taskOrigin(r.meetingId?.ifEmpty { null }?.let { "${r.profile}:$it" }, r.source, r.people, meetingTitle = titles)
 
-private const val TO_CONFIRM = "To confirm"
-
 internal fun joined(vararg parts: String?) = parts.filterNot { it.isNullOrEmpty() }.joinToString(" · ")
-
-// Under Go through's title: "Ada Lovelace · #rollout · 2h ago", without the person when the title names them.
-fun needWhere(n: Need, now: Long, titles: (String) -> String?): String = when (n) {
-    is Need.Chat -> joined("Needs you", folderName(n.chat.cwd), agoShort(n.at, now, " ago"))
-    is Need.Ask -> {
-        val who = askPerson(n.row).takeUnless { shortPerson(n.row) in needTitle(n) }
-        joined(who, askPlace(n.row), agoShort(n.at, now, " ago"))
-    }
-    is Need.Confirm -> joined(TO_CONFIRM, originOf(n.row, titles), agoShort(n.at, now, " ago"))
-}
 
 // When a meeting that is on or starts within the hour is: "Now, until 22:35" or "In 12 min, until 22:35".
 fun soonLine(m: Row, now: Long): String {

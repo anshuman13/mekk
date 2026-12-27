@@ -1,4 +1,4 @@
-package no.pradhan.agentview.nativeapp.codex.thread
+package no.pradhan.agentview.nativeapp.codex.needs
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,9 +13,7 @@ import no.pradhan.agentview.nativeapp.app.hub.HeldDoes
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.holdOn
 import no.pradhan.agentview.nativeapp.app.waiting.waitingOf
-import no.pradhan.agentview.nativeapp.codex.clock
 import no.pradhan.agentview.nativeapp.codex.overview.BriefLine
-import no.pradhan.agentview.nativeapp.codex.overview.sentence
 import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.net.protocolJson
 
@@ -93,27 +91,6 @@ internal fun OtherChat.presses(readOnly: Boolean): Map<Press, CardButton> {
             else -> Press.Other
         }
     }
-}
-
-// With more to read the question stands on the card.
-private fun otherSentence(o: OtherChat) = if (o.detail == null) "${sentence(o.head)} ${o.text}" else sentence(o.head)
-
-internal fun otherWords(o: OtherChat): CardWords? {
-    val on = "On ${o.mac}"
-    return o.detail?.let { CardWords(o.text.removePrefix("$on. "), on, it) }
-}
-
-private fun failedSentence(e: Ending): String {
-    val why = e.line.trim().ifEmpty { null }?.let(::sentence)
-    return listOfNotNull("${e.title} failed.", "It stopped at ${clock(e.at)}.", why).joinToString(" ")
-}
-
-private fun builtSentence(e: Ending) = "${e.title} is built. ${e.line.ifEmpty { "It ended at ${clock(e.at)}." }}"
-
-internal fun sentenceOf(card: Card.OfBrief) = when (card) {
-    is Card.Other -> otherSentence(card.chat)
-    is Card.Failed -> failedSentence(card.end)
-    is Card.Built -> builtSentence(card.end)
 }
 
 internal fun pressesOf(card: Card.OfBrief, readOnly: Boolean) = when (card) {

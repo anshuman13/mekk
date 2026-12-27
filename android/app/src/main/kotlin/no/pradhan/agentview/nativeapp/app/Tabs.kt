@@ -5,6 +5,9 @@ package no.pradhan.agentview.nativeapp.app
 import no.pradhan.agentview.nativeapp.app.menu.DEPLOY_ROUTE
 import no.pradhan.agentview.nativeapp.app.menu.PULLS_ROUTE
 import no.pradhan.agentview.nativeapp.app.menu.listRoute
+import no.pradhan.agentview.nativeapp.codex.CodexPage.Tasks
+import no.pradhan.agentview.nativeapp.codex.needs.BRIEF
+import no.pradhan.agentview.nativeapp.codex.needs.NEED_ROUTE
 
 // The two parts of the app, which the switch at the bottom of a phone or the rail of a wide window has.
 enum class Part(val label: String) {
@@ -81,9 +84,12 @@ private fun pullPlace(link: DeepLink) = Place(PULLS_ROUTE, link.pr?.toString().o
 // The task a link opens over Tasks.
 fun taskOf(link: DeepLink) = link.row?.takeIf { it.startsWith("task:") }?.substringAfter(':')
 
+private val MORDIN_VIEWS =
+    mapOf("talk" to TALK_ROUTE, "brief" to NEED_ROUTE + BRIEF, "go" to NEED_ROUTE + BRIEF)
+
 private fun viewPlace(view: String?, chat: Place): Place? = when (view) {
     "assistant" -> HOME
-    "talk", "brief", "go" -> Place(TALK_ROUTE)
+    in MORDIN_VIEWS -> Place(MORDIN_VIEWS.getValue(view.orEmpty()))
     "agents" -> chat
     "chats", "sessions" -> Place(Tab.Sessions.route)
     "tasks" -> Place(Tab.Tasks.route)

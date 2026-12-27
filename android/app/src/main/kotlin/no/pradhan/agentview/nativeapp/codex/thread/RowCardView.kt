@@ -31,6 +31,7 @@ import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.openNew
 import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.jobs.NewRoutineSheet
+import no.pradhan.agentview.nativeapp.codex.needs.variantOf
 import no.pradhan.agentview.nativeapp.ui.Markdown
 import no.pradhan.agentview.nativeapp.ui.StateRing
 import java.io.Serializable

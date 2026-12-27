@@ -39,12 +39,6 @@ class ShellState {
     var trail = ChatTrail()
     val addTask = MutableStateFlow(false)
 
-    // A link opens the brief of the morning, taken by the thread.
-    val openBrief = MutableStateFlow(false)
-
-    // Its Go through it shows the first thing at once. True until the thread has read what there is.
-    val goThrough = MutableStateFlow(false)
-
     // The task a link opens, taken by Tasks.
     val openTask = MutableStateFlow<String?>(null)
 

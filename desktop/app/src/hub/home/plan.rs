@@ -1,5 +1,5 @@
-// The rules of Plan your day: which task of today gets which time between the meetings, what is asked about and what is
-// too long. The phone has the same in PlanDay.kt; both run `shared/fixtures/plan-day.json`.
+// The rules of Plan my day: which task of today gets which time between the meetings, and what is too long. The phone has
+// the same in PlanDay.kt.
 use crate::format::plural;
 use crate::time::{MORNING, at_hour, clock, day_end, day_start, hour_minute};
 
@@ -10,10 +10,10 @@ const MIN_GAP: i64 = 15 * MINUTE;
 const SLOT: i64 = 5 * MINUTE;
 // What a set time takes when nobody said how long.
 pub const DEFAULT_MIN: i64 = 30;
-pub const HOUR_MIN: i64 = 60;
+const HOUR_MIN: i64 = 60;
 const START_HOUR: i8 = 8;
 const END_HOUR: i8 = 17;
-// How many days ahead a long task looks for room.
+// The lengths to choose from.
 pub const ASKED: [i64; 4] = [15, 30, 60, 120];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,21 +27,20 @@ pub enum On {
 pub struct Job {
     pub key: String,
     pub at: Option<i64>,
-    pub min: Option<i64>,
+    pub min: i64,
 }
 
-// What was said on the page: who is not for this day, and which long ones get an hour.
+// What was said on the page: who is not for this day.
 #[derive(Debug, Default, Clone)]
 pub struct Said {
     pub out: Vec<String>,
-    pub hours: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Slot {
     pub key: String,
     pub at: i64,
-    pub min: Option<i64>,
+    pub min: i64,
 }
 
 #[derive(Debug, Default)]
@@ -101,26 +100,19 @@ fn take(gaps: &mut [Span], min: i64) -> Option<i64> {
 pub fn plan(jobs: &[Job], said: &Said, busy: &[Span], day: i64, now: i64) -> Plan {
     let window = (now.max(working(day).0), working(day).1);
     let out = |j: &Job| said.out.contains(&j.key);
-    let length = |j: &Job| {
-        if said.hours.contains(&j.key) {
-            Some(HOUR_MIN)
-        } else {
-            j.min
-        }
-    };
     let set = |j: &&Job| {
-        j.at.is_some_and(|at| at + length(j).unwrap_or(DEFAULT_MIN) * MINUTE > now)
+        j.at.is_some_and(|at| at + j.min * MINUTE > now)
     };
     let (fixed, open): (Vec<&Job>, Vec<&Job>) = jobs.iter().partition(set);
     let mut slots: Vec<Slot> = fixed
         .into_iter()
         .filter(|j| !out(j))
-        .filter_map(|j| Some(slot(j, j.at?, length(j))))
+        .filter_map(|j| Some(slot(j, j.at?)))
         .collect();
     let gaps = |slots: &[Slot]| {
         let ours = slots
             .iter()
-            .map(|s| (s.at, s.at + s.min.unwrap_or(DEFAULT_MIN) * MINUTE));
+            .map(|s| (s.at, s.at + s.min * MINUTE));
         free_gaps(&busy.iter().copied().chain(ours).collect::<Vec<_>>(), window)
     };
     let mut free = gaps(&slots);
@@ -133,22 +125,20 @@ pub fn plan(jobs: &[Job], said: &Said, busy: &[Span], day: i64, now: i64) -> Pla
             ..Plan::default()
         };
     }
-    // Those that get an hour come after the others.
-    let (hours, whole): (Vec<&Job>, Vec<&Job>) = open.iter().partition(|j| said.hours.contains(&j.key));
     let mut later = Vec::new();
-    for j in whole.into_iter().filter(|j| j.min.is_some()) {
-        match take(&mut free, j.min.unwrap_or_default()) {
-            Some(at) if !out(j) => slots.push(slot(j, at, j.min)),
+    for j in open {
+        match take(&mut free, j.min) {
+            Some(at) if !out(j) => slots.push(slot(j, at)),
             Some(_) => {}
             None => later.push(j),
         }
     }
     let mut free = gaps(&slots);
     let mut long = Vec::new();
-    for j in later.into_iter().chain(hours).filter(|j| !out(j)) {
-        match length(j).and_then(|min| take(&mut free, min)) {
-            Some(at) => slots.push(slot(j, at, length(j))),
-            None => long.extend(j.min.map(|min| (j.key.clone(), min))),
+    for j in later.into_iter().filter(|j| !out(j)) {
+        match take(&mut free, j.min) {
+            Some(at) => slots.push(slot(j, at)),
+            None => long.push((j.key.clone(), j.min)),
         }
     }
     slots.sort_by_key(|s| s.at);
@@ -159,9 +149,12 @@ pub fn plan(jobs: &[Job], said: &Said, busy: &[Span], day: i64, now: i64) -> Pla
     }
 }
 
-fn slot(j: &Job, at: i64, min: Option<i64>) -> Slot {
-    let key = j.key.clone();
-    Slot { key, at, min }
+fn slot(j: &Job, at: i64) -> Slot {
+    Slot {
+        key: j.key.clone(),
+        at,
+        min: j.min,
+    }
 }
 
 // "1 hour 30 min".

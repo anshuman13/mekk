@@ -1,5 +1,6 @@
 package no.pradhan.agentview.nativeapp.codex.thread
 
+import io.github.anshuman13.tilework.Link
 import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.clock
@@ -7,6 +8,7 @@ import no.pradhan.agentview.nativeapp.codex.daysFrom
 import no.pradhan.agentview.nativeapp.codex.dueLabel
 import no.pradhan.agentview.nativeapp.codex.meetingTitle
 import no.pradhan.agentview.nativeapp.codex.meetingWhen
+import no.pradhan.agentview.nativeapp.codex.meetings.meetings
 import no.pradhan.agentview.nativeapp.codex.meetings.safeHref
 import no.pradhan.agentview.nativeapp.codex.pageTitle
 import no.pradhan.agentview.nativeapp.codex.profileLabel
@@ -22,13 +24,12 @@ const val NOT_SENT = "Not sent. Your question is kept here."
 internal fun sameDay(a: Long, b: Long) = daysFrom(a, b) == 0L
 
 // "Today 08:30", "Yesterday 14:00", "Tue, 22 Dec 14:00".
-fun dayLine(at: Long, now: Long): String {
-    val day = when (daysFrom(at, now)) {
-        0L -> "Today"
-        -1L -> "Yesterday"
-        else -> weekdayDate(at)
-    }
-    return "$day ${clock(at)}"
+fun dayLine(at: Long, now: Long) = "${dayOf(at, now)} ${clock(at)}"
+
+internal fun dayOf(at: Long, now: Long) = when (daysFrom(at, now)) {
+    0L -> "Today"
+    -1L -> "Yesterday"
+    else -> weekdayDate(at)
 }
 
 // Why a question failed, as Mordin wrote it, and when a usage limit ends while it lasts.

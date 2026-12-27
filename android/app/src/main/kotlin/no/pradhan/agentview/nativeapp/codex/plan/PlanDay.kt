@@ -7,20 +7,17 @@ import no.pradhan.agentview.nativeapp.codex.atHour
 import no.pradhan.agentview.nativeapp.codex.clock
 import no.pradhan.agentview.nativeapp.codex.codexZone
 import no.pradhan.agentview.nativeapp.codex.dayEnd
-import no.pradhan.agentview.nativeapp.codex.dayPlus
 import no.pradhan.agentview.nativeapp.codex.dayStart
 import no.pradhan.agentview.nativeapp.codex.hourOf
 import no.pradhan.agentview.nativeapp.codex.minuteOf
-import no.pradhan.agentview.nativeapp.codex.tasks.dayName
 import no.pradhan.agentview.nativeapp.codex.tasks.estimateOf
-import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 
-// The rules of Plan your day: which task of today gets which time between the meetings, what is asked about and what is
-// too long. The desktop has the same in hub/home/plan.rs; both run shared/fixtures/plan-day.json.
+// The rules of Plan my day: which task of today gets which time between the meetings, and what is too long. The desktop
+// has the same in hub/home/plan.rs.
 
-const val HOUR_MIN = 60
+private const val HOUR_MIN = 60
 private const val MIN_GAP = 15 * MINUTE_MS
 private const val SLOT = 5 * MINUTE_MS
 
@@ -29,30 +26,19 @@ const val DEFAULT_MIN = 30
 private const val START_HOUR = 8
 private const val END_HOUR = 17
 
-// How many days ahead a long task looks for room.
-private const val LOOK_AHEAD = 14L
+// The lengths to choose from.
 val ASKED = listOf("~15m", "~30m", "~1h", "~2h").mapNotNull(::estimateOf)
 
 // A free or busy time, from and to.
 typealias Span = Pair<Long, Long>
 
 // A task to plan: the time it has on that day already, and its length in minutes.
-data class Job(val key: String, val at: Long?, val min: Int?)
+data class Job(val key: String, val at: Long?, val min: Int)
 
-// What was said on the page: who is not for this day, and which long ones get an hour.
-data class Said(val out: Set<String> = emptySet(), val hours: Set<String> = emptySet())
+data class Slot(val key: String, val at: Long, val min: Int)
 
-data class Slot(val key: String, val at: Long, val min: Int?)
-
-// asks is the task whose length is asked for, long are those that find no room with their length, free is the longest
-// time left in minutes, and full why nothing fits at all.
-data class Plan(
-    val slots: List<Slot> = emptyList(),
-    val asks: String? = null,
-    val long: List<Pair<String, Int>> = emptyList(),
-    val free: Int = 0,
-    val full: String? = null
-)
+// long are those that find no room, with their length, and full why nothing fits at all.
+data class Plan(val slots: List<Slot> = emptyList(), val long: List<Slot> = emptyList(), val full: String? = null)
 
 private fun freeGaps(busy: List<Span>, window: Span): List<Span> {
     val out = ArrayList<Span>()
@@ -87,46 +73,30 @@ private fun take(gaps: MutableList<Span>, min: Int): Long? {
     return at
 }
 
-private fun ends(at: Long, min: Int?) = at + (min ?: DEFAULT_MIN) * MINUTE_MS
+private fun ends(at: Long, min: Int) = at + min * MINUTE_MS
 
-// The tasks in their order around busy. Who is taken out moves nobody else, but the time goes to one that was too long.
-fun planOf(jobs: List<Job>, said: Said, busy: List<Span>, day: Long, now: Long): Plan {
+// The tasks in their order around busy, without those in out. Who is taken out moves nobody else, but the time goes to
+// one that was too long.
+fun planOf(jobs: List<Job>, out: Set<String>, busy: List<Span>, day: Long, now: Long): Plan {
     val window = maxOf(now, working(day).first) to working(day).second
-    val asked = jobs.map { if (it.key in said.hours) it.copy(min = HOUR_MIN) else it }
-    val (fixed, open) = asked.partition { it.at != null && ends(it.at, it.min) > now }
-    val set = fixed.filter { it.key !in said.out }.map { Slot(it.key, it.at!!, it.min) }
+    val (fixed, open) = jobs.partition { it.at != null && ends(it.at, it.min) > now }
+    val set = fixed.filter { it.key !in out }.map { Slot(it.key, it.at!!, it.min) }
     val gaps = { slots: List<Slot> -> freeGaps(busy + slots.map { it.at to ends(it.at, it.min) }, window) }
-    val left = open.filter { it.key !in said.out }
+    val left = open.filter { it.key !in out }
     if (set.isEmpty() && left.isNotEmpty() && gaps(set).isEmpty()) {
         return Plan(full = fullWords(window.second - window.first < MIN_GAP, day, now))
     }
-    // Those that get an hour come after the others.
-    val whole = place(open.filter { it.key !in said.hours }, gaps(set)).filter { it.key !in said.out }
-    val placed = whole.mapTo(HashSet()) { it.key }
-    val rest = left.filter { it.key !in placed }.sortedBy { it.key in said.hours }
-    val slots = set + whole + place(rest, gaps(set + whole))
+    val first = place(open, gaps(set)).filter { it.key !in out }
+    val placed = first.mapTo(HashSet()) { it.key }
+    val slots = set + first + place(left.filter { it.key !in placed }, gaps(set + first))
     val named = slots.mapTo(HashSet()) { it.key }
-    val lengths = jobs.associate { it.key to it.min }
-    return Plan(
-        slots.sortedBy { it.at },
-        left.firstOrNull { it.min == null }?.key,
-        rest.filter { it.key !in named }.mapNotNull { j -> lengths[j.key]?.let { j.key to it } },
-        gaps(slots).maxOfOrNull { ((it.second - startOf(it)) / MINUTE_MS).toInt() } ?: 0
-    )
+    return Plan(slots.sortedBy { it.at }, left.filter { it.key !in named }.map { Slot(it.key, 0L, it.min) })
 }
 
 private fun place(jobs: List<Job>, free: List<Span>): List<Slot> {
     val gaps = free.toMutableList()
-    return jobs.mapNotNull { j -> j.min?.let { min -> take(gaps, min)?.let { Slot(j.key, it, min) } } }
+    return jobs.mapNotNull { j -> take(gaps, j.min)?.let { Slot(j.key, it, j.min) } }
 }
-
-private val WEEKEND = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
-
-// The first day after day with room for it: when it starts and the free time it is in.
-fun fitOf(min: Int, work: Boolean, day: Long, busy: (Long) -> List<Span>): Pair<Long, Span>? =
-    (1..LOOK_AHEAD).map { dayPlus(day, it) }.filter { !work || dateOf(it).dayOfWeek !in WEEKEND }
-        .firstNotNullOfOrNull { d -> freeGaps(busy(d), working(d)).firstOrNull { holds(it, min) } }
-        ?.let { startOf(it) to it }
 
 // "1 hour 30 min".
 fun shortLength(min: Int): String {
@@ -145,38 +115,11 @@ private fun fullWords(over: Boolean, day: Long, now: Long): String {
     }
 }
 
-fun longRow(min: Int, free: Int): String {
-    val left = if (free == 0) "no time is free" else "the longest free time is ${shortLength(free)}"
-    return "Takes ${shortLength(min)}, and $left"
-}
-
-// Where there is room for a long one, and the button that moves it there.
-fun fitWords(at: Long, gap: Span, now: Long): Pair<String, String> {
-    val name = dayName(at, now).let { if (it == "Tomorrow") it.lowercase() else it }
-    return "$name ${clock(gap.first)} to ${clock(gap.second)}" to "Move it to $name"
-}
-
-enum class On(val word: String, val title: String, val intro: String) {
-    Today(
-        "today",
-        "Plan your day",
-        "Mekk put your tasks between today’s meetings. Take out what is not for today."
-    ),
-    Tomorrow("tomorrow", "Plan tomorrow", "Mekk put your tasks between tomorrow’s meetings.");
+enum class On(val title: String) {
+    Today("Plan my day"),
+    Tomorrow("Plan tomorrow");
 
     fun day(now: Long) = if (this == Today) dayStart(now) else dayEnd(now)
-
-    fun longWords(min: Int, free: Int): String {
-        val left = if (free == 0) "no time is free $word" else "the longest free time $word is ${shortLength(free)}"
-        return "It takes ${shortLength(min)}, and $left."
-    }
-
-    // The button that saves: gone are those that are not for today, which it names when nothing else is left.
-    fun put(n: Int, gone: Int): String = if (n == 0 && gone > 0) {
-        Tomorrow.put(gone, 0)
-    } else {
-        "Put ${plural(n, "task")} in ${if (this == Today) "my day" else "tomorrow"}"
-    }
 
     // What was saved: moved are those that are not for today.
     fun done(n: Int, moved: Int): String = when {
@@ -193,11 +136,3 @@ enum class On(val word: String, val title: String, val intro: String) {
 
 fun notSavedWords(names: List<String>) =
     "${names.singleOrNull() ?: "${names.size} tasks"} could not be saved."
-
-// All of today without a task. meetings are by start.
-fun noTasksWords(meetings: List<Long>, now: Long): String {
-    val today = meetings.filter { it >= dayStart(now) && it < dayEnd(now) }
-    val next = today.firstOrNull { it > now } ?: return "No tasks for today."
-    val which = if (today.first() <= now) "next" else "first"
-    return "No tasks for today. The $which meeting is at ${clock(next)}."
-}

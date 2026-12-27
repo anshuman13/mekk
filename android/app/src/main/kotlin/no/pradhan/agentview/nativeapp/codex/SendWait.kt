@@ -10,10 +10,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
+import no.pradhan.agentview.nativeapp.codex.needs.DraftChange
+import no.pradhan.agentview.nativeapp.codex.needs.LastDone
 import no.pradhan.agentview.nativeapp.codex.overview.shortPerson
 import no.pradhan.agentview.nativeapp.codex.same.SameDesk
-import no.pradhan.agentview.nativeapp.codex.thread.DraftChange
-import no.pradhan.agentview.nativeapp.codex.thread.LastDone
 import no.pradhan.agentview.nativeapp.net.KeyValue
 
 const val UNDO_SECONDS = 5

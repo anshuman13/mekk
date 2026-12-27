@@ -2,8 +2,8 @@ package no.pradhan.agentview.nativeapp.codex.meetings
 
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.meetingTitle
+import no.pradhan.agentview.nativeapp.codex.needs.decisionsOf
 import no.pradhan.agentview.nativeapp.codex.search.parseQuery
-import no.pradhan.agentview.nativeapp.codex.thread.decisionsOf
 import no.pradhan.agentview.nativeapp.codex.wiki.DecisionKey
 import no.pradhan.agentview.nativeapp.codex.wiki.decisionKey
 import no.pradhan.agentview.nativeapp.codex.wiki.mayChange

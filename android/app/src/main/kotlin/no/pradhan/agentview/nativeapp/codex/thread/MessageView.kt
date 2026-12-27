@@ -30,8 +30,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonRow
 import io.github.anshuman13.tilework.ButtonSize
@@ -72,6 +74,20 @@ class ThreadDoes(
     val cards: RowCardDoes
 )
 
+// The day over its first message.
+@Composable
+private fun DayLine(text: String) = Text(
+    text,
+    Modifier.fillMaxWidth().padding(top = Tokens.sp6).semantics { heading() },
+    style = Type.callout.copy(fontWeight = FontWeight.SemiBold),
+    color = palette.fgQuiet
+)
+
+// Mordin's own words.
+@Composable
+private fun SayText(text: String) =
+    Text(text, Modifier.fillMaxWidth().padding(end = Tokens.sp12), style = Type.body, color = palette.fg)
+
 // What stands under something you told Mordin.
 @Composable
 private fun ToldView(row: HubRow, does: ThreadDoes) {
@@ -91,7 +107,7 @@ internal fun MessageView(m: Message, st: CodexState, now: Long, all: Boolean, do
     Modifier.fillMaxWidth().padding(horizontal = Tokens.listPad),
     verticalArrangement = Arrangement.spacedBy(Tokens.sp6)
 ) {
-    if (m.opensDay) WhenLine(dayLine(m.at, now))
+    if (m.opensDay) DayLine(dayOf(m.at, now))
     when {
         m.greets -> Greeting(does.onBrief)
         m.row.str("kind") == TELL -> {

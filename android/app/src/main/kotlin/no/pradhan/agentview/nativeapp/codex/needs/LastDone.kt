@@ -1,4 +1,4 @@
-package no.pradhan.agentview.nativeapp.codex.thread
+package no.pradhan.agentview.nativeapp.codex.needs
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +15,6 @@ import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.codex.overview.sentence
 import no.pradhan.agentview.nativeapp.codex.overview.shortPerson
-import no.pradhan.agentview.nativeapp.codex.overview.taskKey
 import no.pradhan.agentview.nativeapp.codex.same.missedLine
 import no.pradhan.agentview.nativeapp.codex.Row as HubRow
 
@@ -29,10 +28,10 @@ internal data class DoneLine(
     val undoable: () -> Boolean = { true }
 )
 
-// What you did last in the thread. It is said over the next card, as a message at the foot would cover that card's
-// buttons. Elsewhere the message at the foot says it.
+// What you did last on the page of something that needs you, which says it in place of its buttons. Elsewhere the
+// message at the foot says it.
 internal class LastDone(private val now: () -> Long = System::currentTimeMillis) {
-    // The thread is on screen.
+    // Such a page is on screen.
     var open = false
 
     var line by mutableStateOf<DoneLine?>(null)
@@ -42,7 +41,7 @@ internal class LastDone(private val now: () -> Long = System::currentTimeMillis)
         line = DoneLine(text, now(), undo, undoable = undoable)
     }
 
-    // False when the thread is not there to say it.
+    // False when no such page is there to say it.
     fun wrong(why: String, row: HubRow? = null): Boolean {
         val text = if (row == null) why else "${shortPerson(row)}: $why"
         if (open) line = DoneLine(text, now(), wrong = true, about = row?.key)
@@ -68,20 +67,11 @@ internal class LastDone(private val now: () -> Long = System::currentTimeMillis)
     }
 }
 
-// It keeps its place that day, until something newer is said.
-internal fun doneShown(line: DoneLine?, last: Message?, card: Card?, now: Long): DoneLine? = line?.takeIf {
-    sameDay(it.at, now) && (last == null || last.at <= it.at) && (it.about == null || taskKey(it.about) != card?.key)
-}
-
 @Composable
-internal fun DoneView(line: DoneLine, onUndo: () -> Unit) =
-    UndoLine(line.text, onUndo.takeIf { line.undo != null && line.undoable() }, line.wrong)
-
-@Composable
-internal fun UndoLine(text: String, onUndo: (() -> Unit)?, wrong: Boolean = false) = Row(
-    Modifier.fillMaxWidth(),
+internal fun UndoLine(text: String, onUndo: () -> Unit, modifier: Modifier = Modifier) = Row(
+    modifier.fillMaxWidth(),
     verticalAlignment = Alignment.CenterVertically
 ) {
-    Text(sentence(text), Modifier.weight(1f), style = Type.body, color = if (wrong) palette.err else palette.fgMuted)
-    if (onUndo != null) Button("Undo", onUndo, size = ButtonSize.Sm)
+    Text(sentence(text), Modifier.weight(1f), style = Type.body, color = palette.fgMuted)
+    Button("Undo", onUndo, size = ButtonSize.Sm)
 }

@@ -1,8 +1,10 @@
 package no.pradhan.agentview.nativeapp.codex.thread
 
+import androidx.compose.runtime.getValue
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
 import no.pradhan.agentview.nativeapp.chat.account.atTime
+import no.pradhan.agentview.nativeapp.chat.transcript.Working
 import no.pradhan.agentview.nativeapp.codex.DAY_MS
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.SYNCED_FIELDS

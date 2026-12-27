@@ -119,7 +119,7 @@ All other keys go to the shell.
 | d | Tasks | Done, or back to open |
 | d | Home | Tick the task, with Undo |
 | Tab, Enter | Home | Go to a button or row, press or open it |
-| Escape | Home, All of today and the pages behind it | Back a page; while a reply is written, stop writing |
+| Escape | Home | Back a page; while a reply is written, stop writing |
 | s | Tasks | Open Move; Enter then takes tomorrow |
 | Delete | Tasks | Delete |
 | d / s / Delete | Tasks, a task's page | Act on its task: `d` keeps the page and a second `d` opens the task again, `s` opens Move |

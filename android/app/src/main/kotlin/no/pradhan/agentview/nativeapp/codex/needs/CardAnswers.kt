@@ -1,7 +1,9 @@
-package no.pradhan.agentview.nativeapp.codex.thread
+package no.pradhan.agentview.nativeapp.codex.needs
 
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.answer
+import no.pradhan.agentview.nativeapp.bridge.sent
+import no.pradhan.agentview.nativeapp.chat.buildpage.questions
 import no.pradhan.agentview.nativeapp.net.Ask
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.net.Pending
@@ -9,7 +11,7 @@ import no.pradhan.agentview.nativeapp.net.asked
 import no.pradhan.agentview.nativeapp.sessions.RowAsk
 import no.pradhan.agentview.nativeapp.sessions.answerAsk
 
-// Answers a chat from its card. The next card comes up at once, and the line over it has the Undo.
+// Answers a chat from its page, which then says so with the Undo.
 
 // More, or longer ones, do not fit beside Later.
 internal const val CHOICES = 2
@@ -17,8 +19,7 @@ internal const val CHOICE_CHARS = 16
 
 // The one question that a press on its answer settles.
 fun LiveChat.pickOf(readOnly: Boolean): Ask? = (asked as? Pending.Question)?.questions?.singleOrNull()?.takeIf { q ->
-    !readOnly && !q.multiSelect && q.options.size in 1..CHOICES &&
-        q.options.all { it.label.length <= CHOICE_CHARS && it.preview == null }
+    !readOnly && !q.multiSelect && q.options.isNotEmpty() && q.options.all { it.preview == null }
 }
 
 // "After 2 years" goes on in a sentence; "ISO dates" keeps its capitals.

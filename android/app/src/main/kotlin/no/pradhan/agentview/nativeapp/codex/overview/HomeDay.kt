@@ -15,8 +15,7 @@ import no.pradhan.agentview.nativeapp.codex.tasks.matchesProfile
 import no.pradhan.agentview.nativeapp.codex.tasks.untimedOrder
 import java.time.Instant
 
-// The rows of today, from the synced tasks and meetings. The desktop has the same in hub/home/day.rs; both run
-// shared/fixtures/home-day.json.
+// The rows of today, from the synced tasks and meetings. The desktop has the same in hub/home/day.rs.
 
 // over is a meeting that has ended.
 data class DayEntry(val key: String, val at: Long, val meeting: Boolean, val over: Boolean = false)
@@ -29,18 +28,6 @@ data class HomeDay(
     val any: List<DayEntry>
 ) {
     val empty get() = late.isEmpty() && before.isEmpty() && after.isEmpty() && any.isEmpty()
-
-    // The line under those All of today shows: "14 more without a time".
-    val untimed get() = if (any.size > ANY_FIRST) "${any.size - ANY_FIRST} more without a time" else null
-
-    // The few that show with what is first, whose key first is.
-    fun rows(first: String? = null): List<DayEntry> {
-        val ahead = (before + after).filter { !it.over && it.key != first }
-        // Late tasks leave room for the day itself.
-        val timed = ahead.take(SHOWN - minOf(late.size, LATE_FIRST))
-        val some = late.take(SHOWN - timed.size) + timed
-        return some + any.take(SHOWN - some.size)
-    }
 }
 
 // A task at 00:00 has only its day, which these rules know as 09:00.
@@ -68,11 +55,6 @@ fun homeDay(tasks: List<Pair<String, Long>>, meetings: List<Triple<String, Long,
 }
 
 private const val ANY_PART = 3
-private const val SHOWN = 3
-private const val LATE_FIRST = 2
-
-// How many tasks without a time All of today has before the line to the rest.
-const val ANY_FIRST = 4
 
 // "2 days", for a task that was due before today.
 fun lateFor(at: Long, now: Long) = plural(-daysFrom(at, now).toInt(), "day")

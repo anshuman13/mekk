@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -74,7 +73,6 @@ import no.pradhan.agentview.nativeapp.app.meetingRoutes
 import no.pradhan.agentview.nativeapp.app.nav.RootBox
 import no.pradhan.agentview.nativeapp.app.nav.RootHeader
 import no.pradhan.agentview.nativeapp.app.routeTitle
-import no.pradhan.agentview.nativeapp.app.waiting.morningOpened
 import no.pradhan.agentview.nativeapp.codex.CodexPage.Board
 import no.pradhan.agentview.nativeapp.codex.CodexPage.Extra
 import no.pradhan.agentview.nativeapp.codex.CodexPage.Overview
@@ -103,14 +101,18 @@ import no.pradhan.agentview.nativeapp.codex.meetings.MeetingsMenu
 import no.pradhan.agentview.nativeapp.codex.meetings.meetings
 import no.pradhan.agentview.nativeapp.codex.meetings.newNotes
 import no.pradhan.agentview.nativeapp.codex.meetings.noMeetings
+import no.pradhan.agentview.nativeapp.codex.needs.BRIEF
+import no.pradhan.agentview.nativeapp.codex.needs.CardDoes
+import no.pradhan.agentview.nativeapp.codex.needs.CardLog
+import no.pradhan.agentview.nativeapp.codex.needs.CardOpens
+import no.pradhan.agentview.nativeapp.codex.needs.NEED_ROUTE
+import no.pradhan.agentview.nativeapp.codex.needs.NeedLinks
+import no.pradhan.agentview.nativeapp.codex.needs.NeedPage
+import no.pradhan.agentview.nativeapp.codex.needs.answerCard
+import no.pradhan.agentview.nativeapp.codex.needs.answerOther
+import no.pradhan.agentview.nativeapp.codex.needs.pickCard
 import no.pradhan.agentview.nativeapp.codex.overview.AskBar
-import no.pradhan.agentview.nativeapp.codex.overview.DAY_ROUTES
-import no.pradhan.agentview.nativeapp.codex.overview.DayLinks
-import no.pradhan.agentview.nativeapp.codex.overview.DayPages
-import no.pradhan.agentview.nativeapp.codex.overview.DayPlanning
-import no.pradhan.agentview.nativeapp.codex.overview.GO_THROUGH
-import no.pradhan.agentview.nativeapp.codex.overview.GoThroughPage
-import no.pradhan.agentview.nativeapp.codex.overview.TODAY_ROUTE
+import no.pradhan.agentview.nativeapp.codex.plan.On
 import no.pradhan.agentview.nativeapp.codex.plan.PLAN_ROUTE
 import no.pradhan.agentview.nativeapp.codex.plan.PlanLinks
 import no.pradhan.agentview.nativeapp.codex.plan.PlanPage
@@ -136,12 +138,6 @@ import no.pradhan.agentview.nativeapp.codex.tasks.meetingTitles
 import no.pradhan.agentview.nativeapp.codex.tasks.noteOf
 import no.pradhan.agentview.nativeapp.codex.tasks.routeOf
 import no.pradhan.agentview.nativeapp.codex.tasks.taskTitle
-import no.pradhan.agentview.nativeapp.codex.thread.BriefLinks
-import no.pradhan.agentview.nativeapp.codex.thread.BriefSheet
-import no.pradhan.agentview.nativeapp.codex.thread.CardDoes
-import no.pradhan.agentview.nativeapp.codex.thread.CardLog
-import no.pradhan.agentview.nativeapp.codex.thread.CardOpens
-import no.pradhan.agentview.nativeapp.codex.thread.MordinSays
 import no.pradhan.agentview.nativeapp.codex.thread.Opens
 import no.pradhan.agentview.nativeapp.codex.thread.RowCardDoes
 import no.pradhan.agentview.nativeapp.codex.thread.RowCardSheets
@@ -149,10 +145,6 @@ import no.pradhan.agentview.nativeapp.codex.thread.RowSheet
 import no.pradhan.agentview.nativeapp.codex.thread.ThreadDoes
 import no.pradhan.agentview.nativeapp.codex.thread.ThreadOps
 import no.pradhan.agentview.nativeapp.codex.thread.ThreadPage
-import no.pradhan.agentview.nativeapp.codex.thread.Trouble
-import no.pradhan.agentview.nativeapp.codex.thread.answerCard
-import no.pradhan.agentview.nativeapp.codex.thread.answerOther
-import no.pradhan.agentview.nativeapp.codex.thread.pickCard
 import no.pradhan.agentview.nativeapp.codex.thread.runningQuestion
 import no.pradhan.agentview.nativeapp.codex.thread.syncEvery
 import no.pradhan.agentview.nativeapp.codex.today.TodayLinks
@@ -367,14 +359,14 @@ private fun PageLoading(nav: CodexNav, st: CodexState) = when {
     else -> Loading("Loading Mordin…")
 }
 
-// Go through and the pages that have a name of their own.
+// The pages that have a name of their own.
 private val OWN_HEADER =
     listOf(
         "meeting:", "series:", "person:", "wiki:", CARD_ROUTE, PROJECT_ROUTE, SAME_ROUTE, TOLD_ROUTE, TASKS_ROUTE,
-        SEARCH_ROUTE
+        SEARCH_ROUTE, NEED_ROUTE, PLAN_ROUTE
     )
 
-private fun ownHeader(nav: CodexNav, st: CodexState) = nav.route == GO_THROUGH || titledBelow(nav) ||
+private fun ownHeader(nav: CodexNav, st: CodexState) = titledBelow(nav) ||
     (st.loaded && nav.route != null && OWN_HEADER.any { nav.route.startsWith(it) })
 
 @Composable
@@ -460,13 +452,10 @@ private fun LibraryAdd(onAsk: (PageAsk) -> Unit) = MoreButton(label = "Add", ico
 
 // Their title stands under the bar.
 private fun titledBelow(nav: CodexNav) =
-    onDayPages(nav) || nav.route == OLD_ROUTE || nav.route?.startsWith(MEETING_PAGES) == true
+    nav.route == OLD_ROUTE || nav.route?.startsWith(MEETING_PAGES) == true
 
 // Meetings and the pages that find what was said and decided.
 private fun onMeetingPages(nav: CodexNav) = onMeetings(nav) || nav.route?.startsWith(FIND_ROUTES) == true
-
-// All of today and the pages that lead on from it.
-private fun onDayPages(nav: CodexNav) = nav.extra?.let { it in DAY_ROUTES || it.startsWith(PLAN_ROUTE) } == true
 
 // The Tasks tab and the pages over it with its lists.
 private fun onTaskPages(nav: CodexNav) = nav.extra?.startsWith(TASKS_ROUTE) ?: (nav.page == Tasks)
@@ -486,13 +475,13 @@ private fun CodexBody(
         onBoard(nav) -> BoardScreen(hub, st, nav)
         onProjects(nav) -> ProjectsScreen(hub, st, nav)
         !st.loaded -> PageLoading(nav, st)
-        onThread(nav) -> MordinPage(hub, st, nav, profile, now, ops.replies)
+        onThread(nav) -> MordinPage(hub, st, nav, profile, now)
         onToday(nav) -> TodayPage(hub, st, profile, now, actions, todayLinks(hub, nav))
+        extra?.startsWith(NEED_ROUTE) == true -> NeedScreen(hub, st, nav, profile, now, ops.replies)
         extra == FIND_CARD -> FindScreen(hub, st, nav, profile, now)
         extra?.startsWith(CARD_ROUTE) == true -> CardScreen(hub, st, extra, cardLinks(hub, nav))
         extra?.startsWith(PROJECT_ROUTE) == true -> ProjectScreen(hub, st, extra.removePrefix(PROJECT_ROUTE), nav)
         extra?.startsWith(SEARCH_ROUTE) == true -> SearchScreen(hub, st, nav, profile)
-        extra == GO_THROUGH -> GoThroughPage(hub, st, profile, now, ops.replies, nav::openRow, nav.pop)
         onTaskPages(nav) -> TasksScreen(hub, st, nav, profile, now, actions)
         else -> ExtraPage(hub, st, nav, profile, now, actions, ops)
     }
@@ -529,16 +518,45 @@ private fun TasksScreen(
     TasksPage(st, profile, now, actions, nav.extra, picks, taskLinks(hub, nav, found) { browse(CONNECTORS_URL) })
 }
 
-// A card is chosen as one is in the brief, so it is on top in the conversation.
 private fun todayLinks(hub: Hub, nav: CodexNav) = TodayLinks(
     nav::openRow,
     { nav.push("meeting:${it.key}") },
-    { card ->
-        CardLog(PrefsKeyValue(hub.prefs)).chosen = card
-        nav.push(TALK_ROUTE)
-    },
-    { nav.push(TODAY_ROUTE) }
+    { nav.push(if (it.startsWith(SAME_ROUTE)) it else NEED_ROUTE + it) },
+    {
+        hub.dayPlan.open(On.Today)
+        nav.push(PLAN_ROUTE)
+    }.takeUnless { hub.readOnly }
 )
+
+@Composable
+private fun NeedScreen(
+    hub: Hub,
+    st: CodexState,
+    nav: CodexNav,
+    profile: String?,
+    now: Long,
+    replies: ReplyOps
+) {
+    val opens = opensOf(hub, nav, openLink())
+    val last = hub.replies.last
+    val tasks = remember(hub) { TaskActions(hub.codex, { text, undo -> last.say(text, undo) }) }
+    val log = remember(hub) { CardLog(PrefsKeyValue(hub.prefs)) }
+    val does = CardDoes(log, opens, tasks, replies, hub::answerCard, hub::pickCard, hub::answerOther)
+    // The next one takes the place of this one, so Back goes to Today.
+    val need = { key: String ->
+        nav.pop()
+        nav.push(if (key.startsWith(SAME_ROUTE)) key else NEED_ROUTE + key)
+    }
+    NeedPage(
+        hub,
+        st,
+        nav.extra.orEmpty().removePrefix(NEED_ROUTE),
+        profile,
+        now,
+        does,
+        NeedLinks(nav.pop, need, nav::openRow)
+    )
+}
 
 private fun opensOf(hub: Hub, nav: CodexNav, browse: (String) -> Unit) = object : CardOpens {
     override fun open(to: Opens) = when (to) {
@@ -564,41 +582,21 @@ private fun opensOf(hub: Hub, nav: CodexNav, browse: (String) -> Unit) = object 
     }
 }
 
-// The thread, with what Mordin says now under it and the morning brief over it.
+// The conversation with Mordin.
 @Composable
 private fun MordinPage(
     hub: Hub,
     st: CodexState,
     nav: CodexNav,
     profile: String?,
-    now: Long,
-    replies: ReplyOps
+    now: Long
 ) {
-    // Text in the box changes a draft only while the thread is open.
-    val last = hub.replies.last
-    DisposableEffect(hub) {
-        last.open = true
-        onDispose {
-            last.open = false
-            hub.replies.change.open = null
-        }
-    }
     val opens = opensOf(hub, nav, openLink())
-    var brief by rememberSaveable { mutableStateOf(false) }
-    val briefAsked by hub.shell.openBrief.collectAsStateWithLifecycle()
-    LaunchedEffect(briefAsked) {
-        if (!briefAsked) return@LaunchedEffect
-        brief = true
-        hub.shell.openBrief.value = false
-    }
-    val going by hub.shell.goThrough.collectAsStateWithLifecycle()
-    LaunchedEffect(going) { if (going) brief = false }
     // The form, result or session a job's or routine's card opened.
     var sheet by rememberSaveable { mutableStateOf<RowSheet?>(null) }
     val ops = remember(hub) { ThreadOps(hub.codex) }
     val say = { said: String, undo: (() -> Unit)? -> hub.notify(said, undo) }
     val rowCards = RowCardDoes(ops, say, { nav.push("job:${it.key}") }) { sheet = it }
-    val tasks = remember(hub) { TaskActions(hub.codex, { text, undo -> last.say(text, undo) }) }
     val does = ThreadDoes(
         ops,
         runningQuestion(st.thread, profile, st.reached) != null,
@@ -609,25 +607,11 @@ private fun MordinPage(
             if (hub.codexDraft.value.isBlank()) hub.setCodexDraft(m.row.text.orEmpty())
         },
         { q -> hub.askCodex(askIn(st, q.text.orEmpty(), q.profile), q.profile) },
-        { brief = true },
+        { nav.push(NEED_ROUTE + BRIEF) },
         rowCards
     )
-    val log = remember(hub) { CardLog(PrefsKeyValue(hub.prefs)) }
-    val trouble = remember(hub) { Trouble() }
-    val cards = CardDoes(log, opens, tasks, replies, hub::answerCard, hub::pickCard, hub::answerOther)
-    ThreadPage(st, profile, now, does) { last -> MordinSays(hub, st, profile, now, last, cards, trouble) }
+    ThreadPage(st, profile, now, does)
     sheet?.let { RowCardSheets(hub, st, now, it, rowCards, { to -> sheet = to }, opens::open) }
-    if (!brief) return
-    val start = { card: String? ->
-        brief = false
-        log.chosen = card
-        hub.morningOpened()
-    }
-    val today = {
-        brief = false
-        nav.push(TODAY_ROUTE)
-    }
-    BriefSheet(hub, st, profile, now, log, BriefLinks(start, today) { brief = false })
 }
 
 // The Meetings list, or a page of ExtraRoutes.kt.
@@ -645,11 +629,6 @@ private fun ExtraPage(
     when {
         extra.startsWith(SAME_ROUTE) -> SamePage(hub, st, extra, ops.replies, nav.pop)
         extra.startsWith(TOLD_ROUTE) -> ToldPage(hub, st, profile, extra, nav.push, nav.pop)
-        extra in DAY_ROUTES -> {
-            val plan = DayPlanning(hub.dayPlan, hub.shell.snackFloor).takeUnless { hub.readOnly }
-            val links = DayLinks(nav::openRow, { nav.push("meeting:${it.key}") }, nav.push, nav.pop, plan)
-            DayPages(extra, st, profile, now, actions, links)
-        }
         extra.startsWith(PLAN_ROUTE) -> {
             val open = { r: Row -> if (r.table == "meetings") nav.push("meeting:${r.key}") else nav.openRow(r) }
             val links = PlanLinks(open, nav.push, nav.pop, hub.shell.snackFloor)
@@ -676,7 +655,7 @@ private fun ExtraPage(
 
 private fun taskLinks(hub: Hub, nav: CodexNav, found: (String, Row) -> Unit, reads: () -> Unit) = TaskLinks(
     nav::openRow,
-    { view -> routeOf(view, TODAY_ROUTE)?.let(nav.push) },
+    { view -> routeOf(view, "")?.let(nav.push) },
     nav.pop,
     { day: Long? -> nav.add(day) }.takeUnless { hub.readOnly },
     reads,

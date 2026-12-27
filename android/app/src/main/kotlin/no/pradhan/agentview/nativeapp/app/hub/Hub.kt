@@ -86,13 +86,13 @@ import no.pradhan.agentview.nativeapp.codex.board.BoardPlace
 import no.pradhan.agentview.nativeapp.codex.board.SketchChanges
 import no.pradhan.agentview.nativeapp.codex.meetings.after.AfterState
 import no.pradhan.agentview.nativeapp.codex.meetings.parseResolved
+import no.pradhan.agentview.nativeapp.codex.needs.DraftChange
+import no.pradhan.agentview.nativeapp.codex.needs.ElsewhereNow
 import no.pradhan.agentview.nativeapp.codex.overview.AskSend
 import no.pradhan.agentview.nativeapp.codex.plan.DayPlan
 import no.pradhan.agentview.nativeapp.codex.setup.SetupApi
 import no.pradhan.agentview.nativeapp.codex.setup.SetupState
 import no.pradhan.agentview.nativeapp.codex.tasks.KeptWords
-import no.pradhan.agentview.nativeapp.codex.thread.DraftChange
-import no.pradhan.agentview.nativeapp.codex.thread.ElsewhereNow
 import no.pradhan.agentview.nativeapp.finance.personal.MoneyDrafts
 import no.pradhan.agentview.nativeapp.net.Api
 import no.pradhan.agentview.nativeapp.net.BinnedSession
@@ -129,7 +129,6 @@ import no.pradhan.agentview.nativeapp.ui.codeFontSize
 import no.pradhan.agentview.nativeapp.ui.codeWrap
 import no.pradhan.agentview.nativeapp.ui.transcriptText
 import no.pradhan.agentview.nativeapp.workspace.CommitDrafts
-import no.pradhan.agentview.nativeapp.workspace.Findings
 import no.pradhan.agentview.nativeapp.workspace.appendPrompt
 import java.io.File
 import java.time.ZonedDateTime

@@ -84,9 +84,8 @@ On the way back to Home, the meetings list and Search Mordin, the row you opened
 - **The box** (`chat/composer/Box.kt`) has the same place and shape everywhere: "Ask Mordin" on his tabs, "New session" on those of Code,
   "New session in shop" in a folder and "Reply to this session" in a session. A tap on the words opens it with the keyboard and one
   on the mic listens. Words you did not send stay in it. + adds a photo or a file, and in Mordin's box Talk, where he answers aloud
-- **Today** (`codex/today/`): Needs you has the sessions that wait, your pull requests that are ready to merge, and what Mordin has a
-  card for, five and then Show N more. A session opens at its question, and a card in the conversation. Under it are the meetings and
-  tasks of today, and All of today
+- **Today** (`codex/today/`): [Needs you](hub.md#needs-you) has the first three of what waits, each on a page of its own, and under it are the
+  meetings and tasks of today and Plan my day. A pull request opens in Pull requests
 - **Mordin's conversation** opens from his box ([Thread](hub.md#thread)). A notification of his opens it too
 - **A new session** is written in the box over the page you are on, with its folder and its model on top
   ([New session](chats.md#new-chat-going-on-and-going-back))
