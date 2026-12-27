@@ -1,7 +1,7 @@
 import type { McpServerDef } from '../integrations/mcpClient.js';
 import type { UnattendedLimits } from '../settings.js';
 import type { ChatTree } from '../workspace/chatTree.js';
-import type { ComparedScreen } from '../../../shared/build/design.js';
+import type { DesignTheme } from '../../../shared/build/design.js';
 import type { TurnTokens } from '../../../shared/usage/prices.js';
 import type { RawUsage, UsageKey } from '../usage/store.js';
 import type {
@@ -34,6 +34,8 @@ export type AskOptions = {
   title?: string;
   description?: string;
   decisionReason?: string;
+  // The path outside the chat's folders that made it ask.
+  blockedPath?: string;
   defaultToNo?: boolean;
   suppressAlwaysAllowRule?: boolean;
   signal: AbortSignal;
@@ -181,10 +183,12 @@ export type StepReport =
       kind: 'review';
       // What it fixed itself, sends back, puts on the Board, and leaves for you to decide.
       fixed: string[];
-      bugs: string[];
+      // group: the group of tasks a bug belongs to, in a feature that has them.
+      bugs: { text: string; group?: string }[];
       board: { title: string; text: string }[];
       undecided: string[];
-      screens: Omit<ComparedScreen, 'differences'>[];
+      // pictures: those that are not in the step's folder under their own name.
+      screens: { id: string; pictures?: { state: string; theme: DesignTheme; file: string }[]; problem?: string }[];
     }
   | {
       kind: 'recap';
@@ -211,6 +215,8 @@ export type TaskLink = {
   // cut it off, until then.
   turnEnded(t: { failed?: string; passing?: string; limit?: number }): void;
   exited(): void;
+  // What a shortened chat must still know.
+  keep(): string | undefined;
   // The provider cannot resume the session.
   lost(reason: string): void;
 };

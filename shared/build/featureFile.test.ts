@@ -1,5 +1,5 @@
 import { expect, it } from 'bun:test';
-import { featureSketches, featureTasks, tickNext, withOneTask } from './featureFile.js';
+import { featureGroups, featureSketches, featureTasks, tickNext, withOneTask } from './featureFile.js';
 
 const FILE = `# Refund button
 A paid order has a button that asks for a refund.
@@ -44,4 +44,33 @@ it('reads the sketches, and names a line it cannot read', () => {
     ],
   });
   expect(featureSketches('## Sketches\n- Order page: order.png')).toEqual({ problem: '- Order page: order.png' });
+});
+
+const GROUPS = `## Tasks
+### Server
+- [ ] The rule. \`rule.ts\`.
+### Page
+After: Server
+- [ ] The button
+- [ ] The mail
+`;
+
+it('reads the groups of the tasks, and ticks in one of them', () => {
+  expect(featureGroups(GROUPS)).toEqual({
+    groups: [
+      { name: 'Server', after: [] },
+      { name: 'Page', after: ['Server'] },
+    ],
+  });
+  expect(featureGroups(FILE)).toEqual({ groups: [] });
+  expect(featureTasks(tickNext(GROUPS, 'Page')).map((t) => t.done)).toEqual([false, true, false]);
+  expect(featureTasks(GROUPS, 'Page').map((t) => t.name)).toEqual(['The button', 'The mail']);
+});
+
+it('says what is wrong with the groups', () => {
+  const wrong = (text: string) => (featureGroups(text) as { problem: string }).problem;
+  expect(wrong(GROUPS.replace('### Server\n', ''))).toBe('the task "The rule" stands in no group');
+  expect(wrong(GROUPS.replace('### Server\n', '### Server\nAfter: Page\n'))).toContain('"Server" comes after "Page"');
+  expect(wrong(GROUPS.replace('### Page', '### Server'))).toBe('two groups are called "Server"');
+  expect(wrong(`${GROUPS}### Phone\n`)).toBe('the group "Phone" has no task');
 });

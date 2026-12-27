@@ -362,6 +362,8 @@ pub struct BuildTask {
     pub what: String,
     pub done: String,
     pub subtasks: Vec<PlanSubtask>,
+    // The group of its feature's tasks that its agent builds. None when one agent builds them all.
+    pub group: Option<String>,
     pub state: TaskState,
     // Why it waits, such as "It comes after task 2".
     pub why: Option<String>,

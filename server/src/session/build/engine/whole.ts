@@ -1,13 +1,13 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { oneLine } from '../../../../../shared/build/design.js';
 import { decidedIn, featureTasks, tickNext, withOneTask } from '../../../../../shared/build/featureFile.js';
 import type { PlanSubtask } from '../../../../../shared/build/plan/plan.js';
 import type { BuildFeature, BuildView } from '../../../../../shared/protocol.js';
 import { taskTexts } from '../../../../../shared/build/taskPart.js';
 import { onDisk } from '../../../workspace/mekk.js';
 import type { EngineBuild } from './runner.js';
-import type { Build, EngineFeature } from './types.js';
+import { wholeOf } from './features.js';
+import type { EngineFeature } from './types.js';
 
 export const specFile = (b: Pick<EngineBuild, 'cwd' | 'spec'>) => onDisk(path.resolve(b.cwd, b.spec));
 
@@ -15,17 +15,8 @@ export const specFile = (b: Pick<EngineBuild, 'cwd' | 'spec'>) => onDisk(path.re
 export const featureSpec = (b: Pick<EngineBuild, 'home'>, f?: EngineFeature) =>
   f?.spec && onDisk(path.resolve(b.home, f.spec));
 
-// A feature with a file of its own is one task of the build. Its agent follows the tasks listed in that file and ticks
+// A feature with a file of its own is one task of the build, or one for each group of its tasks. Its agent follows the tasks listed in that file and ticks
 // them, and the ticks say how far it is.
-
-export const featureOfTask = (b: Build, n: number) => b.features.find((f) => f.tasks.includes(n));
-
-// The feature this task builds whole. A fix is a task of its own.
-export function wholeOf(b: Build, n: number): EngineFeature | undefined {
-  const f = featureOfTask(b, n);
-  const t = b.tasks[n - 1];
-  return f?.spec && f.tasks[0] === n && !t.fix && t.text === oneLine(f.name) ? f : undefined;
-}
 
 // Its file with at least one task in it, also when it was small enough to go without a planning.
 export async function readyFile(b: EngineBuild, f: EngineFeature) {
@@ -36,9 +27,11 @@ export async function readyFile(b: EngineBuild, f: EngineFeature) {
   return file;
 }
 
+const groupOf = (b: EngineBuild, n: number) => b.build.tasks[n - 1].group;
+
 // The task it is at, none when all are ticked.
-export async function taskAt(b: EngineBuild, f: EngineFeature) {
-  const open = featureTasks(await readFile(await readyFile(b, f), 'utf8')).find((t) => !t.done);
+export async function taskAt(b: EngineBuild, n: number, f: EngineFeature) {
+  const open = featureTasks(await readFile(await readyFile(b, f), 'utf8'), groupOf(b, n)).find((t) => !t.done);
   return open ? `"${open.name}"` : '';
 }
 
@@ -46,15 +39,16 @@ export async function taskAt(b: EngineBuild, f: EngineFeature) {
 // place: how many are done. fresh: there is one that was not done before. next: the name of the one that follows.
 export async function progress(b: EngineBuild, n: number, f: EngineFeature) {
   const file = await readyFile(b, f);
+  const group = groupOf(b, n);
   const before = Math.max(0, ...(b.build.tasks[n - 1].ticked ?? []));
   let text = await readFile(file, 'utf8');
-  const count = () => featureTasks(text).filter((t) => t.done).length;
+  const count = () => featureTasks(text, group).filter((t) => t.done).length;
   if (count() <= before) {
-    const ticked = tickNext(text);
+    const ticked = tickNext(text, group);
     if (ticked !== text) await writeFile(file, ticked);
     text = ticked;
   }
-  const all = featureTasks(text);
+  const all = featureTasks(text, group);
   const fresh = count() > before;
   return {
     place: count(),
@@ -74,9 +68,10 @@ const ticked = (b: EngineBuild, n: number, pieces: PlanSubtask[]) => {
 async function partsOf(b: EngineBuild, n: number) {
   const f = wholeOf(b.build, n);
   const file = f && featureSpec(b, f);
-  const all = file ? featureTasks(await readFile(file, 'utf8').catch(() => '')) : [];
-  // One with a single task is that task.
-  return all.length > 1 ? all.map((t) => ({ ...t, what: '' })) : [];
+  const group = groupOf(b, n);
+  const all = file ? featureTasks(await readFile(file, 'utf8').catch(() => ''), group) : [];
+  // One with a single task is that task, but a group has a name of its own.
+  return group || all.length > 1 ? all.map(({ name, done }) => ({ name, done, what: '' })) : [];
 }
 
 async function decided(b: EngineBuild, part: BuildFeature) {

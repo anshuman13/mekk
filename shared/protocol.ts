@@ -38,6 +38,8 @@ export type PendingPermission = Later & {
   toolName: string;
   title: string;
   detail?: string;
+  // Why the agent had to ask, as its provider says it.
+  reason?: string;
   input: Record<string, unknown>;
   canAlwaysAllow: boolean;
   confirmFirst?: boolean;
@@ -565,6 +567,8 @@ export type BuildTask = {
   done?: string;
   // The pieces its one agent builds in this order. done: that one is committed.
   subtasks?: (PlanSubtask & { done: boolean })[];
+  // The group of its feature's tasks that its agent builds. None when one agent builds them all.
+  group?: string;
   // ready: its agent is done, and it waits for its merge. aside: you set it aside, and an answer or Start over takes it back.
   // paused: its agent goes on after Resume.
   state: 'waiting' | 'building' | 'paused' | 'ready' | 'merging' | 'blocked' | 'aside' | 'done';

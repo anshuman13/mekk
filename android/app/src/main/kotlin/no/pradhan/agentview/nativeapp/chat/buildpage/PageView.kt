@@ -24,7 +24,7 @@ import no.pradhan.agentview.nativeapp.chat.buildpage.plan.PlanTaskBody
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.partOfScreen
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.planTask
 import no.pradhan.agentview.nativeapp.chat.buildpage.task.BuildPictureBody
-import no.pradhan.agentview.nativeapp.chat.buildpage.task.DesignBody
+import no.pradhan.agentview.nativeapp.chat.buildpage.task.PlanBody
 import no.pradhan.agentview.nativeapp.chat.buildpage.task.ReviewedBody
 import no.pradhan.agentview.nativeapp.chat.buildpage.task.SubtaskBody
 import no.pradhan.agentview.nativeapp.chat.buildpage.task.TaskBar
@@ -110,11 +110,11 @@ private fun buildParts(page: BuildPage, build: EngineBuild, shown: Opened): Page
 private fun workParts(page: BuildPage, build: EngineBuild, at: Int): PageParts {
     val n = homeOf(build, at)
     val part = reviewedAt(build, n)
-    val designed = designedAt(build, n)
+    val planned = plannedAt(build, n)
     val whole = wholeAt(build, n)
     val body: @Composable (Modifier) -> Unit = {
         when {
-            designed != null -> DesignBody(page, build, designed, n, it)
+            planned != null -> PlanBody(page, build, planned, n, it)
             whole != null -> WholeBody(page, build, whole, n, it)
             part?.whole == true -> ReviewedBody(page, build, part, it)
             part != null -> ReviewBody(page, build, part, it)

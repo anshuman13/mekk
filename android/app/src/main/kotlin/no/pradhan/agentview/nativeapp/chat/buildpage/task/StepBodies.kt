@@ -1,11 +1,14 @@
 package no.pradhan.agentview.nativeapp.chat.buildpage.task
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -22,7 +25,9 @@ import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.chat.buildpage.Body
 import no.pradhan.agentview.nativeapp.chat.buildpage.BuildPage
+import no.pradhan.agentview.nativeapp.chat.buildpage.ENDED
 import no.pradhan.agentview.nativeapp.chat.buildpage.Mark
+import no.pradhan.agentview.nativeapp.chat.buildpage.PLANNED
 import no.pradhan.agentview.nativeapp.chat.buildpage.PageText
 import no.pradhan.agentview.nativeapp.chat.buildpage.QuestionPanel
 import no.pradhan.agentview.nativeapp.chat.buildpage.SendBack
@@ -30,6 +35,7 @@ import no.pradhan.agentview.nativeapp.chat.buildpage.WorkMark
 import no.pradhan.agentview.nativeapp.chat.buildpage.WorkRow
 import no.pradhan.agentview.nativeapp.chat.buildpage.agentAt
 import no.pradhan.agentview.nativeapp.chat.buildpage.fixedIn
+import no.pradhan.agentview.nativeapp.chat.buildpage.groupRows
 import no.pradhan.agentview.nativeapp.chat.buildpage.laterRows
 import no.pradhan.agentview.nativeapp.chat.buildpage.night.Cards
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.PHONE_APP
@@ -45,11 +51,12 @@ import no.pradhan.agentview.nativeapp.chat.buildpage.workOf
 import no.pradhan.agentview.nativeapp.chat.buildpage.worked
 import no.pradhan.agentview.nativeapp.net.BuildPart
 import no.pradhan.agentview.nativeapp.net.BuildScreen
+import no.pradhan.agentview.nativeapp.net.BuildTask
 import no.pradhan.agentview.nativeapp.net.BuildTry
 import no.pradhan.agentview.nativeapp.net.EngineBuild
 import no.pradhan.agentview.nativeapp.ui.Markdown
 
-// The steps of a feature that one agent builds whole, on its page, and the page of each: what it made and the chat of
+// The steps of a feature that has its own file, on its page, and the page of each: what it made and the chat of
 // its agent.
 
 // One that has not started has no page.
@@ -74,7 +81,8 @@ private fun StateRow(row: WorkRow, under: String = "", done: String = "Done", on
 )
 
 @Composable
-private fun Ending(word: String, opens: Boolean) = Row(
+private fun Ending(word: String, opens: Boolean, modifier: Modifier = Modifier) = Row(
+    modifier,
     horizontalArrangement = Arrangement.spacedBy(Tokens.sp4),
     verticalAlignment = Alignment.CenterVertically
 ) {
@@ -122,9 +130,9 @@ private fun Bullets(title: String, lines: List<String>) {
 
 private fun appOf(s: BuildScreen) = if (s.app == PHONE_APP) "Phone" else "Mac"
 
-// The page of its design: the sketches, and what the agent decided.
+// The page of its plan: the sketches, and what the Planner decided.
 @Composable
-internal fun DesignBody(
+internal fun PlanBody(
     page: BuildPage,
     build: EngineBuild,
     part: BuildPart,
@@ -135,7 +143,7 @@ internal fun DesignBody(
     val asks = rememberAsks(page, build).filter { it.n == n }
     val sketches = build.screens.filter { it.id in part.screens && it.drawing != null }
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = Tokens.sp12)) {
-        item(key = "top") { StepTop(page, build, "Design", "Designer", n, step?.tries.orEmpty()) }
+        item(key = "top") { StepTop(page, build, PLANNED, "Planner", n, step?.tries.orEmpty()) }
         step?.problem?.let { item(key = "problem") { PageText(it) } }
         item(key = "asks") { QuestionPanel(page, build, asks) }
         if (sketches.isNotEmpty()) {
@@ -170,7 +178,17 @@ private fun Sketch(page: BuildPage, s: BuildScreen) = ListRow(
     onClick = { page.open(Body.Picture, s.id) }
 )
 
-// The page of its build: the tasks its agent works through, and what you added later.
+// The tasks its builder works through, in their order.
+@Composable
+private fun Pieces(task: BuildTask) = Group {
+    val now = if (task.state == "building") task.subtasks.indexOfFirst { !it.done } else -1
+    task.subtasks.forEachIndexed { i, s ->
+        if (i > 0) Hairline()
+        StateRow(WorkRow(i, s.name, if (s.done) Mark.Done else if (i == now) Mark.Working else Mark.Waiting, null))
+    }
+}
+
+// The page of its build: the tasks under the name of their group when it has several, and what you added later.
 @Composable
 internal fun WholeBody(page: BuildPage, build: EngineBuild, part: BuildPart, n: Int, modifier: Modifier = Modifier) {
     // The agent that builds it asks on this page, also while it fixes something.
@@ -178,26 +196,28 @@ internal fun WholeBody(page: BuildPage, build: EngineBuild, part: BuildPart, n: 
     val at = asks.mapNotNull { it.n }.toSet()
     val tasks = remember(build, part) { tasksOf(build, part) }
     val first = tasks.firstOrNull { it.n == n }
-    val now = first?.subtasks?.indexOfFirst { !it.done }?.takeIf { first.state == "building" }
-    val pieces = first?.subtasks.orEmpty().mapIndexed { i, s ->
-        WorkRow(i, s.name, if (s.done) Mark.Done else if (i == now) Mark.Working else Mark.Waiting, null)
-    }
+    val groups = remember(build, part, at) { groupRows(build, part, at) }
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = Tokens.sp12)) {
         item(key = "top") {
             StepTop(page, build, "Build", "Builder", agentAt(build, n), tasks.flatMap { it.tries })
         }
         item(key = "cards") { Cards(page, build, waitingAt(build, n, asks)) }
         item(key = "back") { SendBack(page, build, returnable(build, n)) }
-        if (pieces.isNotEmpty()) {
+        if (groups.isEmpty() && !first?.subtasks.isNullOrEmpty()) {
             item(key = "tasks") {
                 SectionHeader("Tasks")
-                Group {
-                    pieces.forEachIndexed { i, row ->
-                        if (i > 0) Hairline()
-                        StateRow(row)
-                    }
-                }
+                Pieces(first)
             }
+        }
+        items(groups, key = { (t) -> "group-${t.n}" }) { (t, row) ->
+            val waits = row.mark == Mark.Waiting && build.state !in ENDED
+            // Its builder's chat, unless that is the one at the top.
+            val opens = t.tries.isNotEmpty() && t.n != agentAt(build, n)
+            val chat = if (opens) Modifier.clickable { page.open(Body.Agent, "${t.n}") } else Modifier
+            SectionHeader(row.name, action = {
+                Ending(t.why?.takeIf { waits } ?: statusOf(row), opens, chat.heightIn(min = Tokens.touch))
+            })
+            Pieces(t)
         }
         item(key = "added") { Column { Rows(page, "Added later", laterRows(build, part, at, fixes = false), "Done") } }
     }

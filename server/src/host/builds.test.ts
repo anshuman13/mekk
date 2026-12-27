@@ -391,7 +391,7 @@ test('a screen goes back by itself after the review and by you after the end, wi
   acts[2] = [asks];
   acts[3] = [(a) => a.doTask('3.txt')];
   acts[4] = [waits, (a) => a.doTask('4.txt')];
-  stepActs.review = [(a, text) => a.handIn(text, { bugs: ['The button is wider'] })];
+  stepActs.review = [(a, text) => a.handIn(text, { bugs: [{ text: 'The button is wider' }] })];
   stepActs.recap = [
     (a, text) =>
       a.handIn(text, {

@@ -462,7 +462,7 @@ test('the next feature is built in a worktree while a review waits for a permiss
 });
 
 test('the review after a fix is told what was sent back', async () => {
-  steps.push((a, text) => a.handIn(text, { bugs: ['1.txt:1 pays twice'] }));
+  steps.push((a, text) => a.handIn(text, { bugs: [{ text: '1.txt:1 pays twice' }] }));
   start('true', 1, 2, { final: true });
   await status('done');
   const second = told(1004)[0];

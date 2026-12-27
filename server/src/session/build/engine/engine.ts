@@ -1,4 +1,5 @@
 import { hhmm, RETRY_MINUTES } from '../../../../../shared/build/build.js';
+import type { FeatureGroup } from '../../../../../shared/build/featureFile.js';
 import { plural } from '../../../../../shared/util.js';
 import {
   agentGone,
@@ -19,7 +20,7 @@ import {
   type Draft,
 } from './draft.js';
 import { block, endStep, fixAgain, goBack, pushTask, screensChanged } from './end.js';
-import { freeId, hasStarted, isDone, LATER, turnOf } from './features.js';
+import { freeId, hasStarted, isDone, LATER, turnOf, wholeOf } from './features.js';
 import { noteNight } from './night.js';
 import { changedNothing } from './problems.js';
 import { schedule } from './schedule.js';
@@ -230,6 +231,14 @@ function askedBy(item?: Adding) {
   return 'The check or the review found it';
 }
 
+// The groups it comes after are in the build already, since they stand above it.
+function inGroup(d: Draft, t: EngineTask, { name, after }: FeatureGroup) {
+  const own = d.b.features.find((f) => f.tasks.includes(t.n))?.tasks ?? [];
+  const first = d.b.tasks.filter((x) => own.includes(x.n) && x.group && after.includes(x.group)).map((x) => x.n);
+  t.group = name;
+  if (first.length) t.after = first;
+}
+
 // A task that is in the spec now, and what asked for it: a check or review, a screen that goes back, or someone who wrote
 // it there.
 function asked(d: Draft, task: NewTask, item?: Adding) {
@@ -240,6 +249,7 @@ function asked(d: Draft, task: NewTask, item?: Adding) {
     d.b.features.find((f) => f.id === item?.feature),
   );
   if (item && !('planned' in item)) t.fix = true;
+  if (item && 'group' in item && item.group) inGroup(d, t, item.group);
   if (item?.chat) t.chat = item.chat;
   if (item?.afterStop) t.afterStop = true;
   if (s?.back) {
@@ -327,10 +337,7 @@ const on: { [K in Kind]: (d: Draft, e: Of<K>) => void } = {
     if (e.place) tick(t, e.place, e);
     t.nudged = false;
     note(d, `Task ${t.n} finished subtask ${e.place ?? ''}`.trimEnd(), 'It is checked and committed', t.n);
-    if (!e.over) return owe(d, t, 'engine', e.next);
-    // The brief of the new one says how far the feature is.
-    stopAgent(d, t);
-    endTry(d, t, 'handed');
+    owe(d, t, 'engine', e.next);
   },
 
   not_proven(d, e) {
@@ -381,7 +388,7 @@ const on: { [K in Kind]: (d: Draft, e: Of<K>) => void } = {
     const t = mine(d, e);
     if (!t) return;
     t.asks = (e.what && !e.alone) || undefined;
-    if (e.what) note(d, `${titleOf(t)} asks you first`, e.what, t.n);
+    if (e.what) note(d, `${titleOf(t)} asks you first`, e.why ? `${e.what}. It had to ask: ${e.why}` : e.what, t.n);
     else note(d, `${titleOf(t)} goes on`, 'Its question is no longer open', t.n);
   },
 
@@ -532,7 +539,9 @@ const on: { [K in Kind]: (d: Draft, e: Of<K>) => void } = {
     sendBack(d, t);
     fresh(t);
     t.owed = t.owed.filter((s) => s.from === 'you');
-    t.resume = t.waitUntil = t.needs = t.ticked = t.said = undefined;
+    t.resume = t.waitUntil = t.needs = undefined;
+    // What is ticked in the file of its feature is done, and the new agent goes on after it.
+    if (!wholeOf(d.b, t.n)) t.ticked = t.said = undefined;
     Object.assign(t, askedNow(d));
     note(d, `Task ${t.n} starts over`, 'You asked for it', t.n);
   },

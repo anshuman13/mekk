@@ -309,7 +309,7 @@ async function result(session: string, v: BuildView, base: string) {
 }
 
 const ROLES = {
-  'Get the feature': 'Designer',
+  'Get the feature': 'Planner',
   'Build the feature': 'Builder',
   'Review the finished': 'Reviewer',
   'A review of the feature': 'Reviewer again',
@@ -328,7 +328,7 @@ function agents() {
       `  ${role} ${session.slice(0, 8)}: ${mine.map((t) => `"${t.text.split('\n')[0].slice(0, 44)}"`).join(', then ')}`,
     );
   }
-  check(by.Designer === 2, 'one Designer for each feature that is not small');
+  check(by.Planner === 2, 'one Planner for each feature that is not small');
   check(by.Builder === 3, 'one Builder for each feature, its fixes too');
   const logs = ['host.log', 'server.log'].map((f) => readFileSync(path.join(state, 'logs', f), 'utf8')).join('');
   const errors = [...logs.matchAll(/^.*(?:un(?:handled|caught)|\[build\] could not).*$/gm)].map(([line]) => line);

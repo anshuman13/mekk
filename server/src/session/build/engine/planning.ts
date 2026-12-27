@@ -2,12 +2,18 @@ import { featureSpec } from './whole.js';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { designDir, designMeta, versionPath, type DesignScreen } from '../../../../../shared/build/design.js';
-import { featureSketches, featureTasks, type FeatureSketch } from '../../../../../shared/build/featureFile.js';
+import {
+  featureGroups,
+  featureSketches,
+  featureTasks,
+  type FeatureSketch,
+} from '../../../../../shared/build/featureFile.js';
 import { readSketch } from '../../../../../shared/build/sketchStates.js';
 import { CHECK, READ_SKETCH_GUIDE } from '../../../guides/guides.js';
 import { onDisk } from '../../../workspace/mekk.js';
 import { keepVersion, passed, readState, readVersion, writeState, type SavedDesign } from '../design/designFiles.js';
 import type { EngineBuild } from './runner.js';
+import { TESTS } from './brief.js';
 import { settledBrief } from './settled.js';
 import type { EngineTask, PlannedScreen, StepOut } from './types.js';
 
@@ -95,12 +101,15 @@ export function takePlanned(b: EngineBuild, step: number): string | StepOut {
   if (featureTasks(text).some((t) => t.done)) return again('a task is ticked, and nothing is built yet');
   const named = featureSketches(text);
   if ('problem' in named) return again(`this line under "## Sketches" cannot be read: ${named.problem}`);
-  if (!named.sketches.length) return {};
+  const grouped = featureGroups(text);
+  if ('problem' in grouped) return again(grouped.problem);
+  const groups = grouped.groups.length ? { groups: grouped.groups } : {};
+  if (!named.sketches.length) return groups;
   const slug = designOf(b);
   const all = named.sketches.map((s) => readOne(b, slug, s));
   const wrong = all.filter((s) => typeof s === 'string');
   if (wrong.length) return again(wrong.join('. '));
-  return { screens: keep(b, slug, all as Read[]) };
+  return { screens: keep(b, slug, all as Read[]), ...groups };
 }
 
 // The headings are what Mekk reads back, so they stand here as they have to be.
@@ -111,6 +120,14 @@ const form = (sketch: string) => [
   '## Sketches',
   `- Order page (desktop): ${sketch}`,
   '## Tasks',
+  '- [ ] The button on the order page. `OrderActions.tsx`, with the existing `ConfirmButton`.',
+  '',
+  'With groups the tasks look like this:',
+  '## Tasks',
+  '### The server',
+  '- [ ] The refund rule. `canRefund` in `orders.ts`, beside `canCancel`. Test: no refund after 30 days, in `orders.test.ts`.',
+  '### The order page',
+  'After: The server',
   '- [ ] The button on the order page. `OrderActions.tsx`, with the existing `ConfirmButton`.',
 ];
 
@@ -127,7 +144,15 @@ export function planBrief(b: EngineBuild, t: EngineTask) {
     `Read the code it changes in ${b.cwd}, as it is now. Then write ${file}:`,
     '- what the user agreed on, whole',
     '- what you decided yourself, with the reason',
-    '- the tasks, as few as you can, in order. For each: what to build, and the files, functions and parts to reuse by their real names',
+    '- the tasks, as few as you can, in order. For each: what to build, the files to change, and the functions and parts to reuse by their real names. In a long file, name the function where the change goes',
+    '- the test a task needs, only where one is needed: what it proves and the test file it goes in',
+    '',
+    TESTS,
+    '',
+    'One builder builds all tasks in one chat. Only when a feature is too much for that, put its tasks in groups, as few as you can, and each group gets a builder of its own:',
+    '- tasks that touch the same code stay in one group',
+    '- what several groups need, such as answers of the server, shared words and rules, goes in the first one',
+    '- a group that needs another one says so with "After:", and stands below it',
     '',
     ...form(sketch),
     '',

@@ -130,7 +130,7 @@ export class Turn {
     const compact = idle && this.compactOrDequeue(failed);
     s.setSession({ running: this.count > 0 || compact, compacting: false, stopping: false });
     if (tookBack) this.cancelHanded();
-    if (compact) s.compact();
+    if (compact) s.compact(s.task?.keep());
     else if (stopped) {
       // Messages typed while the stop was in flight go on in a fresh turn.
       s.waiting.dequeue();

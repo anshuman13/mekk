@@ -31,8 +31,8 @@ impl BuildPage {
         c: &Colors,
         cx: &Context<Self>,
     ) -> Option<AnyElement> {
-        if let Some(part) = rules::designed_at(view, n) {
-            return Some(self.design_body(view, part, n, c, cx));
+        if let Some(part) = rules::planned_at(view, n) {
+            return Some(self.planned_body(view, part, n, c, cx));
         }
         if let Some(part) = rules::reviewed_at(view, n) {
             return Some(self.review_body(view, part, c, cx));
@@ -67,8 +67,12 @@ impl BuildPage {
             section("Starts after", None, c).child(div().flex().flex_col().children(rows))
         });
         let checks = task.and_then(|t| Self::checks(t, row.mark == Mark::Done, c));
+        let groups = whole
+            .map(|part| rules::group_rows(view, part, &asks))
+            .unwrap_or_default();
         let parts = task.and_then(|t| match whole {
-            Some(_) => Self::pieces(t, c),
+            Some(_) if groups.is_empty() => Self::pieces(t, c),
+            Some(_) => None,
             None => self.subtasks(n, &t.subtasks, t.state == TaskState::Building, c, cx),
         });
         let added = whole.map(|part| rules::later_rows(view, part, &asks, false));
@@ -90,6 +94,7 @@ impl BuildPage {
             .children(back.iter().filter_map(|s| self.sent_back(view, s, c, cx)))
             .children(pictures)
             .children(parts)
+            .children(Self::groups(view, &groups, n, c, cx))
             .children(added)
             .children(checks)
             .children(before);

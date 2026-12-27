@@ -185,7 +185,9 @@ function clash(d: Draft, t: EngineTask) {
   const step = d.b.steps?.find((o) => underway(o) && !asking(o) && o.kind !== 'look');
   if (step) return `${titleOf(step)} runs first`;
   const first = t.after?.find((n) => taskOf(d, n)?.step !== 'done');
-  if (first) return `It comes after task ${first}${taskOf(d, first)?.step === 'aside' ? ', which is set aside' : ''}`;
+  const group = first && taskOf(d, first)?.group;
+  if (first)
+    return `It comes after ${group ? `"${group}"` : `task ${first}`}${taskOf(d, first)?.step === 'aside' ? ', which is set aside' : ''}`;
   for (const o of d.b.tasks) {
     const why = o.n !== t.n && underway(o) && besideWhy(t, o);
     if (why) return why;

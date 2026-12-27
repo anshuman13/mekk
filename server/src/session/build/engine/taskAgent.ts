@@ -6,7 +6,7 @@ import { providerLabel } from '../../../../../shared/workspace/providers.js';
 import { oneLine, type ComparedScreen } from '../../../../../shared/build/design.js';
 import type { StepReport, TaskLink } from '../../../agent/types.js';
 import type { AgentSession } from '../../session.js';
-import { requestText } from './questions.js';
+import { requestText, whyAsked } from './questions.js';
 import type { BuildEvent, Say, StepOut } from './types.js';
 
 export type Sent = BuildEvent extends infer E ? (E extends BuildEvent ? Omit<E, 'at'> : never) : never;
@@ -44,7 +44,7 @@ type Options = {
   // What the task has not committed.
   loose(): Promise<string[]>;
   // Checks and commits the piece the agent is at. again: what it has to fix. place: the subtask that is done now, and
-  // next what to tell the agent when more follows. handover: a new agent may do that. Null when it was cut off.
+  // next what to tell the agent when more follows. Null when it was cut off.
   prove(cut: AbortSignal): Promise<{ again: string } | Proven | null>;
   compared(r: Extract<StepReport, { kind: 'review' }>): string | ComparedScreen[];
   // Takes in the file of a feature with its sketches, or says what is wrong with them.
@@ -53,9 +53,11 @@ type Options = {
   toBoard(items: { title: string; text: string }[]): void;
   // Whether you allowed or refused this call before the build started.
   settled(tool: string, input: Fields): boolean | undefined;
+  // What its chat must still know once it is shortened.
+  keep(): string | undefined;
 };
 
-type Proven = { place?: number; next?: string; handover?: boolean };
+type Proven = { place?: number; next?: string };
 type Reviewed = Extract<StepReport, { kind: 'review' }>;
 
 const recapOut = (r: Extract<StepReport, { kind: 'recap' }>): StepOut => ({
@@ -68,7 +70,7 @@ const lookOut = ({ idea, tried }: Extract<StepReport, { kind: 'look' }>): StepOu
   ...(tried && { tried }),
 });
 const reviewOut = (r: Reviewed): StepOut => ({
-  findings: r.bugs.map((text) => ({ serious: true, text: oneLine(text) })),
+  findings: r.bugs.map((b) => ({ serious: true, text: oneLine(b.text), ...(b.group && { group: b.group }) })),
   fixed: r.fixed.map(oneLine),
   board: r.board.map((x) => oneLine(x.title)),
   undecided: r.undecided.map(oneLine),
@@ -86,8 +88,6 @@ export class TaskAgent {
   // Its turn ended while a command or helper still runs.
   private waiting = false;
   private quiet = false;
-  // Its conversation was shortened, so it no longer knows all it read.
-  private compacted = false;
   private lastSeen = Date.now();
   private nearSent = 0;
   // The permission request its agent waits with.
@@ -189,9 +189,8 @@ export class TaskAgent {
     if (!proven) return;
     const { done, commits } = proven;
     if ('again' in done) return this.o.report({ kind: 'not_proven', ...this.who, detail: done.again });
-    const { place, next, handover } = done;
-    const over = Boolean(handover && this.compacted);
-    if (next) this.o.report({ kind: 'subtask_done', ...this.who, ...r, place, next, ...(over && { over }) });
+    const { place, next } = done;
+    if (next) this.o.report({ kind: 'subtask_done', ...this.who, ...r, place, next });
     else this.o.report({ kind: 'task_done', ...this.who, ...r, place, commits });
   }
 
@@ -250,6 +249,7 @@ export class TaskAgent {
     kind: 'task',
     step: (r) => this.step(r),
     settled: (tool, input) => this.o.settled(tool, input),
+    keep: () => this.o.keep(),
     done: async ({ summary, works, noCommit }) => {
       const commits = await this.o.commits();
       if (commits && !commits.length && !noCommit && !(await this.o.loose()).length) return NOTHING;
@@ -284,10 +284,7 @@ export class TaskAgent {
   private on(m: ServerMessage) {
     if (this.over) return;
     if (m.type === 'pending' || m.type === 'resolved') return this.asks();
-    if (m.type === 'session') {
-      this.compacted ||= Boolean(m.session.compacting);
-      return this.sessionChanged(m.session.sessionId);
-    }
+    if (m.type === 'session') return this.sessionChanged(m.session.sessionId);
     if (m.type === 'append') this.lastSeen = Date.now();
     if (m.type !== 'event') return m.type === 'append' ? this.taken() : undefined;
     this.lastSeen = Date.now();
@@ -305,7 +302,7 @@ export class TaskAgent {
     this.lastSeen = Date.now();
     if (this.asked) this.o.report({ kind: 'asking', ...this.who });
     this.asked = req?.id;
-    if (req) this.o.report({ kind: 'asking', ...this.who, what: requestText(req) });
+    if (req) this.o.report({ kind: 'asking', ...this.who, what: requestText(req), ...whyAsked(req) });
   }
 
   private sessionChanged(id?: string | null) {

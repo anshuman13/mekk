@@ -89,6 +89,7 @@ export class Approvals {
             kind: 'permission',
             toolName,
             ...asking(toolName, input, opts),
+            reason: [opts.decisionReason, opts.blockedPath].filter(Boolean).join(': ') || undefined,
             input,
             canAlwaysAllow: Boolean(opts.suggestions?.length) && !opts.suppressAlwaysAllowRule,
             // An app that does not know cantUndo yet leaves Allow out of its lists.

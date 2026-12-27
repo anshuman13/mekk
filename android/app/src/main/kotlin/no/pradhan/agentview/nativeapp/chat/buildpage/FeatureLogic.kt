@@ -34,7 +34,7 @@ internal fun rowOf(n: Int, name: String, state: String, asks: Boolean, word: Str
 }
 
 private fun stepWord(s: BuildStep) = when (s.kind) {
-    PLAN -> "Designing"
+    PLAN -> "Planning"
     "check" -> "Testing"
     "review" -> "Reviewing"
     LOOK -> "Looking"
@@ -79,8 +79,10 @@ internal fun missingWord(it: NotBuilt) = when {
     else -> "Not built"
 }
 
+private fun nameOf(t: BuildTask) = t.group ?: plainTitle(t.text)
+
 internal fun taskRow(b: EngineBuild, t: BuildTask, asks: Set<Int>): WorkRow {
-    val name = plainTitle(t.text)
+    val name = nameOf(t)
     val fix = openFix(b, t.n)
     val missing = (fix ?: t).notBuilt
     val asked = t.n in asks || fix?.n in asks
@@ -118,7 +120,7 @@ internal fun reviewRow(b: EngineBuild, part: BuildPart, asks: Set<Int>): WorkRow
 
 internal const val REVIEW = "Review"
 
-// The kind of the design of a feature.
+// The kind of the plan of a feature.
 internal const val PLAN = "plan"
 private const val FIX_WAITING = "Fix waiting"
 
@@ -134,7 +136,7 @@ fun workRows(b: EngineBuild, part: BuildPart, asks: Set<Int>): List<WorkRow> {
 fun workRow(b: EngineBuild, n: Int, asks: Set<Int>): WorkRow? = wholeAt(b, n)?.let { builtRow(b, it, asks).row }
     ?: b.taskAt(n)?.let { taskRow(b, it, asks) }
     ?: reviewedAt(b, n)?.let { reviewRow(b, it, asks) }
-    ?: designedAt(b, n)?.let { designRow(b, it, asks).row }
+    ?: plannedAt(b, n)?.let { planRow(b, it, asks).row }
     ?: b.steps.firstOrNull { it.n == n }?.let { stepRow(b, it, it.n in asks) }
 
 fun tasksOf(b: EngineBuild, part: BuildPart): List<BuildTask> =

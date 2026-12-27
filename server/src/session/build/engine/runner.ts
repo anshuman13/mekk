@@ -5,7 +5,7 @@ import type { AgentSession } from '../../session.js';
 import { after } from '../../wakeups.js';
 import { headOf } from '../commits.js';
 import { tidyTasks } from '../tidy.js';
-import { fixBrief, resumeBrief, taskBrief, wholeBrief } from './brief.js';
+import { fixBrief, keepBrief, resumeBrief, taskBrief, wholeBrief } from './brief.js';
 import { everyTask } from './draft.js';
 import { step } from './engine.js';
 import { stepBrief } from './stepBrief.js';
@@ -17,7 +17,8 @@ import { designOf, takePlanned } from './planning.js';
 import { settledAnswer, settledFor, type Settled } from './settled.js';
 import { TaskAgent, type Sent } from './taskAgent.js';
 import { commitsOf, folderOf, needsTree, newTree, setUp, treeOf, type Tree } from './lane/trees.js';
-import { featureOfTask, progress, taskAt, wholeOf } from './whole.js';
+import { featureOfTask, isLastGroup, wholeOf } from './features.js';
+import { featureSpec, progress, taskAt } from './whole.js';
 import type { Adding, Build, BuildEvent, Command, EngineScreen, NewFeature, Say } from './types.js';
 
 export type EngineBuild = {
@@ -294,6 +295,7 @@ export class BuildRunner {
         if (items.length) this.deps.toBoard?.(this.saved, f?.id ?? '', items);
       },
       settled: (tool, input) => settledAnswer(settledFor(this.saved, c.task), tool, input),
+      keep: () => keepBrief(this.saved, c.task),
     });
     this.agents.set(c.task, agent);
     void agent.begin(text, c.say);
@@ -400,15 +402,19 @@ export class BuildRunner {
   }
 
   // What the commit is called, and what its agent does after it.
-  private async stage(task: number): Promise<{ name: string; place?: number; next?: string; handover?: boolean }> {
+  private async stage(task: number): Promise<{ name: string; place?: number; next?: string }> {
     if (this.kindOf(task)) return { name: `Polish ${this.featureOfStep(task)?.name || this.saved.title}` };
     const f = wholeOf(this.state, task);
     if (f) {
       const at = await progress(this.saved, task, f);
       const place = at.fresh ? { place: at.place } : {};
       if (at.next)
-        return { name: at.name, ...place, next: `Checked and committed. Now do "${at.next}".`, handover: true };
-      const drawn = at.fresh && screensOf(this.saved, task).some((s) => s.version);
+        return {
+          name: at.name,
+          ...place,
+          next: `Checked and committed. Now do "${at.next}" in ${featureSpec(this.saved, f)}. If this chat was shortened, read that file again first.`,
+        };
+      const drawn = at.fresh && isLastGroup(this.state, task) && screensOf(this.saved, task).some((s) => s.version);
       return { name: at.name, ...place, ...(drawn && { next: LOOK }) };
     }
     const [piece, next] = await piecesLeft(this.saved, task);
@@ -423,7 +429,7 @@ export class BuildRunner {
   private async piece(task: number) {
     if (this.kindOf(task)) return '';
     const f = wholeOf(this.state, task);
-    if (f) return taskAt(this.saved, f);
+    if (f) return taskAt(this.saved, task, f);
     const [piece] = await piecesLeft(this.saved, task);
     return piece ? pieceText(piece) : '';
   }

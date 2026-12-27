@@ -5,14 +5,14 @@ use crate::protocol::{
     BuildPart, BuildScreen, BuildState, BuildStep, BuildTask, BuildView, FeatureState, NotBuilt, TaskState,
 };
 
-const DESIGN: &str = "Design";
+pub const PLANNED: &str = "Plan";
 const BUILD: &str = "Build";
 const REVIEW: &str = "Review";
 const FIX_WAITING: &str = "Fix waiting";
 // The kind of a search for more work.
 pub const LOOK: &str = "look";
 pub const LOOKING: &str = "Looking for more work";
-// The kind of the design of a feature.
+// The kind of the plan of a feature.
 const PLAN: &str = "plan";
 // The checks and reviews have the places over it.
 const STEP_FROM: u32 = 1000;
@@ -64,7 +64,7 @@ pub enum Hold {
     Resume,
 }
 
-fn over(view: &BuildView) -> bool {
+pub fn over(view: &BuildView) -> bool {
     super::super::rules::over(view.sum.state)
 }
 
@@ -154,13 +154,13 @@ pub fn reviewed_at(view: &BuildView, n: u32) -> Option<&BuildPart> {
     (step.kind != PLAN).then_some(part)
 }
 
-// The feature whose design this is.
-pub fn designed_at(view: &BuildView, n: u32) -> Option<&BuildPart> {
+// The feature whose plan this is.
+pub fn planned_at(view: &BuildView, n: u32) -> Option<&BuildPart> {
     let (part, step) = stepped_at(view, n)?;
     (step.kind == PLAN).then_some(part)
 }
 
-// The feature that this task builds whole.
+// The feature whose Build page this task has: the one that builds it whole, or its first group.
 pub fn whole_at(view: &BuildView, n: u32) -> Option<&BuildPart> {
     let part = view.parts.iter().find(|p| p.tasks.contains(&n))?;
     (part.whole && first_of(view, part).is_some_and(|t| t.n == n)).then_some(part)
@@ -170,7 +170,8 @@ fn first_of<'a>(view: &'a BuildView, part: &BuildPart) -> Option<&'a BuildTask> 
     tasks_of(view, part).into_iter().find(|t| t.fix.is_none())
 }
 
-// The step whose page has the row of this one: a fix is on that of the review, and what you added later on the build's.
+// The step whose page has the row of this one: a fix is on that of the review, and the other groups and what you added
+// later on the build's.
 pub fn step_over(view: &BuildView, n: u32) -> Option<(u32, &'static str)> {
     let task = view.tasks.iter().find(|t| t.n == n)?;
     let part = view.parts.iter().find(|p| p.whole && p.tasks.contains(&n))?;
@@ -220,7 +221,7 @@ fn fix_word(state: TaskState) -> Option<&'static str> {
 }
 
 fn task_row(view: &BuildView, t: &BuildTask, asks: &[u32]) -> WorkRow {
-    let name = plain_name(&t.text);
+    let name = t.group.as_deref().unwrap_or_else(|| plain_name(&t.text));
     let fix = open_fix(view, t.n);
     let asked = asks.contains(&t.n) || fix.is_some_and(|f| asks.contains(&f.n));
     if let Some(missing) = fix.unwrap_or(t).not_built.as_ref().filter(|_| !asked) {
@@ -268,7 +269,7 @@ fn step_row(view: &BuildView, s: &BuildStep, asks: bool, name: &str) -> WorkRow 
 
 fn step_word(kind: &str) -> &'static str {
     match kind {
-        PLAN => "Designing",
+        PLAN => "Planning",
         "check" => "Testing",
         "review" => "Reviewing",
         LOOK => "Looking",
@@ -312,15 +313,15 @@ fn unstarted(view: &BuildView, part: &BuildPart, name: &str) -> WorkRow {
     }
 }
 
-fn design_row(view: &BuildView, part: &BuildPart, asks: &[u32]) -> StepRow {
+fn plan_row(view: &BuildView, part: &BuildPart, asks: &[u32]) -> StepRow {
     let own = |s: &&BuildStep| s.kind == PLAN && s.feature.as_ref() == Some(&part.id);
     let step = view.steps.iter().rfind(own);
     let drawn = |s: &&BuildScreen| part.screens.contains(&s.id) && s.drawing.is_some();
     let sketches = view.screens.iter().filter(drawn).count();
     StepRow {
         row: step.map_or_else(
-            || unstarted(view, part, DESIGN),
-            |s| step_row(view, s, asks.contains(&s.n), DESIGN),
+            || unstarted(view, part, PLANNED),
+            |s| step_row(view, s, asks.contains(&s.n), PLANNED),
         ),
         under: match sketches {
             0 => String::new(),
@@ -366,24 +367,28 @@ fn built_row(view: &BuildView, part: &BuildPart, asks: &[u32]) -> StepRow {
     }
 }
 
-// The design, build and review of a feature that one agent builds whole.
+// The plan, build and review of a feature that has its own file.
 pub fn step_rows(view: &BuildView, part: &BuildPart, asks: &[u32]) -> Vec<StepRow> {
-    let design = part.design.then(|| design_row(view, part, asks));
+    let plan = part.design.then(|| plan_row(view, part, asks));
     let review = StepRow {
         row: review_row(view, part, asks).unwrap_or_else(|| unstarted(view, part, REVIEW)),
         under: String::new(),
     };
-    design
-        .into_iter()
-        .chain([built_row(view, part, asks), review])
-        .collect()
+    plan.into_iter().chain([built_row(view, part, asks), review]).collect()
+}
+
+// The groups of a feature's tasks, each with how far it is. None when one agent builds them all.
+pub fn group_rows<'a>(view: &'a BuildView, part: &BuildPart, asks: &[u32]) -> Vec<(&'a BuildTask, WorkRow)> {
+    let own = tasks_of(view, part).into_iter().filter(|t| t.group.is_some());
+    own.map(|t| (t, task_row(view, t, asks))).collect()
 }
 
 // What the review sent back to the build, and what you added to it later.
 pub fn later_rows(view: &BuildView, part: &BuildPart, asks: &[u32], fixes: bool) -> Vec<WorkRow> {
     let first = first_of(view, part).map(|t| t.n);
     let tasks = tasks_of(view, part).into_iter();
-    let own = tasks.filter(|t| mends(t).is_none() && t.fix.is_some() == fixes && Some(t.n) != first);
+    let own =
+        tasks.filter(|t| mends(t).is_none() && t.fix.is_some() == fixes && t.group.is_none() && Some(t.n) != first);
     own.map(|t| task_row(view, t, asks)).collect()
 }
 
@@ -416,8 +421,8 @@ pub fn work_row(view: &BuildView, n: u32, asks: &[u32]) -> Option<WorkRow> {
     if let Some(part) = reviewed_at(view, n) {
         return review_row(view, part, asks);
     }
-    if let Some(part) = designed_at(view, n) {
-        return Some(design_row(view, part, asks).row);
+    if let Some(part) = planned_at(view, n) {
+        return Some(plan_row(view, part, asks).row);
     }
     let step = view.steps.iter().find(|s| s.n == n)?;
     let name = if step.kind == LOOK { LOOKING } else { &step.name };

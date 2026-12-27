@@ -5,12 +5,12 @@ import path from 'node:path';
 import { hhmm, notesPath } from '../../../../../shared/build/build.js';
 import { APP_VIEW } from '../../../../../shared/build/design.js';
 import { READ_SKETCH_GUIDE } from '../../../guides/guides.js';
-import { lookAt } from '../design/designFiles.js';
 import { planBrief } from './planning.js';
 import { factsOf, leftFeatures, leftTasks } from './result.js';
 import { featuresOf, stepsOf } from './features.js';
+import { TESTS } from './brief.js';
 import type { EngineBuild } from './runner.js';
-import { shotsDir } from './screens.js';
+import { shotsDir, sketchLines } from './screens.js';
 import type { EngineTask } from './types.js';
 
 // What the agents of the steps beside the tasks are told. Each starts fresh and built nothing itself.
@@ -51,11 +51,14 @@ async function pictures(b: EngineBuild, t: EngineTask) {
   const dir = shotsDir(b, t.n);
   await mkdir(dir, { recursive: true });
   return [
-    `Save the pictures as PNG files in ${dir}, and give them to review_done. The screens:`,
-    ...screens.map(
-      (s) =>
-        `- ${s.name} (id ${s.id}, ${APP_VIEW[s.app]}), states ${s.states.join(', ')}: ${s.version ? lookAt(b.home, b.design ?? '', s.id, s.version) : 'no sketch, so it only needs its pictures'}`,
-    ),
+    `Save the pictures as PNG files in ${dir}, named <screen id>.<state>.<light or dark>.png, as Compare does there. Then review_done finds them. When you cannot bring the app to a state, say there which one and why. The screens:`,
+    ...sketchLines(b, t.n, screens),
+    ...screens
+      .filter((s) => !s.version)
+      .map(
+        (s) =>
+          `- ${s.name} (id ${s.id}, ${APP_VIEW[s.app]}): no sketch, so it only needs its pictures. States: "filled"`,
+      ),
   ];
 }
 
@@ -67,6 +70,13 @@ function newTasks(b: EngineBuild, t: EngineTask) {
 
 const earlier = (b: EngineBuild, t: EngineTask) =>
   stepsOf(b.build, t.feature, 'review').filter((s) => s !== t && s.out && !s.out.problem);
+
+// Its bugs go to the builder of the group they are in.
+function groupLine(b: EngineBuild, t: EngineTask) {
+  const own = b.build.features.find((f) => f.id === t.feature)?.tasks ?? [];
+  const groups = b.build.tasks.flatMap((x) => (own.includes(x.n) && x.group ? [`"${x.group}"`] : []));
+  return groups.length ? ['', `Say for each bug which group of tasks it belongs to: ${groups.join(', ')}.`] : [];
+}
 
 async function reviewBrief(b: EngineBuild, t: EngineTask) {
   const feature = featuresOf(b).find((f) => f.id === t.feature);
@@ -85,7 +95,7 @@ async function reviewBrief(b: EngineBuild, t: EngineTask) {
         `Test only this and what it can have broken.${commits ? ` The commits: ${commits}.` : ''} Then call review_done.`,
       ]
     : [
-        `Review the finished feature${feature?.name ? ` "${feature.name}"` : ''} in ${file}. You built none of it. ${commits ? `Read these commits: ${commits}. Then use` : 'Use'} every action in the real app, also what goes wrong and what must still be there after a restart. Take a picture of each screen in every state, light and dark, and compare it with its sketch.`,
+        `Review the finished feature${feature?.name ? ` "${feature.name}"` : ''} in ${file}. You built none of it. ${commits ? `Read these commits: ${commits}. Start with the changes, and read more of a file only where you have a question. Then use` : 'Use'} every action in the real app, also what goes wrong and what must still be there after a restart. Take a picture of each screen in every state, light and dark, and compare it with its sketch.`,
       ];
   return [
     ...first,
@@ -94,6 +104,9 @@ async function reviewBrief(b: EngineBuild, t: EngineTask) {
     '',
     'Leave out matters of taste, and check that each problem is real. Then:',
     ...RULES,
+    ...groupLine(b, t),
+    '',
+    `Look at the tests in these commits too. ${TESTS} Delete a new test that this rule does not ask for, and write one that is missing yourself.`,
     '',
     `Find everything in this one round. Call review_done with what you fixed, what goes back, what goes on the Board and what the user must decide. ${DONE}`,
   ].join('\n');

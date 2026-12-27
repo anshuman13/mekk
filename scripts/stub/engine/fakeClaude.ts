@@ -151,7 +151,7 @@ class FakeClaude extends ScriptedClaude {
     return 'It builds refunds.';
   }
 
-  // The Designer: two tasks for each feature, and a sketch for the one with a page.
+  // The Planner: two tasks for each feature, and a sketch for the one with a page.
   private async plan(text: string) {
     const file = /Then write (\S+):$/m.exec(text)?.[1] ?? '';
     const parts = [
@@ -212,17 +212,22 @@ class FakeClaude extends ScriptedClaude {
 
   // The review of the page fixes something small itself and sends a bug back. The ones after it find nothing.
   private async review(text: string) {
-    const dir = /^Save the pictures as PNG files in (\S+), and/m.exec(text)?.[1];
-    const screens = [...text.matchAll(/^- .+ \(id ([\w-]+), .+?\), states ([^:]+):/gm)].map(([, id, states]) => ({
-      id,
-      pictures: this.pictures(`${dir}/${id}`, states.split(', ')),
-    }));
+    const dir = /^Save the pictures as PNG files in (\S+), named/m.exec(text)?.[1];
+    const screens = [...text.matchAll(/^- .+ \(id ([\w-]+), .+?\): .*States: ("[^"]+"(?:, "[^"]+")*)/gm)].map(
+      ([, id, states]) => ({
+        id,
+        pictures: this.pictures(
+          `${dir}/${id}`,
+          [...states.matchAll(/"([^"]+)"/g)].map((m) => m[1]),
+        ),
+      }),
+    );
     const first =
       Boolean(dir) && text.startsWith('Review the finished feature') && !existsSync(path.join(this.cwd, POLISH));
     if (first) this.write(POLISH, 'export const spacing = 8;\n');
     const report = {
       fixed: first ? ['The button stood too close to the items.'] : [],
-      bugs: first ? [BUG] : [],
+      bugs: first ? [{ text: BUG }] : [],
       board: first ? [{ title: IDEA, text: 'Customers want to show what is broken.' }] : [],
       undecided: [],
       screens,

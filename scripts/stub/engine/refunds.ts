@@ -1,4 +1,4 @@
-// The refunds of a made-up shop as data: the tasks in Backlog, what the Designer added to each when its turn came, what the
+// The refunds of a made-up shop as data: the tasks in Backlog, what the Planner added to each when its turn came, what the
 // agents said and how the build ended.
 import type { ReadyTask } from '../../../server/src/board/builds';
 import type { BuildNeeds, ChatEvent } from '../../../shared/protocol';
@@ -12,7 +12,7 @@ const backlog = (id: string, title: string, text: string): ReadyTask => ({
   sketches: 0,
 });
 
-// The last one is small enough to go without a Designer.
+// The last one is small enough to go without a Planner.
 export const BACKLOG = [
   backlog(
     'button',
@@ -78,7 +78,10 @@ export const PLANNED: Record<string, Planned> = {
     decided: ['A refund has a key that the payment provider knows, so a second try pays nothing.'],
     screens: ['list'],
     tasks: [
+      '### The server',
       'Send the money back. `payments/refund.ts`, in test mode.',
+      '### The page of staff',
+      'After: The server',
       'The list page. `staff/refunds.tsx`, oldest first.',
       'Approve and refuse. `staff/answer.ts`, both on each row.',
       'Notes on a refund. A line for the customer with each answer.',

@@ -280,7 +280,10 @@ function feature(text = agreed, state: Partial<Build> = {}, unplanned = false) {
   mkdirSync(path.join(root, path.dirname(FEATURE)), { recursive: true });
   writeFileSync(path.join(root, FEATURE), text);
   const one = { id: 'sort', name: 'Sort the list', spec: FEATURE, tasks: unplanned ? [] : [1] };
-  start(unplanned ? [] : [one.name], { features: [{ ...one, ...(unplanned && { unplanned }) }], ...state });
+  start(unplanned ? [] : (state.tasks?.map((t) => t.text) ?? [one.name]), {
+    features: [{ ...one, ...(unplanned && { unplanned }) }],
+    ...state,
+  });
 }
 const planned = `${agreed}\n## Tasks\n- [ ] The server sorts. \`list.ts\`.\n- [ ] The button. \`page.ts\`.\n`;
 const piece = (name: string) => (a: Agent) => {
@@ -306,23 +309,85 @@ test('a feature is planned when it starts, and one agent builds all its tasks', 
   expect(prompts[0].text).toContain('The user agreed on this:\n\n# Sort the list');
   const [built, next] = prompts.filter((p) => p.session === 's2');
   expect(built.text).toStartWith(`Build the feature in ${path.join(root, FEATURE)}.`);
-  expect(next.text).toContain('Checked and committed. Now do "The button".');
+  expect(next.text).toContain('Checked and committed. Now do "The button" in ');
   expect(commits()).toEqual(['The server sorts', 'The button']);
   expect(file(FEATURE).match(/- \[x\]/g)).toHaveLength(2);
 });
 
-test('an agent that had to compact hands the rest of its feature to a new one', async () => {
+test('an agent whose chat was shortened goes on with the next task', async () => {
+  let keep: string | undefined;
   script.push((a) => {
+    keep = a.host.task?.keep();
     a.host.setSession({ compacting: true });
     a.host.setSession({ compacting: false });
     return piece('list.ts')(a);
   }, piece('page.ts'));
   feature(planned);
   await status('done');
-  expect(prompts.map((p) => p.session)).toEqual(['s1', 's2']);
-  expect(prompts[1].text).toStartWith('Build the feature in');
-  expect(runner.state.tasks[0].tries.map((t) => t.result as string)).toEqual(['handed', 'done']);
+  expect(prompts.map((p) => p.session)).toEqual(['s1', 's1']);
+  expect(keep).toStartWith(`Keep what the next tasks of ${path.join(root, FEATURE)} need`);
+  expect(runner.state.tasks[0].tries.map((t) => t.result as string)).toEqual(['done']);
   expect(commits()).toEqual(['The server sorts', 'The button']);
+});
+
+const grouped = `${agreed}
+## Tasks
+### Server
+- [ ] The rule. \`rule.ts\`.
+- [ ] The answer. \`list.ts\`.
+### Page
+After: Server
+- [ ] The button. \`page.ts\`.
+`;
+
+test('each group of tasks has a builder, and a bug goes back to the one that built its group', async () => {
+  let refused = '';
+  script.push(
+    (a, text) => {
+      writeFileSync(path.join(root, FEATURE), grouped.replace('After: Server', 'After: Mail'));
+      refused = a.handIn(text);
+      writeFileSync(path.join(root, FEATURE), grouped);
+      return a.handIn(text);
+    },
+    () => undefined,
+    piece('rule.ts'),
+    piece('list.ts'),
+    piece('page.ts'),
+    (a, text) => a.handIn(text, { bugs: [{ text: 'It sorts backwards', group: 'Server' }] }),
+    piece('fix.ts'),
+    (a, text) => a.handIn(text),
+  );
+  feature(agreed, { final: true }, true);
+  await status('done');
+  expect(refused).toContain('"Page" comes after "Mail"');
+  expect(runner.state.tasks.map((t) => [t.group, t.after, t.tries.length])).toEqual([
+    ['Server', undefined, 1],
+    ['Page', [1], 1],
+    [undefined, undefined, 1],
+  ]);
+  expect(prompts.filter((p) => p.session === 's2').map((p) => p.text.slice(0, 24))).toEqual([
+    'Build the group "Server"',
+    'Checked and committed. N',
+    'The review found these b',
+  ]);
+  expect(prompts.find((p) => p.session === 's3')?.text).toStartWith('Build the group "Page"');
+  expect(commits().slice(0, 3)).toEqual(['The rule', 'The answer', 'The button']);
+});
+
+test('a group that starts over goes on after what is ticked', async () => {
+  script.push(piece('rule.ts'), () => undefined, piece('list.ts'), piece('page.ts'));
+  const all = [
+    { text: 'Sort the list: Server', files: [], group: 'Server' },
+    { text: 'Sort the list: Page', files: [], group: 'Page', after: [1] },
+  ];
+  const tasks = newBuild(all, 1).tasks.map((t, i) => ({ ...t, group: all[i].group }));
+  feature(grouped, { tasks, features: [{ id: 'sort', name: 'Sort the list', spec: FEATURE, tasks: [1, 2] }] });
+  await waitFor(() => expect(prompts).toHaveLength(2), { timeout: 8000 });
+  runner.send({ kind: 'start_over', task: 1 });
+  await status('done');
+  expect(prompts.map((p) => p.session)).toEqual(['s1', 's1', 's2', 's3']);
+  expect(file(FEATURE).match(/- \[x\]/g)).toHaveLength(3);
+  expect(commits()).toEqual(['The rule', 'The answer', 'The button']);
 });
 
 test('the build commits what a review fixed itself, and its recap says so', async () => {

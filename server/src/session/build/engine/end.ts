@@ -74,8 +74,8 @@ function gave({ kind, out }: EngineTask, screens: ComparedScreen[]) {
   return screens.length ? `${found}. It looked at ${plural(screens.length, 'screen')}` : found;
 }
 
-// A feature that is planned is one task, whose agent does what the feature's own file lists.
-function planned(d: Draft, t: EngineTask, { screens = [] }: StepOut) {
+// A feature that is planned is one task, or one for each group, whose agent does what the feature's own file lists.
+function planned(d: Draft, t: EngineTask, { screens = [], groups = [] }: StepOut) {
   const f = d.b.features.find((x) => x.id === t.feature);
   if (!f || !waitsForPlan(f)) return;
   f.unplanned = undefined;
@@ -87,7 +87,15 @@ function planned(d: Draft, t: EngineTask, { screens = [] }: StepOut) {
   f.screens = [...new Set([...(f.screens ?? []), ...screens.map((s) => s.id)])];
   const own = (d.b.screens ?? []).filter((s) => f.screens?.includes(s.id)).map((s) => screenLine(d.b, s.name));
   const under = [...(own.length ? [`Screens: ${own.join(', ')}`] : []), ...(f.text ? [`What: ${f.text}`] : [])];
-  add(d, { text: f.name, files: [], feature: f.id, planned: true, under, ...(f.afterStop && { afterStop: true }) });
+  const one = {
+    files: [],
+    feature: f.id,
+    planned: true as const,
+    under,
+    ...(f.afterStop && { afterStop: true as const }),
+  };
+  if (!groups.length) return add(d, { text: f.name, ...one });
+  for (const group of groups) add(d, { text: `${f.name}: ${group.name}`, group, ...one });
 }
 
 // As the spec names a screen, with the approved version when it is drawn.
@@ -111,7 +119,7 @@ function fixes(d: Draft, t: EngineTask, out: StepOut, detail: string) {
     add(d, { text, files: [], feature: t.feature, ...chatOf(d, t), ...(detail && { detail }) });
   }
   // One fix for each agent that built something wrong, with all that is wrong there.
-  const left = (out.findings ?? []).map((f) => ({ f, ...chatOf(d, t, f.built) }));
+  const left = (out.findings ?? []).map((f) => ({ f, ...chatOf(d, t, builtBy(d, t, f)) }));
   for (const chat of new Set(left.map((x) => x.chat))) {
     const [first, ...more] = left.filter((x) => x.chat === chat).map((x) => x.f);
     const text = fixText(first.text);
@@ -121,10 +129,16 @@ function fixes(d: Draft, t: EngineTask, out: StepOut, detail: string) {
   }
 }
 
+// The task whose agent built the group the review named.
+function builtBy(d: Draft, t: EngineTask, f: NonNullable<StepOut['findings']>[number]) {
+  const own = d.b.features.find((x) => x.id === t.feature)?.tasks ?? [];
+  return f.built ?? d.b.tasks.find((x) => f.group && x.group === f.group && own.includes(x.n))?.n;
+}
+
 // You want a problem fixed that the review left.
 export function fixAgain(d: Draft, t: EngineTask, f: NonNullable<StepOut['findings']>[number]) {
   f.task = fixText(f.text);
-  add(d, { text: f.task, files: [], feature: t.feature, ...chatOf(d, t, f.built), ...askedNow(d) });
+  add(d, { text: f.task, files: [], feature: t.feature, ...chatOf(d, t, builtBy(d, t, f)), ...askedNow(d) });
 }
 
 function lookedAt(d: Draft, t: EngineTask, s: EngineScreen, got: ComparedScreen) {

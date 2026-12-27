@@ -9,6 +9,9 @@ type Permission = Extract<PendingRequest, { kind: 'permission' }>;
 export const requestText = (r: PendingRequest) =>
   r.kind === 'permission' ? r.detail?.split('\n')[0] || r.title : (r.questions[0]?.question ?? 'It has a question');
 
+export const whyAsked = (r: PendingRequest) =>
+  r.kind === 'permission' ? { why: r.reason ?? 'the provider gave no reason' } : {};
+
 // Whole, as the tool gets it: a long command or edit is never cut.
 function inputOf({ input }: Permission) {
   if (typeof input.command === 'string') return input.command;

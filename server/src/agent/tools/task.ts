@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DESIGN_STATES, DESIGN_THEMES } from '../../../../shared/build/design.js';
+import { DESIGN_THEMES } from '../../../../shared/build/design.js';
 import type { TaskLink } from '../types.js';
 import { boardTool } from './data.js';
 import { defineTool, type Tool } from './tool.js';
@@ -60,12 +60,14 @@ export const taskBlockedTool = defineTool({
 const pictures = z
   .array(
     z.object({
-      state: z.enum(DESIGN_STATES),
+      state: z.string().min(1).max(200).describe('The name of the state in the sketch.'),
       theme: z.enum(DESIGN_THEMES),
       file: z.string().describe('The path of the PNG.'),
     }),
   )
-  .max(8);
+  .max(200)
+  .optional()
+  .describe('Only pictures that Compare did not save in the folder you were given.');
 
 const said = (max: number) => z.string().min(1).max(max);
 
@@ -83,14 +85,25 @@ const reviewDoneTool = defineTool({
   description: 'The review is finished. Mekk checks and commits what you fixed.',
   schema: {
     fixed: z.array(said(300)).describe('What you fixed yourself, each in words the user knows.'),
-    bugs: z.array(said(1000)).describe('What goes back to the build agent: what fails, when, and where in the code.'),
+    bugs: z
+      .array(
+        z.object({
+          text: said(1000).describe('What fails, when, and where in the code.'),
+          group: said(200).optional().describe('The group of tasks it belongs to, when the feature has groups.'),
+        }),
+      )
+      .describe('What goes back to the build agent.'),
     board: z
       .array(z.object({ title: said(100), text: said(1000) }))
       .describe('What goes on the Board, each as a task in words the user knows.'),
     undecided: z.array(said(500)).describe('What the user must decide, each as a question with your suggestion.'),
     screens: z
       .array(
-        z.object({ id: z.string(), pictures, problem: said(500).optional().describe('Why pictures are missing.') }),
+        z.object({
+          id: z.string(),
+          pictures,
+          problem: said(500).optional().describe('Which states have no picture, and why.'),
+        }),
       )
       .describe('An entry for every screen you were given.'),
   },

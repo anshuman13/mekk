@@ -283,6 +283,8 @@ data class BuildTask(
     // What it does and how it is checked, in markdown.
     val what: String = "",
     val subtasks: List<Subtask> = emptyList(),
+    // The group of its feature's tasks that its agent builds. None when one agent builds them all.
+    val group: String? = null,
     val done: String = "",
     val notBuilt: NotBuilt? = null
 )

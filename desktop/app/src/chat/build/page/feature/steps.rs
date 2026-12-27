@@ -1,4 +1,4 @@
-// The steps of a feature that one agent builds whole: Design, Build and Review as rows on its page, and what stands on the
+// The steps of a feature that has its own file: Plan, Build and Review as rows on its page, and what stands on the
 // page of the first two. The chat of the step's agent stands at the right. review.rs has the page of the third.
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -107,8 +107,8 @@ impl BuildPage {
         (!rows.is_empty()).then(|| section(title, None, c).child(kit::list(rows, inset, c)))
     }
 
-    // Its sketches and what its agent decided.
-    pub(super) fn design_body(
+    // Its sketches and what the Planner decided.
+    pub(super) fn planned_body(
         &self,
         view: &BuildView,
         part: &BuildPart,
@@ -149,7 +149,7 @@ impl BuildPage {
             .flex_col()
             .gap(tokens::SPACE_24)
             .child(
-                Self::page_top("Design", worked(step.into_iter().flat_map(|s| &s.tries)), c)
+                Self::page_top(rules::PLANNED, worked(step.into_iter().flat_map(|s| &s.tries)), c)
                     .children(problem.map(|why| div().child(why))),
             )
             .children(self.question_panel(view, c, cx))
@@ -160,6 +160,10 @@ impl BuildPage {
 
     // The tasks of the feature's own file, in their order. A feature of one task has none to list.
     pub(super) fn pieces(t: &BuildTask, c: &Colors) -> Option<Div> {
+        Self::piece_list(t, c).map(|list| section("Tasks", None, c).child(list))
+    }
+
+    fn piece_list(t: &BuildTask, c: &Colors) -> Option<Div> {
         let now = t.subtasks.iter().position(|s| !s.done);
         let rows = t.subtasks.iter().enumerate().map(|(i, s)| {
             let at = match s.done {
@@ -167,12 +171,54 @@ impl BuildPage {
                 false if now == Some(i) && t.state == TaskState::Building => Mark::Working,
                 false => Mark::Waiting,
             };
-            let el = kit::still_row(("build-piece", i)).debug_selector(move || format!("build-piece-{i}"));
+            let id = format!("build-piece-{}-{i}", t.n);
+            let el = kit::still_row(SharedString::from(id.clone())).debug_selector(move || id);
             let word = rules::status(at, None).to_owned();
             state_row(el, mark(at, c), &s.name, String::new(), word, c).into_any_element()
         });
         let rows: Vec<_> = rows.collect();
         let inset = kit::ROW_PAD + MARK + tokens::SPACE_12;
-        (!rows.is_empty()).then(|| section("Tasks", None, c).child(kit::list(rows, inset, c)))
+        (!rows.is_empty()).then(|| kit::list(rows, inset, c))
+    }
+
+    // The same with each group's tasks under its name. A group that has started opens the page with its builder's chat.
+    // n: the task of the open page.
+    pub(super) fn groups(
+        view: &BuildView,
+        groups: &[(&BuildTask, WorkRow)],
+        n: u32,
+        c: &Colors,
+        cx: &Context<Self>,
+    ) -> Vec<Div> {
+        let one = |(t, row): &(&BuildTask, WorkRow)| {
+            let at = t.n;
+            let why = t
+                .why
+                .clone()
+                .filter(|_| row.mark == Mark::Waiting && !rules::over(view));
+            let word = why.unwrap_or_else(|| rules::status(row.mark, row.word).to_owned());
+            let end = div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(tokens::SPACE_4)
+                .text_size(tokens::TEXT_SMALL)
+                .text_color(c.fg_muted);
+            let end = if at == n || t.tries.is_empty() {
+                end.child(word)
+            } else {
+                let to = end
+                    .id(("build-group", at))
+                    .debug_selector(move || format!("build-group-{at}"))
+                    .cursor_pointer()
+                    .hover(|d| d.text_color(c.fg_strong))
+                    .child(word)
+                    .child(opens(c))
+                    .on_click(cx.listener(move |p, _, _, cx| p.open_task(at, cx)));
+                div().flex_none().child(to)
+            };
+            section(row.name.clone(), Some(end), c).children(Self::piece_list(t, c))
+        };
+        groups.iter().map(one).collect()
     }
 }

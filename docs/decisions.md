@@ -250,3 +250,5 @@ and each session reports its driver's capabilities, so another provider can be a
 **The server says what waits on the Board, with its words.** Both apps show its first row, so the Mac and the phone always agree, also about a build on another Mac. Only builds and plans made from tasks of the Board count, because a question of any other chat is not about a task here and stands on Home (27 Dec 2026).
 
 **Tests are for core logic only.** Agents had written over 4,000, many of screens, wording and list order, which slowed every push and caught little. What costs data, money or trust when it breaks keeps its tests, the rest has none (27 Dec 2026).
+
+**The Planner decides how many builders a feature gets, and a builder keeps its chat.** A new agent halfway a feature read everything again, which cost more than it saved. Now a chat is shortened at 350,000 tokens and the same builder goes on. Only a feature too large for one chat is split, into groups of tasks that touch the same code (27 Dec 2026).

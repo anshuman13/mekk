@@ -119,7 +119,7 @@ pub(super) fn open_row(id: impl Into<ElementId>, c: &Colors) -> Stateful<Div> {
 }
 
 // A heading with what stands at its end, over what is added to it.
-pub(super) fn section(label: &'static str, end: Option<Div>, c: &Colors) -> Div {
+pub(super) fn section(label: impl Into<SharedString>, end: Option<Div>, c: &Colors) -> Div {
     let head = div()
         .flex()
         .items_center()

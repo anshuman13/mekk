@@ -1,3 +1,4 @@
+import { oneLine } from '../../../../../shared/build/design.js';
 import type { FeatureState, StepKind } from '../../../../../shared/protocol.js';
 import { asking, closing, stuck, underway, weekFull, type Draft } from './draft.js';
 import type { EngineBuild } from './runner.js';
@@ -10,6 +11,22 @@ import type { Build, EngineFeature, EngineScreen, EngineTask } from './types.js'
 export const LATER = 'more';
 
 const own = (b: Build, f: EngineFeature) => b.tasks.filter((t) => f.tasks.includes(t.n));
+
+export const featureOfTask = (b: Build, n: number) => b.features.find((f) => f.tasks.includes(n));
+
+// The feature this task builds whole, or a group of its tasks. A fix is a task of its own.
+export function wholeOf(b: Build, n: number): EngineFeature | undefined {
+  const f = featureOfTask(b, n);
+  const t = b.tasks[n - 1];
+  if (!f?.spec || t.fix) return undefined;
+  return t.group || (f.tasks[0] === n && t.text === oneLine(f.name)) ? f : undefined;
+}
+
+const groupsOf = (b: Build, f: EngineFeature) => own(b, f).filter((t) => t.group && !t.fix);
+
+// No other group of its feature is still to be built, so its agent looks at the screens.
+export const isLastGroup = (b: Build, n: number) =>
+  groupsOf(b, featureOfTask(b, n) as EngineFeature).every((t) => t.n === n || t.step === 'done' || stuck(b, t));
 
 // You had what the search found and the build made taken out again.
 export const isRemoved = (f?: EngineFeature) => Boolean(f?.found?.out && !f.found.plan);
@@ -117,11 +134,13 @@ function follow(b: Build) {
   return { may, goesOn };
 }
 
-// The tasks that still start after the stop time: those you asked for since, with what they come after.
+// The tasks that still start after the stop time: those you asked for since and the other groups of a feature that has
+// started, with what they come after.
 export function mayAfterStop(b: Build) {
+  const begun = b.features.map((f) => groupsOf(b, f)).filter((all) => all.some((t) => t.tries.length));
   const wanted = b.tasks.flatMap((t) => {
     const { may, goesOn } = follow(b);
-    return t.afterStop && goesOn(t) ? [...may] : [];
+    return (t.afterStop || begun.some((all) => all.includes(t))) && goesOn(t) ? [...may] : [];
   });
   return [...new Set(wanted)];
 }

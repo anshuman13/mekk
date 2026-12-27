@@ -16,7 +16,8 @@ import type {
 } from '../../../server/src/session/build/engine/types';
 import { isOver } from '../../../server/src/session/build/engine/view';
 import { designOf, takePlanned } from '../../../server/src/session/build/engine/planning';
-import { featureSpec, wholeOf } from '../../../server/src/session/build/engine/whole';
+import { wholeOf } from '../../../server/src/session/build/engine/features';
+import { featureSpec } from '../../../server/src/session/build/engine/whole';
 import { builtDir, sentBackTask, versionPath } from '../../../shared/build/design';
 import { featureTasks, tickNext, withOneTask } from '../../../shared/build/featureFile';
 import { addTasks, finalCheck, markAside, tickTask } from '../../../shared/build/specTasks';
@@ -197,7 +198,7 @@ export class PlayedBuild {
     return t;
   }
 
-  // The Designer hands in: what it decided, its sketches and the tasks go in the file of the feature.
+  // The Planner hands in: what it decided, its sketches and the tasks go in the file of the feature.
   planned() {
     const { n, feature } = this.at;
     const f = this.b.build.features.find((x) => x.id === feature);
@@ -207,10 +208,8 @@ export class PlayedBuild {
     const list = (title: string, lines: string[]) => ['', `## ${title}`, ...lines.map((l) => `- ${l}`)];
     const sketched = plan.screens.map((id) => `${SKETCHES[id].name} (desktop): ${this.sketch(id)}`);
     const parts = [...list('Decided', plan.decided), ...list('Sketches', sketched)];
-    const tasks = list(
-      'Tasks',
-      plan.tasks.map((t) => `[ ] ${t}`),
-    );
+    const isTask = (line: string) => !/^(### |After: )/.test(line);
+    const tasks = ['', '## Tasks', ...plan.tasks.map((t) => (isTask(t) ? `- [ ] ${t}` : t))];
     save(file, `${[readFileSync(file, 'utf8').trim(), ...parts, ...tasks].join('\n')}\n`);
     const out = takePlanned(this.b, n);
     if (typeof out === 'string') throw new Error(out);
@@ -233,13 +232,13 @@ export class PlayedBuild {
   }
 
   private piece() {
-    const { n, fix } = this.at;
+    const { n, fix, group } = this.at;
     const f = wholeOf(this.b.build, n);
     const file = f && featureSpec(this.b, f);
     if (!f || !file) return this.done(n, fix ? FIXED : this.did[n]);
-    const text = tickNext(withOneTask(readFileSync(file, 'utf8'), f.name));
+    const text = tickNext(withOneTask(readFileSync(file, 'utf8'), f.name), group);
     save(file, text);
-    const all = featureTasks(text);
+    const all = featureTasks(text, group);
     const did = all.filter((t) => t.done);
     const said = DID[did.at(-1)?.name ?? ''];
     const next = all.find((t) => !t.done)?.name;

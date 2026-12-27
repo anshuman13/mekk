@@ -4,12 +4,13 @@ import io.github.anshuman13.tilework.plural
 import no.pradhan.agentview.nativeapp.chat.running.workTime
 import no.pradhan.agentview.nativeapp.net.BuildPart
 import no.pradhan.agentview.nativeapp.net.BuildStep
+import no.pradhan.agentview.nativeapp.net.BuildTask
 import no.pradhan.agentview.nativeapp.net.BuildTry
 import no.pradhan.agentview.nativeapp.net.EngineBuild
 
-// The design, build and review of a feature that one agent builds whole. The desktop has the same in feature/rules.rs.
+// The plan, build and review of a feature that has its own file. The desktop has the same in feature/rules.rs.
 
-private const val DESIGN = "Design"
+internal const val PLANNED = "Plan"
 private const val BUILD = "Build"
 
 // A step on the feature's page. under: how much of it there is, such as "2 of 3 tasks". Its row has the place 0 before
@@ -26,17 +27,18 @@ fun rowsBefore(b: EngineBuild, n: Int, asks: Set<Int>): List<WorkRow> {
 fun stepsOf(b: EngineBuild, part: BuildPart): List<BuildStep> =
     b.steps.filter { it.feature == part.id && it.kind in setOf("check", "review") }
 
-// The feature whose design this is.
-fun designedAt(b: EngineBuild, n: Int): BuildPart? = b.steps.firstOrNull { it.n == n && it.kind == PLAN }
+// The feature whose plan this is.
+fun plannedAt(b: EngineBuild, n: Int): BuildPart? = b.steps.firstOrNull { it.n == n && it.kind == PLAN }
     ?.let { s -> b.parts.firstOrNull { it.id == s.feature } }
 
 private fun firstOf(b: EngineBuild, part: BuildPart) = tasksOf(b, part).firstOrNull { it.fix == null }
 
-// The feature that this task builds whole.
+// The feature whose Build page this task has: the one that builds it whole, or its first group.
 fun wholeAt(b: EngineBuild, n: Int): BuildPart? =
     b.parts.firstOrNull { it.whole && n in it.tasks }?.takeIf { firstOf(b, it)?.n == n }
 
-// The step whose page has the row of this one: a fix is on that of the review, and what you added later on the build's.
+// The step whose page has the row of this one: a fix is on that of the review, and the other groups and what you added
+// later on the build's.
 fun stepOver(b: EngineBuild, n: Int): Pair<Int, String>? {
     val task = b.taskAt(n) ?: return null
     val part = b.parts.firstOrNull { it.whole && n in it.tasks }
@@ -53,11 +55,11 @@ private fun unstarted(b: EngineBuild, part: BuildPart, name: String): WorkRow {
     return WorkRow(0, name, if (gone != null) Mark.NotBuilt else Mark.Waiting, gone)
 }
 
-internal fun designRow(b: EngineBuild, part: BuildPart, asks: Set<Int>): StepRow {
+internal fun planRow(b: EngineBuild, part: BuildPart, asks: Set<Int>): StepRow {
     val step = b.steps.lastOrNull { it.kind == PLAN && it.feature == part.id }
     val sketches = b.screens.count { it.id in part.screens && it.drawing != null }
     return StepRow(
-        step?.let { stepRow(b, it, it.n in asks, DESIGN) } ?: unstarted(b, part, DESIGN),
+        step?.let { stepRow(b, it, it.n in asks, PLANNED) } ?: unstarted(b, part, PLANNED),
         if (sketches == 0) "" else plural(sketches, "sketch", "sketches")
     )
 }
@@ -87,16 +89,20 @@ internal fun builtRow(b: EngineBuild, part: BuildPart, asks: Set<Int>): StepRow 
 }
 
 fun stepRows(b: EngineBuild, part: BuildPart, asks: Set<Int>): List<StepRow> = listOfNotNull(
-    if (part.design) designRow(b, part, asks) else null,
+    if (part.design) planRow(b, part, asks) else null,
     builtRow(b, part, asks),
     StepRow(reviewRow(b, part, asks) ?: unstarted(b, part, REVIEW), "")
 )
 
+// The groups of a feature's tasks, each with how far it is. None when one agent builds them all.
+fun groupRows(b: EngineBuild, part: BuildPart, asks: Set<Int>): List<Pair<BuildTask, WorkRow>> =
+    tasksOf(b, part).filter { it.group != null }.map { it to taskRow(b, it, asks) }
+
 // What the review sent back to the build, or what you added to it later.
 fun laterRows(b: EngineBuild, part: BuildPart, asks: Set<Int>, fixes: Boolean): List<WorkRow> {
     val first = firstOf(b, part)?.n
-    return tasksOf(b, part).filter { it.fix?.task == null && (it.fix != null) == fixes && it.n != first }
-        .map { taskRow(b, it, asks) }
+    val later = tasksOf(b, part).filter { it.fix?.task == null && it.group == null && it.n != first }
+    return later.filter { (it.fix != null) == fixes }.map { taskRow(b, it, asks) }
 }
 
 // What the reviews of a feature fixed themselves.

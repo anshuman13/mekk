@@ -84,3 +84,20 @@ it('says which features were not started before the stop time, and builds them w
   p.finish(2);
   expect([p.b.status, ...states(p)]).toEqual(['done', 'done', 'done']);
 });
+
+const groups = [
+  { name: 'Server', after: [] },
+  { name: 'Page', after: ['Server'] },
+];
+
+it('builds the other groups of a feature that has started, also after the stop time', () => {
+  const p = two(20_000);
+  hands(p, { groups });
+  expect(texts(p)).toEqual(['First: Server', 'First: Page']);
+  expect(p.kinds(2)).toEqual([]);
+  p.at = 30_000;
+  p.finish(1);
+  expect(p.task(2).step).toBe('build');
+  p.finish(2);
+  expect([p.b.status, ...states(p)]).toEqual(['done', 'done', 'waiting']);
+});

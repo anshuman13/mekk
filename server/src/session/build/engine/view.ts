@@ -276,6 +276,7 @@ function taskView(b: EngineBuild, t: EngineTask, request: PendingRequest | undef
   return {
     n: t.n,
     text: t.text,
+    ...(t.group && !t.fix && { group: t.group }),
     state: taskState(b, t),
     ...(t.held && t.step === 'open' && { why: t.held }),
     ...(notBuilt && { notBuilt }),

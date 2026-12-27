@@ -5,6 +5,7 @@ import type {
   DesignScreen,
   DesignState,
 } from '../../../../../shared/build/design.js';
+import type { FeatureGroup } from '../../../../../shared/build/featureFile.js';
 import type { Settled } from './settled.js';
 import type { BuildDecision, BuildNeeds, FinalCheck, StepKind } from '../../../../../shared/protocol.js';
 
@@ -16,7 +17,7 @@ export type Try = {
   session?: string;
   start: number;
   end?: number;
-  // handed: its agent had to compact, so another one goes on with the next piece.
+  // handed: only in an older build, where another agent went on after one had to compact.
   result?: 'done' | 'lost' | 'replaced' | 'handed' | 'stopped';
 };
 
@@ -63,6 +64,8 @@ export type EngineTask = {
   files: string[];
   // The tasks that must be done before it starts.
   after?: number[];
+  // The group of its feature's tasks that its agent builds.
+  group?: string;
   // The names of the screens it changes.
   screens?: string[];
   // It only looked for more work, in a build from before that was a step.
@@ -118,12 +121,14 @@ export type StepOut = {
   // check: what the command gave, none when it did not run.
   result?: FinalCheck['result'];
   // review
-  // left: you left it as it is. built: the task that made what is wrong.
-  findings?: (FinalCheck['findings'][number] & { left?: true; built?: number })[];
+  // left: you left it as it is. built: the task that made what is wrong, and group the one the review named.
+  findings?: (FinalCheck['findings'][number] & { left?: true; built?: number; group?: string })[];
   checked?: string;
   unchecked?: string[];
   // plan: the screens it sketched.
   screens?: PlannedScreen[];
+  // plan: the groups of its tasks, none when one agent builds them all.
+  groups?: FeatureGroup[];
   // recap: by part what you can do now and how to try it, and what is left for you.
   parts?: { id: string; now: string; try?: string }[];
   left?: { task?: number; title: string; detail: string }[];
@@ -167,8 +172,8 @@ export type Adding = {
   afterStop?: true;
   // As in EngineTask.
   chat?: number;
-} & ( // under: what stands under it in the spec. planned: the feature is planned.
-  | { text: string; detail?: string; planned?: true; under?: string[] }
+} & ( // group: of its tasks, with the groups it comes after. // under: what stands under it in the spec. planned: the feature is planned.
+  | { text: string; detail?: string; planned?: true; under?: string[]; group?: FeatureGroup }
   | { screen: string; note: string; round: number; differences: CompareDifference[] }
 );
 
@@ -260,8 +265,8 @@ export type BuildEvent = { at: number; room?: number; week?: number } & (
   // place: its last subtask, which is done with it.
   | ({ kind: 'task_done'; summary: string; works?: string; commits: string[]; place?: number } & FromAgent)
   // A subtask is checked and committed. next: what its agent is told, as another one follows.
-  // place: the subtask, unless nothing new is done. over: that other one gets a new agent.
-  | ({ kind: 'subtask_done'; summary: string; works?: string; place?: number; next: string; over?: true } & FromAgent)
+  // place: the subtask, unless nothing new is done.
+  | ({ kind: 'subtask_done'; summary: string; works?: string; place?: number; next: string } & FromAgent)
   // The check of what its agent finished failed, or it could not be committed. The first line says why.
   | ({ kind: 'not_proven'; detail: string } & FromAgent)
   | ({ kind: 'task_blocked'; needs: Needs } & FromAgent)
@@ -271,8 +276,9 @@ export type BuildEvent = { at: number; room?: number; week?: number } & (
   | ({ kind: 'agent_ended'; session?: string; reason: string; passes: boolean } & FromAgent)
   // The provider cannot resume this session.
   | ({ kind: 'session_lost'; reason: string } & FromAgent)
-  // The agent waits for your permission, or without `what` no longer. alone: no other task can run beside it.
-  | ({ kind: 'asking'; what?: string; alone?: boolean } & FromAgent)
+  // The agent waits for your permission, or without `what` no longer. why: the reason its provider gave. alone: no other
+  // task can run beside it.
+  | ({ kind: 'asking'; what?: string; why?: string; alone?: boolean } & FromAgent)
   | ({ kind: 'silence' } & FromAgent)
   // With a task, its turn was cut off there and its process is gone. Without one, the limit is close.
   | ({ kind: 'limit'; until: number } & Partial<FromAgent>)
