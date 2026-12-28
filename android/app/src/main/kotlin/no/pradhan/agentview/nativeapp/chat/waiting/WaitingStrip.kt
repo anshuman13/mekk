@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonSize
+import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
@@ -138,5 +139,5 @@ private fun SendNow(hub: Hub, chat: String, message: WaitingMessage) {
         tapped = message.id
         hub.sendNow(message.id, chat) { tapped = null }
     }
-    Button(WaitingAction.SendNow.label, send, size = ButtonSize.Sm, enabled = !hub.readOnly)
+    IconBtn(WaitingAction.SendNow.icon, WaitingAction.SendNow.label, send, enabled = !hub.readOnly)
 }

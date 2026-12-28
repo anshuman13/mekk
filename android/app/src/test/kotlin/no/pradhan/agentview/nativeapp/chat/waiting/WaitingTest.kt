@@ -99,12 +99,12 @@ class WaitingTest {
             var session by mutableStateOf(SessionInfo(CHAT, CHAT, compacting = true))
             rule.setContent { AgentViewTheme("light") { WaitingStrip(fx.hub, CHAT, session) } }
             rule.onNodeWithText("Next: one").assertExists()
-            rule.onNodeWithText("Send now").assertDoesNotExist()
+            rule.onNodeWithContentDescription("Send now").assertDoesNotExist()
             session = session.copy(compacting = false)
             rule.onNodeWithText("2 waiting").assertExists()
-            rule.onNodeWithText("Send now").performClick()
+            rule.onNodeWithContentDescription("Send now").performClick()
             rule.waitUntil(WAIT_MS) { fx.sent.any { "\"a\"" in it } }
-            rule.onNodeWithText("Send now").assertDoesNotExist()
+            rule.onNodeWithContentDescription("Send now").assertDoesNotExist()
             rule.onNodeWithText("Next: one").performClick()
             assertEquals(Place(WAITING_ROUTE, CHAT), fx.hub.history.value.top)
         } finally {
