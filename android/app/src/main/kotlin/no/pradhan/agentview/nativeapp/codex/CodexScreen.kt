@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Banner
 import io.github.anshuman13.tilework.FloatingHeader
-import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.MoreButton
 import io.github.anshuman13.tilework.PageHeader
@@ -320,12 +319,13 @@ private fun PageLoading(nav: CodexNav, st: CodexState) = when {
 // The pages that have a name of their own.
 private val OWN_HEADER =
     listOf(
-        "meeting:", "series:", "person:", "wiki:", CARD_ROUTE, PROJECT_ROUTE, TASK_ROUTE, SAME_ROUTE, TOLD_ROUTE,
+        "meeting:", "series:", "person:", "wiki:", "job:", CARD_ROUTE, PROJECT_ROUTE, TASK_ROUTE, SAME_ROUTE,
+        TOLD_ROUTE,
         TASKS_ROUTE, SEARCH_ROUTE, NEED_ROUTE, PLAN_ROUTE, SLACK_AWAY
     )
 
 private fun ownHeader(nav: CodexNav, st: CodexState) = titledBelow(nav) ||
-    nav.extra in setOf("wiki", "review", SLACK.root) ||
+    nav.extra in setOf("wiki", "review", "jobs", SLACK.root) ||
     (st.loaded && nav.route != null && OWN_HEADER.any { nav.route.startsWith(it) })
 
 @Composable
@@ -348,7 +348,6 @@ private fun CodexHeader(
             onBack = nav.pop,
             trailing = note.takeIf { nav.route == null }
         ) {
-            pageAdd(hub, nav)?.invoke()
             if (menu != null) MoreButton { close -> menu(close) }
         }
     }
@@ -393,16 +392,6 @@ private fun pageMenu(
 private fun takeNotes(hub: Hub, nav: CodexNav, profile: String?, now: Long) {
     val row = newNotes(if (profile == PERSONAL) PERSONAL else WORK, now)
     if (hub.codex.add(row)) nav.push("meeting:${row.key}")
-}
-
-// The header's + on the pages that have something to add.
-private fun pageAdd(hub: Hub, nav: CodexNav): (@Composable () -> Unit)? {
-    val ask = { what: PageAsk -> hub.shell.pageAsk.value = what }
-    return when {
-        hub.readOnly || nav.route != null -> null
-        nav.page == Extra("jobs") -> { { IconBtn("add", "New routine", { ask(PageAsk.NewRoutine) }) } }
-        else -> null
-    }
 }
 
 // Their title stands under the bar.

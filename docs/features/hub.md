@@ -692,18 +692,15 @@ until you use his words.
   which gives new words to use or refuse. The last run is open from the start.
   After Run now the page asks Mordin every 5 seconds until the run has ended, so it is seen to start and to end. Keys are
   in [keyboard.md](keyboard.md#pages)
-- **Phone**: everything that runs by itself is on this page (`codex/jobs/RoutinesUi.kt`, groups and order in
-  `RoutinesLogic.kt`). First the routines, the failed ones on top with their next run and the first line of why, seven and then "Show N
-  more". Then In chats with the timers
-  and repeating checks agents set in open chats, by their next run (`GET /api/crons`, read when the page opens and when a
-  chat starts or ends a turn; a tap opens the chat). Last, "Show N off or finished" with the routines that are off and the
-  one-off ones that will not run again; one that failed stays on top for a day
-- **A phone row** says when in words, also for a cron line: "Weekdays 07:30", "Every half hour, 08 to 17"
-  (`ScheduleWords.kt`). A line that has no short words says Custom schedule, with the next run. A long press has Run now, Disable
-  and Delete
-- **The phone's form**: the header's +, one of the four presets of an empty list, and the settings rows and instructions
-  on a routine's page open it (`codex/jobs/RoutineFormUi.kt`): Instructions, Name (a new routine takes it from the first
-  sentence until you change it), Repeats, Day, Time, the push switch, Account (Auto runs on the profile's account) and
-  Allowed tools (`toggle-connector.json`). Nothing is saved before its button, and only what
-  changed is (`job-edit.json`). A one-off or cron schedule shows as Custom and stays unless Repeats is changed. Repo and
-  provider keep pickers of their own on the page. A run has Copy output, Search and Ask the agent (`run-ask.json`)
+- **Phone** (`codex/jobs/RoutinesUi.kt`, groups in `RoutinesLogic.kt`): the same groups, with Off for the routines that
+  are off and the one-off ones that will not run again; one that failed stays on top for a day. A row says when in words,
+  also for a cron line: "Weekdays 07:30", "Every half hour, 08 to 17" (`ScheduleWords.kt`). A line that has no short words
+  says Custom schedule. A long press has Run now, Turn off and Delete. Without any routine it has three to start from
+- **The phone's new routine** is a page (`codex/jobs/RoutineFormUi.kt`): what it does, Name (it takes the first sentence
+  until you change it), Repeats, Day, Time, Tells me, Runs as (Auto runs on the profile's account) and May use
+  (`toggle-connector.json`), with a warning for the browser. A proposed routine in a chat opens the same form as a sheet
+- **A routine's page on the phone** (`codex/jobs/JobPageUi.kt`) has why it failed with Ask Mordin to fix it, what it does,
+  its runs, the tasks it added and its settings, with Turn off and Run now or Stop at the foot. A press on what it does or
+  on a setting opens the form, and only what changed is saved (`job-edit.json`). A one-off or cron schedule shows as Custom
+  and stays unless Repeats is changed. The folder and the provider keep pickers of their own. A run opens with its output,
+  Copy output, a search and Ask about it (`run-ask.json`)

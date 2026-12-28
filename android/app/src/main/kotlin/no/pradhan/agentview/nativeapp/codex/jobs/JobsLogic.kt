@@ -170,21 +170,6 @@ fun heldUntil(j: Row, paused: List<SyncPaused>, now: Long) = paused.firstOrNull 
     it.scan == jobScan(j) && it.until > now
 }?.until
 
-// The When line of a routine's page: the schedule, then why the job is queued, when it runs next or that it does not.
-fun jobMeta(j: Row, own: List<Row>, paused: List<SyncPaused>, now: Long): String {
-    val next = j.long("next_run_at")
-    val queued = isQueued(j, own, now)
-    val held = if (queued) heldUntil(j, paused, now) else null
-    val extra = when {
-        held != null -> "Usage limit until ${clock(held)}"
-        queued || !isEnabled(j) -> null
-        !hasPrompt(j) -> NO_PROMPT.takeIf { own.firstOrNull()?.str("status") != "running" }
-        next != null -> "Next ${nextText(next, now)}"
-        else -> null
-    }
-    return listOfNotNull(describeSchedule(j.str("schedule")), extra).joinToString(" · ")
-}
-
 // An amount under half a cent shows as "<$0.01"; one under ten dollars keeps its cents.
 private const val HALF_CENT = 0.005
 private const val WHOLE_DOLLARS_FROM = 10
@@ -200,7 +185,7 @@ fun runTime(r: Row, now: Long): String? = r.long("started_at")?.let { nextText(i
 private const val MS_PER_SECOND = 1000.0
 private const val SECONDS_PER_MINUTE = 60
 
-// A run's second line: "Nothing new" for a quiet run that found nothing, then the duration and cost.
+// A run's second line: "Nothing new" for a quiet run that found nothing, then how long it took.
 fun runMeta(r: Row): String {
     if (r.str("status") == "running") return "Running"
     val start = r.long("started_at")
@@ -209,9 +194,8 @@ fun runMeta(r: Row): String {
     val dur = when { secs == 0L -> ""
         secs < SECONDS_PER_MINUTE -> "$secs s"
         else -> "${secs / SECONDS_PER_MINUTE} min ${secs % SECONDS_PER_MINUTE} s" }
-    val cost = r.str("cost")?.toDoubleOrNull()?.takeIf { it > 0 }?.let { money(it) }
     val quiet = r.str("status") == "ok" && r.str("output")?.startsWith("NOTHING NEW", ignoreCase = true) == true
-    return listOfNotNull(if (quiet) "Nothing new" else null, dur.ifEmpty { null }, cost).joinToString(" · ")
+    return listOfNotNull(if (quiet) "Nothing new" else null, dur.ifEmpty { null }).joinToString(" · ")
 }
 
 private const val RUN_OUTPUT_MAX = 6000

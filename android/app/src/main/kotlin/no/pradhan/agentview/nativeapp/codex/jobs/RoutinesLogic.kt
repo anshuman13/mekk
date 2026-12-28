@@ -1,13 +1,13 @@
 package no.pradhan.agentview.nativeapp.codex.jobs
 
 import kotlinx.serialization.Serializable
+import no.pradhan.agentview.nativeapp.codex.MINUTE_MS
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.atHour
 import no.pradhan.agentview.nativeapp.codex.clock
 import no.pradhan.agentview.nativeapp.codex.overview.SyncPaused
 import no.pradhan.agentview.nativeapp.codex.tasks.firstLine
 import no.pradhan.agentview.nativeapp.net.LiveChat
-import no.pradhan.agentview.nativeapp.sessions.metaLine
 import java.time.LocalDate
 
 // shared/chat/crons.ts ChatCron: a repeating check or timer an agent set in a chat. chat is the live chat's id.
@@ -20,7 +20,7 @@ data class OpenChat(val id: String, val title: String, val session: String, val 
 fun openChats(live: List<LiveChat>): List<OpenChat> =
     live.mapNotNull { c -> c.sessionId?.let { OpenChat(c.id, c.title, it, c.running) } }
 
-class RoutineNav(val onTask: (Row) -> Unit, val onOpen: (Row) -> Unit, val onChat: (String) -> Unit)
+class RoutineNav(val onBack: () -> Unit, val onOpen: (Row) -> Unit, val onChat: (String) -> Unit)
 
 data class ChatTimer(val chat: OpenChat, val cron: ChatCron)
 
@@ -73,42 +73,43 @@ fun routineGroups(
     )
 }
 
-// A row's muted line: a state that is not the usual one, and the rest.
-data class RoutineLine(val state: JobState?, val text: String)
+private const val MINUTES = 60
 
-fun routineLine(j: Row, own: List<Row>, paused: List<SyncPaused>, now: Long): RoutineLine {
-    val state = jobState(j, own, now)
+// "in 20 min", or when.
+fun timerTime(c: ChatCron, now: Long): String? {
+    val min = ((c.next ?: return null) - now + MINUTE_MS - 1) / MINUTE_MS
+    return if (min <= 0) "now" else if (min < MINUTES) "in $min min" else nextText(c.next, now)
+}
+
+// What a routine's row says: why it failed or when it runs, with the folder it works in, and its next run.
+fun routineEnds(j: Row, own: List<Row>, paused: List<SyncPaused>, now: Long): Pair<String, String?> {
+    val place = repoLabel(j.str("repo"))?.let { ", in $it" }.orEmpty()
+    val words = describeSchedule(j.str("schedule")) + place
+    val next = j.long("next_run_at")?.takeIf { it > now && isEnabled(j) && hasPrompt(j) }?.let { nextText(it, now) }
+    val said = when (jobState(j, own, now)) {
+        JobState.Running -> "Running now"
+        JobState.Queued -> heldUntil(j, paused, now)?.let { "Usage limit until ${clock(it)}" } ?: "Starts soon"
+        JobState.Failed -> runTitle(own.first()).takeIf { isEnabled(j) }
+        else -> NO_PROMPT.takeIf { isEnabled(j) && !hasPrompt(j) }
+    }
+    return (said ?: words) to next
+}
+
+// The result of a run on one line.
+fun runTitle(r: Row): String {
+    val line = firstLine(r.str("output"))
+    val ok = r.str("status") == "ok"
     return when {
-        state == JobState.Queued ->
-            RoutineLine(state, heldUntil(j, paused, now)?.let { "Usage limit until ${clock(it)}" } ?: "Starts soon")
-        state == JobState.Failed && !isFolded(j, own, now) -> {
-            val why = firstLine(own.first().str("output")).ifEmpty { describeSchedule(j.str("schedule")) }
-            RoutineLine(state, metaLine(nextRun(j, now), why))
-        }
-        isFinished(j, own, now) ->
-            RoutineLine(JobState.Failed.takeIf { failed(own) }, finishedLine(j, own, now))
-        state == JobState.Failed || state == JobState.Off ->
-            RoutineLine(JobState.Off, describeSchedule(j.str("schedule")))
-        !hasPrompt(j) && state != JobState.Running ->
-            RoutineLine(state, metaLine(describeSchedule(j.str("schedule")), NO_PROMPT))
-        else -> RoutineLine(state, metaLine(describeSchedule(j.str("schedule")), unusualNext(j, now)))
+        r.str("status") == "running" -> "Running"
+        ok && line.startsWith("NOTHING NEW", ignoreCase = true) -> "Nothing new"
+        line.isNotEmpty() -> line
+        else -> if (ok) "Done, without a reply" else "Stopped without a reason"
     }
 }
 
-// The next run, for a schedule that has no short words.
-private fun unusualNext(j: Row, now: Long) =
-    if (scheduleWords(j.str("schedule")) == null) nextRun(j, now) else null
-
-private fun nextRun(j: Row, now: Long) = j.long("next_run_at")?.let { "Next ${nextText(it, now)}" }
-
-fun timerLine(c: ChatCron, now: Long): String {
-    val at = when {
-        c.next == null -> null
-        c.next <= now -> "Due now"
-        else -> "${if (c.repeats) "Next" else "Once"} ${nextText(c.next, now)}"
-    }
-    return listOfNotNull(at, c.text.ifEmpty { null }).joinToString(" · ")
+fun usesLine(j: Row, servers: List<String>): String {
+    val labels = toolLabels(j.str("tools").orEmpty(), servers).map { if (it == "Chrome") "the browser" else it }
+    return (listOf("Tasks") + labels).joinToString(", ")
 }
 
-fun finishedLine(j: Row, own: List<Row>, now: Long): String =
-    own.firstOrNull()?.let { runTime(it, now) }?.let { "Ran $it" } ?: describeSchedule(j.str("schedule"))
+fun usesBrowser(tools: String?) = "browser" in toolIds(tools.orEmpty())

@@ -200,7 +200,7 @@ fun ExtraContent(
                     ops.review,
                     hub.readOnly,
                     WikiPageNav(pop, openChat, onTask, openMeeting, ask.takeUnless { hub.readOnly }),
-                    anchor
+                    anchor = anchor
                 )
             }
         }
@@ -210,14 +210,14 @@ fun ExtraContent(
             profile,
             now,
             actions,
-            RoutineNav(onTask, { push("job:${it.key}") }, openChat)
+            RoutineNav(pop, { push("job:${it.key}") }, openChat)
         )
         else -> {
             val j = st.jobs.firstOrNull { it.key == key && !it.deleted }
             if (j == null) {
                 EmptyState("This routine is gone", small = false)
             } else {
-                JobPageView(hub, st, j, now, actions, onTask)
+                JobPageView(hub, st, j, now, actions, onTask, pop)
             }
         }
     }

@@ -1,8 +1,12 @@
 package no.pradhan.agentview.nativeapp.codex.jobs
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,21 +18,24 @@ import io.github.anshuman13.tilework.ChoiceRow
 import io.github.anshuman13.tilework.FormSheet
 import io.github.anshuman13.tilework.Group
 import io.github.anshuman13.tilework.Hairline
-import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.SettingsRow
 import io.github.anshuman13.tilework.Sheet
 import io.github.anshuman13.tilework.TextField
 import io.github.anshuman13.tilework.TimeDialog
-import io.github.anshuman13.tilework.Toggle
 import io.github.anshuman13.tilework.Tokens
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.codex.DAYS_PER_WEEK
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.TaskActions
 import no.pradhan.agentview.nativeapp.settings.ChoiceSetting
+import no.pradhan.agentview.nativeapp.ui.FootButton
+import no.pradhan.agentview.nativeapp.ui.FootButtons
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
+import no.pradhan.agentview.nativeapp.ui.WhereHeader
 
-internal const val QUIET_TITLE = "Only push when it found something"
+private val TELLS = listOf("1" to "When it found something", "0" to "Every time")
 private const val PROMPT_LINES = 4
+internal const val BROWSER_WARNS = "It uses the browser with your pages signed in, and nobody watches."
 
 private enum class FormPicker { Account, Tools, Day, Time }
 
@@ -49,8 +56,7 @@ internal fun NewRoutineSheet(
     onCreate: (Row) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val rows = JobFields(provider = false, account = true, quiet = true, tools = true)
-    RoutineSheet(hub, FormLook("New routine", "Create", profile, rows, new = true), start, { _, form ->
+    RoutineSheet(hub, FormLook("New routine", "Create", profile, NEW_ROWS, new = true), start, { _, form ->
         onCreate(newRoutine(profile, form, System.currentTimeMillis()))
     }, onDismiss)
 }
@@ -64,6 +70,32 @@ internal fun EditRoutineSheet(hub: Hub, actions: TaskActions, job: Row, onDismis
     }, onDismiss)
 }
 
+// A new routine as a page. Nothing is saved before Make routine.
+@Composable
+internal fun NewRoutinePage(
+    hub: Hub,
+    profile: String,
+    start: RoutineForm,
+    onCreate: (Row) -> Unit,
+    onDone: () -> Unit
+) = Column(Modifier.fillMaxSize()) {
+    var form by rememberSaveable { mutableStateOf(start) }
+    BackHandler(onBack = onDone)
+    WhereHeader("sync", "Routines", onDone)
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        LargeTitle(form.name.ifBlank { "New routine" })
+        RoutineFields(hub, FormLook("", "", profile, NEW_ROWS, new = true), form) { form = it }
+    }
+    FootButtons(hub.shell.snackFloor) {
+        FootButton("Make routine", {
+            onCreate(newRoutine(profile, form, System.currentTimeMillis()))
+            onDone()
+        }, filled = true, enabled = form.ready)
+    }
+}
+
+private val NEW_ROWS = JobFields(provider = false, account = true, quiet = true, tools = true)
+
 @Composable
 private fun RoutineSheet(
     hub: Hub,
@@ -74,21 +106,27 @@ private fun RoutineSheet(
 ) {
     val from = rememberSaveable { start }
     var form by rememberSaveable { mutableStateOf(from) }
-    var picker by remember { mutableStateOf<FormPicker?>(null) }
-    val probe = rememberMcpProbe(hub)
-    val change = { to: RoutineForm -> form = to }
-    val pick = { to: FormPicker -> picker = to }
     FormSheet(look.title, look.action, form.ready, formEdits(from, form).isNotEmpty(), {
         onSave(from, form)
         onDismiss()
-    }, onDismiss) {
-        FormText(form, look.new, change)
-        ScheduleGroup(form, change, pick)
-        if (look.rows.quiet) {
-            Group { ListRow(QUIET_TITLE, toggle = Toggle(form.quiet) { change(form.copy(quiet = it)) }) }
+    }, onDismiss) { RoutineFields(hub, look, form) { form = it } }
+}
+
+// What it does, when it runs, when it tells you, what it may use and its account.
+@Composable
+private fun RoutineFields(hub: Hub, look: FormLook, form: RoutineForm, change: (RoutineForm) -> Unit) {
+    var picker by remember { mutableStateOf<FormPicker?>(null) }
+    val probe = rememberMcpProbe(hub)
+    val pick = { to: FormPicker -> picker = to }
+    FormText(form, look.new, change)
+    ScheduleGroup(form, change, pick)
+    if (look.rows.quiet) {
+        Group {
+            ChoiceSetting("Tells me", TELLS, if (form.quiet) "1" else "0") { change(form.copy(quiet = it == "1")) }
         }
-        AccessGroup(form, look, probe, pick)
     }
+    AccessGroup(form, look, probe, pick)
+    if (look.rows.tools && usesBrowser(form.tools)) Footnote(BROWSER_WARNS)
     picker?.let { FormPickerSheet(hub, it, form, look.profile, probe, change) { picker = null } }
 }
 
@@ -114,11 +152,11 @@ private fun AccessGroup(form: RoutineForm, look: FormLook, probe: McpProbe, onPi
     if (!look.rows.account && !look.rows.tools) return
     Group {
         if (look.rows.account) {
-            ValueRow("Account", accountLine(form.account)) { onPick(FormPicker.Account) }
+            ValueRow("Runs as", accountLine(form.account)) { onPick(FormPicker.Account) }
         }
         if (look.rows.account && look.rows.tools) Hairline()
         if (look.rows.tools) {
-            ValueRow("Allowed tools", toolsValue(form.tools, probe.names)) { onPick(FormPicker.Tools) }
+            ValueRow("May use", toolsValue(form.tools, probe.names)) { onPick(FormPicker.Tools) }
         }
     }
 }
@@ -133,7 +171,7 @@ private fun FormText(form: RoutineForm, new: Boolean, onChange: (RoutineForm) ->
         TextField(
             form.prompt,
             { onChange(if (new) form.told(it) else form.copy(prompt = it)) },
-            label = "Instructions",
+            label = "What it does",
             placeholder = "What should it do each time?",
             minLines = PROMPT_LINES
         )

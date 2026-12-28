@@ -391,6 +391,6 @@ private fun LibrarySheet(
             to.ask?.let {
                 ClaimTextSheet("Ask the Library", "", "Ask", close, "What do you want to know?", onSave = it)
             }
-        PageAsk.NewRoutine, null -> {}
+        null -> {}
     }
 }

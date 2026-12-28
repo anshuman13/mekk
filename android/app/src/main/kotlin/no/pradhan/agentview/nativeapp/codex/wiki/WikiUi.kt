@@ -104,6 +104,7 @@ fun WikiPageView(
     review: ReviewOps,
     readOnly: Boolean,
     nav: WikiPageNav,
+    modifier: Modifier = Modifier,
     anchor: String? = null
 ) {
     val rows = remember(st.facts, st.items, st.meetings, page) { PageRows(st, page) }
@@ -119,7 +120,7 @@ fun WikiPageView(
         delay(FLASH_MS)
         flash = null
     }
-    Column(Modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize()) {
         WhereHeader("book", "Library", nav.back) {
             if (!readOnly) RoundAction("plus", "Add a fact", { opens.over = PageOver.Add })
             val does = PageDoes(st.pages, actions, review, readOnly, nav)

@@ -287,6 +287,18 @@ class Api(
         return call(url("/api/assistant/draft/change").post(body.toString().toRequestBody(json)), slow).decodeToString()
     }
 
+    // Stops the run of a routine that is on its way.
+    suspend fun stopRoutine(profile: String, id: String) {
+        call(url("/api/assistant/jobs/stop?profile=$profile&id=${enc(id)}").post(ByteArray(0).toRequestBody(json)))
+    }
+
+    // New words for a routine that failed. They are saved once you use them.
+    suspend fun fixRoutine(profile: String, id: String): String {
+        val at = url("/api/assistant/jobs/fix?profile=$profile&id=${enc(id)}")
+        val said = call(at.post(ByteArray(0).toRequestBody(json)), slow).decodeToString()
+        return protocolJson.parseToJsonElement(said).jsonObject["words"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    }
+
     // format is the kind of summary, which the hub keeps with it. notes makes it from your notes.
     suspend fun readTranscript(
         profile: String,

@@ -9,8 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.anshuman13.tilework.Badge
-import io.github.anshuman13.tilework.BadgeTone
 import io.github.anshuman13.tilework.ChoiceRow
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.Group
@@ -31,18 +29,9 @@ import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.TaskActions
 import no.pradhan.agentview.nativeapp.codex.jobName
 import no.pradhan.agentview.nativeapp.net.McpServer
-import no.pradhan.agentview.nativeapp.net.Queued
 import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.ops.mcpHidden
 import no.pradhan.agentview.nativeapp.ops.mcpScope
-
-@Composable
-internal fun StateBadge(state: JobState) = when (state) {
-    JobState.Running -> Badge("Running", BadgeTone.Running)
-    JobState.Queued -> Badge("Waiting", BadgeTone.Waiting)
-    JobState.Failed -> Badge("Failed", BadgeTone.Failed)
-    JobState.Off -> Badge("Skipped", BadgeTone.Quiet)
-}
 
 fun toggleJob(hub: Hub, j: Row, on: Boolean) = hub.codex.update(
     j,
@@ -87,9 +76,9 @@ internal fun JobToolsSheet(
     val toggle = { id: String -> onTools(toggleConnector(tools, id).ifEmpty { null }) }
     val shown = probe.servers.orEmpty().filter { !mcpHidden(it.name, groups) }
     val known = listOf("browser") + shown.map { mcpToolId(it.name) }
-    Sheet(onDismiss, "Allowed tools", padded = false) {
+    Sheet(onDismiss, "May use", padded = false) {
         Group {
-            ChoiceRow("Chrome", checked = "browser" in picked, onClick = { toggle("browser") })
+            ChoiceRow("The browser", checked = "browser" in picked, onClick = { toggle("browser") })
             if (probe.servers == null && !probe.failed) {
                 Hairline()
                 ListRow("Loading servers…", muted = true)
@@ -222,25 +211,15 @@ internal fun JobMenu(
     hub: Hub,
     actions: TaskActions,
     j: Row,
-    canRun: Boolean?,
-    close: () -> Unit,
-    onEdit: (() -> Unit)? = null
+    canRun: Boolean,
+    close: () -> Unit
 ) {
     val on = isEnabled(j)
-    if (onEdit != null) {
-        MenuItem("Edit", "edit", {
-            close()
-            onEdit()
-        })
-    }
-    // Null where the page has its own Run now.
-    if (canRun != null) {
-        MenuItem("Run now", "play", {
-            close()
-            runJobNow(hub, actions, j)
-        }, enabled = canRun && !hub.readOnly)
-    }
-    MenuItem(if (on) "Disable" else "Enable", if (on) "circle-slash" else "play", {
+    MenuItem("Run now", "play", {
+        close()
+        runJobNow(hub, actions, j)
+    }, enabled = canRun && !hub.readOnly)
+    MenuItem(if (on) "Turn off" else "Turn on", if (on) "circle-slash" else "play", {
         close()
         toggleJob(hub, j, !on)
     })

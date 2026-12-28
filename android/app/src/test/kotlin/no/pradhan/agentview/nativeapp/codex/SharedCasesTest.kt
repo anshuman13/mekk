@@ -151,7 +151,6 @@ import no.pradhan.agentview.nativeapp.codex.jobs.RoutineForm
 import no.pradhan.agentview.nativeapp.codex.jobs.failedJobs
 import no.pradhan.agentview.nativeapp.codex.jobs.formEdits
 import no.pradhan.agentview.nativeapp.codex.jobs.heldUntil
-import no.pradhan.agentview.nativeapp.codex.jobs.jobMeta
 import no.pradhan.agentview.nativeapp.codex.jobs.jobState
 import no.pradhan.agentview.nativeapp.codex.jobs.money
 import no.pradhan.agentview.nativeapp.codex.jobs.newRoutineFields
@@ -1680,7 +1679,6 @@ class SharedCasesTest {
             val runs = listOfNotNull(c.nullable("run")?.let { Row("runs", "r", "work", f = it.jsonObject) })
             val now = time(c.str("now"))
             assertEquals(c.str("name"), c.prim("state")?.content, jobState(job, runs, now)?.label)
-            assertEquals(c.str("name"), c.str("phone"), jobMeta(job, runs, emptyList(), now))
         }
     }
 

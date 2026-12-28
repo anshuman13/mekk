@@ -51,6 +51,10 @@ internal suspend fun Hub.syncResolved() {
 }
 
 // The timers the open chats have set.
+suspend fun Hub.stopRoutine(j: Row) = api.stopRoutine(j.profile, j.id)
+
+suspend fun Hub.fixRoutine(j: Row): String = api.fixRoutine(j.profile, j.id)
+
 suspend fun Hub.chatCrons(): List<ChatCron> = protocolJson.decodeFromString(api.get("/api/crons"))
 
 // The profile a new task or question goes to when the filter shows both.
