@@ -7,7 +7,7 @@ use gpui_kit::*;
 
 use super::tabs::{Look, Shown};
 use super::{Back, Forward, NewTab, ReopenTab, ToggleSidebar, frames};
-use crate::sidebar::{W, parts};
+use crate::sidebar::{W, list_w, parts};
 use crate::theme::kit::Tip as _;
 use crate::theme::menu::{self, Entry};
 use crate::theme::{Colors, Theme, kit, tokens};
@@ -31,6 +31,8 @@ pub struct Strip {
     pub recent: Vec<Look>,
     // A tab was closed that can come back.
     pub closed: bool,
+    // The width of the sidebar, none while it is hidden. The tabs begin where it ends.
+    pub side: Option<Pixels>,
 }
 
 pub enum Ask {
@@ -198,7 +200,7 @@ impl TitleBar {
 }
 
 impl Render for TitleBar {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         frames::drew("titlebar", cx);
         let c = Theme::of(cx).c;
         let recent = self.strip.recent.iter().enumerate().map(|(i, look)| {
@@ -237,6 +239,9 @@ impl Render for TitleBar {
         let new = Self::way("tab-new", "add", "New tab (⌘T)", true, Box::new(NewTab), &c);
         let looks = self.strip.tabs.iter().enumerate();
         let tabs: Vec<AnyElement> = looks.map(|(i, look)| self.tab(i, look, &c, cx)).collect();
+        // The buttons before the tabs keep their room beside a narrow sidebar.
+        let wide = window.viewport_size().width;
+        let start = self.strip.side.map_or(W, |side| list_w(side, wide).max(W));
         div()
             .id("titlebar")
             .relative()
@@ -245,7 +250,7 @@ impl Render for TitleBar {
             .items_center()
             .w_full()
             .h(H)
-            .pl(W)
+            .pl(start)
             .pr(tokens::SPACE_16)
             .bg(c.surf_chrome)
             .child(

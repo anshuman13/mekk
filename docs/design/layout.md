@@ -1,7 +1,7 @@
 # Layout and grid
 
 ## The window
-- The desktop window has a 42px strip of tabs, the sidebar (244px), the page and a 36px footer. It is at least 800 by 500px.
+- The desktop window has a 42px strip of tabs, the sidebar (244px until you drag its edge), the page and a 36px footer. It is at least 800 by 500px.
 - The strip, the sidebar and the footer share the chrome surface. The page is a panel on the page surface with rounded corners, a border and 8px
   beside it. The terminal and tool output are on the panel surface.
 - The chat lies over the page as a panel, 457 by at most 686px, on the card surface. As a page of its own it has the whole panel.

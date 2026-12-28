@@ -41,11 +41,14 @@ use crate::theme::{Theme, tokens};
 actions!(sidebar, [SelectPrev, SelectNext, OpenSelected]);
 
 const CONTEXT: &str = "Sidebar";
-// The list's width: at most 30% of a small window, so that the page beside it keeps the most of it.
+// The list's width until you drag its edge, and how far that goes.
 pub const W: Pixels = px(244.);
+const LEAST_W: Pixels = px(200.);
+const MOST_W: Pixels = px(420.);
 
-fn list_w(window: Pixels) -> Pixels {
-    W.min(window * 0.3)
+// At most 30% of a small window, so that the page beside it keeps the most of it.
+pub fn list_w(wide: Pixels, window: Pixels) -> Pixels {
+    wide.max(LEAST_W).min(MOST_W).min(window * 0.3)
 }
 
 // The page rows in sidebar order with their titles.
@@ -201,6 +204,8 @@ pub struct Sidebar {
     pub focus: FocusHandle,
     pub page: Page,
     pub shown: bool,
+    // As wide as you made it. `list_w` keeps it in bounds.
+    pub wide: Pixels,
     // The two sections, folded or not.
     pub mordin_folded: bool,
     pub sessions_folded: bool,
@@ -451,6 +456,7 @@ impl Sidebar {
             focus: cx.focus_handle(),
             page: Page::Chat,
             shown: true,
+            wide: px(Prefs::of(cx).sidebar_width),
             mordin_folded: Prefs::of(cx).mordin_folded,
             sessions_folded: Prefs::of(cx).sessions_folded,
             counts: BTreeMap::new(),
@@ -763,7 +769,16 @@ impl Sidebar {
 
     // In a window of that width.
     pub fn width(&self, window: Pixels) -> Pixels {
-        if self.shown { list_w(window) } else { px(0.) }
+        if self.shown { list_w(self.wide, window) } else { px(0.) }
+    }
+
+    // Its edge was dragged to `x`.
+    pub fn widen(&mut self, x: Pixels, cx: &mut Context<Self>) {
+        let wide = x.max(LEAST_W).min(MOST_W);
+        if self.wide != wide {
+            self.wide = wide;
+            cx.notify();
+        }
     }
 
     pub fn toggle(&mut self, cx: &mut Context<Self>) {
@@ -843,7 +858,7 @@ impl Render for Sidebar {
         if store.chats.settled && self.opened.as_deref() == Some(store.chat_id()) {
             self.opened = None;
         }
-        let list_w = list_w(window.viewport_size().width);
+        let list_w = list_w(self.wide, window.viewport_size().width);
         let settings = self.settings.clone().filter(|_| self.page.in_settings());
         let panel = self.shown.then(|| {
             if let Some(settings) = settings {

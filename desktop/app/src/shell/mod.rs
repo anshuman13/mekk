@@ -241,6 +241,9 @@ fn menus() -> [Menu; 2] {
     ]
 }
 
+// What moves while you drag the sidebar's edge.
+struct SideEdge;
+
 // Opens the window and wires the raise requests, the quick entry key and the bridge to it.
 pub fn run(dir: PathBuf, raises: async_channel::Receiver<Option<link::Target>>, cx: &mut App) {
     init(cx);
@@ -1804,6 +1807,39 @@ impl Shell {
 
     fn toggle_sidebar(&mut self, _: &ToggleSidebar, _: &mut Window, cx: &mut Context<Self>) {
         self.sidebar.update(cx, |s, cx| s.toggle(cx));
+        self.show_strip(cx);
+    }
+
+    // The edge between the sidebar at `side` and the page, which you drag. The width is kept when you let go.
+    fn side_edge(&self, side: Pixels, cx: &mut Context<Self>) -> Stateful<Div> {
+        div()
+            .id("sidebar-edge")
+            .debug_selector(|| "sidebar-edge".into())
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(side - tokens::SPACE_4)
+            .w(tokens::SPACE_8)
+            .cursor(CursorStyle::ResizeLeftRight)
+            .on_drag(SideEdge, |_, _, _, cx| cx.new(|_| Empty))
+            .on_drag_move(cx.listener(|s, e: &DragMoveEvent<SideEdge>, _, cx| {
+                s.sidebar.update(cx, |b, cx| b.widen(e.event.position.x, cx));
+                s.show_strip(cx);
+            }))
+            .on_mouse_up(MouseButton::Left, cx.listener(|s, _, _, cx| s.keep_width(cx)))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(|s, _, _, cx| s.keep_width(cx)))
+    }
+
+    fn keep_width(&self, cx: &mut Context<Self>) {
+        let sidebar_width = f32::from(self.sidebar.read(cx).wide);
+        if Prefs::of(cx).sidebar_width != sidebar_width {
+            let prefs = Prefs {
+                sidebar_width,
+                ..Prefs::of(cx).clone()
+            };
+            prefs.save(&self.dir);
+            prefs::apply(prefs, cx);
+        }
     }
 
     // Opens the page of the terminals, or leaves it for the page before.
@@ -2525,6 +2561,7 @@ impl Render for Shell {
             .child(self.titlebar.clone().cached(fixed().w_full().h(titlebar::H)))
             .child(
                 div()
+                    .relative()
                     .flex()
                     .flex_1()
                     .min_h_0()
@@ -2567,7 +2604,9 @@ impl Render for Shell {
                                     ),
                             )
                             .child(foot),
-                    ),
+                    )
+                    // Over both, so that it is found on either side of the line.
+                    .children((side > px(0.)).then(|| self.side_edge(side, cx))),
             )
             .children(over_page)
             .children(dims)

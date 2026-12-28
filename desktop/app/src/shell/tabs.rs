@@ -239,6 +239,7 @@ impl Shell {
             forward: self.trail.has(false),
             recent: self.tabs.recent.iter().skip(1).map(|(look, _)| look.clone()).collect(),
             closed: !self.tabs.closed.is_empty(),
+            side: Some(self.sidebar.read(cx)).filter(|s| s.shown).map(|s| s.wide),
         };
         self.titlebar.update(cx, |t, cx| t.show(strip, cx));
     }

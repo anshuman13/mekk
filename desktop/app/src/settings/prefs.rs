@@ -45,6 +45,8 @@ pub struct Prefs {
     // The sections of the sidebar.
     pub mordin_folded: bool,
     pub sessions_folded: bool,
+    // How wide the sidebar is, as far as the window has room for it.
+    pub sidebar_width: f32,
     // The cards at the right of a session.
     pub rail_hidden: bool,
     // The projects in Sessions you folded or opened, by folder.
@@ -71,6 +73,7 @@ impl Default for Prefs {
             macs: Vec::new(),
             mordin_folded: false,
             sessions_folded: false,
+            sidebar_width: 244.,
             rail_hidden: false,
             folds: BTreeMap::new(),
             files_shown: BTreeMap::new(),
