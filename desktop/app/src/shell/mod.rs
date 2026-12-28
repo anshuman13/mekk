@@ -656,6 +656,13 @@ impl Shell {
                 })
                 .detach();
             }),
+            cx.subscribe_in(&meetings, window, |s, _, ask: &meetings::AskMordin, window, cx| {
+                s.sidebar.update(cx, |s, cx| s.open_page(Page::Mordin, cx));
+                s.talk.update(cx, |t, cx| match &ask.profile {
+                    Some(profile) => t.ask(&ask.words, profile, cx),
+                    None => t.type_words(&ask.words, window, cx),
+                });
+            }),
             cx.subscribe_in(&meetings, window, |s, _, _: &meetings::StepBack, window, cx| {
                 if s.trail.has(true) {
                     s.travel(true, window, cx);
@@ -2368,7 +2375,10 @@ impl Render for Shell {
                 self.tasks.update(cx, |p, _| p.room = left);
                 self.tasks.clone().into_any_element()
             }
-            Page::Meetings => self.meetings.clone().into_any_element(),
+            Page::Meetings => {
+                self.meetings.update(cx, |p, _| p.room = left);
+                self.meetings.clone().into_any_element()
+            }
             Page::Wiki => self.wiki.clone().into_any_element(),
             Page::Memory => self.memory.clone().into_any_element(),
             Page::Board | Page::Projects => {

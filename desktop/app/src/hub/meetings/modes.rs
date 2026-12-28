@@ -1,18 +1,15 @@
-// The Meetings list's modes, each in its own file but the list, and the blocks of lines that a topic's history and the
-// parts of a person's page are made of, so one row draws them all.
+// The blocks of lines that the parts of a person's page are made of, so one row draws them all, and the menu and the ring
+// of a task.
 use std::rc::Rc;
 
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use hubstore::sync::{Row, text};
 
-use super::list::{Part, back_bar, group, header, icon_line, titled};
-use super::rules::people_of;
-use super::topics::{self, Kind};
-use super::{Meetings, View};
+use super::Meetings;
+use super::list::{Part, group, header, icon_line};
 use crate::hub::home::OpenTask;
-use crate::hub::long::in_column;
-use crate::hub::rows::{key, meeting_title};
+use crate::hub::look;
 use crate::hub::search::{self, Open};
 use crate::hub::tasks::actions::{self, Shift};
 use crate::hub::tasks::parts::task_title;
@@ -20,38 +17,13 @@ use crate::hub::wiki::index::ago;
 use crate::hub::wiki::rules::page_of;
 use crate::theme::Colors;
 use crate::theme::menu::Entry;
-use crate::theme::{Theme, kit, tokens};
+use crate::theme::{Theme, kit};
 use crate::time::{at_time, now_ms, when};
-
-// Who a decision can be raised with from the log.
-const RAISE_TO: usize = 6;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Mode {
-    List,
-    Load,
-    Week,
-}
-
-impl Mode {
-    pub const ALL: [Self; 3] = [Self::List, Self::Load, Self::Week];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::List => "List",
-            Self::Load => "Load",
-            Self::Week => "Week",
-        }
-    }
-}
 
 // What a click on a line does.
 #[derive(Clone)]
 pub enum To {
     Nothing,
-    Meeting(Row),
-    // A meeting at one of its decisions.
-    Decision(Row, String),
     Task(Row),
     Claim(Row),
     Link(String),
@@ -62,8 +34,6 @@ pub struct Line {
     pub meta: String,
     icon: Option<&'static str>,
     flag: Option<&'static str>,
-    // Something said in the meeting it opens, so it can become a task or a point.
-    said: bool,
     pub to: To,
 }
 
@@ -74,7 +44,6 @@ impl Line {
             meta: meta.into(),
             icon: None,
             flag: None,
-            said: false,
             to,
         }
     }
@@ -100,16 +69,6 @@ impl Line {
     pub fn claim(f: &Row, meta: impl Into<String>) -> Self {
         Self::new(text(f, "text"), meta, To::Claim(f.clone()))
     }
-
-    fn said(mut self) -> Self {
-        self.said = true;
-        self
-    }
-
-    fn icon(mut self, icon: &'static str) -> Self {
-        self.icon = Some(icon);
-        self
-    }
 }
 
 pub struct Block {
@@ -126,58 +85,7 @@ impl Block {
     }
 }
 
-fn from_meeting(m: &Row, at: i64, now: i64) -> String {
-    format!("{} \u{b7} {}", meeting_title(m), when(at, now))
-}
-
-// The questions and the history of the one topic that narrows the list.
-fn topic_blocks(topic: &str, meetings: &[Row], facts: &[Row], now: i64) -> Vec<Block> {
-    let asked = topics::questions(topic, meetings, now);
-    let asked = asked.into_iter().map(|q| {
-        let meta = from_meeting(&q.meeting, q.at, now);
-        Line::new(q.text, meta, To::Meeting(q.meeting)).said()
-    });
-    let events = topics::timeline(topic, meetings, facts, now).into_iter().map(|e| {
-        let (icon, to) = match e.kind {
-            Kind::Meeting => ("calendar", To::Meeting(e.row)),
-            Kind::Decision => ("check", To::Decision(e.row, e.text.clone())),
-            Kind::Claim => ("book", To::Claim(e.row)),
-        };
-        let l = Line::new(e.text, when(e.at, now), to).icon(icon);
-        if e.kind == Kind::Decision { l.said() } else { l }
-    });
-    let mut out = vec![Block::new("Open questions", asked), Block::new("History", events)];
-    out.retain(|b| !b.lines.is_empty());
-    out
-}
-
 impl Meetings {
-    // What the list shows above its meetings while one topic narrows it.
-    pub(super) fn history(&self, cx: &App) -> Rc<Vec<Block>> {
-        let topic = match self.topics.on.as_slice() {
-            [one] => one.clone(),
-            _ => String::new(),
-        };
-        self.history.get((self.hub.read(cx).stamp(), topic.clone()), || {
-            let hub = self.hub.read(cx);
-            if topic.is_empty() {
-                Vec::new()
-            } else {
-                topic_blocks(&topic, hub.rows("meetings"), hub.rows("facts"), now_ms())
-            }
-        })
-    }
-
-    pub(super) fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
-        self.mode = mode;
-        self.week.back = 0;
-        self.cursor = None;
-        self.opened.clear();
-        self.note.clear();
-        self.list.top();
-        cx.notify();
-    }
-
     // How many of a block's lines show.
     pub(super) fn shown_of(&self, b: &Block) -> usize {
         if self.opened.contains(&b.label) {
@@ -187,11 +95,9 @@ impl Meetings {
         }
     }
 
-    fn follow_line(&mut self, to: &To, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn follow_line(&mut self, to: &To, _: &mut Window, cx: &mut Context<Self>) {
         match to {
             To::Nothing => {}
-            To::Meeting(m) => self.go(View::Meeting(key(m)), window, cx),
-            To::Decision(m, said) => self.open_decision(key(m), said.clone(), window, cx),
             To::Task(r) => cx.emit(OpenTask(r.clone())),
             To::Claim(f) => {
                 let (kind, id) = match page_of(f) {
@@ -248,7 +154,7 @@ impl Meetings {
             .id(SharedString::from(format!("done-{id}")))
             .flex_none()
             .cursor_pointer()
-            .child(kit::check(done, c))
+            .child(look::ring(done, c))
             .on_click(cx.listener(move |p, _, _, cx| {
                 cx.stop_propagation();
                 let deed = if done {
@@ -281,10 +187,6 @@ impl Meetings {
                 .on_click(cx.listener(move |p, _, window, cx| p.follow_line(&to, window, cx)))
         };
         let entries = match &l.to {
-            To::Meeting(m) | To::Decision(m, _) if l.said => {
-                let near: Vec<String> = people_of(m).into_iter().take(RAISE_TO).collect();
-                Some(self.said_menu(&l.label, m, &near, cx))
-            }
             To::Task(r) => {
                 row = row.child(self.done_check(id, r, &c, cx));
                 Some(self.task_menu(r, cx))
@@ -314,31 +216,5 @@ impl Meetings {
             rows.push(Part::plain(self.all_row(&b.label, b.lines.len(), cx)));
         }
         Some(group(header(b.label.clone(), &c), rows, &c))
-    }
-
-    // A line as a row of its block's card in a long list.
-    pub(super) fn card_line(&self, b: &Block, i: usize, cx: &mut Context<Self>) -> AnyElement {
-        let c = Theme::of(cx).c;
-        let shown = self.shown_of(b);
-        let n = shown + usize::from(shown < b.lines.len());
-        let row = self.line_part(b, i, cx).draw(i, n, &c);
-        in_column(row, if i == 0 { tokens::SPACE_8 } else { px(0.) }).into_any_element()
-    }
-
-    pub(super) fn card_all(&self, b: &Block, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let i = self.shown_of(b);
-        let row = Part::plain(self.all_row(&b.label, b.lines.len(), cx));
-        in_column(row.draw(i, i + 1, &c), px(0.))
-    }
-
-    pub(super) fn card_label(&self, b: &Block, cx: &App) -> Div {
-        in_column(header(b.label.clone(), &Theme::of(cx).c), tokens::SPACE_24)
-    }
-
-    // The title over Load and Week, under the way back to the list.
-    pub(super) fn title_el(&self, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        titled(back_bar("Meetings", cx), kit::title_bar(self.mode.label(), None, &c))
     }
 }

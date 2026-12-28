@@ -1,6 +1,6 @@
-// The page of a meeting that is over: what was agreed, the tasks to approve and why there is no summary (page.rs), a
-// task's own dialogs (change.rs), a press on a sentence (sentence.rs) and the pages behind its words (parts.rs,
-// transcript.rs, follow_up.rs). What it says is in rules.rs.
+// The page of a meeting that is over: what was agreed and why there is no summary (page.rs), the tasks to approve (tasks.rs),
+// a task's own dialogs (change.rs), a press on a sentence (sentence.rs), what others do (parts.rs), what was said
+// (transcript.rs) and the text to everybody (follow_up.rs). What it says is in rules.rs.
 mod change;
 mod follow_up;
 mod page;
@@ -24,8 +24,8 @@ use crate::hub::rows::key;
 use crate::hub::undo::Change;
 use crate::net::unreached;
 use change::Changing;
-pub(super) use page::{DECIDED_KEY, card};
-use rules::{Look, Part, has_summary};
+pub(super) use page::DECIDED_KEY;
+use rules::{Look, has_summary};
 use sentence::Saying;
 pub(super) use transcript::Said;
 
@@ -43,6 +43,10 @@ pub struct After {
     // The meetings whose last look found nothing.
     nothing: HashSet<String>,
     changing: Option<Changing>,
+    // The meeting whose text to everybody is open.
+    pub writing: Option<String>,
+    // The search in what was said shows.
+    finding: bool,
     // The sentence whose menu is open, and what gives the keys to each sentence of a summary.
     saying: Option<Saying>,
     stops: RefCell<HashMap<(String, usize, usize), FocusHandle>>,
@@ -56,6 +60,8 @@ impl After {
     // What is open over a page goes with it.
     pub fn left(&mut self) {
         self.changing = None;
+        self.writing = None;
+        self.finding = false;
         self.saying = None;
         self.hit = None;
         self.stops.borrow_mut().clear();
@@ -167,19 +173,18 @@ impl Meetings {
             return;
         }
         self.after.looks.remove(k);
-        let on_page = self.open_key() == Some(k);
-        let here = on_page || self.view == View::Decisions;
+        let here = self.open_key() == Some(k);
         let summed = self.find(k, cx).is_some_and(|m| has_summary(&m));
         match got {
             Ok(0) => {
                 self.after.nothing.insert(k.to_string());
                 // Without a summary the page itself says it.
-                if here && (summed || !on_page) {
+                if here && summed {
                     self.say("Mekk found no recording", cx);
                 }
             }
             Ok(_) => {}
-            Err(e) if here && (summed || !on_page || unreached(&e)) => {
+            Err(e) if here && (summed || unreached(&e)) => {
                 self.say(format!("The summary could not be made: {e}"), cx);
             }
             Err(e) => log::warn!("no summary: {e}"),
@@ -203,25 +208,15 @@ impl Meetings {
         cx.notify();
     }
 
-    fn open_part_of(&mut self, k: &str, part: Part, window: &mut gpui_kit::Window, cx: &mut Context<Self>) {
-        self.go(View::Part(k.to_string(), part), window, cx);
-    }
-
     // What the bridge says of the open meeting.
     pub(super) fn after_state(&self, k: &str, cx: &gpui_kit::App) -> Value {
         let Some(m) = self.find(k, cx) else { return Value::Null };
-        let tasks = self.tasks_of(&m, cx);
-        let ticked = self.ticked(&m, cx).len();
         json!({
-            "tasks": tasks.len(),
-            "ticked": ticked,
-            "button": rules::Approve::of(tasks.len(), ticked, matches!(self.view, View::Part(_, Part::Tasks))).map(|b| b.label()),
             "looks": self.after.looks(k),
-            "nothing": self.after.nothing.contains(k),
-            "hit": self.after.hit,
-            "saying": self.after.saying.as_ref().map(|s| s.words.clone()),
-            "draft": self.draft.text(cx),
-            "changing": self.after.changing.as_ref().map(|ch| ch.state(cx)),
+            "waits": self.tasks_of(&m, cx).len(),
+            "ticked": self.ticked(&m, cx).len(),
+            "writing": self.after.writing.is_some().then(|| self.draft.text(cx)),
+            "changing": self.after.changing.as_ref().map(|c| c.state(cx)),
         })
     }
 }

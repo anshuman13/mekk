@@ -1,5 +1,5 @@
 // What the meetings decided, one group per meeting. An older decision knows the later one of its series that may have
-// changed it. The week draws its decisions from here; the pages of Decisions are in decided.rs.
+// changed it, and what you answered about that.
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
@@ -10,22 +10,23 @@ use hubstore::sync::{Row, text};
 use serde_json::json;
 
 use super::after::DECIDED_KEY;
-use super::find::held;
-use super::rules::{attends, decision_log, display_name, first_name, people_of, series_title, shares_guests};
+use super::find::{held, long_day};
+use super::rules::{attends, decision_log, display_name, people_of, series_title, shares_guests};
 use super::{Meetings, View};
-use crate::hub::long::card_row;
-use crate::hub::rows::{deleted, key, meeting_title};
+use crate::hub::look;
+use crate::hub::rows::{deleted, key, live, meeting_title};
 use crate::hub::tasks::actions::Deed;
 use crate::hub::tasks::search::parse_query;
 use crate::hub::undo::Change;
 use crate::hub::wiki::claims::{DecisionKey, decision_key, may_change, state, title_words};
 use crate::hub::wiki::never_store::never_store;
 use crate::hub::wiki::rules::{new_fact, new_page, next_sort, page_title, sections};
-use crate::theme::Colors;
-use crate::theme::kit::Tip as _;
-use crate::theme::menu::{self, Entry};
-use crate::theme::{Theme, kit, tokens};
-use crate::time::{day, now_ms, week_day};
+use crate::theme::menu::Entry;
+use crate::theme::{Theme, tokens};
+use crate::time::now_ms;
+use tilework_gpui::{Button, Modal};
+
+const CHANGED_W: Pixels = px(480.);
 
 // How long the decision a meeting was opened at stays marked.
 const MARKED: Duration = Duration::from_secs(2);
@@ -42,6 +43,8 @@ pub struct Said {
     pub text: String,
     low: String,
     pub newer: Option<Newer>,
+    // You said that a later one holds.
+    pub replaced: bool,
 }
 
 // The decisions of one meeting.
@@ -66,8 +69,29 @@ fn series_key(title: &str) -> String {
     }
 }
 
-// Newest meeting first.
-pub fn groups(meetings: &[Row]) -> Vec<Group> {
+// What you answered about a decision that may have changed is kept as a brief, so that every device has it. Its text says
+// which holds.
+const SETTLED: &str = "settled";
+pub const BOTH: &str = "both";
+pub const LATER: &str = "later";
+
+fn settled_id(meeting: &str, said: &str) -> String {
+    format!("{SETTLED}:{meeting}:{}", said.trim().to_lowercase())
+}
+
+pub fn settle(g: &Group, said: &str, holds: &str, now: i64) -> Change {
+    let id = settled_id(text(&g.meeting, "id"), said);
+    let row = brief_row(id, text(&g.meeting, "profile"), now);
+    Change::added("briefs", row, json!({ "kind": SETTLED, "text": holds, "deleted": 0 }))
+}
+
+// A row of briefs that holds something of yours.
+pub(super) fn brief_row(id: String, profile: &str, now: i64) -> Row {
+    crate::hub::undo::obj(json!({ "id": id, "profile": profile, "version": 0, "updated_at": now, "deleted": 0 }))
+}
+
+// The meetings that decided something, newest first. `briefs` has what you answered about their decisions.
+pub fn groups(meetings: &[Row], briefs: &[Row]) -> Vec<Group> {
     let mut out: Vec<Group> = Vec::new();
     for d in decision_log(meetings) {
         let k = key(&d.meeting);
@@ -75,6 +99,7 @@ pub fn groups(meetings: &[Row]) -> Vec<Group> {
             low: d.text.to_lowercase(),
             text: d.text,
             newer: None,
+            replaced: false,
         };
         match out.last_mut() {
             Some(g) if g.key == k => g.said.push(said),
@@ -95,7 +120,27 @@ pub fn groups(meetings: &[Row]) -> Vec<Group> {
         }
     }
     mark_changed(&mut out);
+    settled(&mut out, briefs);
     out
+}
+
+fn settled(groups: &mut [Group], briefs: &[Row]) {
+    let kept = live(briefs).filter(|b| text(b, "kind") == SETTLED);
+    let holds: HashMap<(&str, &str), &str> = kept
+        .map(|b| ((text(b, "profile"), text(b, "id")), text(b, "text")))
+        .collect();
+    if holds.is_empty() {
+        return;
+    }
+    for g in groups {
+        let (profile, id) = (text(&g.meeting, "profile"), text(&g.meeting, "id"));
+        for s in g.said.iter_mut().filter(|s| s.newer.is_some()) {
+            if let Some(holds) = holds.get(&(profile, settled_id(id, &s.text).as_str())) {
+                s.newer = None;
+                s.replaced = *holds == LATER;
+            }
+        }
+    }
 }
 
 // Finds for each decision the newest later one of its series that the Library's drift rule would hold against it.
@@ -178,15 +223,6 @@ pub fn decided_in(groups: &[Group], meetings: &[Row]) -> Vec<(usize, usize)> {
     own.flat_map(|(i, g)| (0..g.said.len()).map(move |j| (i, j))).collect()
 }
 
-// "Ada, Grace +1".
-pub(super) fn who(people: &[String]) -> String {
-    let two: Vec<String> = people.iter().take(2).map(|p| first_name(p)).collect();
-    match people.len() {
-        n if n > 2 => format!("{} +{}", two.join(", "), n - 2),
-        _ => two.join(", "),
-    }
-}
-
 fn low_words(t: &str) -> Vec<String> {
     t.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
@@ -254,7 +290,7 @@ impl Meetings {
     pub(super) fn log(&self, cx: &App) -> Rc<Log> {
         let (hub, now) = (self.hub.read(cx), now_ms());
         self.log.get(hub.stamp(), || Log {
-            groups: groups(&held(hub.rows("meetings"), now)),
+            groups: groups(&held(hub.rows("meetings"), now), hub.rows("briefs")),
         })
     }
 
@@ -279,18 +315,7 @@ impl Meetings {
         self.marked = Some((line, fade));
     }
 
-    pub(super) fn open_log_key(&mut self, k: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let log = self.log(cx);
-        let said = k.rsplit_once('#').and_then(|(of, j)| {
-            let g = log.groups.iter().find(|g| g.key == of)?;
-            Some((g, g.said.get(j.parse::<usize>().ok()?)?))
-        });
-        if let Some((g, s)) = said {
-            self.open_decision(g.key.clone(), s.text.clone(), window, cx);
-        }
-    }
-
-    fn add_to_library(&mut self, said: &str, m: &Row, cx: &mut Context<Self>) {
+    pub(super) fn add_to_library(&mut self, said: &str, m: &Row, cx: &mut Context<Self>) {
         if let Some(kind) = never_store(said) {
             return self.say(format!("Not saved: it contains {kind}"), cx);
         }
@@ -309,114 +334,79 @@ impl Meetings {
         Rc::new(vec![
             self.entry("Copy", "copy", copy, cx),
             self.entry("Open meeting", "arrow-right", open, cx),
-            self.entry("Add to Library", "book", add, cx),
+            self.entry("Put it in the Library", "book", add, cx),
         ])
     }
 
-    // The meeting's name, day and people over its decisions.
-    pub(super) fn log_group(&self, g: &Group, cx: &mut Context<Self>) -> Stateful<Div> {
-        let c = Theme::of(cx).c;
-        let (day, people) = (week_day(g.at, now_ms()), who(&g.people));
-        let meta = if people.is_empty() {
-            day
-        } else {
-            format!("{day} \u{b7} {people}")
+    // Over the page: a decision and the later one that may have changed it, with which of them holds.
+    pub(super) fn changed_el(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (k, said) = self.changed.clone()?;
+        let (c, log) = (Theme::of(cx).c, self.log(cx));
+        let g = log.groups.iter().find(|g| g.key == k)?;
+        let newer = g.said.iter().find(|s| s.text == said)?.newer.clone()?;
+        let later = log.groups.iter().find(|g| g.key == newer.meeting)?;
+        let one = |id: &'static str, of: &Group, words: &str| {
+            let (to, line) = (of.key.clone(), words.to_string());
+            look::tall(id, &c)
+                .mx_0()
+                .cursor_pointer()
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .min_w_0()
+                        .gap(tokens::SPACE_2)
+                        .child(
+                            div()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(c.fg_strong)
+                                .child(words.to_string()),
+                        )
+                        .child(look::fact(
+                            format!("{}, {}", of.title, long_day(of.at, now_ms())),
+                            c.fg_muted,
+                        )),
+                )
+                .on_click(cx.listener(move |p, _, window, cx| {
+                    p.changed = None;
+                    p.open_decision(to.clone(), line.clone(), window, cx);
+                }))
         };
-        let k = g.key.clone();
-        div()
-            .id(SharedString::from(format!("decisions-of-{}", g.key)))
-            .flex()
-            .items_center()
-            .gap(tokens::SPACE_8)
-            .min_h(tokens::H_TREE)
-            .px(tokens::SPACE_4)
-            .rounded(tokens::R_ROW)
-            .cursor_pointer()
-            .hover(|d| d.bg(c.card_hover))
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(c.fg_strong)
-                    .child(g.title.clone()),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .text_size(tokens::TEXT_SMALL)
-                    .text_color(c.fg_muted)
-                    .child(meta),
-            )
-            .when(g.people.len() > 2, |d| d.tip(g.people.join(", ")))
-            .on_click(cx.listener(move |p, _, window, cx| p.go(View::Meeting(k.clone()), window, cx)))
-    }
-
-    fn newer_el(&self, id: &str, newer: &Newer, c: &Colors, cx: &mut Context<Self>) -> Stateful<Div> {
-        let to = newer.clone();
-        div()
-            .id(SharedString::from(format!("newer-{id}")))
-            .flex()
-            .gap(tokens::SPACE_4)
-            .text_size(tokens::TEXT_SMALL)
-            .cursor_pointer()
-            .child(
-                div()
-                    .flex_none()
-                    .text_color(c.fg_muted)
-                    .child(format!("Decided again {}:", day(newer.at, now_ms()))),
-            )
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .text_color(c.accent)
-                    .child(newer.text.clone()),
-            )
-            .on_click(cx.listener(move |p, _, window, cx| {
-                cx.stop_propagation();
-                p.open_decision(to.meeting.clone(), to.text.clone(), window, cx);
+        let holds = |id: &'static str, label: &'static str, holds: &'static str| {
+            let (k, said) = (k.clone(), said.clone());
+            Button::new(id, label).on_click(cx.listener(move |p, _, _, cx| {
+                p.changed = None;
+                let log = p.log(cx);
+                if let Some(g) = log.groups.iter().find(|g| g.key == k) {
+                    let changes = vec![settle(g, &said, holds, now_ms())];
+                    p.run(
+                        Deed {
+                            said: label.into(),
+                            changes,
+                        },
+                        cx,
+                    );
+                }
             }))
-    }
-
-    pub(super) fn log_row(
-        &self,
-        g: &Group,
-        j: usize,
-        (first, last): (bool, bool),
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let c = Theme::of(cx).c;
-        let (id, s) = (said_key(g, j), &g.said[j]);
-        let entries = self.log_menu(g, &s.text, cx);
-        let newer = s.newer.as_ref().map(|n| self.newer_el(&id, n, &c, cx));
-        let at = id.clone();
-        let chosen = self.view == View::List && self.cursor.as_ref() == Some(&id);
-        let row = self
-            .stop(kit::row(SharedString::from(id.clone()), &c), cx)
-            .when(chosen, |d| kit::at(d, Some(&self.focus), &c))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(tokens::SPACE_2)
-                    .child(
-                        div()
-                            .line_clamp(3)
-                            .text_ellipsis()
-                            .text_color(if s.newer.is_some() { c.fg_muted } else { c.fg_strong })
-                            .child(s.text.clone()),
-                    )
-                    .children(newer),
-            )
-            .child(menu::button(&id, entries.clone()))
-            .on_click(cx.listener(move |p, _, window, cx| {
-                p.cursor = Some(at.clone());
-                p.open_log_key(&at, window, cx);
-            }));
-        let row = card_row(row.into_any_element(), first, last, Some(kit::ROW_PAD), &c);
-        menu::on_right_click(&id, row, entries)
+        };
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(tokens::SPACE_4)
+            .child(one("changed-old", g, &said))
+            .child(one("changed-new", later, &newer.text));
+        let close = cx.listener(|p, _, _, cx| {
+            p.changed = None;
+            cx.notify();
+        });
+        Some(
+            Modal::new("decision-changed", "This may have changed", close)
+                .width(CHANGED_W)
+                .focus(&self.focus)
+                .child(body)
+                .button(holds("changed-both", "Both hold", BOTH))
+                .button(holds("changed-later", "The later one holds", LATER).primary())
+                .into_any_element(),
+        )
     }
 }

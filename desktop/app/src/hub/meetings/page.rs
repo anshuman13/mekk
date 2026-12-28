@@ -1,39 +1,40 @@
-// One meeting under its held title. Before it and while it runs come Prep and the notes, after it the summary, the
-// decisions, the actions, the notes and the transcript. A part without content does not show; what can be added stands as
-// a button at the end.
+// A meeting before it and while it runs: what to talk about with ticks, then your notes, with its facts in the column
+// beside them. Join turns it to On now, and It is over leads to what came out of it.
 use std::rc::Rc;
 
-use gpui_kit::component::input::Textarea;
-use gpui_kit::component::text::TextView;
+use gpui_kit::component::Sizable;
+use gpui_kit::component::input::{Input, Textarea};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use hubstore::sync::{Row, text};
+use serde_json::json;
+use tilework_gpui::{Breadcrumbs, Button, Modal};
 
-use super::acts::add_line;
-use super::after::card;
-use super::after::rules::Part as Behind;
 use super::deeds::points_for;
-use super::groups::{calendar_url, join_url};
-use super::list::{Part, back_bar, group, header, titled, wrapped};
+use super::groups::{calendar_url, call_url};
 use super::rules::{
-    Prior, Question, State, actions_of, display_name, first_name, host, is_call, is_solo, links_of, list_of,
-    meeting_state, my_actions, open_questions, others_of, page_time, people_count, people_of, pins_of, prior_with,
-    starts, to_review,
+    Prior, Question, actions_of, display_name, ends, first_name, is_all_day, is_event, is_live_now, is_solo,
+    my_actions, open_questions, prior_with, starts, to_review,
 };
-use super::text::{NOTES_TEMPLATES, agenda_markdown, notes_template_chips, to_markdown};
-use super::{ACTIONS, Meetings, NOTES, View};
-use crate::hub::long::in_column;
+use super::talk::{self, Point};
+use super::text::{NOTES_TEMPLATES, notes_template_chips, to_markdown};
+use super::{ACTIONS, AskMordin, Meetings, NOTES, View};
+use crate::format::plural;
+use crate::hub::ask::rules::prepare;
+use crate::hub::look;
 use crate::hub::rows::{key, meeting_title, written};
 use crate::hub::tasks::parts::task_title;
-use crate::theme::kit::Tip as _;
+use crate::hub::undo::Change;
 use crate::theme::menu::{self, Entry};
-use crate::theme::{Theme, kit, tokens};
-use crate::time::{now_ms, week_day};
+use crate::theme::press::{filled, on, pill, press};
+use crate::theme::{Colors, Theme, kit, tokens};
+use crate::time::{at_time, clock, day, now_ms, when};
 
-// Between two parts of the page.
-const GAP: Pixels = tokens::SPACE_24;
-// The key of Prep among the groups that show all their rows.
-const PREP: &str = "Prep";
+const DIALOG_W: Pixels = px(480.);
+// A field's own room at its left, so that its text starts where the page does.
+const FIELD_PAD: Pixels = px(-11.);
+const MINUTE: i64 = 60_000;
+const SOON: i64 = 12 * 60 * MINUTE;
 
 // The last two meetings with the same people or title, and what is still open from them.
 pub struct Prep {
@@ -43,27 +44,23 @@ pub struct Prep {
     points: Vec<Row>,
 }
 
-impl Meetings {
-    // A row with something said in a meeting. It opens the meeting, at the line itself when that is a decision.
-    pub(super) fn said_in(
-        &self,
-        id: &str,
-        said: &str,
-        under: String,
-        m: &Row,
-        decision: bool,
-        cx: &mut Context<Self>,
-    ) -> kit::Stop {
-        let c = Theme::of(cx).c;
-        let (to, line) = (m.clone(), decision.then(|| said.trim().to_string()));
-        kit::stop(kit::row(SharedString::from(id.to_string()), &c), &c, cx)
-            .child(wrapped(said.to_string(), Some(under), &c))
-            .on_click(cx.listener(move |p, _, window, cx| match &line {
-                Some(line) => p.open_decision(key(&to), line.clone(), window, cx),
-                None => p.open_meeting(&to, window, cx),
-            }))
+fn minutes(ms: i64) -> String {
+    let n = (ms + MINUTE / 2) / MINUTE;
+    let (h, m) = (n / 60, n % 60);
+    match (usize::try_from(h).unwrap_or(0), usize::try_from(m).unwrap_or(0)) {
+        (0, m) => plural(m, "minute"),
+        (h, 0) => plural(h, "hour"),
+        (h, m) => format!("{} {}", plural(h, "hour"), plural(m, "minute")),
     }
+}
 
+// How long it takes and where, "30 minutes, video call".
+pub(super) fn length(m: &Row) -> Option<String> {
+    let (from, to) = (starts(m)?, ends(m)?);
+    (to > from && !is_all_day(m)).then(|| minutes(to - from))
+}
+
+impl Meetings {
     fn prep_of(&self, m: &Row, cx: &App) -> Rc<Prep> {
         self.prep.get((self.hub.read(cx).stamp(), key(m)), || {
             let meetings = self.meetings(cx);
@@ -80,69 +77,151 @@ impl Meetings {
         })
     }
 
-    pub(super) fn agenda_text(&self, m: &Row, cx: &App) -> String {
-        let prep = self.prep_of(m, cx);
-        let open = prep.prior.iter().flat_map(|p| p.open.iter().map(task_title));
-        let asked: Vec<String> = prep.questions.iter().map(|q| q.text.clone()).collect();
-        let raise = |r: &Row| {
-            let who = first_name(&display_name(text(r, "people")));
-            format!("{who}: {}", task_title(r))
-        };
-        let to_raise: Vec<String> = prep.points.iter().map(raise).collect();
-        agenda_markdown(m, &to_raise, &open.collect::<Vec<_>>(), &asked)
+    // Points to raise, then the open actions and the open questions of the times before, and your own.
+    fn talk_of(&self, m: &Row, cx: &App) -> Vec<Point> {
+        let mut found: Vec<(String, String)> = Vec::new();
+        if !is_solo(m) {
+            let (now, prep) = (now_ms(), self.prep_of(m, cx));
+            for r in &prep.points {
+                let who = first_name(&display_name(text(r, "people")));
+                found.push((task_title(r), format!("To bring up with {who}")));
+            }
+            let on = |m: &Row| starts(m).map(|s| day(s, now)).unwrap_or_default();
+            for p in &prep.prior {
+                for r in &p.open {
+                    let who = text(r, "assignee").trim();
+                    let who = if who.is_empty() {
+                        "You".to_string()
+                    } else {
+                        first_name(&display_name(who))
+                    };
+                    found.push((task_title(r), format!("{who} promised, {}", on(&p.meeting))));
+                }
+            }
+            for q in prep.questions.iter().filter(|q| !self.is_answered(q)) {
+                found.push((q.text.clone(), format!("Open since {}", on(&q.meeting))));
+            }
+        }
+        talk::talk(&found, &self.agenda_of(m))
     }
 
-    // What to know before the meeting: points to raise, then the open actions, open questions and decisions of the last
-    // two meetings with its people or title.
-    fn prep_el(&self, m: &Row, cx: &mut Context<Self>) -> Option<Div> {
-        let c = Theme::of(cx).c;
-        let now = now_ms();
-        let prep = self.prep_of(m, cx);
-        let Prep {
-            prior,
-            questions,
-            points,
-        } = &*prep;
-        let title = meeting_title(m);
-        let from = |what: &str, of: &Row| {
-            let day = starts(of).map(|s| week_day(s, now)).unwrap_or_default();
-            let of = meeting_title(of);
-            if of == title {
-                format!("{what} {day}")
-            } else {
-                format!("{what} {day} in {of}")
-            }
+    // What was written last counts until the row has it, so that two quick ticks both stay.
+    fn agenda_of(&self, m: &Row) -> String {
+        match &self.agenda {
+            Some((k, written)) if *k == key(m) => written.clone(),
+            _ => text(m, "agenda").to_string(),
+        }
+    }
+
+    pub(super) fn agenda_landed(&mut self, cx: &App) {
+        let landed = self
+            .agenda
+            .as_ref()
+            .is_some_and(|(k, written)| self.find(k, cx).is_none_or(|m| text(&m, "agenda") == written));
+        if landed {
+            self.agenda = None;
+        }
+    }
+
+    fn write_agenda(&mut self, m: &Row, agenda: String, cx: &mut Context<Self>) {
+        self.agenda = Some((key(m), agenda.clone()));
+        let edit = [Change::new("meetings", m, json!({ "agenda": agenda }))];
+        self.hub.update(cx, |h, cx| h.apply(&edit, cx));
+        cx.notify();
+    }
+
+    pub(super) fn add_talk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(m) = self.open_key().and_then(|k| self.find(k, cx)) else {
+            return;
         };
-        let raise_to = self.raise_to(m, None, cx);
-        let mut rows = self.point_rows(points, false, cx);
-        for (i, p) in prior.iter().enumerate() {
-            for (j, r) in p.open.iter().enumerate() {
-                let id = format!("prep-a{i}-{j}");
-                let under = from("Open since", &p.meeting);
-                let row = self.said_in(&id, &task_title(r), under, &p.meeting, false, cx);
-                rows.push(Part::with_menu(&id, row, self.action_menu(r, &p.meeting, cx)));
-            }
+        if let Some(agenda) = talk::add(&self.agenda_of(&m), &self.talking.text(cx)) {
+            self.write_agenda(&m, agenda, cx);
         }
-        for (i, q) in questions.iter().enumerate() {
-            let id = format!("prep-q{i}");
-            let row = self.said_in(&id, &q.text, from("Asked", &q.meeting), &q.meeting, false, cx);
-            rows.push(self.said_row(&id, row, &q.text, m, &raise_to, cx));
+        self.talking.clear(window, cx);
+    }
+
+    fn point_el(&self, m: &Row, i: usize, p: &Point, cx: &mut Context<Self>) -> AnyElement {
+        let c = Theme::of(cx).c;
+        let (id, done, of, words) = (format!("talk-{i}"), p.done, m.clone(), p.text.clone());
+        let tick = on(cx, move |p: &mut Self, _, cx| {
+            let agenda = talk::tick(&p.agenda_of(&of), &words, !done);
+            p.write_agenda(&of, agenda, cx);
+        });
+        let row = look::tall(SharedString::from(id.clone()), &c)
+            .debug_selector({
+                let id = id.clone();
+                || id
+            })
+            .cursor_pointer()
+            .child(kit::pick_mark(done, true, &c))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(if done { c.fg_muted } else { c.fg_strong })
+                    .child(p.text.clone()),
+            )
+            .children((!p.meta.is_empty()).then(|| look::fact(p.meta.clone(), c.fg_muted)))
+            .on_click(move |_, window, cx| tick(window, cx));
+        let to = self.raise_to(m, None, cx);
+        let mut entries: Vec<Entry> = self.said_menu(&p.text, m, &to, cx).iter().cloned().collect();
+        if p.own {
+            let (of, words) = (m.clone(), p.text.clone());
+            entries.push(
+                self.entry(
+                    "Take it away",
+                    "close",
+                    move |p, _, cx| {
+                        let agenda = talk::remove(&p.agenda_of(&of), &words);
+                        p.write_agenda(&of, agenda, cx);
+                    },
+                    cx,
+                )
+                .apart(),
+            );
         }
-        for (i, p) in prior.iter().enumerate() {
-            for (j, d) in p.decisions.iter().enumerate() {
-                let id = format!("prep-d{i}-{j}");
-                let row = self.said_in(&id, d, from("Decided", &p.meeting), &p.meeting, true, cx);
-                rows.push(self.said_row(&id, row, d, m, &raise_to, cx));
-            }
-        }
-        if rows.is_empty() {
-            return None;
-        }
-        let k = key(m);
-        let copy = kit::action("copy-agenda", "Copy agenda", "copy", &c)
-            .on_click(cx.listener(move |p, _, window, cx| p.go(View::Part(k.clone(), Behind::Agenda), window, cx)));
-        let rows = self.folded(PREP, rows, cx);
-        Some(group(header(PREP, &c).child(copy), rows, &c))
+        menu::on_right_click(&id, row, Rc::new(entries))
+    }
+
+    fn talk_el(&self, m: &Row, cx: &mut Context<Self>) -> Div {
+        let c = Theme::of(cx).c;
+        let rows: Vec<AnyElement> = self
+            .talk_of(m, cx)
+            .iter()
+            .enumerate()
+            .map(|(i, p)| self.point_el(m, i, p, cx))
+            .collect();
+        let adding = self.talk_open || !self.talking.text(cx).trim().is_empty();
+        let new = adding.then(|| {
+            let away = look::quiet("talk-away", "close", "Take it away", cx, |p, window, cx| {
+                p.talking.clear(window, cx);
+                p.talk_open = false;
+                p.focus.focus(window, cx);
+                cx.notify();
+            });
+            look::tall("talk-new", &c)
+                .child(kit::pick_mark(false, true, &c))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .ml(-tokens::SPACE_8)
+                        .child(Input::new(&self.talking.input).appearance(false).small()),
+                )
+                .child(away)
+        });
+        let add = look::round("talk-add", "add", "Add a point", cx, |p, window, cx| {
+            p.talk_open = true;
+            p.talking.input.update(cx, |i, cx| i.focus(window, cx));
+            cx.notify();
+        });
+        div()
+            .flex()
+            .flex_col()
+            .child(look::sect("Talk about", "", &c).child(div().flex_1()).child(add))
+            .children(rows)
+            .children(new)
     }
 
     // Shows a part that is empty, with the focus in its field.
@@ -157,10 +236,9 @@ impl Meetings {
         cx.notify();
     }
 
-    // The notes, which save by themselves. Empty ones show only before the meeting, or when asked for.
-    fn notes_el(&self, m: &Row, ahead: bool, cx: &mut Context<Self>) -> Option<Div> {
+    // The notes, which save by themselves, with headings to start from while they are empty.
+    pub(super) fn notes_el(&self, m: &Row, headed: bool, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
-        let empty = self.notes.text(cx).trim().is_empty();
         let clash = self.notes.line(
             "meeting-notes-line",
             text(m, "notes"),
@@ -169,215 +247,384 @@ impl Meetings {
             &c,
             cx,
         );
-        if empty && !ahead && clash.is_none() && !self.opened.contains(NOTES) {
-            return None;
-        }
-        let chips = empty.then(|| {
+        let chips = self.notes.text(cx).trim().is_empty().then(|| {
             let picks = Default::default();
-            div()
-                .flex()
-                .gap(tokens::SPACE_6)
-                .children(notes_template_chips(m, &picks).into_iter().map(|(k, _)| {
-                    let label = NOTES_TEMPLATES.iter().find(|t| t.0 == k).map_or(k, |t| t.1);
-                    kit::chip(SharedString::from(format!("template-{k}")), label, false, &c)
-                        .on_click(cx.listener(move |p, _, window, cx| p.use_template(k, window, cx)))
-                }))
-        });
-        let saved = self.saved.is_some().then(|| div().flex_none().child("Saved"));
-        let head = header("Notes", &c).children(saved).children(self.unmade_el(m, cx));
-        let field = kit::card(&c)
-            .p(tokens::SPACE_4)
-            .child(Textarea::new(&self.notes.input).appearance(false))
-            .children(clash);
-        Some(kit::group(head, field).children(chips))
-    }
-
-    // The meeting under its held title, before it is over.
-    pub fn page_list(&mut self, m: Row, cx: &mut Context<Self>) -> Div {
-        let notes = self.notes.input.focus_handle(cx);
-        self.page.set(vec![("page".to_string(), Some(notes))], None);
-        let head = self.head_el(&m, cx);
-        let list = self.page.view(cx.processor(move |p: &mut Self, _: usize, _, cx| {
-            in_column(p.page_el(&m, cx), tokens::SPACE_4)
-                .pb(tokens::SPACE_48)
-                .into_any_element()
-        }));
-        kit::held(head, list)
-    }
-
-    // Back, the title with Join, Copy and Calendar, and under it the time and who is in it.
-    fn head_el(&self, m: &Row, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let now = now_ms();
-        let join = join_url(m, now)
-            .map(|url| kit::primary("meeting-join", "Join", "play", &c).on_click(move |_, _, cx| cx.open_url(&url)));
-        let calendar = calendar_url(m).map(|url| {
-            kit::icon_button("meeting-calendar", "Open in calendar", "calendar", &c)
-                .tip("Open in calendar")
-                .on_click(move |_, _, cx| cx.open_url(&url))
-        });
-        let md = to_markdown(m, &actions_of(self.items(cx), m));
-        let copy = kit::icon_button("meeting-copy", "Copy as Markdown", "copy", &c)
-            .tip("Copy as Markdown")
-            .on_click(cx.listener(move |p, _, _, cx| p.copy(md.clone(), "Meeting", cx)));
-        let series = self.is_series(m, cx).then(|| {
-            let to = m.clone();
-            kit::button("open-series", "The whole series", &c)
-                .on_click(cx.listener(move |p, _, window, cx| p.open_series(&to, window, cx)))
-        });
-        let title = kit::title_bar(meeting_title(m), None, &c)
-            .children(join)
-            .children(series)
-            .child(copy)
-            .children(calendar);
-
-        let people = people_of(m);
-        let mut names: Vec<String> = Vec::new();
-        let mut entries: Vec<Entry> = Vec::new();
-        for p in &people {
-            let name = display_name(p);
-            let who = p.clone();
-            let open = move |pg: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
-                pg.go(View::Person(who.clone()), window, cx);
+            let chip = |k: &'static str| {
+                let label = NOTES_TEMPLATES.iter().find(|t| t.0 == k).map_or(k, |t| t.1);
+                press(
+                    format!("template-{k}"),
+                    label,
+                    |b| b.icon("add"),
+                    false,
+                    cx,
+                    move |p: &mut Self, window, cx| p.use_template(k, window, cx),
+                )
             };
-            entries.push(self.entry(name.clone(), "person", open, cx));
-            names.push(name);
-        }
-        let mut at = page_time(m, now);
-        let count = (!people.is_empty()).then(|| {
-            let label = people_count(people.len());
-            menu::count("meeting-people", label, names.join(", "), entries, c.fg_muted)
+            let chips = notes_template_chips(m, &picks).into_iter().map(|(k, _)| chip(k));
+            div().flex().pt(tokens::SPACE_12).gap(tokens::SPACE_8).children(chips)
         });
-        if count.is_some() && !at.is_empty() {
-            at.push_str(" \u{b7}");
-        }
-        let under = div()
-            .flex()
-            .items_center()
-            .text_color(c.fg_muted)
-            .child(div().min_w_0().truncate().child(at))
-            .children(count);
-        let title = div().flex().flex_col().child(title).child(under);
-        titled(back_bar(self.back_label(), cx), title)
-    }
-
-    fn summary_el(&self, m: &Row, cx: &App) -> Option<Div> {
-        let c = Theme::of(cx).c;
-        let summary = text(m, "summary").trim().to_string();
-        if summary.is_empty() {
-            return None;
-        }
-        let id = ElementId::Name(format!("summary-{}", key(m)).into());
-        let body = kit::card(&c)
-            .px(kit::ROW_PAD)
-            .py(tokens::SPACE_12)
-            .text_color(c.fg)
-            .child(TextView::markdown(id, summary));
-        Some(kit::group(header("Summary", &c), body))
-    }
-
-    fn decisions_el(&self, m: &Row, cx: &mut Context<Self>) -> Option<Div> {
-        let c = Theme::of(cx).c;
-        let decisions = list_of(text(m, "decisions"));
-        let raise_to = self.raise_to(m, None, cx);
-        let mut rows = Vec::new();
-        for (i, d) in decisions.iter().enumerate().filter(|(_, d)| !d.trim().is_empty()) {
-            let id = format!("decision-{i}");
-            let mut row = kit::still_row(SharedString::from(id.clone())).child(wrapped(d.clone(), None, &c));
-            if self.marked.as_ref().is_some_and(|(said, _)| said == d.trim()) {
-                row = self.page.mark(row).bg(c.accent_soft);
-            }
-            rows.push(self.said_row(&id, row, d, m, &raise_to, cx));
-        }
-        (!rows.is_empty()).then(|| group(header("Decisions", &c), rows, &c))
-    }
-
-    // What the others in the meeting said they would do.
-    pub(super) fn others_el(&self, m: &Row, cx: &mut Context<Self>) -> Option<Div> {
-        let c = Theme::of(cx).c;
-        let mut rows = Vec::new();
-        for (i, (who, what)) in others_of(m).iter().enumerate() {
-            let id = format!("other-{i}");
-            let row = kit::still_row(SharedString::from(id.clone()))
-                .child(wrapped(what.clone(), None, &c))
-                .child(kit::meta(display_name(who), c.fg_muted));
-            let to = self.raise_to(m, Some(who), cx);
-            rows.push(self.said_row(&id, row, what, m, &to, cx));
-        }
-        (!rows.is_empty()).then(|| card("They said they would", None, rows, &c))
-    }
-
-    // The documents of the meeting. Its call is behind Join.
-    pub(super) fn links_el(&self, m: &Row, cx: &App) -> Option<Div> {
-        let c = Theme::of(cx).c;
-        let mut rows = Vec::new();
-        for (i, (title, url)) in links_of(m).into_iter().filter(|(_, url)| !is_call(url)).enumerate() {
-            let row = kit::stop(kit::row(("link", i), &c), &c, cx)
-                .child(kit::lines(title, None, &c))
-                .child(kit::meta(host(&url).to_string(), c.fg_muted))
-                .on_click(move |_, _, cx| cx.open_url(&url));
-            rows.push(Part::plain(row));
-        }
-        (!rows.is_empty()).then(|| card("Links", None, rows, &c))
-    }
-
-    // Everything of the meeting but its title and transcript.
-    fn page_el(&self, m: &Row, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let state = meeting_state(m, now_ms());
-        let ahead = matches!(state, State::Upcoming | State::Live);
-        let all = actions_of(self.items(cx), m);
-
-        let mut pins = Vec::new();
-        for r in &pins_of(&all) {
-            pins.push(self.pin_row(r, &c, cx));
-        }
-        let mut mine = Vec::new();
-        for r in &my_actions(&all) {
-            mine.push(self.action_row(r, m, cx));
-        }
-        let adding = self.opened.contains(ACTIONS) || !self.action.text(cx).trim().is_empty();
-        if adding {
-            mine.push(Part::plain(add_line("action-field", "add", &self.action.input, &c)));
-        }
-        let mut review = Vec::new();
-        for r in &to_review(&all) {
-            review.push(self.review_row(r, m, cx));
-        }
-        let part = |label: &str, rows: Vec<Part>| (!rows.is_empty()).then(|| group(header(label, &c), rows, &c));
-
-        let prep = if ahead && !is_solo(m) {
-            self.prep_el(m, cx)
-        } else {
-            None
-        };
-        let notes = self.notes_el(m, ahead, cx);
-        let mut adds = Vec::new();
-        if !adding {
-            let add = kit::action("add-action", "Add an action", "add", &c);
-            adds.push(add.on_click(cx.listener(|p, _, window, cx| p.open_part(ACTIONS, window, cx))));
-        }
-        if notes.is_none() {
-            let add = kit::action("add-notes", "Write notes", "add", &c);
-            adds.push(add.on_click(cx.listener(|p, _, window, cx| p.open_part(NOTES, window, cx))));
-        }
-        let (first, last) = if ahead { (notes, None) } else { (None, notes) };
+        let saved = self.saved.is_some().then(|| look::fact("Saved", c.fg_muted));
+        let head = look::sect(if headed { "Notes" } else { "" }, "", &c)
+            .child(div().flex_1())
+            .children(saved)
+            .children(self.unmade_el(m, cx));
+        let field = Textarea::new(&self.notes.input)
+            .appearance(false)
+            .text_size(tokens::TEXT_READING)
+            .line_height(tokens::LINE_READING);
         div()
             .flex()
             .flex_col()
-            .gap(GAP)
-            .children(prep)
-            .children(first)
-            .children(self.summary_el(m, cx))
-            .children(part("Pinned", pins))
-            .children(self.decisions_el(m, cx))
-            .children(part("My actions", mine))
-            .children(part("To review", review))
-            .children(self.others_el(m, cx))
-            .children(last)
-            .children(self.links_el(m, cx))
-            .when(!adds.is_empty(), |d| {
-                d.child(div().flex().ml(-tokens::SPACE_4).gap(tokens::SPACE_4).children(adds))
-            })
+            .child(head)
+            .child(div().mx(FIELD_PAD).text_color(c.fg).child(field))
+            .children(clash)
+            .children(chips)
+    }
+
+    // The tasks of the meeting that are yours or wait for a yes, and the field that adds one.
+    pub(super) fn mine_el(&self, m: &Row, waiting: bool, cx: &mut Context<Self>) -> Option<Div> {
+        let c = Theme::of(cx).c;
+        let all = actions_of(self.items(cx), m);
+        let mut rows: Vec<AnyElement> = Vec::new();
+        let yours = my_actions(&all).into_iter().filter(super::after::rules::is_mine);
+        let waits = to_review(&all).into_iter().filter(|_| waiting);
+        for r in yours.chain(waits) {
+            rows.push(self.task_line(&r, m, cx));
+        }
+        let adding = self.opened.contains(ACTIONS) || !self.action.text(cx).trim().is_empty();
+        if adding {
+            let field = Input::new(&self.action.input).appearance(false).small();
+            rows.push(
+                look::tall("action-field", &c)
+                    .child(look::ring(false, &c))
+                    .child(div().flex_1().min_w_0().ml(-tokens::SPACE_8).child(field))
+                    .into_any_element(),
+            );
+        }
+        self.sect_el("Your tasks", rows, cx)
+    }
+
+    // A task of the meeting. It opens on Tasks.
+    pub(super) fn task_line(&self, r: &Row, m: &Row, cx: &mut Context<Self>) -> AnyElement {
+        let (c, now) = (Theme::of(cx).c, now_ms());
+        let id = format!("action-{}", key(r));
+        let done = text(r, "status") == "done";
+        let waits = matches!(text(r, "status"), "suggested" | "unassigned");
+        let due = at_time(r.get("at")).filter(|_| !done).map(|a| when(a, now));
+        let open = r.clone();
+        let accept = waits.then(|| {
+            let yes = r.clone();
+            press(
+                format!("accept-{}", key(r)),
+                "Add to my tasks",
+                pill,
+                false,
+                cx,
+                move |p: &mut Self, _, cx| {
+                    cx.stop_propagation();
+                    p.run(super::deeds::accept(&yes), cx);
+                },
+            )
+        });
+        let row = look::tall(SharedString::from(id.clone()), &c)
+            .cursor_pointer()
+            .child(self.done_check(&id, r, &c, cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(if done { c.fg_muted } else { c.fg_strong })
+                    .child(task_title(r)),
+            )
+            .children(due.map(|d| look::fact(d, c.fg_muted)))
+            .children(accept)
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(crate::hub::home::OpenTask(open.clone()))));
+        menu::on_right_click(&id, row, self.action_menu(r, m, cx))
+    }
+
+    // Mordin does not answer: the notes stay on this Mac until it does.
+    pub(super) fn kept_el(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let c = Theme::of(cx).c;
+        self.hub.read(cx).refused()?;
+        let hub = self.hub.clone();
+        let retry =
+            kit::button("meeting-retry", "Retry", &c).on_click(move |_, _, cx| hub.update(cx, |hub, cx| hub.sync(cx)));
+        let line = kit::notice(&c)
+            .child(kit::icon("warning", tokens::ICON, c.warn))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_color(c.fg_strong)
+                    .child("Your notes are kept here and sent when Mordin answers."),
+            )
+            .child(retry);
+        Some(div().flex_none().px(tokens::SPACE_8).pt(tokens::SPACE_8).child(line))
+    }
+
+    // The path over a meeting, its menu, and what can be done at the right.
+    pub(super) fn meeting_head(
+        &self,
+        title: String,
+        entries: Vec<Entry>,
+        ends: Vec<AnyElement>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let c = Theme::of(cx).c;
+        let path = Breadcrumbs::new("meetings-path").step(
+            "Meetings",
+            on(cx, |p: &mut Self, window, cx| p.up_to(&View::List, window, cx)),
+        );
+        let more = (!entries.is_empty()).then(|| menu::more("meeting-more", entries));
+        look::page_head(&c)
+            .child(kit::icon("calendar", tokens::ICON, c.fg_muted))
+            .child(div().min_w_0().child(path.here(title)))
+            .children(more)
+            .child(div().flex_1())
+            .children(ends)
+    }
+
+    pub(super) fn under_title(strong: String, rest: String, c: &Colors) -> Div {
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(tokens::SPACE_6)
+            .pt(tokens::SPACE_4)
+            .text_size(tokens::TEXT_SMALL)
+            .text_color(c.fg_muted)
+            .child(div().font_weight(FontWeight::MEDIUM).text_color(c.fg).child(strong))
+            .children((!rest.is_empty()).then(|| div().child(format!("\u{b7}  {rest}"))))
+    }
+
+    // The page's own column with the side column beside it, or under it where there is little room.
+    pub(super) fn columns(main: Div, side: Option<Div>, narrow: bool) -> Div {
+        div()
+            .flex()
+            .w_full()
+            .when(narrow, |d| d.flex_col())
+            .gap(tokens::SPACE_48)
+            .max_w(look::TEXT_W + px(348.) + tokens::SPACE_48)
+            .mx_auto()
+            .px(tokens::SPACE_48)
+            .pt(tokens::SPACE_24)
+            .pb(tokens::SPACE_48)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .max_w(look::TEXT_W)
+                    .child(main),
+            )
+            .children(side)
+    }
+
+    fn on_now(&self, m: &Row, now: i64) -> bool {
+        self.joined.contains(&key(m)) || (is_live_now(m, now) && !is_all_day(m) && !is_event(m))
+    }
+
+    fn before_menu(&self, m: &Row, cx: &Context<Self>) -> Vec<Entry> {
+        let of = m.clone();
+        let mut out = vec![self.entry(
+            "Copy as a list to talk about",
+            "copy",
+            move |p, _, cx| {
+                let words = talk::list_text(&meeting_title(&of), &p.talk_of(&of, cx));
+                p.copy(words, "List", cx);
+            },
+            cx,
+        )];
+        if let Some(url) = calendar_url(m) {
+            let link = url.clone();
+            out.push(self.entry("Open the calendar", "calendar", move |_, _, cx| cx.open_url(&url), cx));
+            out.push(self.entry(
+                "Copy link",
+                "link",
+                move |p, _, cx| p.copy(link.clone(), "Link", cx),
+                cx,
+            ));
+        }
+        let md = to_markdown(m, &actions_of(self.items(cx), m));
+        out.push(self.entry(
+            "Copy as text",
+            "copy",
+            move |p, _, cx| p.copy(md.clone(), "Meeting", cx),
+            cx,
+        ));
+        out.push(self.entry(
+            "Add a task",
+            "add",
+            |p, window, cx| p.open_part(ACTIONS, window, cx),
+            cx,
+        ));
+        if self.is_series(m, cx) {
+            let of = m.clone();
+            let like = move |p: &mut Self, window: &mut Window, cx: &mut Context<Self>| p.open_series(&of, window, cx);
+            out.push(self.entry("All meetings like this", "history", like, cx));
+        }
+        out.extend(self.delete_notes_entry(cx));
+        out
+    }
+
+    pub(super) fn delete_notes_entry(&self, cx: &Context<Self>) -> Option<Entry> {
+        (!self.notes.text(cx).trim().is_empty()).then(|| {
+            let ask = |p: &mut Self, _: &mut Window, cx: &mut Context<Self>| {
+                p.deleting = true;
+                cx.notify();
+            };
+            self.entry("Delete my notes", "trash", ask, cx).danger().apart()
+        })
+    }
+
+    pub(super) fn deleting_el(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.deleting {
+            return None;
+        }
+        let close = cx.listener(|p: &mut Self, _: &ClickEvent, _, cx| {
+            p.deleting = false;
+            cx.notify();
+        });
+        let modal = Modal::new(
+            "notes-delete",
+            "Delete your notes for this meeting?",
+            cx.listener(|p, _, _, cx| {
+                p.deleting = false;
+                cx.notify();
+            }),
+        )
+        .width(DIALOG_W)
+        .focus(&self.focus)
+        .button(Button::new("notes-keep", "Cancel").on_click(close))
+        .button(
+            Button::new("notes-delete-yes", "Delete")
+                .danger()
+                .on_click(cx.listener(|p, _, window, cx| p.delete_notes(window, cx))),
+        );
+        Some(modal.into_any_element())
+    }
+
+    // The question about the microphone of the room, while the meeting runs.
+    fn mic_el(&self, m: &Row, cx: &mut Context<Self>) -> Option<Div> {
+        let asks = !text(m, "room").trim().is_empty() && m.get("room_me").is_none_or(serde_json::Value::is_null);
+        asks.then(|| {
+            let c = Theme::of(cx).c;
+            let answer = |id: &'static str, label: &'static str, me: i64| {
+                let of = m.clone();
+                press(id, label, pill, false, cx, move |p: &mut Self, _, cx| {
+                    let edit = [Change::new("meetings", &of, json!({ "room_me": me }))];
+                    p.hub.update(cx, |h, cx| h.apply(&edit, cx));
+                    p.say("Saved", cx);
+                })
+            };
+            kit::notice(&c)
+                .mt(tokens::SPACE_16)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_color(c.fg_strong)
+                        .child("Are you in the meeting room, on its microphone?"),
+                )
+                .child(answer("room-no", "No", 0))
+                .child(answer("room-yes", "Yes", 1))
+        })
+    }
+
+    // The meeting before it is over.
+    pub(super) fn before_page(&mut self, m: Row, narrow: bool, cx: &mut Context<Self>) -> Div {
+        let (c, now, k) = (Theme::of(cx).c, now_ms(), key(&m));
+        let runs = self.on_now(&m, now);
+        let call = call_url(&m, now);
+        let mut ends_el: Vec<AnyElement> = Vec::new();
+        if runs {
+            if let Some(url) = call {
+                ends_el.push(press(
+                    "meeting-call",
+                    "Open the call",
+                    pill,
+                    false,
+                    cx,
+                    move |_, _, cx| {
+                        cx.open_url(&url);
+                    },
+                ));
+            }
+            ends_el.push(press(
+                "meeting-over",
+                "It is over",
+                filled,
+                false,
+                cx,
+                move |p, window, cx| {
+                    p.save_typed(cx);
+                    p.over.insert(k.clone());
+                    p.enter(window, cx);
+                },
+            ));
+        } else {
+            let of = m.clone();
+            ends_el.push(press(
+                "meeting-ready",
+                "Get me ready",
+                |b| pill(b).icon("sparkle"),
+                false,
+                cx,
+                move |p, _, cx| {
+                    p.save_typed(cx);
+                    cx.emit(AskMordin {
+                        words: prepare(&of),
+                        profile: Some(text(&of, "profile").to_string()),
+                    });
+                },
+            ));
+            if let Some(url) = call {
+                ends_el.push(press("meeting-join", "Join", filled, false, cx, move |p, _, cx| {
+                    p.joined.insert(k.clone());
+                    cx.open_url(&url);
+                    cx.notify();
+                }));
+            }
+        }
+        let head = self.meeting_head(meeting_title(&m), self.before_menu(&m, cx), ends_el, cx);
+        let kept = self.kept_el(cx);
+        let last = self.prep_of(&m, cx).prior.first().map(|p| p.meeting.clone());
+        let fields = self.notes.input.focus_handle(cx);
+        self.page.set(vec![("page".to_string(), Some(fields))], None);
+        let list = self.page.view(cx.processor(move |p: &mut Self, _: usize, _, cx| {
+            let now = now_ms();
+            let (strong, rest) = if runs {
+                let end = ends(&m)
+                    .filter(|_| !is_all_day(&m))
+                    .map(|e| format!("ends at {}", clock(e)));
+                ("On now".to_string(), end.unwrap_or_default())
+            } else {
+                let from = starts(&m).unwrap_or(now);
+                let strong = if from - now < SOON {
+                    format!("In {}", minutes((from - now).max(MINUTE)))
+                } else {
+                    super::side::when_line(&m, now)
+                };
+                let video = call_url(&m, now).map(|_| "video call".to_string());
+                let rest: Vec<String> = length(&m).into_iter().chain(video).collect();
+                (strong, rest.join(", "))
+            };
+            let main = div()
+                .flex()
+                .flex_col()
+                .child(look::title(meeting_title(&m), &c))
+                .child(Self::under_title(strong, rest, &c))
+                .children(if runs { p.mic_el(&m, cx) } else { None })
+                .child(p.talk_el(&m, cx))
+                .child(p.notes_el(&m, true, cx))
+                .children(p.mine_el(&m, true, cx));
+            let side = p.side_el(&m, last.as_ref(), narrow, cx);
+            Self::columns(main, Some(side), narrow).into_any_element()
+        }));
+        look::page()
+            .child(head)
+            .children(kept)
+            .child(div().flex_1().min_h_0().child(list))
     }
 }

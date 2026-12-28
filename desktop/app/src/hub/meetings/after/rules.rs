@@ -8,26 +8,19 @@ use hubstore::sync::{Row, num, text};
 use regex::Regex;
 use serde_json::{Value, json};
 
-use super::super::find::{Show, held, keep};
 use super::super::rules::{
-    DAY, State, display_name, ends, first_name, meeting_state, others_of, people_of, same_name, sentences, starts,
+    ActionCount, DAY, State, display_name, ends, first_name, meeting_state, people_of, same_name, sentences, starts,
 };
 use crate::hub::rows::{live, meeting_title};
 use crate::hub::tasks::moves::{date, day_words};
 use crate::hub::tasks::parts::task_title;
 use crate::time::at_time;
 
-// This many tasks to approve stand on the page itself.
-pub const ON_PAGE: usize = 3;
-// The decisions that show before the fold.
-pub const DECIDED: usize = 3;
 // The sentences and lines of a summary that show before the fold.
 pub const SUMMARY_LINES: usize = 8;
 const PEOPLE: usize = 6;
 const PEOPLE_DAYS: i64 = 90;
 const ROOM_DAYS: i64 = 7;
-// The meetings with tasks to approve that Meetings shows.
-const APPROVE: usize = 2;
 // The person a task was given to was not told.
 pub const NOT_TOLD: &str = "not-told";
 
@@ -40,61 +33,24 @@ pub fn has_summary(m: &Row) -> bool {
     !text(m, "summary").trim().is_empty()
 }
 
-// A page behind the meeting's own.
+// A tab of the meeting beside its summary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Part {
-    FollowUp,
-    Tasks,
     Transcript,
     Notes,
-    Others,
-    Links,
-    Mine,
-    // Before the meeting.
-    Agenda,
 }
 
 impl Part {
-    pub const ALL: [Part; 8] = [
-        Part::FollowUp,
-        Part::Tasks,
-        Part::Transcript,
-        Part::Notes,
-        Part::Others,
-        Part::Links,
-        Part::Mine,
-        Part::Agenda,
-    ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Part::FollowUp => "Follow-up",
-            Part::Tasks => "Are these yours?",
-            Part::Transcript => "Transcript",
-            Part::Notes => "Notes",
-            Part::Others => "What others do",
-            Part::Links => "Links and pins",
-            Part::Mine => "Your tasks",
-            Part::Agenda => "Agenda",
-        }
-    }
-
     // Its name in Back, Forward and the bridge, as the phone's routes have it.
     pub fn code(self) -> &'static str {
         match self {
-            Part::FollowUp => "follow-up",
-            Part::Tasks => "tasks",
             Part::Transcript => "transcript",
             Part::Notes => "notes",
-            Part::Others => "others",
-            Part::Links => "links",
-            Part::Mine => "mine",
-            Part::Agenda => "agenda",
         }
     }
 
     pub fn of(code: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|p| p.code() == code)
+        [Self::Transcript, Self::Notes].into_iter().find(|p| p.code() == code)
     }
 }
 
@@ -106,55 +62,6 @@ pub fn is_given(r: &Row) -> bool {
 // Yours since you added it.
 pub fn is_mine(r: &Row) -> bool {
     matches!(text(r, "status"), "open" | "done") && text(r, "assignee").trim().is_empty()
-}
-
-// The words under the page, each with something behind it. `links` are the documents without the call. While there is no
-// summary the notes are open on the page.
-pub fn words(m: &Row, actions: &[Row], links: usize) -> Vec<Part> {
-    let any = |f: fn(&Row) -> bool| actions.iter().any(f);
-    let summed = has_summary(m);
-    let recorded = summed && text(m, "transcript") != "notes";
-    let others = !others_of(m).is_empty() || any(is_given) || any(|r| text(r, "status") == "dismissed");
-    [
-        (Part::FollowUp, summed),
-        (Part::Transcript, recorded),
-        (Part::Notes, summed),
-        (Part::Others, others),
-        (Part::Links, links > 0 || any(|r| text(r, "status") == "note")),
-        (Part::Mine, any(is_mine)),
-    ]
-    .into_iter()
-    .filter_map(|(part, on)| on.then_some(part))
-    .collect()
-}
-
-// What the button over the tasks to approve says, and what a press does.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Approve {
-    // Opens their page.
-    Look(usize),
-    Add(usize),
-    NoneMine,
-}
-
-impl Approve {
-    // `own` is the page of the tasks alone, which shows them all.
-    pub fn of(tasks: usize, ticked: usize, own: bool) -> Option<Self> {
-        match (tasks, ticked) {
-            (0, _) => None,
-            (n, _) if n > ON_PAGE && !own => Some(Self::Look(n)),
-            (_, 0) => Some(Self::NoneMine),
-            (_, n) => Some(Self::Add(n)),
-        }
-    }
-
-    pub fn label(&self) -> String {
-        match self {
-            Self::Look(n) => format!("Look at {n} tasks"),
-            Self::Add(n) => format!("Add {n} to my tasks"),
-            Self::NoneMine => "None are mine".into(),
-        }
-    }
 }
 
 // The muted line under a task to approve.
@@ -186,7 +93,7 @@ impl Press {
         match self {
             Self::Again => "Look again",
             Self::Stop => "Stop",
-            Self::UseNotes => "Use my notes",
+            Self::UseNotes => "Make it from my notes",
         }
     }
 }
@@ -473,10 +380,7 @@ pub fn fold_at(blocks: &[Block]) -> Option<usize> {
     Some(at.max(1)).filter(|at| *at < blocks.len())
 }
 
-// The last two meetings with tasks to approve, newest first, and whether there are more.
-pub fn to_approve(meetings: &[Row], items: &[Row], now: i64) -> (Vec<Row>, bool) {
-    let mut all = keep(held(meetings, now), items, Show::Approve, now);
-    let more = all.len() > APPROVE;
-    all.truncate(APPROVE);
-    (all, more)
+// How many tasks of a meeting wait for a yes.
+pub fn to_approve_of(n: Option<&ActionCount>) -> usize {
+    n.map_or(0, |n| n.review + n.unassigned)
 }

@@ -1,76 +1,67 @@
-// The topics I track in meetings: words that narrow the list, with what was said on them over time. They are kept on this
-// Mac, each with when I last looked, so its chip can count what is new.
-use std::path::{Path, PathBuf};
+// The topics you follow over many meetings: words, each with what was said on it and how much of that is new.
+use std::path::Path;
 
 use hubstore::sync::{Row, num, text};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
+use super::decisions::brief_row;
 use super::rules::{Question, decision_log, open_questions, starts};
-use crate::hub::rows::{live, meeting_title};
+use crate::hub::rows::live;
+use crate::hub::undo::Change;
 use crate::hub::wiki::rules::{fact_time, has_all, query_words};
-use crate::store::{read_list, write_list};
+use crate::store::read_list;
 
-const FILE: &str = "gpui-topics.json";
+pub const FILE: &str = "gpui-topics.json";
+const TOPIC: &str = "topic";
 
+// A topic as each Mac kept it before.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Topic {
-    pub name: String,
+struct Old {
+    name: String,
     seen: i64,
 }
 
-pub struct Topics {
-    path: PathBuf,
-    pub list: Vec<Topic>,
-    // Those that narrow the list now.
-    pub on: Vec<String>,
+#[derive(Debug, Clone, PartialEq)]
+pub struct Topic {
+    pub name: String,
+    // When you looked at it last.
+    pub seen: i64,
+    pub row: Row,
 }
 
-impl Topics {
-    pub fn open(dir: &Path) -> Self {
-        let path = dir.join(FILE);
-        Self {
-            list: read_list(&path),
-            path,
-            on: Vec::new(),
-        }
-    }
-
-    // Whether there was a word to track.
-    pub fn add(&mut self, typed: &str, now: i64) -> bool {
-        let name = query_words(typed).join(" ");
-        if name.is_empty() {
-            return false;
-        }
-        if !self.list.iter().any(|t| t.name == name) {
-            self.list.push(Topic { name, seen: now });
-            write_list(&self.path, &self.list);
-        }
-        true
-    }
-
-    pub fn remove(&mut self, name: &str) {
-        self.list.retain(|t| t.name != name);
-        self.on.retain(|t| t != name);
-        write_list(&self.path, &self.list);
-    }
-
-    pub fn toggle(&mut self, name: &str, now: i64) {
-        if self.on.iter().any(|t| t == name) {
-            self.on.retain(|t| t != name);
-            return;
-        }
-        self.on.push(name.to_string());
-        if let Some(t) = self.list.iter_mut().find(|t| t.name == name) {
-            t.seen = now;
-            write_list(&self.path, &self.list);
-        }
-    }
+// The topics you follow, by name. Each is a brief on Mordin's Mac, so that both apps have it.
+pub fn followed(briefs: &[Row]) -> Vec<Topic> {
+    let mine = live(briefs).filter(|b| text(b, "kind") == TOPIC && !text(b, "text").trim().is_empty());
+    let mut out: Vec<Topic> = mine
+        .map(|b| Topic {
+            name: text(b, "text").trim().to_string(),
+            seen: num(b, "to_at"),
+            row: b.clone(),
+        })
+        .collect();
+    out.sort_by_key(|t| t.name.to_lowercase());
+    out
 }
 
-// Whether a meeting is on one of the topics.
-pub fn on_any(m: &Row, topics: &[String]) -> bool {
-    let parts = ["title", "notes", "summary", "decisions"].map(|k| text(m, k));
-    topics.iter().any(|t| has_all(&query_words(t), &parts))
+// None when there is no word in it or it is followed already.
+pub fn follow(typed: &str, briefs: &[Row], seen: i64, now: i64) -> Option<Change> {
+    let name = typed.trim();
+    let words = query_words(name).join(" ");
+    if words.is_empty() || followed(briefs).iter().any(|t| query_words(&t.name).join(" ") == words) {
+        return None;
+    }
+    let row = brief_row(format!("{TOPIC}:{words}"), "personal", now);
+    let patch = json!({ "kind": TOPIC, "text": name, "to_at": seen, "deleted": 0 });
+    Some(Change::added("briefs", row, patch))
+}
+
+// They move to Mordin's Mac once.
+pub fn move_old(path: &Path, briefs: &[Row], now: i64) -> Vec<Change> {
+    let old: Vec<Old> = read_list(path);
+    old.iter()
+        .filter_map(|t| follow(&t.name, briefs, t.seen, now))
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,7 +73,6 @@ pub enum Kind {
 
 pub struct Event {
     pub kind: Kind,
-    pub text: String,
     pub at: i64,
     // The meeting, or the claim.
     pub row: Row,
@@ -92,10 +82,9 @@ pub struct Event {
 pub fn timeline(topic: &str, meetings: &[Row], facts: &[Row], now: i64) -> Vec<Event> {
     let words = query_words(topic);
     let of_meetings = live(meetings)
-        .filter(|m| has_all(&words, &[text(m, "title"), text(m, "summary")]))
+        .filter(|m| has_all(&words, &["title", "notes", "summary", "decisions"].map(|k| text(m, k))))
         .map(|m| Event {
             kind: Kind::Meeting,
-            text: meeting_title(m),
             at: starts(m).unwrap_or_else(|| num(m, "updated_at")),
             row: m.clone(),
         });
@@ -104,7 +93,6 @@ pub fn timeline(topic: &str, meetings: &[Row], facts: &[Row], now: i64) -> Vec<E
         .filter(|d| has_all(&words, &[d.text.as_str()]))
         .map(|d| Event {
             kind: Kind::Decision,
-            text: d.text,
             at: d.at,
             row: d.meeting,
         });
@@ -112,7 +100,6 @@ pub fn timeline(topic: &str, meetings: &[Row], facts: &[Row], now: i64) -> Vec<E
         .filter(|f| text(f, "superseded_by").is_empty() && has_all(&words, &[text(f, "text")]))
         .map(|f| Event {
             kind: Kind::Claim,
-            text: text(f, "text").to_string(),
             at: fact_time(f),
             row: f.clone(),
         });

@@ -342,129 +342,69 @@ same profile that share at least two key words with the line.
 ### Meetings
 
 Mordin imports the calendar every half hour. In each day, two or more routine meetings (in a series, with no notes,
-summary or actions) fold into one row (`shared/fixtures/meeting-fold.json`); the desktop never folds today's.
+summary or actions) fold into one row (`shared/fixtures/meeting-fold.json`); today's never fold on the desktop.
 
-**All meetings** has what was held, by month, with the newest two open and a line that opens one more. An event that is in
-both calendars stands once, and a calendar entry without people or a call only when something came out of it. The rules and
-their cases are the same on both apps (`meetings/find.rs`, `meetings/MeetingFind.kt`, `shared/fixtures/meeting-find.json`):
+The page has five parts, tabs on the desktop and rows in the menu on the phone (`meetings/tabs.rs`, `codex/meetings/`):
 
-- One search looks in the names, the people, what is written about a meeting and what was said in it. Each hit has one
-  line on why it was found, such as "Alan: The training is a week before." A hit from the transcript opens those lines,
-  with Open the meeting for the rest
-- One filter: All, With tasks to approve, Without a summary, This month, This year or Choose dates. It counts for what was
-  said too: the hub's search takes `from` and `to`
-- When nothing is found the page says where it looked, with Search all months and Clear
+- **Coming up**: today with what runs, and each day of the next week. Join is filled on the meeting that can be joined, else on
+  the next one of today with a call
+- **Earlier**: what was held, by month, the newest two open. A row says how many tasks wait for a yes, how much was decided or
+  that there is no summary. An event that is in both calendars stands once, and a calendar entry without people or a call only
+  when something came out of it
+- **Decisions**: every one by month. One that a later one of the same series may have changed (the Library's rule) says Maybe
+  changed, and a press asks which holds. The answer is a `briefs` row of the kind `settled`, so every device has it
+- **Week**: what is still open with the reason, what was decided and what is done, with the way to other weeks. Copy takes the
+  work part only. A row that waits on somebody can copy a reminder. Time in meetings is its other side: a bar for each of
+  eight weeks and the meetings that took the most time
+- **Topics**: words you follow and the meetings that repeat, each with its open questions, what was decided and its
+  meetings. A topic is a `briefs` row of the kind `topic`, with when you looked last in `to_at`; topics that a Mac kept before
+  move there once. It is answered on a question is kept in `~/.mekk/questions-resolved.json` (newest 500)
 
-**Decisions** has at most five lines, the first decision of the meetings that decided something last. A meeting that ended
-within 3 days without a summary stands there too, at most two, as "The summary is not ready yet" or "The summary could not
-be made" with Retry. All decisions has every one by month, with a search over the decision, the meeting and its people.
-A decision that a later one of the same series may have changed (the Library's rule) opens a page with the later one.
+The search looks in the names, the people, what is written about a meeting and what was said in it, and says why each was
+found. A hit in what was said opens the meeting at those words. The filter has With tasks to approve, Without a summary, This
+month, This year, Choose dates and A person, and counts for what was said too: the hub's search takes `from` and `to`. The
+rules are the same on both apps (`meetings/find.rs`, `meetings/MeetingFind.kt`, `shared/fixtures/meeting-find.json`).
 
-Before a meeting and while it runs its page has Join, Prep and my notes with the 1:1, Standup and Decision templates
-(`notes-templates.json`). The kinds of summary are in `summary-template.json`, and the last kind of a series is suggested. Links in the transcript keep their
-text (`readable` in `assistant/src/meetings/transcripts.ts`). A meeting without a transcript is retried 8 times, or 4 when
-the previous meeting of the same title had none.
+**New notes** is a page for a meeting that is in no calendar. Its row (`note:` and a random id) is made with the first words,
+so an empty page leaves nothing behind. Mordin looks for no recording of it.
+
+**Before a meeting** and while it runs its page has what to talk about, then your notes:
+
+- Talk about has points to raise, open actions and open questions of the last two meetings with the same people or title, then
+  your own points. Ticks and own points are lines of a checklist in the meeting's `agenda` (`meetings/talk.rs`,
+  `shared/fixtures/meeting-talk.json`), so both apps have them
+- Join opens the call and turns the page to On now. Only then it asks whether you are on the microphone of the room. It is
+  over leads to what came out of the meeting
+- Notes save 0.8 s after typing and on leaving the field or the page. While Mordin does not answer they stay on the device and
+  a line says so. Headings for a decision, a weekly talk and a one to one (`notes-templates.json`) are offered while they are
+  empty. Unticked `- [ ]` lines in saved notes get an Add actions button
+- Time, call, room, series, people and what was decided last time are beside it on the desktop and in chips on the phone. A person
+  opens a menu with what waits both ways
 
 **After a meeting** (`meetings/after/` in both apps, cases in `shared/fixtures/after-meeting.json`) the page has the summary,
-three decisions and the tasks to approve:
+the tasks to approve, what was decided and what others do. What was said and your notes are beside it:
 
-- All tasks are ticked. One button adds the ticked ones, and with none ticked it says None are mine. More than three have a
-  page of their own. A press on a task changes its words, its day or who does it. Undo brings the list back with the changes
+- All tasks are ticked. One button adds the ticked ones, another says that none are yours. A press on a task changes its words,
+  its day or who does it. Undo brings the list back with the changes
 - Who does this? has at most six people: those of the meeting, then the ones of most meetings in the last 90 days. A search
   finds everybody of a meeting or a task, and a new name can be added. The task has the tag `not-told` until its message
   is copied
-- Transcript, Notes, What others do, Links and pins and Your tasks are pages behind their own words, and so is Follow-up,
-  which on the desktop has a button. Follow-up is a text to change and copy, open in mail on the desktop and share on the
-  phone. It follows the tasks until you change it, then it is saved in `follow_up`. Copy agenda before a meeting opens the same page, saved in `agenda`
-- The transcript has a search with "3 of 10" and the way to the match before and the next. On the desktop Enter goes to the
+- Write to everybody is a text to change and copy, open in mail on the desktop and share on the phone. Nothing is sent by
+  itself. It follows the tasks until you change it, then it is saved in `follow_up`
+- What was said has a search with "3 of 10" and the way to the match before and the next. On the desktop Enter goes to the
   next and ⇧Enter to the one before
-- A press on a sentence of the summary has Pin, Make a task and Copy. A pin stays when the summary is made again
-- Without a summary the page says why, over the notes, with Look again, Stop and Use my notes. Another kind of summary is in
-  the menu, and the old one stays until the new one is there. A look goes on when you leave the page
-- For a week the page asks whether you were on the microphone of the room, then only the menu does
+- A press on a sentence of the summary has Keep it at the top, Make a task and Copy. A pin stays when the summary is made again
+- Without a summary the page says why, over the notes, with Look again, Stop and Make it from my notes. Another kind of summary
+  is in the menu (`summary-template.json`), and the old one stays until the new one is there. A look goes on when you leave the page
+- A meeting without a transcript is retried 8 times, or 4 when the previous meeting of the same title had none. Links in the
+  transcript keep their text (`readable` in `assistant/src/meetings/transcripts.ts`)
 
-**Prep** has my open actions, decisions and open questions from the related meetings. Copy agenda opens all of it as a
-Markdown checklist, made without a model call.
+**Person**: what waits between you, their commitments, open questions, decisions with Copy, and meetings. Points to raise with a
+person (desktop) wait for the first meeting with them after they were raised, show under Talk about there and count as raised once
+that meeting ends.
 
-**Series** (2 or more past meetings with the same title): how often, when and with whom in one line, then three things still to
-do (my open tasks, then what others took on in the latest meeting), three decisions, All its meetings by month with a line
-on what each was about, and Open the next one. The whole series on a meeting opens it.
-**Person**: their commitments, open questions, decisions with Copy, and meetings. Questions stay
-listed until resolved; resolved keys are kept in `~/.mekk/questions-resolved.json` (newest 500).
-
-**Points to raise** (desktop) with a person wait for the first meeting with them after they were raised, show in its Prep
-and on the person's page, and count as raised once that meeting ends.
-
-**Desktop** (`desktop/app/src/hub/meetings/`):
-
-- The list starts with Now and next (`groups.rs`): what runs and the next one today, with the people and Join from 10
-  minutes before the start until the end. Under it Tasks to approve has the last two meetings with tasks that wait, and a
-  line to all of them. Then come Today, Tomorrow and each day of the next week. The days behind
-  show only for a topic, newest first. A past row says what came out of it: "2 decisions · 1 action for you"
-- The magnifier opens All meetings. The ••• menu has All meetings, Decisions, Load, Week and the tracked topics
-- Before a meeting and while it runs its title, time, Join, Copy and Calendar stay in view while the page scrolls. "3 people"
-  has the names in its tooltip, and a click lists them to open a person's page. The page starts with Prep, 7 rows until Show
-  all, and Notes
-- Notes save 0.8 s after typing and on leaving the field, and then say "Saved" for 2 seconds. The templates show while the
-  field is empty
-- Add an action, at the end of the page or behind Your tasks, reads a due time from the text. Unticked `- [ ]` lines in saved notes get an Add actions button
-- A meeting opened at a decision or a transcript line scrolls to it and marks it for 2 seconds
-- On a person's page each group shows 7 rows until Show all. Back from a meeting opened there returns to the
-  same scroll place with the same groups open
-- A click on an action opens it on Tasks
-- An action's row menu has Edit (opens it on Tasks), Move to tomorrow, Not mine, Assign, New Linear issue, Copy as message and Delete
-- On a meeting's page the row menu of a decision, an open question, or what someone took on has Make task and Raise with a
-  person. A pinned text has Unpin, and Make task in its menu
-- A meeting's row menu has Open, Open calendar and Open series
-- Each change shows a line with Undo until another change or page replaces it
-- A row of a decision has Copy, Open meeting and Add to Library in its menu, which proposes the decision on the page it or
-  its meeting names, or on a new proposed page with the meeting's name
-- **Load** says how many hours of this week go to meetings, coming ones included, and how far that is from the average of the
-  earlier weeks with meetings, over a bar for each of 8 weeks. Where the time goes has the series of the last 4 weeks with
-  their hours, how often and how long they met, and the decisions and actions that came out, when there are any. A calendar entry
-  without other people or a call, such as a flight, is no meeting here. It is sorted by hours or by Least
-  came out of it. Most time with is folded under it
-- **Week** is a report of one week, Monday to Sunday: Done, Decided (by meeting) and Still open. Still open
-  has each task once with why: it waits on someone, slipped from a day of this week, comes from a meeting of this week, was
-  moved 3 times or is over 30 days old. Sent mail without an answer is there too. `‹ ›` steps to earlier weeks, which have
-  only what belongs to them. The icon copies the report as Markdown, and the row menu of what waits on someone has Copy a
-  nudge
-- Track a topic keeps words as a chip on this Mac (`gpui-topics.json`) with how much is new since the last look. A chosen
-  topic narrows the list; one alone also shows its open questions and its history of meetings, decisions and claims
-- The person page starts with their Slack DM summary, Waiting on you, Unanswered mail and open tasks, and ends with the
-  Library claims that name them (`person-inbox.json`)
-
-To review also has the actions nobody took. There is no Not mine list, and a person's page has no pinned texts or Copy as Markdown.
-
-**Phone**, in addition:
-
-- The list (`meetings/MeetingList.kt`) starts with a card: the meeting that is on or comes next, one line on who waits for
-  what, Prepare (a chat that gets you ready) and Join. An all-day event and a focus block are never the card. Join shows
-  on the day of the meeting only. "Show 3 earlier today" opens All meetings. Then come the
-  meetings of the next 7 days by day with the time at the left, 7 rows until Show more
-- The magnifier opens All meetings. The ••• menu has All meetings, Decisions, Open questions and People you wait for. A
-  chip names the picked one of the last two, and a tap on it goes back to Coming up, where the app also starts. A
-  question swipes right for Resolve and a person for Copy nudge
-- A long press on a meeting has Notes and Open calendar. The header's + takes notes for a meeting without a time
-- Tasks to approve stands under the card with the last two meetings that have any, and a line to all of them
-- Before and during a meeting its page (`meetings/MeetingPart.kt`) has Join, what others wait for from you, what you wait for
-  (`meetings/MeetingWaits.kt`), then your notes. A section without content does not show. The headings to start from show
-  while you are in the empty notes field
-- Then the page asks if you are on the room's microphone only from an hour before the start until the end, and only when
-  the meeting or an earlier one of its series was recorded in a room
-- Each page behind a meeting that is over is a route of its own, `meeting:<key>#part=<name>`, so Back returns to the meeting.
-  The menu also has Ask the agent, Ask about this meeting (`meeting-ask-text.json`), The whole series and Earlier meetings
-- An event without other people or a call link opens a short Event page
-- An open action swipes right for Done and left for Later, one to confirm right for Add and left for Not mine, an unassigned one left for Not mine; a long press
-  on the heading confirms or dismisses all of them. A long press on an action has Not mine, Assign, Move, Copy as message, New
-  Linear issue (opens Linear's form in the browser) and Delete with Undo; a tap opens its task
-- Until a meeting is over, Show links, series and more has what was decided and asked before it with related claims, the
-  pinned texts, the links, Add an action, Series and people, Unassigned, Others took, Not mine and Ask about this meeting.
-  The More menu has Ask the agent, Open calendar, Copy agenda, Copy as Markdown and Delete notes
-- The person page (`meetings/PersonUi.kt`) has their name in the header with Copy as Markdown. It starts with what waits
-  for you, where the ring and a swipe right are Done, their Slack DM, unanswered mail and open tasks, and has the claims
-  that name them. Groups show three rows, then Show N more
-- It has no series value or points to raise
+A meeting opened at a decision or a line of what was said scrolls to it and marks it for 2 seconds. A click on a task opens it on
+Tasks, and its menu has Edit, Move to tomorrow, Not mine, Assign, New Linear issue, Copy as message and Delete.
 
 ### Board
 

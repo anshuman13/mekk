@@ -265,3 +265,21 @@ impl Api {
         Ok(v["hub"].as_str().unwrap_or_default().to_owned())
     }
 }
+
+impl Api {
+    // GET /api/questions/resolved: the open questions of meetings that you said are answered.
+    pub fn answered_questions(&self) -> Result<Vec<String>, String> {
+        let text = self
+            .get_text(&self.url("/api/questions/resolved", &[]))
+            .map_err(|e| e.to_string())?;
+        serde_json::from_str(&text).map_err(|e| e.to_string())
+    }
+
+    pub fn answer_question(&self, key: &str) -> Result<(), String> {
+        let sent = self
+            .agent
+            .post(&self.url("/api/questions/resolved", &[("key", key)]))
+            .send("");
+        read(sent).map(|_| ()).map_err(|e| e.to_string())
+    }
+}

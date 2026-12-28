@@ -149,7 +149,7 @@ impl Show {
     }
 }
 
-fn no_summary(m: &Row) -> bool {
+pub fn no_summary(m: &Row) -> bool {
     text(m, "summary").trim().is_empty()
 }
 
@@ -247,6 +247,7 @@ impl Why {
     }
 }
 
+#[derive(Clone)]
 pub struct Hit {
     pub meeting: Row,
     pub why: Why,

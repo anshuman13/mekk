@@ -1,0 +1,37 @@
+{
+  "talk": [
+    {
+      "name": "what was found comes first with its tick",
+      "found": [["Send the price", "You promised, 14 Dec"], ["Before 7?", "Open since 24 Nov"]],
+      "agenda": "- [x] send the price\n- [ ] The new oven",
+      "points": [
+        ["Send the price", "You promised, 14 Dec", true, false],
+        ["Before 7?", "Open since 24 Nov", false, false],
+        ["The new oven", "", false, true]
+      ]
+    },
+    {
+      "name": "text that is no checklist is left alone",
+      "found": [],
+      "agenda": "# Agenda\n\nBring the list\n- [ ] \n- [ ] The oven",
+      "points": [["The oven", "", false, true]]
+    }
+  ],
+  "tick": [
+    { "name": "a found point gets a line", "agenda": "", "text": "Send the price", "done": true, "after": "- [x] Send the price" },
+    {
+      "name": "only its own line changes",
+      "agenda": "# Agenda\n\n- [ ] One\n- [ ] Two",
+      "text": "two",
+      "done": true,
+      "after": "# Agenda\n\n- [ ] One\n- [x] two"
+    },
+    { "name": "it can be taken back", "agenda": "- [x] One", "text": "One", "done": false, "after": "- [ ] One" }
+  ],
+  "add": [
+    { "name": "it goes last", "agenda": "- [x] One\n", "text": "  The new  oven ", "after": "- [x] One\n- [ ] The new oven" },
+    { "name": "the same point is there once", "agenda": "- [x] One", "text": "one", "after": "" },
+    { "name": "no words, no point", "agenda": "- [x] One", "text": "  ", "after": "" }
+  ],
+  "remove": [{ "name": "only that line goes", "agenda": "Note\n- [x] One\n- [ ] Two", "text": "one", "after": "Note\n- [ ] Two" }]
+}

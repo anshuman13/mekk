@@ -12,16 +12,16 @@ use crate::time::local;
 
 pub const NOTES_TEMPLATES: [(&str, &str, &[&str]); 3] = [
     (
-        "one_on_one",
-        "1:1",
-        &["Check-in", "Discussion", "Feedback", "Next steps"],
-    ),
-    ("standup", "Standup", &["Done", "Planned", "Blockers"]),
-    (
         "decision",
         "Decision",
-        &["Context", "Options", "Decision", "Owner and date"],
+        &["What we choose between", "What we chose", "Why"],
     ),
+    (
+        "standup",
+        "Weekly talk",
+        &["Since last week", "Next week", "In the way"],
+    ),
+    ("one_on_one", "One to one", &["How it goes", "What you need from me"]),
 ];
 
 fn notes_template(key: &str) -> Option<&'static (&'static str, &'static str, &'static [&'static str])> {
@@ -202,23 +202,4 @@ pub fn decisions_markdown(rows: &[Decision]) -> String {
         })
         .collect();
     parts.join("\n\n") + "\n"
-}
-
-pub fn agenda_markdown(m: &Row, points: &[String], actions: &[String], questions: &[String]) -> String {
-    let mut out = vec![format!("# Agenda: {}", dated(m, " (", ")"))];
-    let people = people_of(m);
-    if !people.is_empty() {
-        out.push(format!("Attendees: {}", people.join(", ")));
-    }
-    for (head, lines) in [
-        ("To raise", points),
-        ("Open actions", actions),
-        ("Open questions", questions),
-    ] {
-        if !lines.is_empty() {
-            let l: Vec<String> = lines.iter().map(|x| format!("- [ ] {x}")).collect();
-            out.push(format!("## {head}\n\n{}", l.join("\n")));
-        }
-    }
-    out.join("\n\n") + "\n"
 }

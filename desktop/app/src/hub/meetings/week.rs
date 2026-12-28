@@ -1,34 +1,29 @@
-// The Week mode of the Meetings page: a report of one week to read or send. What got done, what its meetings decided and
-// what is still open, each open task once with why it stands there.
+// The Week tab of the Meetings page: a report of one week to read or send. What is still open, each task once with why it
+// stands there, what its meetings decided and what got done.
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use hubstore::sync::{Row, num, text};
-use serde_json::{Value, json};
 
 use super::Meetings;
-use super::decisions::{Log, said_key};
 use super::inbox::{Mail, Waiting, is_open, made_at, nudge_text, unanswered, waiting};
-use super::list::header;
 use super::load::monday;
-use super::rules::{DAY, starts};
+use super::rules::{DAY, first_name, starts};
+use super::tabs::{Group, Line, Mark};
 use crate::format::{capital, plural};
 use crate::hub::home::OpenTask;
-use crate::hub::long::{card_row, in_column};
+use crate::hub::look;
 use crate::hub::memo::Memo;
 use crate::hub::rows::{key, live, meeting_title, status_time};
 use crate::hub::tasks::parts::task_title;
-use crate::theme::kit::Tip as _;
-use crate::theme::menu;
+use crate::theme::menu::{self, Entry};
 use crate::theme::{Theme, kit, tokens};
-use crate::time::{at_time, day_start, local, now_ms};
+use crate::time::{at_time, day_long, day_start, day_word, local, now_ms};
 
 const STUCK_ROLLS: i64 = 3;
 const STUCK_DAYS: i64 = 30;
-// Rows of Done and Still open until Show all.
-const SHOWN: usize = kit::FOLD;
 
 const DONE: &str = "Done";
 const DECIDED: &str = "Decided";
@@ -36,7 +31,7 @@ const OPEN: &str = "Still open";
 
 // Why something is still open, in the order of the list. The first that fits is the one that shows.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-enum Why {
+pub enum Why {
     // How long a person has not answered, counted down so that the longest comes first, and who.
     Waits(std::cmp::Reverse<i64>, String),
     // When it was due.
@@ -54,33 +49,38 @@ fn days(n: i64) -> String {
 }
 
 impl Why {
-    fn text(&self) -> String {
+    pub fn text(&self) -> String {
         match self {
-            Self::Waits(n, who) if n.0 == 0 => format!("waiting on {who}"),
-            Self::Waits(n, who) => format!("waiting on {who}, {}", days(n.0)),
-            Self::Slipped(due) => format!("slipped from {}", local(*due).strftime("%A")),
-            Self::From(meeting) => format!("from {meeting}"),
-            Self::Moved(n) => format!("moved {} times", n.0),
-            Self::Old(n) => format!("open for {}", days(n.0)),
+            Self::Waits(n, who) if n.0 == 0 => format!("You wait for {}", first_name(who)),
+            Self::Waits(n, who) => {
+                let since = crate::time::day(now_ms() - n.0 * DAY, now_ms());
+                format!("You wait for {} since {since}", first_name(who))
+            }
+            Self::Slipped(due) => format!("Late since {}", day_word(*due, now_ms())),
+            Self::From(meeting) => format!("From {meeting}"),
+            Self::Moved(n) => format!("Moved {} times", n.0),
+            Self::Old(n) => format!("Open for {}", days(n.0)),
         }
     }
 }
 
 pub struct Left {
-    key: String,
+    pub key: String,
     pub title: String,
-    why: Why,
+    pub why: Why,
     // None is sent mail without an answer.
     pub task: Option<Row>,
     url: String,
     nudge: Option<String>,
+    // Mail of work.
+    work: bool,
 }
 
 pub struct Week {
     pub start: i64,
     end: i64,
     pub done: Vec<Row>,
-    pub open: Vec<Left>,
+    pub open: Vec<Rc<Left>>,
 }
 
 fn left(w: Waiting) -> Left {
@@ -92,6 +92,7 @@ fn left(w: Waiting) -> Left {
         title: capital(&w.title),
         nudge: Some(nudge_text(&w)),
         why: Why::Waits(std::cmp::Reverse(w.days), w.name),
+        work: w.work,
         task: w.task,
         url: w.url,
     }
@@ -157,24 +158,31 @@ pub fn week(meetings: &[Row], items: &[Row], mail: &[Mail], now: i64, back: i64)
                 task: Some(r.clone()),
                 url: String::new(),
                 nudge: None,
+                work: false,
             });
         }
     }
     open.sort_by(|a, b| a.why.cmp(&b.why).then_with(|| a.title.cmp(&b.title)));
-    Week { start, end, done, open }
+    Week {
+        start,
+        end,
+        done,
+        open: open.into_iter().map(Rc::new).collect(),
+    }
 }
 
-fn week_label(start: i64, now: i64) -> String {
-    format!("Week of {}", crate::time::day(start, now))
+fn of_work(r: &Row) -> bool {
+    text(r, "profile") == "work"
 }
 
-// The report as it stands on the page. `decided` has the decisions by meeting title.
+// The report as it stands on the page, with the tasks of work only. `decided` has the decisions by meeting title.
 fn markdown(label: &str, w: &Week, decided: &[(String, Vec<String>)]) -> String {
     let mut out = vec![format!("# {label}")];
     let list = |rows: Vec<String>| rows.iter().map(|r| format!("- {r}")).collect::<Vec<_>>().join("\n");
-    if !w.done.is_empty() {
+    let done: Vec<String> = w.done.iter().filter(|r| of_work(r)).map(task_title).collect();
+    if !done.is_empty() {
         out.push(format!("## {DONE}"));
-        out.push(list(w.done.iter().map(task_title).collect()));
+        out.push(list(done));
     }
     if !decided.is_empty() {
         out.push(format!("## {DECIDED}"));
@@ -183,14 +191,11 @@ fn markdown(label: &str, w: &Week, decided: &[(String, Vec<String>)]) -> String 
             out.push(list(said.clone()));
         }
     }
-    if !w.open.is_empty() {
+    let open = w.open.iter().filter(|o| o.task.as_ref().map_or(o.work, of_work));
+    let open: Vec<String> = open.map(|o| format!("{} ({})", o.title, o.why.text())).collect();
+    if !open.is_empty() {
         out.push(format!("## {OPEN}"));
-        out.push(list(
-            w.open
-                .iter()
-                .map(|o| format!("{} ({})", o.title, o.why.text()))
-                .collect(),
-        ));
+        out.push(list(open));
     }
     out.join("\n\n") + "\n"
 }
@@ -202,23 +207,15 @@ pub struct WeekView {
     memo: Memo<((u64, i64), i64), Week>,
 }
 
-#[derive(Clone, Copy)]
-enum Item {
-    Label(&'static str),
-    Done(usize),
-    // A meeting that decided something, by its place in the log.
-    Head(usize),
-    // A decision of it, and whether it is the first and the last.
-    Said(usize, usize, bool, bool),
-    Left(usize),
-    All(&'static str, usize),
-    Empty,
-}
-
-impl Item {
-    fn is_row(self) -> bool {
-        matches!(self, Self::Done(_) | Self::Said(..) | Self::Left(_))
-    }
+// "21 to 27 December", or "28 December to 3 January".
+fn week_dates(w: &Week, now: i64) -> String {
+    let last = w.end - 1;
+    let from = if local(w.start).month() == local(last).month() {
+        local(w.start).day().to_string()
+    } else {
+        day_long(w.start, now)
+    };
+    format!("{from} to {}", day_long(last, now))
 }
 
 impl Meetings {
@@ -231,273 +228,130 @@ impl Meetings {
         })
     }
 
-    // How many of a group's `n` rows show.
-    fn week_shown(&self, label: &str, n: usize) -> usize {
-        if self.opened.contains(label) { n } else { n.min(SHOWN) }
-    }
-
-    // The rows of the page, each with its key.
-    fn week_items(&self, w: &Week, log: &Log) -> Vec<(Item, String)> {
-        let mut out: Vec<(Item, String)> = Vec::new();
-        let label = |s: &'static str| (Item::Label(s), format!("label:{s}"));
-        let all = |s: &'static str, n: usize| (Item::All(s, n), format!("all:{s}"));
-        if !w.done.is_empty() {
-            let shown = self.week_shown(DONE, w.done.len());
-            out.push(label(DONE));
-            out.extend((0..shown).map(|i| (Item::Done(i), format!("done:{}", key(&w.done[i])))));
-            if shown < w.done.len() {
-                out.push(all(DONE, w.done.len()));
-            }
-        }
-        for (n, i) in log.within(w.start, w.end.min(now_ms())).into_iter().enumerate() {
-            if n == 0 {
-                out.push(label(DECIDED));
-            }
-            let g = &log.groups[i];
-            out.push((Item::Head(i), format!("head:{}", g.key)));
-            let last = g.said.len() - 1;
-            out.extend((0..g.said.len()).map(|j| (Item::Said(i, j, j == 0, j == last), said_key(g, j))));
-        }
-        if !w.open.is_empty() {
-            let shown = self.week_shown(OPEN, w.open.len());
-            out.push(label(OPEN));
-            out.extend((0..shown).map(|i| (Item::Left(i), format!("open:{}", w.open[i].key))));
-            if shown < w.open.len() {
-                out.push(all(OPEN, w.open.len()));
-            }
-        }
-        if out.is_empty() {
-            out.push((Item::Empty, "empty".into()));
-        }
-        out
-    }
-
-    // The keys of the rows in screen order, for the cursor.
-    pub(super) fn week_keys(&self, cx: &App) -> Vec<String> {
-        let items = self.week_items(&self.week_of(cx), &self.log(cx));
-        items.into_iter().filter(|(i, _)| i.is_row()).map(|(_, k)| k).collect()
-    }
-
-    pub(super) fn open_week_key(&mut self, k: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let w = self.week_of(cx);
-        if let Some(of) = k.strip_prefix("done:") {
-            if let Some(r) = w.done.iter().find(|r| key(r) == of) {
-                cx.emit(OpenTask(r.clone()));
-            }
-        } else if let Some(of) = k.strip_prefix("open:") {
-            match w.open.iter().find(|o| o.key == of) {
-                Some(Left { task: Some(r), .. }) => cx.emit(OpenTask(r.clone())),
-                Some(o) if o.url.starts_with("https://") => cx.open_url(&o.url),
-                _ => {}
-            }
+    pub(super) fn week_groups(&self, cx: &App) -> Vec<Group> {
+        let (w, log) = (self.week_of(cx), self.log(cx));
+        let decided = log.within(w.start, w.end.min(now_ms())).into_iter();
+        let decided = decided.flat_map(|i| (0..log.groups[i].said.len()).map(move |j| Line::Said(i, j)));
+        let label = if self.week.back == 0 {
+            OPEN
         } else {
-            self.open_log_key(k, window, cx);
+            "Open when the week ended"
+        };
+        [
+            Group::new(label, Mark::Going, w.open.iter().cloned().map(Line::Left).collect()),
+            Group::new(DECIDED, Mark::Check, decided.collect()),
+            Group::new(DONE, Mark::Done, w.done.iter().cloned().map(Line::Done).collect()),
+        ]
+        .into_iter()
+        .filter(|g| !g.lines.is_empty())
+        .collect()
+    }
+
+    pub(super) fn open_left(&mut self, o: &Left, cx: &mut Context<Self>) {
+        match &o.task {
+            Some(r) => cx.emit(OpenTask(r.clone())),
+            None if o.url.starts_with("https://") => cx.open_url(&o.url),
+            None => {}
         }
     }
 
-    fn step_week(&mut self, by: i64, cx: &mut Context<Self>) {
+    pub(super) fn step_week(&mut self, by: i64, cx: &mut Context<Self>) {
         self.week.back = (self.week.back + by).max(0);
         self.cursor = None;
-        self.opened.clear();
         self.list.top();
         cx.notify();
     }
 
-    fn copy_week(&mut self, cx: &mut Context<Self>) {
+    // Only what is of work, as it goes to others.
+    pub(super) fn copy_week(&mut self, cx: &mut Context<Self>) {
         let (w, log) = (self.week_of(cx), self.log(cx));
-        let of = |i: usize| {
-            let g = &log.groups[i];
-            (
-                g.title.clone(),
-                g.said.iter().map(|s| s.text.clone()).collect::<Vec<_>>(),
-            )
-        };
-        let decided: Vec<(String, Vec<String>)> =
-            log.within(w.start, w.end.min(now_ms())).into_iter().map(of).collect();
-        self.copy(markdown(&week_label(w.start, now_ms()), &w, &decided), "Week", cx);
-    }
-
-    fn week_head(&self, w: &Week, some: bool, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let earlier = kit::icon_button("week-earlier", "Earlier week", "chevron-left", &c)
-            .tip("Earlier week")
-            .on_click(cx.listener(|p, _, _, cx| p.step_week(1, cx)));
-        let later = if self.week.back > 0 {
-            kit::icon_button("week-later", "Later week", "chevron-right", &c)
-                .tip("Later week")
-                .on_click(cx.listener(|p, _, _, cx| p.step_week(-1, cx)))
-        } else {
-            kit::icon_button_off("week-later", "Later week", "chevron-right", &c)
-        };
-        let copy = some.then(|| {
-            kit::icon_button("week-copy", "Copy as Markdown", "copy", &c)
-                .tip("Copy as Markdown")
-                .on_click(cx.listener(|p, _, _, cx| p.copy_week(cx)))
-        });
-        let steps = div()
-            .flex()
-            .items_center()
-            .gap(tokens::SPACE_4)
-            .min_h(tokens::H_CONTROL)
-            .child(earlier)
-            .child(
-                div()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(c.fg_strong)
-                    .child(week_label(w.start, now_ms())),
-            )
-            .child(later)
-            .child(div().flex_1())
-            .children(copy);
-        div()
-            .flex()
-            .flex_col()
-            .gap(tokens::SPACE_12)
-            .child(self.title_el(cx))
-            .child(steps)
-    }
-
-    fn week_done(&self, r: &Row, (first, last): (bool, bool), cx: &mut Context<Self>) -> AnyElement {
-        let c = Theme::of(cx).c;
-        let id = format!("done:{}", key(r));
-        let entries = self.task_menu(r, cx);
-        let day = local(status_time(r)).strftime("%A").to_string();
-        let at = id.clone();
-        let row = kit::row(SharedString::from(id.clone()), &c)
-            .when(self.cursor.as_ref() == Some(&id), |d| kit::at(d, Some(&self.focus), &c))
-            .child(self.done_check(&id, r, &c, cx))
-            .child(kit::lines(task_title(r), None, &c))
-            .child(kit::meta(day, c.fg_muted))
-            .child(menu::button(&id, entries.clone()))
-            .on_click(cx.listener(move |p, _, window, cx| {
-                p.cursor = Some(at.clone());
-                p.open_week_key(&at, window, cx);
-            }));
-        let row = card_row(row.into_any_element(), first, last, Some(kit::LEAD_INSET), &c);
-        menu::on_right_click(&id, row, entries)
-    }
-
-    fn week_left(&self, o: &Left, (first, last): (bool, bool), cx: &mut Context<Self>) -> AnyElement {
-        let c = Theme::of(cx).c;
-        let id = format!("open:{}", o.key);
-        let mut entries = o
-            .task
-            .as_ref()
-            .map(|r| (*self.task_menu(r, cx)).clone())
-            .unwrap_or_default();
-        if let Some(nudge) = o.nudge.clone() {
-            let copy = move |p: &mut Self, _: &mut Window, cx: &mut Context<Self>| p.copy(nudge.clone(), "Nudge", cx);
-            entries.insert(entries.len().min(1), self.entry("Copy a nudge", "copy", copy, cx));
-        }
-        let entries = Rc::new(entries);
-        let lead = match &o.task {
-            Some(r) => self.done_check(&id, r, &c, cx).into_any_element(),
-            None => kit::icon("mail", tokens::ICON_LARGE, c.fg_muted).into_any_element(),
-        };
-        let row = if o.task.is_some() || o.url.starts_with("https://") {
-            let at = id.clone();
-            kit::row(SharedString::from(id.clone()), &c).on_click(cx.listener(move |p, _, window, cx| {
-                p.cursor = Some(at.clone());
-                p.open_week_key(&at, window, cx);
-            }))
-        } else {
-            kit::still_row(SharedString::from(id.clone()))
-        };
-        let row = row
-            .when(self.cursor.as_ref() == Some(&id), |d| kit::at(d, Some(&self.focus), &c))
-            .child(lead)
-            .child(kit::lines(o.title.clone(), Some(o.why.text()), &c))
-            .child(menu::button(&id, entries.clone()));
-        let row = card_row(row.into_any_element(), first, last, Some(kit::LEAD_INSET), &c);
-        menu::on_right_click(&id, row, entries)
-    }
-
-    fn week_all(&self, label: &'static str, n: usize, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let row = kit::more_row(
-            SharedString::from(format!("week-all-{label}")),
-            format!("Show all {n}"),
-            &c,
-        )
-        .on_click(cx.listener(move |p, _, _, cx| {
-            p.opened.insert(label.to_string());
-            cx.notify();
-        }));
-        card_row(row.into_any_element(), false, true, Some(kit::LEAD_INSET), &c)
-    }
-
-    pub(super) fn week_view(&self, cx: &mut Context<Self>) -> Div {
-        let (w, log) = (self.week_of(cx), self.log(cx));
-        let items = self.week_items(&w, &log);
-        let some = items.iter().any(|(i, _)| i.is_row());
-        let head = self.week_head(&w, some, cx);
-        let cursor = items.iter().position(|(_, k)| self.cursor.as_ref() == Some(k));
-        let (items, rows): (Vec<Item>, Vec<_>) = items.into_iter().map(|(i, k)| (i, (k, None))).unzip();
-        self.list.set(rows, cursor);
-        let list = self.list.view(cx.processor(move |p: &mut Self, i: usize, _, cx| {
-            let c = Theme::of(cx).c;
-            let above = |first: bool| if first { tokens::SPACE_8 } else { px(0.) };
-            let el = match items[i] {
-                Item::Label(label) => in_column(
-                    header(label, &c),
-                    if i == 0 { tokens::SPACE_4 } else { tokens::SPACE_24 },
-                ),
-                Item::Done(j) => {
-                    let ends = (j == 0, j + 1 == w.done.len());
-                    in_column(p.week_done(&w.done[j], ends, cx), above(j == 0))
-                }
-                Item::Head(g) => {
-                    let first = matches!(items[i - 1], Item::Label(_));
-                    let above = if first { tokens::SPACE_4 } else { tokens::SPACE_16 };
-                    in_column(p.log_group(&log.groups[g], cx), above)
-                }
-                Item::Said(g, j, first, last) => {
-                    in_column(p.log_row(&log.groups[g], j, (first, last), cx), above(first))
-                }
-                Item::Left(j) => {
-                    let ends = (j == 0, j + 1 == w.open.len());
-                    in_column(p.week_left(&w.open[j], ends, cx), above(j == 0))
-                }
-                Item::All(label, n) => in_column(p.week_all(label, n, cx), px(0.)),
-                Item::Empty => in_column(
-                    p.hub.read(cx).empty_state(
-                        "calendar",
-                        "Nothing in this week",
-                        "Tasks you finish and decisions of your meetings appear here.",
-                        &c,
-                    ),
-                    tokens::SPACE_4,
-                ),
-            };
-            el.when(i + 1 == items.len(), |d| d.pb(tokens::SPACE_48))
-                .into_any_element()
-        }));
-        kit::held(head, list)
-    }
-
-    // The groups with their rows, for the test bridge.
-    pub(super) fn week_state(&self, cx: &App) -> Vec<Value> {
-        let (w, log) = (self.week_of(cx), self.log(cx));
-        let decided: Vec<String> = log
+        let decided: Vec<(String, Vec<String>)> = log
             .within(w.start, w.end.min(now_ms()))
             .into_iter()
-            .flat_map(|i| {
-                let g = &log.groups[i];
-                g.said
-                    .iter()
-                    .map(|s| format!("{} | {}", s.text, g.title))
-                    .collect::<Vec<_>>()
-            })
+            .map(|i| &log.groups[i])
+            .filter(|g| of_work(&g.meeting))
+            .map(|g| (g.title.clone(), g.said.iter().map(|s| s.text.clone()).collect()))
             .collect();
-        let open = w.open.iter().map(|o| format!("{} | {}", o.title, o.why.text()));
-        [
-            (DONE, w.done.iter().map(task_title).collect()),
-            (DECIDED, decided),
-            (OPEN, open.collect::<Vec<_>>()),
-        ]
-        .into_iter()
-        .filter(|(_, rows)| !rows.is_empty())
-        .map(|(label, rows)| json!({ "label": label, "rows": rows }))
-        .collect()
+        let label = format!("Week of {}", crate::time::day(w.start, now_ms()));
+        self.copy(markdown(&label, &w, &decided), "Work part of the week", cx);
+    }
+
+    // The way to other weeks, and which one it is.
+    pub(super) fn week_top(&self, cx: &mut Context<Self>) -> AnyElement {
+        let c = Theme::of(cx).c;
+        let before = look::quiet("week-earlier", "chevron-left", "The week before", cx, |p, _, cx| {
+            p.step_week(1, cx);
+        });
+        let after = if self.week.back > 0 {
+            look::quiet("week-later", "chevron-right", "The week after", cx, |p, _, cx| {
+                p.step_week(-1, cx);
+            })
+        } else {
+            kit::icon_button_off("week-later", "The week after", "chevron-right", &c).into_any_element()
+        };
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(tokens::SPACE_2)
+            .h(tokens::H_HEADER)
+            .px(tokens::SPACE_12)
+            .text_size(tokens::TEXT_SMALL)
+            .child(before)
+            .child(after)
+            .child(
+                div()
+                    .pl(tokens::SPACE_6)
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(c.fg_strong)
+                    .child(week_dates(&self.week_of(cx), now_ms())),
+            )
+            .into_any_element()
+    }
+
+    pub(super) fn done_el(&self, r: &Row, cx: &mut Context<Self>) -> AnyElement {
+        let c = Theme::of(cx).c;
+        let k = format!("done:{}", key(r));
+        let row = self
+            .row_of(&k, cx)
+            .child(self.done_check(&k, r, &c, cx))
+            .child(look::name(task_title(r), &c))
+            .child(look::fact(crate::time::day(status_time(r), now_ms()), c.fg_muted));
+        menu::on_right_click(&k, row, self.task_menu(r, cx))
+    }
+
+    pub(super) fn left_el(&self, o: &Left, cx: &mut Context<Self>) -> AnyElement {
+        let c = Theme::of(cx).c;
+        let k = format!("open:{}", o.key);
+        let mut entries: Vec<Entry> = Vec::new();
+        if let Some(nudge) = o.nudge.clone() {
+            let copy = move |p: &mut Self, _: &mut Window, cx: &mut Context<Self>| {
+                p.copy(nudge.clone(), "Reminder", cx);
+            };
+            entries.push(self.entry("Copy a friendly reminder", "copy", copy, cx));
+        }
+        if let Some(r) = &o.task {
+            entries.extend(self.task_menu(r, cx).iter().cloned());
+        }
+        let lead = match &o.task {
+            Some(r) => self.done_check(&k, r, &c, cx).into_any_element(),
+            None => kit::icon("mail", tokens::ICON_ROW, c.fg_muted).into_any_element(),
+        };
+        let face = match &o.why {
+            Why::Waits(_, who) => Some(look::face(who)),
+            _ => None,
+        };
+        let tone = if matches!(o.why, Why::Slipped(_)) {
+            c.err
+        } else {
+            c.fg_muted
+        };
+        let row = self
+            .row_of(&k, cx)
+            .child(lead)
+            .child(look::name(o.title.clone(), &c))
+            .child(look::fact(o.why.text(), tone))
+            .children(face);
+        menu::on_right_click(&k, row, Rc::new(entries))
     }
 }

@@ -29,6 +29,8 @@ pub struct Mail {
     pub to: String,
     pub subject: String,
     pub sent_at: i64,
+    // Sent from the work account.
+    pub work: bool,
 }
 
 pub fn unanswered(briefs: &[Row]) -> Vec<Mail> {
@@ -36,7 +38,7 @@ pub fn unanswered(briefs: &[Row]) -> Vec<Mail> {
         Ok(Value::Array(list)) => list,
         _ => Vec::new(),
     };
-    let mail = |w: Value| {
+    let mail = |(work, w): (bool, Value)| {
         let s = |k: &str| w[k].as_str().unwrap_or("").trim().to_string();
         Mail {
             thread: s("thread"),
@@ -44,12 +46,16 @@ pub fn unanswered(briefs: &[Row]) -> Vec<Mail> {
             to: s("to"),
             subject: s("subject"),
             sent_at: w["sent_at"].as_i64().unwrap_or(0),
+            work,
         }
     };
     briefs
         .iter()
         .filter(|b| num(b, "deleted") == 0 && text(b, "kind") == "waiting")
-        .flat_map(read)
+        .flat_map(|b| {
+            let work = text(b, "profile") == "work";
+            read(b).into_iter().map(move |w| (work, w))
+        })
         .map(mail)
         .filter(|w| !w.to.is_empty() && !w.subject.is_empty())
         .collect()
@@ -144,6 +150,7 @@ pub struct Waiting {
     pub task: Option<Row>,
     // Where the mail opens.
     pub url: String,
+    pub work: bool,
 }
 
 pub fn waiting(items: &[Row], mail: &[Mail], now: i64) -> Vec<Waiting> {
@@ -165,6 +172,7 @@ pub fn waiting(items: &[Row], mail: &[Mail], now: i64) -> Vec<Waiting> {
             days: days(made_at(r)),
             task: Some(r.clone()),
             url: String::new(),
+            work: text(r, "profile") == "work",
         })
     };
     let sent = mail.iter().map(|w| Waiting {
@@ -176,6 +184,7 @@ pub fn waiting(items: &[Row], mail: &[Mail], now: i64) -> Vec<Waiting> {
         days: days(w.sent_at),
         task: None,
         url: w.url.clone(),
+        work: w.work,
     });
     items
         .iter()

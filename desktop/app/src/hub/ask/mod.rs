@@ -224,7 +224,7 @@ impl Talk {
         cx.notify();
     }
 
-    fn ask(&mut self, words: &str, profile: &str, cx: &mut Context<Self>) {
+    pub fn ask(&mut self, words: &str, profile: &str, cx: &mut Context<Self>) {
         self.apply(&[thread::question(words, profile, now_ms())], cx);
     }
 

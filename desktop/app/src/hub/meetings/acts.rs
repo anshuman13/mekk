@@ -19,7 +19,7 @@ use crate::theme::Colors;
 use crate::theme::menu::Entry;
 use crate::theme::tokens;
 use crate::theme::{Theme, kit};
-use crate::time::{at_time, now_ms, week_day, when};
+use crate::time::{now_ms, week_day};
 
 // More people than this in a menu hide its other items.
 const MENU_PEOPLE: usize = 8;
@@ -65,34 +65,6 @@ impl Meetings {
         })
     }
 
-    // A row that opens its task on Tasks.
-    fn task_row(&self, id: &str, r: &Row, cx: &mut Context<Self>) -> kit::Stop {
-        let c = Theme::of(cx).c;
-        let open = r.clone();
-        kit::stop(kit::row(SharedString::from(id.to_string()), &c), &c, cx)
-            .on_click(cx.listener(move |_, _, _, cx| cx.emit(OpenTask(open.clone()))))
-    }
-
-    pub(super) fn action_row(&self, r: &Row, m: &Row, cx: &mut Context<Self>) -> Part {
-        let c = Theme::of(cx).c;
-        let id = format!("action-{}", key(r));
-        let done = text(r, "status") == "done";
-        let who = text(r, "assignee").trim();
-        let due = at_time(r.get("at")).filter(|_| !done).map(|a| when(a, now_ms()));
-        let meta: Vec<String> = due
-            .into_iter()
-            .chain((!who.is_empty()).then(|| first_name(&display_name(who))))
-            .collect();
-        let row = self
-            .task_row(&id, r, cx)
-            .child(self.done_check(&id, r, &c, cx))
-            .child(wrapped(task_title(r), None, &c))
-            .when(!meta.is_empty(), |d| {
-                d.child(kit::meta(meta.join(" \u{b7} "), c.fg_muted))
-            });
-        Part::with_menu(&id, row, self.action_menu(r, m, cx))
-    }
-
     pub(super) fn action_menu(&self, r: &Row, m: &Row, cx: &Context<Self>) -> Rc<Vec<Entry>> {
         let act = |label: String, icon, f: fn(&Row) -> Deed| {
             let row = r.clone();
@@ -136,32 +108,6 @@ impl Meetings {
         Rc::new(out)
     }
 
-    pub(super) fn review_row(&self, r: &Row, m: &Row, cx: &mut Context<Self>) -> Part {
-        let c = Theme::of(cx).c;
-        let k = key(r);
-        let id = format!("review-{k}");
-        let due = at_time(r.get("at")).map(|a| when(a, now_ms()));
-        let (yes, no) = (r.clone(), r.clone());
-        let accept = kit::button(SharedString::from(format!("accept-{k}")), "Accept", &c).on_click(cx.listener(
-            move |p, _, _, cx| {
-                cx.stop_propagation();
-                p.run(deeds::accept(&yes), cx);
-            },
-        ));
-        let dismiss = kit::button(SharedString::from(format!("dismiss-{k}")), "Not mine", &c).on_click(cx.listener(
-            move |p, _, _, cx| {
-                cx.stop_propagation();
-                p.run(deeds::not_mine(&no), cx);
-            },
-        ));
-        let row = self
-            .task_row(&id, r, cx)
-            .child(wrapped(task_title(r), due, &c))
-            .child(accept)
-            .child(dismiss);
-        Part::with_menu(&id, row, self.action_menu(r, m, cx))
-    }
-
     pub(super) fn add_action(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(k) = self.open_key() else { return };
         let Some(m) = self.find(k, cx) else { return };
@@ -202,9 +148,13 @@ impl Meetings {
         let task = move |p: &mut Self, _: &mut Window, cx: &mut Context<Self>| {
             p.run(deeds::make_task(&words, &of, now_ms()), cx);
         };
-        let mut out = vec![self.entry("Make task", "add", task, cx)];
+        let mut out = vec![self.entry("Make a task", "add", task, cx)];
         for who in to {
-            let label = format!("Raise with {}", display_name(who));
+            let label = if to.len() == 1 {
+                "Bring it up next time".to_string()
+            } else {
+                format!("Bring it up with {}", display_name(who))
+            };
             let (words, who, profile) = (said.to_string(), who.clone(), text(m, "profile").to_string());
             let raise = move |p: &mut Self, _: &mut Window, cx: &mut Context<Self>| {
                 p.raise(&words, &who, &profile, cx);
@@ -226,23 +176,6 @@ impl Meetings {
         cx: &Context<Self>,
     ) -> Part {
         Part::with_menu(id, row, self.said_menu(said, m, to, cx))
-    }
-
-    pub(super) fn pin_row(&self, r: &Row, c: &Colors, cx: &mut Context<Self>) -> Part {
-        let id = format!("pin-{}", key(r));
-        let row = r.clone();
-        let task = move |p: &mut Self, _: &mut Window, cx: &mut Context<Self>| p.run(deeds::pin_to_task(&row), cx);
-        let entries = vec![self.entry("Make task", "add", task, cx)];
-        // The title of a long one is cut.
-        let words = Some(text(r, "text").trim()).filter(|t| !t.is_empty());
-        let words = words.map_or_else(|| task_title(r), str::to_string);
-        let row = r.clone();
-        let unpin = kit::button(SharedString::from(format!("unpin-{}", key(r))), "Unpin", c)
-            .on_click(cx.listener(move |p, _, _, cx| p.run(deeds::unpin(&row), cx)));
-        let row = kit::still_row(SharedString::from(id.clone()))
-            .child(wrapped(words, None, c))
-            .child(unpin);
-        Part::with_menu(&id, row, Rc::new(entries))
     }
 
     fn raise(&mut self, said: &str, who: &str, profile: &str, cx: &mut Context<Self>) -> bool {
@@ -315,13 +248,13 @@ impl Meetings {
         )];
         let url = text(m, "calendar_url").to_string();
         if url.starts_with("https://") {
-            out.push(self.entry("Open calendar", "calendar", move |_, _, cx| cx.open_url(&url), cx));
+            out.push(self.entry("Open the calendar", "calendar", move |_, _, cx| cx.open_url(&url), cx));
         }
         if self.is_series(m, cx) {
             let of = m.clone();
             let series =
                 move |p: &mut Self, window: &mut Window, cx: &mut Context<Self>| p.open_series(&of, window, cx);
-            out.push(self.entry("Open series", "history", series, cx));
+            out.push(self.entry("All meetings like this", "history", series, cx));
         }
         Rc::new(out)
     }

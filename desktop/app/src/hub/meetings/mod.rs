@@ -1,31 +1,32 @@
-// The Meetings page over the hub copy: the list (Now and next, Today, the coming days, or the days of a topic), Load and
-// Week, all meetings, what was decided, a meeting, a series and a person. What a page changes is said in a note with an
-// Undo. Keys on the list: j/k or Up/Down, Enter opens, / opens All meetings; on the other pages the arrows move between
-// the rows that open something. Escape goes back.
+// The Meetings page over the hub copy: the tabs with what comes, what was held, what was decided, the week and the topics, a
+// meeting before and after it, and a person. What a page changes is said in a note with an Undo. Keys on the list: j/k or
+// Up/Down, Enter opens, / searches; on the other pages the arrows move between the rows that open something. Escape goes
+// back.
 mod acts;
 pub mod after;
-mod all;
 mod dates;
-mod decided;
 pub mod decisions;
 pub mod deeds;
 pub mod find;
-mod frame;
 mod groups;
 mod inbox;
 pub(crate) mod list;
 mod load;
 mod modes;
+mod notes_page;
 mod page;
 mod people;
 pub mod rules;
-mod series;
+mod side;
+mod tabs;
+mod talk;
 pub mod text;
 mod topics;
+mod topics_view;
 mod week;
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -49,19 +50,16 @@ use crate::shell::history::{Spot, Top};
 use crate::shell::wake::{self, Every, Scope};
 use crate::sidebar::Page;
 use crate::time::{at_time, now_ms};
-use after::rules::{Part, to_approve};
+use after::rules::Part;
 use after::{After, Said};
-use all::AllMeetings;
 use decisions::Log;
-use find::Show;
-use groups::When;
 use load::LoadView;
-use modes::{Block, Mode};
+use modes::Block;
 use page::Prep;
 use people::Person;
-use rules::{ActionCount, Entry, series_title};
-use series::Series;
-use topics::Topics;
+use rules::ActionCount;
+use tabs::{Mode, Narrow, Shown};
+use topics_view::TopicsView;
 use week::WeekView;
 
 actions!(meetings, [NextRow, PrevRow, OpenRow, SearchMeetings, Back]);
@@ -79,10 +77,6 @@ const SAID_SAVED: Duration = Duration::from_secs(2);
 // Parts of a meeting's page that show although they are empty, by their key in `opened`.
 const NOTES: &str = "notes";
 const ACTIONS: &str = "actions";
-// The keys of the rows under Tasks to approve.
-const APPROVE: &str = "approve:";
-const ALL_APPROVE: &str = "approve-all";
-const ALL_WITH_TASKS: &str = "All with tasks to approve";
 
 pub(super) fn bindings() -> Vec<KeyBinding> {
     vec![
@@ -106,19 +100,9 @@ pub enum View {
     List,
     // A meeting by its row key.
     Meeting(String),
-    // A page behind a meeting that is over.
+    // Another tab of a meeting that is over.
     Part(String, Part),
-    Series { profile: String, title: String },
     Person(String),
-    All,
-    // Where the words of the search were said in this meeting.
-    Said(String),
-    Decisions,
-    AllDecisions,
-    // A decision that was changed later: its meeting and its words.
-    Changed(String, String),
-    // All meetings of a series.
-    Occurrences { profile: String, title: String },
 }
 
 pub enum Transcript {
@@ -136,21 +120,35 @@ pub struct Meetings {
     left: HashMap<View, (HashSet<String>, Top)>,
     // Another page opened what shows: Escape then steps back as ⌘[ does, until the list shows.
     pub visiting: bool,
-    // The search of All meetings and of All decisions.
+    // The search of the lists, and their filter.
     search: Entity<InputState>,
-    decisions: Entity<InputState>,
-    all: AllMeetings,
+    narrow: Narrow,
+    // The room the page has, as the window says it.
+    pub room: Pixels,
     log: Memo<(u64, i64), Log>,
     // What the page of a meeting that is over keeps.
     after: After,
     mode: Mode,
     load: LoadView,
     week: WeekView,
-    topics: Topics,
-    // The field that adds a topic, while it shows.
-    tracking: bool,
-    topic: Entity<InputState>,
+    topics: TopicsView,
+    topic_heard: Entity<Heard>,
+    // The file of the topics that an older version kept on this Mac, until they moved.
+    old_topics: Option<PathBuf>,
+    // The routine meetings that show, and the groups that were folded or opened.
     folds: HashSet<String>,
+    turned: HashSet<String>,
+    // The decision that may have changed, while the question about it is open.
+    changed: Option<(String, String)>,
+    // The meetings you joined, and those you said are over.
+    joined: HashSet<String>,
+    over: HashSet<String>,
+    // New notes that have no words yet, so that the hub does not know them.
+    blank: Option<Row>,
+    // The agenda that was written last, until its row has it.
+    agenda: Option<(String, String)>,
+    talk_open: bool,
+    deleting: bool,
     cursor: Option<String>,
     list: LongList,
     // The rows of the open meeting, series or person.
@@ -158,15 +156,11 @@ pub struct Meetings {
     // The groups that show all their rows, and the empty parts that show.
     opened: HashSet<String>,
     // What the views compute from all rows, by the hub's stamp and what they show.
-    shown: Memo<Shown, Vec<Section>>,
-    history: Memo<((u64, i64), String), Vec<Block>>,
-    // How much is new on each topic.
-    fresh: Memo<Tracked, Vec<usize>>,
+    shown: Memo<Shown, Vec<tabs::Group>>,
     in_series: Memo<u64, HashSet<String>>,
     counts: Memo<u64, HashMap<String, ActionCount>>,
     prep: Memo<((u64, i64), String), Prep>,
     person: Memo<((u64, i64), String), Person>,
-    series: Memo<((u64, i64), String, String), Series>,
     said: Memo<(String, usize, String), Said>,
     // Who the open meeting's points can be raised with.
     near: Memo<((u64, i64), String), Vec<String>>,
@@ -174,8 +168,11 @@ pub struct Meetings {
     // The fields that add an action to the open meeting and a point for the open person.
     action: Field<InputState>,
     point: Field<InputState>,
+    // The field that adds a point to talk about, and the name of new notes.
+    talking: Field<InputState>,
+    titled: Field<TextareaState>,
     notes: Field<TextareaState>,
-    // The follow-up or the agenda that shows, and its save that waits for a pause in the typing.
+    // The text to everybody, and its save that waits for a pause in the typing.
     draft: Field<TextareaState>,
     draft_due: Option<Task<()>>,
     notes_for: Option<String>,
@@ -200,69 +197,51 @@ impl EventEmitter<StepBack> for Meetings {}
 // Asks the shell to go back to the place before.
 pub struct StepBack;
 
-// The hub's stamp, the topics and the open folds.
-type Shown = ((u64, i64), Vec<String>, HashSet<String>);
-
-// The hub's stamp and the topics.
-type Tracked = ((u64, i64), Vec<topics::Topic>);
-
-// One shown list row: a meeting, or a fold of routine meetings keyed by its first one.
-pub enum ListRow {
-    One(Row),
-    Fold(String, Vec<Row>),
-    // A meeting with how many of its tasks wait for a yes, and the line to all of those.
-    Approve(Row, usize),
-    AllApprove,
+// Asks Mordin, once the words are sent there with a press.
+pub struct AskMordin {
+    pub words: String,
+    // None leaves the words in the box to go on with.
+    pub profile: Option<String>,
 }
 
-// A group of the list as it shows.
-pub struct Section {
-    pub label: String,
-    pub when: When,
-    pub rows: Vec<ListRow>,
-}
-
-impl ListRow {
-    fn key(&self) -> String {
-        match self {
-            ListRow::One(m) => key(m),
-            ListRow::Fold(k, _) => format!("fold:{k}"),
-            ListRow::Approve(m, _) => format!("{APPROVE}{}", key(m)),
-            ListRow::AllApprove => ALL_APPROVE.into(),
-        }
-    }
-}
+impl EventEmitter<AskMordin> for Meetings {}
 
 impl Meetings {
     pub fn new(hub: Entity<Hub>, dir: &Path, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find a meeting"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search meetings..."));
         let notes = cx.new(|cx| {
             TextareaState::new(window, cx)
-                .auto_grow(4, 24)
-                .placeholder("Write notes")
+                .auto_grow(2, 200)
+                .placeholder("Write notes...")
         });
         let (transcript_query, transcript_sub) = Self::transcript_field(window, cx);
         let (draft, draft_sub) = Self::draft_field(window, cx);
         let action =
             cx.new(|cx| InputState::new(window, cx).placeholder("Add an action, like: send the slides friday"));
         let point = cx.new(|cx| InputState::new(window, cx).placeholder("Add a point for your next meeting"));
-        let topic = cx.new(|cx| InputState::new(window, cx).placeholder("Track a topic"));
+        let talking = cx.new(|cx| InputState::new(window, cx).placeholder("What do you want to talk about?"));
+        let titled = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 4).placeholder("New notes"));
         let heard = cx.new(|_| Heard::new(hub.clone()));
-        let (decisions, decisions_sub) = decided::search_field(window, cx);
+        let topic_heard = cx.new(|_| Heard::new(hub.clone()));
         let subs = vec![
-            decisions_sub,
             transcript_sub,
             draft_sub,
             cx.observe(&heard, |_, _, cx| cx.notify()),
+            cx.observe(&topic_heard, |_, _, cx| cx.notify()),
             cx.subscribe_in(&action, window, |m, _, ev: &InputEvent, window, cx| match ev {
                 InputEvent::PressEnter { .. } => m.add_action(window, cx),
                 InputEvent::Blur => m.action.stash(cx),
                 _ => {}
             }),
-            cx.subscribe_in(&topic, window, |m, _, ev: &InputEvent, window, cx| {
-                if let InputEvent::PressEnter { .. } = ev {
-                    m.add_topic(window, cx);
-                }
+            cx.subscribe_in(&talking, window, |m, _, ev: &InputEvent, window, cx| match ev {
+                InputEvent::PressEnter { .. } => m.add_talk(window, cx),
+                InputEvent::Blur => m.talking.stash(cx),
+                _ => {}
+            }),
+            cx.subscribe(&titled, |m, _, ev: &InputEvent, cx| match ev {
+                InputEvent::Change => m.notes_typed(cx),
+                InputEvent::Blur => m.save_title(cx),
+                _ => {}
             }),
             cx.subscribe_in(&point, window, |m, _, ev: &InputEvent, window, cx| match ev {
                 InputEvent::PressEnter { .. } => m.add_point(window, cx),
@@ -272,9 +251,12 @@ impl Meetings {
             cx.observe_in(&hub, window, |m, _, window, cx| {
                 if let Some(row) = m.noted(cx) {
                     m.notes.follow(text(&row, "notes"), window, cx);
+                    m.titled.follow(text(&row, "title"), window, cx);
                 }
                 m.follow_draft(window, cx);
                 m.check_change(cx);
+                m.agenda_landed(cx);
+                m.move_topics(cx);
                 cx.notify();
             }),
             cx.subscribe(&search, |m, _, ev: &InputEvent, cx| {
@@ -299,34 +281,41 @@ impl Meetings {
             left: HashMap::new(),
             visiting: false,
             search,
-            decisions,
-            all: AllMeetings::default(),
+            narrow: Narrow::default(),
+            room: px(1200.),
             log: Memo::default(),
             after: After::default(),
             mode: Mode::List,
             load: LoadView::default(),
             week: WeekView::default(),
-            topics: Topics::open(dir),
-            tracking: false,
-            topic,
+            topics: TopicsView::default(),
+            topic_heard,
+            old_topics: Some(dir.join(topics::FILE)).filter(|f| f.exists()),
             folds: HashSet::new(),
+            turned: HashSet::new(),
+            changed: None,
+            joined: HashSet::new(),
+            over: HashSet::new(),
+            blank: None,
+            agenda: None,
+            talk_open: false,
+            deleting: false,
             cursor: None,
             list: LongList::default(),
             page: LongList::default(),
             opened: HashSet::new(),
             shown: Memo::default(),
-            history: Memo::default(),
-            fresh: Memo::default(),
             in_series: Memo::default(),
             counts: Memo::default(),
             prep: Memo::default(),
             person: Memo::default(),
-            series: Memo::default(),
             said: Memo::default(),
             near: Memo::default(),
             heard,
             action: Field::new(action),
             point: Field::new(point),
+            talking: Field::new(talking),
+            titled: Field::new(titled),
             notes: Field::new(notes),
             draft: Field::new(draft),
             draft_due: None,
@@ -345,7 +334,7 @@ impl Meetings {
 
     // What hears the keys: the calendar over the page, else the page.
     pub fn takes_keys(&self, cx: &App) -> FocusHandle {
-        let dates = self.all.dating.as_ref().map(|d| d.0.read(cx).focus.clone());
+        let dates = self.narrow.dating.as_ref().map(|d| d.0.read(cx).focus.clone());
         dates.unwrap_or_else(|| self.focus.clone())
     }
 
@@ -373,102 +362,16 @@ impl Meetings {
     }
 
     pub fn find(&self, k: &str, cx: &App) -> Option<Row> {
-        live(self.hub.read(cx).rows("meetings")).find(|m| key(m) == k).cloned()
-    }
-
-    // The list rows in screen order: folds count as one row, folded meetings show only while their fold is open.
-    pub fn rows(&self, cx: &App) -> Rc<Vec<Section>> {
-        let key = (self.hub.read(cx).stamp(), self.topics.on.clone(), self.folds.clone());
-        self.shown.get(key, || self.make_rows(cx))
-    }
-
-    fn make_rows(&self, cx: &App) -> Vec<Section> {
-        let now = now_ms();
-        if !self.topics.on.is_empty() {
-            let all = |g: groups::Group| Section {
-                label: g.label,
-                when: g.when,
-                rows: g.rows.into_iter().map(ListRow::One).collect(),
-            };
-            let on = |m: &&Row| topics::on_any(m, &self.topics.on);
-            let of: Vec<Row> = self.meetings(cx).iter().filter(on).cloned().collect();
-            return groups::groups(&of, true, now).into_iter().map(all).collect();
-        }
-        let (series, counts) = (self.series_keys(cx), self.counts(cx));
-        let facts = |m: &Row| rules::fold_facts(m, &counts, &series, now);
-        let folded = |g: groups::Group| Section {
-            // What runs now and all of today are what the page is opened for, so they never fold.
-            rows: if g.when == When::Now || g.label == groups::TODAY {
-                g.rows.into_iter().map(ListRow::One).collect()
-            } else {
-                self.entries(rules::fold_meetings(&g.rows, facts))
-            },
-            label: g.label,
-            when: g.when,
-        };
-        let mut out: Vec<Section> = groups::groups(self.meetings(cx), false, now)
-            .into_iter()
-            .map(folded)
-            .collect();
-        let at = out.iter().take_while(|s| s.when == When::Now).count();
-        out.splice(at..at, self.approve_section(now, cx));
-        out
-    }
-
-    // The last two meetings with tasks that wait for a yes.
-    fn approve_section(&self, now: i64, cx: &App) -> Option<Section> {
-        let (two, more) = to_approve(self.meetings(cx), self.items(cx), now);
-        let counts = self.counts(cx);
-        let row = |m: Row| {
-            let n = counts.get(&key(&m)).map_or(0, |c| c.review + c.unassigned);
-            ListRow::Approve(m, n)
-        };
-        let rows: Vec<ListRow> = two
-            .into_iter()
-            .map(row)
-            .chain(more.then_some(ListRow::AllApprove))
-            .collect();
-        (!rows.is_empty()).then(|| Section {
-            label: "Tasks to approve".into(),
-            when: When::Ahead,
-            rows,
-        })
-    }
-
-    fn entries(&self, entries: Vec<Entry<Row>>) -> Vec<ListRow> {
-        let mut out = Vec::new();
-        for e in entries {
-            match e {
-                Entry::One(m) => out.push(ListRow::One(m)),
-                Entry::Fold(rows) => {
-                    let k = key(&rows[0]);
-                    let open = self.folds.contains(&k);
-                    out.push(ListRow::Fold(k, rows.clone()));
-                    if open {
-                        out.extend(rows.into_iter().map(ListRow::One));
-                    }
-                }
-            }
-        }
-        out
-    }
-
-    fn keys(&self, cx: &App) -> Vec<String> {
-        match self.mode {
-            Mode::List => {}
-            Mode::Load => return self.load_keys(cx),
-            Mode::Week => return self.week_keys(cx),
-        }
-        self.rows(cx)
-            .iter()
-            .flat_map(|s| s.rows.iter().map(ListRow::key))
-            .collect()
+        let there = live(self.hub.read(cx).rows("meetings")).find(|m| key(m) == k);
+        there.or(self.blank.as_ref().filter(|m| key(m) == k)).cloned()
     }
 
     pub fn go(&mut self, view: View, window: &mut Window, cx: &mut Context<Self>) {
         self.save_typed(cx);
         // The list marks the meeting on the way back, also one that another page opened.
-        if let (View::Meeting(k), Mode::List) = (&view, self.mode) {
+        if let View::Meeting(k) = &view
+            && self.cursor.as_ref().is_none_or(|c| !c.contains(k.as_str()))
+        {
             self.cursor = Some(k.clone());
         }
         if self.view != view {
@@ -506,17 +409,30 @@ impl Meetings {
         self.marked = None;
         self.notes_due = None;
         self.saved = None;
+        self.talk_open = false;
+        self.deleting = false;
+        self.changed = None;
         self.note.clear();
         self.mark_raised(cx);
         match &self.view {
-            View::Meeting(k) | View::Part(k, _) => self.action.fill(format!("meeting:{k}:action"), "", window, cx),
+            View::Meeting(k) | View::Part(k, _) => {
+                self.action.fill(format!("meeting:{k}:action"), "", window, cx);
+                self.talking.fill(format!("meeting:{k}:talk"), "", window, cx);
+            }
             View::Person(name) => self.point.fill(format!("person:{name}:point"), "", window, cx),
             _ => {}
         }
         if let Some(m) = self.open_key().and_then(|k| self.find(k, cx)) {
             let k = key(&m);
-            self.notes
-                .fill(format!("meeting:{k}:notes"), text(&m, "notes"), window, cx);
+            // The same meeting again, as from another tab: the row may not have what was typed just now.
+            let (notes, title) = (format!("meeting:{k}:notes"), format!("meeting:{k}:title"));
+            if self.notes.key() == notes {
+                self.notes.follow(text(&m, "notes"), window, cx);
+                self.titled.follow(text(&m, "title"), window, cx);
+            } else {
+                self.notes.fill(notes, text(&m, "notes"), window, cx);
+                self.titled.fill(title, text(&m, "title"), window, cx);
+            }
             self.notes_for = Some(k);
             self.keep_notes(cx);
             if self.reads_transcript() {
@@ -531,7 +447,6 @@ impl Meetings {
     }
 
     pub fn open_meeting(&mut self, m: &Row, window: &mut Window, cx: &mut Context<Self>) {
-        self.cursor = Some(key(m));
         self.go(View::Meeting(key(m)), window, cx);
     }
 
@@ -547,21 +462,20 @@ impl Meetings {
         }
     }
 
-    pub fn open_series(&mut self, m: &Row, window: &mut Window, cx: &mut Context<Self>) {
-        let view = View::Series {
-            profile: text(m, "profile").into(),
-            title: series_title(text(m, "title")),
-        };
-        self.go(view, window, cx);
-    }
-
     pub fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.save_typed(cx);
         if self.view == View::List {
-            if self.mode != Mode::List {
-                self.set_mode(Mode::List, cx);
-            } else if self.tracking {
-                self.track(window, cx);
+            if self.narrow.finding {
+                self.stop_finding(window, cx);
+            } else if self.mode != Mode::List {
+                self.set_mode(
+                    if self.mode == Mode::Load {
+                        Mode::Week
+                    } else {
+                        Mode::List
+                    },
+                    cx,
+                );
             }
         } else {
             self.leave();
@@ -629,76 +543,15 @@ impl Meetings {
     }
 
     fn open_row(&mut self, _: &OpenRow, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(k) = self.cursor.clone() else {
-            return;
-        };
-        match self.mode {
-            Mode::List => {}
-            Mode::Load => return self.open_load_key(&k, window, cx),
-            Mode::Week => return self.open_week_key(&k, window, cx),
+        if let Some(k) = self.cursor.clone() {
+            self.open_key_row(&k, window, cx);
         }
-        if k == ALL_APPROVE {
-            return self.open_to_approve(window, cx);
-        }
-        if let Some(m) = k.strip_prefix(APPROVE).and_then(|of| self.find(of, cx)) {
-            return self.open_approve(&m, window, cx);
-        }
-        match k.strip_prefix("fold:") {
-            Some(f) => self.toggle_fold(f.to_string(), cx),
-            None => {
-                if let Some(m) = self.find(&k, cx) {
-                    self.open_meeting(&m, window, cx);
-                }
-            }
-        }
-    }
-
-    // Back marks the row it was opened from.
-    fn open_approve(&mut self, m: &Row, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_meeting(m, window, cx);
-        self.cursor = Some(format!("{APPROVE}{}", key(m)));
-    }
-
-    fn open_to_approve(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_all(window, cx);
-        self.all.show = Show::Approve;
-        self.focus.focus(window, cx);
-        self.narrowed(cx);
-    }
-
-    fn search_key(&mut self, _: &SearchMeetings, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_all(window, cx);
     }
 
     fn toggle_fold(&mut self, k: String, cx: &mut Context<Self>) {
         if !self.folds.remove(&k) {
             self.folds.insert(k);
         }
-        cx.notify();
-    }
-
-    // Shows or hides the field that adds a topic.
-    fn track(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.tracking = !self.tracking;
-        self.topic.update(cx, |i, cx| i.set_value("", window, cx));
-        if self.tracking {
-            self.topic.update(cx, |i, cx| i.focus(window, cx));
-        } else {
-            self.focus.focus(window, cx);
-        }
-        cx.notify();
-    }
-
-    fn add_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let typed = self.topic.read(cx).value().to_string();
-        if self.topics.add(&typed, now_ms()) {
-            self.track(window, cx);
-        }
-    }
-
-    fn toggle_topic(&mut self, name: &str, cx: &mut Context<Self>) {
-        self.topics.toggle(name, now_ms());
-        self.cursor = None;
         cx.notify();
     }
 
@@ -722,9 +575,11 @@ impl Meetings {
 
     // Saves the notes and keeps what the add fields have, before the page is left or the app quits.
     pub fn save_typed(&mut self, cx: &mut Context<Self>) {
+        self.save_title(cx);
         self.save_notes(cx);
         self.save_draft(cx);
         self.action.stash(cx);
+        self.talking.stash(cx);
         self.point.stash(cx);
     }
 
@@ -740,7 +595,10 @@ impl Meetings {
         self.saved = None;
         self.notes_due = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SAVE_AFTER).await;
-            let _ = this.update(cx, |p, cx| p.save_notes(cx));
+            let _ = this.update(cx, |p, cx| {
+                p.save_title(cx);
+                p.save_notes(cx);
+            });
         }));
         cx.notify();
     }
@@ -752,17 +610,15 @@ impl Meetings {
         let Some(typed) = self.notes.take(text(&m, "notes"), str::to_string, cx) else {
             return;
         };
-        if let Ok(patch) = serde_json::from_value(json!({ "notes": typed })) {
-            self.hub.update(cx, |h, cx| h.edit_row("meetings", m, patch, cx));
-            self.saved = Some(cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(SAID_SAVED).await;
-                let _ = this.update(cx, |p, cx| {
-                    p.saved = None;
-                    cx.notify();
-                });
-            }));
-            cx.notify();
-        }
+        self.write_meeting(m, json!({ "notes": typed }), cx);
+        self.saved = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SAID_SAVED).await;
+            let _ = this.update(cx, |p, cx| {
+                p.saved = None;
+                cx.notify();
+            });
+        }));
+        cx.notify();
     }
 
     fn use_template(&mut self, k: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -824,14 +680,7 @@ impl Meetings {
             View::List => Spot::new(&["mode", self.mode.label()], self.list.at()),
             View::Meeting(k) => Spot::new(&["meeting", k], self.page.at()),
             View::Part(k, part) => Spot::new(&["part", k, part.code()], self.page.at()),
-            View::Series { profile, title } => Spot::new(&["series", profile, title], self.page.at()),
             View::Person(name) => Spot::new(&["person", name], self.page.at()),
-            View::All => Spot::new(&["all"], self.page.at()),
-            View::Said(k) => Spot::new(&["said", k], self.page.at()),
-            View::Decisions => Spot::new(&["decisions"], self.page.at()),
-            View::AllDecisions => Spot::new(&["all-decisions"], self.page.at()),
-            View::Changed(k, said) => Spot::new(&["changed", k, said], self.page.at()),
-            View::Occurrences { profile, title } => Spot::new(&["occurrences", profile, title], self.page.at()),
         }
     }
 
@@ -849,20 +698,7 @@ impl Meetings {
                 Some(part) => View::Part((*k).to_owned(), part),
                 None => return false,
             },
-            ["series", profile, title] => View::Series {
-                profile: (*profile).to_owned(),
-                title: (*title).to_owned(),
-            },
             ["person", name] => View::Person((*name).to_owned()),
-            ["all"] => View::All,
-            ["said", k] if self.was_said(k) => View::Said((*k).to_owned()),
-            ["decisions"] => View::Decisions,
-            ["all-decisions"] => View::AllDecisions,
-            ["changed", k, said] if self.find(k, cx).is_some() => View::Changed((*k).to_owned(), (*said).to_owned()),
-            ["occurrences", profile, title] => View::Occurrences {
-                profile: (*profile).to_owned(),
-                title: (*title).to_owned(),
-            },
             _ => return false,
         };
         if view == View::List && self.mode != mode {
@@ -919,48 +755,6 @@ impl Meetings {
                     _ => page,
                 }
             }
-            View::Series { profile, title } => {
-                let held = rules::series_meetings(self.hub.read(cx).rows("meetings"), profile, title, now_ms());
-                page.on(title)
-                    .list("Meetings of the series", held.iter().map(page_text::row))
-            }
-            View::Occurrences { profile, title } => {
-                let held = rules::series_meetings(self.hub.read(cx).rows("meetings"), profile, title, now_ms());
-                page.on(title).list("Its meetings", held.iter().map(page_text::row))
-            }
-            View::All => page
-                .on("All meetings")
-                .fact("Search", self.query(cx))
-                .list("Meetings", self.all_state(cx)),
-            View::Said(k) => {
-                let Some(m) = self.find(k, cx) else { return page };
-                page.on(&crate::hub::rows::meeting_title(&m))
-                    .line(page_text::ids(&m))
-                    .fact("Summary", text(&m, "summary"))
-                    .fact("Decisions", text(&m, "decisions"))
-            }
-            View::Decisions | View::AllDecisions | View::Changed(..) => {
-                let log = self.log(cx);
-                let said = |g: &decisions::Group| g.said.iter().map(|d| d.text.clone()).collect::<Vec<_>>();
-                match &self.view {
-                    View::Changed(k, now) => {
-                        let newer = log
-                            .groups
-                            .iter()
-                            .filter(|g| g.key == *k)
-                            .flat_map(|g| &g.said)
-                            .find(|d| d.text == *now)
-                            .and_then(|d| d.newer.as_ref());
-                        page.on("A decision that may have changed")
-                            .fact("Decision", now)
-                            .fact("Later", newer.map(|n| n.text.as_str()).unwrap_or_default())
-                    }
-                    _ => {
-                        let page = page.on("Decisions").fact("Search", self.decisions.read(cx).value());
-                        log.groups.iter().fold(page, |page, g| page.list(&g.title, said(g)))
-                    }
-                }
-            }
             View::Person(name) => {
                 let who = self.person_of(name, cx);
                 let all: Vec<&Block> = who.between.iter().chain([&who.claims]).collect();
@@ -968,30 +762,9 @@ impl Meetings {
             }
             View::List => {
                 let page = page.on(self.mode.label()).fact("Search", self.query(cx));
-                let states = match self.mode {
-                    Mode::List => {
-                        let mut page = page;
-                        for s in self.rows(cx).iter() {
-                            let rows = s.rows.iter().flat_map(|r| match r {
-                                ListRow::One(m) => vec![page_text::row(m)],
-                                ListRow::Fold(_, ms) => ms.iter().map(page_text::row).collect(),
-                                ListRow::Approve(m, n) => vec![format!("{} | {n} to approve", page_text::row(m))],
-                                ListRow::AllApprove => Vec::new(),
-                            });
-                            page = page.list(&s.label, rows);
-                        }
-                        return blocks(page, &self.history(cx).iter().collect::<Vec<_>>());
-                    }
-                    Mode::Load => self.load_state(cx),
-                    Mode::Week => self.week_state(cx),
-                };
-                states.iter().fold(page, |page, s| {
-                    let rows = s["rows"].as_array().into_iter().flatten();
-                    page.list(
-                        s["label"].as_str().unwrap_or_default(),
-                        rows.filter_map(Value::as_str).map(str::to_owned),
-                    )
-                })
+                self.listed(cx)
+                    .into_iter()
+                    .fold(page, |page, (label, rows)| page.list(&label, rows))
             }
         }
     }
@@ -1021,22 +794,7 @@ impl Meetings {
                     }),
                 })
             }
-            View::Series { profile, title } => json!({ "kind": "series", "profile": profile, "title": title }),
             View::Person(name) => json!({ "kind": "person", "name": name }),
-            View::All => json!({
-                "kind": "all",
-                "query": self.query(cx),
-                "show": self.all.show.label(now_ms()),
-                "dates": self.all.dating.is_some(),
-                "rows": self.all_state(cx),
-            }),
-            View::Said(k) => json!({ "kind": "said", "key": k }),
-            View::Decisions => json!({ "kind": "decisions" }),
-            View::AllDecisions => json!({ "kind": "all-decisions", "query": self.decisions.read(cx).value() }),
-            View::Changed(k, said) => json!({ "kind": "changed", "key": k, "said": said }),
-            View::Occurrences { profile, title } => {
-                json!({ "kind": "occurrences", "profile": profile, "title": title })
-            }
         };
         let block = |b: &Block| {
             json!({
@@ -1045,28 +803,16 @@ impl Meetings {
             })
         };
         let blocks: Vec<Value> = match &self.view {
-            View::List if self.mode == Mode::List => self.history(cx).iter().map(block).collect(),
-            View::List if self.mode == Mode::Load => self.load_state(cx),
-            View::List => self.week_state(cx),
             View::Person(name) => {
                 let who = self.person_of(name, cx);
                 who.between.iter().chain([&who.claims]).map(block).collect()
             }
             _ => Vec::new(),
         };
-        let sections: Vec<Value> = if self.view == View::List && self.mode == Mode::List {
-            self.rows(cx)
-                .iter()
-                .map(|s| {
-                    json!({
-                        "label": s.label,
-                        "rows": s.rows.iter().map(|r| match r {
-                            ListRow::One(m) | ListRow::Approve(m, _) => crate::hub::rows::meeting_title(m),
-                            ListRow::AllApprove => ALL_WITH_TASKS.into(),
-                            ListRow::Fold(_, rs) => rules::fold_label(rs.len()),
-                        }).collect::<Vec<_>>(),
-                    })
-                })
+        let sections: Vec<Value> = if self.view == View::List {
+            let listed = self.listed(cx).into_iter();
+            listed
+                .map(|(label, rows)| json!({ "label": label, "rows": rows }))
                 .collect()
         } else {
             Vec::new()
@@ -1075,8 +821,7 @@ impl Meetings {
             "view": view,
             "mode": self.mode.label(),
             "blocks": blocks,
-            "topics": self.topics.list.iter().map(|t| &t.name).collect::<Vec<_>>(),
-            "on": self.topics.on,
+            "query": self.query(cx),
             "sections": sections,
             "cursor": self.cursor,
             "note": self.note.text,

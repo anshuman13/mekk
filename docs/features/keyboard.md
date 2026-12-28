@@ -109,7 +109,7 @@ All other keys go to the shell.
 | j / k | Tasks, Meetings, Search | The same |
 | Enter | Every page with rows, Board | Open the row or card |
 | ⌘F or / | Tasks, Board, Meetings, Library, Memory, Search, Finance's Watchlist and transactions, MCP servers, Sketches, Settings, Design system | Focus the search field |
-| Tab, then Enter or Space | Every page with a view switch | Reach the switch, pick a view; on Meetings ↑ and ↓ then move in it |
+| Tab, then Enter or Space | Every page with a view switch | Reach the switch, pick a view |
 | ↑ / ↓, Enter | A Library page | Move over its claims, edit one or approve a proposal |
 | ↑ / ↓, Enter | Library's Review | Move over the claims, open the claim's page |
 | a / r / s | Library's Review | Approve, reject or skip, and go on to the next |

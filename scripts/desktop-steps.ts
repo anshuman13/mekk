@@ -73,9 +73,10 @@ const TASKS: View = {
 const MEETINGS: View = {
   page: 'meetings',
   table: 'meetings',
-  reset: ['"List"'],
-  is: ['meetings.mode', 'List'],
-  search: 'Search meetings (words, @person)',
+  reset: ['key Escape', 'key Escape'],
+  is: ['meetings.mode', 'Coming up'],
+  key: '/',
+  search: 'Search meetings...',
   text: 'team stand',
 };
 const LIBRARY: View = { page: 'wiki', table: 'pages', reset: ['key Escape'], is: ['wiki.view.kind', 'index'] };
@@ -118,12 +119,11 @@ const VIEWS: Record<string, View> = {
   tasks: TASKS,
   'tasks+week': { ...TASKS, steps: ['key w'], is: ['tasks.view', 'week'] },
   meetings: MEETINGS,
-  'meetings+earlier': { ...MEETINGS, steps: ['scroll 900 560 4000'], search: undefined },
+  'meetings+earlier': { ...MEETINGS, steps: ['"Earlier"'], is: ['meetings.mode', 'Earlier'], search: undefined },
   'meetings+decisions': {
     ...MEETINGS,
     steps: ['"Decisions"'],
     is: ['meetings.mode', 'Decisions'],
-    search: 'Search decisions',
     text: 'the paymen',
   },
   memory: { page: 'memory', search: 'Search all memories and files', text: 'the gift c' },

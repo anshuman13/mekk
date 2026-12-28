@@ -240,9 +240,9 @@ impl HubSearch {
 
     fn results(&self, caps: &HashMap<&str, usize>, cx: &App) -> Results {
         let (hub, now) = (self.hub.read(cx), now_ms());
-        let decided = self
-            .decided
-            .get((hub.rev, day_start(now)), || decisions::groups(hub.rows("meetings")));
+        let decided = self.decided.get((hub.rev, day_start(now)), || {
+            decisions::groups(hub.rows("meetings"), hub.rows("briefs"))
+        });
         let data = Data {
             items: hub.rows("items"),
             meetings: hub.rows("meetings"),

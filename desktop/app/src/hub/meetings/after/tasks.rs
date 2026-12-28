@@ -1,23 +1,22 @@
-// The tasks that wait for a yes: each with a tick, and one button for all of them. Three stand on the meeting's page, more
-// have a page of their own.
+// The tasks that wait for a yes, each with a tick, and the buttons for all of them.
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use hubstore::sync::Row;
-use tilework_gpui::Button;
 
+use super::super::Meetings;
 use super::super::deeds;
-use super::super::list::{Part as RowPart, wrapped};
 use super::super::rules::{actions_of, to_review};
-use super::super::{Meetings, View};
-use super::page::card;
-use super::rules::{Approve, Part, task_line};
+use super::rules::task_line;
 use crate::format::plural;
+use crate::hub::look;
 use crate::hub::rows::key;
 use crate::hub::tasks::actions::Deed;
 use crate::hub::tasks::parts::task_title;
-use crate::theme::press::press;
-use crate::theme::{Theme, kit, tokens};
+use crate::theme::press::{filled, pill, press};
+use crate::theme::{Theme, kit, menu, tokens};
 use crate::time::now_ms;
+
+const YOURS: &str = "Are these yours?";
 
 impl Meetings {
     pub(super) fn tasks_of(&self, m: &Row, cx: &App) -> Vec<Row> {
@@ -38,7 +37,7 @@ impl Meetings {
         cx.notify();
     }
 
-    fn approve_row(&self, r: &Row, m: &Row, on: bool, cx: &mut Context<Self>) -> RowPart {
+    fn approve_row(&self, r: &Row, m: &Row, on: bool, cx: &mut Context<Self>) -> AnyElement {
         let c = Theme::of(cx).c;
         let (k, of) = (key(r), key(m));
         let id = format!("approve-{k}");
@@ -59,11 +58,21 @@ impl Meetings {
                 p.tick(&tick_of, &tick_k, cx);
             }));
         let row = r.clone();
-        let row = kit::stop(kit::row(SharedString::from(id), &c), &c, cx)
+        let due = task_line(r, now_ms()).unwrap_or_else(|| "No date".into());
+        let line = look::tall(SharedString::from(id), &c)
             .debug_selector(|| name)
+            .cursor_pointer()
             .child(tick)
-            .child(wrapped(task_title(r), task_line(r, now_ms()), &c))
-            .child(kit::icon("chevron-right", tokens::ICON, c.fg_muted))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(c.fg_strong)
+                    .child(task_title(r)),
+            )
+            .child(look::fact(due, c.fg_muted));
+        let line = kit::stop(line, &c, cx)
             // Space ticks the row and Enter opens it.
             .capture_key_down(cx.listener(move |p, e: &KeyDownEvent, _, cx| {
                 if e.keystroke.key == "space" && !e.keystroke.modifiers.modified() {
@@ -74,66 +83,57 @@ impl Meetings {
                 }
             }))
             .on_click(cx.listener(move |p, _, window, cx| p.change_task(&row, window, cx)));
-        RowPart::right_click(&format!("approve-menu-{}", key(r)), row, self.action_menu(r, m, cx))
+        menu::on_right_click(&format!("approve-menu-{}", key(r)), line, self.action_menu(r, m, cx))
     }
 
-    fn approve_button(&self, m: &Row, own: bool, cx: &Context<Self>) -> Option<(Approve, AnyElement)> {
-        let act = Approve::of(self.tasks_of(m, cx).len(), self.ticked(m, cx).len(), own)?;
-        let (of, on) = (m.clone(), act.clone());
-        let button = press(
-            "approve",
-            act.label(),
-            Button::primary,
-            false,
-            cx,
-            move |p: &mut Self, window, cx| p.approve(&of, &on, window, cx),
-        );
-        Some((act, button))
-    }
-
-    pub(super) fn approve_el(&self, m: &Row, own: bool, cx: &mut Context<Self>) -> Option<Div> {
-        let c = Theme::of(cx).c;
-        let (act, button) = self.approve_button(m, own, cx)?;
-        let head = Part::Tasks.label();
-        if let Approve::Look(_) = act {
-            let row = div().flex().child(button);
-            return Some(div().child(super::super::frame::section(head, &c)).child(row));
+    // The tasks that wait for a yes, with one button for those with a tick and one for none of them.
+    pub(super) fn approve_el(&self, m: &Row, cx: &mut Context<Self>) -> Option<Div> {
+        let tasks = self.tasks_of(m, cx);
+        if tasks.is_empty() {
+            return None;
         }
         let ticked: Vec<String> = self.ticked(m, cx).iter().map(key).collect();
         let mut rows = Vec::new();
-        for r in &self.tasks_of(m, cx) {
+        for r in &tasks {
             rows.push(self.approve_row(r, m, ticked.contains(&key(r)), cx));
         }
-        if own {
-            let n = rows.len();
-            let rows = rows.into_iter().enumerate().map(|(i, r)| r.draw(i, n, &c));
-            return Some(div().children(rows));
-        }
-        Some(card(head, Some(button), rows, &c))
+        let (yes, no) = (m.clone(), m.clone());
+        let add = press(
+            "approve",
+            "Add these to my tasks",
+            filled,
+            ticked.is_empty(),
+            cx,
+            move |p: &mut Self, _, cx| p.approve(&yes, true, cx),
+        );
+        let none = press(
+            "approve-none",
+            "None are mine",
+            pill,
+            false,
+            cx,
+            move |p: &mut Self, _, cx| {
+                p.approve(&no, false, cx);
+            },
+        );
+        let buttons = div()
+            .flex()
+            .gap(tokens::SPACE_8)
+            .pt(tokens::SPACE_12)
+            .child(add)
+            .child(none);
+        let open = !self.turned.contains(YOURS);
+        let rows = self.sect_all(YOURS, rows, cx)?;
+        Some(rows.children(open.then_some(buttons)))
     }
 
-    // The page of the tasks has its button beside the title.
-    pub(super) fn tasks_button(&self, m: &Row, cx: &Context<Self>) -> Option<AnyElement> {
-        self.approve_button(m, true, cx).map(|b| b.1)
-    }
-
-    fn approve(&mut self, m: &Row, act: &Approve, window: &mut Window, cx: &mut Context<Self>) {
-        let deed = match act {
-            Approve::Look(_) => return self.open_part_of(&key(m), Part::Tasks, window, cx),
-            Approve::Add(_) => {
-                let rows = self.ticked(m, cx);
-                all_of(&rows, format!("{} added", plural(rows.len(), "task")), deeds::accept)
-            }
-            Approve::NoneMine => {
-                let rows = self.tasks_of(m, cx);
-                all_of(&rows, "None are yours".into(), deeds::not_mine)
-            }
+    fn approve(&mut self, m: &Row, mine: bool, cx: &mut Context<Self>) {
+        let deed = if mine {
+            let rows = self.ticked(m, cx);
+            all_of(&rows, format!("{} added", plural(rows.len(), "task")), deeds::accept)
+        } else {
+            all_of(&self.tasks_of(m, cx), "None from this meeting".into(), deeds::not_mine)
         };
-        // Its page has nothing left when all are handled.
-        let all = deed.changes.len() == self.tasks_of(m, cx).len();
-        if all && matches!(self.view, View::Part(_, Part::Tasks)) {
-            self.back(window, cx);
-        }
         self.run(deed, cx);
     }
 }

@@ -1,148 +1,122 @@
-// The pages behind the words of a meeting that is over, each under its own title.
+// What others do after a meeting, given by you or said by them, and what you keep at the top of it.
+use std::rc::Rc;
+
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use hubstore::sync::{Row, text};
 
-use super::super::acts::add_line;
-use super::super::list::{Part as RowPart, wrapped};
-use super::super::rules::{actions_of, display_name, my_actions, pins_of};
-use super::super::{Meetings, View};
-use super::follow_up::column;
-use super::page::card;
-use super::rules::{Part, is_given, is_mine, is_untold};
-use crate::hub::long::in_text;
-use crate::hub::rows::{key, meeting_title};
-use crate::hub::tasks::actions;
+use super::super::rules::{display_name, others_of};
+use super::super::{Meetings, View, deeds};
+use super::rules::{Part, is_given, is_untold};
+use crate::hub::look;
+use crate::hub::rows::key;
 use crate::hub::tasks::parts::task_title;
-use crate::theme::{Theme, kit, tokens};
+use crate::theme::menu::{self, Entry};
+use crate::theme::{Colors, Theme, kit, tokens};
+use crate::time::{at_time, now_ms, when};
+
+fn said(words: String, c: &Colors) -> Div {
+    div()
+        .flex_1()
+        .min_w_0()
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(c.fg_strong)
+        .child(words)
+}
 
 impl Meetings {
-    pub(in crate::hub::meetings) fn part_page(&mut self, m: Row, part: Part, cx: &mut Context<Self>) -> Div {
-        if part == Part::Transcript {
-            return self.transcript_page(m, cx);
-        }
-        let field = match part {
-            Part::Mine => self.action.input.focus_handle(cx),
-            Part::FollowUp | Part::Agenda => self.draft.input.focus_handle(cx),
-            _ => self.notes.input.focus_handle(cx),
-        };
-        self.page
-            .set(vec![(format!("part-{}", part.code()), Some(field))], None);
-        let list = self.page.view(cx.processor(move |p: &mut Self, _: usize, _, cx| {
-            in_text(p.part_el(&m, part, cx), tokens::SPACE_24)
-                .pb(tokens::SPACE_48)
-                .into_any_element()
-        }));
-        self.framed(None, list, cx)
-    }
-
-    pub(super) fn part_head(&self, m: &Row, part: Part, end: Option<AnyElement>, cx: &App) -> Div {
+    pub(super) fn others_el(&self, m: &Row, all: &[Row], cx: &mut Context<Self>) -> Option<Div> {
         let c = Theme::of(cx).c;
-        kit::title_bar(part.label(), Some(meeting_title(m)), &c).children(end)
-    }
-
-    fn part_el(&self, m: &Row, part: Part, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        if column(part).is_some() {
-            return self.draft_el(m, part, cx);
-        }
-        let all = actions_of(self.items(cx), m);
-        let none = |said: &'static str| div().text_color(c.fg_muted).child(said);
-        let mut end = None;
-        let body = match part {
-            Part::Tasks => {
-                end = self.tasks_button(m, cx);
-                let rows = self.approve_el(m, true, cx);
-                vec![rows.unwrap_or_else(|| none("No tasks wait for a yes."))]
-            }
-            Part::Notes => vec![self.after_notes(m, false, cx)],
-            Part::Others => self.others_parts(m, &all, cx),
-            Part::Links => {
-                let mut pins = Vec::new();
-                for r in &pins_of(&all) {
-                    pins.push(self.pin_row(r, &c, cx));
-                }
-                let pinned = (!pins.is_empty()).then(|| card("Pinned", None, pins, &c));
-                pinned.into_iter().chain(self.links_el(m, cx)).collect()
-            }
-            Part::Mine => vec![self.mine_el(m, &all, cx)],
-            // These draw themselves.
-            Part::Transcript | Part::FollowUp | Part::Agenda => Vec::new(),
-        };
-        let empty = body.is_empty();
-        div()
-            .debug_selector(move || format!("part-{}", part.code()))
-            .flex()
-            .flex_col()
-            .gap(tokens::SPACE_24)
-            .child(self.part_head(m, part, end, cx))
-            .children(body)
-            .when(empty, |d| d.child(none("Nothing here any more.")))
-    }
-
-    // What you gave away, what they said they would do and what you said is not yours.
-    fn others_parts(&self, m: &Row, all: &[Row], cx: &mut Context<Self>) -> Vec<Div> {
-        let c = Theme::of(cx).c;
-        let mut given = Vec::new();
+        let mut rows: Vec<AnyElement> = Vec::new();
         for r in all.iter().filter(|r| is_given(r)) {
-            let k = key(r);
-            let told = if text(r, "status") == "done" {
-                ", done"
-            } else if is_untold(r) {
-                ", not told yet"
-            } else {
-                ""
-            };
-            let under = format!("{}{told}", display_name(text(r, "assignee")));
-            let (row, of) = (r.clone(), m.clone());
-            let copy = is_untold(r).then(|| {
-                kit::button(SharedString::from(format!("message-{k}")), "Copy a message", &c)
-                    .on_click(cx.listener(move |p, _, _, cx| p.copy_message(&row, &of, cx)))
-            });
-            let line = kit::still_row(SharedString::from(format!("given-{k}")))
-                .child(wrapped(task_title(r), Some(under), &c))
-                .children(copy);
-            given.push(RowPart::with_menu(
-                &format!("given-{k}"),
-                line,
-                self.action_menu(r, m, cx),
+            let id = format!("given-{}", key(r));
+            let done = text(r, "status") == "done";
+            let due = at_time(r.get("at")).filter(|_| !done).map(|a| when(a, now_ms()));
+            let untold = is_untold(r).then(|| look::fact("Not told yet", c.fg_muted));
+            let row = look::tall(SharedString::from(id.clone()), &c)
+                .child(self.done_check(&id, r, &c, cx))
+                .child(said(task_title(r), &c))
+                .children(untold)
+                .children(due.map(|d| look::fact(d, c.fg_muted)))
+                .child(look::face(&display_name(text(r, "assignee"))));
+            let (row_of, of) = (r.clone(), m.clone());
+            let mut entries: Vec<Entry> = vec![self.entry(
+                "Copy a message about it",
+                "copy",
+                move |p, _, cx| p.copy_message(&row_of, &of, cx),
+                cx,
+            )];
+            let mine = r.clone();
+            entries.push(self.entry(
+                "I do it",
+                "person",
+                move |p, _, cx| p.run(deeds::assign(&mine, None), cx),
+                cx,
             ));
+            entries.extend(self.action_menu(r, m, cx).iter().cloned());
+            rows.push(menu::on_right_click(&id, row, Rc::new(entries)));
         }
-        let mut dropped = Vec::new();
-        for r in all.iter().filter(|r| text(r, "status") == "dismissed") {
-            let row = r.clone();
-            let back = kit::button(SharedString::from(format!("restore-{}", key(r))), "Bring back", &c)
-                .on_click(cx.listener(move |p, _, _, cx| p.run(actions::restore(&row), cx)));
-            let line = kit::still_row(SharedString::from(format!("dropped-{}", key(r))))
-                .child(wrapped(task_title(r), None, &c))
-                .child(back);
-            dropped.push(RowPart::plain(line));
+        for (i, (who, what)) in others_of(m).iter().enumerate() {
+            let id = format!("other-{i}");
+            let row = look::tall(SharedString::from(id.clone()), &c)
+                .child(look::ring(false, &c))
+                .child(said(what.clone(), &c))
+                .child(look::face(&display_name(who)));
+            let to = self.raise_to(m, Some(who), cx);
+            let (words, of) = (what.clone(), m.clone());
+            let mut entries: Vec<Entry> = vec![self.entry(
+                "I do it",
+                "person",
+                move |p, _, cx| p.run(deeds::make_task(&words, &of, now_ms()), cx),
+                cx,
+            )];
+            entries.extend(self.said_menu(what, m, &to, cx).iter().skip(1).cloned());
+            rows.push(menu::on_right_click(&id, row, Rc::new(entries)));
         }
-        let part = |head: &str, rows: Vec<RowPart>| (!rows.is_empty()).then(|| card(head, None, rows, &c));
-        [
-            part("Given by you", given),
-            self.others_el(m, cx),
-            part("Not yours", dropped),
-        ]
-        .into_iter()
-        .flatten()
-        .collect()
+        self.sect_el("Others do", rows, cx)
     }
 
-    // The tasks that are yours, and the field that adds one.
-    fn mine_el(&self, m: &Row, all: &[Row], cx: &mut Context<Self>) -> Div {
+    // A sentence that is kept at the top.
+    pub(super) fn pin_line(&self, r: &Row, cx: &mut Context<Self>) -> AnyElement {
         let c = Theme::of(cx).c;
-        let mut rows = Vec::new();
-        for r in my_actions(all).iter().filter(|r| is_mine(r)) {
-            rows.push(self.action_row(r, m, cx));
-        }
-        rows.push(RowPart::plain(add_line("action-field", "add", &self.action.input, &c)));
-        let n = rows.len();
-        div().children(rows.into_iter().enumerate().map(|(i, r)| r.draw(i, n, &c)))
+        let id = format!("pin-{}", key(r));
+        // The title of a long one is cut.
+        let words = Some(text(r, "text").trim()).filter(|t| !t.is_empty());
+        let words = words.map_or_else(|| task_title(r), str::to_string);
+        let row = look::tall(SharedString::from(id.clone()), &c)
+            .child(kit::icon("pin", tokens::ICON_ROW, c.fg_muted))
+            .child(said(words.clone(), &c));
+        let (task, away) = (r.clone(), r.clone());
+        let entries = vec![
+            self.entry("Unpin", "pin", move |p, _, cx| p.run(deeds::unpin(&away), cx), cx),
+            self.entry(
+                "Make a task",
+                "add",
+                move |p, _, cx| p.run(deeds::pin_to_task(&task), cx),
+                cx,
+            ),
+            self.entry(
+                "Copy",
+                "copy",
+                move |p, _, cx| p.copy(words.clone(), "Sentence", cx),
+                cx,
+            ),
+        ];
+        menu::on_right_click(&id, row, Rc::new(entries))
     }
 
     // Whether the transcript shows.
     pub(in crate::hub::meetings) fn reads_transcript(&self) -> bool {
         matches!(self.view, View::Part(_, Part::Transcript))
+    }
+
+    // Another tab of the same meeting, which Back leaves with it.
+    pub(in crate::hub::meetings) fn turn(&mut self, view: View, window: &mut Window, cx: &mut Context<Self>) {
+        self.save_typed(cx);
+        if self.view != view {
+            self.leave();
+            self.view = view;
+            self.enter(window, cx);
+        }
     }
 }

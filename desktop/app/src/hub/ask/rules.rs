@@ -152,6 +152,15 @@ pub struct Recipe {
     pub profile: Option<String>,
 }
 
+// What Mordin is asked before a meeting.
+pub fn prepare(m: &Row) -> String {
+    let at = starts(m).map(|s| format!(" at {}", clock(s))).unwrap_or_default();
+    format!(
+        "Prepare me for \"{}\"{at}: who is in it, related Slack threads, Linear issues and docs, and what is still open from the last time we met.",
+        meeting_title(m)
+    )
+}
+
 // One chip: prep when a meeting starts within the hour, the weekly update on Thursday and Friday afternoons,
 // otherwise the time-of-day ask.
 pub fn recipe(meetings: &[Row], now: i64) -> Recipe {
@@ -159,13 +168,9 @@ pub fn recipe(meetings: &[Row], now: i64) -> Recipe {
         .filter(|m| starts(m).is_some_and(|s| s > now))
         .min_by_key(|m| num(m, "starts_at"));
     if let Some(m) = next.filter(|m| starts(m).is_some_and(|s| s - now < 3_600_000)) {
-        let at = clock(starts(m).unwrap_or(now));
         return Recipe {
             label: "Prep next meeting",
-            text: format!(
-                "Prepare me for \"{}\" at {at}: who is in it, related Slack threads, Linear issues and docs, and what is still open from the last time we met.",
-                meeting_title(m)
-            ),
+            text: prepare(m),
             profile: Some(text(m, "profile").to_string()),
         };
     }

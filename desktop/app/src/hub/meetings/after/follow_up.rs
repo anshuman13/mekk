@@ -1,5 +1,5 @@
-// The follow-up after a meeting and the agenda before it: a text you can change, then copy or open in mail. While you did
-// not touch it, it follows the tasks and is not saved.
+// The text to everybody after a meeting, to change before it is copied or opened in mail. While you did not touch it, it
+// follows the tasks and is not saved.
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -9,28 +9,22 @@ use serde_json::json;
 use super::super::find::names_line;
 use super::super::rules::{actions_of, people_of};
 use super::super::text::follow_up_text;
-use super::super::{Meetings, SAVE_AFTER, View};
-use super::rules::Part;
+use super::super::{Meetings, SAVE_AFTER};
 use crate::held::Pick;
+use crate::hub::look;
 use crate::hub::rows::{key, meeting_title, written};
 use crate::hub::tasks::actions::Deed;
 use crate::hub::undo::Change;
 use crate::net::enc;
-use crate::theme::menu;
-use crate::theme::{Theme, kit, tokens};
+use crate::theme::{Theme, tokens};
 use crate::time::now_ms;
+use tilework_gpui::{Button, Modal};
 
 // Mail apps cut a longer link.
 const MAIL_MAX: usize = 1800;
 
-// The column a page keeps its text in.
-pub(super) fn column(part: Part) -> Option<&'static str> {
-    match part {
-        Part::FollowUp => Some("follow_up"),
-        Part::Agenda => Some("agenda"),
-        _ => None,
-    }
-}
+const COLUMN: &str = "follow_up";
+const W: Pixels = px(560.);
 
 // The link that opens a mail, and whether the text is in it.
 fn mail_url(to: &[String], subject: &str, body: &str) -> (String, bool) {
@@ -64,70 +58,76 @@ impl Meetings {
         (field, sub)
     }
 
-    // The open meeting and the column of the text that shows.
-    fn drafted(&self, cx: &App) -> Option<(Row, Part, &'static str)> {
-        let View::Part(k, part) = &self.view else { return None };
-        Some((self.find(k, cx)?, *part, column(*part)?))
+    // The meeting whose text is open.
+    fn drafted(&self, cx: &App) -> Option<Row> {
+        self.find(self.after.writing.as_deref()?, cx)
     }
 
     // Your text, or else the one from the rules.
-    fn draft_base(&self, m: &Row, part: Part, col: &str, cx: &App) -> String {
-        let yours = text(m, col);
-        if !yours.trim().is_empty() {
-            return yours.to_string();
-        }
-        if part == Part::Agenda {
-            self.agenda_text(m, cx)
-        } else {
+    fn draft_base(&self, m: &Row, cx: &App) -> String {
+        let yours = text(m, COLUMN);
+        if yours.trim().is_empty() {
             follow_up_text(m, &actions_of(self.items(cx), m))
+        } else {
+            yours.to_string()
         }
+    }
+
+    pub(super) fn start_writing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.after.writing = self.open_key().map(str::to_string);
+        self.fill_draft(window, cx);
+        cx.notify();
+    }
+
+    fn stop_writing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.save_draft(cx);
+        self.after.writing = None;
+        self.focus.focus(window, cx);
+        cx.notify();
     }
 
     pub(in crate::hub::meetings) fn fill_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.draft_due = None;
-        if let Some((m, part, col)) = self.drafted(cx) {
-            let base = self.draft_base(&m, part, col, cx);
-            self.draft.fill(format!("meeting:{}:{col}", key(&m)), &base, window, cx);
+        if let Some(m) = self.drafted(cx) {
+            let base = self.draft_base(&m, cx);
+            self.draft
+                .fill(format!("meeting:{}:{COLUMN}", key(&m)), &base, window, cx);
         }
     }
 
     pub(in crate::hub::meetings) fn follow_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((m, part, col)) = self.drafted(cx) {
-            let base = self.draft_base(&m, part, col, cx);
+        if let Some(m) = self.drafted(cx) {
+            let base = self.draft_base(&m, cx);
             self.draft.follow(&base, window, cx);
         }
     }
 
     // An emptied text is not kept: the page then has the last one again.
     pub(in crate::hub::meetings) fn save_draft(&mut self, cx: &mut Context<Self>) {
-        let Some((m, part, col)) = self.drafted(cx) else { return };
+        let Some(m) = self.drafted(cx) else { return };
         if self.draft.text(cx).trim().is_empty() {
             return;
         }
-        let base = self.draft_base(&m, part, col, cx);
+        let base = self.draft_base(&m, cx);
         if let Some(typed) = self.draft.take(&base, str::to_string, cx) {
-            let edit = [Change::new("meetings", &m, json!({ (col): typed }))];
+            let edit = [Change::new("meetings", &m, json!({ (COLUMN): typed }))];
             self.hub.update(cx, |h, cx| h.apply(&edit, cx));
         }
     }
 
     fn settle_draft(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((m, part, col)) = self.drafted(cx) {
-            let base = self.draft_base(&m, part, col, cx);
+        if let Some(m) = self.drafted(cx) {
+            let base = self.draft_base(&m, cx);
             self.draft.settle(&base, pick, window, cx);
             self.save_draft(cx);
             cx.notify();
         }
     }
 
-    pub(super) fn open_mail(&mut self, m: &Row, part: Part, cx: &mut Context<Self>) {
+    fn open_mail(&mut self, m: &Row, cx: &mut Context<Self>) {
         let body = self.draft.text(cx);
         let to: Vec<String> = people_of(m).into_iter().filter(|p| p.contains('@')).collect();
-        let subject = match part {
-            Part::Agenda => format!("Agenda: {}", meeting_title(m)),
-            _ => meeting_title(m),
-        };
-        let (url, whole) = mail_url(&to, &subject, &body);
+        let (url, whole) = mail_url(&to, &meeting_title(m), &body);
         cx.open_url(&url);
         if !whole {
             cx.write_to_clipboard(ClipboardItem::new_string(body));
@@ -136,13 +136,13 @@ impl Meetings {
     }
 
     // Writes the text again from the tasks.
-    fn start_over(&mut self, m: &Row, col: &'static str, cx: &mut Context<Self>) {
+    fn start_over(&mut self, m: &Row, cx: &mut Context<Self>) {
         self.save_draft(cx);
         let mut patch = Row::new();
-        patch.insert(col.into(), serde_json::Value::Null);
+        patch.insert(COLUMN.into(), serde_json::Value::Null);
         let mut change = Change::new("meetings", m, serde_json::Value::Object(patch));
         // What was typed just now may not be read back yet.
-        change.undo.insert(col.into(), json!(self.draft.text(cx)));
+        change.undo.insert(COLUMN.into(), json!(self.draft.text(cx)));
         self.run(
             Deed {
                 said: "Written again".into(),
@@ -152,43 +152,50 @@ impl Meetings {
         );
     }
 
-    pub(super) fn draft_el(&self, m: &Row, part: Part, cx: &mut Context<Self>) -> Div {
+    // The text to everybody, over the page. It goes nowhere by itself: it is copied, or opens in your mail to be sent there.
+    pub(in crate::hub::meetings) fn writing_el(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let m = self.drafted(cx)?;
         let c = Theme::of(cx).c;
-        let Some(col) = column(part) else { return div() };
-        let copy = kit::button("draft-copy", "Copy", &c)
-            .debug_selector(|| "draft-copy".into())
-            .on_click(cx.listener(move |p, _, _, cx| p.copy(p.draft.text(cx), part.label(), cx)));
-        let of = m.clone();
-        let mail = kit::primary("draft-mail", "Open in mail", "mail", &c)
-            .on_click(cx.listener(move |p, _, _, cx| p.open_mail(&of, part, cx)));
-        let of = m.clone();
-        let again = (!text(m, col).trim().is_empty()).then(|| {
-            let over = self.entry("Start over", "history", move |p, _, cx| p.start_over(&of, col, cx), cx);
-            menu::more("draft-more", vec![over])
-        });
-        let people = names_line(&people_of(m));
-        let under = if people.is_empty() || part == Part::Agenda {
-            meeting_title(m)
-        } else {
-            format!("To {people}")
-        };
-        let head = kit::title_bar(part.label(), Some(under), &c)
-            .child(copy)
-            .child(mail)
-            .children(again);
         let clash = self.draft.line(
             "draft-line",
-            &self.draft_base(m, part, col, cx),
-            &written(m, col, now_ms()),
+            &self.draft_base(&m, cx),
+            &written(&m, COLUMN, now_ms()),
             cx.listener(|p, pick, window, cx| p.settle_draft(*pick, window, cx)),
             &c,
             cx,
         );
-        let field = kit::card(&c)
-            .p(tokens::SPACE_8)
+        let people = names_line(&people_of(&m));
+        let to = (!people.is_empty()).then(|| look::fact(format!("To {people}"), c.fg_muted));
+        let field = Textarea::new(&self.draft.input)
+            .appearance(false)
+            .text_size(tokens::TEXT_READING)
+            .line_height(tokens::LINE_READING);
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(tokens::SPACE_8)
             .debug_selector(|| "draft-field".into())
-            .child(Textarea::new(&self.draft.input).appearance(false))
+            .children(to)
+            .child(div().mx(px(-11.)).child(field))
             .children(clash);
-        div().flex().flex_col().gap(tokens::SPACE_24).child(head).child(field)
+        let close = cx.listener(|p, _, window, cx| p.stop_writing(window, cx));
+        let (mail, over) = (m.clone(), m.clone());
+        let mut modal = Modal::new("follow-up", "Write to everybody", close)
+            .held()
+            .width(W)
+            .focus(&self.draft.input.focus_handle(cx))
+            .child(body);
+        if !text(&m, COLUMN).trim().is_empty() {
+            let again = cx.listener(move |p, _, _, cx| p.start_over(&over, cx));
+            modal = modal.button(Button::new("draft-again", "Start over").quiet().on_click(again));
+        }
+        let copy = cx.listener(|p, _, _, cx| p.copy(p.draft.text(cx), "Text", cx));
+        let open = cx.listener(move |p, _, _, cx| p.open_mail(&mail, cx));
+        Some(
+            modal
+                .button(Button::new("draft-copy", "Copy").on_click(copy))
+                .button(Button::new("draft-mail", "Open in mail").primary().on_click(open))
+                .into_any_element(),
+        )
     }
 }

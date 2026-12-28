@@ -2,20 +2,20 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use hubstore::sync::Row;
 
 use super::super::deeds::said_line;
 use super::super::{Meetings, Transcript};
-use super::rules::Part;
-use crate::hub::long::{card_row, in_text};
+use crate::hub::look;
 use crate::hub::rows::key;
 use crate::hub::tasks::search::match_hits;
 use crate::theme::kit::Tip as _;
 use crate::theme::{Theme, kit, tokens};
 
+const NAME_W: Pixels = px(96.);
 // A longer start of a line is no name.
 const NAME_MAX: usize = 60;
 
@@ -103,7 +103,7 @@ impl Meetings {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Entity<InputState>, Subscription) {
-        let field = cx.new(|cx| InputState::new(window, cx).placeholder("Search transcript"));
+        let field = cx.new(|cx| InputState::new(window, cx).placeholder("Search in what was said"));
         let sub = cx.subscribe(&field, |p: &mut Self, field, ev: &InputEvent, cx| match ev {
             // Enter is told as a change too, with the same words.
             InputEvent::Change => {
@@ -140,10 +140,12 @@ impl Meetings {
     }
 
     // Its title and search stay over the lines, so the steps are always in reach.
-    pub(super) fn transcript_page(&mut self, m: Row, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
+    pub(super) fn transcript_page(&mut self, m: &Row, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(why) = self.no_words(m, cx) {
+            return why;
+        }
         // A search hit opens at its first line with the words, once the lines are there.
-        let opened = self.words_said(&m, cx).and_then(|(said, t)| {
+        let opened = self.words_said(m, cx).and_then(|(said, t)| {
             let i = said_line(t, self.jump.as_ref()?)?;
             let from = t.lines().nth(i)?.as_ptr() as usize - t.as_ptr() as usize;
             let line = said.lines.iter().find(|l| l.at.start == from)?;
@@ -156,52 +158,81 @@ impl Meetings {
             self.page.ask();
             self.mark(line, cx);
         }
-        let (n, cursor) = match self.words_said(&m, cx) {
+        let (n, cursor) = match self.words_said(m, cx) {
             None => (0, None),
             Some((said, _)) => (said.lines.len(), self.after.hit.and_then(|hit| said.line_of(hit))),
         };
         self.page
             .set((0..n).map(|i| (format!("line:{i}"), None)).collect(), cursor);
-        let head = self.transcript_head(&m, cx);
         let of = m.clone();
-        let list = self.page.view(cx.processor(move |p: &mut Self, i: usize, _, cx| {
-            p.line_row(&of, i, cx)
-                .when(i + 1 == n, |d| d.pb(tokens::SPACE_48))
-                .into_any_element()
-        }));
-        let page = self.under_fields(head, list, &c);
-        self.framed(None, page, cx)
+        self.page
+            .view(cx.processor(move |p: &mut Self, i: usize, _, cx| {
+                p.line_row(&of, i, cx)
+                    .when(i + 1 == n, |d| d.pb(tokens::SPACE_48))
+                    .into_any_element()
+            }))
+            .into_any_element()
     }
 
-    fn transcript_head(&self, m: &Row, cx: &mut Context<Self>) -> Div {
+    // Why there are no words to read yet.
+    fn no_words(&self, m: &Row, cx: &mut Context<Self>) -> Option<AnyElement> {
         let c = Theme::of(cx).c;
         let k = key(m);
         let got = self.transcript.as_ref().filter(|(at, _)| *at == k).map(|t| &t.1);
-        let mut end = None;
-        let body = match got {
+        let el = match got {
             None | Some(Transcript::Loading) => kit::loading("transcript-loading", 5),
             Some(Transcript::Failed(e)) => {
                 let row = m.clone();
                 let retry = kit::button("transcript-retry", "Retry", &c)
                     .on_click(cx.listener(move |p, _, _, cx| p.load_transcript(&row, cx)));
-                crate::theme::failed(cx, format!("Could not load the transcript: {e}"), Some(retry), &c)
+                crate::theme::failed(cx, format!("Could not load what was said: {e}"), Some(retry), &c)
             }
-            Some(Transcript::Text(None)) => kit::empty("No transcript kept for this meeting", &c),
-            Some(Transcript::Text(Some(t))) => {
-                let all = t.clone();
-                let copy = kit::button("transcript-copy", "Copy all", &c)
-                    .on_click(cx.listener(move |p, _, _, cx| p.copy(all.clone(), "Transcript", cx)));
-                end = Some(copy.into_any_element());
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(tokens::SPACE_8)
-                    .child(kit::search(&self.transcript_query, &c))
-                    .children(self.steps_el(m, cx))
+            Some(Transcript::Text(None)) => {
+                return Some(
+                    look::nothing("comment", "Nobody recorded what was said", "", [], &c)
+                        .size_full()
+                        .into_any_element(),
+                );
             }
+            Some(Transcript::Text(Some(_))) => return None,
         };
-        let head = self.part_head(m, Part::Transcript, end, cx);
-        div().flex().flex_col().gap(tokens::SPACE_16).child(head).child(body)
+        Some(look::column().child(el).into_any_element())
+    }
+
+    // The search in what was said, for the key and the button.
+    pub(in crate::hub::meetings) fn find_in_said(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.reads_transcript() {
+            self.after.finding = true;
+            self.transcript_query.update(cx, |i, cx| i.focus(window, cx));
+            cx.notify();
+        }
+    }
+
+    pub(super) fn said_bar(&self, m: &Row, cx: &mut Context<Self>) -> Option<Div> {
+        let typed = !self.transcript_query.read(cx).value().is_empty();
+        if !self.after.finding && !typed {
+            return None;
+        }
+        let c = Theme::of(cx).c;
+        let close = look::quiet("said-find-close", "close", "Close search", cx, |p, window, cx| {
+            p.after.finding = false;
+            p.after.hit = None;
+            p.transcript_query.update(cx, |i, cx| i.set_value("", window, cx));
+            p.focus.focus(window, cx);
+            cx.notify();
+        });
+        let field = kit::field(&c)
+            .px(tokens::SPACE_8)
+            .gap(tokens::SPACE_4)
+            .child(kit::icon("search", tokens::ICON, c.fg_muted))
+            .child(
+                div()
+                    .flex_1()
+                    .child(Input::new(&self.transcript_query).appearance(false)),
+            )
+            .children(self.steps_el(m, cx))
+            .child(close);
+        Some(div().flex_none().px(tokens::SPACE_8).pb(tokens::SPACE_8).child(field))
     }
 
     // "3 of 10" with the way to the one before and the next.
@@ -271,22 +302,33 @@ impl Meetings {
             StyledText::new(t[r.clone()].to_string()).with_highlights(marks)
         };
         let words = line.who.as_ref().map_or(line.at.start, |w| w.end + 2);
-        let row = div()
-            .px(kit::ROW_PAD)
-            .py(tokens::SPACE_8)
+        let row = look::tall(("said", i), &c)
+            .items_start()
             .when(marked, |d| d.bg(c.accent_soft))
-            .children(line.who.clone().map(|who| {
+            .child(
                 div()
+                    .flex_none()
+                    .w(NAME_W)
+                    .truncate()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(c.fg_strong)
-                    .child(part(who))
-            }))
-            .child(div().text_color(c.fg).child(part(words..line.at.end)));
-        let (top, last) = (i == 0, i + 1 == said.lines.len());
-        let above = if top { tokens::SPACE_8 } else { px(0.) };
-        in_text(
-            card_row(row.into_any_element(), top, last, Some(kit::ROW_PAD), &c),
-            above,
-        )
+                    .children(line.who.clone().map(part)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(tokens::TEXT_READING)
+                    .line_height(tokens::LINE_READING)
+                    .text_color(c.fg)
+                    .child(part(words..line.at.end)),
+            );
+        let row = div()
+            .w_full()
+            .max_w(look::TEXT_W)
+            .mx_auto()
+            .px(tokens::SPACE_24)
+            .child(row);
+        div().w_full().child(row)
     }
 }

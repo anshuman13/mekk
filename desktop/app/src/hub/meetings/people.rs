@@ -9,7 +9,7 @@ use hubstore::sync::{Row, num, text};
 use super::Meetings;
 use super::deeds::points_of;
 use super::inbox::{claims_mentioning, person_inbox};
-use super::list::{Part, Place, back_bar, group, header, titled};
+use super::list::{Part, back_bar, group, header, titled, wrapped};
 use super::modes::{Block, Line, To};
 use super::rules::{
     Decision, Question, commitments_of, decision_log, decisions_with, meetings_of, name_of, open_questions,
@@ -18,7 +18,8 @@ use super::text::decisions_markdown;
 use crate::format::plural;
 use crate::hub::Hub;
 use crate::hub::long::in_column;
-use crate::hub::rows::meeting_title;
+use crate::hub::rows::{key, meeting_title};
+use crate::hub::tasks::parts::task_title;
 use crate::hub::wiki::index::ago;
 use crate::hub::wiki::rules::{page_of, page_title};
 use crate::theme::{Theme, kit, tokens};
@@ -41,7 +42,10 @@ enum PersonItem {
 }
 
 pub struct Person {
-    shown: String,
+    pub(super) shown: String,
+    // What waits for you, and what they said they would do last or have not answered.
+    pub(super) for_you: Vec<String>,
+    pub(super) from_them: Vec<String>,
     commitments: Vec<(Row, String)>,
     questions: Vec<Question>,
     decisions: Vec<Decision>,
@@ -87,6 +91,26 @@ fn between(person: &str, hub: &Hub) -> Vec<Block> {
 }
 
 impl Meetings {
+    // A row with something said in a meeting. It opens the meeting, at the line itself when that is a decision.
+    fn said_in(
+        &self,
+        id: &str,
+        said: &str,
+        under: String,
+        m: &Row,
+        decision: bool,
+        cx: &mut Context<Self>,
+    ) -> kit::Stop {
+        let c = Theme::of(cx).c;
+        let (to, line) = (m.clone(), decision.then(|| said.trim().to_string()));
+        kit::stop(kit::row(SharedString::from(id.to_string()), &c), &c, cx)
+            .child(wrapped(said.to_string(), Some(under), &c))
+            .on_click(cx.listener(move |p, _, window, cx| match &line {
+                Some(line) => p.open_decision(key(&to), line.clone(), window, cx),
+                None => p.open_meeting(&to, window, cx),
+            }))
+    }
+
     pub(super) fn person_of(&self, person: &str, cx: &App) -> Rc<Person> {
         self.person.get((self.hub.read(cx).stamp(), person.to_string()), || {
             let hub = self.hub.read(cx);
@@ -99,11 +123,26 @@ impl Meetings {
                 hub.rows("pages").iter().find(|p| text(p, "id") == id).map(page_title)
             };
             let claims = facts.iter().map(|f| Line::claim(f, page(f).unwrap_or_default()));
+            let inbox = person_inbox(person, hub.rows("items"), hub.rows("chats"), hub.rows("briefs"));
+            let for_you = inbox
+                .asks
+                .iter()
+                .chain(&inbox.promises)
+                .chain(&inbox.tasks)
+                .map(task_title);
+            let commitments = commitments_of(meetings, person);
+            let last = commitments.first().map(|(m, _)| key(m));
+            let said = commitments
+                .iter()
+                .filter(|(m, _)| Some(key(m)) == last)
+                .map(|(_, what)| what.clone());
             Person {
+                for_you: for_you.collect(),
+                from_them: said.chain(inbox.mail.iter().map(|w| w.subject.clone())).collect(),
                 between: between(person, hub),
                 claims: Block::new("In the Library", claims),
                 shown,
-                commitments: commitments_of(meetings, person),
+                commitments,
                 questions: open_questions(&mine, now_ms()),
                 decisions: decisions_with(decision_log(meetings), person),
                 points: points_of(self.items(cx), meetings, person, now_ms()),
@@ -175,7 +214,7 @@ impl Meetings {
                     card(row, i, DECISIONS, who.decisions.len())
                 }
                 PersonItem::Meeting(i) => {
-                    let row = p.meeting_row(&who.mine[i], Place::Other, cx);
+                    let row = p.meeting_row(&who.mine[i], cx);
                     card(row, i, MEETINGS, who.mine.len())
                 }
                 PersonItem::All(name, n, at) => card(Part::plain(p.all_row(name, n, cx)), at, name, n),

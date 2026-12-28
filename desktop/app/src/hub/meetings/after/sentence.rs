@@ -35,7 +35,7 @@ impl Meetings {
         let pin = match pinned {
             Some(pin) => self.entry("Unpin", "pin", move |p, _, cx| p.run(deeds::unpin(&pin), cx), cx),
             None => self.entry(
-                "Pin",
+                "Keep it at the top",
                 "pin",
                 move |p, _, cx| p.run(deeds::pin(&said, &of, now_ms()), cx),
                 cx,
@@ -114,21 +114,20 @@ impl Meetings {
             });
         }
         let more = fold.map(|_| {
-            self.fold_line(
-                "summary-all",
-                "Show all",
-                |p, _, cx| {
-                    p.opened.insert(SUMMARY.into());
-                    cx.notify();
-                },
-                cx,
-            )
+            let all: crate::theme::press::Look = tilework_gpui::Button::quiet;
+            let button = crate::theme::press::press("summary-all", "Show all", all, false, cx, |p, _, cx| {
+                p.opened.insert(SUMMARY.into());
+                cx.notify();
+            });
+            div().flex().child(button)
         });
         div()
             .debug_selector(|| "after-summary".into())
             .flex()
             .flex_col()
             .gap(tokens::SPACE_6)
+            .text_size(tokens::TEXT_READING)
+            .line_height(tokens::LINE_READING)
             .text_color(c.fg)
             .children(lines)
             .children(more)
