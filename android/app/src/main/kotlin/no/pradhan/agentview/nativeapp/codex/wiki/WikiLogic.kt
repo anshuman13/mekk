@@ -330,23 +330,6 @@ fun contestOf(f: Row): Contest? = runCatching {
     )
 }.getOrNull()
 
-class ClaimActions(val buttons: List<String>, val menu: List<String>)
-
-// At most two controls per claim row.
-fun claimActions(f: Row, stale: Boolean): ClaimActions {
-    val menu = buildList {
-        add("edit")
-        add("cite")
-        if (contestOf(f) != null) add("resolve")
-        add(if (f.str("state") == "retired") "restore" else "retire")
-    }
-    return when {
-        stale -> ClaimActions(listOf("confirm", "more"), menu)
-        f.str("state") == "proposed" -> ClaimActions(listOf("reject", "approve"), emptyList())
-        else -> ClaimActions(listOf("more"), menu)
-    }
-}
-
 fun factTime(f: Row) = maxOf(f.long("at") ?: 0L, contestOf(f)?.at ?: 0L, f.updatedAt)
 
 // Live, last dated over RETIRE_AFTER ago and not used lately: the apps ask if it is still true.
@@ -399,25 +382,6 @@ fun pageProposals(facts: List<Row>, pageId: String?) = proposals(
 
 // The claims Library lists; the ones without a page are memories, on the Memory page.
 fun pageFacts(facts: List<Row>) = facts.filter { !it.str("page_id").isNullOrEmpty() }
-
-enum class FeedKind { Added, Updated, Contested }
-
-class FeedEntry(val fact: Row, val kind: FeedKind, val at: Long)
-
-// Recently updated: the live current claims newest first, each contested, updated (another claim's superseded_by names
-// it) or added.
-fun wikiFeed(facts: List<Row>): List<FeedEntry> {
-    val replaced = facts.mapNotNull { it.str("superseded_by")?.ifEmpty { null } }.toSet()
-    val current = currentClaims(facts)
-    return liveRows(facts).filter(current).map { f ->
-        val kind = when {
-            !f.str("contested").isNullOrEmpty() -> FeedKind.Contested
-            f.id in replaced -> FeedKind.Updated
-            else -> FeedKind.Added
-        }
-        FeedEntry(f, kind, factTime(f))
-    }.sortedByDescending { it.at }
-}
 
 fun pageClaims(facts: List<Row>, pageId: String?, now: Long): List<ClaimGroup> {
     val all = liveRows(facts)
@@ -472,6 +436,37 @@ fun wikiMarkdown(title: String?, groups: List<ClaimGroup>): String {
     return out.joinToString("\n\n") + "\n"
 }
 
+// In place of the time now, for the facts of a page however long nobody touched them.
+const val ANY_AGE = 0L
+
+// What stood on a page before, newest first: what was put away and what other facts took the place of, each with when
+// it stopped to be true.
+fun beforeClaims(facts: List<Row>, pageId: String, groups: List<ClaimGroup>): List<Pair<Row, Long>> {
+    val gone = olderClaims(facts, pageId, ANY_AGE).map { it to (it.times["state"] ?: it.updatedAt) }
+    val replaced = groups.flatMap { it.claims }.flatMap { c ->
+        c.old.zip(listOf(c.fact) + c.old).map { (old, by) -> old to (by.long("at") ?: 0L) }
+    }
+    return (gone + replaced).sortedByDescending { it.second }
+}
+
+// By page key, when the page or one of its facts last changed. One that waits for a yes has not changed its page.
+fun pageChanges(pages: List<Row>, facts: List<Row>): Map<String, Long> {
+    val newest = pageFacts(facts).filter { it.str("state") !in setOf("proposed", "rejected") }
+        .groupBy { "${it.profile}:${it.str("page_id")}" }
+        .mapValues { (_, all) -> all.maxOf(::changedAt) }
+    return liveRows(pages).associate { it.key to maxOf(changedAt(it), newest[it.key] ?: 0L) }
+}
+
+// The pages that changed last: none when there are no more than n.
+fun changedPages(pages: List<Row>, changes: Map<String, Long>, n: Int): List<Row> {
+    val shown = liveRows(pages).filter { it.str("section") != "overview" }
+    return if (shown.size <= n) emptyList() else shown.sortedByDescending { changes[it.key] ?: 0L }.take(n)
+}
+
+// The last edit that says something new, as `edited_at` on the Mac.
+private fun changedAt(r: Row) =
+    r.times.filterKeys { it !in setOf("sort", "used_at", "used_count") }.values.maxOrNull() ?: r.updatedAt
+
 private const val ASK_CLAIMS = 200
 
 // The date part of an ISO instant, "2026-01-31".
@@ -504,19 +499,6 @@ fun wikiAskText(question: String, pages: List<Row>, facts: List<Row>, pageId: St
 }
 
 class ClaimSpot(val index: Int, val openOlder: Boolean)
-
-// The WikiPageView LazyColumn index of a claim (the title item, then each group's header and claims, then the Not used
-// by Claude header and its claims), and whether Older must open to show it; null when the page has no such claim.
-fun claimItemIndex(groups: List<ClaimGroup>, older: List<Row>, showOlder: Boolean, id: String): ClaimSpot? {
-    var at = 1
-    for (g in groups) {
-        val i = g.claims.indexOfFirst { it.fact.id == id }
-        if (i >= 0) return ClaimSpot(at + 1 + i, false)
-        at += 1 + g.claims.size
-    }
-    val i = older.indexOfFirst { it.id == id }
-    return if (i >= 0) ClaimSpot(at + 1 + i, !showOlder) else null
-}
 
 // The page's live claims to confirm; a null page id is Memory.
 fun staleIds(facts: List<Row>, pageId: String?, now: Long): Set<String> {

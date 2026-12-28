@@ -9,7 +9,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.PageHeader
 import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.hub.Hub
@@ -17,7 +16,6 @@ import no.pradhan.agentview.nativeapp.app.hub.askCodex
 import no.pradhan.agentview.nativeapp.chat.chats.id
 import no.pradhan.agentview.nativeapp.codex.CodexOps
 import no.pradhan.agentview.nativeapp.codex.CodexState
-import no.pradhan.agentview.nativeapp.codex.PageAsk
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.TaskActions
 import no.pradhan.agentview.nativeapp.codex.jobName
@@ -58,9 +56,11 @@ import no.pradhan.agentview.nativeapp.codex.sheets.TASK_ROUTE
 import no.pradhan.agentview.nativeapp.codex.tasks.TASKS_ROUTE
 import no.pradhan.agentview.nativeapp.codex.wiki.LibraryNav
 import no.pradhan.agentview.nativeapp.codex.wiki.LibrarySheets
+import no.pradhan.agentview.nativeapp.codex.wiki.LibraryShows
 import no.pradhan.agentview.nativeapp.codex.wiki.ReviewListPage
 import no.pradhan.agentview.nativeapp.codex.wiki.ReviewNav
 import no.pradhan.agentview.nativeapp.codex.wiki.WikiIndexPage
+import no.pradhan.agentview.nativeapp.codex.wiki.WikiPageNav
 import no.pradhan.agentview.nativeapp.codex.wiki.WikiPageView
 import no.pradhan.agentview.nativeapp.codex.wiki.proposalProfile
 
@@ -167,10 +167,12 @@ fun ExtraContent(
             st,
             profile,
             now,
-            actions,
             ops.review,
             hub.readOnly,
-            ReviewNav(pop, { f -> push(claimRoute(f)) }, openChat)
+            ReviewNav(pop, { f -> push(claimRoute(f)) }, openChat, {
+                hub.shell.libraryOld.value = true
+                pop()
+            }, hub.shell.snackFloor)
         )
         route.startsWith("person:") -> PersonPage(
             hub,
@@ -180,7 +182,7 @@ fun ExtraContent(
             PersonDoes(actions, ops, { push(claimRoute(it)) }) { push("meeting:${it.key}#notes") },
             to
         )
-        route == "wiki" -> LibraryPage(hub, st, profile, now, actions, push)
+        route == "wiki" -> LibraryPage(hub, st, profile, now, actions, push, pop)
         route.startsWith("wiki:") -> {
             val p = st.pages.firstOrNull { it.key == keyOf(wikiRoute) && !it.deleted }
             if (p == null) {
@@ -189,21 +191,16 @@ fun ExtraContent(
                     EmptyState("This page is gone", small = false)
                 }
             } else {
+                val ask: (String) -> Unit = { text -> hub.askCodex(text, p.profile) }
                 WikiPageView(
-                    st, p, profile, now, actions, ops.review, { push("review") }, pop, openChat, anchor,
-                    onAsk = if (hub.readOnly) {
-                        null
-                    } else {
-                        (
-                            { text ->
-                                hub.askCodex(
-                                    text,
-                                    p.profile
-                                )
-                            }
-                            )
-                    },
-                    readOnly = hub.readOnly, onTask = onTask, onMeeting = openMeeting
+                    st,
+                    p,
+                    now,
+                    actions,
+                    ops.review,
+                    hub.readOnly,
+                    WikiPageNav(pop, openChat, onTask, openMeeting, ask.takeUnless { hub.readOnly }),
+                    anchor
                 )
             }
         }
@@ -249,8 +246,11 @@ private fun LibraryPage(
     profile: String?,
     now: Long,
     actions: TaskActions,
-    push: (String) -> Unit
+    push: (String) -> Unit,
+    pop: () -> Unit
 ) {
+    var away by rememberSaveable { mutableStateOf(false) }
+    val old by hub.shell.libraryOld.collectAsStateWithLifecycle()
     val asked by hub.shell.pageAsk.collectAsStateWithLifecycle()
     WikiIndexPage(
         st,
@@ -259,27 +259,14 @@ private fun LibraryPage(
         actions,
         hub.readOnly,
         LibraryNav(
+            pop,
             { push("wiki:${it.key}") },
             { push(claimRoute(it)) },
             { push("review") },
             if (hub.readOnly) null else ({ text -> hub.askCodex(text, proposalProfile(null, profile)) })
         ),
-        LibrarySheets(asked) { hub.shell.pageAsk.value = it }
-    )
-}
-
-@Composable
-fun LibraryMenu(hub: Hub, push: (String) -> Unit, close: () -> Unit) {
-    val ask = { sheet: PageAsk ->
-        {
-            close()
-            hub.shell.pageAsk.value = sheet
+        LibrarySheets(asked, LibraryShows(old, away, { hub.shell.libraryOld.value = !old }) { away = !away }) {
+            hub.shell.pageAsk.value = it
         }
-    }
-    MenuItem("Notes", "note", ask(PageAsk.Notes))
-    if (!hub.readOnly) MenuItem("Ask", "sparkle", ask(PageAsk.AskLibrary))
-    MenuItem("Review claims", "checklist", {
-        close()
-        push("review")
-    })
+    )
 }

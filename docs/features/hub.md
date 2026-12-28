@@ -581,17 +581,16 @@ People, Practices or Pages; claims without a page are Memory, which has its own 
   last, left out when there are no more than 5), then all pages by section. A row has the page's newest fact and when it
   changed. The search lists facts first, then pages. The display menu has By last change, Show what may be old, Show put
   away pages (each with Restore) and Ask the Library, a new chat with the facts
-- **Index on the phone** (`codex/wiki/WikiIndex.kt`): a search, one row "3 claims to review" while any wait, then the pages
-  by section, five each and then "Show N more". A page's muted line is Needs review when it does, then
-  the day and the text of its newest claim. It has Archive on a long press.
-  New page and Propose claim are in the header's +, Notes, Ask and Review claims in the More menu
-- **A page on the phone** (`codex/wiki/WikiUi.kt`) has its name in the header. A tap on a claim shows all of it and its
-  dates. A proposed claim swipes right for Approve and left for Reject, an old one for Confirm and Retire, and a long
-  press has Edit, Cite, its chat, its other sources, and the tasks and meetings that name it. Review has the same swipes
+- **List on the phone** (`codex/wiki/WikiIndex.kt`): "3 facts wait for your yes" while any wait, then Changed last and the
+  pages by section, five each and then "Show N more", each with its newest fact and when it changed. A long press puts a page
+  away. The search lists facts, pages, notes and put away pages. The dots have Ask the Library, Notes, Show what may be old
+  and Show put away pages
+- **A page on the phone** (`codex/wiki/WikiUi.kt`): what waits for a yes on top, the facts by heading, Comes from and Used
+  in. A press on a fact opens the same menu as on the desktop, with Not sure in the window of Edit. What was true before,
+  Ask about this, Rename, Copy as text and Put away are behind the dots
 - **What may be old**: claims and memories untouched for 90 days (Stale, `stale-claims.json`), claims a later decision may
-  have changed (`drift-claims.json`) and the newest current claims. The desktop shows the first two from the display menu,
-  each with Still true or the decision. On the phone Review has a chip for each, with Confirm and Retire on a stale claim,
-  and a search lists the archived pages it matches with Restore ("archived" lists all of them)
+  have changed (`drift-claims.json`) and the newest current claims. The desktop shows the first two from the display menu
+  and the phone from the dots, each with Still true or the decision
 - **A page on the desktop**: what waits for a yes on top, with No and Yes, add it, then the facts by heading, then Before:
   what was put away or replaced, and until when. The side column has the section, which a press changes, where the facts
   come from, and the open tasks and meetings that name the page (with a fact chosen by the arrows, those that name that
@@ -600,20 +599,19 @@ People, Practices or Pages; claims without a page are Memory, which has its own 
   comes from and the way to where it was said. Edit opens a window with the words: Save writes them, and Not sure
   marks the fact as not settled with them as a note. A fact from Add a fact or New page is live at once, as you wrote it.
   Each has Undo
-- **Memory** never expires by age. A new memory is saved at once and replaces one it restates; on the phone a page has Propose,
-  which saves a proposal for Review
+- **Memory** never expires by age. A new memory is saved at once and replaces one it restates
 - **To approve on the desktop** (`wiki/approve.rs`): the list of what waits, and one fact beside it with what was said, by
   whom and when, and what it takes the place of or is like. Approve, Edit (approves other words) and No, which asks for a
   reason. The answer stays with Next and Undo. A approves, R says no without a reason and S skips; over an answer each of
   them only goes on. The menu approves all, or all of one page, after a question (`review-batch.json`). While Mordin does
   not answer nothing can be decided
-- **Review on the phone** lists every proposal for a page with filter chips per source, and leaves a proposed memory to the
-  Memory page; picked claims are approved, or rejected with a reason, in one step
+- **On the phone** (`codex/wiki/WikiReview.kt`) it is the same: a list, and one fact on its own page with No and Approve at
+  the foot, Edit in the header, and Undo and Next after an answer. The dots of the list approve all, or all of one page
 - Mordin proposes claims from meetings and Slack channel decisions of the last two weeks, and up to 3 stated preferences
   from a chat idle for 5 minutes ([codex-wiki.md](../codex-wiki.md)). It does not propose a claim like a rejected one, from
   a source you mostly reject, or about one task, file or ticket
 
-The phone also has Notes and swipes to approve and reject. In read-only mode it hides every write.
+The phone also has Notes. In read-only mode it hides every write.
 
 ### Memory
 
@@ -656,17 +654,12 @@ the newest, `memory-groups.json`) and Folders. What is chosen stands beside it, 
 
 #### Memory page on the phone
 
-More > Memory (`codex/memory/`). The page asks about one memory at a time, with the answers at the bottom: Approve, Edit
-and Reject, or Still true, Edit and Retire. With nothing to ask it has a search over All memories, and before the first
-memory a field to write one.
+More > Memory (`codex/memory/`). The same list, and each row opens a page with the answers at the foot.
 
-- **All memories** has one search and a filter: All, Work, Personal, Waiting for you, Folders and Retired. A row is the
-  memory alone, 20 rows and then Show more. One that finds nothing offers Clear search. Save, Retire and Restore lead back
-  to the list with one line and Undo
-
-- The list starts with the side the app shows. Back leaves a field without saving; there is no Cancel
+- Forgotten memories show in the search. Back leaves a field without saving; there is no Cancel
+- An answer stays on its page with Undo and Next. What is done on a memory's own page leads back to the list with Undo
 - While the Mac does not answer the line at the top says so, as on every page
-- A folder in the Memory sheet of a chat also has Add a rule
+- A folder also has a field to add a rule
 
 The card a chat shows about what it learned is in [chats.md](chats.md#memory).
 

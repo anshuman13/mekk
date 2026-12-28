@@ -137,65 +137,37 @@ fun proposalSource(id: String, addedBy: String?): ProposalSource? {
     }
 }
 
-val REJECT_REASONS = listOf("Too narrow", "Wrong", "Already known", "Not useful")
+// What No says, and the reason it is kept under.
+val NO_REASONS = listOf(
+    "It is not true" to "Wrong",
+    "Not worth keeping" to "Not useful",
+    "It is already there" to "Already known",
+    "Too narrow" to "Too narrow",
+    "No reason" to null
+)
 
-data class ReviewFilter(val key: String, val label: String, val count: Int)
 class ReviewSection(val key: String, val title: String, val claims: List<Row>)
-class ReviewList(val filters: List<ReviewFilter>, val filter: String, val sections: List<ReviewSection>)
 
 // The section of the claims whose page is gone.
 private const val GONE = "gone"
 
-// The Review claims list, checked by shared/fixtures/review-batch.json.
-fun reviewList(pages: List<Row>, facts: List<Row>, filter: String): ReviewList {
-    val list = reviewProposals(facts)
+// What waits for a yes by page, newest first and that of a page that is gone last, checked by
+// shared/fixtures/review-batch.json.
+fun reviewList(pages: List<Row>, facts: List<Row>): List<ReviewSection> {
     val alive = pages.filter { !it.deleted }.associateBy { it.key }
-    fun pageOf(f: Row) = f.str("page_id")?.ifEmpty { null }?.let { alive["${f.profile}:$it"] }
-    fun sourceKey(f: Row) = proposalSource(f.id, f.str("added_by"))?.let { "source:${it.label}" }
-    fun isNew(f: Row) = pageOf(f)?.str("state") == "proposed"
-    val bySource = LinkedHashMap<String, Int>()
-    for (f in list) sourceKey(f)?.let { bySource[it] = (bySource[it] ?: 0) + 1 }
-    val sourceChips = bySource.map { (key, n) -> ReviewFilter(key, key.removePrefix("source:"), n) }
-    val chips = (
-        listOf(ReviewFilter("all", "All", list.size)) + sourceChips +
-            ReviewFilter("new", "New pages", list.count(::isNew))
-        )
-        .filter { it.key == "all" || it.count > 0 }
-    val shown = if (chips.any { it.key == filter }) filter else "all"
-    val sections = LinkedHashMap<String, Pair<Row?, MutableList<Row>>>()
-    for (f in list) {
-        val page = pageOf(f)
-        val keep = when (shown) { "all" -> true
-            "new" -> isNew(f)
-            else -> sourceKey(f) == shown }
-        if (keep) sections.getOrPut(page?.key ?: GONE) { page to ArrayList() }.second.add(f)
-    }
-    return ReviewList(
-        chips,
-        shown,
-        sections.map { (key, v) ->
-            ReviewSection(
-                key,
-                v.first?.let { p -> pageTitle(p) + if (p.str("state") == "proposed") " (new page)" else "" }
-                    ?: "Page not found",
-                v.second
-            )
-        }.sortedBy { it.key == GONE }
-    )
+    return reviewProposals(facts)
+        .groupBy { f -> f.str("page_id")?.ifEmpty { null }?.let { alive["${f.profile}:$it"] } }
+        .map { (page, claims) ->
+            if (page == null) {
+                ReviewSection(GONE, "Page not found", claims)
+            } else {
+                ReviewSection(page.key, reviewTitle(page), claims)
+            }
+        }
+        .sortedBy { it.key == GONE }
 }
 
-const val STALE = "stale"
-const val CHANGED = "changed"
-const val RECENT = "recent"
-
-// The chips of the Review page: the proposal filters while a proposal waits, then the stale, the maybe changed and the
-// newest claims.
-fun reviewChips(list: ReviewList, stale: Int, changed: Int, recent: Int): List<ReviewFilter> = buildList {
-    if (list.sections.isNotEmpty()) addAll(list.filters)
-    add(ReviewFilter(STALE, "Stale", stale))
-    add(ReviewFilter(CHANGED, "Maybe changed", changed))
-    add(ReviewFilter(RECENT, "Recent", recent))
-}.filter { it.count > 0 }
+private fun reviewTitle(p: Row) = pageTitle(p) + if (p.str("state") == "proposed") " (new page)" else ""
 
 // What waits on the Review page, for its row on the Library index; null when nothing does.
 class ReviewOps(
@@ -204,10 +176,36 @@ class ReviewOps(
     private val word: String = "claim",
     private val words: String = word + "s"
 ) {
-    private fun run(changes: List<Change>, text: String) {
+    private fun run(changes: List<Change>, text: String) = write(changes)?.let { snack(text, it) } ?: Unit
+
+    // What takes the changes back, or null when nothing was written.
+    private fun write(changes: List<Change>): (() -> Unit)? {
         var any = false
         for (c in changes) any = store.update(c.row, c.patch) || any
-        if (any) snack(text) { changes.reversed().forEach { store.update(it.row, it.undo) } }
+        return if (any) ({ changes.reversed().forEach { store.update(it.row, it.undo) } }) else null
+    }
+
+    // Decides on one without a line at the foot, for a page that says it in its place. text is other words for it.
+    fun answer(fact: Row, yes: Boolean, reason: String? = null, text: String? = null): (() -> Unit)? {
+        val s = store.state.value
+        return if (yes) {
+            write(withText(approveAllChanges(listOf(fact), s.pages, s.facts), fact, text))
+        } else {
+            write(rejectChanges(listOf(fact), s.pages, s.facts, reason))
+        }
+    }
+
+    // The approval of a fact, with other words for it when they were changed.
+    private fun withText(changes: List<Change>, fact: Row, text: String?): List<Change> {
+        val next = editedClaimText(fact.str("text"), text.orEmpty()) ?: return changes
+        val first = changes.first()
+        val old = mapOf("text" to fact.str("text"))
+        return listOf(Change(first.row, first.patch + ("text" to next), first.undo + old)) + changes.drop(1)
+    }
+
+    fun replaceOne(fact: Row, old: Row): (() -> Unit)? {
+        val s = store.state.value
+        return write(replaceChanges(fact, old, s.pages, s.facts))
     }
 
     private fun noun(n: Int) = plural(n, word, words)

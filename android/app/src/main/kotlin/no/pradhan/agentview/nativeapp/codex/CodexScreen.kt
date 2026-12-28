@@ -28,7 +28,6 @@ import io.github.anshuman13.tilework.Banner
 import io.github.anshuman13.tilework.FloatingHeader
 import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.Loading
-import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.MoreButton
 import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.PageTitle
@@ -49,7 +48,6 @@ import no.pradhan.agentview.nativeapp.app.CARD_ROUTE
 import no.pradhan.agentview.nativeapp.app.DeepLink
 import no.pradhan.agentview.nativeapp.app.ExtraContent
 import no.pradhan.agentview.nativeapp.app.FIND_CARD
-import no.pradhan.agentview.nativeapp.app.LibraryMenu
 import no.pradhan.agentview.nativeapp.app.NEW_CARD
 import no.pradhan.agentview.nativeapp.app.PROJECT_ROUTE
 import no.pradhan.agentview.nativeapp.app.Part
@@ -326,7 +324,8 @@ private val OWN_HEADER =
         TASKS_ROUTE, SEARCH_ROUTE, NEED_ROUTE, PLAN_ROUTE, SLACK_AWAY
     )
 
-private fun ownHeader(nav: CodexNav, st: CodexState) = titledBelow(nav) || nav.extra == SLACK.root ||
+private fun ownHeader(nav: CodexNav, st: CodexState) = titledBelow(nav) ||
+    nav.extra in setOf("wiki", "review", SLACK.root) ||
     (st.loaded && nav.route != null && OWN_HEADER.any { nav.route.startsWith(it) })
 
 @Composable
@@ -377,7 +376,6 @@ private fun pageMenu(
     now: Long
 ): (@Composable ColumnScope.(() -> Unit) -> Unit)? = when {
     nav.route != null -> null
-    nav.page == Extra("wiki") -> { close -> LibraryMenu(hub, nav.push, close) }
     nav.page == MEETINGS -> { close -> MeetingsMenu(hub, nav.push, { takeNotes(hub, nav, profile, now) }, close) }
     nav.page == Board -> { close ->
         BoardMenu(hub, nav.board, { nav.push(FIND_CARD) }, { newTask(hub, nav) }, close)
@@ -403,21 +401,8 @@ private fun pageAdd(hub: Hub, nav: CodexNav): (@Composable () -> Unit)? {
     return when {
         hub.readOnly || nav.route != null -> null
         nav.page == Extra("jobs") -> { { IconBtn("add", "New routine", { ask(PageAsk.NewRoutine) }) } }
-        nav.page == Extra("wiki") -> { { LibraryAdd(ask) } }
         else -> null
     }
-}
-
-@Composable
-private fun LibraryAdd(onAsk: (PageAsk) -> Unit) = MoreButton(label = "Add", icon = "add") { close ->
-    MenuItem("New page", "book", {
-        close()
-        onAsk(PageAsk.NewPage)
-    })
-    MenuItem("Propose claim", "checklist", {
-        close()
-        onAsk(PageAsk.ProposeClaim)
-    })
 }
 
 // Their title stands under the bar.

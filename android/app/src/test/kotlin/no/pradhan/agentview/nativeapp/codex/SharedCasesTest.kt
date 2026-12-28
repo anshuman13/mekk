@@ -203,7 +203,6 @@ import no.pradhan.agentview.nativeapp.codex.tasks.moveRule
 import no.pradhan.agentview.nativeapp.codex.tasks.noteOf
 import no.pradhan.agentview.nativeapp.codex.tasks.taskOrigin
 import no.pradhan.agentview.nativeapp.codex.wiki.ProposalSource
-import no.pradhan.agentview.nativeapp.codex.wiki.ReviewFilter
 import no.pradhan.agentview.nativeapp.codex.wiki.approveAllChanges
 import no.pradhan.agentview.nativeapp.codex.wiki.editedClaimText
 import no.pradhan.agentview.nativeapp.codex.wiki.givenPreferences
@@ -2011,23 +2010,7 @@ class SharedCasesTest {
                 )
             }
             c["expected"]?.jsonObject?.let { want ->
-                val v = reviewList(pages, facts, c.str("filter"))
-                assertEquals(
-                    name,
-                    want.getValue(
-                        "filters"
-                    ).jsonArray.map {
-                        it.jsonObject.let { f ->
-                            ReviewFilter(
-                                f.str("key"),
-                                f.str("label"),
-                                f.getValue("count").jsonPrimitive.int
-                            )
-                        }
-                    },
-                    v.filters
-                )
-                assertEquals(name, want.str("filter"), v.filter)
+                val v = reviewList(pages, facts)
                 assertEquals(
                     name,
                     want.getValue(
@@ -2036,7 +2019,7 @@ class SharedCasesTest {
                         it.jsonObject.str("title") to
                             it.jsonObject.getValue("claims").jsonArray.map { id -> id.jsonPrimitive.content }
                     },
-                    v.sections.map { s -> s.title to s.claims.map { it.id } }
+                    v.map { s -> s.title to s.claims.map { it.id } }
                 )
             }
             c["decide"]?.jsonObject?.let { d ->

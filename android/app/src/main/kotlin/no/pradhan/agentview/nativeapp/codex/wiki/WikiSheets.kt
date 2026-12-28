@@ -36,12 +36,12 @@ import androidx.compose.foundation.layout.Row as LayoutRow
 // A retired page with Restore, as a Library search lists it.
 @Composable
 internal fun ArchivedRow(p: Row, now: Long, actions: TaskActions, readOnly: Boolean, onOpen: (Row) -> Unit) {
-    val restore = { actions.change(p, mapOf("state" to null), "Restored ${pageTitle(p)}") }
+    val restore = { actions.change(p, mapOf("state" to null), "${pageTitle(p)} is back") }
     ItemRow(
         pageTitle(p),
         { onOpen(p) },
         RowLead.None,
-        line = "Archived ${agoText(p.updatedAt, now)}",
+        line = "Put away ${agoText(p.updatedAt, now)}",
         start = if (readOnly) null else SwipeAction("Restore", "history", restore),
         menu = if (readOnly) {
             null
@@ -143,6 +143,8 @@ internal fun ClaimTextSheet(
     maxLength: Int = Int.MAX_VALUE,
     allowBlank: Boolean = false,
     claim: Boolean = false,
+    // A second button, before the one that saves.
+    other: Pair<String, (String) -> Unit>? = null,
     onSave: (String) -> Unit
 ) {
     var text by remember { mutableStateOf(initial) }
@@ -154,33 +156,19 @@ internal fun ClaimTextSheet(
         }, Modifier.padding(vertical = Tokens.sp4), placeholder = placeholder, minLines = 2)
         never?.let { Text("Not saved: it contains $it", style = Type.footnote, color = palette.err) }
         LayoutRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.sp4, Alignment.End)) {
-            Button("Cancel", onDismiss)
-            Button(save, {
+            val send = { to: (String) -> Unit ->
                 never = if (claim) neverStore(text) else null
                 if (never == null) {
                     onDismiss()
-                    onSave(text)
+                    to(text)
                 }
-            }, variant = ButtonVariant.Filled, enabled = allowBlank || text.isNotBlank())
+            }
+            if (other == null) {
+                Button("Cancel", onDismiss)
+            } else {
+                Button(other.first, { send(other.second) }, enabled = text.isNotBlank())
+            }
+            Button(save, { send(onSave) }, variant = ButtonVariant.Filled, enabled = allowBlank || text.isNotBlank())
         }
     }
 }
-
-internal fun TaskActions.confirmClaim(f: Row) = change(f, mapOf("at" to System.currentTimeMillis()), "Claim confirmed")
-
-internal fun TaskActions.retireClaim(f: Row) = change(f, mapOf("state" to "retired"), "Claim retired")
-
-@Composable
-internal fun ProposeClaim(page: Row?, filter: String?, actions: TaskActions) {
-    var open by remember { mutableStateOf(false) }
-    Button("Propose claim", { open = true })
-    if (open) ProposeSheet(page, filter, actions) { open = false }
-}
-
-@Composable
-internal fun ProposeSheet(page: Row?, filter: String?, actions: TaskActions, onDismiss: () -> Unit) =
-    ClaimTextSheet("Propose claim", "", "Propose", onDismiss, claim = true) { text ->
-        newFact(text, page?.id, proposalProfile(page, filter), System.currentTimeMillis())?.let {
-            actions.create(it, "Claim proposed")
-        }
-    }

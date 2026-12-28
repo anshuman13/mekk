@@ -225,8 +225,10 @@ Every public composable in `nativeapp/ui/`. The rest is Tilework's.
 Elsewhere: `RowCardView` (`codex/thread/`) is Mordin's sentence with a `Panel` under it, `ui/PageParts.kt` has the header, texts and foot buttons of a page about one thing, and `HeldLine` is what
 you answered, in the place of its card, with Undo for 5 seconds.
 
-### Worked example: Wiki page
-The Wiki page has its title in the header, then its meta line and summary, 8dp apart. Claim rows clamp to 3 lines and a tap expands the row in place. The index shows one ListRow "N claims to review" with a Chevron that opens Review claims. Older becomes a collapsible SectionHeader "Not used in chats" (chevron, 48dp, no Show/Hide button and no hint sentence).
+### Worked example: Library page
+The page has a round Back with "Library", then its name as `LargeTitle` and one `PageLine`. What waits for a yes is a `WordsBox`
+with its two buttons. The facts are `ItemRow`s under a `GroupName` for each heading, and a tap on one opens its menu. A fact to
+approve is a page of its own, with the answers in `FootButtons` and `SaysLine` once it is answered.
 
 ## Enforcement
 

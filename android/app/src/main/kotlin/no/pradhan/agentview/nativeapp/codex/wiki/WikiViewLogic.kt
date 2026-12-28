@@ -1,10 +1,11 @@
 package no.pradhan.agentview.nativeapp.codex.wiki
 
 import io.github.anshuman13.tilework.plural
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import no.pradhan.agentview.nativeapp.codex.DAY_MS
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.meetingTitle
-import no.pradhan.agentview.nativeapp.ui.UNTITLED
 
 private const val DAYS_PER_MONTH = 30
 
@@ -30,31 +31,18 @@ fun nextPageSort(sections: List<WikiSection>): Long =
         }?.pages.orEmpty().maxOfOrNull { it.long("sort") ?: 0L } ?: 0L
         ).coerceAtLeast(0L) + 1
 
-fun pageMeta(stat: PageStats?, page: Row, now: Long) = listOfNotNull(
-    plural(stat?.claims ?: 0, "claim"),
-    stat?.updated?.takeIf { it > 0 }?.let { "Updated ${shortDate(maxOf(page.updatedAt, it), now)}" },
-).joinToString(" · ")
-
 fun citeText(page: String, f: Row, now: Long): String {
     val srcs = sourcesOf(f).map { it.label }
     val at = f.long("at")?.let { ", ${shortDate(it, now)}" } ?: ""
     return "$page: ${f.str("text") ?: ""}" + if (srcs.isNotEmpty()) " (${srcs.joinToString(", ")}$at)" else ""
 }
 
-fun olderHeading(toConfirm: Int) = "Not used in chats" + if (toConfirm > 0) " · $toConfirm to confirm" else ""
+// "2d".
+fun agoShortText(t: Long, now: Long) = agoText(t, now).removeSuffix(" ago")
 
-fun openProposals(g: ClaimGroup) = g.claims.map { it.fact }.filter { it.str("state") == "proposed" }
-
-fun claimMentions(groups: List<ClaimGroup>, rows: List<Mentionable>, title: String?): Map<String, List<Row>> =
-    groups.flatMap { g -> g.claims.map { it.fact } }
-        .filter { it.str("state") != "proposed" }
-        .associate { it.key to mentionsOf(rows, it, title) }
-
-fun feedMeta(e: FeedEntry, titles: Map<String, String>, now: Long): String {
-    val f = e.fact
-    val page = f.str("page_id")?.ifEmpty { null }?.let { titles["${f.profile}:$it"] ?: UNTITLED } ?: "Memory"
-    val by = contestOf(f)?.takeIf {
-        e.kind == FeedKind.Contested
-    }?.let { "by ${it.by}" } ?: sourcesOf(f).firstOrNull()?.label
-    return listOfNotNull(page, by, agoText(e.at, now)).joinToString(" · ")
-}
+// A note beside a fact that may be right as well.
+fun contestText(note: String, at: Long): String = buildJsonObject {
+    put("by", "you")
+    put("at", at)
+    put("note", note)
+}.toString()

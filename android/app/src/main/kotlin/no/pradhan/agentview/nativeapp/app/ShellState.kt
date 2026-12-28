@@ -60,6 +60,9 @@ class ShellState {
     // The sheet the Mordin tab's header asked its page for.
     val pageAsk = MutableStateFlow<PageAsk?>(null)
 
+    // The Library shows the facts that may be old.
+    val libraryOld = MutableStateFlow(false)
+
     // A build's spec to open, taken by the shell.
     val spec = MutableStateFlow<SpecLink?>(null)
 

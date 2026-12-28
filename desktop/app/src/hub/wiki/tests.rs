@@ -110,7 +110,7 @@ fn review_batch() {
     for c in list(&fixture("review-batch")) {
         let pages = rows(&json!({ "profile": "work" }), &c["pages"]);
         let facts = rows(&json!({ "profile": "work", "state": "proposed", "at": 0 }), &c["facts"]);
-        if !c["expected"].is_null() && c["filter"] == "all" {
+        if !c["expected"].is_null() {
             let sections = review_list(&pages, &facts).sections;
             let got = json!(
                 sections

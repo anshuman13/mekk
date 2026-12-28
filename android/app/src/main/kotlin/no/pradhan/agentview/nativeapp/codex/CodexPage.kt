@@ -30,7 +30,7 @@ internal fun tabOf(page: CodexPage) = Part.Mordin.tabs.firstOrNull { rootOf(it) 
 fun listPage(route: String) = CodexPage.Extra(route.substringAfter('/'))
 
 // What the header's buttons ask of the page under them, which shows it and then clears it.
-enum class PageAsk { NewRoutine, NewPage, ProposeClaim, Notes, AskLibrary }
+enum class PageAsk { NewRoutine, NewPage, Notes, AskLibrary }
 
 // What a Mordin page shows: the page or the route over it.
 class CodexShown(val page: CodexPage, val route: String?)

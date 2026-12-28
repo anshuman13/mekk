@@ -1,6 +1,6 @@
 [
   {
-    "name": "chips per source label, sections by page, a page that is gone last, no memories",
+    "name": "sections by page, a page that is gone last, no memories",
     "pages": [{ "id": "p1", "title": "Billing" }, { "id": "p2", "title": "Search", "state": "proposed" }, { "id": "p3", "title": "Gone", "deleted": true }],
     "facts": [
       { "id": "learn:a", "page_id": "p1", "added_by": "claude:c1", "at": 6 },
@@ -11,16 +11,7 @@
       { "id": "y1", "added_by": "you", "at": 1 },
       { "id": "old", "page_id": "p1", "added_by": "claude:c3", "state": "live", "at": 9 }
     ],
-    "filter": "all",
     "expected": {
-      "filters": [
-        { "key": "all", "label": "All", "count": 4 },
-        { "key": "source:Chat learning", "label": "Chat learning", "count": 1 },
-        { "key": "source:Slack FAQ", "label": "Slack FAQ", "count": 1 },
-        { "key": "source:Agent proposal", "label": "Agent proposal", "count": 1 },
-        { "key": "new", "label": "New pages", "count": 1 }
-      ],
-      "filter": "all",
       "sections": [
         { "title": "Billing", "claims": ["learn:a", "h1"] },
         { "title": "Search (new page)", "claims": ["f1"] },

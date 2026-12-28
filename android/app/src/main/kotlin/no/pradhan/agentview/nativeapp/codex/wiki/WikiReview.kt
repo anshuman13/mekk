@@ -1,295 +1,220 @@
 package no.pradhan.agentview.nativeapp.codex.wiki
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalUriHandler
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ButtonVariant
-import io.github.anshuman13.tilework.Chip
-import io.github.anshuman13.tilework.ChipRow
+import io.github.anshuman13.tilework.ConfirmDialog
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.IconBtn
-import io.github.anshuman13.tilework.ListRow
-import io.github.anshuman13.tilework.Menu
+import io.github.anshuman13.tilework.MenuEntries
 import io.github.anshuman13.tilework.MenuEntry
-import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.Rest
-import io.github.anshuman13.tilework.SectionHeader
-import io.github.anshuman13.tilework.SwipeAction
-import io.github.anshuman13.tilework.Text
+import io.github.anshuman13.tilework.RoundAction
+import io.github.anshuman13.tilework.SnackFloor
 import io.github.anshuman13.tilework.Tokens
-import io.github.anshuman13.tilework.Type
-import io.github.anshuman13.tilework.palette
-import no.pradhan.agentview.nativeapp.codex.CheckCircle
+import io.github.anshuman13.tilework.plural
 import no.pradhan.agentview.nativeapp.codex.CodexState
-import no.pradhan.agentview.nativeapp.codex.MINUTE_MS
 import no.pradhan.agentview.nativeapp.codex.Row
-import no.pradhan.agentview.nativeapp.codex.TaskActions
-import no.pradhan.agentview.nativeapp.codex.pageTitle
 import no.pradhan.agentview.nativeapp.codex.tasks.matchesProfile
-import no.pradhan.agentview.nativeapp.ui.swipeMenu
-import androidx.compose.foundation.layout.Row as LRow
+import no.pradhan.agentview.nativeapp.ui.FootButton
+import no.pradhan.agentview.nativeapp.ui.FootButtons
+import no.pradhan.agentview.nativeapp.ui.GroupName
+import no.pradhan.agentview.nativeapp.ui.ItemRow
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
+import no.pradhan.agentview.nativeapp.ui.PageLine
+import no.pradhan.agentview.nativeapp.ui.RoundMore
+import no.pradhan.agentview.nativeapp.ui.RowLead
+import no.pradhan.agentview.nativeapp.ui.SaidText
+import no.pradhan.agentview.nativeapp.ui.SaysLine
+import no.pradhan.agentview.nativeapp.ui.WhereHeader
 
+private const val TITLE_LINES = 12
+
+// Where the pages of what waits lead. floor keeps the lines at the foot over the buttons.
+class ReviewNav(
+    val back: () -> Unit,
+    val claim: (Row) -> Unit,
+    val chat: (String) -> Unit,
+    val old: () -> Unit,
+    val floor: SnackFloor
+)
+
+// What was decided on the fact that shows, with what takes it back.
+private class Answered(val fact: Row, val yes: Boolean, val undo: () -> Unit)
+
+// What waits for your yes: the list, and one fact on a page of its own with the answers at the foot.
 @Composable
-private fun OldClaim(claim: Row, label: String, struck: Boolean, key: String) {
-    var full by remember(key, label) { mutableStateOf(false) }
-    Column(
-        Modifier.fillMaxWidth().heightIn(min = Tokens.touchSm).clickable {
-            full = !full
-        }.padding(start = Tokens.listPad, end = Tokens.listPad, bottom = Tokens.sp4)
-    ) {
-        Text(label, style = Type.meta, color = palette.metaFg)
-        Text(
-            claim.str("text") ?: "",
-            style = Type.subheadline,
-            color = palette.fgMuted,
-            textDecoration = if (struck) TextDecoration.LineThrough else null,
-            maxLines = if (full) Int.MAX_VALUE else 2,
-            overflow = TextOverflow.Ellipsis
-        )
+fun ReviewListPage(st: CodexState, profile: String?, now: Long, ops: ReviewOps, readOnly: Boolean, nav: ReviewNav) {
+    val sections = remember(st.pages, st.facts, profile) {
+        reviewList(st.pages.filter { matchesProfile(profile, it) }, st.facts.filter { matchesProfile(profile, it) })
     }
+    val order = sections.flatMap { s -> s.claims.map { it to s.title } }
+    var at by remember { mutableStateOf<String?>(null) }
+    var done by remember { mutableStateOf<Answered?>(null) }
+    val shown = done?.fact ?: order.firstOrNull { it.first.key == at }?.first
+    val leave = {
+        at = null
+        done = null
+    }
+    if (shown == null) return WaitingList(sections, ops.takeIf { st.reached && !readOnly }, nav) { at = it.key }
+    androidx.activity.compose.BackHandler(onBack = leave)
+    val title = order.firstOrNull { it.first.key == shown.key }?.second
+        ?: st.pages.firstOrNull { it.id == shown.str("page_id") && it.profile == shown.profile }?.title.orEmpty()
+    OneFact(
+        OneCtx(st, shown, title, now, done, ops.takeIf { st.reached && !readOnly }, nav, last = at == null),
+        OneDoes(
+            leave,
+            { yes, undo ->
+                // The one after it, for Next.
+                val i = order.indexOfFirst { it.first.key == shown.key }
+                val rest = order.drop(i + 1) + order.take(i.coerceAtLeast(0))
+                at = rest.firstOrNull()?.first?.key
+                done = undo?.let { Answered(shown, yes, it) }
+            },
+            {
+                done?.undo?.invoke()
+                at = done?.fact?.key
+                done = null
+            },
+            { done = null }
+        )
+    )
 }
 
 @Composable
-private fun ReviewClaimRow(
-    st: CodexState,
-    fact: Row,
-    ops: ReviewOps,
-    readOnly: Boolean,
-    picked: Boolean,
-    toggle: () -> Unit,
-    onClaim: (Row) -> Unit,
-    onOpenChat: (String) -> Unit
-) {
-    val old = fact.str("replaces")?.let { id ->
-        replacedClaim(fact, st.facts) ?: st.facts.firstOrNull {
-            it.id == id && it.profile == fact.profile
-        }
-    }
-    val similar = remember(fact, st.facts) { similarLive(fact, st.facts) }
-    var editing by remember(fact.key) { mutableStateOf(false) }
-    val meta = listOfNotNull(
-        proposalSource(fact.id, fact.str("added_by"))?.label,
-        fact.str("why")?.ifEmpty {
-            null
-        }
-    ).joinToString(" · ")
-    val approve = approveSwipe(fact, ops)
-    val reject = rejectSwipe(fact, ops)
-    val entries = listOfNotNull(
-        MenuEntry(approve.label, approve.icon.orEmpty(), onClick = approve.onSwipe),
-        MenuEntry("Edit", "edit") { editing = true },
-        MenuEntry("Open page", "book") { onClaim(fact) },
-        chatOf(fact)?.let { id -> MenuEntry("Open chat", "comment") { onOpenChat(id) } },
-        similar?.let { MenuEntry("Replace it", "arrow-swap") { ops.replace(fact, it) } },
-        MenuEntry(reject.label, reject.icon.orEmpty(), danger = true, onClick = reject.onSwipe)
-    )
-    Column {
-        if (readOnly) {
-            ListRow(fact.str("text").orEmpty(), meta)
-        } else {
-            ClaimSwipe(approve, reject, entries) { hold ->
-                ListRow(
-                    fact.str("text").orEmpty(),
-                    meta,
-                    leading = { CheckCircle(picked, if (picked) "Deselect claim" else "Select claim") { toggle() } },
-                    selected = picked,
-                    onClick = toggle,
-                    onLongClick = hold
-                )
+private fun WaitingList(sections: List<ReviewSection>, ops: ReviewOps?, nav: ReviewNav, onOpen: (Row) -> Unit) {
+    val all = sections.flatMap { it.claims }
+    var asks by remember { mutableStateOf<ReviewSection?>(null) }
+    Column(Modifier.fillMaxSize()) {
+        WhereHeader("book", "Library", nav.back) {
+            RoundMore { close ->
+                val every = ReviewSection("", plural(sections.size, "page"), all)
+                val entries = listOf(every).filter { all.size > 1 && ops != null }
+                    .map { MenuEntry("Approve all ${all.size}", "check") { asks = it } } +
+                    sections.filter { it.claims.size > 1 && sections.size > 1 && ops != null }
+                        .map { s -> MenuEntry("Approve ${s.claims.size} of ${s.title}", "check") { asks = s } } +
+                    MenuEntry("Facts that may be old", "history", onClick = nav.old)
+                MenuEntries(entries, close)
             }
         }
-        if (old != null) OldClaim(old, "Replaces", true, fact.key)
-        if (similar != null) OldClaim(similar, "Similar to", false, fact.key)
+        LazyColumn(Modifier.fillMaxWidth()) {
+            item(key = "title") { LargeTitle("Wait for your yes") }
+            if (all.isEmpty()) {
+                item(key = "none") {
+                    val from = "New facts come from your meetings and Slack."
+                    EmptyState("Nothing to approve", hint = from, small = false)
+                }
+            }
+            sections.forEach { s ->
+                items(s.claims, key = { it.key }) { f ->
+                    ItemRow(f.str("text").orEmpty(), { onOpen(f) }, RowLead.None, line = s.title)
+                }
+            }
+        }
     }
-    if (editing) {
+    asks?.let { s ->
+        val names = if (s.key.isEmpty()) ": ${sections.joinToString { it.title }}" else ""
+        val title = "Approve ${plural(s.claims.size, "fact")}?"
+        ConfirmDialog(title, "They go to ${s.title}$names.", "Approve", { ops?.approve(s.claims) }) { asks = null }
+    }
+}
+
+private class OneDoes(
+    val back: () -> Unit,
+    val answered: (yes: Boolean, undo: (() -> Unit)?) -> Unit,
+    val undo: () -> Unit,
+    val next: () -> Unit
+)
+
+// The fact that shows. ops is null while nothing can be decided, and last says that no other waits.
+private class OneCtx(
+    val st: CodexState,
+    val f: Row,
+    val title: String,
+    val now: Long,
+    val done: Answered?,
+    val ops: ReviewOps?,
+    val nav: ReviewNav,
+    val last: Boolean = false
+) {
+    val old = if (done == null) inPlaceOf(f, st.facts) else null
+}
+
+@Composable
+private fun OneFact(c: OneCtx, does: OneDoes) = Column(Modifier.fillMaxSize()) {
+    var editing by remember(c.f.key) { mutableStateOf(false) }
+    WhereHeader("file", c.title, does.back) {
+        if (c.done == null && c.ops != null) RoundAction("edit", "Edit", { editing = true })
+        OneMenu(c, does)
+    }
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { OneText(c) }
+    Rest(c.f.key) { OneFoot(c, does) }
+    if (editing && c.ops != null) {
         ClaimTextSheet(
-            "Edit claim",
-            fact.str("text") ?: "",
-            "Save",
+            "Change it before you approve",
+            c.f.str("text").orEmpty(),
+            "Approve",
             { editing = false },
             claim = true
-        ) { ops.edit(fact, it) }
+        ) { does.answered(true, c.ops.answer(c.f, true, text = it)) }
     }
 }
 
 @Composable
-private fun ReviewSelectionBar(
-    count: Int,
-    onAll: () -> Unit,
-    onApprove: () -> Unit,
-    onReject: (String?) -> Unit,
-    onClear: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    LRow(
-        modifier.fillMaxWidth().background(palette.groupCard).padding(horizontal = Tokens.sp4, vertical = Tokens.sp2),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Tokens.sp2)
-    ) {
-        IconBtn("close", "Clear selection", onClear)
-        Text("$count selected", Modifier.weight(1f), color = palette.fg, style = Type.callout)
-        Button("Select all", onAll, size = ButtonSize.Sm)
-        Button("Approve", onApprove, variant = ButtonVariant.Filled, size = ButtonSize.Sm)
-        var reasons by remember { mutableStateOf(false) }
-        Box {
-            Button("Reject", { reasons = true }, variant = ButtonVariant.Danger, size = ButtonSize.Sm)
-            Menu(reasons, { reasons = false }) {
-                (listOf<String?>(null) + REJECT_REASONS).forEach { r ->
-                    MenuItem(r ?: "Reject", "close", {
-                        reasons = false
-                        onReject(r)
-                    })
-                }
-            }
+private fun OneMenu(c: OneCtx, does: OneDoes) {
+    val uri = LocalUriHandler.current
+    val like = c.old?.takeIf { it.first == SIMILAR_TO }?.second
+    RoundMore { close ->
+        val replace = if (c.ops == null || like == null) {
+            null
+        } else {
+            MenuEntry("Replace the similar one", "arrow-swap") { does.answered(true, c.ops.replaceOne(c.f, like)) }
         }
+        val entries = listOfNotNull(replace, MenuEntry("Open the page", "book") { c.nav.claim(c.f) }) +
+            waysOf(c.f, uri::openUri, c.nav.chat)
+        MenuEntries(entries, close)
     }
-}
-
-private const val RECENT_SHOWN = 20
-private const val FEW = 3
-
-private fun ReviewList.bare() = ReviewList(filters.take(1), "all", sections)
-
-// The claims the page lists, one list per chip.
-private class ReviewLists(
-    val proposed: ReviewList,
-    val stale: List<Row>,
-    val changed: List<Drift>,
-    val recent: List<FeedEntry>,
-    val pages: List<Row>,
-    private val facts: List<Row>
-) {
-    val titles = pages.associate { it.id to pageTitle(it) }
-
-    // A few proposals need no filter by source.
-    val chips = reviewChips(
-        if (reviewProposals(facts).size > FEW) proposed else proposed.bare(),
-        stale.size,
-        changed.size,
-        recent.size
-    )
-
-    fun shown(filter: String) = (chips.firstOrNull { it.key == filter } ?: chips.first()).key
-
-    // The proposals a selection can hold; none under the chips of the other claims.
-    fun waiting(shown: String) = if (shown in setOf(STALE, CHANGED, RECENT)) emptyList() else reviewProposals(facts)
 }
 
 @Composable
-private fun rememberReviewLists(st: CodexState, profile: String?, now: Long, filter: String): ReviewLists =
-    remember(st.pages, st.facts, st.meetings, profile, filter, now / MINUTE_MS) {
-        val pages = st.pages.filter { matchesProfile(profile, it) }
-        val facts = st.facts.filter { matchesProfile(profile, it) }
-        val meetings = st.meetings.filter { matchesProfile(profile, it) }
-        ReviewLists(
-            reviewList(pages, facts, filter),
-            staleFacts(pageFacts(facts), pages, meetings, now),
-            driftFacts(facts, pages, meetings, now),
-            wikiFeed(pageFacts(facts)).take(RECENT_SHOWN),
-            pages,
-            facts
-        )
+private fun OneText(c: OneCtx) {
+    LargeTitle(c.f.str("text").orEmpty(), lines = TITLE_LINES)
+    PageLine(saidLine(c.f, c.now))
+    c.f.str("why")?.trim()?.ifEmpty { null }?.let { SaidText("> $it") }
+    if (c.old != null) {
+        GroupName(c.old.first, first = true)
+        PageLine(c.old.second.str("text").orEmpty(), Modifier.padding(bottom = Tokens.sp8))
     }
-
-// Where the page's rows lead.
-class ReviewNav(val back: () -> Unit, val claim: (Row) -> Unit, val chat: (String) -> Unit)
-
-private fun LazyListScope.proposalSections(
-    sections: List<ReviewSection>,
-    readOnly: Boolean,
-    onSelect: (Set<String>) -> Unit,
-    row: @Composable (Row) -> Unit
-) = sections.forEach { s ->
-    item(key = "head:${s.key}") {
-        val all = SwipeAction("Select all", "checklist") { onSelect(s.claims.map { it.key }.toSet()) }
-        SectionHeader(s.title, menu = swipeMenu(if (readOnly) emptyList() else listOf(all)))
-    }
-    items(s.claims, key = { it.key }) { row(it) }
+    if (c.done != null) SaysLine(if (c.done.yes) "Every session knows this now" else "Not in the Library")
 }
 
-// The claims to look at: every proposal by page with source chips and a selection to decide many at once, then the
-// stale, the maybe changed and the newest claims, each under its own chip.
 @Composable
-fun ReviewListPage(
-    st: CodexState,
-    profile: String?,
-    now: Long,
-    actions: TaskActions,
-    ops: ReviewOps,
-    readOnly: Boolean,
-    nav: ReviewNav
-) {
-    var filter by rememberSaveable { mutableStateOf("all") }
-    var picked by remember { mutableStateOf(emptySet<String>()) }
-    val lists = rememberReviewLists(st, profile, now, filter)
-    if (lists.chips.isEmpty()) {
-        EmptyState("Nothing waits for review", small = false)
-        return
-    }
-    val shown = lists.shown(filter)
-    val chosen = lists.waiting(shown).filter { it.key in picked }
-    // An answer moves the ones after it up under the finger.
-    Rest(remember(lists, shown) { lists.waiting(shown).map { it.key } }) {
-        Box(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxWidth()) {
-                if (lists.chips.size > 1) item { ReviewChips(lists.chips, shown) { filter = it } }
-                when (shown) {
-                    STALE -> staleClaims(lists.stale, lists.titles, now, actions, readOnly, nav.claim)
-                    CHANGED -> changedClaims(lists.changed, lists.titles, now, nav.claim)
-                    RECENT -> recentClaims(lists.recent, lists.pages, now, nav.claim)
-                    else -> proposalSections(lists.proposed.sections, readOnly, { picked = picked + it }) { f ->
-                        ReviewClaimRow(st, f, ops, readOnly, f.key in picked, {
-                            picked = if (f.key in picked) picked - f.key else picked + f.key
-                        }, nav.claim, nav.chat)
-                    }
-                }
-                // Always clear the page's end, as the other Mordin lists do, and the selection bar while it shows.
-                item { Spacer(Modifier.padding(bottom = Tokens.sp16 + if (chosen.isNotEmpty()) Tokens.fab else 0.dp)) }
-            }
-            if (!readOnly && chosen.isNotEmpty()) {
-                val decide = { act: (List<Row>) -> Unit ->
-                    act(chosen)
-                    picked = emptySet()
-                }
-                ReviewSelectionBar(
-                    chosen.size,
-                    { picked = picked + lists.proposed.sections.flatMap { s -> s.claims.map { it.key } } },
-                    { decide(ops::approve) },
-                    { reason -> decide { ops.reject(it, reason) } },
-                    { picked = emptySet() },
-                    Modifier.align(Alignment.BottomCenter),
-                )
-            }
+private fun OneFoot(c: OneCtx, does: OneDoes) {
+    val ops = c.ops
+    when {
+        c.done != null -> FootButtons(c.nav.floor) {
+            FootButton("Undo", does.undo)
+            FootButton(if (c.last) "Done" else "Next", does.next, filled = true)
         }
-    }
-}
-
-@Composable
-private fun ReviewChips(chips: List<ReviewFilter>, shown: String, onPick: (String) -> Unit) = ChipRow {
-    chips.forEach { c ->
-        Chip(c.label, { onPick(c.key) }, on = shown == c.key)
+        ops != null -> FootButtons(c.nav.floor) {
+            NoButton({ reason -> does.answered(false, ops.answer(c.f, false, reason)) }) {
+                Button("No", it, variant = ButtonVariant.Raised, size = ButtonSize.Lg, fill = true)
+            }
+            FootButton("Approve", { does.answered(true, ops.answer(c.f, true)) }, filled = true)
+        }
     }
 }
