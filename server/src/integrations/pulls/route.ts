@@ -3,7 +3,7 @@ import type { PullRequestDetail, PullReview, ReviewFindings } from '../../../../
 import { git } from '../../workspace/git.js';
 import { beginMerge } from '../../workspace/history/actions.js';
 import { defaultBranch, failedLog, knownPr, listPrs, repoKey } from '../github.js';
-import { allPulls } from './all.js';
+import { allPulls, recentFolders } from './all.js';
 import { detail, headOf, shownDetail } from './detail.js';
 import { changeDraft, type Draft, isDraftAct, readDraft, updateDraft } from './draft.js';
 import { commitOfPull, fileOf, isOwnAct, ownAct, reviewersOf } from './own.js';
@@ -25,7 +25,7 @@ export type Uses = {
   chat: { id: string; sessionId: string | null };
   running: (chat: string, session: string | null) => boolean;
   findings: (target: string) => Promise<ReviewFindings | null>;
-  // The folders of the projects the list is about.
+  // The folders of the open sessions, whose projects the list is about with those of your latest ones.
   projects: () => string[];
 };
 
@@ -34,7 +34,7 @@ export async function github(cwd: string, method: string, url: URL, readBody: ()
   const [, , , what, n, action] = pathname.split('/');
   const fresh = url.searchParams.has('fresh');
   const lists: Record<string, () => Promise<unknown>> = {
-    pulls: () => allPulls(uses.projects(), fresh),
+    pulls: async () => allPulls(uses.projects(), await recentFolders(), fresh),
     people: () => reviewersOf(cwd),
     prs: () => prList(cwd, fresh),
   };

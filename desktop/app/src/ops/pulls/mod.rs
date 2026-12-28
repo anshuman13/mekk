@@ -15,6 +15,7 @@ pub(in crate::ops) mod side;
 mod tests;
 
 use std::collections::HashSet;
+use std::time::Duration;
 
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -26,7 +27,7 @@ use crate::net::Api;
 use crate::page_text::PageText;
 use crate::protocol::LiveChat;
 use crate::shell::history::{PageScroll, Spot};
-use crate::shell::wake;
+use crate::shell::wake::{self, Scope};
 use crate::sidebar::Page;
 use crate::store::{Changed, Found, Store};
 use crate::theme::keys;
@@ -36,6 +37,8 @@ use one::{One, View};
 actions!(pulls, [Back]);
 
 const CONTEXT: &str = "Pulls";
+// How often the list is read while another page shows.
+const LOOKS: Duration = Duration::from_secs(600);
 
 pub fn init(cx: &mut App) {
     cx.bind_keys([
@@ -68,6 +71,7 @@ pub struct Pulls {
     helped: Vec<(PullAt, String)>,
     pub(super) one: One,
     _subs: [Subscription; 2],
+    _tick: Entity<wake::Every>,
 }
 
 impl EventEmitter<OpenChat> for Pulls {}
@@ -138,6 +142,8 @@ impl Pulls {
             helped: vec![],
             one: One::default(),
             _subs: subs,
+            // The sidebar counts them before the page was opened.
+            _tick: wake::every(LOOKS, Scope::Window, cx, |p, cx| p.read_list(false, cx)),
         }
     }
 

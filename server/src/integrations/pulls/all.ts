@@ -1,9 +1,13 @@
 // The pull requests of all projects in one list, with what needs you first.
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { PullGroup, PullList, PullRequest, PullRow } from '../../../../shared/protocol.js';
+import { DAY } from '../../../../shared/time.js';
+import { listAll } from '../../agent/allChats.js';
 import { closedPrs, listPrs, repoKey } from '../github.js';
 
 const MOST_DONE = 10;
+const RECENT = 30 * DAY;
 
 // Where it stands, and why it stopped.
 export function groupOf(p: PullRequest): { group: PullGroup; why?: string } {
@@ -25,16 +29,24 @@ export function projectsOf(cwds: string[]) {
   return [...dirs].map(([key, dir]) => ({ dir, name: path.basename(key) }));
 }
 
-export async function allPulls(cwds: string[], fresh: boolean): Promise<PullList> {
+// The projects of your latest sessions, also when none of them is open.
+export async function recentFolders() {
+  const recent = (await listAll()).filter((s) => Date.now() - s.lastModified < RECENT).flatMap((s) => s.cwd ?? []);
+  return [...new Set(recent)].filter((dir) => existsSync(path.join(dir, '.git')));
+}
+
+// open: the folders of the open sessions, whose errors are told. One that is only recent is left out when it fails.
+export async function allPulls(open: string[], recent: string[], fresh: boolean): Promise<PullList> {
   const errors: string[] = [];
-  const read = projectsOf(cwds).map(async (project) => {
+  const told = new Set(open.map(repoKey));
+  const read = projectsOf([...open, ...recent]).map(async (project) => {
     try {
-      const [open, done] = await Promise.all([listPrs(project.dir, fresh), closedPrs(project.dir, fresh)]);
+      const [prs, done] = await Promise.all([listPrs(project.dir, fresh), closedPrs(project.dir, fresh)]);
       const row = (p: PullRequest): PullRow => ({ ...p, dir: project.dir, project: project.name, ...groupOf(p) });
-      return { project, rows: [...open, ...done].map(row) };
+      return { project, rows: [...prs, ...done].map(row) };
     } catch (err) {
       // A folder that is not on GitHub has none.
-      if (noRemote(err)) return null;
+      if (noRemote(err) || !told.has(repoKey(project.dir))) return null;
       errors.push((err as Error).message);
       return { project, rows: [] };
     }
