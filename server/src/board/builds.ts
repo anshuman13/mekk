@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { CARD, columnOf, FIRST_COLUMN, linkChat, projectOf, type Column } from '../../../shared/board/board.js';
+import {
+  CANCELED,
+  CARD,
+  columnOf,
+  FIRST_COLUMN,
+  linkChat,
+  projectOf,
+  type Column,
+} from '../../../shared/board/board.js';
 import { readParts } from '../../../shared/board/sketch.js';
 import { featurePath } from '../../../shared/build/plan/spec.js';
 import { sameAsk } from '../../../shared/chat/sameAsk.js';
@@ -68,6 +76,7 @@ const quietly = (what: string, run: () => Promise<unknown>) =>
 
 type Built = { id: string; card?: string };
 
+// A task that was canceled meanwhile stays canceled.
 async function move(
   cwd: string,
   features: Built[],
@@ -77,7 +86,9 @@ async function move(
   const cards = await cardsOf(cwd);
   const rows = features.flatMap((f) => {
     const card = f.card && cards.find((c) => c.id === f.card);
-    return card ? [{ id: card.id, profile: card.profile, fields: { board, ...more(card, f) } }] : [];
+    return card && columnOf(string(card.board)) !== CANCELED
+      ? [{ id: card.id, profile: card.profile, fields: { board, ...more(card, f) } }]
+      : [];
   });
   if (rows.length) await push(rows);
 }

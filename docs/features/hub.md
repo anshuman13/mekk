@@ -409,9 +409,9 @@ Tasks, and its menu has Edit, Move to tomorrow, Not mine, Assign, New Linear iss
 ### Board
 
 A planning board of tasks in Unrefined, Backlog, In progress, Done and Canceled. You move them by hand, and a
-build moves its own: to In progress when it starts and to Done when it is built (`server/src/board/builds.ts`). The rules are in
-`shared/board/board.ts` and `shared/board/sketch.ts` with `shared/fixtures/board-*.json`. What the
-list shows and the search finds is in both apps (`rules.rs`, `BoardLogic.kt`).
+build moves its own: to In progress when it starts and to Done when it is built (`server/src/board/builds.ts`). One you
+cancel meanwhile stays Canceled. The rules are in `shared/board/board.ts` and `shared/board/sketch.ts` with
+`shared/fixtures/board-*.json`. What the list shows and the search finds is in both apps (`rules.rs`, `BoardLogic.kt`).
 
 On the Mac it follows Linear: a list of all tasks in groups, or cards in columns. The phone opens on a list of what waits for you
 with one button, the tasks in progress (five, then Show all) and the projects, with a tab for each status behind its menu. Each
