@@ -2,6 +2,7 @@ package no.pradhan.agentview.nativeapp.chat
 
 import io.github.anshuman13.tilework.plural
 import no.pradhan.agentview.nativeapp.chat.account.listedText
+import no.pradhan.agentview.nativeapp.chat.composer.stoppedLast
 import no.pradhan.agentview.nativeapp.chat.later.laterRow
 import no.pradhan.agentview.nativeapp.chat.transcript.firstLine
 import no.pradhan.agentview.nativeapp.codex.autopilot.nextRoundText
@@ -14,6 +15,14 @@ data class StatusLine(val text: String, val tone: ChatTone)
 enum class ChatTone { Running, Needs, Failed, Warn, Idle }
 
 internal val IDLE = StatusLine("Idle", ChatTone.Idle)
+internal val FINISHED = StatusLine("Finished", ChatTone.Idle)
+
+// How the last turn of a session at rest ended; null before the first one.
+internal fun restedLine(events: List<ChatEvent>): StatusLine? = when {
+    events.isEmpty() -> null
+    stoppedLast(events) -> StatusLine("Stopped", ChatTone.Idle)
+    else -> FINISHED
+}
 
 fun statusLine(live: LiveChat, session: SessionInfo?): StatusLine = asksLine(live) ?: turnLine(live, session)
 

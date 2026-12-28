@@ -1,27 +1,19 @@
 package no.pradhan.agentview.nativeapp.chat.waiting
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.ButtonVariant
-import io.github.anshuman13.tilework.IconBtn
-import io.github.anshuman13.tilework.OneLine
+import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.Text
-import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
@@ -32,6 +24,8 @@ import no.pradhan.agentview.nativeapp.app.hub.openWaiting
 import no.pradhan.agentview.nativeapp.app.hub.sendNow
 import no.pradhan.agentview.nativeapp.app.hub.takeBackQueued
 import no.pradhan.agentview.nativeapp.chat.account.goesText
+import no.pradhan.agentview.nativeapp.chat.composer.LineOverBox
+import no.pradhan.agentview.nativeapp.chat.composer.overBox
 import no.pradhan.agentview.nativeapp.chat.transcript.Late
 import no.pradhan.agentview.nativeapp.codex.meetingWhen
 import no.pradhan.agentview.nativeapp.net.Away
@@ -68,15 +62,7 @@ internal fun WaitingStrip(hub: Hub, chat: String, session: SessionInfo?) {
     } else {
         waitingLine(messages.size, held, compacting)
     }
-    StripRow(hub, chat) {
-        OneLine(
-            waitingNext(messages),
-            Modifier.weight(1f),
-            style = Type.subheadline,
-            color = palette.fgMuted,
-            inRow = true,
-            popup = false
-        )
+    StripRow(hub, chat, waitingNext(messages)) {
         if (first.sending) Late(first.id)
         if (line.isNotEmpty()) Text(line, style = Type.subheadline, color = palette.fgMuted)
         if (WaitingAction.SendNow in first.actions) SendNow(hub, chat, first)
@@ -114,11 +100,7 @@ private fun goesNow(hub: Hub): String? {
 }
 
 @Composable
-private fun OneRow(hub: Hub, chat: String, message: WaitingMessage, goes: String) = StripRow(hub, chat) {
-    Column(Modifier.weight(1f)) {
-        OneLine(message.line, style = Type.body, color = palette.fg, popup = false, lines = 2)
-        Text(goes, style = Type.subheadline, color = palette.fgMuted)
-    }
+private fun OneRow(hub: Hub, chat: String, message: WaitingMessage, goes: String) {
     val back = {
         if (message.unsent) {
             hub.outbox.items.value.firstOrNull { it.id == message.id }?.let(hub::takeBack)
@@ -127,20 +109,25 @@ private fun OneRow(hub: Hub, chat: String, message: WaitingMessage, goes: String
         }
         Unit
     }
-    Button(if (message.unsent) "Undo" else "Take it back", back, variant = ButtonVariant.Plain)
+    Column {
+        StripRow(hub, chat, "Next: ${message.line}") {
+            Button(if (message.unsent) "Undo" else "Take it back", back, size = ButtonSize.Sm)
+        }
+        Text(
+            goes,
+            Modifier.padding(horizontal = Tokens.headPad + Tokens.sp4, vertical = Tokens.sp2),
+            style = Type.footnote,
+            color = palette.fgMuted
+        )
+    }
 }
 
 @Composable
-private fun StripRow(hub: Hub, chat: String, content: @Composable RowScope.() -> Unit) = Row(
-    Modifier.fillMaxWidth().heightIn(min = Tokens.touch)
-        .clickable(onClickLabel = "Show waiting messages") { hub.openWaiting(chat) }
-        .padding(horizontal = Tokens.listPad),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(Tokens.sp4)
-) {
-    TileworkIcon("history", null, Tokens.icon, tint = palette.fgMuted)
-    content()
-}
+private fun StripRow(hub: Hub, chat: String, text: String, actions: @Composable RowScope.() -> Unit) = LineOverBox(
+    text,
+    overBox.clickable(onClickLabel = "Show waiting messages") { hub.openWaiting(chat) },
+    actions
+)
 
 // Gone once tapped, until the server answers.
 @Composable
@@ -151,5 +138,5 @@ private fun SendNow(hub: Hub, chat: String, message: WaitingMessage) {
         tapped = message.id
         hub.sendNow(message.id, chat) { tapped = null }
     }
-    IconBtn(WaitingAction.SendNow.icon, WaitingAction.SendNow.label, send, enabled = !hub.readOnly)
+    Button(WaitingAction.SendNow.label, send, size = ButtonSize.Sm, enabled = !hub.readOnly)
 }

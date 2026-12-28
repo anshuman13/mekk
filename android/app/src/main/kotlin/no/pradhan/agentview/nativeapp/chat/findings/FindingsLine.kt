@@ -10,7 +10,7 @@ import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ButtonVariant
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.readChatFindings
-import no.pradhan.agentview.nativeapp.chat.build.LineOverBox
+import no.pradhan.agentview.nativeapp.chat.composer.LineOverBox
 import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.workspace.REVIEW_LOCAL
 

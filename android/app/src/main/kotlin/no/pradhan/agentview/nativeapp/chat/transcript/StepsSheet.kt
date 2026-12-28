@@ -18,14 +18,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.Sheet
-import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
-import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.keepScrollInside
 import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.app.hub.Hub
@@ -34,7 +30,11 @@ import no.pradhan.agentview.nativeapp.chat.agents.Agent
 import no.pradhan.agentview.nativeapp.chat.old.FoundIn
 import no.pradhan.agentview.nativeapp.chat.old.FoundMessage
 import no.pradhan.agentview.nativeapp.chat.work.StepOutputs
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
 import no.pradhan.agentview.nativeapp.ui.Markdown
+import no.pradhan.agentview.nativeapp.ui.PageLine
+import no.pradhan.agentview.nativeapp.ui.UNTITLED
+import no.pradhan.agentview.nativeapp.ui.WhereHeader
 import no.pradhan.agentview.nativeapp.ui.select
 import no.pradhan.agentview.nativeapp.ui.sheetHeight
 
@@ -44,6 +44,7 @@ import no.pradhan.agentview.nativeapp.ui.sheetHeight
 internal fun StepsPage(
     hub: Hub,
     id: String,
+    title: String,
     cwd: String,
     found: FoundMessage?,
     onOpenAgent: (String) -> Unit,
@@ -56,7 +57,8 @@ internal fun StepsPage(
     BackHandler(onBack = onBack)
     // The pointer input keeps a tap from the chat under it.
     Column(Modifier.fillMaxSize().background(palette.bg).pointerInput(Unit) {}) {
-        PageHeader("Steps", onBack = onBack)
+        WhereHeader(null, title.ifBlank { UNTITLED }, onBack)
+        fold?.let { LargeTitle(it.words.text) }
         FoldSteps(hub, fold, turn, found, Modifier.weight(1f))
     }
 }
@@ -68,7 +70,7 @@ internal fun FoldSheet(
     fold: FoldRow.Fold?,
     turn: StepsOf,
     onDismiss: () -> Unit
-) = Sheet(onDismiss, "Steps", padded = false, full = false) {
+) = Sheet(onDismiss, fold?.words?.text ?: "Steps", padded = false, full = false) {
     FoldSteps(hub, fold, turn, null, Modifier.heightIn(max = sheetHeight()).keepScrollInside())
 }
 
@@ -87,19 +89,14 @@ private fun ColumnScope.FoldSteps(
     }
     // A run of the last turn has no time of its own.
     val time = if (fold.last) "" else duration(fold.work.ms)
-    Text(
-        listOf(fold.words.text, time).filter { it.isNotEmpty() }.joinToString(" \u00b7 "),
-        Modifier.fillMaxWidth().padding(start = Tokens.listPad, end = Tokens.listPad, bottom = Tokens.sp4),
-        style = Type.footnote,
-        color = palette.fgMuted
-    )
+    if (time.isNotEmpty()) PageLine(time, Modifier.padding(bottom = Tokens.sp4))
     val list = rememberLazyListState()
     LaunchedEffect(found) {
         rows.indexOfFirst { it.key == found?.id }.takeIf { it >= 0 }?.let { list.scrollToItem(it) }
     }
     LazyColumn(modifier.fillMaxWidth(), list) {
         items(rows, key = { it.key }) { r ->
-            Box(Modifier.padding(horizontal = Tokens.listPad)) {
+            Box(Modifier.padding(horizontal = Tokens.headPad)) {
                 when (r) {
                     is SheetRow.Say -> FoundIn(found, r.key) {
                         Markdown(r.it.text, Modifier.padding(vertical = Tokens.sp4), reading = true)
@@ -125,10 +122,10 @@ private fun SheetSteps(hub: Hub, r: SheetRow.Steps, turn: StepsOf, open: Boolean
     when (r.row) {
         is TimelineRow.Agents ->
             TurnAgents(hub, r.items.filterIsInstance<Item.Agent>(), turn.onOpenAgent, turn.agents)
-        is TimelineRow.Explored -> RailLine(
+        is TimelineRow.Explored -> StepLines(
             "tl:${r.key}",
             StepState.Done,
-            AnnotatedString(r.row.label),
+            r.row.label,
             startOpen = open
         ) { Column { r.items.forEach { TurnStep(it, turn.live, turn.cwd, turn.outputs) } } }
         is TimelineRow.Step -> r.items.firstOrNull()?.let { TurnStep(it, turn.live, turn.cwd, turn.outputs, open) }

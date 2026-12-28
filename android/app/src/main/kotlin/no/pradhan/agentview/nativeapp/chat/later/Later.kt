@@ -1,33 +1,24 @@
 package no.pradhan.agentview.nativeapp.chat.later
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.DateDialog
 import io.github.anshuman13.tilework.ListRow
-import io.github.anshuman13.tilework.OneLine
 import io.github.anshuman13.tilework.Sheet
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.TimeDialog
-import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.later
+import no.pradhan.agentview.nativeapp.chat.composer.LineOverBox
 import no.pradhan.agentview.nativeapp.chat.composer.LocalCardChat
+import no.pradhan.agentview.nativeapp.chat.composer.overBox
 import no.pradhan.agentview.nativeapp.codex.atHour
 import no.pradhan.agentview.nativeapp.codex.clock
 import no.pradhan.agentview.nativeapp.codex.localDay
@@ -81,16 +72,9 @@ private fun PickTime(now: Long, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
 
 // Over the box in place of the card. Answer now shows the card on this phone alone.
 @Composable
-internal fun LaterLine(hub: Hub, chat: String, until: Long) = Row(
-    Modifier.fillMaxWidth().padding(horizontal = Tokens.listPad, vertical = Tokens.sp2)
-        .clip(RoundedCornerShape(Tokens.radiusLg)).background(palette.sunken)
-        .padding(horizontal = Tokens.sp6, vertical = Tokens.sp4),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(Tokens.sp6)
-) {
-    val line = asksAgain(until, System.currentTimeMillis())
-    OneLine(line, Modifier.weight(1f), style = Type.subheadline, inRow = true)
-    Button("Answer now", { hub.store.answerNow(chat) }, size = ButtonSize.Sm)
-}
+internal fun LaterLine(hub: Hub, chat: String, until: Long) =
+    LineOverBox(asksAgain(until, System.currentTimeMillis()), overBox) {
+        Button("Answer now", { hub.store.answerNow(chat) }, size = ButtonSize.Sm)
+    }
 
 private const val NOON = 12

@@ -249,7 +249,7 @@ fun ChatScreen(hub: Hub, onBack: (() -> Unit)? = null) {
     if (panels.find) FindPage(hub, live.id, live.provider, panels.look) { panels.find = false }
     panels.steps?.let { id ->
         CompositionLocalProvider(LocalOpenFile provides pathOpener(hub, panels, live)) {
-            StepsPage(hub, id, cwd, panels.found.value, talk.onOpenAgent) { panels.steps = null }
+            StepsPage(hub, id, live.title, cwd, panels.found.value, talk.onOpenAgent) { panels.steps = null }
         }
     }
     job?.takeIf { panels.job }?.let { JobSheet(hub, it, live) { panels.job = false } }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,16 +18,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.IconBtn
-import io.github.anshuman13.tilework.RailRow
+import io.github.anshuman13.tilework.Mono
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
+import io.github.anshuman13.tilework.WorkArc
 import io.github.anshuman13.tilework.palette
-import io.github.anshuman13.tilework.railRowH
 import io.github.anshuman13.tilework.rememberNow
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.chat.agents.Agent
@@ -69,16 +70,6 @@ fun timelineInput(hidden: List<Item>, live: Boolean): List<TimelineInput> = hidd
     }
 }
 
-private fun dotColor(s: StepState): @Composable () -> Color = {
-    when (s) {
-        StepState.Done -> palette.ok
-        StepState.Failed -> palette.err
-        StepState.Blocked -> palette.warn
-        StepState.Running -> palette.fgMuted
-        StepState.Stopped -> palette.fgFaint
-    }
-}
-
 private val STATE_WORD = mapOf(
     StepState.Running to "Running",
     StepState.Done to "Done",
@@ -87,46 +78,36 @@ private val STATE_WORD = mapOf(
     StepState.Stopped to "Stopped",
 )
 
+// A step: what was done, on what in small under it, and at its end how much. A tap opens it in place.
 @Composable
-internal fun RailLine(
+internal fun StepLines(
     key: String,
     state: StepState,
-    text: AnnotatedString,
+    text: String,
     end: @Composable () -> Unit = {},
-    textColor: Color = palette.fg,
     sub: String = "",
     startOpen: Boolean = false,
     body: (@Composable () -> Unit)? = null,
 ) {
     var open by rememberSaveable(key) { mutableStateOf(startOpen) }
-    val ring = if (state == StepState.Running) palette.infoContainer else null
-    RailRow(dotColor(state)(), ring, STATE_WORD.getValue(state)) {
+    val says = STATE_WORD.getValue(state)
+    Column(Modifier.fillMaxWidth().semantics { stateDescription = says }) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = railRowH).then(
+            Modifier.fillMaxWidth().heightIn(min = Tokens.touch).then(
                 if (body != null) Modifier.clickable { open = !open } else Modifier
-            ),
+            ).padding(vertical = Tokens.sp3),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Tokens.sp4)
         ) {
             Column(Modifier.weight(1f)) {
-                Text(text, style = Type.subheadline, color = textColor)
-                if (sub.isNotEmpty()) {
-                    Text(sub, style = Type.footnote, color = palette.fgMuted)
-                }
+                Text(text, style = Type.callout, color = palette.fg)
+                if (sub.isNotEmpty()) Text(sub, style = Mono, color = palette.fgMuted)
             }
+            if (state == StepState.Running) WorkArc(Modifier.size(Tokens.iconSm), palette.warn)
             end()
         }
         if (open && body != null) body()
     }
-}
-
-private fun labelText(verb: String, obj: String, muted: Color) = buildAnnotatedString {
-    if (verb.isNotEmpty()) {
-        pushStyle(androidx.compose.ui.text.SpanStyle(color = muted))
-        append("$verb ")
-        pop()
-    }
-    append(obj)
 }
 
 @Composable
@@ -151,12 +132,12 @@ internal fun TurnStep(it: Item, live: Boolean, cwd: String, outputs: StepOutputs
 private fun FileLine(it: Item.File, live: Boolean, cwd: String, startOpen: Boolean) {
     val state = itemState(it, live)
     val verb = if (it.uses.any { u -> u.name == "Write" }) "Wrote" else "Edited"
-    RailLine(
+    StepLines(
         "tl:${it.id}",
         state,
-        labelText(verb, relPath(it.path, cwd), palette.fgMuted),
+        verb,
         end = { if (it.error != null) EndText(it.error, palette.err) else EditMarks(it.add, it.del) },
-        textColor = if (state == StepState.Failed) palette.err else palette.fg,
+        sub = relPath(it.path, cwd),
         startOpen = startOpen,
     ) {
         Column(Modifier.padding(vertical = Tokens.sp2), verticalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
@@ -174,12 +155,14 @@ private fun StepLine(it: Item.Step, live: Boolean, cwd: String, outputs: StepOut
     val dur = r?.let { res -> duration(res.at - it.use.at) } ?: ""
     val err = if (state == StepState.Failed) firstLine(r?.text ?: "") else ""
     val end = err.ifEmpty { label.note ?: dur }
-    RailLine(
+    // A command stands under the words for it, anything else under its verb.
+    val named = label.verb.isEmpty() || label.cmd != null
+    StepLines(
         "tl:${it.id}",
         state,
-        labelText(label.verb, label.obj, palette.fgMuted),
+        if (named) "${label.verb} ${label.obj}".trim() else label.verb,
         end = { if (end.isNotEmpty()) EndText(end, if (err.isNotEmpty()) palette.err else palette.fgMuted) },
-        textColor = if (state == StepState.Failed) palette.err else palette.fg,
+        sub = label.cmd ?: if (named) "" else label.obj,
         startOpen = startOpen,
     ) { ToolDetail(it.use, r, outputs) }
 }
@@ -208,7 +191,7 @@ internal fun TurnAgents(
     var all by rememberSaveable(items.firstOrNull()?.id) { mutableStateOf(false) }
     val rows = items.mapNotNull { known[it.id] }
     val group = agentGroup(rows.map { agentFacts(it, now) })
-    Column(Modifier.padding(start = Tokens.sp8)) {
+    Column {
         (if (all) rows else rows.take(group.shown)).forEach { a -> AgentLine(a, now, onOpenAgent) }
         if (group.more.isNotEmpty() && !all) {
             Text(
@@ -233,10 +216,10 @@ internal fun TurnAgents(
 @Composable
 private fun AgentLine(a: Agent, now: Long, onOpenAgent: (String) -> Unit) {
     val muted = palette.fgMuted
-    RailLine(
+    StepLines(
         "tl:${a.id}",
         itemState(a.item, false),
-        AnnotatedString(a.description),
+        a.description,
         end = { IconBtn("link-external", "Open in Agents", { onOpenAgent(a.id) }, iconSize = Tokens.iconSm) },
         sub = agentMeta(agentFacts(a, now)),
     ) {

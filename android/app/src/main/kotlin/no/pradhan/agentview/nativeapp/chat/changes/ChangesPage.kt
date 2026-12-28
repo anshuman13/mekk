@@ -34,7 +34,6 @@ import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.IconBtn
-import io.github.anshuman13.tilework.OneLine
 import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.Sheet
 import io.github.anshuman13.tilework.Text
@@ -56,7 +55,10 @@ import no.pradhan.agentview.nativeapp.net.reviewCmd
 import no.pradhan.agentview.nativeapp.ui.ChatSign
 import no.pradhan.agentview.nativeapp.ui.DiffLine
 import no.pradhan.agentview.nativeapp.ui.ItemRow
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
+import no.pradhan.agentview.nativeapp.ui.PageLine
 import no.pradhan.agentview.nativeapp.ui.RowLead
+import no.pradhan.agentview.nativeapp.ui.WhereHeader
 import no.pradhan.agentview.nativeapp.ui.select
 import no.pradhan.agentview.nativeapp.workspace.DiffCodeLine
 import no.pradhan.agentview.nativeapp.workspace.langOf
@@ -132,21 +134,19 @@ private fun OneChange(
     onDecide: (String) -> Unit,
     onAll: () -> Unit
 ) = Column(Modifier.fillMaxSize()) {
-    val sub = @Composable { OneLine(place, style = Type.meta, color = palette.fgMuted) }
-    PageHeader(change.file.path.substringAfterLast('/'), onBack = onBack, subtitle = sub) {
-        IconBtn("list-unordered", "All changes", onAll)
-    }
+    WhereHeader(null, place, onBack) { IconBtn("list-unordered", "All changes", onAll) }
     // Each change starts anew.
     key(change.file.path, change.k) {
         val lines = remember(change) { change.lines }
         val scroll = rememberScrollState()
         val end = rememberEnd(scroll, lines == null)
         Column(
-            Modifier.weight(1f).verticalScroll(scroll).padding(Tokens.listPad),
-            verticalArrangement = Arrangement.spacedBy(Tokens.sp6)
+            Modifier.weight(1f).verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(Tokens.sp4)
         ) {
-            Text(change.name, style = Type.title, color = palette.fg)
-            Lines(change, lines)
+            LargeTitle(change.name)
+            PageLine(change.file.path)
+            Column(Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp4)) { Lines(change, lines) }
         }
         if (!hub.readOnly) {
             ButtonRow(Modifier.aboveSnacks(hub.shell.snackFloor).padding(vertical = Tokens.sp6)) {
@@ -197,7 +197,7 @@ private fun Lines(change: Change, lines: List<DiffLine>?) {
     val lang = langOf(change.file.path)
     val wide = rememberScrollState()
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(Tokens.radiusLg)).background(palette.sunken)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Tokens.radiusLg)).background(palette.groupCard)
             .padding(vertical = Tokens.sp4)
     ) {
         lines.forEach { DiffCodeLine(it, lang, wrap = true, scroll = wide, gutter = Tokens.sp8) }
@@ -213,7 +213,8 @@ private fun AllChanges(
     onOpen: (Int) -> Unit
 ) = Column(Modifier.fillMaxSize()) {
     var asks by remember { mutableStateOf(false) }
-    PageHeader("All changes", onBack = onBack)
+    WhereHeader(null, "Changes", onBack)
+    LargeTitle("All changes")
     LazyColumn(Modifier.weight(1f)) {
         itemsIndexed(all) { i, c ->
             ItemRow(c.name, { onOpen(i) }, sign(c), line = "${c.file.path.substringAfterLast('/')} · ${word(c)}")

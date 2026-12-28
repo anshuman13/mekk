@@ -303,7 +303,7 @@ fun composerPlaceholder(state: String) = when (state) {
     "compacting" -> "Sends when compacting is done"
     "stopped" -> "Say how it should go on"
     "starts" -> "Say what it should do now"
-    else -> "Reply to this session"
+    else -> "Write a message"
 }
 
 // A prompt starting with "!" is a shell command for the chat's terminal, as on the web; null when it is a prompt or

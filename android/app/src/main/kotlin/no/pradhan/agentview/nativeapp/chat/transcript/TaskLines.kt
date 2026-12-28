@@ -114,12 +114,12 @@ private fun StepsLine(
             buildAnnotatedString {
                 append(fold.words.text)
                 if (fold.words.failed > 0) {
-                    append(" \u00b7 ")
+                    append(", ")
                     withStyle(SpanStyle(color = err)) { append("${fold.words.failed} failed") }
                 }
             },
             Modifier.weight(1f, fill = false),
-            style = Type.footnote,
+            style = Type.subheadline,
             color = palette.fgMuted
         )
         TileworkIcon("chevron-right", null, Tokens.iconSm, tint = palette.fgMuted)

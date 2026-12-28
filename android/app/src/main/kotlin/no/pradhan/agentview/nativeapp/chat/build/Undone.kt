@@ -1,14 +1,11 @@
 package no.pradhan.agentview.nativeapp.chat.build
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +14,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ButtonVariant
@@ -34,6 +30,7 @@ import no.pradhan.agentview.nativeapp.app.hub.changedSince
 import no.pradhan.agentview.nativeapp.app.hub.send
 import no.pradhan.agentview.nativeapp.chat.changes.changedLine
 import no.pradhan.agentview.nativeapp.chat.changes.openChanges
+import no.pradhan.agentview.nativeapp.chat.composer.LineOverBox
 import no.pradhan.agentview.nativeapp.chat.findings.FindingsLine
 import no.pradhan.agentview.nativeapp.net.ChatEvent
 import no.pradhan.agentview.nativeapp.net.ReviewFile
@@ -97,7 +94,7 @@ internal fun UndoneLine(hub: Hub, chat: String, session: SessionInfo?) {
             FindingsLine(hub, chat, offers = kept && session?.running == false, at)
         }
         !hub.readOnly -> LineOverBox(changedLine(ev.files.size), at) {
-            Button("Look", { hub.openChanges(chat, ev.id) }, variant = ButtonVariant.Filled, size = ButtonSize.Sm)
+            Button("Look", { hub.openChanges(chat, ev.id) }, size = ButtonSize.Sm)
         }
     }
 }
@@ -123,17 +120,6 @@ internal fun ReviewLine(ev: ChatEvent, hub: Hub) {
         }
         if (decided && last != ev.id && !archived) UndoneRow(hub, hub.store.wanted, ev)
     }
-}
-
-@Composable
-internal fun LineOverBox(text: String, modifier: Modifier = Modifier, action: @Composable () -> Unit) = Row(
-    modifier.fillMaxWidth().clip(RoundedCornerShape(Tokens.radiusLg)).background(palette.sunken)
-        .padding(horizontal = Tokens.sp6, vertical = Tokens.sp4),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(Tokens.sp6)
-) {
-    Text(text, Modifier.weight(1f), style = Type.subheadline, color = palette.fg)
-    action()
 }
 
 @Composable

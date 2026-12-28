@@ -29,6 +29,7 @@ import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.jumpTo
 import no.pradhan.agentview.nativeapp.app.hub.mute
+import no.pradhan.agentview.nativeapp.app.hub.openNew
 import no.pradhan.agentview.nativeapp.app.hub.pin
 import no.pradhan.agentview.nativeapp.chat.chats.titleSwipe
 import no.pradhan.agentview.nativeapp.chat.composer.Picker
@@ -49,7 +50,6 @@ import no.pradhan.agentview.nativeapp.chat.work.buildStand
 import no.pradhan.agentview.nativeapp.chat.work.rememberMinutes
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.net.SessionInfo
-import no.pradhan.agentview.nativeapp.ops.pulls.prStripMeta
 import no.pradhan.agentview.nativeapp.sessions.ChatAct
 import no.pradhan.agentview.nativeapp.sessions.chatMenu
 import no.pradhan.agentview.nativeapp.sessions.folderKey
@@ -159,7 +159,7 @@ private fun FullHeader(
     if (archived != null) {
         StandPanel(null, listOf(archivedLine(archived, System.currentTimeMillis())))
     } else {
-        Stand(shown, session, facts.build) { panels.composerSheet = Picker.Settings }
+        Stand(hub, shown, session, facts.build) { panels.composerSheet = Picker.Settings }
     }
 }
 
@@ -173,22 +173,26 @@ private fun SessionMenu(
     close: () -> Unit
 ) {
     val saved = live.sessionId ?: session?.sessionId
-    if (saved != null && !hub.readOnly) {
-        KeepItems(hub, saved, panels, close)
-        MenuSeparator()
-    }
+    MenuItem("New session", "edit", {
+        close()
+        hub.openNew(from = live.cwd)
+    }, enabled = !hub.readOnly)
     facts.build?.let { BuildPageItems(hub, it.run, close) }
-    MenuItem(if (facts.build?.view == null) "Find in chat" else "Find in transcript", "search", {
+    MenuItem(if (facts.build?.view == null) "Find in this session" else "Find in transcript", "search", {
         close()
         panels.find = true
     })
     ChatMenuItems(panels, facts, close)
+    if (saved != null && !hub.readOnly) {
+        MenuSeparator()
+        KeepItems(hub, saved, panels, close)
+    }
     MenuSeparator()
     facts.build?.let { BuildRunItems(hub, it.run, close) }
     MenuItem("Archive", "archive", {
         close()
         panels.dialog = "archive"
-    }, danger = true, enabled = session?.archived == null && saved != null)
+    }, enabled = session?.archived == null && saved != null)
 }
 
 // Rename, Pin and Mute, as on the row of the chat.
@@ -219,13 +223,18 @@ private fun modelOf(s: SessionInfo): String? = s.model?.ifEmpty { null }?.let { 
 // What it does, and its model, which opens the settings of the chat.
 // A build has "Working", "6 of 12" and "1h 57m".
 @Composable
-private fun Stand(live: LiveChat, session: SessionInfo?, build: BuildHead?, onModel: () -> Unit) {
+private fun Stand(hub: Hub, live: LiveChat, session: SessionInfo?, build: BuildHead?, onModel: () -> Unit) {
     val run = build?.takeIf { it.view != null || it.run.state != "done" }?.run
-    val status = if (run == null) statusLine(live, session) else buildStand(run, live, session)
+    val rested by hub.store.state.select { restedLine(it.events) }
+    val status = if (run != null) {
+        buildStand(run, live, session)
+    } else {
+        statusLine(live, session).let { if (it == IDLE) rested else it }
+    }
     val time = rememberMinutes(run?.startedAt, run?.endedAt)
     val rest = if (run == null) emptyList() else listOfNotNull(run.progress, time.ifEmpty { null })
     val model = remember(session?.model, session?.models) { session?.let(::modelOf) }
-    StandPanel(status.takeUnless { it == IDLE }, rest, model, onModel)
+    StandPanel(status, rest, model, onModel)
 }
 
 @Composable
@@ -237,7 +246,11 @@ internal fun StandPanel(
 ) {
     if (status == null && rest.isEmpty() && model == null) return
     PropPanel(Modifier.padding(horizontal = Tokens.sp6, vertical = Tokens.sp2)) {
-        if (status != null) PropChip(status.text, icon = status.tone.mark, tint = status.tone.ink())
+        if (status == FINISHED) {
+            PropChip(status.text, icon = "mark-done", tint = palette.accent)
+        } else if (status != null) {
+            PropChip(status.text, icon = status.tone.mark, tint = status.tone.ink())
+        }
         rest.forEach { PropChip(it) }
         if (model != null) PropChip(model, onClick = onModel)
     }
@@ -267,18 +280,18 @@ internal fun ChatMenuItems(panels: ChatPanels, facts: HeaderFacts, close: () -> 
         })
     }
     facts.pr?.let { pr ->
-        MenuItem("Pull request ${prStripMeta(pr)}", "git-pull-request", {
+        MenuItem("Pull request #${pr.number}", "git-pull-request", {
             close()
             facts.onPr(pr.number)
         })
     }
     facts.onWork?.let { work ->
-        MenuItem("All work", "list-tree", {
+        MenuItem("Work of this session", "list-tree", {
             close()
             work()
         })
     }
-    MenuItem("Chat settings", "settings-gear", {
+    MenuItem("Session settings", "settings-gear", {
         close()
         panels.composerSheet = Picker.Settings
     })
