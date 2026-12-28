@@ -39,6 +39,7 @@ import no.pradhan.agentview.nativeapp.codex.daysFrom
 import no.pradhan.agentview.nativeapp.codex.overview.Need
 import no.pradhan.agentview.nativeapp.codex.overview.askPerson
 import no.pradhan.agentview.nativeapp.codex.rememberReply
+import no.pradhan.agentview.nativeapp.codex.same.TAKEN_CARE
 import no.pradhan.agentview.nativeapp.codex.sendingLine
 import no.pradhan.agentview.nativeapp.codex.setup.button
 import no.pradhan.agentview.nativeapp.codex.setup.rememberFix
@@ -153,11 +154,11 @@ private fun NeedWords(text: NeedText) {
     listOf(text.why, text.said).filter { it.isNotEmpty() }.forEach { SaidText(it) }
 }
 
-// Done without a reply, and Later with the time it comes back.
+// Taken care of without a reply, and Later with the time it comes back.
 @Composable
 private fun HeadActions(card: Card, n: NeedDoes) {
     if ((card as? Card.Waits)?.need is Need.Ask) {
-        RoundAction("check", "Done without a reply", { n.does.press(Press.Done, card) })
+        RoundAction("check", TAKEN_CARE, { n.does.press(Press.Done, card) })
     }
     val times = laterOf(card, n.now)
     if (times.isEmpty()) return

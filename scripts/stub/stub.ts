@@ -48,7 +48,7 @@
 // POST /stub/account with `full`, `back`, `still`, `stayed`, `week`, `both`, `out`, `personal`, `room`, `failed`, `mordin`, `mordinout`, `mordinboth` or `codex` lists the chat
 // a-prices with its account in that state (account.ts), and a new chat waits for the same one. `none` takes them away.
 // POST /stub/findings gives the chat c1 a review with three findings (findings.ts).
-// POST /stub/morning makes the brief of the morning after a night (morning.ts) with some of `person`, `question`, `command` (on another
+// POST /stub/morning makes the brief of the morning after a night (morning.ts) with some of `person`, `same`, `question`, `command` (on another
 // Mac), `plan`, `failed` and `built`, all without a word, or `none`. `http://0.0.0.0:7799 Laptop` before them names the other Mac.
 // POST /stub/quiet sets the quiet nights: `on`, `off`, `ring`, `22 7`, or `behind` for a device that has the old hours.
 // POST /stub/meeting puts the meeting Rollout review in a state (meeting.ts): `filled`, `fifteen`, `handled`, `looking`, `missing`,
@@ -1821,7 +1821,8 @@ const SCRIPTS: Record<string, (body: string, u: URL) => Response | Promise<Respo
   quiet: (body) =>
     morning.setQuiet(body) ? json({ ok: true }) : json({ error: 'body: on, off, ring, behind or two hours' }, 400),
   morning: (body) => {
-    if (!morning.set(body)) return json({ error: 'body: person, question, command, plan, failed, built or none' }, 400);
+    if (!morning.set(body))
+      return json({ error: 'body: person, same, question, command, plan, failed, built or none' }, 400);
     send(runsFor(viewed));
     sendLive();
     return json({ ok: true });

@@ -80,12 +80,14 @@ impl Home {
             self.reply.put(&failed, &draft, window, cx);
         }
         self.writing = Some(r.clone());
+        self.writing_all = None;
         cx.notify();
     }
 
     // Another one shows: what was typed is kept for when it is opened again.
     pub(super) fn stash_reply(&mut self, cx: &mut Context<Self>) {
-        if self.writing.take().is_some() {
+        let (one, all) = (self.writing.take(), self.writing_all.take());
+        if one.is_some() || all.is_some() {
             self.reply.stash(cx);
         }
     }

@@ -342,7 +342,7 @@ chat's messages.
 `POST /stub/waits` with `command`, `question`, `plan`, `files` or several makes such chats wait for you (`scripts/stub/waits.ts`), for the
 notifications of both apps, and without a word none. An answer from an app ends the wait. A server's `Waiting` with the stub's address in `peers` follows them.
 `POST /stub/morning` makes the morning after a night (`scripts/stub/morning.ts`): Mordin's brief with a person, chats that wait here and on
-another Mac, one that failed and a build that ended. Its words pick some of `person`, `question`, `command`, `plan`, `failed` and `built`, and `none`
+another Mac, one that failed and a build that ended. Its words pick some of `person`, `same` (three who get one reply), `question`, `command`, `plan`, `failed` and `built`, and `none`
 clears them. The build is the one of `b4`. An address and a name before the words put the command, the failed chat and the build on that Mac. `open home` or `open go` then shows it. `POST /stub/quiet` with `on`, `off`, `ring`, `22 7` or `behind` sets the quiet nights.
 `POST /stub/meeting` puts the meeting Rollout review of today in a state (`scripts/stub/meeting.ts`): `filled` (three tasks to approve, more in two
 other meetings, six decisions, a pin, a link and a transcript of 90 minutes), `fifteen` (15 tasks), `handled`, `room` (the question about the microphone),

@@ -113,7 +113,7 @@ class SameAskTest {
         }
 
     @Test fun undoSendsToNobodyAndPutsEverybodyBack() = phone(three) { p ->
-        val group = SentTogether(sameRows(three, now).single(), three.drop(1), three.take(1))
+        val group = SentTogether(sameRows(three, now).single(), "Yes", three.drop(1), three.take(1))
         p.desk.add(group)
         p.same.send(group.rows, REPLY, group.out)
         assertEquals(ALONE, p.row(three[0]).sameAsk)

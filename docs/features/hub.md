@@ -88,14 +88,15 @@ done and tasks that kept moving. The number of them stands beside Needs you in t
 - **A reply** is a field under the message, with Mordin's draft in it. The spark asks Mordin to write it another way. After Send it waits 5
   seconds, in which Undo puts the words back in the field; several replies can wait at the same time. One that failed is in the list
   again with the reason, Copy it and Send again. A reply that waits on a question to somebody has Ask Alan first (`home/ask_first.rs`,
-  `shared/fixtures/ask-first.json`). Done without a reply and Open in Slack are at the head of the page
+  `shared/fixtures/ask-first.json`). Taken care of, beside Send (a tick at the top on the phone), closes it
+  without a reply, and Open in Slack is at the head of the page. One that somebody else answered in its thread closes by itself
 - **Later** puts it off for an hour, until this afternoon or evening, tomorrow or next week, and only until before the answer is needed. The
   second tab has what was put off and when it comes back. An ask or task is put off on every device, a session or connection only on
   this one
 - **When a thing comes up**: Mordin gives each ask and task to confirm a time ([assistant.md](../assistant.md#what-comes-up-when)). One it did not
   look at within an hour comes up by itself. Sessions, meetings and the tasks of a meeting are never held
 - **Several people at once** (`home/same.rs`, on the phone `codex/same/`): people who ask the same are one row, with the reply they get and
-  a tick for each. Who also asks for more is not ticked and comes on their own. One that failed stays with Retry
+  a tick for each. The reply is a field, so you can change it before it goes to all of them, and Taken care of closes the ticked ones without it. Who also asks for more is not ticked and comes on their own. One that failed stays with Retry
 - **Morning brief** (`home/brief.rs`, `home/rules.rs`): the first row until Start the day. Each thing has why it matters today, and what was handled
   since is left out. What ended in the night stands under Since yesterday. A task that Mordin found time for has Keep 14:00 for it. What could
   not be read stands over them with the button that mends it. On a quiet day it says so with the first meeting, until noon

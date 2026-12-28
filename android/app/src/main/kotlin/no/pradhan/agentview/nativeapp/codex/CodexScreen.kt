@@ -114,6 +114,7 @@ import no.pradhan.agentview.nativeapp.codex.plan.PLAN_ROUTE
 import no.pradhan.agentview.nativeapp.codex.plan.PlanLinks
 import no.pradhan.agentview.nativeapp.codex.plan.PlanPage
 import no.pradhan.agentview.nativeapp.codex.same.SAME_ROUTE
+import no.pradhan.agentview.nativeapp.codex.same.SameActs
 import no.pradhan.agentview.nativeapp.codex.same.SamePage
 import no.pradhan.agentview.nativeapp.codex.search.SEARCH_ROUTE
 import no.pradhan.agentview.nativeapp.codex.search.SearchLinks
@@ -585,7 +586,7 @@ private fun ExtraPage(
 ) {
     val extra = nav.extra ?: return
     when {
-        extra.startsWith(SAME_ROUTE) -> SamePage(hub, st, extra, ops.replies, nav.pop)
+        extra.startsWith(SAME_ROUTE) -> SamePage(hub, st, extra, SameActs(ops.replies, actions), nav.pop)
         extra.startsWith(TASK_ROUTE) -> {
             val ways = TaskWays(nav.pop, { nav.push("meeting:${it.key}") }, nav::openRow)
             TaskScreen(hub, st, extra.removePrefix(TASK_ROUTE), now, actions, ops.replies, ways)

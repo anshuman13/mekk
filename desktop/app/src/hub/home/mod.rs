@@ -146,6 +146,8 @@ pub struct Home {
     // The reply that is written here, under the key of its ask.
     reply: Field<TextareaState>,
     writing: Option<Row>,
+    // The group whose one reply is in that field instead.
+    writing_all: Option<String>,
     sending: Vec<Sending>,
     // Asks whose reply is out and that the hub did not close yet.
     sent: Vec<String>,
@@ -230,7 +232,7 @@ impl Home {
                     cx.notify();
                 }),
                 cx.subscribe(&reply, |h, _, ev: &InputEvent, cx| match ev {
-                    InputEvent::Blur if h.writing.is_some() => h.reply.stash(cx),
+                    InputEvent::Blur if h.writing.is_some() || h.writing_all.is_some() => h.reply.stash(cx),
                     InputEvent::Change => cx.notify(),
                     _ => {}
                 }),
@@ -261,6 +263,7 @@ impl Home {
             named: false,
             reply: Field::new(reply),
             writing: None,
+            writing_all: None,
             sending: Vec::new(),
             sent: Vec::new(),
             batches: Vec::new(),

@@ -13,7 +13,7 @@ import { at, row, task } from './hubRows';
 
 const NO_FILE = '/dev/null';
 const LAPTOP = 'http://laptop.example:7777';
-const PARTS = ['person', 'question', 'command', 'plan', 'failed', 'built'];
+const PARTS = ['person', 'same', 'question', 'command', 'plan', 'failed', 'built'];
 const LIN = 'ask-lin';
 // The finished build of the engine (engine/chats.ts).
 const BUILT = { chat: 'b4', run: 'b4-build1' };
@@ -37,6 +37,7 @@ const other = (mac: string, from: string): WaitingRow => ({
 
 const LINES: Record<string, [key: string, title: string, why: string]> = {
   person: [`task:work:${LIN}`, 'Answer Lin about Friday', 'Lin needs an answer by noon.'],
+  same: ['same:design', 'Three people ask for the design files', 'They wait in #design.'],
   question: ['chat:w-question-1', waitsHead('Gift cards', 'question'), 'Should a gift card expire?'],
   command: ['chat:w-prices-1', waitsHead('Winter prices', 'request'), 'Can it run this command?'],
   plan: ['chat:w-plan-1', waitsHead('Tidy the price rules', 'plan'), waitsText('plan', '')],
@@ -54,6 +55,25 @@ const lin = () =>
     text: 'Can the bikes be ready by three?',
     draft: 'Yes, all four are ready by two.',
   });
+
+// Three people who ask the same and get one reply.
+const same = () =>
+  ['Ada Lovelace', 'Alan Turing', 'Grace Hopper'].map((who, i) =>
+    task(`ask-same-${i}`, `Give ${who} the design files`, {
+      source: 'slack',
+      people: `${who} · #design`,
+      source_url: `https://slack.example.com/archives/C1/p179620255083716${i}`,
+      status: 'open',
+      days: 0.3,
+      text: 'Can I open the design files?',
+      same_ask: JSON.stringify({
+        key: 'design',
+        name: 'Design files',
+        ask: 'Can I open the design files?',
+        reply: 'They are shared with you now. Say so if a file is missing.',
+      }),
+    }),
+  );
 
 export class StubMorning {
   private quiet: Quiet = readQuiet(NO_FILE);
@@ -109,6 +129,7 @@ export class StubMorning {
     const now = Date.now();
     putRows([
       ...(named.includes('person') ? [lin()] : []),
+      ...(named.includes('same') ? same() : []),
       row('briefs', `morning:${ymd(now)}`, now, {
         kind: 'morning',
         from_at: at(0),

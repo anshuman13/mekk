@@ -39,8 +39,8 @@ class SameSend(private val wait: SendWait, private val replies: ReplyOps, privat
 }
 
 // The group as it was when Send was pressed: its requests close one by one while its page still shows them.
-// out: those that were left out.
-class SentTogether(val group: SameRows, val rows: List<Row>, val out: List<Row>)
+// reply: as you sent it. out: those that were left out.
+class SentTogether(val group: SameRows, val reply: String, val rows: List<Row>, val out: List<Row>)
 
 // The replies to several people at once, by the key of their group. They stay when the page is left, so Undo is there
 // for as long as they wait.
@@ -56,9 +56,10 @@ class SameDesk(private val wait: SendWait) {
     fun waiting() = sent.values.filter { s -> s.rows.any { wait.of(it.key) is Sending.Waits } }
 
     // The same people may ask again after all of them got a reply.
-    fun forgetDone(key: String) {
+    fun forgetDone(key: String): Boolean {
         val busy = sent[key]?.rows?.any { wait.of(it.key).let { step -> step != null && step !is Sending.Sent } }
         if (busy == false) sent.remove(key)
+        return busy == false
     }
 
     // back gives one that was left out its place in the group again. Those that are on their way go out.

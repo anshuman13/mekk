@@ -114,8 +114,27 @@ impl Home {
         })
     }
 
+    pub(in crate::hub::home) fn reply_field(&self) -> Div {
+        let field = Textarea::new(&self.reply.input)
+            .appearance(false)
+            .text_size(tokens::TEXT_READING)
+            .line_height(tokens::LINE_READING);
+        div()
+            .debug_selector(|| "home-reply".into())
+            .mx(-tokens::SPACE_8)
+            .child(field)
+    }
+
     // The reply to `r` in its box, None for one that nobody can reply to from here.
-    pub(super) fn reply_el(&self, r: &Row, rests: bool, c: &Colors, cx: &mut Context<Self>) -> Div {
+    // `taken` closes it without a reply.
+    pub(super) fn reply_el(
+        &self,
+        r: &Row,
+        taken: Option<AnyElement>,
+        rests: bool,
+        c: &Colors,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let k = key(r);
         let going = self.sending(&k);
         let failed = going.and_then(|s| match &s.stage {
@@ -176,19 +195,10 @@ impl Home {
                 h.send_written(window, cx);
             },
         );
-        let field = Textarea::new(&self.reply.input)
-            .appearance(false)
-            .text_size(tokens::TEXT_READING)
-            .line_height(tokens::LINE_READING);
         boxed(c)
             .child(from(who, "Reply", when, c))
             .children(failed.map(|why| small(why, c.err)))
-            .child(
-                div()
-                    .debug_selector(|| "home-reply".into())
-                    .mx(-tokens::SPACE_8)
-                    .child(field),
-            )
+            .child(self.reply_field())
             .children(asked.map(|line| small(line, c.fg_muted)))
             .children(self.change_el(r, c))
             .children(wait.map(|why| small(why, c.fg_muted)))
@@ -201,6 +211,7 @@ impl Home {
                     .children(change)
                     .children(copy)
                     .children(first)
+                    .children(taken)
                     .child(send),
             )
     }

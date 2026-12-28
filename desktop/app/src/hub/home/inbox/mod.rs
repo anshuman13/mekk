@@ -20,7 +20,7 @@ use crate::time::{clock, now_ms};
 pub(super) use card::{Card, MORDIN, chat_like};
 pub use needs::is_slack_ask;
 pub(super) use needs::{BRIEF, fault_words, is_ask, is_fault, need_of, plain};
-pub(super) use pane::{Parts, foot};
+pub(super) use pane::{Parts, TAKEN_CARE, foot};
 use reply::Change;
 pub(super) use reply::small;
 

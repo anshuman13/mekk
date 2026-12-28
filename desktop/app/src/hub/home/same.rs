@@ -10,12 +10,14 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::first::{focus_of, made_at};
-use super::inbox::{MORDIN, Parts, foot, is_ask, small};
+use super::inbox::{MORDIN, Parts, TAKEN_CARE, foot, is_ask, small};
 use super::send::{Stage, can_reply};
 use super::{Home, Said};
 use crate::format::plural;
+use crate::held::Unsaved;
 use crate::hub::look;
 use crate::hub::rows::{deleted, key, who};
+use crate::hub::tasks::actions::{self, Deed};
 use crate::store::UNDO;
 use crate::theme::Colors;
 use crate::theme::press::{filled, pill, press};
@@ -231,6 +233,11 @@ fn place_of(r: &Row) -> String {
     }
 }
 
+// What you typed is kept under it until the reply is on its way.
+fn typed_key(k: &str) -> String {
+    format!("home-reply:{k}")
+}
+
 // "Alan did not get the reply", for a page that does not show it.
 fn not_sent(failed: &[&Row]) -> Option<String> {
     let names: Vec<&str> = failed.iter().map(|r| who(r)).collect();
@@ -265,18 +272,69 @@ impl Home {
             let _ = this.update(cx, |h, cx| {
                 if let Some(b) = h.batch(&k) {
                     b.due = true;
+                    Unsaved::forget(&typed_key(&k), cx);
                 }
                 h.post_next(&k, cx);
             });
         })
     }
 
-    pub(super) fn send_all(&mut self, g: SameRows, cx: &mut Context<Self>) {
-        let k = g.group.key();
-        let (out, to): (Vec<Row>, Vec<Row>) = g.send.into_iter().partition(|r| self.left.contains(&key(r)));
-        if to.is_empty() {
+    // Puts the reply in the field, or what was typed over it before.
+    pub(super) fn ready_all(&self, k: &str, now: i64, window: &mut Window, cx: &mut Context<Self>) {
+        let open = self.writing_all.as_deref() == Some(k);
+        if self.batch_of(k).is_some() {
             return;
         }
+        let Some(reply) = self.group_of(k, now, cx).map(|g| g.group.same.reply) else {
+            return;
+        };
+        if open && self.reply.base() == reply {
+            return;
+        }
+        let k = k.to_owned();
+        cx.defer_in(window, move |h, window, cx| {
+            if open {
+                h.reply.follow(&reply, window, cx);
+            } else {
+                h.stash_reply(cx);
+                h.reply.fill(typed_key(&k), &reply, window, cx);
+                h.writing_all = Some(k);
+            }
+            cx.notify();
+        });
+    }
+
+    // Those who are ticked, and those who are not.
+    fn ticked(&self, send: Vec<Row>) -> (Vec<Row>, Vec<Row>) {
+        send.into_iter().partition(|r| !self.left.contains(&key(r)))
+    }
+
+    // Nobody gets a reply: it was solved in another way.
+    fn done_all(&mut self, g: SameRows, cx: &mut Context<Self>) {
+        let k = g.group.key();
+        let (to, _) = self.ticked(g.send);
+        let items = self.hub.read(cx).rows("items");
+        let deeds: Vec<Deed> = to.iter().map(|r| actions::done(r, items, now_ms())).collect();
+        let said = match &deeds[..] {
+            [] => return,
+            [one] => one.said.clone(),
+            all => format!("{} are done", plural(all.len(), "request")),
+        };
+        let changes = deeds.into_iter().flat_map(|d| d.changes).collect();
+        self.act_on(&k, Deed { said, changes }, cx);
+    }
+
+    pub(super) fn send_all(&mut self, mut g: SameRows, cx: &mut Context<Self>) {
+        let k = g.group.key();
+        let (to, out) = self.ticked(g.send);
+        if self.writing_all.as_ref() == Some(&k) {
+            g.group.same.reply = self.reply.text(cx).trim().to_owned();
+        }
+        if to.is_empty() || g.group.same.reply.is_empty() {
+            return;
+        }
+        // Undo finds it in the field again.
+        self.stash_reply(cx);
         for r in &out {
             self.edit(r, json!({ "same_ask": ALONE }), cx);
         }
@@ -449,16 +507,39 @@ impl Home {
             1 => "Send to 1 person".to_owned(),
             n => format!("Send to {n} people"),
         };
-        let k = k.to_owned();
-        let button = press("home-send-all", label, filled, rests || to == 0, cx, move |h, _, cx| {
-            if let Some(g) = h.group_of(&k, now_ms(), cx) {
-                h.send_all(g, cx);
-            }
-        });
+        let open = self.writing_all.as_deref() == Some(k);
+        let empty = open && self.reply.text(cx).trim().is_empty();
+        let field = open.then(|| self.reply_field().into_any_element());
+        let reply = field.unwrap_or_else(|| look::prose(g.group.same.reply.clone(), c).into_any_element());
+        let (k, k_) = (k.to_owned(), k.to_owned());
+        let button = press(
+            "home-send-all",
+            label,
+            filled,
+            rests || to == 0 || empty,
+            cx,
+            move |h, _, cx| {
+                if let Some(g) = h.group_of(&k, now_ms(), cx) {
+                    h.send_all(g, cx);
+                }
+            },
+        );
+        let taken = press(
+            "home-without",
+            TAKEN_CARE,
+            pill,
+            rests || to == 0,
+            cx,
+            move |h, _, cx| {
+                if let Some(g) = h.group_of(&k_, now_ms(), cx) {
+                    h.done_all(g, cx);
+                }
+            },
+        );
         let body = div()
             .children(self.why_failed(g.send.iter(), c))
-            .child(sheet(&g.group.same, rows, c))
-            .child(foot([button]));
+            .child(sheet(reply, rows, c))
+            .child(foot([button, taken]));
         Some(Parts {
             later: Some((g.all(), g.by())),
             body: Some(body),
@@ -518,7 +599,7 @@ impl Home {
             None
         };
         let left = stays(&failed).map(|t| small(t, c.fg_muted).pt(tokens::SPACE_12));
-        sheet(&b.same, rows, c)
+        sheet(look::prose(b.same.reply.clone(), c).into_any_element(), rows, c)
             .children(left)
             .children(button.map(|b| foot([b])))
     }
@@ -543,12 +624,12 @@ fn cells(row: Stateful<Div>, r: &Row, place: String, c: &Colors) -> Stateful<Div
         .child(look::fact(place, c.fg_muted).w(WHERE_W).truncate())
 }
 
-fn sheet(same: &SameAsk, rows: Vec<AnyElement>, c: &Colors) -> Div {
+fn sheet(reply: AnyElement, rows: Vec<AnyElement>, c: &Colors) -> Div {
     div()
         .child(
             look::boxed(c)
                 .child(look::from(MORDIN, "Reply", "each of them gets this", c))
-                .child(look::prose(same.reply.clone(), c)),
+                .child(reply),
         )
         .child(look::sect("Who gets it", "", c))
         .children(rows)

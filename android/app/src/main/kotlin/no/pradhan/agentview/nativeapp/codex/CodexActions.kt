@@ -140,6 +140,15 @@ class TaskActions(
         }
     }
 
+    // Solved without a reply, with one Undo for all of them.
+    fun takenCare(rows: List<Row>) {
+        rows.singleOrNull()?.let { return done(it) }
+        val patch = mapOf("status" to "done")
+        val saved = rows.map { Applied(it, patch, mapOf("status" to it.status), null) }
+            .filter { store.update(it.row, patch) }
+        if (saved.isNotEmpty()) snack("${plural(saved.size, "request")} are done") { takeBack(saved) }
+    }
+
     fun toTask(r: Row) = change(r, mapOf("status" to "open") + unrollFor(r.at, now()), "Moved to Today")
     fun reopen(r: Row) = change(r, reopenPatch(r.str("tags")) + unrollOf(r), "Open again")
     fun notDone(r: Row, text: String? = r.str("text")) = change(r, notDonePatch(r.str("tags"), text), "Kept open")

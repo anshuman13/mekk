@@ -30,6 +30,9 @@ use crate::time::{clock, now_ms, week_day};
 
 const NEXT_WEEK_HOUR: i64 = 8 * 3_600_000;
 
+// Closes it without a reply, as it was solved in another way.
+pub(in crate::hub::home) const TAKEN_CARE: &str = "Taken care of";
+
 pub(in crate::hub::home) fn foot(buttons: impl IntoIterator<Item = AnyElement>) -> Div {
     div()
         .flex()
@@ -369,28 +372,19 @@ impl Home {
                     .into_iter()
                     .chain(write),
                 ))
-                .children(written.then(|| self.reply_el(r, rests, c, cx)));
+                .children(written.then(|| self.reply_el(r, None, rests, c, cx)));
             return Parts {
                 ends,
                 later,
                 body: Some(body),
             };
         }
-        let (row, k_) = (r.clone(), k.to_owned());
-        ends.push(look::quiet(
-            "home-without",
-            "check",
-            "Done without a reply",
-            cx,
-            move |h, _, cx| {
-                let deed = actions::done(&row, h.hub.read(cx).rows("items"), now_ms());
-                h.act_on(&k_, deed, cx);
-            },
-        ));
+        let done = |r: &Row, rows: &[Row]| actions::done(r, rows, now_ms());
+        let taken = Self::deed_button("home-without", TAKEN_CARE, pill, rests, of, done, cx);
         let body = if can_reply(r) {
-            self.reply_el(r, rests, c, cx)
+            self.reply_el(r, Some(taken), rests, c, cx)
         } else {
-            foot([Self::open_task(r, cx)])
+            foot([taken, Self::open_task(r, cx)])
         };
         Parts {
             ends,
@@ -456,6 +450,9 @@ impl Home {
 
     // Opens the field of the reply for the one that shows, once this frame is drawn.
     fn ready_reply(&self, k: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if k.starts_with("same:") {
+            return self.ready_all(k, now_ms(), window, cx);
+        }
         let Some(r) = self.item(k, cx) else { return };
         let open = self.writing.as_ref().is_some_and(|w| key(w) == key(&r));
         let draft = super::super::send::draft_of(&r);
