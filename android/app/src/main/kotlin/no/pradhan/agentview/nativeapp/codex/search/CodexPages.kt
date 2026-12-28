@@ -166,8 +166,8 @@ private fun openHit(group: String, h: Hit, query: String, memory: SearchMemory, 
     }
 }
 
-// Search over all of Mekk as you type: the sessions, then what Mordin has, then the files of the open session's
-// folder. Before that it has what you used last.
+// Search over all of Mekk as you type: the sessions, then what Mordin has, then the files of your
+// projects. Before that it has what you used last.
 @Composable
 internal fun SearchPage(
     hub: Hub,

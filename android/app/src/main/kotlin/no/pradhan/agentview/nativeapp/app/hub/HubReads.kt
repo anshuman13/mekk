@@ -8,6 +8,7 @@ import no.pradhan.agentview.nativeapp.codex.autopilot.parseRunDiff
 import no.pradhan.agentview.nativeapp.net.ChatRun
 import no.pradhan.agentview.nativeapp.net.enc
 import no.pradhan.agentview.nativeapp.net.protocolJson
+import no.pradhan.agentview.nativeapp.workspace.FileHit
 import no.pradhan.agentview.nativeapp.workspace.parseDir
 import no.pradhan.agentview.nativeapp.workspace.parseFile
 import no.pradhan.agentview.nativeapp.workspace.parseSearch
@@ -20,6 +21,8 @@ suspend fun Hub.readFile(path: String, chat: String = pageChat) = parseFile(api.
 suspend fun Hub.readDir(path: String) = parseDir(read("/api/dir?path=${enc(path)}"))
 suspend fun Hub.searchFiles(q: String) = parseSearch(read("/api/search?q=${enc(q)}"))
 suspend fun Hub.chatFiles(chat: String): List<String> = protocolJson.decodeFromString(api.get("/api/files", chat))
+suspend fun Hub.filesNamed(q: String, chat: String): List<FileHit> =
+    protocolJson.decodeFromString(api.get("/api/files/named?q=${enc(q)}", chat))
 suspend fun Hub.terminals() = parseTerms(read("/api/terms"))
 fun Hub.newTerminal(failure: String, done: (Boolean) -> Unit) = write("/api/terms", "", failure, done)
 

@@ -91,7 +91,9 @@ On the way back to Home, the meetings list and Search, the row you opened is mar
   ([New session](chats.md#new-chat-going-on-and-going-back))
 - **All projects** (`folders/`): every project, the one used last first, with how many files are changed. A folder has its Sessions, Files and
   Changes. The last two read through a session, so the last one of the folder is opened first
-- **Search** (`codex/search/`): one page for sessions, tasks, meetings, the Library, routines and the files of the folder you worked in last. Before you
+- **Search** (`codex/search/`): one page for sessions, tasks, meetings, the Library, routines and files. Files are found by name in every
+  project with a session, 20 at most, and each says its project; the server keeps the lists of names for 5 minutes after the last
+  search (`workspace/projectFiles.ts`). A worktree counts as its project, but for the open session its own folder is searched. Before you
   type it has the sessions used last. The filters are behind the icon in the field, and X closes it
 - **Back** (`History.kt`) goes to the screen you came from, with the button and the gesture alike, after it closed what is
   open on the page. The whole app has one history, and each screen is in it once: opening it again moves it to the end. A

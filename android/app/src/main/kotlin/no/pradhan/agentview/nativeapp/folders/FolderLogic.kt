@@ -79,10 +79,12 @@ internal fun Hub.showFolderChanges(cwd: String) {
     go(Place(CHANGES_ROUTE))
 }
 
-// The name of the folder of the open session, for the top of a page about it.
+// The name of the folder of the open session, for the top of a page about it. A file with a whole path has its own.
 @Composable
-internal fun rememberFolder(hub: Hub): String {
+internal fun rememberFolder(hub: Hub, file: String = ""): String {
     val cwd by hub.store.state.select { st -> shownCwd(st).orEmpty() }
     val ws by hub.workspace.collectAsStateWithLifecycle()
-    return folderName(ws.folderOf(cwd))
+    val far = file.takeIf { it.startsWith('/') }?.let(ws::folderOf)
+    // Outside every project it is the file itself.
+    return folderName(far?.takeIf { it != file } ?: ws.folderOf(cwd))
 }

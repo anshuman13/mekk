@@ -30,6 +30,7 @@ import { keepingCopy } from '../workspace/undone.js';
 import { createPath, deletePath, renamePath } from '../workspace/fileOps.js';
 import { tsRequest } from '../workspace/language/tsserver.js';
 import { PY_FILE, pyRequest } from '../workspace/language/pyright.js';
+import { filesNamed } from '../workspace/projectFiles.js';
 import { searchFiles, searchOptions, searchPlaces } from '../workspace/search.js';
 import type { ClientMessage } from '../../../shared/protocol.js';
 import { failed } from '../../../shared/node/json.js';
@@ -250,6 +251,7 @@ export function chatFileRoutes(): Record<string, Entry<ChatCtx>> {
     })),
     'ANY /api/sketches': entry(({ chat }) => listSketches(chat.cwd)),
     'ANY /api/files': entry(({ chat }) => listFiles(codeDir(chat))),
+    'GET /api/files/named': entry(({ url, chat }) => filesNamed(url.searchParams.get('q') ?? '', codeDir(chat))),
     'ANY /api/search': entry(({ url, chat }) =>
       searchFiles(codeDir(chat), url.searchParams.get('q') ?? '', searchOptions(url.searchParams)),
     ),

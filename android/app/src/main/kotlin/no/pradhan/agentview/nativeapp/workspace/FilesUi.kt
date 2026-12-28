@@ -454,7 +454,7 @@ fun FileScreen(
     val cwd by hub.store.state.select { st -> shownCwd(st).orEmpty() }
 
     Column(Modifier.fillMaxSize()) {
-        FolderHeader(rememberFolder(hub), onBack) {
+        FolderHeader(rememberFolder(hub, path), onBack) {
             RoundMore { close ->
                 MenuItem("Ask the session", "comment", {
                     close()

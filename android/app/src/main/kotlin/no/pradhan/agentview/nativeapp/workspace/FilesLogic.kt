@@ -34,6 +34,12 @@ data class SearchHit(val path: String, val line: Int, val text: String = "")
 @Serializable
 data class FileHits(val hits: List<SearchHit> = emptyList(), val more: Boolean = false)
 
+// A file found by its name. dir is the folder of its project, null for the open session's own.
+@Serializable
+data class FileHit(val path: String, val project: String, val dir: String? = null) {
+    val open get() = dir?.let { "$it/$path" } ?: path
+}
+
 fun fileQuery(q: String): String? = q.trim().takeIf { it.length >= 2 }
 fun parseSearch(body: String): FileHits = protocolJson.decodeFromString(FileHits.serializer(), body)
 fun hitPlace(h: SearchHit) = "${h.path}:${h.line}"

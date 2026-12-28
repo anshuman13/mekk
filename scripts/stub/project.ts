@@ -1,7 +1,7 @@
 // The stub's code folder: 26 files in 6 folders, 3000 with STUB_LARGE=1. /api/files, /api/dir, /api/file and /api/search
 // answer from it as server/src/workspace/ does. A save, a new file, a rename and a delete stay in memory until the stub stops.
 import { matchRanges, searchRegex } from '../../shared/text/searchQuery';
-import type { PlacesReply, SearchHit, SearchReply } from '../../shared/protocol';
+import type { FileHit, PlacesReply, SearchHit, SearchReply } from '../../shared/protocol';
 import { globSpecs, hitText, searchOptions } from '../../server/src/workspace/search';
 
 // `head` is the text of the last commit; a file git does not track has none.
@@ -273,6 +273,20 @@ export function fillProject(login: { text: string; head: string }, large: boolea
 const inProject = (u: URL) => (u.searchParams.get('path') ?? '').replace(/^\/repo\//, '');
 const paths = () => [...files.keys()].sort();
 
+// The files of this project, and one of another.
+function named(u: URL): FileHit[] {
+  const q = (u.searchParams.get('q') ?? '').trim().toLowerCase();
+  const has = (path: string) => path.toLowerCase().includes(q);
+  const other = { path: 'src/pages/login.tsx', project: 'shop-app', dir: '/work/shop-app' };
+  return [
+    ...paths()
+      .filter(has)
+      .slice(0, 19)
+      .map((path) => ({ path, project: 'repo' })),
+    other,
+  ].filter((f) => has(f.path));
+}
+
 function dir(u: URL) {
   const at = inProject(u);
   const prefix = at ? `${at}/` : '';
@@ -349,6 +363,7 @@ const read = (other: (path: string) => unknown) => (u: URL) => {
 
 export const projectGet = (other: (path: string) => unknown): Record<string, (u: URL) => unknown> => ({
   '/api/files': paths,
+  '/api/files/named': named,
   '/api/dir': dir,
   '/api/file': read(other),
   '/api/search': search,

@@ -14,8 +14,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.MoreRow
 import io.github.anshuman13.tilework.Tokens
 import no.pradhan.agentview.nativeapp.app.hub.Hub
-import no.pradhan.agentview.nativeapp.app.hub.chatFiles
 import no.pradhan.agentview.nativeapp.app.hub.chatPlace
+import no.pradhan.agentview.nativeapp.app.hub.filesNamed
 import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.hub.loadBin
 import no.pradhan.agentview.nativeapp.app.hub.refreshWorkspace
@@ -35,20 +35,19 @@ import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
-import no.pradhan.agentview.nativeapp.workspace.filesNamed
+import no.pradhan.agentview.nativeapp.workspace.FileHit
 import no.pradhan.agentview.nativeapp.workspace.parentOf
 
 // What the search finds beside Mordin's: the sessions by their name and by what was said in them, and files by name.
 
 private const val FEW_SESSIONS = 5
 private const val LAST_SESSIONS = 5
-private const val MOST_FILES = 20
 
-// asking: what was said is still searched.
+// asking: what was said and the files are still searched.
 internal class CodeHits(
     val rows: SessionRows,
     val sessions: List<AnyChat>,
-    val files: List<String>,
+    val files: List<FileHit>,
     private val asking: Boolean,
     all: MutableState<Boolean>
 ) {
@@ -73,20 +72,23 @@ internal fun rememberCodeHits(hub: Hub, query: String, settled: String): CodeHit
     }
     val shown = remember(every, look, query) { found(every, look.hits, query, Filter.All) }
     val all = remember(settled) { mutableStateOf(false) }
-    return CodeHits(rows, shown, rememberFiles(hub, settled), look.said == Said.Asking, all)
+    val named = rememberFiles(hub, settled)
+    return CodeHits(rows, shown, named.files, look.said == Said.Asking || named.words != settled, all)
 }
 
-// The files of the folder the open session is in, as only that one is read.
+// The files found for `words`.
+private class NamedFiles(val words: String, val files: List<FileHit>)
+
+// Those of the letters before stay until the new ones are found.
 @Composable
-private fun rememberFiles(hub: Hub, words: String): List<String> {
+private fun rememberFiles(hub: Hub, words: String): NamedFiles {
     val chat by hub.store.state.select { it.shownId }
-    val searching = words.isNotBlank()
-    val (load, _) = rememberLoad(chat, searching) {
-        if (searching && chat.isNotEmpty()) hub.chatFiles(chat) else emptyList()
+    val (load, _) = rememberLoad(chat, words) {
+        if (words.isBlank()) emptyList() else hub.filesNamed(words, chat)
     }
-    return remember(load.data, words) {
-        if (searching) filesNamed(load.data.orEmpty(), words).take(MOST_FILES) else emptyList()
-    }
+    var named by remember { mutableStateOf(NamedFiles("", emptyList())) }
+    LaunchedEffect(load) { if (!load.busy) named = NamedFiles(words, load.data.orEmpty()) }
+    return named
 }
 
 // The sessions used last, before anything is typed.
@@ -105,15 +107,15 @@ internal fun LazyListScope.foundSessions(code: CodeHits, query: String, scope: S
     if (left > 0) item(key = "sessions-more") { MoreRow("Show $left more", { code.all = true }) }
 }
 
-internal fun LazyListScope.foundFiles(files: List<String>, onOpen: (String) -> Unit) {
+internal fun LazyListScope.foundFiles(files: List<FileHit>, onOpen: (String) -> Unit) {
     if (files.isEmpty()) return
     item(key = "files") { GroupName("Files", first = false, inset = Tokens.listPad) }
-    items(files, key = { "file-$it" }) { path ->
+    items(files, key = { "file-${it.dir}-${it.path}" }) { f ->
         ItemRow(
-            path.substringAfterLast('/'),
-            { onOpen(path) },
+            f.path.substringAfterLast('/'),
+            { onOpen(f.open) },
             RowLead.Icon("file"),
-            line = parentOf(path).ifEmpty { null }
+            line = listOf(f.project, parentOf(f.path)).filter { it.isNotEmpty() }.joinToString(" · ")
         )
     }
 }

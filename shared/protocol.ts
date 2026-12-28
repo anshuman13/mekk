@@ -2041,6 +2041,9 @@ export type SearchOptions = {
   exclude?: string;
 };
 export type SearchReply = { hits: SearchHit[]; more: boolean; error?: string };
+// GET /api/files/named?q=: files by name in every project with a session. dir is the project's folder, none for the open
+// session's own.
+export type FileHit = { path: string; project: string; dir?: string };
 // GET /api/search/places: every file with a match, for a replace; lines hold a match each, places counts the matches.
 // mtime is the file's as it was searched, 0 when it changed during the search.
 export type FilePlaces = { path: string; mtime: number; lines: number[]; places: number };
