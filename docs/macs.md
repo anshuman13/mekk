@@ -106,9 +106,10 @@ and on every connect the outbox sends the messages written for that Mac, in orde
 
 ### Android checks
 
-- `android/check.sh` runs the format check, lint and unit tests: detekt 1.23.8 with its ktlint formatting rules and the
-  Compose rules (`android/detekt.yml`: 120 columns, cognitive complexity 15), then `testDebugUnitTest`. Findings in
-  `android/detekt-baseline.xml` are recorded; a new one fails. `./gradlew :app:detekt -Pformat` fixes formatting (run
+- `android/check.sh` runs the format check, lint, unit tests and a compile of the release sources: detekt 1.23.8 with its ktlint formatting rules and the
+  Compose rules (`android/detekt.yml`: 120 columns, cognitive complexity 15), then `testDebugUnitTest` and
+  `compileReleaseKotlin`, which fails when main code uses something of `src/debug`. It adds about 2 seconds with a warm
+  Gradle, 40 the first time, and skips the check for the signing key. Findings in `android/detekt-baseline.xml` are recorded; a new one fails. `./gradlew :app:detekt -Pformat` fixes formatting (run
   it until it changes nothing), and `./gradlew :app:detektBaseline` rewrites the baseline after fixing old findings.
 - A unit test that opens a file by path (a `shared/fixtures/` file, `docs/design-system.md`) needs that path in
   `filesReadByTests` in `android/app/build.gradle.kts`: without it Gradle reuses the last result when only that file changes.

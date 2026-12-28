@@ -86,7 +86,7 @@ You need a Mac with [Bun](https://bun.sh), and Claude Code or Codex installed. T
 | `bun run verify` | Only the checks the changed files need, in every app |
 | `bun run check` | Format, lint, type checks and all TypeScript tests |
 | `bun run check:rust` | Format, clippy, tests and licence check of the desktop app |
-| `android/check.sh` | Lint and unit tests of the Android app |
+| `android/check.sh` | Lint, unit tests and release compile of the Android app |
 | `bun scripts/shots.ts <screen>` | Pictures of the desktop app in light and dark |
 | `bun run bump [minor\|major]` | Print the version both apps show, or raise it |
 
