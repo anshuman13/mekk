@@ -76,6 +76,7 @@ import no.pradhan.agentview.nativeapp.chat.buildpage.PlanReady
 import no.pradhan.agentview.nativeapp.chat.buildpage.SaidByBuild
 import no.pradhan.agentview.nativeapp.chat.buildpage.said
 import no.pradhan.agentview.nativeapp.chat.composer.BlockedAsk
+import no.pradhan.agentview.nativeapp.chat.composer.LineOverBox
 import no.pradhan.agentview.nativeapp.chat.find.OpenAtGoTo
 import no.pradhan.agentview.nativeapp.chat.old.FoundIn
 import no.pradhan.agentview.nativeapp.chat.old.FoundList
@@ -230,17 +231,7 @@ fun Transcript(
             if (failed != null) {
                 item(key = "failed") {
                     var retried by remember(chatId, failed) { mutableStateOf(false) }
-                    Row(
-                        Modifier.padding(top = Tokens.sp4),
-                        horizontalArrangement = Arrangement.spacedBy(Tokens.sp6),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            failed,
-                            Modifier.weight(1f),
-                            style = Type.footnote,
-                            color = palette.err
-                        )
+                    LineOverBox(failed, Modifier.padding(top = Tokens.sp4), icon = "mark-failed", tint = palette.err) {
                         if (!retried) {
                             Button("Retry", {
                                 retried = true

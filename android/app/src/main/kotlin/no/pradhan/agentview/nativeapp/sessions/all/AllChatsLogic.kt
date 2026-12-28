@@ -6,7 +6,10 @@ import no.pradhan.agentview.nativeapp.net.BinnedSession
 import no.pradhan.agentview.nativeapp.sessions.ChatState
 import no.pradhan.agentview.nativeapp.sessions.SessionEntry
 import no.pradhan.agentview.nativeapp.sessions.SessionGroups
+import no.pradhan.agentview.nativeapp.sessions.Workspace
 import no.pradhan.agentview.nativeapp.sessions.closed
+import no.pradhan.agentview.nativeapp.sessions.folderKey
+import no.pradhan.agentview.nativeapp.sessions.folderName
 import no.pradhan.agentview.nativeapp.sessions.mark
 import no.pradhan.agentview.nativeapp.sessions.matchesWords
 import no.pradhan.agentview.nativeapp.sessions.queryWords
@@ -30,13 +33,20 @@ enum class Filter(val label: String, val nothing: String) {
     Failed("Failed", "No session failed"),
     Archived("Archived", "No archived sessions");
 
-    // Archived chats show in Archived, and in what a search in All finds.
+    // Archived ones show in Archived, and in what a search in All finds.
     fun takes(chat: AnyChat, searching: Boolean) = when (this) {
         All -> searching || !chat.archived
-        Needs -> chat.state == ChatState.Needs
-        Working -> chat.state == ChatState.Running
-        Failed -> chat.state == ChatState.Failed
         Archived -> chat.archived
+        else -> takes(chat.state)
+    }
+
+    // One that is not archived.
+    fun takes(state: ChatState?) = when (this) {
+        All -> true
+        Needs -> state == ChatState.Needs
+        Working -> state == ChatState.Running
+        Failed -> state == ChatState.Failed
+        Archived -> false
     }
 }
 
@@ -47,6 +57,8 @@ data class AnyChat(
     val at: Long,
     val state: ChatState? = null,
     val archived: Boolean = false,
+    // The folder of its project.
+    val project: String = "",
     val entry: SessionEntry? = null,
     val hit: MessageHit? = null
 ) {
@@ -56,13 +68,17 @@ data class AnyChat(
 }
 
 // Every chat has its own row here, also a build that the lists fold into the chat that started it.
-fun everyChat(groups: SessionGroups, bin: List<BinnedSession>): List<AnyChat> {
-    val rows = groups.all.map { e -> AnyChat(e.sessionId ?: e.chat.id, e.chat.title, e.at, e.mark(), entry = e) }
+fun everyChat(groups: SessionGroups, bin: List<BinnedSession>, ws: Workspace): List<AnyChat> {
+    val home = { cwd: String -> folderKey(cwd, ws.repos, ws.trees) }
+    val rows = groups.all.map { e ->
+        AnyChat(e.sessionId ?: e.chat.id, e.chat.title, e.at, e.mark(), project = e.project, entry = e)
+    }
     val builds = groups.all.flatMap { it.row?.folded.orEmpty() }.map { s ->
         val chat = s.closed()
-        AnyChat(s.sessionId, s.title, s.lastModified, SessionEntry(chat, false, null, s, true, s.cwd).mark())
+        val mark = SessionEntry(chat, false, null, s, true, s.cwd).mark()
+        AnyChat(s.sessionId, s.title, s.lastModified, mark, project = home(s.cwd))
     }
-    val archived = bin.map { AnyChat(it.sessionId, it.title, it.lastModified, archived = true) }
+    val archived = bin.map { AnyChat(it.sessionId, it.title, it.lastModified, archived = true, project = home(it.cwd)) }
     return (rows + builds + archived).distinctBy { it.id }
 }
 
@@ -118,6 +134,10 @@ fun <T> timeGroups(rows: List<T>, now: Long, at: (T) -> Long): List<TimeGroup<T>
     return rows.groupBy { label(dayOf(at(it)), today) }.entries
         .mapIndexed { i, (label, of) -> TimeGroup(label, i == 0 || label == LAST_LABEL, of) }
 }
+
+// By project, the one used last first. All are open.
+fun projectGroups(rows: List<AnyChat>): List<TimeGroup<AnyChat>> =
+    rows.groupBy { it.project }.map { (project, of) -> TimeGroup(folderName(project), true, of) }
 
 // "5m" today, else "14 Dec", with the year when it is not this one.
 fun usedAt(at: Long, now: Long): String {

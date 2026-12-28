@@ -126,7 +126,7 @@ private fun OneRow(hub: Hub, chat: String, message: WaitingMessage, goes: String
 private fun StripRow(hub: Hub, chat: String, text: String, actions: @Composable RowScope.() -> Unit) = LineOverBox(
     text,
     overBox.clickable(onClickLabel = "Show waiting messages") { hub.openWaiting(chat) },
-    actions
+    action = actions
 )
 
 // Gone once tapped, until the server answers.

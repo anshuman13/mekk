@@ -19,6 +19,7 @@ import io.github.anshuman13.tilework.Tokens
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.chat.account.MoveSheet
 import no.pradhan.agentview.nativeapp.chat.composer.PickRow
+import no.pradhan.agentview.nativeapp.chat.composer.shortModel
 import no.pradhan.agentview.nativeapp.chat.router.RouterPicker
 import no.pradhan.agentview.nativeapp.net.AccountName
 import no.pradhan.agentview.nativeapp.net.OnAccount
@@ -30,12 +31,7 @@ internal fun StartSheets(hub: Hub, f: Fresh, sheet: StartSheet, onDismiss: () ->
     val how = f.picked.over(info?.how ?: StartHow())
     when (sheet) {
         StartSheet.Project -> ProjectSheet(hub, "Project", f.cwd, hub.fresh::pick, onDismiss)
-        StartSheet.Model -> Sheet(onDismiss, "Model", padded = false) {
-            RouterPicker(hub, how.model, {
-                hub.fresh.choose(StartHow(model = it))
-                onDismiss()
-            })
-        }
+        StartSheet.Model -> ModelSheet(hub, f, how, onDismiss)
         StartSheet.Place -> ChoiceSheet("Where it works", PLACES, placeOf(how), {
             hub.fresh.choose(StartHow(place = it.value))
         }, onDismiss)
@@ -46,6 +42,25 @@ internal fun StartSheets(hub: Hub, f: Fresh, sheet: StartSheet, onDismiss: () ->
             AccountSheet(on, info?.accounts.orEmpty(), hub.fresh::chooseAccount, onDismiss)
         }
         StartSheet.More -> MoreSheet(how, info?.provider != "codex", hub.fresh::choose, onDismiss)
+    }
+}
+
+@Composable
+private fun ModelSheet(hub: Hub, f: Fresh, how: StartHow, onDismiss: () -> Unit) {
+    val at = rememberStartModel(hub, f)
+    val pick = { model: String ->
+        hub.fresh.choose(StartHow(model = model))
+        onDismiss()
+    }
+    Sheet(onDismiss, "Model", padded = false) {
+        if (at.group == ROUTER_GROUP) {
+            RouterPicker(hub, how.model, pick)
+        } else {
+            at.models.forEach { m ->
+                val name = shortModel(m.displayName.ifEmpty { m.value })
+                ChoiceRow(name, m.description, m.value == at.on, onClick = { pick(m.value) })
+            }
+        }
     }
 }
 

@@ -51,8 +51,8 @@ class StartChoice(val value: String, val label: String, val about: String) {
 }
 
 val PLACES = listOf(
-    StartChoice("project", "In the project", "You see each change at once"),
-    StartChoice("copy", "In its own copy", "It doesn’t disturb your files")
+    StartChoice("project", "In the project", "Changes the files you have open"),
+    StartChoice("copy", "Own copy", "A folder and branch of its own")
 )
 
 val WAYS = listOf(
@@ -87,9 +87,6 @@ fun permissionOf(how: StartHow): StartChoice? {
 }
 
 fun styleOf(how: StartHow) = STYLES.firstOrNull { it.value == (how.style ?: STYLES.first().value) }
-
-// What More says beside it: nothing while the chat asks first.
-fun moreValue(how: StartHow) = permissionOf(how)?.takeIf { it.value != ASK }?.label.orEmpty()
 
 fun permitted(c: StartChoice) =
     StartHow(mode = if (c.value == CHECK_MODE) "auto" else c.value, review = c.value == CHECK_MODE)

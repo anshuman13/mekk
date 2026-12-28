@@ -40,7 +40,6 @@ import no.pradhan.agentview.nativeapp.app.hub.deny
 import no.pradhan.agentview.nativeapp.app.hub.permission
 import no.pradhan.agentview.nativeapp.chat.transcript.s
 import no.pradhan.agentview.nativeapp.net.Pending
-import no.pradhan.agentview.nativeapp.ui.AskCard
 import no.pradhan.agentview.nativeapp.ui.Markdown
 import no.pradhan.agentview.nativeapp.workspace.CommentSheet
 
@@ -79,7 +78,7 @@ internal fun PlanAsk(p: Pending.Permission, hub: Hub) {
     var reading by remember(p.id) { mutableStateOf(false) }
     val page = remember(plan) { longPlan(plan) }
     val wait = rememberAnswerWait(hub)
-    AskCard(p.title, trailing = { MoreWays(p, hub) {} }) {
+    AskFrame(p.title, trailing = { MoreWays(p, hub) {} }) {
         if (page) FirstLine(plan) else WholePlan(plan, p.detail)
         Column(verticalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
             if (!page) GoesOn(notes)

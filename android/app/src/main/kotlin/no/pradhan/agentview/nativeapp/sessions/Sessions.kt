@@ -3,7 +3,6 @@ package no.pradhan.agentview.nativeapp.sessions
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -25,7 +24,6 @@ import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.MoreRow
-import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.PullToRefresh
 import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Tokens
@@ -33,13 +31,14 @@ import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.Tab
 import no.pradhan.agentview.nativeapp.app.away.rememberMacAway
 import no.pradhan.agentview.nativeapp.app.hub.Hub
-import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.hub.openNew
 import no.pradhan.agentview.nativeapp.app.hub.refreshWorkspace
-import no.pradhan.agentview.nativeapp.app.nav.NoParts
-import no.pradhan.agentview.nativeapp.app.nav.RootPage
-import no.pradhan.agentview.nativeapp.folders.folderPlace
+import no.pradhan.agentview.nativeapp.app.nav.Framed
+import no.pradhan.agentview.nativeapp.app.nav.PageFrame
+import no.pradhan.agentview.nativeapp.app.nav.RootBox
+import no.pradhan.agentview.nativeapp.app.nav.RootHeader
 import no.pradhan.agentview.nativeapp.sessions.all.AllChats
+import no.pradhan.agentview.nativeapp.sessions.all.Filter
 import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.RetryLoad
@@ -47,25 +46,30 @@ import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.RowText
 import no.pradhan.agentview.nativeapp.ui.UNTITLED
 
-// Where you are in Sessions: its list is the start, and a page you open is put on top.
-private const val ALL = "all"
-private const val NEEDS = "needs"
-
-// Sessions: first what needs you, then the pinned chats, those at work and the earlier ones.
+// Sessions: the last ones of each project.
 @Composable
 fun SessionsScreen(hub: Hub, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val dialogs = remember { SessionDialogs() }
-    var pages by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var all by rememberSaveable { mutableStateOf(false) }
+    val look = rememberSaveable(saver = ListLook.Saver) { ListLook() }
     val rows = rememberSessionRows(hub, dialogs, onOpen)
     val offline = rememberMacAway(hub)
     LaunchedEffect(Unit) { hub.refreshWorkspace() }
-    val back = { pages = pages.dropLast(1) }
-    BackHandler(pages.isNotEmpty()) { back() }
+    // Archived ones are only on the page of all.
+    LaunchedEffect(look.filter) { if (look.filter == Filter.Archived) all = true }
+    val back = {
+        all = false
+        if (look.filter == Filter.Archived) look.filter = Filter.All
+    }
+    BackHandler(all) { back() }
     Box(modifier.fillMaxSize()) {
-        when (pages.lastOrNull()) {
-            null -> RootPage(hub, Tab.Sessions) { SessionsBody(rows, offline) { pages = pages + it } }
-            NEEDS -> Column { NeedsPage(rows, back) }
-            else -> AllChats(rows, back)
+        if (all) {
+            AllChats(rows, look, back)
+        } else {
+            val top = @Composable { RootHeader(hub, Tab.Sessions, filter = { close -> LookItems(look, close) }) }
+            Framed(PageFrame({ top() }, { RootBox(hub, Tab.Sessions.part) })) {
+                SessionsBody(rows, look, offline) { all = true }
+            }
         }
     }
     ShownDialog(rows)
@@ -74,9 +78,10 @@ fun SessionsScreen(hub: Hub, onOpen: () -> Unit, modifier: Modifier = Modifier) 
 @Composable
 private fun SessionsBody(
     rows: SessionRows,
+    look: ListLook,
     offline: Boolean,
     modifier: Modifier = Modifier,
-    onPage: (String) -> Unit
+    onAll: () -> Unit
 ) {
     val hub = rows.hub
     val read by hub.chatsRead.collectAsStateWithLifecycle()
@@ -90,10 +95,10 @@ private fun SessionsBody(
             refreshing = false
         }
     }
-    val list = remember(rows.live, rows.ws) { chatList(sessionGroups(rows.live, rows.ws), System.currentTimeMillis()) }
+    val groups = remember(rows.live, rows.ws) { sessionGroups(rows.live, rows.ws) }
     PullToRefresh(refreshing, refresh, modifier) {
         when {
-            !list.empty -> Chats(rows, list, refresh.takeIf { failed && !offline }, onPage)
+            groups.all.isNotEmpty() -> Chats(rows, groups, look, refresh.takeIf { failed && !offline }, onAll)
             offline -> OfflineChats(rows)
             failed -> LoadFailed(refresh)
             read -> NoChats(rows)
@@ -104,19 +109,39 @@ private fun SessionsBody(
 
 // With onRetry only the open chats are there: the saved ones did not load.
 @Composable
-private fun Chats(rows: SessionRows, list: ChatList, onRetry: (() -> Unit)?, onPage: (String) -> Unit) =
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
-        chatGroups(list.groups) { rows.Listed(it) }
-        if (list.needs.more) item(key = "more-needs") { PageLink("All that need you") { onPage(NEEDS) } }
-        items(list.projects, key = { "more-$it" }) {
-            PageLink("All in ${folderName(it)}") { rows.hub.go(folderPlace(it)) }
-        }
-        if (onRetry != null) item(key = "failed") { LoadFailed(onRetry, small = true) }
-        item(key = "all") { PageLink("All chats") { onPage(ALL) } }
+private fun Chats(
+    rows: SessionRows,
+    groups: SessionGroups,
+    look: ListLook,
+    onRetry: (() -> Unit)?,
+    onAll: () -> Unit
+) = Column {
+    val projects = remember(groups) { groups.projects() }
+    val list = remember(groups, look.project, look.filter, look.byDay) {
+        listGroups(groups, look.project, look.filter, look.byDay, System.currentTimeMillis())
     }
-
-private val ChatList.groups get() =
-    listOf("Needs you" to needs.rows, "Pinned" to pinned, "Working" to working, "Earlier" to earlier)
+    LookButtons(look, projects)
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
+        list.forEachIndexed { i, g ->
+            item(key = "group-${g.project ?: g.label}") { GroupName(g.label, first = i == 0, inset = Tokens.listPad) }
+            items(g.rows, key = { it.key }) { rows.Listed(it, place = look.byDay && look.project == null) }
+            if (g.more && g.project != null) {
+                item(key = "more-${g.project}") {
+                    PageLink("All in ${g.label}") {
+                        look.project = g.project
+                        onAll()
+                    }
+                }
+            }
+        }
+        if (list.isEmpty()) item(key = "nothing") { EmptyState(look.filter.nothing) }
+        if (onRetry != null) item(key = "failed") { LoadFailed(onRetry, small = true) }
+        item(key = "all") {
+            GroupName(null, first = list.isEmpty())
+            ItemRow("All sessions", onAll, RowLead.Icon("history"))
+        }
+    }
+}
 
 // Each group under its name. One without rows is not shown.
 internal fun LazyListScope.chatGroups(
@@ -133,23 +158,11 @@ private fun PageLink(text: String, onClick: () -> Unit) = MoreRow(text, onClick,
 
 // One you put off can be answered from its row.
 @Composable
-private fun SessionRows.Listed(e: SessionEntry) = Column {
-    Row(e)
+private fun SessionRows.Listed(e: SessionEntry, place: Boolean) = Column {
+    Row(e, place)
     if (e.state == ChatState.Later && !hub.readOnly) {
         val pad = Modifier.padding(start = RowText, bottom = Tokens.sp6)
         Button("Answer now", { answerNow(e) }, pad, size = ButtonSize.Sm)
-    }
-}
-
-// Every chat that waits, longest first.
-@Composable
-private fun ColumnScope.NeedsPage(rows: SessionRows, onBack: () -> Unit) {
-    val waiting = remember(rows.live, rows.ws) { sessionGroups(rows.live, rows.ws).waiting() }
-    NoParts(rows.hub)
-    PageHeader("Needs you", onBack = onBack)
-    if (waiting.isEmpty()) return EmptyState("Nothing needs you", small = false)
-    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
-        items(waiting, key = { it.key }) { rows.Row(it) }
     }
 }
 
@@ -160,13 +173,13 @@ private fun NoChats(rows: SessionRows) = EmptyState("No sessions yet", small = f
 
 @Composable
 private fun LoadFailed(onRetry: () -> Unit, small: Boolean = false) =
-    EmptyState("The chats could not be loaded.", small = small) { RetryLoad(onRetry) }
+    EmptyState("The sessions could not be loaded.", small = small) { RetryLoad(onRetry) }
 
 // Without the server: the chats this phone keeps a copy of.
 @Composable
 private fun OfflineChats(rows: SessionRows) {
     val saved = remember { rows.hub.savedChats() }
-    if (saved.isEmpty()) return EmptyState("No chats are saved on this phone", small = false)
+    if (saved.isEmpty()) return EmptyState("No sessions are saved on this phone", small = false)
     LazyColumn(Modifier.fillMaxSize()) {
         item(key = "saved") { SectionHeader("Saved on this phone") }
         items(saved, key = { it.first }) { (id, title) ->

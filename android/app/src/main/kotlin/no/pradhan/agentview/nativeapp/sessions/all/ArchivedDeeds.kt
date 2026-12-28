@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.anshuman13.tilework.plural
 import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.archiveChats
 import no.pradhan.agentview.nativeapp.app.hub.deleteChats
 import no.pradhan.agentview.nativeapp.app.hub.loadBin
 import no.pradhan.agentview.nativeapp.app.hub.refreshWorkspace
@@ -38,11 +39,20 @@ class ArchivedDeeds(private val hub: Hub) {
     }
 
     fun restore(ids: List<String>) {
-        val chats = plural(ids.size, "chat")
-        val done = if (ids.size == 1) "The chat is back in its project" else "$chats are back in their projects"
+        val chats = plural(ids.size, "session")
+        val done = if (ids.size == 1) "The session is back in its project" else "$chats are back in their projects"
         run("Restoring $chats", { restore(ids) }) {
             hub.restoreChats(ids)
             ended(ids, done)
+        }
+    }
+
+    fun archive(ids: List<String>) {
+        val chats = plural(ids.size, "session")
+        run("Archiving $chats", { archive(ids) }) {
+            hub.archiveChats(ids)
+            picked = null
+            hub.notify(if (ids.size == 1) "The session is archived" else "$chats are archived")
         }
     }
 
@@ -65,13 +75,13 @@ class ArchivedDeeds(private val hub: Hub) {
     }
 
     private suspend fun deleteNow(ids: List<String>?, unmerged: List<String>) {
-        busy = if (ids == null) "Deleting all archived chats" else "Deleting ${plural(ids.size, "chat")}"
+        busy = if (ids == null) "Deleting all archived sessions" else "Deleting ${plural(ids.size, "session")}"
         hub.deleteChats(ids, unmerged.isNotEmpty())
         // Without any left the page itself says so.
         val done = when (ids?.size) {
             null -> null
-            1 -> "The chat is deleted"
-            else -> "${plural(ids.size, "chat")} are deleted"
+            1 -> "The session is deleted"
+            else -> "${plural(ids.size, "session")} are deleted"
         }
         ended(ids, done)
     }

@@ -4,12 +4,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Banner
+import io.github.anshuman13.tilework.Button
+import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.Status
 import io.github.anshuman13.tilework.Tokens
 import no.pradhan.agentview.nativeapp.app.AWAY_ROUTE
@@ -20,6 +24,8 @@ import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.hub.lookAgain
 import no.pradhan.agentview.nativeapp.app.hub.mordinMac
 import no.pradhan.agentview.nativeapp.app.hub.seenAt
+import no.pradhan.agentview.nativeapp.chat.composer.LineOverBox
+import no.pradhan.agentview.nativeapp.chat.composer.overBox
 import no.pradhan.agentview.nativeapp.net.Away
 import no.pradhan.agentview.nativeapp.settings.usedMac
 import no.pradhan.agentview.nativeapp.ui.select
@@ -27,9 +33,27 @@ import no.pradhan.agentview.nativeapp.ui.select
 // The one line about the Macs over a page. The page of what is wrong says it itself.
 @Composable
 internal fun MacLine(hub: Hub, top: Place, away: Away, mordins: Boolean) {
-    val room = top.route != AWAY_ROUTE
+    val inChat by hub.shell.awayInChat.collectAsStateWithLifecycle()
+    val room = top.route != AWAY_ROUTE && !(inChat && away == Away.Mac)
     if (room) AwayLine(hub, away, mordins)
     NowOnLine(hub, top, shown = room && away == Away.No)
+}
+
+// The same over the box of a session, which then says it itself.
+@Composable
+internal fun AwayOverBox(hub: Hub) {
+    val away by hub.shell.away.collectAsStateWithLifecycle()
+    if (away != Away.Mac) return
+    DisposableEffect(hub) {
+        hub.shell.awayInChat.value = true
+        onDispose { hub.shell.awayInChat.value = false }
+    }
+    val opens = Modifier.clickable(onClickLabel = "Show what is wrong", role = Role.Button) {
+        hub.go(Place(AWAY_ROUTE, ""))
+    }
+    LineOverBox("${usedMac(hub)} does not answer", overBox.then(opens)) {
+        Button("Try now", hub::lookAgain, size = ButtonSize.Sm)
+    }
 }
 
 @Composable

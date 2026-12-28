@@ -302,7 +302,6 @@ class PendingScreenTest {
         }
         rested()
         rule.onNodeWithText("B").performClick()
-        rule.onNodeWithText("Next").performClick()
         rested()
         rule.onNodeWithText("Two?").assertExists()
         hub = null
@@ -329,7 +328,6 @@ class PendingScreenTest {
         rule.setContent { AgentViewTheme("light") { PendingList(listOf(two("q3")), "default", fx.hub, "claude") } }
         rested()
         rule.onNodeWithText("B").performClick()
-        rule.onNodeWithText("Next").performClick()
         rested()
         rule.onNodeWithText("A").performClick()
         fx.cutOff()

@@ -235,6 +235,7 @@ fun Hub.loadBin() {
 
 // For sessions/all/ArchivedDeeds.kt, which says how they end.
 internal suspend fun Hub.unmerged(ids: List<String>?) = api.unmerged(ids)
+internal suspend fun Hub.archiveChats(ids: List<String>) = ids.forEach { api.archive(it, only = false) }
 internal suspend fun Hub.restoreChats(ids: List<String>) = api.restoreChats(ids)
 internal suspend fun Hub.deleteChats(ids: List<String>?, unmerged: Boolean) = api.deleteChats(ids, unmerged)
 

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -27,7 +26,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -43,7 +41,6 @@ import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.InlineField
 import io.github.anshuman13.tilework.Menu
 import io.github.anshuman13.tilework.MenuItem
-import io.github.anshuman13.tilework.MenuSeparator
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
@@ -69,6 +66,7 @@ import no.pradhan.agentview.nativeapp.chat.composer.ClosesOnBack
 import no.pradhan.agentview.nativeapp.chat.composer.FieldDictation
 import no.pradhan.agentview.nativeapp.chat.composer.FileList
 import no.pradhan.agentview.nativeapp.chat.composer.KeyboardImages
+import no.pradhan.agentview.nativeapp.chat.composer.LineOverBox
 import no.pradhan.agentview.nativeapp.chat.composer.ListeningControls
 import no.pradhan.agentview.nativeapp.chat.composer.NEW_BOX
 import no.pradhan.agentview.nativeapp.chat.composer.NEXT_BOX
@@ -80,6 +78,7 @@ import no.pradhan.agentview.nativeapp.chat.composer.composerPlaceholder
 import no.pradhan.agentview.nativeapp.chat.composer.holds
 import no.pradhan.agentview.nativeapp.chat.composer.markLabel
 import no.pradhan.agentview.nativeapp.chat.composer.modelRow
+import no.pradhan.agentview.nativeapp.chat.composer.overBox
 import no.pradhan.agentview.nativeapp.chat.composer.rememberFieldDictation
 import no.pradhan.agentview.nativeapp.chat.composer.rememberPicker
 import no.pradhan.agentview.nativeapp.chat.composer.shortModel
@@ -87,7 +86,7 @@ import no.pradhan.agentview.nativeapp.chat.composer.splitMarks
 import no.pradhan.agentview.nativeapp.chat.modelGroup
 import no.pradhan.agentview.nativeapp.chat.transcript.UserBubble
 import no.pradhan.agentview.nativeapp.codex.MINUTE_MS
-import no.pradhan.agentview.nativeapp.net.NewChatInfo
+import no.pradhan.agentview.nativeapp.net.ModelInfo
 import no.pradhan.agentview.nativeapp.net.StartHow
 import no.pradhan.agentview.nativeapp.sessions.folderName
 import no.pradhan.agentview.nativeapp.ui.FolderHeader
@@ -107,6 +106,7 @@ internal fun NewSession(hub: Hub, onBack: () -> Unit) {
     val f by hub.fresh.state.collectAsStateWithLifecycle()
     var sheet by rememberSaveable { mutableStateOf<StartSheet?>(null) }
     ProjectFacts(hub, f.cwd)
+    var all by rememberSaveable { mutableStateOf(false) }
     // What it was asked to do is not for the next box.
     DisposableEffect(Unit) { onDispose { hub.shell.boxAsk.value = null } }
     Box(Modifier.fillMaxSize()) {
@@ -125,10 +125,11 @@ internal fun NewSession(hub: Hub, onBack: () -> Unit) {
         ) {
             f.failed?.let { NotStarted(it, hub::startNew) }
             StartAccount(hub, f)
-            Pickers(hub, f) { sheet = it }
+            Pickers(hub, f, { all = true }) { sheet = it }
             StartBox(hub, f, onBack)
         }
     }
+    if (all) AllChoices(hub, f, { all = false }) { sheet = it }
     sheet?.let { StartSheets(hub, f, it) { sheet = null } }
 }
 
@@ -150,16 +151,17 @@ private fun ProjectFacts(hub: Hub, cwd: String?) {
     }
 }
 
-// Where it works and which model it is. The menu of the model ends with how it starts and what it may do.
+// Where it works and which model it is, and the way to all choices.
 @Composable
-private fun Pickers(hub: Hub, f: Fresh, onSheet: (StartSheet) -> Unit) = Row(
+private fun Pickers(hub: Hub, f: Fresh, onAll: () -> Unit, onSheet: (StartSheet) -> Unit) = Row(
     Modifier.fillMaxWidth().padding(horizontal = Tokens.listPad),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(Tokens.sp4)
+    horizontalArrangement = Arrangement.spacedBy(Tokens.sp2)
 ) {
-    Text("New session in", style = Type.headline, color = palette.fgStrong, maxLines = 1)
+    Text("New session in", style = Type.callout, color = palette.fgStrong, maxLines = 1)
     FolderPicker(hub, f, { onSheet(StartSheet.Project) }, Modifier.weight(1f, fill = false))
     ModelPicker(hub, f, onSheet)
+    IconBtn("settings", "All choices", onAll)
 }
 
 @Composable
@@ -187,18 +189,11 @@ private fun FolderPicker(hub: Hub, f: Fresh, onOther: () -> Unit, modifier: Modi
 
 @Composable
 private fun ModelPicker(hub: Hub, f: Fresh, onSheet: (StartSheet) -> Unit) = Box {
-    val info by hub.fresh.info.collectAsStateWithLifecycle()
-    val providers by hub.providers.collectAsStateWithLifecycle()
-    val default by hub.defaultProvider.collectAsStateWithLifecycle()
-    val group = modelGroup(info?.provider ?: default, providers)
-    val models by remember(group) { hub.modelsOf(group) }.collectAsStateWithLifecycle()
-    val how = f.picked.over(info?.how ?: StartHow())
-    val model = how.model ?: hub.lastModel(group)
-    val on = modelRow(models, model)
+    val at = rememberStartModel(hub, f)
+    val (group, models, on) = at
     var open by remember { mutableStateOf(false) }
-    val name = models.firstOrNull { it.value == on }?.displayName?.ifEmpty { null } ?: model ?: "Model"
     ClosesOnBack(open) { open = false }
-    PickerChip(shortModel(name), null) { open = true }
+    PickerChip(at.name, null) { open = true }
     val pick = { sheet: StartSheet ->
         open = false
         onSheet(sheet)
@@ -215,22 +210,7 @@ private fun ModelPicker(hub: Hub, f: Fresh, onSheet: (StartSheet) -> Unit) = Box
                 }, checked = m.value == on)
             }
         }
-        if (group == ROUTER_GROUP || models.isNotEmpty()) MenuSeparator()
-        HowItems(f, info, how, pick)
     }
-}
-
-@Composable
-private fun HowItems(f: Fresh, info: NewChatInfo?, how: StartHow, pick: (StartSheet) -> Unit) {
-    // Some folders have no copies, such as one outside git.
-    if (info?.copies == true) MenuItem("Works: ${placeOf(how).label}", "", { pick(StartSheet.Place) })
-    MenuItem("Starts: ${wayOf(how).label}", "", { pick(StartSheet.Way) })
-    val on = f.onAccount(info)
-    if (on != null && info?.accounts.orEmpty().size > 1) {
-        MenuItem("Account: ${on.used.name}", "", { pick(StartSheet.Account) })
-    }
-    val may = moreValue(how).takeIf { info != null && it.isNotEmpty() }
-    MenuItem(if (may == null) "More" else "More: $may", "", { pick(StartSheet.More) })
 }
 
 @Composable
@@ -298,21 +278,31 @@ private fun StartControls(
     }
 }
 
-private const val WORDS = "What should be done?"
+internal const val WORDS = "What would you like to work on?"
 private const val MAX_LINES = 8
-private const val ROUTER_GROUP = "openrouter"
+internal const val ROUTER_GROUP = "openrouter"
+
+// The models a new session can have, and the one it gets.
+internal data class StartModel(val group: String, val models: List<ModelInfo>, val on: String?, val name: String)
 
 @Composable
-private fun NotStarted(why: String, onRetry: () -> Unit) = Row(
-    Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp4).fillMaxWidth()
-        .clip(RoundedCornerShape(Tokens.radiusLg)).background(palette.sunken)
-        .padding(horizontal = Tokens.sp6, vertical = Tokens.sp4),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(Tokens.sp6)
-) {
-    Text("Not started: $why. Your words are kept.", Modifier.weight(1f), style = Type.subheadline)
-    Button("Retry", onRetry, variant = ButtonVariant.Raised, size = ButtonSize.Sm)
+internal fun rememberStartModel(hub: Hub, f: Fresh): StartModel {
+    val info by hub.fresh.info.collectAsStateWithLifecycle()
+    val providers by hub.providers.collectAsStateWithLifecycle()
+    val default by hub.defaultProvider.collectAsStateWithLifecycle()
+    val group = modelGroup(info?.provider ?: default, providers)
+    val models by remember(group) { hub.modelsOf(group) }.collectAsStateWithLifecycle()
+    val model = f.picked.over(info?.how ?: StartHow()).model ?: hub.lastModel(group)
+    val on = modelRow(models, model)
+    val name = models.firstOrNull { it.value == on }?.displayName?.ifEmpty { null } ?: model ?: "Model"
+    return StartModel(group, models, on, shortModel(name))
 }
+
+@Composable
+internal fun NotStarted(why: String, onRetry: () -> Unit) =
+    LineOverBox("Not started: $why. Your words are kept.", overBox, icon = "mark-failed", tint = palette.err) {
+        Button("Retry", onRetry, size = ButtonSize.Sm)
+    }
 
 // It stands over Start, so the words keep their place.
 @Composable

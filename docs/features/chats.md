@@ -407,7 +407,7 @@ the agents and memory lists, a running subagent's progress and the context panel
   pick one and a box where you may pick several, and its example under it. Where you pick one, Something else is the last row and
   opens the text field. Next goes to the next question, Back shows what you chose, and Send sends all answers together. Later
   stands on the first question only
-- **Permission card on the phone**: a command stands alone in a grey block, and a long press selects it. The ⋯ menu has "Allow and switch to Auto", which sets the chat's mode to Auto and
+- **A request on the phone** stands at the foot of the session without a card, with Deny and Allow beside each other: a command stands alone in a grey block, and a long press selects it. The ⋯ menu has "Allow and switch to Auto", which sets the chat's mode to Auto and
   then allows the request, both after the Undo
 - A hook that blocks a tool or fails shows in the chat in the error colour. Hooks that run fine show nothing
 - **Review each turn** (I check after each answer, under Permission) lets Claude edit freely, and after a turn that changed

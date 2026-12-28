@@ -68,7 +68,9 @@ internal fun rememberCodeHits(hub: Hub, query: String, settled: String): CodeHit
         hub.loadBin()
     }
     val look = rememberLook(rows, query)
-    val every = remember(rows.live, rows.ws, bin) { everyChat(sessionGroups(rows.live, rows.ws), bin.orEmpty()) }
+    val every = remember(rows.live, rows.ws, bin) {
+        everyChat(sessionGroups(rows.live, rows.ws), bin.orEmpty(), rows.ws)
+    }
     val shown = remember(every, look, query) { found(every, look.hits, query, Filter.All) }
     val all = remember(settled) { mutableStateOf(false) }
     return CodeHits(rows, shown, rememberFiles(hub, settled), look.said == Said.Asking, all)

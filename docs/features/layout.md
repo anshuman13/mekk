@@ -77,7 +77,7 @@ On the way back to Home, the meetings list and Search, the row you opened is mar
 
 - **Two parts** (`app/nav/`, `Tabs.kt`): Mordin and Code, with a switch at the bottom of a phone and a rail from 600dp. The app opens in
   Mordin. Each part has its name, the menu and the search over its tabs: Today, Tasks, Meetings, Board and Projects, or Sessions, Pull
-  requests and Folders. A tap on the other part goes to the tab you left it on, and one on the part or the tab that shows goes to its top.
+  requests and All projects. A tap on the other part goes to the tab you left it on, and one on the part or the tab that shows goes to its top.
   Code has a dot while a session needs you (`waiting` in `CountsLogic.kt`). What a tab can do is behind the dots beside the search
 - What opens over a tab has Back in place of the menu, and neither the tabs nor the switch: a session, a task, a folder, the pages of the
   menu, and All chats (`barShown` in `BottomBarLogic.kt`, `NoParts`)
@@ -89,7 +89,7 @@ On the way back to Home, the meetings list and Search, the row you opened is mar
 - **Mordin's conversation** opens from his box ([Thread](hub.md#thread)). A notification of his opens it too
 - **A new session** is written in the box over the page you are on, with its folder and its model on top
   ([New session](chats.md#new-chat-going-on-and-going-back))
-- **Folders** (`folders/`): every project, the one used last first, with how many files are changed. A folder has its Sessions, Files and
+- **All projects** (`folders/`): every project, the one used last first, with how many files are changed. A folder has its Sessions, Files and
   Changes. The last two read through a session, so the last one of the folder is opened first
 - **Search** (`codex/search/`): one page for sessions, tasks, meetings, the Library, routines and the files of the folder you worked in last. Before you
   type it has the sessions used last. The filters are behind the icon in the field, and X closes it
@@ -196,12 +196,10 @@ The rules both clients or the server apply:
 
 On the phone:
 
-- **Sessions** starts with **Needs you**: the three chats that wait longest, and
-  with more the link All that need you, which opens a page with all of them. Then Pinned, Working and Earlier, the newest
-  first, with up to five chats of a project: pinned ones first, then stopped ones, then the newest. All in <project> opens its
-  folder. Projects without an open chat for two days only show pinned and stopped chats, except the two used last.
-  All sessions opens [All sessions](#all-sessions) (`chatList` in `ChatList.kt`, cases in `shared/fixtures/chat-list.json`). A chat is
-  in one group only. A tap opens it, one that needs you at its question
+- **Sessions** has a button for each project, a filter with the status and the grouping, and the last sessions of each project
+  under its name: those that need you first, then pinned ones, then the last used, five at most. A project that rested for
+  two days shows only pinned and failed ones, except the two used last. All in <project> and All sessions open
+  [All sessions](#all-sessions), which has the same buttons and filter (`listGroups` in `ChatList.kt`, `ListLook.kt`). A tap opens a session, one that needs you at its question
 - A row is its sign, its title, and its project and age at the end. The sign is the chat's own or that of a build it started, whichever
   asks most of you, and a speech bubble when it is quiet. One you put off has "Later, 14:00" under it and Answer now
 - Without the Mac the page has the chats it had, or else those saved on this phone. A failed load says so with Retry, under the open chats if there are any
@@ -220,8 +218,6 @@ texts in `shared/fixtures/all-chats.json`).
   Mac the folder in a session's header and All sessions in a project's menu open the page with that project
 - **Filter**: one button with the status and the grouping, by project (from the start) or by day. A chosen status shows as a
   button with a cross. The status is All, Needs you, Working, Failed or Archived. All leaves the archived chats out until you search
-- On the phone the search field and the filter are away while the page loads, could not load or has no chats, unless you
-  typed or picked a filter
 - **Groups**: by project, the last used first; one with more than 20 shows those first and Show N more. By day: Today, Last 7 days, this month, the earlier months of this year, then each year. Today, the last 7 days and the
   newest group are open, and the older ones are closed
 - **Search** takes the place of the header and finds sessions with every word in their name, and from 3 letters also those where it was said, archived ones too
@@ -230,7 +226,7 @@ texts in `shared/fixtures/all-chats.json`).
   A click opens the chat at that line, which stands out for 3 seconds (`transcript/found.rs`, phone `chat/old/`). Older messages load until it is there. On the Mac a line from before a `/clear` can't be shown,
   and it says to open the chat on the phone
   It stays inside the filter
-- **Square ticks** pick one or several chats: on the Mac when you point at a row, on the phone with the icon in the header or
+- **Square ticks** pick one or several chats: on the Mac when you point at a row, on the phone with the tick in the header or
   a long press. A chat that works or waits for you has none. Archive and Delete for good work on what you picked, and Restore when all of
   it is archived. Under Archived the filter's menu has Delete all archived
 - **Both deletes ask once** and name the chats with work that is not merged. One that fails says why at the foot, with Retry
@@ -501,7 +497,7 @@ Both apps (`app/away/` on the phone, `shell/away/` on the Mac, words in `shared/
 
 - **The line**: after 2 s without the Mac every page has one line at the top, "Studio does not answer. As it was at 08:10.",
   with Retry. The time is when the Mac last sent anything, kept across restarts. The page stays readable. On the Mac the
-  line goes over the page and the chat beside it. An open session has it over its box instead, "Studio does not answer. Trying again" with Try now
+  line goes over the page and the chat beside it. An open session has it over its box instead, "Studio does not answer" with Try now, also on the phone
 - **No network** (phone): "No network. As it was at 08:10.", without a button. It goes away by itself
 - **Mordin's Mac**: when only that one does not answer, Mordin's pages alone have the line, with its name and the last sync
 - **A page that could not load** says only that, and loads by itself when the Mac is back

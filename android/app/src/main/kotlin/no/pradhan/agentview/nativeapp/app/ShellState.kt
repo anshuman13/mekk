@@ -32,6 +32,9 @@ class ShellState {
     // What the pages of the history show, for a chat that asks.
     val pages = OpenPages()
 
+    // The open session says over its box that its Mac does not answer, so the line over the page does not.
+    val awayInChat = MutableStateFlow(false)
+
     // The transcript is scrolled down, so the bars around it make room.
     val reading = MutableStateFlow(false)
 

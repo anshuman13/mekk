@@ -1,7 +1,6 @@
 package no.pradhan.agentview.nativeapp.chat.composer
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,10 +22,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -52,7 +53,6 @@ import no.pradhan.agentview.nativeapp.chat.later.LaterSheet
 import no.pradhan.agentview.nativeapp.net.Ask
 import no.pradhan.agentview.nativeapp.net.AskOption
 import no.pradhan.agentview.nativeapp.net.Pending
-import no.pradhan.agentview.nativeapp.ui.AskCard
 
 // The answers so far, and why they did not arrive.
 private class Asked(private val q: Pending.Question, private val hub: Hub) {
@@ -68,6 +68,16 @@ private class Asked(private val q: Pending.Question, private val hub: Hub) {
     }
 
     fun reply(r: Reply) = keep(half.copy(replies = half.replies.toMutableList().also { it[half.step] = r }))
+
+    // Where you pick one, the pick leads to the next question. Picked before, it stays.
+    fun pick(r: Reply, ask: Ask) {
+        val leads = !ask.multiSelect && !last
+        if (!leads || r.picked.isNotEmpty()) reply(r)
+        if (leads) keep(half.copy(step = half.step + 1))
+    }
+
+    // A pick goes on by itself, except on the last of several, where Send sends them all.
+    fun waitsForGo(ask: Ask) = ask.multiSelect || ask.options.isEmpty() || last || half.replies[half.step].other
 
     fun back() = keep(half.copy(step = half.step - 1))
 
@@ -100,9 +110,10 @@ internal fun QuestionAsk(q: Pending.Question, hub: Hub) {
         asked.failed?.let { KeptNote(notSent(it)) }
         // The next question comes up in the same place.
         Rest(step) {
-            AskCard(ask.question, meta = if (total > 1) "${step + 1} of $total" else "") {
-                key(step) { Choices(ask, replies[step], next, asked::reply) }
-                Foot(asked.label, ready, next, { later = true }, onBack = if (step > 0) asked::back else null)
+            AskFrame(ask.question, meta = if (total > 1) "${step + 1} of $total" else "") {
+                key(step) { Choices(ask, replies[step], next, asked::reply, asked::pick) }
+                val go = Go(asked.label, ready, next).takeIf { ready || asked.waitsForGo(ask) }
+                Foot(go, { later = true }, onBack = if (step > 0) asked::back else null)
                 AnswerWait(wait)
             }
         }
@@ -122,29 +133,31 @@ private fun KeptNote(text: String) = Text(
 
 // Later is on the first question only; Back leads to it.
 @Composable
-private fun Foot(label: String, ready: Boolean, onNext: () -> Unit, onLater: () -> Unit, onBack: (() -> Unit)?) =
-    Column(verticalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
-        Button(
-            label,
-            onNext,
-            variant = ButtonVariant.Filled,
-            size = ButtonSize.Lg,
-            enabled = ready,
-            fill = true
-        )
+private fun Foot(go: Go?, onLater: () -> Unit, onBack: (() -> Unit)?) =
+    Row(horizontalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
+        val part = Modifier.weight(1f)
         val (other, act) = if (onBack != null) "Back" to onBack else "Later" to onLater
-        Button(other, act, variant = ButtonVariant.Plain, size = ButtonSize.Lg, fill = true)
+        Button(other, act, part, size = ButtonSize.Lg, fill = true)
+        go?.let { Button(it.label, it.act, part, ButtonVariant.Filled, ButtonSize.Lg, enabled = it.ready, fill = true) }
     }
+
+private class Go(val label: String, val ready: Boolean, val act: () -> Unit)
 
 // The answers of a question. Where you pick one, Something else and its field are last. Without answers
 // there is only the field.
 @Composable
-private fun Choices(ask: Ask, reply: Reply, onSend: () -> Unit, onReply: (Reply) -> Unit) {
+private fun Choices(
+    ask: Ask,
+    reply: Reply,
+    onSend: () -> Unit,
+    onReply: (Reply) -> Unit,
+    onPick: (Reply, Ask) -> Unit
+) {
     // Only a tap on Something else brings up the keyboard.
     var tapped by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(Tokens.sp6)) {
         if (ask.options.isNotEmpty()) {
-            Rows(ask, reply, onReply) {
+            Rows(ask, reply, { onPick(it, ask) }) {
                 tapped = true
                 onReply(reply.pickOther(ask.multiSelect))
             }
@@ -158,10 +171,8 @@ private fun Choices(ask: Ask, reply: Reply, onSend: () -> Unit, onReply: (Reply)
 @Composable
 private fun Rows(ask: Ask, reply: Reply, onReply: (Reply) -> Unit, onOther: () -> Unit) {
     val multi = ask.multiSelect
-    Column(
-        if (multi) Modifier else Modifier.selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(Tokens.sp4)
-    ) {
+    val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(Tokens.radiusSheet)).background(palette.groupCard)
+    Column(if (multi) card else card.selectableGroup()) {
         for (o in ask.options) PickRow(o, multi, o.label in reply.picked) { onReply(reply.pick(o.label, multi)) }
         if (ask.hasOther) PickRow(AskOption("Something else"), multi, reply.other, onOther)
     }
@@ -185,7 +196,6 @@ private fun AnswerField(text: String, focused: Boolean, onSend: () -> Unit, onTe
 // One answer: a circle where you pick one, a box where you may pick several. The whole row picks it.
 @Composable
 internal fun PickRow(option: AskOption, multi: Boolean, on: Boolean, onPick: () -> Unit) {
-    val shape = RoundedCornerShape(Tokens.radiusLg)
     val takes = !resting
     val tap = if (multi) {
         Modifier.toggleable(on, takes, Role.Checkbox, onValueChange = { onPick() })
@@ -193,19 +203,20 @@ internal fun PickRow(option: AskOption, multi: Boolean, on: Boolean, onPick: () 
         Modifier.selectable(on, takes, Role.RadioButton, onClick = onPick)
     }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = Tokens.touch).clip(shape)
-            .border(Tokens.hairline, if (on) palette.fg else palette.borderCard, shape).then(tap).padding(Tokens.sp6),
-        horizontalArrangement = Arrangement.spacedBy(Tokens.sp6)
+        Modifier.fillMaxWidth().heightIn(min = Tokens.touch).background(if (on) palette.selected else Color.Transparent)
+            .then(tap).padding(horizontal = Tokens.sp7, vertical = Tokens.sp5),
+        horizontalArrangement = Arrangement.spacedBy(Tokens.sp6),
+        verticalAlignment = if (option.preview.isNullOrEmpty()) Alignment.CenterVertically else Alignment.Top
     ) {
         if (multi) TickMark(on) else RadioMark(on)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Tokens.gapXs)) {
             Text(option.label, style = Type.body.copy(fontWeight = FontWeight.Medium), color = palette.fg)
             if (option.description.isNotEmpty()) Desc(option.description)
-            if (!option.preview.isNullOrEmpty()) {
-                Column(Modifier.heightIn(max = Tokens.scrollMid).verticalScroll(rememberScrollState())) {
-                    CodeBlock(option.preview)
-                }
-            }
+            option.preview?.takeIf { it.isNotEmpty() }?.let { Preview(it) }
         }
     }
 }
+
+@Composable
+private fun Preview(text: String) =
+    Column(Modifier.heightIn(max = Tokens.scrollMid).verticalScroll(rememberScrollState())) { CodeBlock(text) }

@@ -3,6 +3,8 @@ package no.pradhan.agentview.nativeapp.chat.composer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -54,6 +56,7 @@ import no.pradhan.agentview.nativeapp.codex.meetings.Question
 import no.pradhan.agentview.nativeapp.net.ChatEvent
 import no.pradhan.agentview.nativeapp.net.Pending
 import no.pradhan.agentview.nativeapp.ui.AskCard
+import no.pradhan.agentview.nativeapp.ui.AskOpen
 import no.pradhan.agentview.nativeapp.ui.DiffLine
 import no.pradhan.agentview.nativeapp.ui.MAX_DIFF_LINES
 import no.pradhan.agentview.nativeapp.ui.codeWrap
@@ -112,8 +115,9 @@ private fun UnderAsk(
     more?.let {
         Text(
             it,
-            Modifier.align(Alignment.Center).padding(vertical = Tokens.sp4),
-            style = Type.body,
+            Modifier.align(Alignment.CenterStart)
+                .padding(horizontal = Tokens.headPad - Tokens.listPad, vertical = Tokens.sp4),
+            style = Type.subheadline,
             color = palette.fgMuted
         )
     }
@@ -141,6 +145,19 @@ fun PendingAsk(p: Pending, hub: Hub) {
             kept.SaveableStateProvider(p.id) { AskOf(p, hub, auto = false, still = false) }
         }
     }
+}
+
+// A request: open at the foot of its chat, in a card where a list of chats shows it.
+@Composable
+internal fun AskFrame(
+    title: String,
+    meta: String = "",
+    trailing: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) = if (LocalCardChat.current == null) {
+    AskOpen(title, meta = meta, trailing = trailing, content = content)
+} else {
+    AskCard(title, meta = meta, trailing = trailing, content = content)
 }
 
 // still: the title and the buttons of a permission stay on screen, and only what is between them scrolls.
@@ -202,13 +219,13 @@ private fun AllowWays(p: Pending.Permission, hub: Hub, auto: Boolean, close: () 
 @Composable
 private fun PermissionAsk(p: Pending.Permission, hub: Hub, auto: Boolean, still: Boolean) {
     if (remember(p) { ownPage(p) }) {
-        AskCard(p.title, trailing = { MoreWays(p, hub) {} }) { ChangeAsk(p, hub) }
+        AskFrame(p.title, trailing = { MoreWays(p, hub) {} }) { ChangeAsk(p, hub) }
         return
     }
     val open = LocalCardChat.current?.open?.takeIf { p.readFirst }
     var seen by remember(p.id) { mutableStateOf(!p.readFirst) }
     val more = @Composable { MoreWays(p, hub) { close -> if (open == null && seen) AllowWays(p, hub, auto, close) } }
-    AskCard(p.title, trailing = more) {
+    AskFrame(p.title, trailing = more) {
         Column(
             if (still) Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()) else Modifier,
             verticalArrangement = Arrangement.spacedBy(Tokens.sp6)
@@ -232,16 +249,17 @@ private fun Decision(
     val chat = LocalCardChat.current?.id
     val wait = rememberAnswerWait(hub)
     val can = wait == null
-    Column(verticalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
         val allow = { hub.permission(p, true, chat = chat, read = p.readFirst) }
         val deny = { hub.deny(p, chat) }
+        val half = Modifier.weight(1f)
         if (p.readFirst && onOpen == null) {
-            Primary("Deny", can, deny)
             val ready = seen && can
-            Button("Allow", allow, variant = ButtonVariant.Danger, size = ButtonSize.Lg, enabled = ready, fill = true)
+            Button("Allow", allow, half, ButtonVariant.Danger, ButtonSize.Lg, enabled = ready, fill = true)
+            Box(half) { Primary("Deny", can, deny) }
         } else {
-            if (onOpen != null) Primary("Open", onClick = onOpen) else Primary("Allow", can, allow)
-            Secondary("Deny", can, deny)
+            Box(half) { Secondary("Deny", can, deny) }
+            Box(half) { if (onOpen != null) Primary("Open", onClick = onOpen) else Primary("Allow", can, allow) }
         }
     }
     AnswerWait(wait)

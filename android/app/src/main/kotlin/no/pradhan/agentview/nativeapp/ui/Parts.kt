@@ -1,10 +1,14 @@
 package no.pradhan.agentview.nativeapp.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -16,6 +20,7 @@ import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.MoreRow
 import io.github.anshuman13.tilework.Panel
 import io.github.anshuman13.tilework.Text
+import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
 
@@ -45,6 +50,26 @@ fun AskCard(
             color = if (muted) palette.fgMuted else palette.fg
         )
         if (meta.isNotEmpty()) Text(meta, style = Type.body, color = palette.fgMuted)
+        trailing?.invoke()
+    }
+    content()
+}
+
+// The same without its card, where the request has the foot of a page to itself.
+@Composable
+fun AskOpen(
+    title: String,
+    modifier: Modifier = Modifier,
+    meta: String = "",
+    trailing: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) = Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Tokens.sp6)) {
+    val inset = Tokens.headPad - Tokens.listPad
+    if (meta.isNotEmpty()) {
+        Text(meta, Modifier.padding(start = inset), style = Type.subheadline, color = palette.fgMuted)
+    }
+    Row(Modifier.padding(start = inset), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = Type.headline, color = palette.fgStrong)
         trailing?.invoke()
     }
     content()

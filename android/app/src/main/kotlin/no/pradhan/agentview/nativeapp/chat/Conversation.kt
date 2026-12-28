@@ -26,6 +26,7 @@ import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.readingDensity
+import no.pradhan.agentview.nativeapp.app.away.AwayOverBox
 import no.pradhan.agentview.nativeapp.app.away.rememberMacAway
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.runInTerminal
@@ -137,6 +138,7 @@ private fun Modifier.unseen() = layout { box, limits ->
 // Between the messages and the box: what stands still, what runs and what waits to be sent.
 @Composable
 private fun ColumnScope.OverBox(hub: Hub, talk: ChatTalk, asks: Boolean, withChats: Boolean) {
+    AwayOverBox(hub)
     if (talk.live.stalled) Stalled(hub)
     val run by hub.store.state.select { st -> activeRun(st.runs, st.shownId) }
     run?.let { if (it.kind == "job" && it.review == "pending") RunReview(hub, it) }

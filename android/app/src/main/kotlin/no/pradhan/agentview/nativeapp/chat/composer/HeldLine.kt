@@ -12,9 +12,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.OneLine
+import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
@@ -22,12 +24,19 @@ import no.pradhan.agentview.nativeapp.app.hub.HeldAnswer
 
 // One line over the box: what it says, and at its end what you can do. Every such line looks like this.
 @Composable
-internal fun LineOverBox(text: String, modifier: Modifier = Modifier, action: @Composable RowScope.() -> Unit) = Row(
+internal fun LineOverBox(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: String? = null,
+    tint: Color = palette.fgMuted,
+    action: @Composable RowScope.() -> Unit
+) = Row(
     modifier.fillMaxWidth().heightIn(min = Tokens.touch).clip(RoundedCornerShape(Tokens.radiusSheet))
         .background(palette.groupCard).padding(start = Tokens.sp7, end = Tokens.sp4),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(Tokens.sp4)
 ) {
+    icon?.let { TileworkIcon(it, null, Tokens.icon, tint = tint) }
     OneLine(text, Modifier.weight(1f), style = Type.subheadline, color = palette.fg, inRow = true, lines = 2)
     action()
 }

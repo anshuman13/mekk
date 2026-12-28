@@ -27,7 +27,7 @@ enum class Tab(val route: String, val label: String, val part: Part) {
     Projects(listRoute("projects"), "Projects", Part.Mordin),
     Sessions("sessions", "Sessions", Part.Code),
     Pulls(PULLS_ROUTE, "Pull requests", Part.Code),
-    Folders("folders", "Folders", Part.Code)
+    Folders("folders", "All projects", Part.Code)
 }
 
 // The conversation with Mordin.

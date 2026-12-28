@@ -26,6 +26,7 @@ import io.github.anshuman13.tilework.PropPanel
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
+import no.pradhan.agentview.nativeapp.app.away.rememberMacAway
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.jumpTo
 import no.pradhan.agentview.nativeapp.app.hub.mute
@@ -226,7 +227,10 @@ private fun modelOf(s: SessionInfo): String? = s.model?.ifEmpty { null }?.let { 
 private fun Stand(hub: Hub, live: LiveChat, session: SessionInfo?, build: BuildHead?, onModel: () -> Unit) {
     val run = build?.takeIf { it.view != null || it.run.state != "done" }?.run
     val rested by hub.store.state.select { restedLine(it.events) }
-    val status = if (run != null) {
+    val macAway = rememberMacAway(hub)
+    val status = if (macAway) {
+        StatusLine("No answer", ChatTone.Failed)
+    } else if (run != null) {
         buildStand(run, live, session)
     } else {
         statusLine(live, session).let { if (it == IDLE) rested else it }

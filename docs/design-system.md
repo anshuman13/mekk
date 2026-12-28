@@ -223,9 +223,10 @@ Every public composable in `nativeapp/ui/`. The rest is Tilework's.
 - `NotLoaded`, `RetryLoad`: what could not load, with why and Retry, or its Retry alone. While the Mac does not answer they
   leave both out (`LocalAway`), as the line over the page says it, and load again when it is back
 - `LoadState`: one page request as `Loading`, `ErrorState` or a retry line over data already there
+- `AskOpen`: a request at the foot of its session, without a card: the title, what it is about and its buttons
 - `AskCard`: the card a chat asks with: a permission, a plan, a question, a block or a review of changes
 
-Elsewhere: `RowCardView` (`codex/thread/`) is Mordin's sentence with a `Panel` under it, `ui/PageParts.kt` has the header, texts and foot buttons of a page about one thing, and `HeldLine` is what
+Elsewhere: `RowCardView` (`codex/thread/`) is Mordin's sentence with a `Panel` under it, `ui/PageParts.kt` has the header, texts and foot buttons of a page about one thing, `LineOverBox` is one line over the box with its button, and `HeldLine` is what
 you answered, in the place of its card, with Undo for 5 seconds.
 
 ### Worked example: Library page
