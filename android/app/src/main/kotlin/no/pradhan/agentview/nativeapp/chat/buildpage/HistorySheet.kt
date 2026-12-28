@@ -19,7 +19,6 @@ import io.github.anshuman13.tilework.Sheet
 import io.github.anshuman13.tilework.TimelineRow
 import io.github.anshuman13.tilework.keepScrollInside
 import no.pradhan.agentview.nativeapp.app.hub.buildHistory
-import no.pradhan.agentview.nativeapp.chat.sheetHeight
 import no.pradhan.agentview.nativeapp.codex.clock
 import no.pradhan.agentview.nativeapp.codex.thread.sameDay
 import no.pradhan.agentview.nativeapp.codex.weekdayDate
@@ -27,6 +26,7 @@ import no.pradhan.agentview.nativeapp.net.BuildDecision
 import no.pradhan.agentview.nativeapp.net.EngineBuild
 import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
+import no.pradhan.agentview.nativeapp.ui.sheetHeight
 
 // What the engine did and why, newest first. A line about a task opens it.
 @Composable

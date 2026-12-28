@@ -1,11 +1,7 @@
 package no.pradhan.agentview.nativeapp.chat.transcript
 
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.provider.AlarmClock
-import android.util.LruCache
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -29,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -37,8 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.withStyle
 import io.github.anshuman13.tilework.Badge
@@ -61,17 +54,14 @@ import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.plural
 import io.github.anshuman13.tilework.rememberCopyText
 import io.github.anshuman13.tilework.well
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import no.pradhan.agentview.nativeapp.app.hub.Hub
-import no.pradhan.agentview.nativeapp.app.hub.image
 import no.pradhan.agentview.nativeapp.app.hub.stopTask
 import no.pradhan.agentview.nativeapp.app.sketchLink
 import no.pradhan.agentview.nativeapp.chat.agents.Agent
 import no.pradhan.agentview.nativeapp.chat.agents.agentSummary
 import no.pradhan.agentview.nativeapp.chat.composer.DiffView
-import no.pradhan.agentview.nativeapp.chat.sheetHeight
+import no.pradhan.agentview.nativeapp.chat.transcript.pictures.SketchOpened
 import no.pradhan.agentview.nativeapp.chat.work.RestOfOutput
 import no.pradhan.agentview.nativeapp.chat.work.StepOutputs
 import no.pradhan.agentview.nativeapp.chat.work.Whole
@@ -80,6 +70,7 @@ import no.pradhan.agentview.nativeapp.net.ChatEvent
 import no.pradhan.agentview.nativeapp.ui.codeWrap
 import no.pradhan.agentview.nativeapp.ui.lineDiff
 import no.pradhan.agentview.nativeapp.ui.select
+import no.pradhan.agentview.nativeapp.ui.sheetHeight
 import no.pradhan.agentview.nativeapp.workspace.CopyPathItems
 import no.pradhan.agentview.nativeapp.workspace.highlight
 import no.pradhan.agentview.nativeapp.workspace.isSketchPath
@@ -89,50 +80,7 @@ import no.pradhan.agentview.nativeapp.workspace.sketchTitle
 
 private val pretty = Json { prettyPrint = true }
 
-private const val BITMAP_CACHE_SIZE = 24
-private const val IMAGE_MAX_PX = 1080
 private const val SHOWN_STEPS = 3
-private val bitmaps = LruCache<String, Bitmap>(BITMAP_CACHE_SIZE)
-
-@Composable
-fun ChatImage(hub: Hub, chat: String, path: String) {
-    val key = "$chat\n$path"
-    val bmp by produceState(bitmaps.get(key), key) {
-        if (value == null) {
-            value = withContext(Dispatchers.Default) {
-                hub.image(chat, path)?.let { decodeSampled(it, IMAGE_MAX_PX) }?.also { bitmaps.put(key, it) }
-            }
-        }
-    }
-    val b = bmp
-    if (b != null) {
-        Image(
-            b.asImageBitmap(),
-            path,
-            Modifier.fillMaxWidth().heightIn(max = Tokens.imageMax).clip(RoundedCornerShape(Tokens.radiusSm)),
-            contentScale = ContentScale.Fit,
-            alignment = Alignment.CenterStart
-        )
-    } else {
-        Text(
-            "Image: ${path.substringAfterLast('/')}",
-            style = Type.footnote,
-            color = palette.fgMuted,
-            modifier = Modifier.background(
-                palette.surface,
-                RoundedCornerShape(Tokens.radiusSm)
-            ).padding(horizontal = Tokens.sp4, vertical = Tokens.sp2)
-        )
-    }
-}
-
-fun decodeSampled(bytes: ByteArray, maxWidth: Int): Bitmap? {
-    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
-    var sample = 1
-    while (o.outWidth / (sample * 2) >= maxWidth) sample *= 2
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-}
 
 @Composable
 private fun toneColor(t: Tone) = if (t == Tone.Agent) palette.fgMuted else palette.fgMuted

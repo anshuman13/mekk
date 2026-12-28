@@ -1,4 +1,4 @@
-package no.pradhan.agentview.nativeapp.chat.transcript
+package no.pradhan.agentview.nativeapp.chat.transcript.pictures
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement

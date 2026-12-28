@@ -107,3 +107,12 @@ fun decodeSharp(bytes: ByteArray): Bitmap? {
     }
     return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
 }
+
+// As small as it may be at this width.
+fun decodeSampled(bytes: ByteArray, maxWidth: Int): Bitmap? {
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+    var sample = 1
+    while (o.outWidth / (sample * 2) >= maxWidth) sample *= 2
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+}

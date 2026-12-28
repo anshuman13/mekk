@@ -33,10 +33,10 @@ import no.pradhan.agentview.nativeapp.app.hub.chatView
 import no.pradhan.agentview.nativeapp.chat.agents.Agent
 import no.pradhan.agentview.nativeapp.chat.old.FoundIn
 import no.pradhan.agentview.nativeapp.chat.old.FoundMessage
-import no.pradhan.agentview.nativeapp.chat.sheetHeight
 import no.pradhan.agentview.nativeapp.chat.work.StepOutputs
 import no.pradhan.agentview.nativeapp.ui.Markdown
 import no.pradhan.agentview.nativeapp.ui.select
+import no.pradhan.agentview.nativeapp.ui.sheetHeight
 
 // The steps behind one quiet line of the chat, as a page over the chat, which stays where it was. A step opens in place
 // to its input and output.

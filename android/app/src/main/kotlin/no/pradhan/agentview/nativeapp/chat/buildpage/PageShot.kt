@@ -46,9 +46,9 @@ import no.pradhan.agentview.nativeapp.chat.design.Spot
 import no.pradhan.agentview.nativeapp.chat.design.WebFrame
 import no.pradhan.agentview.nativeapp.chat.design.designHtml
 import no.pradhan.agentview.nativeapp.chat.design.isDarkApp
-import no.pradhan.agentview.nativeapp.chat.transcript.decodeSampled
 import no.pradhan.agentview.nativeapp.net.ApiError
 import no.pradhan.agentview.nativeapp.ui.NotLoaded
+import no.pradhan.agentview.nativeapp.ui.decodeSampled
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.workspace.SKETCH_WIDE
 import no.pradhan.agentview.nativeapp.workspace.widePage

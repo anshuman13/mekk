@@ -48,6 +48,7 @@ import no.pradhan.agentview.nativeapp.chat.composer.Part
 import no.pradhan.agentview.nativeapp.chat.composer.markName
 import no.pradhan.agentview.nativeapp.chat.composer.sentFiles
 import no.pradhan.agentview.nativeapp.chat.composer.userParts
+import no.pradhan.agentview.nativeapp.chat.transcript.pictures.ChatPictures
 import no.pradhan.agentview.nativeapp.ui.LocalFoundQuery
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -121,11 +122,17 @@ private fun Said(hub: Hub, chat: String, it: Item.User, modifier: Modifier = Mod
     val sent = remember(it.text) { sentFiles(it.text) }
     val gap = Arrangement.spacedBy(Tokens.sp4)
     Column(verticalArrangement = gap) { Parts(hub, chat, it, userParts(sent.words)) }
-    if (sent.line != null) {
+    // Photos stand in their row at once; other files wait behind the line.
+    val photos = sent.files.filterIsInstance<Part.Image>()
+    val files = sent.files.filterIsInstance<Part.File>()
+    if (photos.isNotEmpty()) {
+        ChatPictures(hub, chat, photos.map { p -> p.path }, Tokens.sp8, Modifier.padding(top = Tokens.sp4))
+    }
+    if (sent.line != null && files.isNotEmpty()) {
         var open by rememberSaveable(it.id) { mutableStateOf(false) }
         Text(sent.line, Modifier.clickable { open = !open }, style = Type.body, color = palette.fgMuted)
         if (open) {
-            Column(Modifier.padding(top = Tokens.sp4), verticalArrangement = gap) { Parts(hub, chat, it, sent.files) }
+            Column(Modifier.padding(top = Tokens.sp4), verticalArrangement = gap) { Parts(hub, chat, it, files) }
         }
     }
 }
@@ -134,7 +141,10 @@ private fun Said(hub: Hub, chat: String, it: Item.User, modifier: Modifier = Mod
 private fun Parts(hub: Hub, chat: String, it: Item.User, parts: List<Part>) = parts.forEachIndexed { i, p ->
     when (p) {
         is Part.Text -> FoldText("${it.id}:$i", p.text, if (it.sending) palette.fgMuted else palette.fg)
-        is Part.Image -> ChatImage(hub, chat, p.path)
+        is Part.Image -> if (parts.getOrNull(i - 1) !is Part.Image) {
+            val run = parts.drop(i).takeWhile { it is Part.Image }
+            ChatPictures(hub, chat, run.map { (it as Part.Image).path }, Tokens.sp8)
+        }
         is Part.File -> Text(markName(p.path), style = Type.footnote, color = palette.fgMuted)
     }
 }

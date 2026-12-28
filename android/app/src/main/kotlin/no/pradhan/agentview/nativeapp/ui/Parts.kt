@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.MoreRow
 import io.github.anshuman13.tilework.Panel
@@ -62,3 +64,9 @@ fun openLink(): (String) -> Unit {
     val uri = LocalUriHandler.current
     return { url -> runCatching { uri.openUri(url) } }
 }
+
+// How high the body of a full sheet is.
+@Composable
+internal fun sheetHeight() = LocalConfiguration.current.screenHeightDp.dp * SHEET_SHARE
+
+private const val SHEET_SHARE = 0.8f

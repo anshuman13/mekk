@@ -47,13 +47,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.designFile
-import no.pradhan.agentview.nativeapp.chat.transcript.decodeSampled
 import no.pradhan.agentview.nativeapp.net.ApiError
 import no.pradhan.agentview.nativeapp.net.DesignDifference
 import no.pradhan.agentview.nativeapp.net.DesignScreen
 import no.pradhan.agentview.nativeapp.net.acceptAct
 import no.pradhan.agentview.nativeapp.net.backAct
 import no.pradhan.agentview.nativeapp.ui.NotLoaded
+import no.pradhan.agentview.nativeapp.ui.decodeSampled
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 
 private const val PICTURE_PX = 1280

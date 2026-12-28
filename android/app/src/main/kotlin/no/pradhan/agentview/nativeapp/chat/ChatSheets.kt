@@ -19,9 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonVariant
@@ -43,6 +41,7 @@ import no.pradhan.agentview.nativeapp.codex.memory.MemorySheet
 import no.pradhan.agentview.nativeapp.net.LiveChat
 import no.pradhan.agentview.nativeapp.net.SessionInfo
 import no.pradhan.agentview.nativeapp.sessions.renameTitle
+import no.pradhan.agentview.nativeapp.ui.sheetHeight
 import no.pradhan.agentview.nativeapp.workspace.FileScreen
 
 @Composable
@@ -154,8 +153,3 @@ internal fun RenameSheet(current: String, onSave: (String) -> Unit, onDismiss: (
 }
 
 private const val TITLE_MAX = 120
-
-@Composable
-internal fun sheetHeight() = LocalConfiguration.current.screenHeightDp.dp * SHEET_SHARE
-
-private const val SHEET_SHARE = 0.8f

@@ -74,7 +74,8 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
   it back when it loads the chat (`server/src/session/stops.ts`)
 - Two or more files at the end of a sent message are one muted line under the words, "8 photos" or "2 files" (`sent-files.json`). On the
   Mac its tooltip has their names, on the phone a tap shows them. Any other file shows as its icon and name, with the whole path in its
-  tooltip, and a photo on the phone as itself. The text that was sent keeps the paths
+  tooltip. On the phone photos stand in a row to swipe, and so do pictures and sketches the chat opened after each other
+  (`transcript/pictures/`). The text that was sent keeps the paths
 - **By keyboard** (`transcript/marked.rs`): ⌥↑ marks the nearest line that opens and ⌥↑ and ⌥↓ go from one to the next, Enter or Space opens
   and closes it, and Escape or typing goes back to the box without stopping the turn, also when Escape is held. An open
   request gets the keys on Escape while the box is empty. The mark stays on its line while an

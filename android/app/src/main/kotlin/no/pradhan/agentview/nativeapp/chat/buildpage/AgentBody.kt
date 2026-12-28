@@ -38,7 +38,6 @@ import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.chat.agents.AgentBody
 import no.pradhan.agentview.nativeapp.chat.agents.agentWork
 import no.pradhan.agentview.nativeapp.chat.running.doingNow
-import no.pradhan.agentview.nativeapp.chat.sheetHeight
 import no.pradhan.agentview.nativeapp.chat.transcript.ChatView
 import no.pradhan.agentview.nativeapp.chat.transcript.FoldRow
 import no.pradhan.agentview.nativeapp.chat.transcript.FoldSheet
@@ -55,6 +54,7 @@ import no.pradhan.agentview.nativeapp.net.BuildActs
 import no.pradhan.agentview.nativeapp.net.EngineBuild
 import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.select
+import no.pradhan.agentview.nativeapp.ui.sheetHeight
 
 // The chat of a task's or step's agent: what it did, newest at the foot, with how it stands under it. An older try is
 // picked above.

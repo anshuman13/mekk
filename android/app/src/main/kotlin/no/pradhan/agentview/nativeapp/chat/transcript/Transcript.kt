@@ -82,6 +82,8 @@ import no.pradhan.agentview.nativeapp.chat.old.FoundList
 import no.pradhan.agentview.nativeapp.chat.old.FoundMessage
 import no.pradhan.agentview.nativeapp.chat.old.OpenAtFound
 import no.pradhan.agentview.nativeapp.chat.running.waitedCommand
+import no.pradhan.agentview.nativeapp.chat.transcript.pictures.ChatPictures
+import no.pradhan.agentview.nativeapp.chat.transcript.pictures.pictureRuns
 import no.pradhan.agentview.nativeapp.chat.transcript.reply.Reply
 import no.pradhan.agentview.nativeapp.chat.transcript.reply.ReplyInfo
 import no.pradhan.agentview.nativeapp.chat.work.StepOutputs
@@ -133,6 +135,7 @@ fun Transcript(
                 (it is FoldRow.Fold && (it.words.text.isNotEmpty() || it.thought.isNotEmpty()))
         }
     }
+    val pictures = remember(list) { pictureRuns(list.asReversed()) }
     val fresh = remember(chatId) { FreshReplies() }
     remember(items) { fresh.update(items) }
     val seen = rememberSeen(hub, chatId)
@@ -254,7 +257,7 @@ fun Transcript(
                     hub, chatId, cwd, running, canFork, fresh, aloud, onOpenAgent, onOpenSteps, learned,
                     finds.found.value, view.days, view.docCards, if (canRewind) view.rewinds else emptyMap(),
                     view.answers, view.openAnswer, view.lastReply,
-                    if (works || view.part) emptyList() else view.finished
+                    if (works || view.part) emptyList() else view.finished, pictures
                 )
             )
             if (earlier > 0 && !loads) {
@@ -321,7 +324,8 @@ private data class RowsAbout(
     val answers: Set<String>,
     val openAnswer: String?,
     val lastReply: String?,
-    val finished: List<String>
+    val finished: List<String>,
+    val pictures: Map<String, List<String>>
 )
 
 private fun LazyListScope.transcriptRows(list: List<FoldRow>, newKey: String?, about: RowsAbout) {
@@ -330,20 +334,33 @@ private fun LazyListScope.transcriptRows(list: List<FoldRow>, newKey: String?, a
             it::class
         } ?: r::class
     }) { i, r ->
-        Column(Modifier.gap(gapAbove(list.getOrNull(i + 1), r))) {
-            about.days[r.key]?.let { DayDivider(it) }
-            if (r.key == newKey) NewLine()
-            when (r) {
-                is FoldRow.Fold -> TaskLines(about.hub, r, about.cwd, about.running && r.last, about.onOpenSteps)
-                is FoldRow.Row -> SaidRow(about, r.it)
-            }
-            if (i == 0) {
-                if (about.finished.isNotEmpty()) {
-                    FinishedThings(about.finished)
-                }
-                LearnedLines(about.hub, about.learned)
+        TranscriptRow(about, list.getOrNull(i + 1), r, i == 0, r.key == newKey)
+    }
+}
+
+@Composable
+private fun TurnEnd(about: RowsAbout) {
+    if (about.finished.isNotEmpty()) FinishedThings(about.finished)
+    LearnedLines(about.hub, about.learned)
+}
+
+@Composable
+private fun TranscriptRow(about: RowsAbout, older: FoldRow?, r: FoldRow, newest: Boolean, isNew: Boolean) {
+    val pictures = about.pictures[r.key]
+    // The row of the first one has them all.
+    val drawn = pictures?.isEmpty() == true
+    Column(Modifier.gap(if (drawn) null else gapAbove(older, r))) {
+        about.days[r.key]?.let { DayDivider(it) }
+        if (isNew) NewLine()
+        when (r) {
+            is FoldRow.Fold -> TaskLines(about.hub, r, about.cwd, about.running && r.last, about.onOpenSteps)
+            is FoldRow.Row -> if (pictures == null) {
+                SaidRow(about, r.it)
+            } else if (!drawn) {
+                ChatPictures(about.hub, about.chatId, pictures, Tokens.listPad)
             }
         }
+        if (newest) TurnEnd(about)
     }
 }
 
