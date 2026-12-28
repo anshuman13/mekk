@@ -237,7 +237,7 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
     and Looks right, also for a screen that waits to go back. A picture that is missing says why, and a comparison that
     stopped has Try again
 - **Waiting messages** (`waiting/`, `queue-strip.json`): the next one is a line above the box, "Next: ...", with how many
-  wait or what they wait for (Send now, or the time a usage limit resets), Send now and a menu with Change it, which brings the
+  wait or what they wait for (Send now, or the time a usage limit resets), Send now as an icon and a menu with Change it, which brings the
   words back to the box, and Remove. A click opens Waiting messages
   (`waiting/page.rs`) in the place of the conversation, which moves to the right: all of them in the order they are read.
   A click on one reads and changes it where it stands; its files stay. Remove and Remove all offer Undo for 8 seconds. One the
@@ -325,7 +325,7 @@ the agents and memory lists, a running subagent's progress and the context panel
   counts Sessions uses, and opens the Chats sheet. While you scroll down or type the line shows only when something
   needs you. A tap on the line that says what runs now opens All work too
 - **Waiting messages** (`chat/waiting/`, `shared/fixtures/queue-strip.json`): the next one is a line between the running
-  line and the box, as on the Mac, with Send now except while the chat compacts. A tap opens the page Waiting messages:
+  line and the box, as on the Mac, with the icon Send now except while the chat compacts. A tap opens the page Waiting messages:
   a tap on one opens a sheet to read, change or remove it, and Remove all is at the top. Both removals offer Undo. A
   message written while the Mac is away waits here too, last, with "Goes when Studio is back" and Undo, which puts it back
   in the box. It goes to the Mac it was written for, also while you use another one or the app is closed. One the Mac

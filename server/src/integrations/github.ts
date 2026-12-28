@@ -149,10 +149,11 @@ function refresh(cwd: string) {
   return p;
 }
 
-export function listPrs(cwd: string, fresh = false): Promise<PullRequest[]> {
+// old: how long a list is good before it is read again.
+export function listPrs(cwd: string, fresh = false, old = 30_000): Promise<PullRequest[]> {
   const hit = lists.get(repoKey(cwd));
   if (fresh || !hit) return refresh(cwd);
-  if (Date.now() - hit.at > 30_000)
+  if (Date.now() - hit.at > old)
     refresh(cwd).catch(() => {
       // The cached list is served; a failed refresh is tried again on the next call.
     });
@@ -176,9 +177,9 @@ const closed = new Map<string, { at: number; prs: PullRequest[] }>();
 const CLOSED_FOR = 5 * 60_000;
 
 // Your own that were merged or closed last.
-export async function closedPrs(cwd: string, fresh = false): Promise<PullRequest[]> {
+export async function closedPrs(cwd: string, fresh = false, old = CLOSED_FOR): Promise<PullRequest[]> {
   const hit = closed.get(repoKey(cwd));
-  if (hit && !fresh && Date.now() - hit.at < CLOSED_FOR) return hit.prs;
+  if (hit && !fresh && Date.now() - hit.at < old) return hit.prs;
   const flags = ['--author', '@me', '--state', 'closed', '--limit', MOST_CLOSED];
   const out = JSON.parse(await gh(cwd, 'pr', 'list', '--json', CLOSED, ...flags)) as ClosedPull[];
   const prs = out.map((p) => ({

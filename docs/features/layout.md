@@ -301,7 +301,7 @@ that the question showed. It sends nothing when either changed, or when another 
 follows is in `~/.mekk/deploys.json` (`deploy/follow.ts`).
 
 **Pull requests** is one list for the projects of all open sessions and of those you used in the last 30 days (`GET /api/gh/pulls`, `server/src/integrations/pulls/all.ts`).
-It is read when the app starts, every 10 minutes and when the page opens, so the number in the sidebar is right before that. The server says where each one stands, so both apps show the same groups. Under Needs you: Needs your review, Stopped (your own
+It is read when the app starts, each hour and when the page opens, so the sidebar has its number from the start. GitHub is asked again after 5 minutes for a project with an open session and after an hour for the rest, or when you change something here. The server says where each one stands, so both apps show the same groups. Under Needs you: Needs your review, Stopped (your own
 with conflicts, failed checks or a request for changes, with the reason in red) and Ready to merge. Under Waiting: Waiting for others,
 Between others, and Done with your own that were merged or closed last, folded. The filter leaves out projects, and the plus opens the
 form of a new pull request for the open session's branch. Without GitHub the page says so with Try again, and a `gh` setup error

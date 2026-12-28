@@ -2,12 +2,15 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { PullGroup, PullList, PullRequest, PullRow } from '../../../../shared/protocol.js';
-import { DAY } from '../../../../shared/time.js';
+import { DAY, HOUR, MIN } from '../../../../shared/time.js';
 import { listAll } from '../../agent/allChats.js';
 import { closedPrs, listPrs, repoKey } from '../github.js';
 
 const MOST_DONE = 10;
 const RECENT = 30 * DAY;
+// How long a list is good, so that GitHub is not asked often. One that you change here is forgotten at once.
+const OPEN_FOR = 5 * MIN;
+const RECENT_FOR = HOUR;
 
 // Where it stands, and why it stopped.
 export function groupOf(p: PullRequest): { group: PullGroup; why?: string } {
@@ -40,13 +43,15 @@ export async function allPulls(open: string[], recent: string[], fresh: boolean)
   const errors: string[] = [];
   const told = new Set(open.map(repoKey));
   const read = projectsOf([...open, ...recent]).map(async (project) => {
+    const isOpen = told.has(repoKey(project.dir));
+    const how = [fresh && isOpen, isOpen ? OPEN_FOR : RECENT_FOR] as const;
     try {
-      const [prs, done] = await Promise.all([listPrs(project.dir, fresh), closedPrs(project.dir, fresh)]);
+      const [prs, done] = await Promise.all([listPrs(project.dir, ...how), closedPrs(project.dir, ...how)]);
       const row = (p: PullRequest): PullRow => ({ ...p, dir: project.dir, project: project.name, ...groupOf(p) });
       return { project, rows: [...prs, ...done].map(row) };
     } catch (err) {
       // A folder that is not on GitHub has none.
-      if (noRemote(err) || !told.has(repoKey(project.dir))) return null;
+      if (noRemote(err) || !isOpen) return null;
       errors.push((err as Error).message);
       return { project, rows: [] };
     }

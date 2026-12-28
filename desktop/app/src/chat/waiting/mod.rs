@@ -8,7 +8,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use regex::Regex;
 use serde_json::{Value, json};
-use tilework_gpui::Button;
+use tilework_gpui::{Button, IconButton};
 
 use super::account;
 use crate::protocol::{ChatEvent, ClientMessage, Sending, SessionInfo};
@@ -326,8 +326,8 @@ impl Render for Waiting {
         let (id, compacting) = (first.id.clone(), self.compacting);
         let send = first.actions(compacting).contains(&"send_now").then(|| {
             let id = id.clone();
-            Button::new("waiting-send-now", "Send now")
-                .quiet()
+            IconButton::new("waiting-send-now", "Send now", "send")
+                .tip("Send now")
                 .on_click(cx.listener(move |w, _, _, cx| {
                     cx.stop_propagation();
                     w.send_now(&id, cx);

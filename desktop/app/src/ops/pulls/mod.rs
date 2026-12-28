@@ -38,7 +38,7 @@ actions!(pulls, [Back]);
 
 const CONTEXT: &str = "Pulls";
 // How often the list is read while another page shows.
-const LOOKS: Duration = Duration::from_secs(600);
+const LOOKS: Duration = Duration::from_secs(3600);
 
 pub fn init(cx: &mut App) {
     cx.bind_keys([
