@@ -70,7 +70,8 @@ val SYNCED_FIELDS = mapOf(
     "runs" to listOf("job_id", "started_at", "finished_at", "status", "output", "cost"),
     "briefs" to listOf("kind", "text", "rows", "from_at", "to_at"),
     "thread" to listOf(
-        "kind", "text", "at", "state", "step", "answer", "sources", "error", "until", "tries", "item_id", "note"
+        "kind", "text", "at", "state", "step", "answer", "sources", "error", "until", "tries", "item_id", "note",
+        "about"
     ),
 )
 

@@ -133,6 +133,8 @@ pub struct Home {
     // Needs you shows in place of Home, and the room it has.
     on_needs: bool,
     pub room: Pixels,
+    // Mordin's conversation, under the one that shows.
+    pub ask: Option<AnyView>,
     inbox: inbox::Inbox,
     // Your own words for a session that asks.
     words: Entity<TextareaState>,
@@ -255,6 +257,7 @@ impl Home {
             view: View::Now,
             on_needs: false,
             room: px(1200.),
+            ask: None,
             inbox,
             words,
             late_shut: false,

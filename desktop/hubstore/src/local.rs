@@ -302,8 +302,13 @@ impl LocalStore {
     }
 
     pub fn edit_row(&self, name: &str, row: &Row, patch: &Row, now: i64) -> Result<(), String> {
+        // The table refuses a new row without these.
+        let mut new = row.clone();
+        for k in ["version", "deleted"] {
+            new.entry(k).or_insert(json!(0));
+        }
         self.swap(name, text(row, "profile"), text(row, "id"), |local| {
-            edited(local.unwrap_or(row), patch, now)
+            edited(local.unwrap_or(&new), patch, now)
         })
     }
 

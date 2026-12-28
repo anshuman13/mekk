@@ -1,9 +1,13 @@
-// The foot of the window and the open session that floats over a page. On Mordin's pages the button opens his conversation.
+// The foot of the window and the open session that floats over a page. Mordin's pages have his box in place of the foot.
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use hubstore::sync::text;
+
 use super::{FloatChat, HideChat, Shell, ShowFullChat};
 use crate::chat;
+use crate::hub::ask::About;
+use crate::hub::rows::key;
 use crate::shell::FindInChat;
 use crate::sidebar::{Page, parts};
 use crate::theme::kit::Tip as _;
@@ -22,14 +26,41 @@ impl Shell {
         self.dock && self.page != Page::Chat && self.page != Page::Away
     }
 
-    // The chat's button: on a page of Mordin his conversation, else the session over the page.
+    // On a page of Mordin his box takes the keys, else the session opens over the page.
     pub(super) fn open_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.page.is_hub() {
-            self.sidebar.update(cx, |s, cx| s.open_page(Page::Mordin, cx));
             self.talk.update(cx, |t, cx| t.focus_field(window, cx));
         } else {
             self.open_dock(window, cx);
         }
+    }
+
+    // What is open on the page, for a question about it.
+    pub(super) fn about(&self, cx: &App) -> Option<About> {
+        let spot = match self.page {
+            Page::Needs => self.home.read(cx).place(),
+            Page::Tasks => self.tasks.read(cx).place(cx),
+            Page::Meetings => self.meetings.read(cx).place(),
+            Page::Wiki => self.wiki.read(cx).place(),
+            _ => return None,
+        };
+        let (kind, table, k) = match (self.page, spot.parts().as_slice()) {
+            (Page::Needs, [k]) => match k.split_once(':')? {
+                ("task", k) => ("task", "items", k.to_owned()),
+                ("after", k) => ("meeting", "meetings", k.to_owned()),
+                _ => return None,
+            },
+            (Page::Tasks, [_, k]) => ("task", "items", (*k).to_owned()),
+            (Page::Meetings, ["meeting" | "part", k, ..]) => ("meeting", "meetings", (*k).to_owned()),
+            (Page::Wiki, ["page", k]) => ("page", "pages", (*k).to_owned()),
+            _ => return None,
+        };
+        let mut rows = self.hub.read(cx).rows(table).iter();
+        let row = rows.find(|r| key(r) == k || text(r, "id") == k)?;
+        Some(About {
+            what: format!("{kind}:{}", text(row, "id")),
+            profile: text(row, "profile").to_owned(),
+        })
     }
 
     pub(super) fn open_dock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -89,7 +120,7 @@ impl Shell {
                 .id("dock")
                 .absolute()
                 .right(tokens::SPACE_12)
-                .bottom(FOOT_H)
+                .bottom(if self.page.is_hub() { tokens::SPACE_12 } else { FOOT_H })
                 .w(width)
                 .h(MOST_H.min(view.height - px(90.)))
                 .flex()
@@ -107,23 +138,15 @@ impl Shell {
 
     // The sessions asked or worked on last, the newest first, by day.
     fn history(&self, cx: &mut Context<Self>) -> Vec<Entry> {
-        let hub = self.page.is_hub();
-        let past = self.sidebar.read(cx).past(hub, HISTORY);
+        let past = self.sidebar.read(cx).past(HISTORY);
         let mut day = String::new();
         let shell = cx.entity();
         let mut entries: Vec<Entry> = past
             .into_iter()
             .map(|(id, title, on)| {
                 let shell = shell.clone();
-                let entry = Entry::new(title, "", move |window, cx| {
-                    shell.update(cx, |s, cx| {
-                        if hub {
-                            s.store.update(cx, |s, cx| s.open_saved(&id, cx));
-                            s.open_dock(window, cx);
-                        } else {
-                            s.sidebar.update(cx, |b, cx| b.open_saved(&id, cx));
-                        }
-                    });
+                let entry = Entry::new(title, "", move |_, cx| {
+                    shell.update(cx, |s, cx| s.sidebar.update(cx, |b, cx| b.open_saved(&id, cx)));
                 });
                 if day == on {
                     return entry;
@@ -132,22 +155,22 @@ impl Shell {
                 entry.group(on)
             })
             .collect();
-        if !hub {
-            let all = Entry::new("All sessions", "", move |_, cx| {
-                shell.update(cx, |s, cx| {
-                    s.sidebar.update(cx, |b, cx| b.open_page(Page::AllChats, cx))
-                });
+        let all = Entry::new("All sessions", "", move |_, cx| {
+            shell.update(cx, |s, cx| {
+                s.sidebar.update(cx, |b, cx| b.open_page(Page::AllChats, cx))
             });
-            entries.push(all.apart());
-        }
+        });
+        entries.push(all.apart());
         entries
     }
 
-    pub(super) fn foot_el(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let hub = self.page.is_hub();
+    pub(super) fn foot_el(&self, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
+        if self.page.is_hub() {
+            return None;
+        }
         let on = self.docked();
         let hover = c.list_hover;
-        let chat = (!matches!(self.page, Page::Chat | Page::Mordin)).then(|| {
+        let chat = (self.page != Page::Chat).then(|| {
             div()
                 .id("foot-chat")
                 .debug_selector(|| "foot-chat".into())
@@ -163,7 +186,7 @@ impl Shell {
                 .when(on, |d| d.bg(c.list_selected).text_color(c.fg_strong))
                 .hover(move |d| d.bg(hover))
                 .child(kit::icon("comment", tokens::ICON, c.fg_muted))
-                .child(if hub { "Ask Mordin" } else { "Chat" })
+                .child("Chat")
                 .on_click(cx.listener(|s, _, window, cx| {
                     if s.docked() {
                         s.hide_chat(&HideChat, window, cx);
@@ -172,8 +195,7 @@ impl Shell {
                     }
                 }))
         });
-        let name = if hub { "Asked before" } else { "Session history" };
-        div()
+        let foot = div()
             .flex()
             .flex_none()
             .items_center()
@@ -183,7 +205,13 @@ impl Shell {
             .pr(tokens::SPACE_8)
             .text_size(tokens::TEXT_SMALL)
             .children(chat)
-            .child(menu::icon("foot-history", "history", name, self.history(cx)))
+            .child(menu::icon(
+                "foot-history",
+                "history",
+                "Session history",
+                self.history(cx),
+            ));
+        Some(foot)
     }
 }
 

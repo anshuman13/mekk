@@ -159,8 +159,11 @@ messages come 50 at a time as you scroll up. Each day starts with its name. The 
 
 ### Mordin's conversation on the desktop
 
-The same thread, as the page Mordin (`desktop/app/src/hub/ask/`). Ask Mordin at the foot of the window opens it from every page of Mordin, and
-⇧⌘Space puts the keys in its field. Chats that other pages start, such as Ask on a Library page, still float over the page.
+The same thread, as the page Mordin (`desktop/app/src/hub/ask/`), and at the foot of every other page of his, on Needs you under the
+request that shows. There it is one line. With the keys in it, which ⇧⌘Space gives it, the messages open over it, up to 40% of the
+window high, and the page above scrolls. Escape or the arrow closes them, and See all opens the page. With a request, task, meeting or
+Library page open the field says "Ask Mordin about this": the text is a question unless you change it, goes to the profile of what is
+open, and carries its type and id in `about`, which the hub reads into the prompt (`readOpen` in `assistant/src/thread/lookup.ts`). Chats that other pages start, such as Ask on a Library page, still float over the page.
 
 - A question, a typed task, a job, a proposed routine, a routine's result and what you told Mordin show as in the [thread](#thread) on the phone.
   A task has Open and Undo, and after Undo Put it back until the page is left. A right click on an answer copies it or opens it as a session

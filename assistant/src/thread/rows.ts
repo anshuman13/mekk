@@ -11,6 +11,8 @@ export type Question = {
   id: string;
   profile: Profile;
   text: string;
+  // What was open in the app when it was asked, such as task:<id>.
+  about: string | null;
   at: number;
   state: string;
   tries: number | null;
@@ -32,7 +34,7 @@ export const DUE = `(state != 'asked' OR COALESCE(until, 0) + ${MIN} <= ?)`;
 export const nextQuestion = (db: Database, profile: Profile) =>
   stmt(
     db,
-    `SELECT id, profile, text, COALESCE(at, updated_at) AS at, state, tries FROM thread WHERE profile = ? AND deleted = 0 AND kind = 'question' AND state IN ('asked', 'answering') AND TRIM(COALESCE(text, '')) != '' AND ${DUE} ORDER BY at, id LIMIT 1`,
+    `SELECT id, profile, text, about, COALESCE(at, updated_at) AS at, state, tries FROM thread WHERE profile = ? AND deleted = 0 AND kind = 'question' AND state IN ('asked', 'answering') AND TRIM(COALESCE(text, '')) != '' AND ${DUE} ORDER BY at, id LIMIT 1`,
   ).get(profile, Date.now()) as Question | null;
 
 const OPEN = ['asked', 'answering', 'waiting'];

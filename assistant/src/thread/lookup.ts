@@ -176,6 +176,15 @@ export function read(db: Database, profile: Profile, type: Kind, id: string, fro
   return text.slice(from, end) + (text.length > end ? `\n\n(More follows. Read on with from ${end}.)` : '');
 }
 
+const OPEN_CHARS = 8000;
+
+// What the app had open, by its type and id. Only what is of the question's own profile is read.
+export function readOpen(db: Database, profile: Profile, about: string | null) {
+  const [, type, id] = /^(task|meeting|page):(.+)$/s.exec(about ?? '') ?? [];
+  const text = id ? read(db, profile, type as Kind, id) : null;
+  return text && `${type} ${id}\n${text.slice(0, OPEN_CHARS)}`;
+}
+
 export function titleOf(db: Database, profile: Profile, type: Kind, id: string) {
   if (type === 'task') {
     const t = tasksOf(db, profile).find((r) => r.id === id);

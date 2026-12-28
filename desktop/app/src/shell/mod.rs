@@ -659,7 +659,6 @@ impl Shell {
                 .detach();
             }),
             cx.subscribe_in(&meetings, window, |s, _, ask: &meetings::AskMordin, window, cx| {
-                s.sidebar.update(cx, |s, cx| s.open_page(Page::Mordin, cx));
                 s.talk.update(cx, |t, cx| match &ask.profile {
                     Some(profile) => t.ask(&ask.words, profile, cx),
                     None => t.type_words(&ask.words, window, cx),
@@ -798,6 +797,11 @@ impl Shell {
             }),
             cx.subscribe_in(&talk, window, |s, _, open: &search::Open, window, cx| {
                 s.open_hit(open, window, cx);
+            }),
+            cx.subscribe_in(&talk, window, |s, _, _: &crate::hub::ask::Leave, window, cx| {
+                if let Some(focus) = s.page_focus(cx) {
+                    focus.focus(window, cx);
+                }
             }),
             cx.subscribe(&talk, |s, _, go: &Go, cx| {
                 let page = go.0;
@@ -1073,7 +1077,7 @@ impl Shell {
             let terminal = self.workspace.read(cx).terminal.clone();
             terminal.update(cx, |t, cx| t.set_open(page == Page::Terminal, window, cx));
         }
-        if left == Page::Mordin {
+        if left.is_hub() {
             self.talk.update(cx, |t, cx| t.left(cx));
         }
         if page == Page::Mordin {
@@ -2397,13 +2401,19 @@ impl Render for Shell {
         let room = wide - side - edge - tokens::SPACE_8 - tokens::LINE * 2.;
         let alone = self.chat_alone();
         let left = room;
+        let within = self.page.is_hub() && self.page != Page::Mordin;
+        let about = self.about(cx);
+        self.talk.update(cx, |t, _| (t.within, t.about) = (within, about));
+        // On Needs you it stands under the one that shows, beside the list.
+        let ask = (within && self.page != Page::Needs).then(|| self.talk.clone());
         let main = match self.page {
             _ if alone => self.transcript.clone().into_any_element(),
             Page::Sketches => self.sketches.clone().into_any_element(),
             Page::AllChats => self.all_chats.clone().into_any_element(),
             Page::Chat => self.transcript.clone().into_any_element(),
             Page::Home | Page::Needs => {
-                self.home.update(cx, |p, _| p.room = left);
+                let ask = (self.page == Page::Needs).then(|| self.talk.clone().into());
+                self.home.update(cx, |p, _| (p.room, p.ask) = (left, ask));
                 self.home.clone().into_any_element()
             }
             Page::Mordin => self.talk.clone().into_any_element(),
@@ -2580,6 +2590,7 @@ impl Render for Shell {
                                     .flex_1()
                                     .min_h_0()
                                     .mr(tokens::SPACE_8)
+                                    .when(foot.is_none(), |d| d.mb(tokens::SPACE_8))
                                     .rounded(tokens::R_CARD)
                                     .border_1()
                                     .border_color(c.border)
@@ -2600,10 +2611,11 @@ impl Render for Shell {
                                                     .child(kit::noted(main, note))
                                                     .children(new_task)
                                                     .children((!alone).then(page_picture::pane).flatten()),
-                                            ),
+                                            )
+                                            .children(ask),
                                     ),
                             )
-                            .child(foot),
+                            .children(foot),
                     )
                     // Over both, so that it is found on either side of the line.
                     .children((side > px(0.)).then(|| self.side_edge(side, cx))),

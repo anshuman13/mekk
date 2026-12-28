@@ -27,6 +27,8 @@ pub enum Scope {
     Page(Page),
     // The Board or Projects, which both open tasks.
     Tasks,
+    // The conversation, which stands on every page of Mordin.
+    Talk,
     // Home and Needs you, which are one view.
     Mordin,
     Sidebar,
@@ -57,6 +59,7 @@ impl Place {
                 Scope::Clock | Scope::Window => true,
                 Scope::Page(p) => self.page == p,
                 Scope::Tasks => self.page.has_board(),
+                Scope::Talk => self.page.is_hub(),
                 Scope::Mordin => matches!(self.page, Page::Home | Page::Needs),
                 Scope::Sidebar => self.sidebar,
             }

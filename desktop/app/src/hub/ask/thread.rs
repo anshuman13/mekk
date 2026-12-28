@@ -200,12 +200,13 @@ fn added(id: &str, profile: &str, values: Value) -> Change {
     Change::added("thread", obj(json!({ "id": id, "profile": profile })), values)
 }
 
-pub fn question(words: &str, profile: &str, now: i64) -> Change {
+// `about`: what was open in the window, as Mordin reads it.
+pub fn question(words: &str, profile: &str, about: Option<String>, now: i64) -> Change {
     let id = uuid::Uuid::new_v4().to_string();
     added(
         &id,
         profile,
-        json!({ "kind": "question", "text": words, "at": now, "state": "asked", "until": null }),
+        json!({ "kind": "question", "text": words, "at": now, "state": "asked", "until": null, "about": about }),
     )
 }
 

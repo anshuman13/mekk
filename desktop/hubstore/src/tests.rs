@@ -309,3 +309,18 @@ fn sync_parks_a_row_on_its_third_reject() {
         [vec!["bad".to_string()], vec!["bad".into()], vec![]]
     );
 }
+
+#[test]
+fn a_new_question_is_kept_and_sent() {
+    let s = store("question");
+    s.sync(|_, _, _| Ok(reply(1, vec![change("pages", "p", 1)]))).unwrap();
+    let new = obj(json!({ "id": "q", "profile": "work" }));
+    s.edit_row(
+        "thread",
+        &new,
+        &obj(json!({ "kind": "question", "text": "Why?" })),
+        1000,
+    )
+    .unwrap();
+    assert_eq!(s.dirty_rows().unwrap().len(), 1);
+}

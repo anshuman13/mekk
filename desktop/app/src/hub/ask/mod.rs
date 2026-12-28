@@ -26,7 +26,6 @@ use super::wiki::AskChat;
 use crate::page_text::PageText;
 use crate::shell::history::{Spot, Top};
 use crate::shell::wake::{self, Every, Scope};
-use crate::sidebar::Page;
 use crate::store::{ASK, Drafts};
 use crate::time::{local, now_ms};
 use rules::is_question;
@@ -34,6 +33,8 @@ use voice::Voice;
 
 // How often the hub is asked for news while something runs.
 const ASKS: Duration = Duration::from_secs(2);
+const HINT: &str = "Ask Mordin, or write a task...";
+const HINT_ABOUT: &str = "Ask Mordin about this";
 // How many messages show, and how many more with each press.
 const SHOWN: usize = 50;
 
@@ -50,6 +51,16 @@ struct Taken {
     changes: Vec<Change>,
 }
 
+// What is open on the page: `task:<id>`, `meeting:<id>` or `page:<id>`, and whose it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct About {
+    pub what: String,
+    pub profile: String,
+}
+
+// The keys go back to the page.
+pub struct Leave;
+
 // Opens a new session with this in its box.
 pub struct StartSession(pub String);
 
@@ -60,6 +71,13 @@ pub struct Talk {
     input: Entity<TextareaState>,
     search: Entity<InputState>,
     finding: bool,
+    // It stands at the foot of another page, whose open item a question is about.
+    pub within: bool,
+    pub about: Option<About>,
+    // The messages show over the box there.
+    unfolded: bool,
+    // The words in the empty field.
+    hint: &'static str,
     // Whether the text is a task or a question, once it was picked.
     mode: Option<Mode>,
     // Only work or personal shows and is asked, None for both.
@@ -83,6 +101,7 @@ impl EventEmitter<Open> for Talk {}
 impl EventEmitter<Go> for Talk {}
 impl EventEmitter<Said> for Talk {}
 impl EventEmitter<StartSession> for Talk {}
+impl EventEmitter<Leave> for Talk {}
 
 impl Talk {
     pub fn new(hub: Entity<Hub>, drafts: Entity<Drafts>, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -90,12 +109,12 @@ impl Talk {
             TextareaState::new(window, cx)
                 .submit_on_enter(true)
                 .auto_grow(1, 8)
-                .placeholder("Ask Mordin, or write a task...")
+                .placeholder(HINT)
         });
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search in what was said"));
         let text = drafts.read(cx).get(ASK).to_owned();
         input.update(cx, |i, cx| i.set_value(text, window, cx));
-        let tick = wake::every(ASKS, Scope::Page(Page::Mordin), cx, |t, cx| {
+        let tick = wake::every(ASKS, Scope::Talk, cx, |t, cx| {
             if thread::is_busy(t.hub.read(cx).rows("thread"), now_ms()) {
                 t.hub.update(cx, |h, cx| h.sync(cx));
             }
@@ -112,6 +131,7 @@ impl Talk {
                     }
                     cx.notify();
                 }
+                InputEvent::Focus => t.unfold(cx),
                 _ => {}
             }),
             cx.subscribe(&search, |_, _, ev: &InputEvent, cx| {
@@ -127,6 +147,10 @@ impl Talk {
             input,
             search,
             finding: false,
+            within: false,
+            about: None,
+            unfolded: false,
+            hint: HINT,
             mode: None,
             side: None,
             off: None,
@@ -141,7 +165,32 @@ impl Talk {
         }
     }
 
-    pub fn focus_field(&self, window: &mut Window, cx: &mut Context<Self>) {
+    fn unfold(&mut self, cx: &mut Context<Self>) {
+        if !self.unfolded {
+            self.unfolded = true;
+            self.scroll.scroll_to_bottom();
+            cx.notify();
+        }
+    }
+
+    fn fold(&mut self, cx: &mut Context<Self>) {
+        self.unfolded = false;
+        self.voice = None;
+        cx.emit(Leave);
+        cx.notify();
+    }
+
+    // On another page there is no button for it, so all shows there.
+    fn side(&self) -> Option<&'static str> {
+        self.side.filter(|_| !self.within)
+    }
+
+    fn about(&self) -> Option<&About> {
+        self.about.as_ref().filter(|_| self.within)
+    }
+
+    pub fn focus_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.unfold(cx);
         self.input.update(cx, |i, cx| i.focus(window, cx));
     }
 
@@ -174,14 +223,14 @@ impl Talk {
         self.input.read(cx).value().trim().to_string()
     }
 
-    // A job that waits takes the text as its answer, unless something else was picked.
+    // A job that waits takes the text as its answer, unless something else was picked or is open on the page.
     fn job(&self, cx: &App) -> Option<Row> {
-        thread::waiting_job(self.hub.read(cx).rows("thread")).filter(|_| self.mode.is_none())
+        thread::waiting_job(self.hub.read(cx).rows("thread")).filter(|_| self.mode.is_none() && self.about().is_none())
     }
 
     fn mode(&self, cx: &App) -> Mode {
         self.mode.unwrap_or_else(|| {
-            if is_question(&self.typed(cx)) {
+            if self.about().is_some() || is_question(&self.typed(cx)) {
                 Mode::Ask
             } else {
                 Mode::Task
@@ -190,7 +239,10 @@ impl Talk {
     }
 
     fn profile(&self, cx: &App) -> String {
-        self.side
+        if let Some(about) = self.about() {
+            return about.profile.clone();
+        }
+        self.side()
             .map_or_else(|| side_of(&self.typed(cx), self.hub.read(cx)), str::to_owned)
     }
 
@@ -225,7 +277,9 @@ impl Talk {
     }
 
     pub fn ask(&mut self, words: &str, profile: &str, cx: &mut Context<Self>) {
-        self.apply(&[thread::question(words, profile, now_ms())], cx);
+        let about = self.about().filter(|a| a.profile == profile).map(|a| a.what.clone());
+        self.apply(&[thread::question(words, profile, about, now_ms())], cx);
+        self.unfold(cx);
     }
 
     // The task and the message over it.
@@ -321,7 +375,7 @@ impl Talk {
     // What a chat reads of it.
     pub fn page_text(&self, cx: &App) -> PageText {
         let hub = self.hub.read(cx);
-        let rows = thread::messages(hub.rows("thread"), hub.rows("items"), self.side);
+        let rows = thread::messages(hub.rows("thread"), hub.rows("items"), self.side());
         let last = rows.iter().rev().take(SHOWN).rev();
         let line = last.map(|r| [text(r, "text"), text(r, "state"), text(r, "answer")].join(" | "));
         PageText::new("Mordin").list("The conversation", line)
@@ -330,12 +384,14 @@ impl Talk {
     pub fn bridge_state(&self, cx: &App) -> Value {
         let typed = self.typed(cx);
         let hub = self.hub.read(cx);
-        let rows = thread::messages(hub.rows("thread"), hub.rows("items"), self.side);
+        let rows = thread::messages(hub.rows("thread"), hub.rows("items"), self.side());
         json!({
             "text": typed,
             "mode": (!typed.is_empty()).then(|| if self.mode(cx) == Mode::Ask { "ask" } else { "task" }),
             "profile": (!typed.is_empty()).then(|| self.profile(cx)),
             "messages": rows.iter().map(|r| json!([key(r), text(r, "kind"), text(r, "state")])).collect::<Vec<_>>(),
+            "about": self.about().map(|a| &a.what),
+            "unfolded": self.within && self.unfolded,
             "listening": self.voice.is_some(),
             "note": self.note.as_deref().map(sentence),
         })

@@ -9,7 +9,7 @@ use tilework_gpui::{Button, IconButton};
 
 use super::rules::{ask_text, recipe};
 use super::thread::{self, Kind, Reply, job_of, job_title, kind_of, proposal_of, reply_of, sources_of};
-use super::{Mode, SHOWN, StartSession, Talk, is_question};
+use super::{HINT, HINT_ABOUT, Mode, SHOWN, StartSession, Talk, is_question};
 use crate::chat::markdown;
 use crate::format::capital;
 use crate::hub::home::{Go, OpenTask, sentence};
@@ -28,6 +28,8 @@ use crate::time::{at_time, clock, now_ms, whole_day};
 
 const COLUMN: Pixels = px(712.);
 const BUBBLE: Pixels = px(560.);
+// The most of the window's height the messages have at the foot of another page.
+const WITHIN: f32 = 0.4;
 const EXAMPLE_H: Pixels = px(52.);
 // How many meetings and tasks there are to point to.
 const POINTS: usize = 12;
@@ -595,12 +597,11 @@ impl Talk {
             .id("talk-scroll")
             .flex()
             .flex_col()
-            .flex_1()
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .px(tokens::SPACE_24)
-            .child(div().flex_1())
+            .when(!self.within, |d| d.flex_1().child(div().flex_1()))
             .child(column)
     }
 
@@ -794,17 +795,41 @@ impl Talk {
             .appearance(false)
             .text_size(tokens::TEXT_READING)
             .line_height(tokens::LINE_READING);
-        let lower = div()
-            .flex()
-            .items_center()
-            .gap(tokens::SPACE_4)
-            .px(tokens::SPACE_4)
-            .child(self.side_el(cx))
-            .children(self.reads_el(c, cx))
-            .child(div().flex_1())
-            .child(self.plus_el(cx))
-            .child(mic)
-            .child(send);
+        let line = || div().flex().items_center().gap(tokens::SPACE_4).px(tokens::SPACE_4);
+        let acts = [
+            self.plus_el(cx).into_any_element(),
+            mic.into_any_element(),
+            send.into_any_element(),
+        ];
+        let reads = self.reads_el(c, cx);
+        // At the foot of another page it is one line until something is typed.
+        let inner = if self.within {
+            let field = line()
+                .items_end()
+                .child(div().flex_1().min_w_0().child(field))
+                .child(line().px_0().flex_none().children(acts));
+            div()
+                .flex()
+                .flex_col()
+                .gap(tokens::SPACE_8)
+                .p(tokens::SPACE_6)
+                .child(field)
+                .children((!reads.is_empty()).then(|| line().children(reads)))
+        } else {
+            let lower = line()
+                .child(self.side_el(cx))
+                .children(reads)
+                .child(div().flex_1())
+                .children(acts);
+            div()
+                .flex()
+                .flex_col()
+                .gap(tokens::SPACE_12)
+                .p(tokens::SPACE_8)
+                .pt(tokens::SPACE_12)
+                .child(field)
+                .child(lower)
+        };
         div()
             .flex_none()
             .flex()
@@ -817,19 +842,69 @@ impl Talk {
             .pb(tokens::SPACE_16)
             .children(note)
             .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(tokens::SPACE_12)
-                    .p(tokens::SPACE_8)
-                    .pt(tokens::SPACE_12)
+                inner
                     .rounded(tokens::R_CARD)
                     .border_1()
                     .border_color(c.border_strong)
-                    .bg(c.surf_card)
-                    .child(field)
-                    .child(lower),
+                    .bg(c.surf_card),
             )
+    }
+
+    fn keys(&self, page: Div, cx: &Context<Self>) -> Stateful<Div> {
+        div()
+            .id("talk")
+            .key_context("Talk")
+            .track_focus(&self.focus)
+            .on_action(cx.listener(|t, _: &Escape, window, cx| {
+                if t.within {
+                    t.fold(cx);
+                } else if std::mem::take(&mut t.finding) {
+                    t.focus_field(window, cx);
+                    cx.notify();
+                } else {
+                    cx.propagate();
+                }
+            }))
+            .child(page)
+    }
+
+    // At the foot of another page: the box, and over it what was said, which the box opens.
+    fn within_el(&mut self, rows: &[Row], window: &Window, c: &Colors, cx: &mut Context<Self>) -> Div {
+        let some = self.unfolded && !(rows.is_empty() && self.taken.is_empty());
+        let said = some.then(|| {
+            let all = press("talk-all", "See all", Button::quiet, false, cx, |_, _, cx| {
+                cx.emit(Go(Page::Mordin));
+            });
+            let fold = look::quiet("talk-fold", "chevron-down", "Close", cx, |t, _, cx| t.fold(cx));
+            let head = div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(tokens::SPACE_4)
+                .w_full()
+                .max_w(COLUMN)
+                .mx_auto()
+                .pt(tokens::SPACE_4)
+                .border_t_1()
+                .border_color(c.border)
+                .text_size(tokens::TEXT_SMALL)
+                .text_color(c.fg_muted)
+                .child(div().flex_1().child("Mordin"))
+                .child(all)
+                .child(fold);
+            div()
+                .flex()
+                .flex_col()
+                .min_h_0()
+                .max_h(window.viewport_size().height * WITHIN)
+                .child(div().flex_none().px(tokens::SPACE_24).child(head))
+                .child(self.thread_el(rows, c, cx))
+        });
+        div().flex().flex_col().flex_none().w_full().children(said).child(
+            self.box_el(c, cx)
+                .pt(tokens::SPACE_8)
+                .on_mouse_down(MouseButton::Left, cx.listener(|t, _, _, cx| t.unfold(cx))),
+        )
     }
 
     // A first conversation: the field in the middle, and what can be written in it.
@@ -895,12 +970,18 @@ impl Talk {
 }
 
 impl Render for Talk {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = Theme::of(cx).c;
         let hub = self.hub.read(cx);
         let reading = hub.reading();
-        let rows = thread::messages(hub.rows("thread"), hub.rows("items"), self.side);
+        let rows = thread::messages(hub.rows("thread"), hub.rows("items"), self.side());
         let rows: Vec<Row> = rows.into_iter().cloned().collect();
+        let hint = if self.about().is_some() { HINT_ABOUT } else { HINT };
+        if self.hint != hint {
+            self.hint = hint;
+            self.input.update(cx, |i, cx| i.set_placeholder(hint, window, cx));
+        }
+        let foot = self.within.then(|| self.within_el(&rows, window, &c, cx));
         let find = (!self.finding && !rows.is_empty()).then(|| {
             look::quiet("talk-find", "search", "Search in what was said", cx, |t, window, cx| {
                 t.finding = true;
@@ -911,6 +992,9 @@ impl Render for Talk {
                 cx.notify();
             })
         });
+        if let Some(foot) = foot {
+            return self.keys(foot, cx);
+        }
         let head = look::head("sparkle", "Mordin", &c).children(find);
         let page = look::page().child(head);
         let page = if self.finding {
@@ -939,19 +1023,6 @@ impl Render for Talk {
         } else {
             page.child(self.thread_el(&rows, &c, cx)).child(self.box_el(&c, cx))
         };
-        div()
-            .id("talk")
-            .key_context("Talk")
-            .track_focus(&self.focus)
-            .on_action(cx.listener(|t, _: &Escape, window, cx| {
-                if std::mem::take(&mut t.finding) {
-                    t.focus_field(window, cx);
-                    cx.notify();
-                } else {
-                    cx.propagate();
-                }
-            }))
-            .size_full()
-            .child(page)
+        self.keys(page, cx).size_full()
     }
 }

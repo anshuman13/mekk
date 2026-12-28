@@ -6,25 +6,27 @@ server, Mordin and the rules in `shared/fixtures`. A feature only one of them ha
 ## Desktop
 
 The strip along the top has the tabs, the sidebar stands at the left, and the page is a panel with a margin around it. Under it a
-footer has the way to the chat. The parts, their places and their sizes follow Linear.
+footer has the way to the chat, and Mordin's pages have his box in the page instead. The parts, their places and their sizes follow Linear.
 
 - **Top strip** (`shell/titlebar.rs`): the sidebar toggle, the places used last, Back, Forward, the tabs and a plus. A tab
   (`shell/tabs.rs`) has a page or a session, with its own Back and Forward. A right-click has Pin, Duplicate, Reopen, Close,
   Close others and Close after. A pinned one stands first as an icon and stays when others close
-- **Sidebar** (244px, `sidebar/`; drag its edge for 200 to 420px, which stays after a restart): Mekk with its menu (Settings, Usage, Switch Mac), search and New session. Then Needs you, Pull requests
+- **Sidebar** (244px, `sidebar/`; drag its edge for 200 to 420px, which stays after a restart): Mekk with its menu (Settings, Usage), search and New session. Then Needs you, Pull requests
   and All sessions, the section **Mordin** (Home, Tasks, Meetings, Slack, Projects, and under More the Board, the Library, Routines, Memory, Finance
   and Travel) and the section **Sessions**. At the foot are the app's update, when there is one, and Help, which opens the palette. Up and Down move
-  over the rows, Enter opens. Both sections fold and stay so after a restart. ⌘B closes the sidebar
+  over the rows, Enter opens. The name of the Mac in use also stands at the foot, with the others in its menu, when there is more than one. A Mac that answers
+  has a green icon there.
+  Both sections fold and stay so after a restart. ⌘B closes the sidebar
 - **Sessions** by project (`groups` in `sidebar/projects.rs`): pinned ones first, then stopped ones, then the newest. A sign at the right says
   that one works, asks or failed. Under them are Files, Changes with the number of changed files, Sketches and Going live of that project; in a project
   other than the open session's they open its last session first. The builds a chat started fold under it. What you asked Mordin is not
-  here but in the footer's history
+  here but on All sessions, under Mordin
 - **Projects** are repos: the chats of a repo's worktrees stand under it (`sidebar/folders.rs`). Pointing at a project shows a plus for a new
   session in it and ···, which a right-click opens too: all its sessions, the folder with its branch and "2 uncommitted", and each worktree
   with that or "Merged". A click on one starts a session there
-- **Footer** (`shell/dock.rs`): Ask Mordin on his pages, Chat on the others, and a history of the last ten questions or sessions by day.
+- **Footer** (`shell/dock.rs`), not on Mordin's pages: Chat, and a history of the last ten sessions by day.
   The button opens the chat over the page as a panel, up to 457 by 686px, which it covers instead of making it narrower. Its header opens it as a
-  page or closes it. On a page of Mordin it has your last question, or a box for a new one. ⌘F, Page Up, Page Down, End and the answer keys go to the
+  page or closes it. On Mordin's pages stands [his box](hub.md#mordins-conversation-on-the-desktop). ⌘F, Page Up, Page Down, End and the answer keys go to the
   chat while it has the keys, else to the page
 - **Session page** (`shell/rail.rs`): the header has the project and the session's name. At the right, with 900px or more, stand cards for its
   properties (what it does, its folder and its branch, named without a leading `chat/` and the number at its end), its changes, its files and its

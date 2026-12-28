@@ -321,12 +321,18 @@ impl Home {
             .child(head)
             .children(look::not_synced(&self.hub, "This list", &c, cx))
             .child(bar_row().child(tabs));
+        let ask = self.ask.clone();
         let frame = |list: Div, pane: AnyElement| {
-            div()
-                .flex()
-                .size_full()
-                .child(list)
-                .child(div().flex().flex_col().flex_1().min_w_0().h_full().child(pane))
+            div().flex().size_full().child(list).child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(div().flex_1().min_h_0().child(pane))
+                    .children(ask),
+            )
         };
         let Some((keys, later)) = listed else {
             let bars = div()

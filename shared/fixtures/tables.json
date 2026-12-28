@@ -159,6 +159,7 @@
     "until",
     "tries",
     "item_id",
-    "note"
+    "note",
+    "about"
   ]
 }

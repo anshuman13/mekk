@@ -81,6 +81,7 @@ picks up what a restart cut off. Each profile answers one question at a time, th
 | Field | Meaning |
 | --- | --- |
 | `kind` | `question`, `task` for a task card, whose task is `item_id`, or `job`, `routine`, `routine_run` and `tell`, see below; a kind Mordin does not know is left alone |
+| `about` | What was open in the app when it was asked: `task:<id>`, `meeting:<id>` or `page:<id>`. Mordin reads it from the same profile only |
 | `state` | `asked` and `stopped` from the phone, `answering`, `done` and `failed` from Mordin |
 | `step` | What Mordin is doing while it answers, such as "Looking in your meetings…" |
 | `answer`, `sources` | The answer, and a JSON list of up to 3 `{type, id, title, url}`; `type` is `task`, `meeting`, `page`, `link` or `finance` |

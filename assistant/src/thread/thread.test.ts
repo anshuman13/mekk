@@ -130,6 +130,16 @@ describe('an answer', () => {
     expect(calls[0].options.model).toBe('sonnet');
   });
 
+  it('reads what was open in the app, and only of its own profile', async () => {
+    put('items', 'mine', 'work', { title: 'Answer Ada', status: 'open' });
+    put('items', 'home', 'personal', { title: 'Call the dentist', status: 'open' });
+    push('a', { kind: 'question', text: 'What is this?', at: 1, state: 'asked', about: 'task:mine' });
+    push('b', { kind: 'question', text: 'And this?', at: 2, state: 'asked', about: 'task:home' });
+    await settled(answers('A task.'));
+    expect(calls[0].prompt).toContain('Answer Ada');
+    expect(calls[1].prompt).not.toContain('dentist');
+  });
+
   it('runs one question at a time per profile, the oldest first', async () => {
     const t = Date.now();
     asked('b', 'Second?', t - 1);
@@ -325,7 +335,15 @@ describe('what the model gets of the thread', () => {
   const now = Date.now();
   const done = (id: string, at: number, answer: string, profile: Profile = 'work', state = 'done') =>
     put('thread', id, profile, { kind: 'question', text: `Q ${id}`, at, state, answer }, at);
-  const question: Question = { id: 'q', profile: 'work', text: 'And?', at: now, state: 'asked', tries: null };
+  const question: Question = {
+    id: 'q',
+    profile: 'work',
+    text: 'And?',
+    at: now,
+    state: 'asked',
+    tries: null,
+    about: null,
+  };
   const ids = () => history(db, question, now).map((e) => e.text.slice(2));
 
   it('is the last 6 answered questions of 24 hours, oldest first', () => {

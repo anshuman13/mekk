@@ -58,8 +58,21 @@ pub fn page_icon(page: Page) -> &'static str {
 
 const LOGO: Pixels = px(20.);
 
+// Wide enough for the whole name of most Macs.
+const MACS_W: Pixels = px(280.);
+
 // Any element as the button of a menu.
 fn opens(id: &'static str, el: impl IntoElement, anchor: Anchor, entries: Vec<Entry>) -> impl IntoElement {
+    opens_wide(id, el, anchor, px(0.), entries)
+}
+
+fn opens_wide(
+    id: &'static str,
+    el: impl IntoElement,
+    anchor: Anchor,
+    least: Pixels,
+    entries: Vec<Entry>,
+) -> impl IntoElement {
     let entries = Rc::new(entries);
     Button::new(id)
         .ghost()
@@ -67,13 +80,16 @@ fn opens(id: &'static str, el: impl IntoElement, anchor: Anchor, entries: Vec<En
         .h(tokens::H_NAV)
         .rounded(tokens::R_CONTROL)
         .child(el)
-        .dropdown_menu_with_anchor(anchor, move |m, window, cx| menu::fill(m, &entries, window, cx))
+        .dropdown_menu_with_anchor(anchor, move |m, window, cx| {
+            menu::fill(m.min_w(least), &entries, window, cx)
+        })
 }
 
-// The Macs of Settings > Macs, in a menu that switches as it does.
+// The Macs of Settings > Macs, in a menu that switches as it does. One that answers has a green icon.
 fn macs(settings: &Entity<Settings>, c: &Colors, cx: &App) -> Vec<Entry> {
     let rows = settings.read(cx).mac_rows(cx).into_iter();
     rows.map(|row| {
+        let live = matches!(row.button, Some(MacButton::Use)) || (row.on && row.button.is_none());
         let (settings, url, button) = (settings.clone(), row.url, row.button);
         Entry::toggle(row.name, row.on, move |window, cx| {
             settings.update(cx, |s, cx| match button {
@@ -82,9 +98,8 @@ fn macs(settings: &Entity<Settings>, c: &Colors, cx: &App) -> Vec<Entry> {
                 None => {}
             });
         })
-        .mark("vm", c.fg_muted)
+        .mark("vm", if live { c.ok } else { c.fg_muted })
         .note(if button == Some(MacButton::Retry) { "Retry" } else { "" })
-        .about(row.under)
     })
     .collect()
 }
@@ -97,15 +112,12 @@ impl Sidebar {
         })
     }
 
-    // The name of the app with Settings, Usage and the Macs, then search and a new session.
+    // The name of the app with Settings and Usage, then search and a new session.
     pub(super) fn name_row(&self, c: &Colors, cx: &Context<Self>) -> Div {
-        let mut entries = vec![
+        let entries = vec![
             self.goes("settings-gear", Page::Settings, cx).keys("secondary-,"),
             self.goes("graph", Page::Usage, cx),
         ];
-        if let Some(settings) = &self.settings {
-            entries.push(Entry::within("Switch Mac", macs(settings, c, cx)).icon("vm").apart());
-        }
         let name = div()
             .flex()
             .items_center()
@@ -215,7 +227,24 @@ impl Sidebar {
             .child(self.more_row(c, cx))
     }
 
-    // The update and Help, at the foot.
+    // The Mac in use, with the others in its menu. Nothing while there is only one.
+    fn mac_row(&self, c: &Colors, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let settings = self.settings.as_ref()?;
+        let rows = settings.read(cx).mac_rows(cx);
+        let used = rows.iter().find(|r| r.on).filter(|_| rows.len() > 1)?;
+        let row = parts::place_row("mac-in-use", Some("vm"), used.name.clone(), false, c)
+            .mx_0()
+            .w_full();
+        Some(opens_wide(
+            "macs",
+            row,
+            Anchor::BottomLeft,
+            MACS_W,
+            macs(settings, c, cx),
+        ))
+    }
+
+    // The update, the Mac in use and Help, at the foot.
     pub(super) fn foot(&self, c: &Colors, cx: &Context<Self>) -> Div {
         let update = self.update.as_ref().and_then(|update| {
             let item = update.read(cx).item()?;
@@ -240,10 +269,17 @@ impl Sidebar {
             .pb(tokens::SPACE_4)
             .children(update)
             .child(
-                parts::act("foot-help", "question", c)
-                    .size(tokens::H_CONTROL)
-                    .tip("Help")
-                    .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::shell::OpenPalette), cx)),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(tokens::SPACE_4)
+                    .children(self.mac_row(c, cx).map(|row| div().flex_1().min_w_0().child(row)))
+                    .child(
+                        parts::act("foot-help", "question", c)
+                            .size(tokens::H_CONTROL)
+                            .tip("Help")
+                            .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::shell::OpenPalette), cx)),
+                    ),
             )
     }
 

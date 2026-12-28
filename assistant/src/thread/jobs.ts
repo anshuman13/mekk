@@ -17,7 +17,7 @@ type JobRow = Question & { step: string | null; answer: string | null };
 const nextJob = (db: Database, profile: Profile) =>
   stmt(
     db,
-    `SELECT id, profile, COALESCE(text, '') AS text, COALESCE(at, updated_at) AS at, state, tries, step, answer FROM thread WHERE profile = ? AND deleted = 0 AND kind = 'job' AND state IN ('asked', 'answering') AND ${DUE} ORDER BY at, id LIMIT 1`,
+    `SELECT id, profile, COALESCE(text, '') AS text, about, COALESCE(at, updated_at) AS at, state, tries, step, answer FROM thread WHERE profile = ? AND deleted = 0 AND kind = 'job' AND state IN ('asked', 'answering') AND ${DUE} ORDER BY at, id LIMIT 1`,
   ).get(profile, Date.now()) as JobRow | null;
 
 const cardOf = (row: JobRow): JobCard => ({ ...newCard(row.text.slice(0, 60)), ...readJson<JobCard>(row.step) });

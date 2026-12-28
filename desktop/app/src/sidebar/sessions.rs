@@ -66,10 +66,10 @@ impl Sidebar {
         }
     }
 
-    // The last sessions, or questions to Mordin, with the day each was used: its id, name and day.
-    pub fn past(&self, asked: bool, most: usize) -> Vec<(String, String, String)> {
+    // The last sessions, without the questions to Mordin, with the day each was used: its id, name and day.
+    pub fn past(&self, most: usize) -> Vec<(String, String, String)> {
         let mut rows: Vec<&SavedSession> = self.saved.iter().collect();
-        rows.retain(|s| s.parent_id.is_none() && is_ask(&s.cwd) == asked);
+        rows.retain(|s| s.parent_id.is_none() && !is_ask(&s.cwd));
         rows.sort_by(|a, b| b.last_modified.total_cmp(&a.last_modified));
         let named = |s: &SavedSession| if s.title.is_empty() { "New session" } else { &s.title }.to_owned();
         rows.truncate(most);

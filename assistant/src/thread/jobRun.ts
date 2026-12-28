@@ -9,7 +9,7 @@ import { MIN } from '../../../shared/time.js';
 import { type AnswerDeps, noteOf, options, readAssistant, resultText } from './answer.js';
 import type { JobCard } from './card.js';
 import { sessionTool } from './handoff.js';
-import { lookupTools } from './lookup.js';
+import { lookupTools, readOpen } from './lookup.js';
 import { withPhotos } from './photos.js';
 import { placesLine, questionPrompt, SAFETY } from './prompt.js';
 import { history, type Question } from './rows.js';
@@ -53,7 +53,7 @@ const jobRules = (profile: Profile, now: number, minutes: number, away: boolean,
 function jobPrompt(db: Database, row: Question, card: JobCard) {
   const steps = card.steps.map((s) => `- ${s.text}${s.done ? ' (done)' : ''}`).join('\n');
   return [
-    questionPrompt(row.text, history(db, row, Date.now())),
+    questionPrompt(row.text, history(db, row, Date.now()), readOpen(db, row.profile, row.about)),
     ...(steps ? [`The plan so far:\n${steps}`] : []),
     ...(card.notes ? [`Your notes from before you asked me:\n${card.notes}`] : []),
     ...card.said.map((s) => `You asked: ${s.ask}\nI answered: ${s.reply}`),

@@ -9,7 +9,7 @@ import { answeredWith } from '../../../shared/account.js';
 import { MIN } from '../../../shared/time.js';
 import { tellLines } from '../focus/tell.js';
 import { type Hand, HAND_RULES, handTools } from './handoff.js';
-import { lookupTools } from './lookup.js';
+import { lookupTools, readOpen } from './lookup.js';
 import { aboutMoney, questionPrompt, rules } from './prompt.js';
 import { history, type Question } from './rows.js';
 import { type Seat, SignedOut, withRoom } from './seat.js';
@@ -89,7 +89,7 @@ async function run(
   const named: Named[] = [];
   const hand: Hand = { fields: null };
   const opts = answerOptions(db, profile, seat, named, hand, await deps.servers(account));
-  const prompt = questionPrompt(row.text, history(db, row, Date.now()));
+  const prompt = questionPrompt(row.text, history(db, row, Date.now()), readOpen(db, profile, row.about));
   let results = '';
   let text = '';
   for await (const m of deps.ask(account, prompt, opts, ANSWER_MS, undefined, signal)) {
