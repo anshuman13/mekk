@@ -7,13 +7,13 @@ use crate::protocol::{ChatEvent, ClientMessage};
 use crate::store::Changed;
 use crate::theme::{Colors, kit, tokens};
 
-// "The agent stopped: Request failed" and the lines after the first. A text that names the agent itself stands alone.
+// "Claude stopped: Request failed" and the lines after the first. A text that names the agent itself stands alone.
 pub fn stopped(text: &str, label: &str) -> (String, String) {
     let text = text.trim();
     let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
     let line = match first.starts_with(label) {
         true => first.trim_end().to_owned(),
-        false => format!("The agent stopped: {first}").trim_end().to_owned(),
+        false => format!("{label} stopped: {first}").trim_end().to_owned(),
     };
     (line, rest.trim().to_owned())
 }
@@ -26,6 +26,18 @@ pub fn last_error(events: &[ChatEvent]) -> Option<&ChatEvent> {
         .take_while(|e| !matches!(e, ChatEvent::User { queued: false, .. }))
         .find(|e| matches!(e, ChatEvent::Result { .. } | ChatEvent::Assistant { parent: None, .. }))
         .filter(|e| matches!(e, ChatEvent::Result { is_error: true, .. }))
+}
+
+// How a turn ended that failed.
+fn end(line: String, c: &Colors) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(tokens::SPACE_8)
+        .text_size(tokens::TEXT_SMALL)
+        .text_color(c.fg_muted)
+        .child(kit::icon("mark-failed", tokens::ICON_ROW, c.err))
+        .child(div().min_w_0().child(line))
 }
 
 impl Transcript {
@@ -75,9 +87,9 @@ impl Transcript {
         let head = if this.read(cx).retry.as_deref() == Some(id) {
             let list = this.clone();
             let retry = kit::button("retry", "Retry", c).on_click(move |_, _, cx| list.update(cx, |t, cx| t.retry(cx)));
-            crate::theme::failed(cx, line, Some(retry), c).into_any_element()
+            end(line, c).children(crate::theme::again(cx, retry)).into_any_element()
         } else {
-            note(line, c.err)
+            end(line, c).into_any_element()
         };
         div()
             .flex()

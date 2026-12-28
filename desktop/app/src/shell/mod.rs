@@ -115,6 +115,8 @@ actions!(
         HideChat,
         ShowFullChat,
         FloatChat,
+        ShowAway,
+        TryNow,
         ShowTold,
         Quit
     ]
@@ -1964,7 +1966,6 @@ impl Shell {
         });
         let start = self.transcript.read(cx).start.read(cx);
         state["newChat"] = start.bridge_state(cx);
-        state["more"] = start.more_open().into();
         state["build"] = self.transcript.read(cx).build_state(cx);
         state["buildPage"] = self.transcript.read(cx).page_state(cx);
         state["buildDesign"] = self.transcript.read(cx).design.read(cx).bridge_state(cx);
@@ -2546,6 +2547,8 @@ impl Render for Shell {
             .on_action(cx.listener(Self::hide_chat))
             .on_action(cx.listener(Self::show_full_chat))
             .on_action(cx.listener(Self::float_chat))
+            .on_action(cx.listener(Self::show_away))
+            .on_action(cx.listener(Self::try_now))
             .on_action(cx.listener(Self::show_told))
             .on_action(cx.listener(Self::new_tab))
             .on_action(cx.listener(Self::close_this_tab))

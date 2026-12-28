@@ -12,6 +12,7 @@ use super::ask_tests::Page;
 use super::file_rules::MAX_FILE;
 use super::files::Source;
 use crate::protocol::ClientMessage;
+use crate::store::Changed;
 
 // Answers an upload with its path, and refuses the first `refuse` of them. Anything else it does not know.
 fn answer(stream: TcpStream, refuse: &Mutex<usize>) {
@@ -194,4 +195,40 @@ fn twenty_files_are_as_high_as_four_and_go_from_all_files(cx: &mut TestAppContex
     assert_eq!((&state["more"], &state["all"]), (&json!("All 20 files"), &json!(true)));
     page.follow("remove-all-files");
     assert_eq!(send(&mut page, &composer), ["Use"]);
+}
+
+#[gpui_kit::test]
+fn a_message_waits_while_the_mac_does_not_answer(cx: &mut TestAppContext) {
+    let (mut page, composer) = page(0, cx);
+    let store = page.chat.read_with(page.cx, |t, _| t.store.clone());
+    let away = |page: &mut Page, away: bool| {
+        store.update(page.cx, |s, cx| {
+            (s.away, s.linked) = (away, !away);
+            cx.emit(Changed::link());
+        });
+        page.cx.run_until_parked();
+    };
+    let send = |page: &mut Page, text: &str| {
+        page.cx.update(|window, cx| {
+            composer.update(cx, |c, cx| {
+                c.put(text.to_owned(), window, cx);
+                c.submit(false, window, cx);
+            });
+        });
+    };
+    let text = |page: &mut Page| composer.read_with(page.cx, |c, cx| c.text(cx));
+    away(&mut page, true);
+    send(&mut page, "One");
+    send(&mut page, "Two");
+    assert_eq!(text(&mut page), "");
+    page.cx
+        .update(|window, cx| composer.update(cx, |c, cx| c.unpark(window, cx)));
+    assert_eq!(text(&mut page), "One\n\nTwo");
+    send(&mut page, "One\n\nTwo");
+    away(&mut page, false);
+    let sent = store.read_with(page.cx, |s, _| s.sent.clone());
+    assert!(
+        matches!(&sent[..], [ClientMessage::Prompt { text, .. }] if text == "One\n\nTwo"),
+        "{sent:?}"
+    );
 }

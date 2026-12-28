@@ -23,8 +23,8 @@ use super::pending::{
     plan_paragraphs, plan_room, read_first, reply_key, sends_on_click,
 };
 use crate::chat::above::SHARE;
-use crate::chat::head::mode_choices;
 use crate::chat::build::PANEL_W;
+use crate::chat::head::mode_choices;
 use crate::chat::transcript::rows::step_label;
 use crate::chat::transcript::timeline;
 use crate::chat::{Transcript, note};

@@ -57,7 +57,7 @@ fn line(id: String, c: &Colors) -> Stateful<Div> {
 }
 
 fn named(title: &str) -> SharedString {
-    if title.is_empty() { "New chat" } else { title }.to_owned().into()
+    if title.is_empty() { "New session" } else { title }.to_owned().into()
 }
 
 // Its sign and the word for it. A quiet chat has neither, and one with a new reply is ready to read.
@@ -242,7 +242,7 @@ impl Render for ListPage {
         let cwd = self.sidebar.read(cx).project.clone();
         let name = projects::name(&cwd).to_owned();
         let table = self.project_table(&cwd, &c, cx);
-        let new = kit::primary("project-new", "New chat", "", &c)
+        let new = kit::primary("project-new", "New session", "", &c)
             .on_click(cx.listener(move |p, _, _, cx| p.sidebar.update(cx, |s, cx| s.new_in(&cwd, cx))));
         let page = kit::page("chats-scroll", column(&name, table, &c)).track_scroll(&self.scroll);
         keys::over(div().id("chats-page"), "ChatLists", Some(&self.scroll))

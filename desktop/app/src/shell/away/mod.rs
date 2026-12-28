@@ -9,12 +9,13 @@ use gpui_kit::{App, Context, Div, Global, Role, Task, Window, div};
 pub(super) use now_on::NowOn;
 use tilework_gpui::{Banner, Button, Tone};
 
-use super::Shell;
+use super::{Shell, ShowAway, TryNow};
+use crate::chat::above;
 use crate::net::unreached;
 use crate::settings::prefs::{self, Prefs};
 use crate::sidebar::Page;
 use crate::store::AWAY_AFTER;
-use crate::theme::tokens;
+use crate::theme::{Colors, kit, tokens};
 use crate::time::now_ms;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -161,6 +162,14 @@ impl Shell {
         prefs::apply(prefs, cx);
     }
 
+    pub(super) fn show_away(&mut self, _: &ShowAway, _: &mut Window, cx: &mut Context<Self>) {
+        self.sidebar.update(cx, |b, cx| b.open_page(Page::Away, cx));
+    }
+
+    pub(super) fn try_now(&mut self, _: &TryNow, _: &mut Window, cx: &mut Context<Self>) {
+        self.look_again(cx);
+    }
+
     pub(super) fn look_again(&self, cx: &mut Context<Self>) {
         self.store.read(cx).retry();
         self.hub.update(cx, |h, cx| h.sync(cx));
@@ -168,7 +177,9 @@ impl Shell {
 
     // Over the page and the chat beside it. The page of what is wrong says it itself.
     pub(super) fn line_el(&self, cx: &mut Context<Self>) -> Option<Div> {
-        if self.page == Page::Away {
+        // An open session says it over its box.
+        let session = self.page == Page::Chat && self.store.read(cx).fresh().is_none() && is(cx);
+        if self.page == Page::Away || session {
             return None;
         }
         self.away_el(cx).or_else(|| self.now_on_el(cx))
@@ -201,6 +212,28 @@ impl Shell {
             .child(banner);
         Some(line("away").child(opens))
     }
+}
+
+// Over the box of the open session. A press on the words opens the page of what is wrong.
+pub fn line_over_box(c: &Colors, cx: &App) -> Option<Div> {
+    let Away::Mac(mac) = now(cx) else { return None };
+    let says = above::says(format!("{mac} does not answer. Trying again"), c);
+    let opens = div()
+        .id("away-open")
+        .debug_selector(|| "away".into())
+        .cursor_pointer()
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowAway), cx))
+        .child(
+            says.child(
+                kit::button("away-retry", "Try now", c)
+                    .debug_selector(|| "away-retry".into())
+                    .on_click(|_, window, cx| {
+                        cx.stop_propagation();
+                        window.dispatch_action(Box::new(TryNow), cx);
+                    }),
+            ),
+        );
+    Some(above::over_box(opens))
 }
 
 // The place of a line over the page.

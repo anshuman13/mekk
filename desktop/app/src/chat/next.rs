@@ -15,7 +15,11 @@ pub fn next(store: &Store) -> Option<&LiveChat> {
 }
 
 pub fn title(chat: &LiveChat) -> &str {
-    if chat.title.is_empty() { "New chat" } else { &chat.title }
+    if chat.title.is_empty() {
+        "New session"
+    } else {
+        &chat.title
+    }
 }
 
 pub fn line(store: &Entity<Store>, c: &Colors, cx: &App) -> Option<Div> {

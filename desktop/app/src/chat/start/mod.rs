@@ -1,6 +1,5 @@
-// The page of a new chat: the box in the middle, and under it where the chat works and how it starts, filled in as in
-// the last chat of the project. Nothing is made until its words are sent.
-mod more;
+// The page of a new session: the box in the middle with where it works and how it starts, filled in as in the last session
+// of the project. Nothing is made until its words are sent.
 mod project;
 pub mod rules;
 
@@ -12,21 +11,19 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tilework_gpui::Button;
 
-use super::composer::OpenMore;
-use super::head::HEAD_H;
+use super::above;
+use super::head::{HEAD_H, mode_label, permission};
 use super::transcript::timeline;
 use super::{Composer, Transcript};
 use crate::net::SavedSession;
 use crate::protocol::Sending;
 use crate::shell::wake::{self, Every, Scope};
 use crate::sidebar::Places;
-use crate::store::{Changed, How, NEW, Store};
+use crate::store::{Changed, How, Store};
 use crate::theme::{Colors, Theme, kit, tokens};
-use rules::{Choice, PLACES, WAYS, chosen};
+use rules::{Choice, PERMISSIONS, PLACES, WAYS, chosen, permitted, replies};
 
-// The box with its side room.
-const WIDE: Pixels = tokens::W_READING;
-// The most a name takes in the row under the box.
+// The most a name takes in the row of choices.
 const NAME_W: Pixels = px(260.);
 
 pub struct Start {
@@ -38,9 +35,6 @@ pub struct Start {
     places: Places,
     // By which the projects were used last.
     chats: Vec<SavedSession>,
-    // Permission and how it writes, of the chat it stands open for. A chat that runs has it too.
-    more: Option<String>,
-    more_keys: FocusHandle,
     // Its account can get full, or room again, while the page stands open.
     _minute: Entity<Every>,
     _subs: Vec<Subscription>,
@@ -55,15 +49,9 @@ impl Start {
                 if fresh.is_none_or(|f| f.starting.is_some()) {
                     s.listing = false;
                 }
-                if s.more.is_some() && s.more != key(store.read(cx)) {
-                    s.more = None;
-                }
-                if changed.all || s.more.is_some() {
+                if changed.all {
                     cx.notify();
                 }
-            }),
-            cx.subscribe_in(&composer, window, |s, _, _: &OpenMore, window, cx| {
-                s.open_more(window, cx)
             }),
             cx.subscribe_in(&query, window, |s, _, e: &InputEvent, window, cx| match e {
                 InputEvent::Change => cx.notify(),
@@ -78,8 +66,6 @@ impl Start {
             query,
             places: Places::default(),
             chats: Vec::new(),
-            more: None,
-            more_keys: cx.focus_handle(),
             _minute: wake::every(Duration::from_secs(60), Scope::Window, cx, |s, cx| {
                 s.store.update(cx, |s, cx| s.read_fresh(cx));
             }),
@@ -87,21 +73,11 @@ impl Start {
         }
     }
 
-    fn open_more(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.more, self.listing) = (key(self.store.read(cx)), false);
-        self.more_keys.focus(window, cx);
-        cx.notify();
-    }
-
     // Closes what is open; the words have the keys again.
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.more, self.listing) = (None, false);
+        self.listing = false;
         self.composer.update(cx, |c, cx| c.focus(window, cx));
         cx.notify();
-    }
-
-    pub fn more_open(&self) -> bool {
-        self.more.is_some()
     }
 
     pub fn bridge_state(&self, cx: &App) -> serde_json::Value {
@@ -115,7 +91,6 @@ impl Start {
             "starting": f.starting,
             "failed": f.failed,
             "projects": self.listing.then(|| self.shown(cx).into_iter().map(|r| r.name.clone()).collect::<Vec<_>>()),
-            "more": self.more_open(),
         })
     }
 
@@ -123,10 +98,10 @@ impl Start {
     fn menu(
         &self,
         id: &'static str,
-        icon: &'static str,
         choices: &'static [Choice],
         now: &'static str,
         pick: fn(&'static str) -> How,
+        more: Vec<Entry>,
         cx: &App,
     ) -> impl IntoElement + use<> {
         let entries = choices.iter().map(|choice| {
@@ -136,87 +111,71 @@ impl Start {
             })
             .about(choice.about)
         });
-        trigger(id, icon, chosen(choices, now).label, |button| {
+        trigger(id, chosen(choices, now).label, |button| {
             button
-                .menu(entries.collect())
+                .menu_above(entries.chain(more).collect())
                 .back_to(&self.composer.read(cx).field(cx))
         })
     }
 }
 
-// The chat More is about, None for one that only starts.
-fn key(store: &Store) -> Option<String> {
-    match store.fresh() {
-        Some(f) if f.starting.is_some() => None,
-        Some(_) => Some(NEW.to_owned()),
-        None => Some(store.chat_id().to_owned()),
+// A long name of a project ends in an ellipsis.
+fn trigger(id: &'static str, label: impl Into<SharedString>, does: impl FnOnce(Button) -> Button) -> Div {
+    div().flex().max_w(NAME_W).child(does(Button::new(id, label).quiet()))
+}
+
+impl Start {
+    // What the session may do, under how it starts.
+    fn permissions(&self, cx: &App) -> Entry {
+        let how = self.store.read(cx).box_how();
+        let now = permission(how.mode.as_deref(), how.review == Some(true));
+        let label = PERMISSIONS
+            .iter()
+            .find(|p| p.value == now)
+            .map_or(mode_label(Some(now)), |p| p.label);
+        let entries = PERMISSIONS.iter().map(|p| {
+            let store = self.store.clone();
+            Entry::toggle(p.label, p.value == now, move |_, cx| {
+                store.update(cx, |s, cx| s.settle(permitted(p.value), cx));
+            })
+            .about(p.about)
+        });
+        Entry::within(format!("Permission · {label}"), entries.collect())
+    }
+
+    // Why it did not start, over the box that still has the words.
+    fn failed(&self, c: &Colors, cx: &Context<Transcript>) -> Option<Div> {
+        let why = self.store.read(cx).fresh()?.failed.as_ref()?;
+        let composer = self.composer.clone();
+        let retry = kit::button("start-again", "Retry", c)
+            .on_click(move |_, window, cx| composer.update(cx, |b, cx| b.start_again(window, cx)));
+        let line = above::says(format!("Not started: {why}. Your words are kept."), c);
+        Some(above::over_box(line.text_color(c.err).child(retry)))
     }
 }
 
-// A long name of a project ends in an ellipsis.
-fn trigger(
-    id: &'static str,
-    icon: &'static str,
-    label: impl Into<SharedString>,
-    does: impl FnOnce(Button) -> Button,
-) -> Div {
-    div()
-        .flex()
-        .max_w(NAME_W)
-        .child(does(Button::new(id, label).quiet().icon(icon)))
-}
-
+// In the box: where it works, how it starts and, in the menu of that, what it may do and how it writes.
 impl Render for Start {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = Theme::of(cx).c;
-        let store = self.store.read(cx);
-        let Some(f) = store.fresh() else {
-            return div().children(self.more_open().then(|| self.sheet(&c, cx)));
+        let Some(f) = self.store.read(cx).fresh() else {
+            return div();
         };
         let (copies, place) = (f.info.copies, if f.copy() { "copy" } else { "project" });
         let way = chosen(WAYS, f.how().start.as_deref().unwrap_or("now")).value;
         let name = rules::name(&f.cwd).to_owned();
-        let failed = f.failed.as_ref().map(|why| {
-            let retry = kit::button("start-again", "Retry", &c).on_click(cx.listener(|s, _, window, cx| {
-                s.composer.update(cx, |b, cx| b.start_again(window, cx));
-            }));
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(tokens::SPACE_12)
-                .px(tokens::SPACE_12)
-                .py(tokens::SPACE_8)
-                .rounded(tokens::R_CARD)
-                .bg(c.background_quiet)
-                .text_size(tokens::TEXT_SMALL)
-                .child(
-                    div()
-                        .flex()
-                        .min_w_0()
-                        .items_center()
-                        .gap(tokens::SPACE_8)
-                        .text_color(c.fg_muted)
-                        .child(kit::icon("error", tokens::ICON_ROW, c.err))
-                        .child(
-                            div()
-                                .min_w_0()
-                                .child(format!("Not started: {why}. Your words are kept.")),
-                        ),
-                )
-                .child(retry)
+        let project = trigger("start-project", name, |b| {
+            b.icon("folder")
+                .on_click(cx.listener(|s, _, window, cx| s.list(window, cx)))
         });
-        let project = trigger("start-project", "folder", name, |b| {
-            b.on_click(cx.listener(|s, _, window, cx| s.list(window, cx)))
-        });
-        let row = div()
+        div()
             .flex()
-            .flex_wrap()
-            .gap(tokens::SPACE_4)
-            .px(tokens::SPACE_6)
+            .min_w_0()
+            .gap(tokens::SPACE_2)
             .child(
                 div()
                     .relative()
+                    .min_w_0()
                     .child(project)
                     .children(self.listing.then(|| self.projects(&c, window, cx))),
             )
@@ -225,27 +184,32 @@ impl Render for Start {
                     place: Some(v.into()),
                     ..How::default()
                 };
-                d.child(self.menu("start-place", "git-branch", PLACES, place, pick, cx))
+                d.child(self.menu("start-place", PLACES, place, pick, Vec::new(), cx))
             })
             .child({
                 let pick = |v: &str| How {
                     start: Some(v.into()),
                     ..How::default()
                 };
-                self.menu("start-way", "play", WAYS, way, pick, cx)
+                let more = std::iter::once(self.permissions(cx).apart()).chain(replies(&self.store, cx));
+                self.menu("start-way", WAYS, way, pick, more.collect(), cx)
             })
-            .child(trigger("start-more", "settings-gear", "More", |b| {
-                b.on_click(cx.listener(|s, _, window, cx| s.open_more(window, cx)))
-            }));
-        div()
-            .flex()
-            .flex_col()
-            .gap(tokens::SPACE_8)
-            .px(tokens::SPACE_16)
-            .children(failed)
-            .child(row)
-            .children(self.more_open().then(|| self.sheet(&c, cx)))
     }
+}
+
+fn title_bar(c: &Colors) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(HEAD_H)
+        .px(tokens::SPACE_16)
+        .border_b_1()
+        .border_color(c.border)
+        .text_size(tokens::TEXT_BODY)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(c.fg_strong)
+        .child("New session")
 }
 
 impl Transcript {
@@ -256,30 +220,22 @@ impl Transcript {
         }
         let page = div().flex().flex_col().size_full().bg(c.surf_bg);
         let Some(words) = starting else {
-            self.wide = self.room.min(WIDE);
+            self.wide = self.room.min(super::COLUMN);
             self.composer.update(cx, |b, cx| b.stand_in(self.wide, cx));
-            return page.justify_center().child(
+            let failed = self.start.read(cx).failed(c, cx);
+            let middle = div().flex().flex_col().flex_1().min_h_0().justify_center().child(
                 div()
                     .flex()
                     .flex_col()
                     .flex_none()
                     .w(self.wide)
                     .mx_auto()
-                    .child(
-                        div()
-                            .pb(tokens::SPACE_8)
-                            .text_center()
-                            .text_size(tokens::TEXT_PAGE_TITLE)
-                            .line_height(tokens::LINE_TITLE)
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(c.fg_strong)
-                            .child("What should it do?"),
-                    )
                     .children(self.account_line(cx))
+                    .children(failed)
                     .child(self.box_.element(self.wide))
-                    .child(self.start.clone())
                     .children(self.account_question(cx)),
             );
+            return page.child(title_bar(c)).child(middle);
         };
         self.wide = self.room.min(super::COLUMN);
         self.composer.update(cx, |b, cx| b.stand_in(self.wide, cx));
@@ -296,21 +252,8 @@ impl Transcript {
                     .text_color(c.fg_muted)
                     .child("Starting"),
             );
-        page.child(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .h(HEAD_H)
-                .px(tokens::SPACE_16)
-                .border_b_1()
-                .border_color(c.border)
-                .text_size(tokens::TEXT_BODY)
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(c.fg_strong)
-                .child("New chat"),
-        )
-        .child(div().flex_1().min_h_0().overflow_hidden().child(said))
-        .child(div().w(self.wide).mx_auto().child(self.box_.element(self.wide)))
+        page.child(title_bar(c))
+            .child(div().flex_1().min_h_0().overflow_hidden().child(said))
+            .child(div().w(self.wide).mx_auto().child(self.box_.element(self.wide)))
     }
 }

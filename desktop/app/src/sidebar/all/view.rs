@@ -265,7 +265,7 @@ impl AllChats {
         }
         if chats.is_empty() {
             let new = whole.then(|| {
-                kit::primary("all-first", "New chat", "", c)
+                kit::primary("all-first", "New session", "", c)
                     .font_weight(FontWeight::NORMAL)
                     .on_click(cx.listener(|p, _, _, cx| p.sidebar.update(cx, |s, cx| s.new_here(cx))))
             });

@@ -2,7 +2,9 @@
 use crate::chat::head::CHECK;
 use crate::net::{Repo, SavedSession};
 use crate::sidebar::Places;
-use crate::store::How;
+use crate::store::{How, Store};
+use crate::theme::menu::Entry;
+use gpui_kit::{App, Entity};
 
 #[derive(Debug, PartialEq)]
 pub struct Choice {
@@ -17,8 +19,8 @@ const fn choice(value: &'static str, label: &'static str, about: &'static str) -
 }
 
 pub static PLACES: &[Choice] = &[
-    choice("project", "In the project", "You see each change at once"),
-    choice("copy", "In its own copy", "It doesn’t disturb your files"),
+    choice("project", "In the project", "Changes the files you have open"),
+    choice("copy", "Own copy", "A folder and branch of its own"),
 ];
 
 pub static WAYS: &[Choice] = &[
@@ -43,6 +45,31 @@ pub static STYLES: &[Choice] = &[
     choice("Concise", "Short", "The outcome first"),
     choice("Explanatory", "With reasons", "It explains its choices"),
 ];
+
+// How the session writes, as a menu of its own; None for an agent without writing styles.
+pub fn replies(store: &Entity<Store>, cx: &App) -> Option<Entry> {
+    let (how, session) = (store.read(cx).box_how(), store.read(cx).box_session());
+    // Codex and OpenRouter's own agent have none.
+    let plain = session.provider.as_deref() == Some("codex")
+        || session.rest.get("runtime").is_some_and(|r| r == "openrouter-native");
+    if plain {
+        return None;
+    }
+    let now = how.style.as_deref().unwrap_or(STYLES[0].value);
+    let label = STYLES.iter().find(|s| s.value == now).map_or(now, |s| s.label);
+    let entries = STYLES.iter().map(|style| {
+        let store = store.clone();
+        Entry::toggle(style.label, style.value == now, move |_, cx| {
+            let how = How {
+                style: Some(style.value.into()),
+                ..How::default()
+            };
+            store.update(cx, |s, cx| s.settle(how, cx));
+        })
+        .about(style.about)
+    });
+    Some(Entry::within(format!("Replies · {label}"), entries.collect()))
+}
 
 // The first one for a value that is not listed.
 pub fn chosen(choices: &'static [Choice], value: &str) -> &'static Choice {

@@ -194,7 +194,7 @@ pub fn question(count: Option<usize>, unmerged: &[String]) -> (String, String) {
 }
 
 pub fn named(title: &str) -> &str {
-    if title.is_empty() { "New chat" } else { title }
+    if title.is_empty() { "New session" } else { title }
 }
 
 // Where the words of a search stand in a text, in bytes, without one inside another.

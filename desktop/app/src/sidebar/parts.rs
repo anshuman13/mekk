@@ -94,7 +94,7 @@ pub fn answer_now(id: impl Into<ElementId>, c: &Colors) -> Stateful<Div> {
 }
 
 pub fn chat_title(title: &str) -> Stateful<Div> {
-    let title = if title.is_empty() { "New chat" } else { title };
+    let title = if title.is_empty() { "New session" } else { title };
     kit::cut(title.to_owned()).h(CHAT_LINE).line_height(CHAT_LINE)
 }
 

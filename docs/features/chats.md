@@ -90,8 +90,8 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
   until it is there. The lines you opened are still open for as long as the app runs (`transcript/place.rs`)
 - **A failed turn** ends with what happened ("<Provider> stopped: ...", or the text alone when it names the agent) and Retry,
   which sends the last prompt again, not a message that waits. A build that tries again by itself has no Retry (`transcript/retry.rs`)
-- **New chat** (⌘N, `start/`, `store/fresh.rs`): one box in the middle of the page. Under it are the project, whether the
-  chat works in the project or in its own copy, how it starts (Right away, Plan first or Build) and More, with the
+- **New session** (⌘N, `start/`, `store/fresh.rs`): one box in the middle of the page. In it are the project, whether the
+  session works in the project or in its own copy, how it starts (Right away, Plan first or Build) and the model. The menu of how it starts has the
   permission and how it writes. They are filled in as in the last chat of that project (`GET /api/new-chat`,
   `host/start/how.ts`). The project list shows the five used last, a search over all of them and Another folder
   (`start/rules.rs`, as on the phone). No chat is made until you send, so none is left empty. If the start fails, the words and choices stay
@@ -110,7 +110,7 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
   "Deleted", "Moved to ..." or "every match" (the text is replaced everywhere in the file) where that holds, on the
   phone too (`edit-files.json`). A
   text that shows in full takes the height the window has left and scrolls; the buttons and the box stay in view
-  (`plan_room` in `composer/pending.rs`). The buttons are Allow and Deny, with Always allow in the menu at the top
+  (`plan_room` in `composer/pending.rs`). The buttons are Allow and Deny, with Always allow and Allow and switch to Auto in the menu at the top, which sets the session's mode with the answer, after its Undo
 - **Plan card**: "Start with this plan?" with Start and Keep planning, the same in both apps. A plan of 12 lines and 800
   characters at most stands whole in the card. A longer one shows its first line and Read the plan, which opens it as a page
   as a long change does. A click on a paragraph, or Comment, writes a comment under it, and Send and keep planning sends
@@ -188,7 +188,7 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
   outside the folds, also in an older turn, and a click shows the plan as text (`plan_step` in `transcript/rows.rs`, `plan-step.json`)
 - **Question card**: several questions come one after the other, with "1 of 2" at the top. Each choice is a row to click, with a
   circle where you pick one and a box where you may pick several. Where you pick one, Something else is the last row and opens
-  the text field. Next goes on, Back shows what you chose, and Send sends all answers together. Later stands on the first
+  the text field. Where you pick one, the pick goes on to the next question; else Next does. Back shows what you chose, and Send sends all answers together. Later stands on the first
   question only. A single question with one answer goes out
   with a click on a choice. A new question takes the keyboard focus on its first choice, unless you are typing. The arrows
   move, 1 to 9 choose, Space changes a pick, Enter goes on once the question is answered, and Escape stops the turn. The preview of the choice that has
@@ -261,7 +261,7 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
   reply, as on the phone (`work-words.json`)
 - **A send that fails**: the prompt goes back in the box of the chat it was sent from, in front of anything typed since
   (`restore-unsent.json`), and the line under the box says the server's own error until the next command. While
-  the Mac does not answer Send is off and Enter does nothing, so the text stays in the box. The same text sent again keeps its id, so a prompt the server did get runs once. An answer, Stop,
+  the Mac does not answer the message waits in a line over the box, "Goes when Studio is back", with Undo, and goes by itself, also when another session shows by then (`composer/parked.rs`; what you add joins it, and after a restart it is back in the box). A new session and a terminal command stay in the box. The same text sent again keeps its id, so a prompt the server did get runs once. An answer, Stop,
   mode, model, Keep, Undo, or opening a chat that fails says so on that line and leaves the card, choice or chat as it was
 - **Attach and paste** (`composer/files.rs`): each file is a row over the text with its name, state and a cross, in the order it was
   picked. Send is grey while one is Uploading or Not uploaded, which has the reason in its tooltip and Retry. A file over

@@ -3,7 +3,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use serde_json::Value;
 
-use super::ToggleTerminal;
+use super::{ToggleTerminal, away};
 use crate::chat::composer::stopped_last;
 use crate::chat::{Build, Stand, head, later};
 use crate::protocol::LiveChat;
@@ -227,7 +227,9 @@ impl Rail {
         let store = self.store.read(cx);
         let session = store.box_session();
         let live = store.chats.live.iter().find(|l| l.id == store.chat_id());
-        let (text, tone) = if !store.chats.pending.is_empty() {
+        let (text, tone) = if away::is(cx) {
+            ("No answer".into(), Tone::Failed)
+        } else if !store.chats.pending.is_empty() {
             ("Needs you".into(), Tone::Needs)
         } else if session.compacting == Some(true) {
             ("Compacting".into(), Tone::Running)

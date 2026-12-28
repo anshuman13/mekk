@@ -1,6 +1,6 @@
 // The open chat's transcript: a virtualized list of its events, pinned to the bottom while there, paging older
 // events in at the top. Under it, over the box: what the agent asks, what runs and what waits.
-mod above;
+pub(crate) mod above;
 pub mod account;
 mod archived;
 mod build;
@@ -23,7 +23,7 @@ mod work;
 pub use build::{Build, Stand, names_task, plain_name};
 pub use composer::ask::{Allow, AlwaysAllow, Deny};
 pub use composer::pending::{Reply, answered_line, answers, asked, changes, decided_line, read_first, sends_on_click};
-pub use composer::{Composer, OpenMore, Picked, message, not_attached, pasted, read_picked};
+pub use composer::{Composer, Picked, message, not_attached, pasted, read_picked};
 pub(crate) use transcript::found::sought;
 pub use transcript::paging::{PageDown, PageUp, ToLatest, init};
 pub use transcript::rows::{Kind, Row, line_count, plan, rows, step_label};
@@ -348,7 +348,11 @@ impl Transcript {
             store: store.clone(),
             scroller,
             box_: Fitted::new(composer.clone(), cx),
-            start: cx.new(|cx| Start::new(store.clone(), composer.clone(), window, cx)),
+            start: {
+                let start = cx.new(|cx| Start::new(store.clone(), composer.clone(), window, cx));
+                composer.update(cx, |b, _| b.choices = Some(start.clone()));
+                start
+            },
             composer,
             setup,
             room: px(0.),
@@ -1128,6 +1132,8 @@ impl Render for Transcript {
         let waiting = waiting.then(|| self.waiting.element(self.wide));
         let account = self.account_line(cx).filter(|_| archived.is_none());
         let next = next::line(&self.store, &c, cx);
+        let parked = Composer::parked_line(&self.composer, &c, cx);
+        let gone = crate::shell::away::line_over_box(&c, cx);
         let later = later::line(&self.store, &self.drafts, &c, cx);
         let full = full::line(&self.store, &c, cx).filter(|_| archived.is_none());
         // At the top of the list the page before the first held event loads.
@@ -1233,13 +1239,13 @@ impl Render for Transcript {
             .children(running)
             .children(account)
             .children(waiting)
+            .children(gone)
+            .children(parked)
             .children(next)
             .children(full)
             .children(undone)
             .children(archived)
-            .child(self.box_.element(self.wide))
-            // Shows only its More, over the window.
-            .child(self.start.clone());
+            .child(self.box_.element(self.wide));
         let chat = self.paged(div().flex().flex_col().flex_1().min_w_0().h_full(), cx);
         let chat = self.with_lines(chat, cx);
         let tall = self.tall.clone();

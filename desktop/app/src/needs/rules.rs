@@ -57,7 +57,7 @@ impl Call {
         Self {
             row: r.row.to_owned(),
             chat: r.id.to_owned(),
-            title: if r.title.is_empty() { "New chat" } else { r.title }.to_owned(),
+            title: if r.title.is_empty() { "New session" } else { r.title }.to_owned(),
             project: project.to_owned(),
             question: matches!(request, Some(PendingRequest::Question { .. })),
             plan: r.live.is_some_and(has_plan),

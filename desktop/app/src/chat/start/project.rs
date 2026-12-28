@@ -93,7 +93,7 @@ impl Start {
             .max_h(px(260.))
             .overflow_y_scroll()
             .children(rows);
-        let other = row("start-in-other".into(), "Another folder".into())
+        let other = row("start-in-other".into(), "Another folder…".into())
             .on_click(cx.listener(|s, _, window, cx| s.other(window, cx)));
         let panel = div()
             .occlude()

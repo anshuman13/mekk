@@ -10,6 +10,7 @@ mod files;
 mod files_tests;
 pub(super) mod held;
 mod history;
+mod parked;
 pub(super) mod pending;
 mod suggest;
 
@@ -29,7 +30,8 @@ use crate::chat::head::{
     Model, account_choices, can, effort_choices, effort_label, mode_choices, mode_label, mode_short, model_choices,
     model_label, model_row, newest_models, next_mode, permission,
 };
-use crate::chat::start::rules::permitted;
+use crate::chat::start::Start;
+use crate::chat::start::rules::{PERMISSIONS, permitted, replies};
 use crate::chat::transcript::timeline::icon;
 use crate::chat::voice::{self, Heard, Listening, Restarts, Words};
 use crate::chat::waiting::{self, Ask};
@@ -46,6 +48,7 @@ use ask::AskCard;
 use file_rules::{join_marks, split_marks};
 use files::Files;
 use history::Past;
+use parked::Parked;
 use pending::asks_why;
 use suggest::{Kind, Suggest};
 
@@ -114,6 +117,10 @@ struct Voice {
 }
 
 pub struct Composer {
+    // Messages you sent while the Mac did not answer.
+    parked: Vec<Parked>,
+    // Where a new session works and how it starts, in its box.
+    pub(super) choices: Option<Entity<Start>>,
     store: Entity<Store>,
     drafts: Entity<Drafts>,
     // While a screen is being designed the box writes about the version on show.
@@ -154,11 +161,6 @@ const NARROW: Pixels = px(520.);
 
 impl EventEmitter<Ask> for Composer {}
 impl EventEmitter<MoveTo> for Composer {}
-
-// The permission button of a new chat, which opens More.
-pub struct OpenMore;
-
-impl EventEmitter<OpenMore> for Composer {}
 
 impl Composer {
     pub fn answers_aside(&mut self, aside: bool, cx: &mut Context<Self>) {
@@ -245,6 +247,8 @@ impl Composer {
             input,
             hint: String::new(),
             aside: false,
+            parked: Vec::new(),
+            choices: None,
             away: false,
             reads: None,
             checks: false,
@@ -262,6 +266,7 @@ impl Composer {
 
     // Shows the open chat's own text. What was typed before the first chat arrived goes with it.
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.go_parked(window, cx);
         let store = self.store.read(cx);
         let new = store.fresh().is_some();
         let chat = if new { NEW } else { store.chat_id() }.to_owned();
@@ -570,7 +575,10 @@ impl Composer {
 
     // The message can go: there is one, and every file of it is there. Send is dark then.
     fn ready(&self, cx: &App) -> bool {
-        !self.store.read(cx).away && !self.files.hold(&self.key) && !self.text(cx).trim().is_empty()
+        let store = self.store.read(cx);
+        (!store.away || self.parks(&self.text(cx), cx))
+            && !self.files.hold(&self.key)
+            && !self.text(cx).trim().is_empty()
     }
 
     // The settings shown, what the end button does and which control has the keys.
@@ -728,9 +736,8 @@ impl Composer {
 
     // `stop` is ⌘Enter.
     fn submit(&mut self, stop: bool, window: &mut Window, cx: &mut Context<Self>) {
-        // The text stays in the box until the Mac is back.
         if self.store.read(cx).away {
-            return;
+            return self.park(window, cx);
         }
         let text = self.text(cx);
         // Without its files the message does not go. A waiting one still can.
@@ -873,12 +880,6 @@ impl Composer {
         }
     }
 
-    // A new chat has its permission in More.
-    fn more_button(&self, cx: &Context<Self>) -> AnyElement {
-        let button = self.mode_button(cx);
-        shrinks(button.on_click(cx.listener(|_, _, _, cx| cx.emit(OpenMore))))
-    }
-
     // As the menu lists it.
     fn permission(&self, cx: &App) -> String {
         let how = self.store.read(cx).box_how();
@@ -908,21 +909,19 @@ impl Composer {
             let entry = Entry::toggle(mode_label(Some(v)), mode == *v, move |_, cx| {
                 store.update(cx, |s, cx| s.settle(permitted(v), cx));
             });
+            let about = PERMISSIONS.iter().find(|p| p.value == *v).map(|p| p.about);
+            let entry = match about {
+                Some(about) => entry.about(about),
+                None => entry,
+            };
             if i == 0 { entry.group("Permission") } else { entry }
         });
-        let this = cx.weak_entity();
-        let more = Entry::new("More", "", move |window, cx| {
-            // After the menu gave its keys back, so More has them.
-            let this = this.clone();
-            window.defer(cx, move |_, cx| {
-                let _ = this.update(cx, |_, cx| cx.emit(OpenMore));
-            });
-        });
+        let more = replies(&self.store, cx).map(Entry::apart);
         let button = self.mode_button(cx);
         // A closed menu gives the keys back to the text.
         shrinks(
             button
-                .menu_above(modes.chain([more.apart()]).collect())
+                .menu_above(modes.chain(more).collect())
                 .back_to(&self.input.focus_handle(cx)),
         )
     }
@@ -1069,7 +1068,7 @@ impl Render for Composer {
         let open = chats.pending.iter().map(PendingRequest::id);
         let open: Vec<&str> = open.filter(|id| store.held(id).is_none()).collect();
         let hint = if page.is_some() {
-            "Write what you want".to_owned()
+            "What would you like to work on or ask about?".to_owned()
         } else if new.is_some() {
             USUAL.to_owned()
         } else if self.reads.is_some() || self.design.read(cx).takes_box(cx) {
@@ -1086,10 +1085,12 @@ impl Render for Composer {
             }
         };
         let attachments = can(session, "attachments");
+        // A new session has its permission under how it starts.
         let mode = match page {
-            Some(_) => self.more_button(cx),
-            None => self.mode_menu(cx).into_any_element(),
+            Some(_) => None,
+            None => Some(self.mode_menu(cx)),
         };
+        let choices = self.choices.clone().filter(|_| page.is_some());
         let page = page.is_some();
         let held = self.files.hold(&self.key);
         let ready = self.ready(cx);
@@ -1172,8 +1173,9 @@ impl Render for Composer {
             .pr(tokens::SPACE_4)
             .pb(tokens::SPACE_4)
             .pl(tokens::SPACE_2)
+            .children(choices)
             .child(gives(1.).child(self.model_menu(cx)))
-            .child(gives(share).debug_selector(|| "mode".into()).child(mode))
+            .children(mode.map(|m| gives(share).debug_selector(|| "mode".into()).child(m)))
             .child(div().flex_1())
             .child(menu::icon(
                 "chat-add",

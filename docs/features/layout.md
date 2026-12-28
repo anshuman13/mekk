@@ -498,7 +498,7 @@ Both apps (`app/away/` on the phone, `shell/away/` on the Mac, words in `shared/
 
 - **The line**: after 2 s without the Mac every page has one line at the top, "Studio does not answer. As it was at 08:10.",
   with Retry. The time is when the Mac last sent anything, kept across restarts. The page stays readable. On the Mac the
-  line goes over the page and the chat beside it
+  line goes over the page and the chat beside it. An open session has it over its box instead, "Studio does not answer. Trying again" with Try now
 - **No network** (phone): "No network. As it was at 08:10.", without a button. It goes away by itself
 - **Mordin's Mac**: when only that one does not answer, Mordin's pages alone have the line, with its name and the last sync
 - **A page that could not load** says only that, and loads by itself when the Mac is back
