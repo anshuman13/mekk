@@ -11,6 +11,7 @@ use tilework_gpui::{Avatar, Button, Choices};
 
 use super::{Home, StepOut};
 use crate::hub::look::{self, bar_row, page, page_head};
+use crate::hub::pebble::pebble;
 use crate::hub::tasks::pages::day_name;
 use crate::hub::undo::Back;
 use crate::theme::menu::{self, Entry};
@@ -204,7 +205,11 @@ impl Home {
             .items_center()
             .justify_center()
             .size(FACE)
-            .child(Avatar::new(card.who.clone()))
+            .child(if card.who == MORDIN {
+                pebble(FACE, c).into_any_element()
+            } else {
+                Avatar::new(card.who.clone()).into_any_element()
+            })
             .child(badge)
     }
 

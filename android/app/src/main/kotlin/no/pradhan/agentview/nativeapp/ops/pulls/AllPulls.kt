@@ -14,7 +14,7 @@ private fun Hub.sessionFor(p: PullRequest): String? {
 
 // Its page reads through the open session, so that is one of its project.
 internal fun Hub.openPull(p: PullRequest) {
-    val chat = sessionFor(p) ?: return notify("No session is open in ${p.project} any more")
+    val chat = sessionFor(p) ?: return notify("Open a session in ${p.project} first")
     if (pageChat != chat) open(chat)
     go(Place(PULLS_ROUTE, p.number.toString()))
 }

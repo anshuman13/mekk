@@ -15,6 +15,7 @@ use super::{Go, Home, OpenMeeting, OpenPull};
 use crate::format::{capital, count_word, plural};
 use crate::hub::look;
 use crate::hub::meetings::rules::people_of;
+use crate::hub::pebble::blinking;
 use crate::hub::rows::{call_link, key, meeting_title, status_time};
 use crate::hub::tasks::parts::task_title;
 use crate::ops::data::{PullGroup, PullRequest};
@@ -63,29 +64,6 @@ fn opening(n: usize, more: bool, now: i64) -> String {
         n => format!("{} things need you.", capital(&count_word(n))),
     };
     format!("{hello}{need}")
-}
-
-// Mordin, who looks at you. `shut` is a blink.
-fn face(size: Pixels, shut: bool, c: &Colors) -> Div {
-    let eye = || {
-        let high = if shut { size * 0.03 } else { size * 0.18 };
-        div().w(size * 0.09).h(high).rounded_full().bg(c.on_primary)
-    };
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .gap(size * 0.14)
-        .size(size)
-        .rounded_full()
-        .bg(linear_gradient(
-            160.,
-            linear_color_stop(c.primary.blend(c.on_primary.opacity(0.3)), 0.),
-            linear_color_stop(c.primary, 0.8),
-        ))
-        .child(eye())
-        .child(eye())
 }
 
 pub(super) fn pull_key(p: &PullRequest) -> String {
@@ -624,9 +602,11 @@ impl Home {
         let c = Theme::of(cx).c;
         let c = &c;
         let t = self.with_unsaved(now, cx).unwrap_or_else(|| self.now(cx));
+        // A theme without a colour would only turn grey.
+        let strength = if c.primary.s < 0.1 { 0.03 } else { 0.1 };
         let glow = linear_gradient(
             180.,
-            linear_color_stop(c.primary.opacity(0.1), 0.),
+            linear_color_stop(c.primary.opacity(strength), 0.),
             linear_color_stop(c.primary.opacity(0.), 0.6),
         );
         let page = look::page()
@@ -705,7 +685,7 @@ impl Home {
                 .gap(tokens::SPACE_8)
                 .pt(px(120.))
                 .pb(tokens::SPACE_32)
-                .child(div().pb(tokens::SPACE_16).child(face(FACE_LARGE, blink, c)))
+                .child(div().pb(tokens::SPACE_16).child(blinking(FACE_LARGE, blink, c)))
                 .child(
                     div()
                         .text_size(tokens::TEXT_PAGE_TITLE)
@@ -721,7 +701,7 @@ impl Home {
                 .flex()
                 .justify_center()
                 .pb(tokens::SPACE_8)
-                .child(face(FACE, blink, c));
+                .child(blinking(FACE, blink, c));
             let words = if evening.is_some() {
                 "That was the day. Nothing is left that needs you.".to_owned()
             } else {

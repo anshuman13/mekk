@@ -15,9 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -115,10 +112,7 @@ internal fun BoxScope.FootFade() = Box(
 
 // Mordin, as the circle with his letter.
 @Composable
-fun MordinMark(modifier: Modifier = Modifier) = Box(
-    modifier.size(Tokens.iconMd).background(palette.primary, CircleShape).clearAndSetSemantics { },
-    contentAlignment = Alignment.Center
-) { Text("M", style = Type.label.copy(fontWeight = FontWeight.SemiBold), color = palette.onPrimary) }
+fun MordinMark(modifier: Modifier = Modifier) = Pebble(Tokens.iconMd, modifier)
 
 // The top of a page about something in a folder: a session, a pull request or the folder itself.
 @Composable

@@ -48,20 +48,22 @@ taken out elsewhere is not saved back: the phone says so and offers Add again.
 
 ### Home
 
-On the Mac Mordin says what matters now (`desktop/app/src/hub/home/front.rs`), on the phone Home is the Today page.
+Mordin says what matters now (`desktop/app/src/hub/home/front.rs`, on the phone the tab Today, `codex/today/TodayPage.kt` and `HomeParts.kt`).
 
 - **What matters now**: at most four things in the order of Needs you, each with the one button that helps: Send for a reply that is read
   there in full and needs no decision, Add to my tasks for a meeting that ended, Answer for a session, Merge or Review for a pull
   request, else Look at it. A press on the row opens it on its own page. Send waits 5 seconds, with Undo under the cards. Merge opens the pull
-  request with the question before the merge. The buttons rest for a moment when the things change
-- **A matter** (`home/sense.rs`): things that belong together are one card with a title, why, and the things in the order to do them,
+  request with the question before the merge. The buttons rest for a moment when the things change. On the phone a pull
+  request opens on its page, which has the merge
+- **A matter** (`home/sense.rs`, on the phone `Matters.kt`): things that belong together are one card with a title, why, and the things in the order to do them,
   such as a pull request and the question that waits for it. Mordin finds them ([assistant.md](../assistant.md#what-belongs-together)). Its menu
   has These don't belong together, with Undo
 - **The rest** is one line, "Four more can wait", that opens. The tasks of today are another, with a ring to tick each and Plan my day
 - **A meeting** shows only from 10 minutes before it starts until 10 minutes after, with Join and up to three open points of its agenda
-- **What you ask** Mordin on Home comes under it, for an hour and as long as it runs. What a routine found is only on the page Mordin
+- **What you ask** Mordin on Home comes under it on the Mac, on the phone in his conversation. On the Mac it stands there for an hour and as long as it runs. What a routine found is only on the page Mordin
 - When nothing waits only Mordin shows. From 16:00 it says what was done today and what is for tomorrow
-- The face looks at you and blinks each 7 seconds while the page shows (`BLINKS`)
+- **Mordin's face** is a pebble in the colour of the theme (`hub/pebble.rs`, on the phone `ui/Pebble.kt`), also beside what he found and wrote. On Home it
+  blinks each 7 seconds while the page shows
 - **Plan my day** (`home/plan.rs` and `plan_page.rs`) opens a window over the page: each task of today gets a time between the
   meetings, from 08:00 to 17:00. A task without a length takes 30 minutes. Its length is changed there and goes in its title; a
   cross leaves it out, with Put it back. A task that has a time keeps it, unless it has passed
@@ -70,10 +72,7 @@ On the Mac Mordin says what matters now (`desktop/app/src/hub/home/front.rs`), o
   - When the meetings fill the day, or it is over, the window offers Plan tomorrow instead, which leaves the rest where it is
   - No task starts at 09:00 sharp, which is how a day without a time is saved. A 09:00 that you type is
     saved a second later (`TYPED`), so it shows as a time
-- On the phone the list stands under what needs you (`codex/today/`): meetings, late tasks with the day they were due, then the other tasks. Join
-  is there from 30 minutes before a meeting until 10 minutes after its start. Plan my day is the last row and opens a page (`codex/plan/`), where
-  a tap on a task gives its length and Not today
-- A day without anything says so, with the first meeting after it. When Mordin does not take the sync a line says from when the day is
+  - On the phone it is a page (`codex/plan/`), where a tap on a task gives its length and Not today
 - An event on both calendars shows once. One that lasts all day does not show
 - **Titles**: a task shows its title, else the first non-blank line of its text (120 characters), else "Untitled"
   (`shared/fixtures/shown-title.json`)
@@ -88,7 +87,7 @@ that fail, sessions that wait on this Mac or another one, finished meetings with
 done and tasks that kept moving. The number of them stands beside Needs you in the list of the window. A dot marks what you did not look at yet.
 
 - The chosen one shows beside the list with its buttons. Down and Up go through the list
-- **On the phone** the first three stand on Today, with the pull requests that can be merged, and the rest behind "4 more". Each opens on its own page, with
+- **On the phone** they stand on Home ([What matters now](#home)), with the pull requests that can be merged. Each opens on its own page, with
   its buttons at the foot and Later at the top (`NeedPage.kt`). Next goes to the one after it. Buttons that just came up rest for half a second.
   Change opens a drafted reply as a field, where Mordin can change it too (`DraftChange.kt`). The phone does the 5 seconds of waiting
   (`codex/SendWait.kt`): if the app closes during it, nothing is sent, the draft stays, and the app says so when it opens again. What was put off is

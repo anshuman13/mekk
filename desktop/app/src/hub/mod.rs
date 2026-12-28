@@ -12,6 +12,7 @@ pub mod meetings;
 pub mod memo;
 pub mod memory;
 pub mod pair;
+mod pebble;
 pub mod plan;
 pub mod rows;
 pub mod search;

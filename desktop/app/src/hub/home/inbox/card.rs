@@ -23,7 +23,7 @@ use crate::needs::Call;
 use crate::sidebar::ago;
 use crate::time::{clock, now_ms, stamp};
 
-pub const MORDIN: &str = "Mordin";
+pub use crate::hub::pebble::MORDIN;
 pub const READY: &str = ", a reply is ready";
 // The same as in shared/chat/waitingWords.ts.
 const READ_IT: &str = "Read it before it starts.";

@@ -145,6 +145,7 @@ import no.pradhan.agentview.nativeapp.codex.thread.ThreadOps
 import no.pradhan.agentview.nativeapp.codex.thread.ThreadPage
 import no.pradhan.agentview.nativeapp.codex.thread.runningQuestion
 import no.pradhan.agentview.nativeapp.codex.thread.syncEvery
+import no.pradhan.agentview.nativeapp.codex.today.HomeActs
 import no.pradhan.agentview.nativeapp.codex.today.TodayLinks
 import no.pradhan.agentview.nativeapp.codex.today.TodayPage
 import no.pradhan.agentview.nativeapp.codex.told.TOLD_ROUTE
@@ -265,7 +266,7 @@ private fun PageColumn(hub: Hub, st: CodexState, nav: CodexNav, now: Long, conte
 // The header and the line about a sync that was refused, on the pages that do not have their own.
 @Composable
 private fun Top(hub: Hub, st: CodexState, nav: CodexNav, filterKey: String, now: Long) {
-    if (!ownHeader(nav, st)) CodexHeader(hub, st, nav, filterKey.takeIf { it != "all" }, filterKey, now)
+    if (!ownHeader(nav, st)) CodexHeader(hub, st, nav, filterKey.takeIf { it != "all" }, now)
     if (!saysItself(nav, st)) RefusedLine(st, now, nav.onRefresh, Modifier.padding(horizontal = Tokens.listPad))
 }
 
@@ -335,19 +336,16 @@ private fun CodexHeader(
     st: CodexState,
     nav: CodexNav,
     profile: String?,
-    filterKey: String,
     now: Long
 ) {
-    val note = filterKey.takeIf { it != "all" }?.let { profileLabel(it) }
     val tab = nav.tab
     val menu = pageMenu(hub, nav, profile, now)
     when {
-        tab != null -> RootHeader(hub, tab, note, menu)
-        onThread(nav) -> TalkHeader(nav, note)
+        tab != null -> RootHeader(hub, tab, menu = menu)
+        onThread(nav) -> TalkHeader(nav)
         else -> PageHeader(
             routeTitle(nav.extra.orEmpty(), st),
-            onBack = nav.pop,
-            trailing = note.takeIf { nav.route == null }
+            onBack = nav.pop
         ) {
             if (menu != null) MoreButton { close -> menu(close) }
         }
@@ -355,10 +353,9 @@ private fun CodexHeader(
 }
 
 @Composable
-private fun TalkHeader(nav: CodexNav, note: String?) = Column {
+private fun TalkHeader(nav: CodexNav) = Column {
     FloatingHeader(onBack = nav.pop, shown = { 1f }, title = {
         Text("Mordin", style = Type.headline, color = palette.fgStrong)
-        if (note != null) Text(note, style = Type.meta, color = palette.fgMuted)
     }, actions = {
         if (nav.find == null) {
             RoundAction("search", "Search", { nav.find = "" })
@@ -421,7 +418,7 @@ private fun CodexBody(
         onProjects(nav) -> ProjectsScreen(hub, st, nav)
         !st.loaded -> PageLoading(nav, st)
         onThread(nav) -> MordinPage(hub, st, nav, profile, now)
-        onToday(nav) -> TodayPage(hub, st, profile, now, actions, todayLinks(hub, nav))
+        onToday(nav) -> TodayPage(hub, st, profile, now, HomeActs(actions, ops.replies), todayLinks(hub, nav))
         extra?.startsWith(NEED_ROUTE) == true -> NeedScreen(hub, st, nav, profile, now, ops.replies)
         extra == FIND_CARD -> FindScreen(hub, st, nav, profile, now)
         extra?.startsWith(CARD_ROUTE) == true -> CardScreen(hub, st, extra, cardLinks(hub, nav))

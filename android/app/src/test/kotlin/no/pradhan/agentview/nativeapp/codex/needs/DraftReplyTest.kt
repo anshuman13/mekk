@@ -362,7 +362,7 @@ class DraftReplyTest {
             .filter { f -> f.readLines().any { call.containsMatchIn(it) && "fun " !in it } }
             .map { it.name }.toSortedSet().toList()
         assertEquals(listOf("ReplyLogic.kt"), callers(Regex("""\b(sendReply|sendMail)\b""")))
-        assertEquals(listOf("ReplyEdit.kt", "SameSend.kt"), callers(Regex("""replies\.send\(""")))
+        assertEquals(listOf("HomeParts.kt", "ReplyEdit.kt", "SameSend.kt"), callers(Regex("""replies\.send\(""")))
         assertEquals(listOf("SamePage.kt"), callers(Regex("""\bSameSend\(""")) - "SameSend.kt")
         assertEquals(listOf("CardDoes.kt", "TaskAsk.kt"), callers(Regex("""\.send\((c\.)?replies""")))
         val routes = Regex("""assistant/(slack|gmail)/reply""")

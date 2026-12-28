@@ -36,13 +36,12 @@ import no.pradhan.agentview.nativeapp.ui.PageTabs
 import no.pradhan.agentview.nativeapp.ui.RoundMenu
 import no.pradhan.agentview.nativeapp.ui.RoundMore
 
-// The top of a tab: the menu, the name of the part and the search, over the tabs of the part. note is a muted word
-// after the name, filter what its list shows, and menu what the dots of the page have.
+// The top of a tab: the menu, the name of the part and the search, over the tabs of the part. filter is what its
+// list shows, and menu what the dots of the page have.
 @Composable
 internal fun RootHeader(
     hub: Hub,
     tab: Tab,
-    note: String? = null,
     filter: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
     menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null
 ) = Column {
@@ -58,7 +57,6 @@ internal fun RootHeader(
                     color = palette.fgStrong,
                     maxLines = 1
                 )
-                if (note != null) Text(note, style = Type.meta, color = palette.fgMuted, maxLines = 1)
             },
             actions = {
                 if (filter != null) RoundMenu("filter", "Filter", filter)

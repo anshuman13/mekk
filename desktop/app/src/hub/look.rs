@@ -6,6 +6,7 @@ use tilework_gpui::{Avatar, IconButton};
 
 pub(super) use super::board::page;
 pub use super::board::{bar_row, page_head};
+use super::pebble::{MORDIN, pebble};
 use crate::theme::press::on;
 use crate::theme::{Colors, kit, tokens};
 
@@ -111,6 +112,15 @@ pub fn face(name: &str) -> Avatar {
     Avatar::new(name.to_owned()).small()
 }
 
+// Mordin has his own.
+fn face_of(who: &str, c: &Colors) -> AnyElement {
+    if who == MORDIN {
+        pebble(tokens::H_PILL, c).into_any_element()
+    } else {
+        face(who).into_any_element()
+    }
+}
+
 // The column a page is read in.
 pub fn column() -> Div {
     div()
@@ -147,7 +157,7 @@ pub fn by(who: &str, facts: &[String], c: &Colors) -> Div {
         .pt(tokens::SPACE_6)
         .text_size(tokens::TEXT_SMALL)
         .text_color(c.fg_muted)
-        .child(face(who))
+        .child(face_of(who, c))
         .child(
             div()
                 .font_weight(FontWeight::MEDIUM)
@@ -238,7 +248,7 @@ pub fn from(who: &str, name: impl Into<SharedString>, when: impl Into<SharedStri
         .items_center()
         .gap(tokens::SPACE_8)
         .text_size(tokens::TEXT_SMALL)
-        .child(face(who))
+        .child(face_of(who, c))
         .child(
             div()
                 .font_weight(FontWeight::MEDIUM)

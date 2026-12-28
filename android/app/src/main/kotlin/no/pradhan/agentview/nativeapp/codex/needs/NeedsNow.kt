@@ -16,10 +16,13 @@ import no.pradhan.agentview.nativeapp.codex.overview.briefToday
 import no.pradhan.agentview.nativeapp.codex.overview.isFault
 import no.pradhan.agentview.nativeapp.folders.folderOf
 import no.pradhan.agentview.nativeapp.net.asked
+import no.pradhan.agentview.nativeapp.ops.pulls.PullRequest
 import no.pradhan.agentview.nativeapp.sessions.folderName
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
+
+private val NOT_YOURS = setOf("others", "done")
 
 // What needs you at this moment, for the list on Today and the page of each.
 
@@ -81,9 +84,12 @@ internal fun rememberNames(hub: Hub): NeedNames {
     return remember(ws, titles) { NeedNames({ folderName(ws.folderOf(it)) }, titles) }
 }
 
-// The rows of Today: the morning, the sessions that wait, the pull requests to merge, then the rest.
+// What needs you, and the pull requests that are yours or wait for your review.
+class NeedsNow(val lines: List<NeedLine>, val pulls: List<PullRequest>)
+
+// The rows of Home: the morning, the sessions that wait, the pull requests to merge, then the rest.
 @Composable
-internal fun needsNow(hub: Hub, st: CodexState, profile: String?, now: Long, log: CardLog): List<NeedLine> {
+internal fun needsNow(hub: Hub, st: CodexState, profile: String?, now: Long, log: CardLog): NeedsNow {
     val live by hub.store.state.select { s -> s.live.map { it.id } }
     val (pulls, _) = rememberLoad(live) { hub.pullList(fresh = false) }
     val cards = cardsNow(hub, st, profile, now, log)
@@ -92,9 +98,11 @@ internal fun needsNow(hub: Hub, st: CodexState, profile: String?, now: Long, log
         briefLine(st, cards, profile, now).takeIf { (log.away[BRIEF] ?: 0L) <= now }
     }
     return remember(cards, brief, pulls.data, names, now / MINUTE_MS) {
-        val ready = pulls.data?.pulls.orEmpty().filter { it.group == "ready" }
+        val yours = pulls.data?.pulls.orEmpty().filter { it.group !in NOT_YOURS }
+        val ready = yours.filter { it.group == "ready" }
         val lines = cards.map { cardLine(it, now, names) }
         val sessions = lines.filter { it.key.startsWith("chat:") }
-        listOfNotNull(brief) + sessions + ready.map { pullLine(it, now) } + (lines - sessions.toSet())
+        val all = listOfNotNull(brief) + sessions + ready.map { pullLine(it, now) } + (lines - sessions.toSet())
+        NeedsNow(all, yours)
     }
 }
