@@ -53,6 +53,8 @@ export function inChat(chat: string): ReviewFindings | null {
   return { repo: '/repo', target: TARGET, at, findings, done: FOUND.length - findings.length, chat };
 }
 
+export const inTree = (target: string) => (target === TARGET ? inChat('c1') : null);
+
 // Null for what another review found.
 export function answerInChat(act: string, body: string) {
   const { target, key } = JSON.parse(body || '{}') as { target?: string; key?: string };

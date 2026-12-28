@@ -93,7 +93,7 @@ import { LARGE_CHATS } from './longChat';
 import { changeOnDisk, fillProject, projectChanges, projectGet, projectWrite, textOf } from './project';
 import { setPace, Talk } from './prompt';
 import { pullAct, pullDetail, pullFix, pullHead, pullList, pulls, setPulls } from './pulls';
-import { answerInChat, findInChat, inChat } from './findings';
+import { answerInChat, findInChat, inChat, inTree } from './findings';
 import { foundIn, leaveFinding } from './pullReviews';
 import { scriptTerm, termSocket, termsReply, type TermSocket } from './term';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
@@ -1454,7 +1454,7 @@ const GET: Record<string, (u: URL) => unknown> = {
   }),
   '/api/git/show': () => branchDiff,
   '/api/findings/chat': (u) => inChat(u.searchParams.get('chat') ?? ''),
-  '/api/findings': (u) => foundIn(u.searchParams.get('target') ?? ''),
+  '/api/findings': (u) => foundIn(u.searchParams.get('target') ?? '') ?? inTree(u.searchParams.get('target') ?? ''),
   '/api/git/prs': () => [{ branch: 'fix-login', number: 7, url: 'https://github.com/o/r/pull/7', state: 'open' }],
   '/api/git/file': revFile,
   '/api/git/blob': () => new Response(PNG, { headers: { 'content-type': 'image/png' } }),

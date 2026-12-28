@@ -25,11 +25,9 @@ internal fun FindingsLine(hub: Hub, chat: String, offers: Boolean, modifier: Mod
     val review = all[chat]
     val line = review?.let(::findingsLine)
     if (line != null) {
-        val first = review.done == 0
-        val look = if (first) ButtonVariant.Filled else ButtonVariant.Raised
         LineOverBox(line, modifier) {
             val open = { hub.openFindings(chat, review.target) }
-            Button(if (first) "Look" else "Next", open, variant = look, size = ButtonSize.Sm)
+            Button("Look", open, variant = ButtonVariant.Raised, size = ButtonSize.Sm)
         }
     } else if (offers) {
         LineOverBox("Look for mistakes?", modifier) {

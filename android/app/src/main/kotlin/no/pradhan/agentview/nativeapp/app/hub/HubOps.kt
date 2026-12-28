@@ -2,6 +2,7 @@ package no.pradhan.agentview.nativeapp.app.hub
 
 import kotlinx.coroutines.Deferred
 import no.pradhan.agentview.nativeapp.app.hub.pulls.pullChat
+import no.pradhan.agentview.nativeapp.chat.findings.noFindings
 import no.pradhan.agentview.nativeapp.net.ConnectorGroup
 import no.pradhan.agentview.nativeapp.net.Finding
 import no.pradhan.agentview.nativeapp.net.McpServer
@@ -108,7 +109,7 @@ fun Hub.leaveFinding(
     }
 ) = answerFinding(chat, review, f, "dismiss", "The finding could not be left") { ok ->
     if (ok && !kept) {
-        notify("Left as it is") {
+        notify(if (review.findings.size == 1) noFindings(1) else "Left as it is") {
             answerFinding(chat, review, f, "restore", "The finding could not be brought back") { if (it) onBack() }
         }
     }
