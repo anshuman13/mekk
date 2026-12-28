@@ -277,6 +277,7 @@ export class AgentSession implements AgentHost {
     this.emit({ type: 'open_file', path: file, ...(line && { line }) });
   }
   startBuild?: (cwd: string, line: string, from?: string | null) => Promise<string>;
+  newChat?: AgentHost['newChat'];
   approveBuild?: (from: string, chat?: string) => Promise<string>;
   // Starts the build of an approved plan in this chat.
   startPlan?: (

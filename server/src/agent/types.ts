@@ -249,6 +249,8 @@ export interface AgentHost {
   openFile(path: string, line?: number): void;
   // Opens a new chat in cwd and starts a /build line there, linked under the calling chat's session from; returns the chat id.
   startBuild?: (cwd: string, line: string, from?: string | null) => Promise<string>;
+  // Opens a new chat in cwd and sends it text; returns the chat id.
+  newChat?: (cwd: string, text: string) => Promise<string>;
   // Approves the waiting specs and resumes the paused builds the session from started; returns what the tool says.
   approveBuild?: (from: string, chat?: string) => Promise<string>;
   builds?: ChatBuilds;

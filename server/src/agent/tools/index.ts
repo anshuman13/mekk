@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { approveBuildTool, buildTool, engineBuildTool } from './build.js';
-import { chatSearchTool } from './chats.js';
+import { chatSearchTool, newChatTool } from './chats.js';
 import { boardTool, jobsTool, meetingsTool, tasksTool } from './data.js';
 import { financeTool } from './finance.js';
 import { findingsTool } from './findings.js';
@@ -25,6 +25,7 @@ export const TOOLS: Tool[] = [
   wikiProposeTool,
   wikiRetireTool,
   chatSearchTool,
+  newChatTool,
   boardTool,
   tasksTool,
   meetingsTool,
@@ -47,8 +48,8 @@ export const toolsFor = (task: boolean | TaskLink['kind'], plans = false): Tool[
   ]),
 ];
 
-// Tools that go through the chat's permission mode like Bash, since they run code.
-export const ASK_TOOLS = ['run_code'];
+// Tools that go through the chat's permission mode like Bash, since they run code or start a chat with a mode of its own.
+export const ASK_TOOLS = ['run_code', 'new_chat'];
 
 // Sent with every chat, so only what no tool can say for itself: the rules of a tool stand in its description.
 const MEKK_RULES =

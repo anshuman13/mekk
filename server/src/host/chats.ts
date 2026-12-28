@@ -204,6 +204,7 @@ export async function createChat(
   if (job) runs.update(job.id, { chatId: chat.id });
   chat.onJobTurn = (id, failed) => void reviewJob(chat, id, failed);
   chat.startBuild = buildChat;
+  chat.newChat = (dir, text) => startIn({ op: 'new', cwd: dir, from: chat.id, text });
   chat.approveBuild = approveBuilds;
   chat.startPlan = (slug, how) => startPlan(chat, slug, how);
   chat.builds = chatBuilds(chat);

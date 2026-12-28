@@ -9,7 +9,15 @@ export type ToolCtx = {
   provider: Provider;
   host: Pick<
     AgentHost,
-    'setStatus' | 'openFile' | 'phoneAlarm' | 'lookAtPage' | 'startBuild' | 'approveBuild' | 'task' | 'builds'
+    | 'setStatus'
+    | 'openFile'
+    | 'phoneAlarm'
+    | 'lookAtPage'
+    | 'startBuild'
+    | 'newChat'
+    | 'approveBuild'
+    | 'task'
+    | 'builds'
   >;
   unattended?: boolean;
 };

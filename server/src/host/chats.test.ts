@@ -539,6 +539,7 @@ describe('chatTool', () => {
     for (const choice of ['codex', 'claude'] as const) {
       const chat = await createChat('/tmp', undefined, '', false, choice, true);
       expect(await chatTool(chat, 'run_code', { code: '1' })).toBe('An unattended chat cannot run code.');
+      expect(await chatTool(chat, 'new_chat', { text: 'x' })).toBe('This chat cannot open a new chat.');
       expect(await chatTool(chat, 'jobs', { do: 'add', prompt: 'x' })).toBe(
         'An unattended chat cannot create or change jobs.',
       );

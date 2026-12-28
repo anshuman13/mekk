@@ -29,7 +29,7 @@ The data lives only in Mordin's database, never in this repo.
 ### Tools
 
 The `agentview` MCP server has the wiki tools from `server/src/agent/tools/wiki.ts` next to `set_status`, and
-`board`, `tasks`, `meetings` and `jobs` (`data.ts`), each with find, add and change, `chat_search`, `report_findings` `travel` (`travel.ts`, a trip's notes, plan and checklist and the home address) and `finance` (`finance.ts`, reads the IB portfolio data and adds statements, transactions and holdings in Mekk's own store, never orders; `personal`, `set_cash`, `set_mortgage`, `set_budget`, `set_pension` and `import_payslips` read and change My finances).
+`board`, `tasks`, `meetings` and `jobs` (`data.ts`), each with find, add and change, `chat_search`, `new_chat`, `report_findings` `travel` (`travel.ts`, a trip's notes, plan and checklist and the home address) and `finance` (`finance.ts`, reads the IB portfolio data and adds statements, transactions and holdings in Mekk's own store, never orders; `personal`, `set_cash`, `set_mortgage`, `set_budget`, `set_pension` and `import_payslips` read and change My finances).
 One registry (`tools/index.ts`) serves Claude as an in-process server (`claude/options.ts`) and Codex as a stdio server
 (`tools/stdio.ts`) whose calls run in the agent host. They read and write Mordin through its `/sync` API (`HUB` in `server/src/integrations/assistant.ts`).
 
@@ -37,6 +37,7 @@ One registry (`tools/index.ts`) serves Claude as an in-process server (`claude/o
 | --- | --- |
 | `wiki_search(query)` | Pages and claims ranked by relevance (not every word has to match), with state (live, proposed, rejected); Claude calls it before proposing |
 | `chat_search(query)` | Past Claude chats of the chat's own profile, ranked by how many query words they hold (not a wiki search); returns title, folder, date, session id and a snippet |
+| `new_chat(text, folder?)` | Opens a new chat in a project and sends it its first message, only when the user asks for one. It asks first like Bash, and a job cannot use it |
 | `wiki_page(id)` | One page's current claims by heading |
 | `wiki_propose(text, sources, page, section?, heading?, replaces?)` | Proposes a one-sentence claim for a wiki page. Without `page` it saves nothing and answers "Not proposed: Memory learns what the user says by itself. ...". `replaces` names a live claim it would supersede. `page` can be an existing id or a new title and section. An optional `why` (one sentence) is saved with the claim. It saves nothing and says so ("Not proposed: <reason>.") when the proposal gate skips it (see Proposal gate below) or the text equals, ignoring case and spaces, a proposed or live claim of the profile ("Already proposed as [id]." or "Already live as [id]."). Otherwise it saves; when a live or proposed claim of the same profile shares 60% of the shorter claim's key words (`SIMILAR` in `shared/wiki/claimMatch.ts`), the reply adds "Similar to [id]: text" |
 

@@ -80,6 +80,7 @@ const OWN: Record<string, [did: string, doing: string, object: string]> = {
   look_at_page: ['Looked', 'Looking', 'at the open page'],
   look_done: ['Finished', 'Finishing', 'the search'],
   meetings: ['Worked', 'Working', 'on your meetings'],
+  new_chat: ['Opened', 'Opening', 'a new chat'],
   open_file: ['Opened', 'Opening', 'a file'],
   phone_alarm: ['Set', 'Setting', 'an alarm'],
   plan_done: ['Finished', 'Finishing', 'the planning'],
