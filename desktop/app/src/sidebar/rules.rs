@@ -121,6 +121,10 @@ impl ChatAct {
         }
     }
 
+    pub fn pin(on: bool) -> Self {
+        if on { ChatAct::Pin } else { ChatAct::Unpin }
+    }
+
     pub fn works(self, busy: bool, build: bool) -> bool {
         match self {
             ChatAct::Archive => !busy,

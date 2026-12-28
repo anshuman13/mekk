@@ -76,9 +76,13 @@ use crate::settings::prefs::Prefs;
 use crate::shell::frames;
 use crate::shell::rail;
 use crate::shell::wake::{self, Ticking};
+use crate::sidebar::Sidebar;
 use crate::store::{Changed, Chats, Drafts, Sought, Store};
 use crate::theme::{Colors, Theme, kit, tokens};
 use crate::time::now_ms;
+
+// How wide the messages and the box get, with the padding at their sides.
+pub(crate) const COLUMN: Pixels = px(744.);
 
 // Longest tool input or result text an open tool row shows.
 const DETAIL_MAX: usize = 4000;
@@ -134,6 +138,8 @@ pub struct Transcript {
     pub floats: bool,
     // The session's cards, at the right under the header.
     pub rail: Option<AnyView>,
+    // Knows the pin, the mute and the name of the open session, for its header.
+    pub side: Option<Entity<Sidebar>>,
     wide: Pixels,
     // How much of the list shows.
     tall: Rc<Cell<Pixels>>,
@@ -160,6 +166,8 @@ pub struct Transcript {
     saving: Option<Task<()>>,
     // When it was left at its end, until it opens.
     opens: Option<i64>,
+    // The row of the reply that came meanwhile, under a line that says New.
+    fresh: Option<String>,
     // What its last turn finished, under the reply.
     finished: Rc<[String]>,
     // The row the open chat goes back to, until it is on screen.
@@ -362,6 +370,8 @@ impl Transcript {
             session: String::new(),
             saving: None,
             opens: None,
+            fresh: None,
+            side: None,
             finished: Rc::default(),
             seek: None,
             sought: None,
@@ -630,7 +640,8 @@ impl Transcript {
         let learned = self.learned.as_ref();
         let learned = learned.filter(|_| self.learned_under.as_ref() == Some(&row.key));
         let (cards, day) = (self.cards.get(&row.key), self.days.get(&row.key));
-        if cards.is_none() && day.is_none() && learned.is_none() {
+        let fresh = self.fresh.as_ref() == Some(&row.key);
+        if cards.is_none() && day.is_none() && learned.is_none() && !fresh {
             return view;
         }
         let c = Theme::of(cx).c;
@@ -638,6 +649,7 @@ impl Transcript {
         let day = day.map(|day| transcript::timeline::day_line(day, &c));
         div()
             .children(day)
+            .children(fresh.then(|| transcript::timeline::new_line(&c)))
             .child(view)
             .children(cards)
             .children(learned.map(|l| l.element(self.wide)))
@@ -1082,7 +1094,7 @@ impl Render for Transcript {
         let rail = self.rail.clone().filter(|_| wants_rail && !self.empty(cx));
         let railed = rail.is_some() && !Prefs::of(cx).rail_hidden;
         let room = if railed { room - rail::W } else { room };
-        self.wide = room.min(tokens::W_COLUMN);
+        self.wide = room.min(COLUMN);
         self.composer.update(cx, |b, cx| b.stand_in(self.wide, cx));
         let line = !paged && self.build_line.view.read(cx).shows();
         let line = line.then(|| self.build_line.element(self.wide));
@@ -1166,7 +1178,7 @@ impl Render for Transcript {
             let under = under.clone().filter(|_| last == Some(ix));
             div()
                 .w_full()
-                .max_w(tokens::W_COLUMN)
+                .max_w(COLUMN)
                 .mx_auto()
                 .child(row)
                 .children(later)
@@ -1238,7 +1250,7 @@ impl Render for Transcript {
                 true if page.is_some() => Some(build::talk_head(self.page.clone(), &c).into_any_element()),
                 true => Some(self.back_to_page(&c, cx).into_any_element()),
                 false => {
-                    let mut tools = head::tools(&self.work, &c, cx, self.store.read(cx));
+                    let mut tools = head::tools(self, &c, cx);
                     if self.floats {
                         tools.extend(crate::shell::dock::buttons(&c));
                     }
@@ -1246,6 +1258,7 @@ impl Render for Transcript {
                         &self.store,
                         &self.saved,
                         tools,
+                        self.side.as_ref(),
                         (self.floats, railed),
                         &c,
                         cx,

@@ -2,7 +2,6 @@
 // (`page.rs`). The phone runs the same cases (`shared/fixtures/queue-strip.json`).
 pub mod page;
 
-use crate::theme::kit::Tip as _;
 use std::sync::LazyLock;
 
 use gpui_kit::prelude::*;
@@ -15,6 +14,7 @@ use super::account;
 use crate::protocol::{ChatEvent, ClientMessage, Sending, SessionInfo};
 use crate::shell::frames;
 use crate::store::{Changed, Chats, Store};
+use crate::theme::menu::{self, Entry};
 use crate::theme::{Colors, Theme, kit, tokens};
 use crate::time::{meeting_when, now_ms};
 
@@ -248,6 +248,23 @@ impl Waiting {
         self.store.update(cx, |s, cx| s.send(msg, cx));
     }
 
+    // Change it brings the words back to the box, Remove drops them.
+    fn menu(&self, message: &Message, cx: &Context<Self>) -> Vec<Entry> {
+        if !message.actions(self.compacting).contains(&"remove") {
+            return Vec::new();
+        }
+        let (this, id) = (cx.entity(), message.id.clone());
+        let change = Entry::new("Change it", "", move |_, cx| this.update(cx, |w, cx| w.remove(&id, cx)));
+        let (this, id) = (cx.entity(), message.id.clone());
+        let drop = Entry::new("Remove", "", move |_, cx| {
+            this.update(cx, |w, cx| {
+                w.store
+                    .update(cx, |s, cx| s.send(ClientMessage::Unqueue { id: id.clone() }, cx))
+            });
+        });
+        vec![change, drop]
+    }
+
     fn send_now(&mut self, id: &str, cx: &mut Context<Self>) {
         let msg = ClientMessage::SendNow { id: id.to_owned() };
         self.store.update(cx, |s, cx| s.send(msg, cx));
@@ -306,31 +323,28 @@ impl Render for Waiting {
             Sending::Late => "Sending…".to_owned(),
             _ => self.line.clone(),
         };
-        let send = first.actions(self.compacting).contains(&"send_now").then(|| {
-            let id = first.id.clone();
-            kit::icon_button("waiting-send-now", "Send now", "send", &c)
-                .debug_selector(|| "waiting-send-now".into())
-                .tip("Send now")
+        let (id, compacting) = (first.id.clone(), self.compacting);
+        let send = first.actions(compacting).contains(&"send_now").then(|| {
+            let id = id.clone();
+            Button::new("waiting-send-now", "Send now")
+                .quiet()
                 .on_click(cx.listener(move |w, _, _, cx| {
                     cx.stop_propagation();
                     w.send_now(&id, cx);
                 }))
         });
-        let strong = c.fg_strong;
-        let line = super::above::row()
+        let line = super::above::says(next, &c)
             .id("waiting-next")
             .debug_selector(|| "waiting-next".into())
-            .w_full()
-            .px(tokens::SPACE_16)
-            .text_size(tokens::TEXT_BODY)
-            .text_color(c.fg_muted)
             .cursor_pointer()
-            .hover(move |d| d.text_color(strong))
-            .child(kit::icon("history", tokens::ICON_ROW, c.fg_muted))
-            .child(div().flex_1().min_w_0().truncate().child(next))
-            .children((!says.is_empty()).then(|| div().flex_none().child(says)))
+            .children((!says.is_empty()).then(|| div().flex_none().text_color(c.fg_muted).child(says)))
             .children(send)
+            .children(
+                Some(self.menu(first, cx))
+                    .filter(|m| !m.is_empty())
+                    .map(|m| menu::more("waiting-more", m)),
+            )
             .on_click(cx.listener(|_, _, _, cx| cx.emit(ShowAll)));
-        div().child(line)
+        super::above::over_box(line)
     }
 }

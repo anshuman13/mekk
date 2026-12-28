@@ -5,9 +5,10 @@ use gpui_kit::*;
 use serde_json::Value;
 
 use super::composer::message;
+use crate::chat::above;
 use crate::protocol::{ChatEvent, SessionInfo};
 use crate::store::Store;
-use crate::theme::{Colors, kit, tokens};
+use crate::theme::{Colors, kit};
 
 // Shared `COMPACT_AT`.
 const COMPACT_AT: f64 = 350_000.;
@@ -41,19 +42,9 @@ pub fn line(store: &Entity<Store>, c: &Colors, cx: &App) -> Option<Div> {
                 store.update(cx, |s, cx| s.say(&id, text, msg, cx)).detach();
             }
         });
-    let said = "This chat is almost full. Compact it, or go on in a new one.";
-    let line = div()
+    let said = "This session is almost full. Compact it, or go on in a new one.";
+    let line = above::says(said, c)
         .debug_selector(|| "full-line".into())
-        .flex()
-        .items_center()
-        .gap(tokens::SPACE_12)
-        .px(tokens::SPACE_12)
-        .py(tokens::SPACE_8)
-        .rounded(tokens::R_CARD)
-        .bg(c.background_quiet)
-        .text_size(tokens::TEXT_SMALL)
-        .text_color(c.fg)
-        .child(div().flex_1().min_w_0().child(said))
         .child(compact);
-    Some(div().flex_none().px(tokens::SPACE_16).pb(tokens::SPACE_8).child(line))
+    Some(above::over_box(line))
 }

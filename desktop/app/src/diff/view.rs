@@ -379,6 +379,12 @@ impl Snippet {
         self.rows.len()
     }
 
+    // The lines gained and lost.
+    pub fn counts(&self) -> (usize, usize) {
+        let of = |mark| self.rows.iter().filter(|r| r.mark == mark).count();
+        (of(Mark::Add), of(Mark::Del))
+    }
+
     pub fn row(&self, ix: usize, cx: &App) -> Div {
         let ink = Ink {
             c: Theme::of(cx).c,

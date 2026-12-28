@@ -132,6 +132,15 @@ impl Sidebar {
         canvas(place, |_, (), _, _| {}).absolute().inset_0()
     }
 
+    // What the header of the open session can do with it; a session without a message is not saved yet.
+    pub fn open_menu(&self, cx: &App) -> Option<row_menu::Menu> {
+        let live = self.live_rows(cx);
+        let id = self.store.read(cx).chat_id();
+        let row = live.iter().find(|(_, c)| c.id == id).map_or(id, |(row, _)| *row);
+        let chat = self.saved.iter().find(|s| s.session_id == row)?;
+        Some(self.menu(chat, &live))
+    }
+
     fn menu(&self, chat: &SavedSession, live: &[(&str, &LiveChat)]) -> row_menu::Menu {
         let id = &chat.session_id;
         let busy = |id: &str| live_of(live, id).is_some_and(rules::busy);

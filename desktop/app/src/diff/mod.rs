@@ -1,5 +1,5 @@
 // Diffs: the shared diff rules, staging one block, and the inline and split views the editor, chat and Source Control use.
-mod cards;
+pub mod cards;
 mod rules;
 mod stage;
 #[cfg(test)]

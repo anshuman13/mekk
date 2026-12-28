@@ -113,6 +113,7 @@ impl Render for Running {
         let head = (self.work.len() > 1).then(|| {
             let needs = !self.quiet && self.work.iter().any(|i| i.needs);
             above::head("running-head", mark(Kind::Build, needs, &c).into_any_element())
+                .pl(tokens::SPACE_12)
                 .cursor_pointer()
                 .when(self.quiet, |d| d.text_color(c.fg_muted))
                 .on_click(cx.listener(|r, _, _, cx| {

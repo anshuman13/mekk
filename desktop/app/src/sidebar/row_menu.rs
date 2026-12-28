@@ -34,15 +34,20 @@ pub struct Menu {
 
 impl Menu {
     pub fn entries(&self, bar: &Entity<Sidebar>) -> Rc<Vec<Entry>> {
-        let acts = chat_menu(self.pinned, self.muted).into_iter().map(|act| {
-            let (bar, chat) = (bar.clone(), self.clone());
+        Rc::new(self.acts(bar).map(|(_, entry)| entry).collect())
+    }
+
+    pub fn acts(&self, bar: &Entity<Sidebar>) -> impl Iterator<Item = (ChatAct, Entry)> + use<> {
+        let (bar, chat) = (bar.clone(), self.clone());
+        chat_menu(self.pinned, self.muted).into_iter().map(move |act| {
+            let (bar, chat) = (bar.clone(), chat.clone());
+            let (busy, build) = (chat.busy, chat.build);
             let entry = Entry::new(act.label(), "", move |window, cx| {
-                bar.update(cx, |s, cx| s.act(act, &chat, window, cx));
+                bar.update(cx, |s, cx| s.act_on(act, &chat, window, cx));
             })
-            .disabled(!act.works(self.busy, self.build));
-            if act == ChatAct::Archive { entry.apart() } else { entry }
-        });
-        Rc::new(acts.collect())
+            .disabled(!act.works(busy, build));
+            (act, if act == ChatAct::Archive { entry.apart() } else { entry })
+        })
     }
 }
 
@@ -92,7 +97,7 @@ impl Sidebar {
         cx.notify();
     }
 
-    fn act(&mut self, act: ChatAct, chat: &Menu, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn act_on(&mut self, act: ChatAct, chat: &Menu, window: &mut Window, cx: &mut Context<Self>) {
         let id = chat.id.clone();
         match act {
             ChatAct::Rename => self.rename(id, &chat.title, window, cx),
@@ -143,15 +148,17 @@ impl Sidebar {
         let close = Rc::new(close);
         let cancel = close.clone();
         let save = on(cx, |s: &mut Self, _, cx| s.named(cx));
-        let ask = Modal::new("chat-rename", "Rename the chat", move |_, window, cx| close(window, cx))
-            .focus(&r.input.focus_handle(cx))
-            .child(Input::new(&r.input))
-            .button(Button::new("chat-rename-no", "Cancel").on_click(move |_, window, cx| cancel(window, cx)))
-            .button(
-                Button::new("chat-rename-yes", "Save")
-                    .primary()
-                    .on_click(move |_, window, cx| save(window, cx)),
-            );
+        let ask = Modal::new("chat-rename", "Rename the session", move |_, window, cx| {
+            close(window, cx)
+        })
+        .focus(&r.input.focus_handle(cx))
+        .child(Input::new(&r.input))
+        .button(Button::new("chat-rename-no", "Cancel").on_click(move |_, window, cx| cancel(window, cx)))
+        .button(
+            Button::new("chat-rename-yes", "Save")
+                .primary()
+                .on_click(move |_, window, cx| save(window, cx)),
+        );
         Some(
             div()
                 .on_action(|_: &OpenSelected, _, _| {})
@@ -185,7 +192,11 @@ impl Sidebar {
     // At once. Undo reads the list again, where the chat stands by when it was used.
     fn archive(&mut self, chat: &Menu, cx: &mut Context<Self>) {
         let (id, row, only) = (chat.id.clone(), chat.id.clone(), chat.build);
-        let title = if chat.title.is_empty() { "New chat" } else { &chat.title };
+        let title = if chat.title.is_empty() {
+            "New session"
+        } else {
+            &chat.title
+        };
         let said = format!("{title} is archived");
         self.saved
             .retain(|c| c.session_id != id && (only || c.spawned_by.as_ref() != Some(&id)));

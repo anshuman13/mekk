@@ -3,6 +3,7 @@
 // of a turn's changes, the line for what Memory learned and the memories an answer used (`used.rs`).
 pub(super) mod answered;
 pub(super) mod days;
+mod edits;
 pub(super) mod fold;
 pub(crate) mod found;
 pub(super) mod go_back;

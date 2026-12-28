@@ -4,6 +4,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tilework_gpui::Button;
 
+use super::edits::Edits;
 use super::found::{Mark, Reveal};
 use super::output::Whole;
 use super::rows::{Kind, LOOK_TOOL, Row, looked_at, plan_step, said, step_label};
@@ -35,6 +36,8 @@ pub struct RowView {
     copy: FocusHandle,
     // The file the chat opened, when it is a sketch.
     sketch: Option<Sketch>,
+    // What an edit changed, read when its row first shows.
+    edits: Option<Option<Edits>>,
     _subs: Vec<Subscription>,
 }
 
@@ -75,6 +78,7 @@ impl RowView {
             reveal: Reveal::default(),
             copy: cx.focus_handle(),
             sketch,
+            edits: None,
             _subs: sub.into_iter().chain(drawn).collect(),
         }
     }
@@ -250,12 +254,29 @@ impl Render for RowView {
                 } else {
                     named(name, input, summary)
                 };
-                let input = (!input.is_null()).then(|| serde_json::to_string_pretty(input).unwrap_or_default());
-                let output = result.filter(|_| open).and_then(|r| match r {
+                let edits = self.edits.get_or_insert_with(|| Edits::of(name, input)).as_ref();
+                let failed = matches!(result, Some(ChatEvent::ToolResult { is_error: true, .. }));
+                let cwd = session.cwd.as_deref().unwrap_or_default();
+                let diff = edits.filter(|_| open).map(|e| e.draw(cwd, &c, cx));
+                let counts = edits.filter(|_| !failed).map(|e| (e.add, e.del));
+                let says = edits.is_none() || failed;
+                let input = (open && edits.is_none() && !input.is_null())
+                    .then(|| serde_json::to_string_pretty(input).unwrap_or_default());
+                let output = result.filter(|_| says).filter(|_| open).and_then(|r| match r {
                     ChatEvent::ToolResult { text, cut, .. } => self.output(id, text, *cut, &c, cx),
                     _ => None,
                 });
-                timeline::step(&this, row, open, label, result, input, output, mark, &c)
+                timeline::step(
+                    &this,
+                    row,
+                    open,
+                    label,
+                    (result, counts),
+                    input,
+                    (diff, output),
+                    mark,
+                    &c,
+                )
             }
             ChatEvent::System { id, text, at, .. } if let Some(said) = t.said_by_build(id, text, cx) => {
                 if said.is_plan() {

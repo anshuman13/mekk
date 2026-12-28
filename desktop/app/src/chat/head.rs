@@ -6,9 +6,10 @@ use serde_json::Value;
 
 use super::Transcript;
 use super::transcript::timeline::{icon, icon_button};
-use super::work::AllWork;
 use crate::net::SavedSession;
 use crate::protocol::SessionInfo;
+use crate::shell::{FindInChat, FloatChat, NewChat};
+use crate::sidebar::{ChatAct, Page, Sidebar};
 use crate::store::{Store, ToAllChats};
 use crate::theme::kit::Tip as _;
 use crate::theme::menu::Entry;
@@ -90,16 +91,6 @@ pub fn mode_short(mode: &str) -> &str {
         CHECK => "Check",
         "acceptEdits" => "Edits",
         mode => mode_label(Some(mode)),
-    }
-}
-
-pub fn mode_icon(mode: Option<&str>) -> &'static str {
-    match mode.unwrap_or("default") {
-        "acceptEdits" => "edit",
-        "plan" | "readOnly" => "eye",
-        "auto" | CHECK => "zap",
-        "dontAsk" => "circle-slash",
-        _ => "shield",
     }
 }
 
@@ -255,7 +246,7 @@ pub fn started_from(
     session: Option<&str>,
     spawned_by: Option<&str>,
 ) -> Option<(String, String)> {
-    let early = spawned_by.map(|p| (p.to_owned(), "Started from another chat".to_owned()));
+    let early = spawned_by.map(|p| (p.to_owned(), "Started from another session".to_owned()));
     let Some(session) = session else { return early };
     let by_id = |id: &str| saved.iter().find(|c| c.session_id == id);
     let me = by_id(session);
@@ -268,7 +259,7 @@ pub fn started_from(
     let title = shown
         .map(|c| c.title.as_str())
         .filter(|t| !t.is_empty())
-        .unwrap_or("another chat");
+        .unwrap_or("another session");
     let id = shown.map_or(parent, |c| c.session_id.as_str());
     Some((id.to_owned(), format!("Started from {title}")))
 }
@@ -304,40 +295,83 @@ pub fn title(store: &Store) -> String {
     let me = chats.live.iter().find(|l| l.id == chats.session.id);
     me.map(|l| l.title.split_whitespace().collect::<Vec<_>>().join(" "))
         .filter(|t| !t.is_empty())
-        .unwrap_or_else(|| "New chat".into())
+        .unwrap_or_else(|| "New session".into())
 }
 
 // The height of the chat's name with the line under it, so nothing moves when a new chat opens.
 pub const HEAD_H: Pixels = px(45.);
 
-// Find, and the menu of the last reply with the way to All work.
-pub(super) fn tools(work: &Entity<AllWork>, c: &Colors, cx: &Context<Transcript>, store: &Store) -> Vec<AnyElement> {
-    let find = kit::icon_button("chat-find", "Find in chat (⌘F)", "search", c)
-        .debug_selector(|| "chat-find".into())
-        .tip("Find in chat (⌘F)")
-        .on_click(cx.listener(|t, _, window, cx| t.open_find(window, cx)));
-    let mut entries = Transcript::last_reply_menu(&cx.entity(), store);
-    if !store.chats.fresh() {
-        let work = work.clone();
-        let all = Entry::new("All work", "list-tree", move |window, cx| {
-            work.update(cx, |w, cx| w.show(window, cx));
-        });
-        entries.push(all.apart());
+// The star that pins the session, and its menu.
+pub(super) fn tools(this: &Transcript, c: &Colors, cx: &Context<Transcript>) -> Vec<AnyElement> {
+    let store = this.store.read(cx);
+    if store.chats.fresh() {
+        return Vec::new();
     }
-    let more = (!entries.is_empty()).then(|| menu::more("chat-more", entries).into_any_element());
-    std::iter::once(find.into_any_element()).chain(more).collect()
+    let side = this.side.as_ref();
+    let chat = side.and_then(|side| side.read(cx).open_menu(cx));
+    let star = side
+        .zip(chat.as_ref())
+        .filter(|(_, chat)| !chat.build)
+        .map(|(side, chat)| {
+            let (side, chat, on) = (side.clone(), chat.clone(), chat.pinned);
+            let (label, icon) = if on { ("Unpin", "star-full") } else { ("Pin", "star") };
+            kit::icon_button("chat-star", label, icon, c)
+                .debug_selector(|| "chat-star".into())
+                .tip(label)
+                .on_click(move |_, window, cx| {
+                    side.update(cx, |s, cx| s.act_on(ChatAct::pin(!on), &chat, window, cx));
+                })
+                .into_any_element()
+        });
+    let act = |label: &'static str, act: fn() -> Box<dyn Action>| {
+        Entry::new(label, "", move |window, cx| window.dispatch_action(act(), cx))
+    };
+    let mut entries = vec![
+        act("New session", || Box::new(NewChat)).keys("secondary-n"),
+        act("Find in this session", || Box::new(FindInChat)).keys("secondary-f"),
+    ];
+    if !this.floats {
+        entries.push(act("Float", || Box::new(FloatChat)));
+    }
+    let acts = side.zip(chat.as_ref());
+    let of_row = |on_row: bool| {
+        let all = acts.into_iter().flat_map(|(side, chat)| chat.acts(side));
+        all.filter(move |(act, _)| (*act == ChatAct::Archive) != on_row)
+            .map(|(_, entry)| entry)
+    };
+    entries.extend(
+        of_row(true)
+            .enumerate()
+            .map(|(i, e)| if i == 0 { e.apart() } else { e }),
+    );
+    let work = this.work.clone();
+    let work = Entry::new("Work of this session", "", move |window, cx| {
+        work.update(cx, |w, cx| w.show(window, cx));
+    });
+    entries.push(work.apart());
+    if let Some(side) = side.cloned() {
+        entries.push(Entry::new("Review changes", "", move |_, cx| {
+            side.update(cx, |s, cx| s.open_page(Page::Changes, cx));
+        }));
+    }
+    entries.extend(of_row(false));
+    let more = menu::more("chat-more", entries).into_any_element();
+    star.into_iter().chain([more]).collect()
 }
 
 pub fn header(
     store: &Entity<Store>,
     saved: &[SavedSession],
-    tools: Vec<AnyElement>,
+    mut tools: Vec<AnyElement>,
+    // Shows the sessions of its project.
+    side: Option<&Entity<Sidebar>>,
     // It lies over a page, and whether the cards beside it say the branch.
     (floats, railed): (bool, bool),
     c: &Colors,
     cx: &App,
 ) -> AnyElement {
     let chats = &store.read(cx).chats;
+    let beside = tools.len() - if floats { 2 } else { 0 };
     let me = chats.live.iter().find(|l| l.id == chats.session.id);
     let title = title(store.read(cx));
     let cwd = chats.session.cwd.as_deref().map(super::start::rules::name);
@@ -375,7 +409,7 @@ pub fn header(
             d.child(
                 icon_button("chat-to-all", "arrow-left", c.fg, c)
                     .debug_selector(|| "chat-to-all".into())
-                    .tip("Back to All chats")
+                    .tip("Back to All sessions")
                     .on_click(move |_, _, cx| store.update(cx, |_, cx| cx.emit(ToAllChats))),
             )
         })
@@ -383,11 +417,12 @@ pub fn header(
             d.child(
                 icon_button("chat-back", "arrow-left", c.fg, c)
                     .debug_selector(|| "chat-back".into())
-                    .tip("Back to the chat it was started from")
+                    .tip("Back to the session it was started from")
                     .on_click(open(session)),
             )
         })
         .children(folder.filter(|_| !floats).map(|folder| {
+            let to = side.cloned().zip(chats.session.cwd.clone());
             div()
                 .flex()
                 .flex_none()
@@ -396,11 +431,20 @@ pub fn header(
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(c.fg_strong)
                 .child(icon("folder", tokens::ICON, c.fg_muted))
-                .child(folder)
+                .child(match to {
+                    Some((side, cwd)) => div()
+                        .id("chat-folder")
+                        .cursor_pointer()
+                        .child(folder)
+                        .tip("Its sessions")
+                        .on_click(move |_, _, cx| side.update(cx, |s, cx| s.open_project(&cwd, cx)))
+                        .into_any_element(),
+                    None => folder.into_any_element(),
+                })
                 .child(div().text_color(c.fg_muted).child("›"))
         }))
         .child(
-            div().id("chat-title").flex_1().min_w_0().tip(title.clone()).child(
+            div().id("chat-title").min_w_0().tip(title.clone()).child(
                 div()
                     .truncate()
                     .text_size(tokens::TEXT_BODY)
@@ -410,6 +454,9 @@ pub fn header(
                     .child(title),
             ),
         )
+        // The star and the menu stand beside the name; what a floating session has more stands at the end.
+        .children(tools.drain(..beside))
+        .child(div().flex_1())
         .children(branch_text(&chats.session).filter(|_| !railed && !floats).map(|text| {
             let folder = chats.session.rest.get("workDir").and_then(Value::as_str);
             let folder = folder.or(chats.session.cwd.as_deref()).unwrap_or_default().to_owned();

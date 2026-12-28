@@ -4,36 +4,25 @@ use gpui_kit::*;
 
 use super::Changes;
 use super::rules::{Change, changed, changes, undo_all};
-use crate::chat::composer::ask::MAIN_W;
+use crate::chat::above;
 use crate::chat::head::{self};
 use crate::chat::work::column;
 use crate::chat::{PageDown, PageUp, ToLatest};
+use crate::diff::cards;
 use crate::shell::frames;
+use crate::theme::menu::{self, Entry};
 use crate::theme::press::on;
 use crate::theme::{Colors, Theme, dialog, kit, tokens};
-use tilework_gpui::Breadcrumbs;
+use tilework_gpui::{Breadcrumbs, Choices};
 
 const ROW_H: Pixels = tokens::ROW_H;
 const FILE_W: Pixels = px(160.);
 const STATE_W: Pixels = px(130.);
-// Where the note stands, clear of the buttons at the foot.
-const OVER_FOOT: Pixels = px(64.);
 
 // The line over the box, while there are changes to look through.
 pub fn look_line(files: usize, c: &Colors) -> (Div, Stateful<Div>) {
-    let line = div()
-        .debug_selector(|| "changed-line".into())
-        .flex()
-        .items_center()
-        .gap(tokens::SPACE_12)
-        .px(tokens::SPACE_12)
-        .py(tokens::SPACE_8)
-        .rounded(tokens::R_CARD)
-        .bg(c.background_quiet)
-        .text_size(tokens::TEXT_SMALL)
-        .text_color(c.fg)
-        .child(div().flex_1().min_w_0().child(format!("{}.", changed(files))));
-    let look = kit::primary("look-through", "Look through them", "", c).debug_selector(|| "look-through".into());
+    let line = above::says(changed(files), c).debug_selector(|| "changed-line".into());
+    let look = kit::button("look-through", "Look through them", c).debug_selector(|| "look-through".into());
     (line, look)
 }
 
@@ -66,95 +55,49 @@ fn line(c: &Colors) -> Div {
 }
 
 impl Changes {
-    fn header(&self, c: &Colors, cx: &Context<Self>) -> Div {
+    fn header(&self, all: &[Change], c: &Colors, cx: &Context<Self>) -> Div {
         let path =
             Breadcrumbs::new("changes-path").step(head::title(self.store.read(cx)), on(cx, |w, _, cx| w.close(cx)));
-        let path = match self.at {
-            Some(_) => path.here("Changes"),
-            None => path
-                .step("Changes", on(cx, |w, _, cx| w.resume(cx)))
-                .here("All changes"),
+        let shown = self.at.and_then(|at| Some((at, all.get(at)?)));
+        let (path, acts) = match shown {
+            Some((at, change)) => (
+                path.here(change.name()),
+                self.can(cx).then(|| self.decides((at, all.len()), change, c, cx)),
+            ),
+            None => {
+                let path = path.step("Changes", on(cx, |w, _, cx| w.resume(cx)));
+                (path.here("All changes"), None)
+            }
         };
-        kit::page_bar(c).child(path).child(self.acts(c, cx))
+        let more = menu::more("changes-more", self.more(all, cx));
+        kit::page_bar(c)
+            .child(div().min_w_0().child(path))
+            .child(more)
+            .child(div().flex_1())
+            .children(acts)
     }
 
-    fn acts(&self, c: &Colors, cx: &Context<Self>) -> Div {
-        let acts = div().flex().flex_none().gap(tokens::SPACE_8);
-        if self.at.is_some() {
-            return acts.child(
-                kit::button("changes-all", "All changes", c)
-                    .debug_selector(|| "changes-all".into())
-                    .on_click(cx.listener(|w, _, _, cx| w.go(None, cx))),
-            );
-        }
-        let all = changes(self.files(cx));
+    // What is done with all of them at once.
+    fn more(&self, all: &[Change], cx: &Context<Self>) -> Vec<Entry> {
         let some = |is: fn(&Change) -> bool| self.can(cx) && all.iter().any(is);
-        let undo = some(|c| !c.file.binary && c.state() != Some("undone")).then(|| {
-            kit::button("changes-undo-all", "Undo all", c)
-                .debug_selector(|| "changes-undo-all".into())
-                .on_click(cx.listener(|w, _, _, cx| {
-                    w.asks = true;
-                    cx.notify();
-                }))
-        });
-        let keep = some(|c| c.state().is_none()).then(|| {
-            kit::primary("changes-keep-all", "Keep all", "", c)
-                .debug_selector(|| "changes-keep-all".into())
-                .on_click(cx.listener(|w, _, _, cx| w.decide_all("keep", cx)))
-        });
-        acts.children(undo).children(keep)
-    }
-
-    fn failure(&self, c: &Colors) -> Option<Div> {
-        (self.failed.clone()).map(|why| div().text_color(c.err).child(why))
-    }
-
-    fn one(&self, at: usize, all: &[Change], c: &Colors, cx: &Context<Self>) -> Div {
-        let change = &all[at];
-        let code = match &self.code {
-            Some((i, code)) if *i == at => div()
-                .debug_selector(|| "change-lines".into())
-                .py(tokens::SPACE_8)
-                .rounded(tokens::R_CARD)
-                .bg(c.background_quiet)
-                .overflow_hidden()
-                .child(code.draw(cx)),
-            _ => div().text_color(c.fg_muted).child(match change.file.large {
-                true => "Too large to show, see Changes",
-                false => "This file has no lines to show",
-            }),
+        let act = |label: &'static str, act: fn(&mut Self, &mut Context<Self>)| {
+            let this = cx.entity();
+            Entry::new(label, "", move |_, cx| this.update(cx, act))
         };
-        let body = column()
-            .gap(tokens::SPACE_12)
-            .child(kit::heading(change.name(), Some(change.file.path.clone()), c))
-            .child(code);
-        let page = div()
-            .id("change")
-            .debug_selector(|| "change".into())
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(&self.scroll)
-            .child(body);
-        let foot = self.can(cx).then(|| self.foot(at, all, c, cx));
-        let this = cx.entity().downgrade();
-        div()
-            .relative()
-            .flex()
-            .flex_col()
-            .size_full()
-            .child(page)
-            .children(foot)
-            .on_prepaint(move |_, window, cx| {
-                window.defer(cx, move |_, cx| {
-                    let _ = this.update(cx, |w, cx| w.look(cx));
-                });
+        let list = self.at.is_some().then(|| act("All changes", |w, cx| w.go(None, cx)));
+        let keep = some(|c| c.state().is_none()).then(|| act("Keep all", |w, cx| w.decide_all("keep", cx)));
+        let undo = some(|c| !c.file.binary && c.state() != Some("undone")).then(|| {
+            act("Undo all…", |w, cx| {
+                w.asks = true;
+                cx.notify();
             })
+        });
+        list.into_iter().chain(keep).chain(undo).collect()
     }
 
-    fn foot(&self, at: usize, all: &[Change], c: &Colors, cx: &Context<Self>) -> Div {
-        let state = all[at].state();
-        let undo = (!all[at].file.binary && state != Some("undone")).then(|| {
+    // Undo it and Keep, or the way to the end of a change that is not read yet.
+    fn decides(&self, (at, all_count): (usize, usize), change: &Change, c: &Colors, cx: &Context<Self>) -> Div {
+        let undo = (!change.file.binary && change.state() != Some("undone")).then(|| {
             kit::button("change-undo", "Undo it", c)
                 .debug_selector(|| "change-undo".into())
                 .on_click(cx.listener(|w, _, _, cx| w.decide("undo", cx)))
@@ -168,25 +111,99 @@ impl Changes {
                 .debug_selector(|| "change-keep".into())
                 .on_click(cx.listener(|w, _, _, cx| w.decide("keep", cx)))
         };
-        let row = div()
+        div()
             .flex()
+            .flex_none()
             .items_center()
             .gap(tokens::SPACE_8)
             .child(
                 div()
-                    .flex_1()
                     .text_color(c.fg_muted)
-                    .child(format!("{} of {}", at + 1, all.len())),
+                    .child(format!("{} of {}", at + 1, all_count)),
             )
             .children(undo)
-            .child(go.w(MAIN_W).justify_center());
-        div().flex_none().border_t_1().border_color(c.border).child(
-            column()
+            .child(go)
+    }
+
+    // The name of each change, to go to it.
+    fn names(&self, at: usize, all: &[Change], cx: &Context<Self>) -> Stateful<Div> {
+        let this = cx.weak_entity();
+        let names: Vec<String> = all.iter().map(Change::name).collect();
+        let pills = Choices::pills("change-names", "Changes", names, at).on_pick(move |i, _, cx| {
+            let _ = this.update(cx, |w, cx| w.go(Some(*i), cx));
+        });
+        div()
+            .id("change-names-row")
+            .flex()
+            .flex_none()
+            .overflow_x_scroll()
+            .px(tokens::SPACE_16)
+            .py(tokens::SPACE_8)
+            .child(pills)
+    }
+
+    fn failure(&self, c: &Colors) -> Option<Div> {
+        (self.failed.clone()).map(|why| div().text_color(c.err).child(why))
+    }
+
+    fn one(&self, at: usize, all: &[Change], c: &Colors, cx: &Context<Self>) -> Div {
+        let file = &all[at].file;
+        let (add, del) = match all[at].hunk {
+            Some(h) => (h.add.len(), h.del.len()),
+            None => (file.lines.as_ref().map_or(0, Vec::len), 0),
+        };
+        let code = match &self.code {
+            Some((i, code)) if *i == at => div()
+                .debug_selector(|| "change-lines".into())
+                .py(tokens::SPACE_4)
+                .overflow_hidden()
+                .child(code.draw(cx)),
+            _ => div()
+                .px(tokens::SPACE_16)
                 .py(tokens::SPACE_12)
-                .gap(tokens::SPACE_8)
-                .children(self.failure(c))
-                .child(row),
-        )
+                .text_color(c.fg_muted)
+                .child(match file.large {
+                    true => "Too large to show, see Changes",
+                    false => "This file has no lines to show",
+                }),
+        };
+        let card = div()
+            .rounded(tokens::R_CONTROL)
+            .border_1()
+            .border_color(c.border_card)
+            .bg(c.background_lane_card)
+            .child(cards::card_head(&file.path, add, del, c))
+            .child(code);
+        let page = div()
+            .id("change")
+            .debug_selector(|| "change".into())
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(tokens::SPACE_8)
+                    .px(tokens::SPACE_16)
+                    .pb(tokens::SPACE_16)
+                    .children(self.failure(c))
+                    .child(card),
+            );
+        let this = cx.entity().downgrade();
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(self.names(at, all, cx))
+            .child(page)
+            .on_prepaint(move |_, window, cx| {
+                window.defer(cx, move |_, cx| {
+                    let _ = this.update(cx, |w, cx| w.look(cx));
+                });
+            })
     }
 
     fn list(&self, all: &[Change], c: &Colors, cx: &Context<Self>) -> Div {
@@ -260,7 +277,7 @@ impl Render for Changes {
             let undo = kit::button("change-back", "Undo", &c)
                 .debug_selector(|| "change-back".into())
                 .on_click(cx.listener(|w, _, _, cx| w.take_back(cx)));
-            kit::note(n.text.clone(), c.fg_strong, vec![undo], &c).when(self.at.is_some(), |d| d.bottom(OVER_FOOT))
+            kit::note(n.text.clone(), c.fg_strong, vec![undo], &c)
         });
         let ask = self.asks.then(|| {
             let yes = cx.listener(|w, _, _, cx| w.decide_all("undo", cx));
@@ -297,7 +314,7 @@ impl Render for Changes {
             .bg(c.surf_bg)
             .text_color(c.fg)
             .text_size(tokens::TEXT_BODY)
-            .child(self.header(&c, cx))
+            .child(self.header(&all, &c, cx))
             .child(div().flex_1().min_h_0().child(body))
             .children(note)
             .children(ask)

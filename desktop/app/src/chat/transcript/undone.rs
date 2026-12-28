@@ -5,6 +5,7 @@ use gpui_kit::*;
 use serde_json::{Value, json};
 
 use crate::chat::Transcript;
+use crate::chat::above;
 use crate::chat::changes::{look_line, rules};
 use crate::chat::findings::over_box;
 use crate::net::NetResult;
@@ -103,21 +104,8 @@ fn line(this: &Entity<Transcript>, event: &ChatEvent, can: bool, c: &Colors) -> 
             .debug_selector(|| "bring-back".into())
             .on_click(move |_, _, cx| this.update(cx, |t, cx| t.ask_bring_back(id.clone(), cx)))
     });
-    Some(
-        div()
-            .debug_selector(|| "undone-line".into())
-            .flex()
-            .items_center()
-            .gap(tokens::SPACE_12)
-            .px(tokens::SPACE_12)
-            .py(tokens::SPACE_8)
-            .rounded(tokens::R_CARD)
-            .bg(c.background_quiet)
-            .text_size(tokens::TEXT_SMALL)
-            .text_color(c.fg)
-            .child(div().flex_1().min_w_0().child(said))
-            .children(bring),
-    )
+    let line = above::says(said, c).debug_selector(|| "undone-line".into());
+    Some(line.children(bring))
 }
 
 // The row of a turn's changes: what you decided, or how many files wait for you when that is not over the box. It opens
@@ -199,7 +187,7 @@ impl Transcript {
             }
             _ => return self.after_review(last, can, c, cx),
         };
-        Some(div().flex_none().px(tokens::SPACE_16).pb(tokens::SPACE_8).child(line))
+        Some(above::over_box(line))
     }
 
     // Once each change is decided: the way back for the undone ones, and what a review found.

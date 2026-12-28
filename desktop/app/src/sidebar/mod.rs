@@ -15,7 +15,7 @@ pub use folders::{Places, chat_place};
 use projects::Stand;
 pub use projects::ago;
 use rules::Mark;
-pub use rules::{NeedsRow, RowState, next_waiting, row_state, step};
+pub use rules::{ChatAct, NeedsRow, RowState, next_waiting, row_state, step};
 
 pub use folders::{is_ask, is_personal};
 use gpui_kit::prelude::*;

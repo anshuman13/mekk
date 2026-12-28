@@ -114,6 +114,7 @@ actions!(
         PrevTab,
         HideChat,
         ShowFullChat,
+        FloatChat,
         ShowTold,
         Quit
     ]
@@ -461,7 +462,7 @@ impl Shell {
         let build = transcript.read(cx).build();
         let workspace = cx.new(|cx| Workspace::new(store.clone(), dir.clone(), window, cx));
         let rail = cx.new(|cx| rail::Rail::new(store.clone(), sidebar.clone(), build, workspace.clone(), cx));
-        transcript.update(cx, |t, _| t.rail = Some(rail.into()));
+        transcript.update(cx, |t, _| (t.rail, t.side) = (Some(rail.into()), Some(sidebar.clone())));
         let hub = Hub::open(store.read(cx).api(), dir.clone(), cx);
         let setup = transcript.read(cx).setup.clone();
         let summary = cx.new(|cx| Summary::new(hub.clone(), setup.clone(), cx));
@@ -2544,6 +2545,7 @@ impl Render for Shell {
             .on_action(cx.listener(Self::on_forward))
             .on_action(cx.listener(Self::hide_chat))
             .on_action(cx.listener(Self::show_full_chat))
+            .on_action(cx.listener(Self::float_chat))
             .on_action(cx.listener(Self::show_told))
             .on_action(cx.listener(Self::new_tab))
             .on_action(cx.listener(Self::close_this_tab))

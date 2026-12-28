@@ -4,9 +4,10 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::composer::pending::reply_key;
+use crate::chat::above;
 use crate::hub::tasks::when::parse_when;
 use crate::store::{Drafts, Store};
-use crate::theme::{Colors, kit, tokens};
+use crate::theme::{Colors, kit};
 use crate::time::{at_hour, clock, day, day_start, local, now_ms};
 
 const MINUTE: i64 = 60_000;
@@ -86,17 +87,5 @@ pub fn line(store: &Entity<Store>, drafts: &Entity<Drafts>, c: &Colors, cx: &App
                 s.answer_now(Some(&chat), cx);
             });
         });
-    let line = div()
-        .flex()
-        .items_center()
-        .gap(tokens::SPACE_12)
-        .px(tokens::SPACE_12)
-        .py(tokens::SPACE_8)
-        .rounded(tokens::R_CARD)
-        .bg(c.background_quiet)
-        .text_size(tokens::TEXT_SMALL)
-        .text_color(c.fg)
-        .child(div().flex_1().min_w_0().child(said))
-        .child(answer);
-    Some(div().flex_none().px(tokens::SPACE_16).pb(tokens::SPACE_8).child(line))
+    Some(above::over_box(above::says(said, c).child(answer)))
 }

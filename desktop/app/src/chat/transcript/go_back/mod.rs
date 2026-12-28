@@ -6,7 +6,6 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use serde_json::Value;
 
-use crate::chat::transcript::rows::said;
 use crate::chat::{Transcript, archived};
 use crate::net::NetResult;
 use crate::protocol::{ChatEvent, ClientMessage, RewindPreview, SessionInfo};
@@ -109,20 +108,6 @@ impl Transcript {
     ) -> Option<Rc<Vec<Entry>>> {
         let menu = Self::reply_entries(this, &store.chats.session, (store.chats.shown(), ix), id, copy);
         (menu.len() > 1).then(|| Rc::new(menu))
-    }
-
-    // The same menu for the last reply of the chat, also while an older part shows. Empty before the first one.
-    pub(in crate::chat) fn last_reply_menu(this: &Entity<Self>, store: &Store) -> Vec<Entry> {
-        let events = &store.chats.events;
-        let last = events.iter().enumerate().rev().find_map(|(ix, e)| match e {
-            ChatEvent::Assistant {
-                id, text, parent: None, ..
-            } => Some((ix, id, said(text))).filter(|(_, _, text)| !text.trim().is_empty()),
-            _ => None,
-        });
-        last.map_or_else(Vec::new, |(ix, id, text)| {
-            Self::reply_entries(this, &store.chats.session, (events, ix), id, &text)
-        })
     }
 
     fn reply_entries(

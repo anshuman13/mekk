@@ -3,10 +3,11 @@
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use super::above;
 use crate::protocol::LiveChat;
 use crate::sidebar::next_waiting;
 use crate::store::Store;
-use crate::theme::{Colors, kit, tokens};
+use crate::theme::{Colors, kit};
 
 pub fn next(store: &Store) -> Option<&LiveChat> {
     let here = store.answered().filter(|_| store.chats.asks.is_empty())?;
@@ -20,21 +21,9 @@ pub fn title(chat: &LiveChat) -> &str {
 pub fn line(store: &Entity<Store>, c: &Colors, cx: &App) -> Option<Div> {
     let chat = next(store.read(cx))?;
     let (id, store) = (chat.id.clone(), store.clone());
-    let open = kit::primary("next-open", "Open", "", c)
+    let open = kit::button("next-open", "Open", c)
         .debug_selector(|| "next-open".into())
         .on_click(move |_, _, cx| store.update(cx, |s, cx| s.open(&id, cx)));
-    let said = kit::cut(format!("Next: {}", title(chat)));
-    let line = div()
-        .flex()
-        .items_center()
-        .gap(tokens::SPACE_12)
-        .px(tokens::SPACE_12)
-        .py(tokens::SPACE_8)
-        .rounded(tokens::R_CARD)
-        .bg(c.background_quiet)
-        .text_size(tokens::TEXT_SMALL)
-        .text_color(c.fg)
-        .child(div().flex_1().min_w_0().child(said))
-        .child(open);
-    Some(div().flex_none().px(tokens::SPACE_16).pb(tokens::SPACE_8).child(line))
+    let line = above::says(format!("Next: {}", title(chat)), c).child(open);
+    Some(above::over_box(line))
 }

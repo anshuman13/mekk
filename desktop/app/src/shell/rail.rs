@@ -4,6 +4,7 @@ use gpui_kit::*;
 use serde_json::Value;
 
 use super::ToggleTerminal;
+use crate::chat::composer::stopped_last;
 use crate::chat::{Build, Stand, head, later};
 use crate::protocol::LiveChat;
 use crate::settings::prefs::{self, Prefs};
@@ -235,11 +236,18 @@ impl Rail {
         } else {
             ("Idle".into(), Tone::Idle)
         };
+        // A session at rest after a turn says how that ended.
+        let text = match store.chats.shown() {
+            events if tone != Tone::Idle || text != "Idle" || events.is_empty() => text,
+            events if stopped_last(events) => "Stopped".into(),
+            _ => "Finished".into(),
+        };
         let (mark, color) = match tone {
             Tone::Running => ("mark-half", c.modified),
-            Tone::Needs => ("bell", c.modified),
-            Tone::Failed => ("error", c.err),
+            Tone::Needs => ("mark-question", c.modified),
+            Tone::Failed => ("mark-failed", c.err),
             Tone::Warn => ("debug-pause", c.modified),
+            Tone::Idle if text == "Finished" => ("mark-done", c.accent),
             Tone::Idle => ("mark-empty", c.fg_muted),
         };
         let row = |label: &'static str, icon: Svg, value: String, tip: String| {

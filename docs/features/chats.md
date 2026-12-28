@@ -61,13 +61,13 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
 - **Transcript** (`desktop/app/src/chat/`): each turn is its prompt, its work and the reply. An older turn's work is
   one line ("Edited 7 files, ran 10 commands · 1 failed · 9m"); a click opens it in place to its finished tasks, notes and
   steps. The newest turn keeps the agent's text and folds each run of steps the same way. A step
-  line is the tool's name, what it did and the number of output lines. The tool of a connector says what it did in plain words, such as
+  line is what it did, on what, and the number of output lines, or of an edit the lines added and removed; an edit opens to its lines. The tool of a connector says what it did in plain words, such as
   "Read your calendar": the server makes them (`shared/chat/toolWords.ts`), and `doing` has the ones for the last line; a click opens its input and output. A long
   output shows its first part and Show all of it, which loads the rest or says that it is gone. Find opens the
   line its match is in. A file Claude opened with `open_file` stays as a card in every turn; a click opens it. A sketch shows there as itself: the title of its page over a picture of it in the app's theme (`transcript/sketch.rs`), and a click opens it large. `set_status`, `ToolSearch` and `TodoWrite` calls, thinking, and subagents' own steps are left out.
   The rules are in `transcript/fold.rs` and `transcript/rows.rs`
 - The last line of a running turn stands right under the last row and scrolls with it. It says what it does now and for how long, and "Stopping" from Stop until it has ended. The last reply
-  shows Copy, a menu (Copy, Go on in a new chat, Go back to before this; the header's … has the same for the last reply, and All work) and its time under it; an older one shows them on hover and while Copy has the keyboard focus, with the date when it is not from today. A shell block
+  shows Copy, a menu (Copy, Go on in a new chat, Go back to before this) and its time under it; an older one shows them on hover and while Copy has the keyboard focus, with the date when it is not from today. A shell block
   has Run, which types it into the terminal, as `!command` in the composer does
 - A turn you stopped ends with "You stopped it here" in one muted line, on the phone too, not one that Send now or ⌘Enter ended. The server says it with
   `stopped` on the turn's `result` event. No transcript holds it, so the server keeps it in `~/.mekk/chat-stops.json` and puts
@@ -85,6 +85,7 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
   returns to the end, and text that comes in meanwhile does not move what you read; older messages load at the top. When a page of
   them fails, a line over the first message says why; only its Retry asks again. Text cut at the top fades out under
   the header
+- **New**: a line over the reply that came since you left the session at its end
 - **Place**: a chat opens where you left it (Where a chat opens, below): the same row at the top, loading older pages
   until it is there. The lines you opened are still open for as long as the app runs (`transcript/place.rs`)
 - **A failed turn** ends with what happened ("<Provider> stopped: ...", or the text alone when it names the agent) and Retry,
@@ -95,8 +96,13 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
   `host/start/how.ts`). The project list shows the five used last, a search over all of them and Another folder
   (`start/rules.rs`, as on the phone). No chat is made until you send, so none is left empty. If the start fails, the words and choices stay
   with the reason and Retry; what you type while it starts goes along to the chat
+- **The box** has the model, the permission, a plus (Files…, a file of the project, another session, a command), the
+  microphone and Send, which is Stop while it works and nothing is written
+- **The cards at the right** (`shell/rail.rs`): Properties with what the session is doing (Finished or Stopped at rest), its
+  folder and branch, then Changes, Files and Terminal. One button hides them
 - **Empty chat**: the box in the middle of the page with the project's name over it
-- **Header**: the title on one line, in full in its tooltip, the [branch](#a-worktree-per-chat) at its right, and for a chat started from another one a back arrow with
+- **Header**: the project, which leads to its sessions, the title, a star that pins the session and its menu: New session, Find,
+  Float (the session over Files), Rename, Pin, Mute, Work of this session, Review changes and Archive. The title on one line, in full in its tooltip, the [branch](#a-worktree-per-chat) at its right, and for a chat started from another one a back arrow with
   "Started from <title>" under it. Opened from All chats, the arrow goes back there and a click on that line opens the other chat
 - **Permission card** (`composer/ask.rs`): the command, an edit's path with its removed and added lines, a new file's path and text
   (`changes` in `composer/pending.rs`, `Snippet` in `diff/`) while that is 8 lines or less, or each input of any other tool, up to 8 lines and then Show all, which Show less folds again. Allow works at once. A
@@ -231,7 +237,8 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
     and Looks right, also for a screen that waits to go back. A picture that is missing says why, and a comparison that
     stopped has Try again
 - **Waiting messages** (`waiting/`, `queue-strip.json`): the next one is a line above the box, "Next: ...", with how many
-  wait or what they wait for (Send now, or the time a usage limit resets) and Send now. A click opens Waiting messages
+  wait or what they wait for (Send now, or the time a usage limit resets), Send now and a menu with Change it, which brings the
+  words back to the box, and Remove. A click opens Waiting messages
   (`waiting/page.rs`) in the place of the conversation, which moves to the right: all of them in the order they are read.
   A click on one reads and changes it where it stands; its files stay. Remove and Remove all offer Undo for 8 seconds. One the
   agent read while you changed it says so, and your words can go as a new message. In an empty box ↑ takes the last one back
@@ -272,7 +279,7 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
   for that id (`newInFolder` in `server/src/host/chats.ts`). Without an id, as from the phone, each Ask starts a chat
 - **Drafts**: each chat keeps its own unsent text, also over an app restart (`store/drafts.rs`, `gpui-drafts.json` in
   the data folder, written half a second after a change). The newest 30 are kept. The Ask bar's text is one of them
-- **Find in chat** (⌘F or the search button in the header, `chat/find/`): a page over the conversation. The server searches every prompt and reply of the
+- **Find in chat** (⌘F or the menu in the header, `chat/find/`): a page over the conversation. The server searches every prompt and reply of the
   chat for every word typed (`server/src/session/find.ts`), and each hit is a row with who wrote it and the day. A click
   opens the chat there with the word marked, and a small bar says "1 of 4": Enter and ⇧Enter or its arrows step, going
   round at the ends, and Escape closes it. "Go to a day" opens the first message of that day. Only the part of the chat
@@ -407,9 +414,9 @@ the agents and memory lists, a running subagent's progress and the context panel
   files the line over the box says "It changed 3 files". Look through them (Look on the phone) opens the first change
   you have not decided as a page: its name, its file and its lines, with Undo it and Keep, which both lead to the next.
   A change longer than the screen has Go to the end in the place of Keep until its last line was on screen; Undo it is
-  always there. On the Mac Enter presses that button, Go to the end and then Keep, and Space, the arrows, Page Up,
-  Page Down, Home and End scroll the change. After Undo it a note offers Undo for a few seconds. All changes lists them with their state,
-  Keep all, and Undo all, which asks and takes the kept ones along. An earlier turn has its line in the chat instead
+  always there. On the Mac the names of the changes stand over the lines to go to one, the buttons and a menu with All changes,
+  Keep all and Undo all stand in the header, and Enter presses that button, Go to the end and then Keep, and Space, the arrows, Page Up,
+  Page Down, Home and End scroll the change. After Undo it a note offers Undo for a few seconds. All changes lists them with their state. Keep all and Undo all are there too; Undo all asks and takes the kept ones along. An earlier turn has its line in the chat instead
   (`chat/changes/` in both apps, `shared/fixtures/change-steps.json`). A small model names the changes right after the
   turn (`changeNames.ts`); until then, or without it, one is called after its line. The server reads a file's text in a PreToolUse hook before the first
   edit of the turn, and Undo puts the hunk back in the file's current text. A hunk edited since says so. Undo on a

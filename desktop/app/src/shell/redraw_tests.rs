@@ -293,14 +293,16 @@ fn tab_goes_from_the_text_to_each_control(cx: &mut TestAppContext) {
     b.cx.update(|window, cx| composer.update(cx, |c, cx| c.focus(window, cx)));
     b.cx.run_until_parked();
     assert_eq!(state(b.cx)["focus"], "text");
-    for control in ["mode", "model", "attach", "voice", "send"] {
+    for control in ["model", "mode", "add", "voice", "send"] {
         // The kit's own root, which this window lacks, does it from a control.
         match control {
-            "mode" => b.cx.simulate_keystrokes("tab"),
+            "model" => b.cx.simulate_keystrokes("tab"),
             _ => b.cx.update(|window, cx| window.focus_next(cx)),
         }
         b.cx.run_until_parked();
-        assert_eq!(state(b.cx)["focus"], control);
+        // The menu of what can be added has its keys itself.
+        let at = if control == "add" { Value::Null } else { control.into() };
+        assert_eq!(state(b.cx)["focus"], at);
     }
     assert_eq!(composer.read_with(b.cx, |c, cx| c.text(cx)), "");
 }

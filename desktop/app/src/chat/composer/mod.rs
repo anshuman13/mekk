@@ -16,7 +16,7 @@ mod suggest;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use crate::theme::menu::Entry;
+use crate::theme::menu::{self, Entry};
 use gpui_kit::component::input::{
     Enter, Escape, IndentInline, InputEvent, MoveDown, MoveUp, OutdentInline, Paste, Textarea, TextareaState,
 };
@@ -26,8 +26,8 @@ use tilework_gpui::Button;
 
 use crate::chat::account::MoveTo;
 use crate::chat::head::{
-    Model, account_choices, can, effort_choices, effort_label, mode_choices, mode_icon, mode_label, mode_short,
-    model_choices, model_label, model_row, newest_models, next_mode, permission,
+    Model, account_choices, can, effort_choices, effort_label, mode_choices, mode_label, mode_short, model_choices,
+    model_label, model_row, newest_models, next_mode, permission,
 };
 use crate::chat::start::rules::permitted;
 use crate::chat::transcript::timeline::icon;
@@ -91,14 +91,13 @@ pub fn stops(running: bool, text: &str) -> bool {
 // The controls under the text, in the order Tab reaches them.
 #[derive(Clone, Copy)]
 enum Control {
-    Mode,
     Model,
-    Attach,
+    Mode,
     Voice,
     Send,
 }
 
-const CONTROLS: [&str; 5] = ["mode", "model", "attach", "voice", "send"];
+const CONTROLS: [&str; 4] = ["model", "mode", "voice", "send"];
 
 // The line for the files that were not attached.
 pub fn not_attached(failed: &[(String, String)]) -> Option<String> {
@@ -876,7 +875,7 @@ impl Composer {
 
     // A new chat has its permission in More.
     fn more_button(&self, cx: &Context<Self>) -> AnyElement {
-        let button = self.mode_button("shield", cx);
+        let button = self.mode_button(cx);
         shrinks(button.on_click(cx.listener(|_, _, _, cx| cx.emit(OpenMore))))
     }
 
@@ -886,7 +885,7 @@ impl Composer {
         permission(how.mode.as_deref(), how.review == Some(true)).to_owned()
     }
 
-    fn mode_button(&self, icon: &'static str, cx: &Context<Self>) -> Button {
+    fn mode_button(&self, cx: &Context<Self>) -> Button {
         let mode = self.permission(cx);
         let label = mode_label(Some(&mode)).to_owned();
         let shown = if self.narrow {
@@ -896,7 +895,6 @@ impl Composer {
         };
         let button = Button::new("chat-mode", shown)
             .quiet()
-            .icon(icon)
             .focus(&self.keys[Control::Mode as usize]);
         if self.narrow { button.tip(label) } else { button }
     }
@@ -920,7 +918,7 @@ impl Composer {
                 let _ = this.update(cx, |_, cx| cx.emit(OpenMore));
             });
         });
-        let button = self.mode_button(mode_icon(Some(&mode)), cx);
+        let button = self.mode_button(cx);
         // A closed menu gives the keys back to the text.
         shrinks(
             button
@@ -1000,6 +998,44 @@ impl Composer {
             Some(level) => button.note(level),
             None => button,
         })
+    }
+
+    // What can go with a message. The last three open the list of what fits, as typing the sign does.
+    fn add_menu(&self, attachments: bool, cx: &Context<Self>) -> Vec<Entry> {
+        let this = cx.weak_entity();
+        let sign = |label: &'static str, keys: &'static str| {
+            let this = this.clone();
+            Entry::new(label, "", move |window, cx| {
+                // After the menu gave its keys back, so the text has them.
+                let this = this.clone();
+                window.defer(cx, move |window, cx| {
+                    let _ = this.update(cx, |c, cx| c.begin(keys, window, cx));
+                });
+            })
+            .keys(keys)
+        };
+        let files = this.clone();
+        let files = attachments.then(|| {
+            Entry::new("Files…", "", move |window, cx| {
+                let _ = files.update(cx, |c, cx| c.attach(window, cx));
+            })
+        });
+        let more = [
+            sign("A file of the project", "@").apart(),
+            sign("Another session", "@chat:"),
+            sign("A command", "/"),
+        ];
+        files.into_iter().chain(more).collect()
+    }
+
+    // Types a sign at the caret, on its own.
+    fn begin(&mut self, sign: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let (text, caret) = (self.text(cx), self.caret(cx));
+        let apart = text
+            .get(..caret)
+            .is_some_and(|t| t.ends_with(|c: char| !c.is_whitespace()));
+        let typed = if apart { format!(" {sign}") } else { sign.to_owned() };
+        self.type_in(typed, window, cx);
     }
 
     fn stop(&mut self, cx: &mut Context<Self>) {
@@ -1107,9 +1143,9 @@ impl Render for Composer {
                     c.on_primary,
                 )),
                 true => d
-                    .bg(c.primary)
-                    .hover(|d| d.bg(c.primary.opacity(0.85)))
-                    .child(div().size(px(10.)).rounded(px(2.)).bg(c.on_primary)),
+                    .bg(c.list_selected)
+                    .hover(|d| d.bg(c.list_hover))
+                    .child(div().size(px(9.)).rounded(px(2.)).bg(c.fg)),
                 false => d.bg(c.border).child(icon("arrow-up", tokens::ICON, c.fg_muted)),
             })
             .tip(match (stops, running) {
@@ -1136,16 +1172,15 @@ impl Render for Composer {
             .pr(tokens::SPACE_4)
             .pb(tokens::SPACE_4)
             .pl(tokens::SPACE_2)
+            .child(gives(1.).child(self.model_menu(cx)))
             .child(gives(share).debug_selector(|| "mode".into()).child(mode))
             .child(div().flex_1())
-            .child(gives(1.).child(self.model_menu(cx)))
-            .when(attachments, |d| {
-                d.child(
-                    toolbar(Control::Attach, "file-add")
-                        .tip("Attach files")
-                        .on_click(cx.listener(|c, _, window, cx| c.attach(window, cx))),
-                )
-            })
+            .child(menu::icon(
+                "chat-add",
+                "add",
+                "Add files and more",
+                self.add_menu(attachments, cx),
+            ))
             .child(
                 toolbar(Control::Voice, if listening { "mic-filled" } else { "mic" })
                     .when(listening, |d| d.bg(c.border))
@@ -1238,11 +1273,10 @@ impl Render for Composer {
                     .relative()
                     .flex()
                     .flex_col()
-                    .rounded(tokens::RADIUS_XLARGE)
+                    .rounded(tokens::R_CARD)
                     .border_1()
-                    .border_color(c.border_card)
-                    .bg(c.surf_bg)
-                    .shadow_md()
+                    .border_color(c.border_strong)
+                    .bg(c.background_lane_card)
                     .children(self.listed(window, cx).then(|| self.suggest.list(&c, cx)))
                     .children(self.file_rows(&c, cx))
                     .child(
@@ -1253,6 +1287,7 @@ impl Render for Composer {
                                 true => d.min_h(px(76.)).items_start().pt(tokens::SPACE_4),
                                 false => d.min_h(px(50.)),
                             })
+                            .px(tokens::SPACE_6)
                             .text_size(tokens::TEXT_BODY)
                             .line_height(tokens::LINE_BODY),
                     )

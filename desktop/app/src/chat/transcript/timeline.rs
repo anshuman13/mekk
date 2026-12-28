@@ -17,6 +17,7 @@ use super::rows::PlanStep;
 use crate::chat::composer::file_rules::{mark_name, sent_files};
 use crate::chat::running::now::Now;
 use crate::chat::{Row, Transcript};
+use crate::diff::cards;
 use crate::protocol::{ChatEvent, Sending};
 use crate::shell::RunInTerminal;
 use crate::store::{ShowFile, Store};
@@ -27,7 +28,9 @@ use crate::workspace::terminal::rules::runs_in_terminal;
 
 // A timeline line's height (--h-tree + --space-8) and the dot's size.
 pub(super) const LINE_H: Pixels = tokens::H_CONTROL;
-const DOT: f32 = 7.;
+// How far the steps of an open line stand in, behind their rail.
+const RAIL: Pixels = px(3.);
+const STEP_IN: Pixels = px(21.);
 
 pub fn icon(name: &str, size: Pixels, color: Hsla) -> Svg {
     kit::icon(name, size, color)
@@ -71,26 +74,14 @@ fn dressed(text: TextView) -> TextView {
     })
 }
 
-// The rail and dot every step draws in its 19px gutter.
-fn gutter(row: &Row, dot: Hsla, c: &Colors) -> impl Iterator<Item = AnyElement> {
-    let center = f32::from(LINE_H) / 2.;
-    let rail = div().absolute().left(px((DOT - 1.) / 2.)).w(tokens::LINE).bg(c.border);
-    let rail = match (row.first, row.last) {
-        (true, true) => None,
-        (true, false) => Some(rail.top(px(center)).bottom_0()),
-        (false, true) => Some(rail.top_0().h(px(center))),
-        (false, false) => Some(rail.top_0().bottom_0()),
-    };
-    let dot = div()
-        .absolute()
-        .left_0()
-        .top(px(center - DOT / 2.))
-        .size(px(DOT))
-        .rounded_full()
-        .bg(dot);
-    rail.into_iter()
-        .map(IntoElement::into_any_element)
-        .chain([dot.into_any_element()])
+// The agent's name for a tool as a word for what it does.
+fn plain(tool: String) -> String {
+    match tool.as_str() {
+        "Bash" => "Run".into(),
+        "Grep" | "Glob" => "Search".into(),
+        "MultiEdit" => "Edit".into(),
+        _ => tool,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -99,12 +90,13 @@ pub fn step(
     row: &Row,
     open: bool,
     (tool, object): (String, String),
-    result: Option<&ChatEvent>,
+    (result, counts): (Option<&ChatEvent>, Option<(usize, usize)>),
     input: Option<String>,
-    output: Option<Div>,
+    (diff, output): (Option<Div>, Option<Div>),
     mark: Option<&FocusHandle>,
     c: &Colors,
 ) -> AnyElement {
+    let tool = plain(tool);
     let (error, detail, cut) = match result {
         Some(ChatEvent::ToolResult {
             is_error, text, cut, ..
@@ -113,13 +105,6 @@ pub fn step(
     };
     let refused = error && detail.is_some_and(denied);
     let error = error && !refused;
-    let dot = if error {
-        c.err
-    } else if refused || result.is_none() {
-        c.fg_muted
-    } else {
-        c.ok
-    };
     let end = if error || refused {
         let text = detail.unwrap_or_default().trim();
         let first = text.lines().next().unwrap_or_default().to_owned();
@@ -130,6 +115,8 @@ pub fn step(
             .text_size(tokens::TEXT_SMALL)
             .text_color(if refused { c.fg_muted } else { c.err })
             .child(first)
+    } else if let Some((add, del)) = counts {
+        cards::counts(add, del, c).text_size(tokens::TEXT_META)
     } else {
         div()
             .flex_none()
@@ -147,16 +134,18 @@ pub fn step(
         .line_height(LINE_H)
         .rounded(tokens::R_CONTROL)
         .cursor_pointer()
-        .text_color(if error { c.err } else { c.fg_strong })
+        .text_size(tokens::TEXT_SMALL)
+        .text_color(c.fg_muted)
         .children(behind(mark, c))
         // One line whatever the text: the opened row has all of it.
         .child(div().flex_1().min_w_0().truncate().child({
-            let muted = HighlightStyle {
-                color: Some(c.fg_muted),
+            let named = HighlightStyle {
+                color: Some(c.fg),
+                font_weight: Some(FontWeight::MEDIUM),
                 ..Default::default()
             };
             let text = format!("{tool}\u{a0}\u{a0}{}", object.replace('\n', " "));
-            StyledText::new(text).with_highlights([(0..tool.len(), muted)])
+            StyledText::new(text).with_highlights([(0..tool.len(), named)])
         }))
         .child(end)
         .child(
@@ -167,19 +156,28 @@ pub fn step(
                 .h(LINE_H)
                 .ml(-tokens::SPACE_4)
                 .child(icon(
-                    if open { "chevron-down" } else { "chevron-right" },
-                    tokens::ICON,
+                    if open { "fold-open" } else { "fold-shut" },
+                    tokens::ICON_SMALL,
                     c.fg_muted,
                 )),
         )
         .on_click(move |_, _, cx| entity.update(cx, |t, cx| t.toggle(&key, cx)));
     div()
         .relative()
-        .pl(px(DOT + 12.))
-        .children(gutter(row, dot, c))
+        .pl(STEP_IN)
+        .child(
+            div()
+                .absolute()
+                .left(RAIL)
+                .top_0()
+                .bottom_0()
+                .w(tokens::LINE)
+                .bg(c.border),
+        )
         .child(line)
         .when(open, |d| {
             d.children(input.map(|i| code_block(&i, c.fg_muted, c)))
+                .children(diff)
                 .children(output)
                 .pb(tokens::SPACE_8)
         })
@@ -188,7 +186,7 @@ pub fn step(
 
 // A run of steps as one line in words; open, the tasks the turn finished show under it and then its rows.
 pub fn fold(this: &Entity<Transcript>, key: &str, fold: &Fold, mark: Option<&FocusHandle>, c: &Colors) -> AnyElement {
-    let part = |text: String, color: Hsla| div().flex_none().text_color(color).child(format!("· {text}"));
+    let part = |text: String, color: Hsla| div().flex_none().text_color(color).child(text);
     let time = duration(fold.ms);
     let (entity, id) = (this.clone(), key.to_owned());
     div()
@@ -197,8 +195,9 @@ pub fn fold(this: &Entity<Transcript>, key: &str, fold: &Fold, mark: Option<&Foc
                 .id(ElementId::Name(format!("fold-{key}").into()))
                 .flex()
                 .items_center()
-                .gap(tokens::SPACE_4)
+                .gap(tokens::SPACE_8)
                 .min_h(LINE_H)
+                .text_size(tokens::TEXT_SMALL)
                 .cursor_pointer()
                 .text_color(c.fg_muted)
                 .hover(|d| d.text_color(c.fg_strong))
@@ -209,8 +208,8 @@ pub fn fold(this: &Entity<Transcript>, key: &str, fold: &Fold, mark: Option<&Foc
                 })
                 .when(!time.is_empty(), |d| d.child(part(time, c.fg_muted)))
                 .child(icon(
-                    if fold.open { "chevron-down" } else { "chevron-right" },
-                    tokens::ICON,
+                    if fold.open { "fold-open" } else { "fold-shut" },
+                    tokens::ICON_SMALL,
                     c.fg_muted,
                 ))
                 .on_click(move |_, _, cx| entity.update(cx, |t, cx| t.toggle_fold(&id, cx))),
@@ -557,7 +556,7 @@ pub fn user(text: &str, already_read: bool, sending: Sending, line: Option<(&str
         .max_w(relative(0.8))
         .px(tokens::SPACE_16)
         .py(tokens::SPACE_8)
-        .rounded(tokens::R_CARD)
+        .rounded(tokens::R_CONTROL)
         .bg(c.background_quiet)
         .text_size(tokens::TEXT_READING)
         .line_height(tokens::LINE_READING)
@@ -584,6 +583,23 @@ pub fn day_line(day: &str, c: &Colors) -> Div {
         .child(day.to_owned())
 }
 
+// Over the first reply that came since you left the session.
+pub fn new_line(c: &Colors) -> Div {
+    let rule = || div().flex_1().h(tokens::LINE).bg(c.accent);
+    div()
+        .debug_selector(|| "new-line".into())
+        .flex()
+        .items_center()
+        .gap(tokens::SPACE_8)
+        .px(tokens::SPACE_16)
+        .py(tokens::SPACE_4)
+        .text_size(tokens::TEXT_META)
+        .text_color(c.accent)
+        .child(rule())
+        .child("New")
+        .child(rule())
+}
+
 // The last line of a chat that works: what it does now, and for how long.
 pub fn working(line: Now, c: &Colors) -> AnyElement {
     div()
@@ -592,8 +608,9 @@ pub fn working(line: Now, c: &Colors) -> AnyElement {
         .gap(tokens::SPACE_8)
         .min_h(LINE_H)
         .text_color(c.fg_muted)
-        .child(icon("mark-working", tokens::ICON_ROW, c.modified))
-        .child(div().flex_1().min_w_0().child(line.text))
+        .text_size(tokens::TEXT_SMALL)
+        .child(icon("mark-half", tokens::ICON_ROW, c.modified))
+        .child(div().min_w_0().child(line.text))
         .child(div().flex_none().child(line.time))
         .into_any_element()
 }

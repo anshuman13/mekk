@@ -116,6 +116,7 @@ impl Transcript {
         self.save_places();
         let place = self.places.get(next);
         self.open = place.open;
+        self.fresh = None;
         self.opens = place.top.is_none().then_some(place.left);
         self.seek = place.top.map(|to| Seek { to, landed: false });
         self.session = next.to_owned();
@@ -184,6 +185,7 @@ impl Transcript {
             && self.lit.is_none()
             && let Some(ix) = opens_at(&self.rows, events, left, self.shown.0)
         {
+            self.fresh = Some(self.rows[ix].key.clone());
             let to = Top {
                 key: self.rows[ix].key.clone(),
                 offset: 0.,

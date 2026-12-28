@@ -281,7 +281,7 @@ impl Transcript {
                     .children(self.account_question(cx)),
             );
         };
-        self.wide = self.room.min(tokens::W_COLUMN);
+        self.wide = self.room.min(super::COLUMN);
         self.composer.update(cx, |b, cx| b.stand_in(self.wide, cx));
         let said = div()
             .flex()

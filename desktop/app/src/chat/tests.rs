@@ -273,7 +273,7 @@ fn header_and_composer_read_the_session_as_web() {
     assert_eq!(started_from(&saved, Some("p"), None), None);
     assert_eq!(
         started_from(&saved, None, Some("x")),
-        Some(("x".into(), "Started from another chat".into()))
+        Some(("x".into(), "Started from another session".into()))
     );
     assert_eq!(short_model("claude-opus-5-5"), "Opus 5.5");
     assert_eq!(short_model("Opus 5.5 (1M context)"), "Opus 5.5");

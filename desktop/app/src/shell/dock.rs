@@ -2,7 +2,7 @@
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::{HideChat, Shell, ShowFullChat};
+use super::{FloatChat, HideChat, Shell, ShowFullChat};
 use crate::chat;
 use crate::shell::FindInChat;
 use crate::sidebar::{Page, parts};
@@ -44,6 +44,12 @@ impl Shell {
         self.dock = false;
         self.focus.focus(window, cx);
         cx.notify();
+    }
+
+    // The open session goes over the files of its project.
+    pub(super) fn float_chat(&mut self, _: &FloatChat, window: &mut Window, cx: &mut Context<Self>) {
+        self.sidebar.update(cx, |s, cx| s.open_page(Page::Files, cx));
+        self.open_dock(window, cx);
     }
 
     pub(super) fn show_full_chat(&mut self, _: &ShowFullChat, _: &mut Window, cx: &mut Context<Self>) {
