@@ -13,7 +13,10 @@ pub struct Finding {
 
 // The lines around a finding.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(default)]
 pub struct FoundCode {
+    // The number of the first one.
+    pub start: usize,
     pub lines: Vec<String>,
 }
 

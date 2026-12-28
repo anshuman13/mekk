@@ -47,6 +47,7 @@
 // word none. An answer from an app ends the wait, and other Macs are told over /api/waiting.
 // POST /stub/account with `full`, `back`, `still`, `stayed`, `week`, `both`, `out`, `personal`, `room`, `failed`, `mordin`, `mordinout`, `mordinboth` or `codex` lists the chat
 // a-prices with its account in that state (account.ts), and a new chat waits for the same one. `none` takes them away.
+// POST /stub/findings gives the chat c1 a review with three findings (findings.ts).
 // POST /stub/morning makes the brief of the morning after a night (morning.ts) with some of `person`, `question`, `command` (on another
 // Mac), `plan`, `failed` and `built`, all without a word, or `none`. `http://0.0.0.0:7799 Laptop` before them names the other Mac.
 // POST /stub/quiet sets the quiet nights: `on`, `off`, `ring`, `22 7`, or `behind` for a device that has the old hours.
@@ -92,6 +93,7 @@ import { LARGE_CHATS } from './longChat';
 import { changeOnDisk, fillProject, projectChanges, projectGet, projectWrite, textOf } from './project';
 import { setPace, Talk } from './prompt';
 import { pullAct, pullDetail, pullFix, pullHead, pullList, pulls, setPulls } from './pulls';
+import { answerInChat, findInChat, inChat } from './findings';
 import { foundIn, leaveFinding } from './pullReviews';
 import { scriptTerm, termSocket, termsReply, type TermSocket } from './term';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
@@ -1451,6 +1453,7 @@ const GET: Record<string, (u: URL) => unknown> = {
     ],
   }),
   '/api/git/show': () => branchDiff,
+  '/api/findings/chat': (u) => inChat(u.searchParams.get('chat') ?? ''),
   '/api/findings': (u) => foundIn(u.searchParams.get('target') ?? ''),
   '/api/git/prs': () => [{ branch: 'fix-login', number: 7, url: 'https://github.com/o/r/pull/7', state: 'open' }],
   '/api/git/file': revFile,
@@ -1795,6 +1798,11 @@ function listBuilds() {
 }
 
 const SCRIPTS: Record<string, (body: string, u: URL) => Response | Promise<Response>> = {
+  findings: () => {
+    const review = findInChat();
+    if (review) send({ type: 'findings', review });
+    return json({ ok: true });
+  },
   hub: (body) => scriptHub(body.trim()),
   finance: (body) => scriptFinance(body.trim()),
   chat: scriptChat,
@@ -1896,6 +1904,9 @@ function acts(method: string, u: URL, body: string) {
       const review = foundIn(u.pathname.split('/')[4]);
       if (review) send({ type: 'findings', review });
     }, 6500);
+  const act = u.pathname.match(/^\/api\/findings\/(dismiss|restore|fix)$/)?.[1];
+  const inOne = method === 'POST' && act ? answerInChat(act, body) : null;
+  if (inOne) return { body: inOne, status: 200 };
   if (method === 'POST' && u.pathname === '/api/findings/dismiss') return { body: leaveFinding(body), status: 200 };
   return pullAct(method, u.pathname, body) ?? deployAct(method, u, body);
 }

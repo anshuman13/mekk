@@ -13,11 +13,9 @@ use serde_json::{Value, json};
 
 use rules::{key, next};
 
-use crate::diff::Snippet;
 use crate::net::NetResult;
 use crate::protocol::{Finding, ReviewFindings};
 use crate::store::{Changed, Found, Store};
-use crate::workspace::editor::{code_lang, grammar};
 
 // How long "Finding left as it is" shows.
 const UNDO_FOR: Duration = Duration::from_secs(8);
@@ -37,10 +35,12 @@ pub struct Findings {
     not_read: bool,
     open: bool,
     list: bool,
+    // The search over the list shows.
+    seeks: bool,
+    // The weights whose findings are folded in the list.
+    folded: Vec<&'static str>,
     // The key of the one on the page. None is the first that waits.
     at: Option<String>,
-    // Its lines, drawn from once.
-    code: Option<(String, Snippet)>,
     // An answer is on its way to the server.
     going: Option<Task<()>>,
     failed: Option<String>,
@@ -76,8 +76,9 @@ impl Findings {
             not_read: false,
             open: false,
             list: false,
+            seeks: false,
+            folded: Vec::new(),
             at: None,
-            code: None,
             going: None,
             failed: None,
             left: None,
@@ -95,14 +96,14 @@ impl Findings {
     // Opens the most serious one that waits.
     pub fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.field.update(cx, |f, cx| f.set_value("", window, cx));
-        (self.open, self.left) = (true, None);
+        (self.open, self.left, self.seeks) = (true, None, false);
         self.go(None, cx);
         self.load(cx);
         self.keys.focus(window, cx);
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
-        (self.open, self.list, self.at, self.code) = (false, false, None, None);
+        (self.open, self.list, self.at) = (false, false, None);
         (self.failed, self.left) = (None, None);
         cx.notify();
     }
@@ -132,7 +133,6 @@ impl Findings {
                 w.not_read = got.is_err();
                 if let Ok(review) = got {
                     w.review = review;
-                    w.look(cx);
                 }
                 cx.notify();
             });
@@ -148,7 +148,7 @@ impl Findings {
         }
         // What is being read is older.
         (self.review, self.read, self.not_read) = (Some(review), None, false);
-        self.look(cx);
+        cx.notify();
     }
 
     fn waiting(&self) -> &[Finding] {
@@ -165,23 +165,10 @@ impl Findings {
         self.store.read(cx).chats.session.read_only != Some(true)
     }
 
-    // Colours the lines of the one on the page.
-    fn look(&mut self, cx: &mut Context<Self>) {
-        let shown = self.one().map(|f| (key(f), f));
-        let same = |(k, _): &(String, &Finding)| self.code.as_ref().is_some_and(|(held, _)| held == k);
-        if !shown.as_ref().is_some_and(same) {
-            self.code = shown.and_then(|(k, f)| {
-                let lines = f.code.as_ref()?.lines.join("\n");
-                Some((k, Snippet::new(&lines, &lines, grammar(code_lang(&f.file)))))
-            });
-        }
-        cx.notify();
-    }
-
     fn go(&mut self, at: Option<String>, cx: &mut Context<Self>) {
         (self.at, self.list, self.failed) = (at, false, None);
         self.scroll.set_offset(point(px(0.), px(0.)));
-        self.look(cx);
+        cx.notify();
     }
 
     fn go_all(&mut self, cx: &mut Context<Self>) {
@@ -229,7 +216,7 @@ impl Findings {
         Some((self.review.as_ref()?.target.clone(), key(self.one()?)))
     }
 
-    // Leads to the next one. After the last the empty list stays, so that it can still be taken back.
+    // Leads to the next one. After the last you are back in the chat, whose line says so and has Undo.
     fn leave(&mut self, cx: &mut Context<Self>) {
         let Some((target, on)) = self.place() else { return };
         let to = next(self.waiting(), &on).map(key);
@@ -241,7 +228,7 @@ impl Findings {
             move |w, cx| {
                 match to {
                     Some(to) => w.go(Some(to), cx),
-                    None => w.go_all(cx),
+                    None => w.close(cx),
                 }
                 w.say(of, left, cx);
             },
@@ -274,6 +261,7 @@ impl Findings {
             on,
             move |w, cx| {
                 w.left = None;
+                w.open = true;
                 w.go(Some(to), cx);
             },
             cx,
@@ -284,6 +272,35 @@ impl Findings {
     fn fix(&mut self, cx: &mut Context<Self>) {
         let Some((target, on)) = self.place() else { return };
         self.send("fix", target, on, |w, cx| w.close(cx), cx);
+    }
+
+    // The chat starts on all that wait.
+    fn fix_all(&mut self, cx: &mut Context<Self>) {
+        let Some(target) = self.review.as_ref().map(|r| r.target.clone()) else {
+            return;
+        };
+        self.send("fix", target, String::new(), |w, cx| w.close(cx), cx);
+    }
+
+    // The lines of one in a pull request need not be those of the file on this Mac.
+    fn open_file(&self, f: &Finding, cx: &mut Context<Self>) {
+        let cwd = self.store.read(cx).chats.session.cwd.clone().unwrap_or_default();
+        let path = std::path::Path::new(&cwd).join(&f.file);
+        let path = path.to_string_lossy().into_owned();
+        self.store.update(cx, |s, cx| s.show_file(path, cx));
+    }
+
+    // "2 of 3", with those that were answered before it.
+    fn step(&self, f: &Finding) -> String {
+        let done = self.review.as_ref().map_or(0, |r| r.done);
+        let all = self.waiting();
+        let at = all.iter().position(|x| key(x) == key(f)).unwrap_or_default();
+        format!("{} of {}", done + at + 1, done + all.len())
+    }
+
+    // Every one was answered, the last of them just now.
+    fn all_left(&self) -> bool {
+        self.left.is_some() && !self.open && self.waiting().is_empty()
     }
 
     pub fn bridge_state(&self) -> Value {

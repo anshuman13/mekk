@@ -538,7 +538,10 @@ under the target `spec:<slug>`.
 - **Leave it** leads to the next one and **Fix it** to the chat, which starts on it. Both are kept in
   `~/.mekk/findings.json`: what you left also stays out of later reviews of the same target, what you sent only until the next
   one. "Left as it is" has Undo, which puts the finding back in its place.
-- **All findings** lists those that wait, with file, weight and a search field. On the phone a swipe left leaves one.
+- **All findings** lists those that wait by weight, with their file and a search, and Fix all sends them together. On the phone
+  a swipe left leaves one.
+- On the desktop the findings have the place of the chat and its conversation. After the last one you are back in the chat,
+  whose line says "No findings are left" with Undo.
 - When you kept all changes of a turn, the line offers a review of them.
 - **Source control** on the phone shows the first three, with the way to all of them and Fix all. A tap opens the whole
   finding with Open file and Fix.

@@ -4,30 +4,35 @@ use gpui_kit::*;
 use super::Findings;
 use super::rules::{file, found, key, line as says, none, weight};
 use crate::chat::composer::message;
-use crate::chat::head::{self};
-use crate::chat::work::{column, not_read};
+use crate::chat::head;
+use crate::chat::start;
+use crate::chat::work::not_read;
+use crate::diff::{card_head, code_text};
+use crate::hub::look;
+use crate::hub::pair::search_row;
 use crate::protocol::Finding;
 use crate::shell::frames;
 use crate::store::Store;
-use crate::theme::press::on;
+use crate::theme::icons::CANCELED_MARK;
+use crate::theme::menu::{self, Entry};
+use crate::theme::press::{filled, on, pill, press};
 use crate::theme::{Colors, Theme, kit, tokens};
-use tilework_gpui::Breadcrumbs;
+use tilework_gpui::{Breadcrumbs, Button, Choices};
 
-const ROW_H: Pixels = tokens::ROW_H;
-const FILE_W: Pixels = px(160.);
-const WEIGHT_W: Pixels = px(100.);
+const WEIGHTS: [&str; 2] = ["Serious", "Small"];
+const ROW: Pixels = px(36.);
 
-fn box_line(text: String, act: Stateful<Div>, c: &Colors) -> Div {
+fn box_line(text: String, act: impl IntoElement, c: &Colors) -> Div {
     div()
         .debug_selector(|| "findings-line".into())
         .flex()
         .items_center()
-        .gap(tokens::SPACE_12)
-        .px(tokens::SPACE_12)
-        .py(tokens::SPACE_8)
-        .rounded(tokens::R_CARD)
-        .bg(c.background_quiet)
-        .text_size(tokens::TEXT_SMALL)
+        .gap(tokens::SPACE_8)
+        .min_h(ROW)
+        .pl(tokens::SPACE_12)
+        .pr(tokens::SPACE_6)
+        .text_size(tokens::TEXT_META)
+        .font_weight(FontWeight::MEDIUM)
         .text_color(c.fg)
         .child(div().flex_1().min_w_0().child(text))
         .child(act)
@@ -39,22 +44,27 @@ pub fn over_box(findings: &Entity<Findings>, store: &Entity<Store>, offers: bool
     if store.read(cx).chats.session.read_only == Some(true) {
         return None;
     }
-    let review = findings.read(cx).review.as_ref();
-    if let Some((review, text)) = review.and_then(|r| Some((r, says(r)?))) {
-        let look = match review.done {
-            0 => kit::primary("findings-look", "Look through them", "", c),
-            _ => kit::button("findings-look", "Next", c),
-        };
+    let read = findings.read(cx);
+    if read.all_left() {
         let findings = findings.clone();
-        let look = look
-            .debug_selector(|| "findings-look".into())
+        let undo = Button::new("findings-undo", "Undo")
+            .quiet()
+            .round()
+            .on_click(move |_, _, cx| findings.update(cx, |w, cx| w.take_back(cx)));
+        return Some(box_line(none(1).into(), undo, c));
+    }
+    let review = read.review.as_ref();
+    if let Some(text) = review.and_then(says) {
+        let findings = findings.clone();
+        let look = Button::new("findings-look", "Look at them")
+            .round()
             .on_click(move |_, window, cx| findings.update(cx, |w, cx| w.show(window, cx)));
-        return Some(box_line(format!("{text}."), look, c));
+        return Some(box_line(text, look, c));
     }
     let store = store.clone();
     offers.then(|| {
-        let review = kit::button("findings-review", "Review", c)
-            .debug_selector(|| "findings-review".into())
+        let review = Button::new("findings-review", "Review")
+            .round()
             .on_click(move |_, _, cx| {
                 let (id, text) = (uuid::Uuid::new_v4().to_string(), "/code-review");
                 if let Some(msg) = message(text, false, false, id.clone()) {
@@ -65,68 +75,178 @@ pub fn over_box(findings: &Entity<Findings>, store: &Entity<Store>, offers: bool
     })
 }
 
-fn line(c: &Colors) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(tokens::SPACE_16)
-        .px(tokens::SPACE_8)
-        .border_b_1()
-        .border_color(c.border)
+fn sign(weight: &str, c: &Colors) -> Svg {
+    match weight {
+        "Serious" => kit::icon(CANCELED_MARK, tokens::ICON_ROW, c.err),
+        _ => kit::icon("mark-empty", tokens::ICON_ROW, c.fg_muted),
+    }
 }
 
-fn cell(w: Pixels) -> Div {
-    div().flex_none().w(w).truncate()
+fn mono(text: impl Into<SharedString>, c: &Colors) -> Div {
+    div()
+        .min_w_0()
+        .font_family(tokens::FONT_CODE)
+        .text_size(tokens::TEXT_META)
+        .text_color(c.fg_muted)
+        .child(text.into())
 }
 
 impl Findings {
-    fn header(&self, listed: bool, c: &Colors, cx: &Context<Self>) -> Div {
-        let path =
-            Breadcrumbs::new("findings-path").step(head::title(self.store.read(cx)), on(cx, |w, _, cx| w.close(cx)));
-        let path = match (listed, self.waiting().is_empty()) {
-            (false, _) => path.here("Findings"),
-            // With none that waits there is nothing to go to.
-            (true, true) => path.here("All findings"),
-            (true, false) => path
-                .step("Findings", on(cx, |w, _, cx| w.go(w.at.clone(), cx)))
-                .here("All findings"),
-        };
-        let all = (!listed).then(|| {
-            let all = kit::button("findings-all", "All findings", c)
-                .debug_selector(|| "findings-all".into())
-                .on_click(cx.listener(|w, _, _, cx| w.go_all(cx)));
-            div().flex_none().child(all)
+    fn header(&self, one: Option<&Finding>, c: &Colors, cx: &Context<Self>) -> Div {
+        let store = self.store.read(cx);
+        let cwd = store.chats.session.cwd.clone().unwrap_or_default();
+        let here = one.map_or_else(|| "All findings".into(), |f| self.step(f));
+        let path = Breadcrumbs::new("findings-path")
+            .step(head::title(store), on(cx, |w, _, cx| w.close(cx)))
+            .here(here);
+        let more = one.map(|f| {
+            let mut entries = Vec::new();
+            if f.code.is_some() {
+                let (me, f) = (cx.weak_entity(), f.clone());
+                entries.push(Entry::new("Open the file", "file", move |_, cx| {
+                    let _ = me.update(cx, |w, cx| w.open_file(&f, cx));
+                }));
+            }
+            let text = [
+                f.summary.as_str(),
+                f.failure.as_deref().unwrap_or_default(),
+                f.file.as_str(),
+            ];
+            let text: Vec<&str> = text.into_iter().filter(|t| !t.is_empty()).collect();
+            let text = text.join("\n");
+            entries.push(Entry::new("Copy", "copy", move |_, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+            }));
+            menu::more("finding-more", entries)
         });
-        kit::page_bar(c).child(path).children(all)
+        let off = !self.can(cx) || self.going.is_some();
+        let buttons = match one {
+            Some(_) => vec![
+                press("finding-leave", "Leave it", pill, off, cx, |w: &mut Self, _, cx| {
+                    w.leave(cx);
+                }),
+                press("finding-fix", "Fix it", filled, off, cx, |w: &mut Self, _, cx| {
+                    w.fix(cx)
+                }),
+            ],
+            None if self.waiting().is_empty() => Vec::new(),
+            None => vec![press(
+                "findings-fix-all",
+                "Fix all",
+                filled,
+                off,
+                cx,
+                |w: &mut Self, _, cx| {
+                    w.fix_all(cx);
+                },
+            )],
+        };
+        look::page_head(c)
+            .child(kit::icon("folder", tokens::ICON, c.fg_muted).flex_none())
+            .child(div().flex_none().child(start::rules::name(&cwd).to_owned()))
+            .child(div().flex_none().text_color(c.fg_muted).child("\u{203a}"))
+            .child(div().min_w_0().child(path))
+            .children(more)
+            .child(div().flex_1())
+            .children(buttons)
+    }
+
+    fn bar(&self, listed: bool, c: &Colors, cx: &Context<Self>) -> Div {
+        if listed && self.seeks {
+            return search_row("findings-seek-close", &self.field, c, cx, |w, window, cx| {
+                w.seeks = false;
+                w.field.update(cx, |f, cx| f.set_value("", window, cx));
+                cx.notify();
+            });
+        }
+        let me = cx.weak_entity();
+        let names = [
+            "One at a time".to_owned(),
+            format!("All findings {}", self.waiting().len()),
+        ];
+        let tabs = Choices::pills("findings-views", "Findings", names, Some(usize::from(listed)));
+        let tabs = tabs.on_pick(move |i, _, cx| {
+            let _ = me.update(cx, |w, cx| match *i {
+                0 if w.waiting().is_empty() => {}
+                0 => w.go(w.at.clone(), cx),
+                _ => w.go_all(cx),
+            });
+        });
+        let seek = listed.then(|| {
+            look::round("findings-seek", "search", "Search", cx, |w: &mut Self, window, cx| {
+                w.seeks = true;
+                w.field.update(cx, |f, cx| f.focus(window, cx));
+                cx.notify();
+            })
+        });
+        let close = look::round(
+            "findings-close",
+            "close",
+            "Back to the session",
+            cx,
+            |w: &mut Self, _, cx| {
+                w.close(cx);
+            },
+        );
+        look::bar_row()
+            .child(tabs)
+            .child(div().flex_1())
+            .children(seek)
+            .child(close)
     }
 
     fn failure(&self, c: &Colors) -> Option<Div> {
-        (self.failed.clone()).map(|why| div().text_color(c.err).child(why))
+        (self.failed.clone()).map(|why| kit::error_line(why, c).px_0())
+    }
+
+    // What you did with the one before.
+    fn left_line(&self, c: &Colors, cx: &Context<Self>) -> Option<Div> {
+        self.left.as_ref()?;
+        let undo = press(
+            "finding-back",
+            "Undo",
+            |b| b.quiet().round(),
+            false,
+            cx,
+            |w: &mut Self, _, cx| {
+                w.take_back(cx);
+            },
+        );
+        Some(box_line("Left as it is".into(), undo, c))
     }
 
     fn page(&self, f: &Finding, c: &Colors, cx: &Context<Self>) -> Div {
-        let code = (self.code.as_ref().filter(|(of, _)| *of == key(f))).map(|(_, code)| {
+        let code = f.code.as_ref().map(|code| {
+            let lines = code.lines.iter().enumerate();
+            let lines = lines.map(|(i, line)| code_text(&f.file, line, code.start + i, None, cx));
             div()
-                .py(tokens::SPACE_8)
-                .rounded(tokens::R_CARD)
-                .bg(c.background_quiet)
+                .mt(tokens::SPACE_24)
+                .rounded(tokens::R_CONTROL)
+                .border_1()
+                .border_color(c.border_card)
+                .bg(c.background_lane_card)
                 .overflow_hidden()
-                .child(code.draw(cx))
+                .child(card_head(&f.file, 0, 0, c).border_b_1().border_color(c.border_card))
+                .child(div().py(tokens::SPACE_4).children(lines))
         });
         let failure = f.failure.clone().filter(|t| !t.trim().is_empty());
-        let body = column()
-            .gap(tokens::SPACE_12)
-            // Read whole, so it is not cut as the title of a page is.
-            .child(
-                div()
-                    .text_size(tokens::TEXT_PAGE_TITLE)
-                    .line_height(tokens::LINE_TITLE)
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(c.fg_strong)
-                    .child(f.summary.clone()),
-            )
-            .children(failure.map(|t| div().child(t)))
-            .child(div().text_color(c.fg_muted).child(f.file.clone()))
+        let about = div()
+            .flex()
+            .items_center()
+            .gap(tokens::SPACE_6)
+            .py(tokens::SPACE_8)
+            .text_size(tokens::TEXT_SMALL)
+            .text_color(c.fg_muted)
+            .child(sign(weight(f), c).flex_none())
+            .child(weight(f))
+            .child("\u{b7}")
+            .child(mono(f.file.clone(), c));
+        let body = look::column()
+            .children(self.left_line(c, cx))
+            .children(self.failure(c))
+            .child(look::title(f.summary.clone(), c))
+            .child(about)
+            .children(failure.map(|t| look::prose(t, c)))
             .children(code);
         let page = div()
             .id("finding")
@@ -136,39 +256,7 @@ impl Findings {
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .child(body);
-        let foot = self.can(cx).then(|| self.foot(f, c, cx));
-        div().flex().flex_col().size_full().child(page).children(foot)
-    }
-
-    fn foot(&self, f: &Finding, c: &Colors, cx: &Context<Self>) -> Div {
-        // Once one is answered the first that waits need not be the most serious of the review.
-        let untouched = self.review.as_ref().is_some_and(|r| r.done == 0);
-        let first = untouched && self.waiting().len() > 1 && self.waiting().first() == Some(f);
-        let leave = kit::button("finding-leave", "Leave it", c)
-            .debug_selector(|| "finding-leave".into())
-            .on_click(cx.listener(|w, _, _, cx| w.leave(cx)));
-        let fix = kit::primary("finding-fix", "Fix it", "", c)
-            .debug_selector(|| "finding-fix".into())
-            .on_click(cx.listener(|w, _, _, cx| w.fix(cx)));
-        let row = div()
-            .flex()
-            .items_center()
-            .gap(tokens::SPACE_8)
-            .child(
-                div()
-                    .flex_1()
-                    .text_color(c.fg_muted)
-                    .children(first.then_some("The most serious one")),
-            )
-            .child(leave)
-            .child(fix);
-        div().flex_none().border_t_1().border_color(c.border).child(
-            column()
-                .py(tokens::SPACE_12)
-                .gap(tokens::SPACE_8)
-                .children(self.failure(c))
-                .child(row),
-        )
+        div().flex().flex_col().size_full().child(page)
     }
 
     fn all(&self, c: &Colors, cx: &Context<Self>) -> Div {
@@ -178,66 +266,62 @@ impl Findings {
                 .on_click(cx.listener(|w, _, _, cx| w.load(cx)));
             not_read("The findings could not be loaded.", crate::theme::again(cx, retry), c)
         });
-        let find = (!self.waiting().is_empty()).then(|| kit::search(&self.field, c).border_color(c.border_card));
-        let top = column()
-            .flex_none()
-            .pb_0()
-            .gap(tokens::SPACE_12)
-            .child(kit::heading("All findings", None, c))
-            .children(find)
-            .children(missed)
-            .children(self.failure(c));
+        let above = [missed, self.failure(c), self.left_line(c, cx)].into_iter().flatten();
+        let top = div().px(tokens::SPACE_16).children(above);
         let page = div().flex().flex_col().size_full().child(top);
-        let shown: Vec<Finding> = found(self.waiting(), &self.field.read(cx).value())
-            .into_iter()
-            .cloned()
-            .collect();
+        let shown = found(self.waiting(), &self.field.read(cx).value());
         if shown.is_empty() {
-            let under = column().pt(tokens::SPACE_12);
             let text = match &self.review {
                 _ if self.not_read => return page,
                 None if self.read.is_some() => {
-                    return page.child(under.child(kit::loading_lines("findings-loading", 6)));
+                    let lines = kit::loading_lines("findings-loading", 6);
+                    return page.child(div().px(tokens::SPACE_16).child(lines));
                 }
                 Some(r) if !r.findings.is_empty() => "Nothing found",
                 review => none(review.as_ref().map_or(0, |r| r.done)),
             };
-            return page.child(under.text_color(c.fg_muted).child(text));
+            return page.child(crate::theme::nothing(text, "", None, c));
         }
-        let head = line(c)
-            .h(tokens::H_LIST)
-            .text_size(tokens::TEXT_META)
-            .text_color(c.fg_muted)
-            .child(div().flex_1().child("Finding"))
-            .child(cell(FILE_W).child("File"))
-            .child(cell(WEIGHT_W).child("Weight"));
-        let colors = *c;
-        let rows = uniform_list(
-            "finding-rows",
-            shown.len(),
-            cx.processor(move |_, range: std::ops::Range<usize>, _, cx| {
-                range.map(|i| row(i, &shown[i], &colors, cx)).collect::<Vec<_>>()
-            }),
-        )
-        .size_full();
-        page.child(column().flex_none().pt(tokens::SPACE_4).pb_0().child(head))
-            .child(div().flex_1().min_h_0().child(rows))
+        let groups = WEIGHTS.into_iter().filter_map(|name| {
+            let own: Vec<&Finding> = shown.iter().filter(|f| weight(f) == name).copied().collect();
+            if own.is_empty() {
+                return None;
+            }
+            let open = !self.folded.contains(&name);
+            let line = crate::theme::group_line(name, name, own.len(), open, c)
+                .debug_selector(move || format!("findings-{}", name.to_lowercase()))
+                .mx(tokens::SPACE_8)
+                .on_click(cx.listener(move |w, _, _, cx| {
+                    match w.folded.iter().position(|f| *f == name) {
+                        Some(i) => {
+                            w.folded.remove(i);
+                        }
+                        None => w.folded.push(name),
+                    }
+                    cx.notify();
+                }));
+            let rows = own.into_iter().filter(|_| open).map(|f| row(f, c, cx));
+            Some(div().flex().flex_col().pb(tokens::SPACE_16).child(line).children(rows))
+        });
+        let list = div()
+            .id("finding-rows")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .children(groups);
+        page.child(list)
     }
 }
 
-fn row(at: usize, f: &Finding, c: &Colors, cx: &Context<Findings>) -> Div {
-    let (hover, to) = (c.list_hover, key(f));
-    let row = line(c)
-        .id(("finding-row", at))
-        .debug_selector(|| format!("finding-row-{at}"))
-        .h(ROW_H)
+fn row(f: &Finding, c: &Colors, cx: &Context<Findings>) -> Stateful<Div> {
+    let to = key(f);
+    look::line(SharedString::from(format!("finding-{to}")), c)
+        .h(ROW)
         .cursor_pointer()
-        .hover(move |d| d.bg(hover))
         .on_click(cx.listener(move |w, _, _, cx| w.go(Some(to.clone()), cx)))
-        .child(div().flex_1().min_w_0().truncate().child(f.summary.clone()))
-        .child(cell(FILE_W).text_color(c.fg_muted).child(file(f).to_owned()))
-        .child(cell(WEIGHT_W).text_color(c.fg_muted).child(weight(f)));
-    column().pt_0().pb_0().child(row)
+        .child(sign(weight(f), c).flex_none())
+        .child(look::name(f.summary.clone(), c))
+        .child(mono(file(f).to_owned(), c).flex_none())
 }
 
 impl Render for Findings {
@@ -245,16 +329,10 @@ impl Render for Findings {
         frames::drew("findings", cx);
         let c = Theme::of(cx).c;
         let one = self.one().filter(|_| !self.list);
-        let (listed, body) = match one {
-            Some(f) => (false, self.page(f, &c, cx)),
-            None => (true, self.all(&c, cx)),
+        let body = match one {
+            Some(f) => self.page(f, &c, cx),
+            None => self.all(&c, cx),
         };
-        let note = self.left.as_ref().map(|_| {
-            let undo = kit::button("finding-back", "Undo", &c)
-                .debug_selector(|| "finding-back".into())
-                .on_click(cx.listener(|w, _, _, cx| w.take_back(cx)));
-            kit::note("Finding left as it is", c.fg_strong, vec![undo], &c)
-        });
         div()
             .track_focus(&self.keys)
             .on_key_down(cx.listener(|w, e: &KeyDownEvent, _, cx| {
@@ -266,11 +344,12 @@ impl Render for Findings {
             .flex()
             .flex_col()
             .size_full()
+            .rounded(tokens::R_CARD)
             .bg(c.surf_bg)
             .text_color(c.fg)
             .text_size(tokens::TEXT_BODY)
-            .child(self.header(listed, &c, cx))
+            .child(self.header(one, &c, cx))
+            .child(self.bar(one.is_none(), &c, cx))
             .child(div().flex_1().min_h_0().child(body))
-            .children(note)
     }
 }
