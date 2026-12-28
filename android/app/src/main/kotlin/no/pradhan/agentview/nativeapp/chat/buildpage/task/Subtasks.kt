@@ -6,18 +6,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Tokens
-import io.github.anshuman13.tilework.Type
-import io.github.anshuman13.tilework.palette
 import no.pradhan.agentview.nativeapp.chat.buildpage.Body
 import no.pradhan.agentview.nativeapp.chat.buildpage.BuildPage
 import no.pradhan.agentview.nativeapp.chat.buildpage.Mark
-import no.pradhan.agentview.nativeapp.chat.buildpage.PageText
+import no.pradhan.agentview.nativeapp.chat.buildpage.PartName
 import no.pradhan.agentview.nativeapp.chat.buildpage.WorkLine
-import no.pradhan.agentview.nativeapp.chat.buildpage.WorkMark
 import no.pradhan.agentview.nativeapp.chat.buildpage.subtaskId
 import no.pradhan.agentview.nativeapp.net.Subtask
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
 import no.pradhan.agentview.nativeapp.ui.Markdown
 
 // The subtasks on the page of a task, planned or built, by name. One opens what is to be done. One agent builds them in
@@ -25,11 +22,11 @@ import no.pradhan.agentview.nativeapp.ui.Markdown
 @Composable
 internal fun Subtasks(page: BuildPage, task: Int, all: List<Subtask>, working: Boolean = false) = Column {
     if (all.isEmpty()) return@Column
-    SectionHeader("Subtasks")
+    PartName("Subtasks")
     val now = if (working) all.indexOfFirst { !it.done } else -1
     all.forEachIndexed { i, s ->
         val mark = if (s.done) Mark.Done else if (i == now) Mark.Working else Mark.Waiting
-        WorkLine(s.name, null, { page.open(Body.Subtask, subtaskId(task, i)) }) { WorkMark(mark, it) }
+        WorkLine(s.name, null, { page.open(Body.Subtask, subtaskId(task, i)) }, mark)
     }
 }
 
@@ -37,6 +34,6 @@ internal fun Subtasks(page: BuildPage, task: Int, all: List<Subtask>, working: B
 @Composable
 internal fun SubtaskBody(subtask: Subtask, modifier: Modifier = Modifier) =
     Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = Tokens.sp12)) {
-        PageText(subtask.name, Type.title, palette.fgStrong)
-        Markdown(subtask.what, Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp2))
+        LargeTitle(subtask.name)
+        Markdown(subtask.what, Modifier.padding(horizontal = Tokens.headPad, vertical = Tokens.sp2))
     }

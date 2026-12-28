@@ -10,21 +10,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.ButtonVariant
-import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Tokens
 import no.pradhan.agentview.nativeapp.app.hub.buildPlan
 import no.pradhan.agentview.nativeapp.app.hub.planAct
 import no.pradhan.agentview.nativeapp.chat.buildpage.BuildPage
-import no.pradhan.agentview.nativeapp.chat.buildpage.PageBar
 import no.pradhan.agentview.nativeapp.chat.buildpage.PageText
+import no.pradhan.agentview.nativeapp.chat.buildpage.PartName
 import no.pradhan.agentview.nativeapp.chat.buildpage.TalkBar
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.sentence
 import no.pradhan.agentview.nativeapp.net.BuildActs
 import no.pradhan.agentview.nativeapp.net.BuildPart
 import no.pradhan.agentview.nativeapp.net.EngineBuild
 import no.pradhan.agentview.nativeapp.net.PlanActs
+import no.pradhan.agentview.nativeapp.ui.FootButton
+import no.pradhan.agentview.nativeapp.ui.FootButtons
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
 import no.pradhan.agentview.nativeapp.ui.Markdown
 import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
@@ -40,7 +40,10 @@ internal fun FoundPlanBody(page: BuildPage, part: BuildPart, slug: String, modif
     val does = plan.data?.parts.orEmpty().map { sentence(it.notice) }.filter { it.isNotEmpty() }
     val open = plan.data?.before.orEmpty().filter { it.kind == "question" }.map { it.needs.text }
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = Tokens.sp12)) {
-        item(key = "text") { PageText(part.text) }
+        item(key = "text") {
+            LargeTitle(part.name)
+            PageText(part.text)
+        }
         item(key = "why") { Why(part) }
         item(key = "does") { Points("What it would do", does) }
         item(key = "open") { Points("Not decided", open) }
@@ -57,7 +60,7 @@ internal fun FoundPlanBody(page: BuildPage, part: BuildPart, slug: String, modif
 internal fun Why(part: BuildPart) {
     val why = part.found?.why?.ifEmpty { null } ?: return
     Column(Modifier.padding(bottom = Tokens.sp6)) {
-        SectionHeader("Why it was added")
+        PartName("Why it was added")
         PageText(sentence(why))
     }
 }
@@ -66,21 +69,23 @@ internal fun Why(part: BuildPart) {
 private fun Points(title: String, lines: List<String>) {
     if (lines.isEmpty()) return
     Column {
-        SectionHeader(title)
-        Markdown(lines.joinToString("\n") { "- $it" }, Modifier.padding(horizontal = Tokens.listPad))
+        PartName(title)
+        Markdown(lines.joinToString("\n") { "- $it" }, Modifier.padding(horizontal = Tokens.headPad))
     }
 }
 
 // Nothing to decide while the night still runs, once you left it out, or while the chat makes the plan ready.
 @Composable
-internal fun FoundPlanBar(page: BuildPage, build: EngineBuild, part: BuildPart, slug: String) = Column {
+internal fun FoundPlanBar(page: BuildPage, build: EngineBuild, part: BuildPart, slug: String) {
     val over = !isNight(build, System.currentTimeMillis())
-    if (over && part.notBuilt == null && page.plan?.slug != slug) Decide(page, build, part, slug)
-    TalkBar(page, "", { page.talkAbout("\u201c${part.name}\u201d: ") })
+    if (over && part.notBuilt == null && page.plan?.slug != slug) return Decide(page, build, part, slug)
+    TalkBar(page) { page.talkAbout("\u201c${part.name}\u201d: ") }
 }
 
 @Composable
-private fun Decide(page: BuildPage, build: EngineBuild, part: BuildPart, slug: String) = PageBar(page) {
+private fun Decide(page: BuildPage, build: EngineBuild, part: BuildPart, slug: String) = FootButtons(
+    page.hub.shell.snackFloor
+) {
     var sending by remember(build) { mutableStateOf(false) }
     val enabled = !sending && !page.hub.readOnly
     val leave = {
@@ -94,6 +99,6 @@ private fun Decide(page: BuildPage, build: EngineBuild, part: BuildPart, slug: S
             if (taken) page.talk()
         }
     }
-    if (build.state != "stopped") Button("Not now", leave, Modifier.weight(1f), enabled = enabled, fill = true)
-    Button("Go on with it", { goOn() }, Modifier.weight(1f), ButtonVariant.Filled, enabled = enabled, fill = true)
+    if (build.state != "stopped") FootButton("Not now", leave, enabled = enabled)
+    FootButton("Go on with it", { goOn() }, filled = true, enabled = enabled)
 }

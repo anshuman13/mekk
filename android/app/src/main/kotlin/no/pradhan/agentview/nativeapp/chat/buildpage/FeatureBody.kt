@@ -1,28 +1,16 @@
 package no.pradhan.agentview.nativeapp.chat.buildpage
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Tokens
-import io.github.anshuman13.tilework.Type
-import io.github.anshuman13.tilework.palette
-import kotlinx.serialization.json.JsonObject
 import no.pradhan.agentview.nativeapp.chat.buildpage.night.Cards
 import no.pradhan.agentview.nativeapp.chat.buildpage.night.NightLine
 import no.pradhan.agentview.nativeapp.chat.buildpage.night.Waiting
@@ -30,17 +18,19 @@ import no.pradhan.agentview.nativeapp.chat.buildpage.night.Why
 import no.pradhan.agentview.nativeapp.chat.buildpage.night.isNight
 import no.pradhan.agentview.nativeapp.chat.buildpage.night.missingFeature
 import no.pradhan.agentview.nativeapp.chat.buildpage.night.nightRows
-import no.pradhan.agentview.nativeapp.chat.buildpage.plan.AppTabs
+import no.pradhan.agentview.nativeapp.chat.buildpage.plan.Behaviour
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.BehaviourLine
-import no.pradhan.agentview.nativeapp.chat.buildpage.plan.PHONE_APP
-import no.pradhan.agentview.nativeapp.chat.buildpage.plan.ShotFigure
+import no.pradhan.agentview.nativeapp.chat.buildpage.plan.Looks
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.behaviours
+import no.pradhan.agentview.nativeapp.chat.buildpage.plan.builtLook
 import no.pradhan.agentview.nativeapp.chat.buildpage.task.Steps
 import no.pradhan.agentview.nativeapp.chat.design.isDarkApp
 import no.pradhan.agentview.nativeapp.net.BuildActs
 import no.pradhan.agentview.nativeapp.net.BuildPart
-import no.pradhan.agentview.nativeapp.net.BuildScreen
 import no.pradhan.agentview.nativeapp.net.EngineBuild
+import no.pradhan.agentview.nativeapp.ui.FootButton
+import no.pradhan.agentview.nativeapp.ui.FootButtons
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
 
 // The page of a feature that is built: the page of its plan, with what it asks you first and how far each task is.
 @Composable
@@ -51,88 +41,65 @@ internal fun FeatureBody(page: BuildPage, build: EngineBuild, part: BuildPart, m
     val missing = if (asks.isEmpty()) missingFeature(build, part, now) else null
     val alone = onlyFeature(build) != null
     val asked = remember(asks) { asks.mapNotNull { it.n }.toSet() }
-    val rows = remember(build, part, asked) { workRows(build, part, asked) }
-    val screens = remember(build, part, dark) {
+    val looks = remember(build, part, dark) {
         builtScreens(page.chat, build, build.screens.filter { it.id in part.screens }, dark)
+            .map { (s, shot) -> builtLook(s, shot) }
     }
     // The plan tells more of a build with one feature.
     val plan = page.plan?.takeIf { it.slug == build.plan && alone }
     val lines = remember(plan) { plan?.let(::behaviours).orEmpty() }
-    val text = plan?.goal?.ifEmpty { null } ?: part.text
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = Tokens.sp12)) {
-        item(key = "name") { Head(part.name.takeIf { !alone }, text) }
+        item(key = "name") { LargeTitle(if (alone) build.title else part.name) }
         if (alone) item(key = "line") { NightLine(build, now) }
-        item(key = "why") { Why(part) }
         item(key = "cards") { Cards(page, build, Waiting(asks, listOfNotNull(missing), problemsOf(build, part))) }
-        if (part.whole) {
-            item(key = "steps") { Box(Modifier.padding(top = Tokens.sp6)) { Steps(page, build, part, asked) } }
-        } else {
-            tasks(page, build, rows, screens)
-        }
+        item(key = "text") { PageText(plan?.goal?.ifEmpty { null } ?: part.text) }
+        item(key = "why") { Why(part) }
+        work(page, build, part, asked)
+        if (looks.isNotEmpty()) item(key = "looks") { Looks(page, part.id, looks) }
+        behaves(lines)
         if (alone) nightRows(page, build, asked)
-        if (lines.isNotEmpty()) item(key = "behaves") { SectionHeader("How it behaves") }
-        items(lines) { BehaviourLine(it) }
     }
 }
 
-@Composable
-private fun Head(name: String?, text: String) = Column {
-    if (name != null) PageText(name, Type.title, palette.fgStrong)
-    if (text.isNotEmpty()) PageText(text)
+// How far it is: its tasks, or the steps of one that an agent builds whole.
+private fun LazyListScope.work(page: BuildPage, build: EngineBuild, part: BuildPart, asked: Set<Int>) {
+    if (part.whole) return item(key = "steps") { Steps(page, build, part, asked) }
+    item(key = "tasks") { PartName("Tasks") }
+    items(workRows(build, part, asked), key = { "row-${it.n}" }) { TaskLine(page, it) }
 }
 
-// A feature that several agents built.
-private fun LazyListScope.tasks(
-    page: BuildPage,
-    build: EngineBuild,
-    rows: List<WorkRow>,
-    screens: List<Pair<BuildScreen, Shot>>
-) {
-    if (screens.isNotEmpty()) item(key = "looks") { Looks(page, build, screens) }
-    items(rows, key = { "row-${it.n}" }) { TaskLine(page, it) }
+private fun LazyListScope.behaves(lines: List<Behaviour>) {
+    if (lines.isNotEmpty()) item(key = "behaves") { PartName("How it behaves") }
+    items(lines) { BehaviourLine(it) }
 }
 
-@Composable
-private fun Looks(page: BuildPage, build: EngineBuild, screens: List<Pair<BuildScreen, Shot>>) = Column {
-    val both = screens.distinctBy { (s) -> s.app }.size > 1
-    var app by rememberSaveable(build.id) { mutableStateOf(PHONE_APP) }
-    SectionHeader("How it looks", action = if (both) ({ AppTabs(app) { app = it } }) else null)
-    Screens(page, if (both) screens.filter { (s) -> s.app == app } else screens)
-}
-
-// The screens beside each other. A press on one makes it large.
-@Composable
-private fun Screens(page: BuildPage, screens: List<Pair<BuildScreen, Shot>>) = LazyRow(
-    Modifier.padding(bottom = Tokens.sp6),
-    contentPadding = PaddingValues(horizontal = Tokens.listPad),
-    horizontalArrangement = Arrangement.spacedBy(Tokens.sp6)
-) {
-    items(screens, key = { (s) -> s.id }) { (s, shot) ->
-        ShotFigure(page, shot, ShotSize.Look, builtName(s), statesOf(s, shot)) { page.open(Body.Picture, s.id) }
-    }
-}
-
-// What you write goes to the chat. A running build has no main button, only Pause, and a finished one Open it. What the
-// build found by itself has Remove once the night is over.
+// What you write goes to the chat. A finished feature has Open it and Send back, and what the build found by itself has
+// Remove once the night is over.
 @Composable
 internal fun FeatureBar(page: BuildPage, build: EngineBuild, part: BuildPart) {
-    val asks = asksOf(build, part, rememberAsks(page, build))
-    val hold = holdOf(build, part, asks.isNotEmpty())
-    val tried = remember(build, part) { triedOf(build, part) }
+    val tried = remember(build, part) { triedOf(build, part) != null && part.found == null }
+    val gone = part.found != null && part.state == "done" && !isNight(build, System.currentTimeMillis())
+    when {
+        gone -> FootButtons(page.hub.shell.snackFloor) { Remove(page, build, part) }
+        tried -> {
+            val back = remember(build, part) { returnableOf(build, part) }
+            FootButtons(page.hub.shell.snackFloor) {
+                if (back.isNotEmpty()) SendBackButton(page)
+                OpenIt(page, part.id)
+            }
+            SendBack(page, build, back)
+        }
+        onlyFeature(build) != null -> TalkBar(page)
+        else -> TalkBar(page) { page.talkAbout("\u201c${part.name}\u201d: ") }
+    }
+}
+
+@Composable
+private fun Remove(page: BuildPage, build: EngineBuild, part: BuildPart) {
     // Until the next read of the build.
     var sending by remember(build) { mutableStateOf(false) }
-    val talk = if (onlyFeature(build) != null) page::talk else ({ page.talkAbout("\u201c${part.name}\u201d: ") })
-    val tell = { act: JsonObject ->
+    FootButton("Remove", {
         sending = true
-        page.tellBuild(act) { taken -> if (!taken) sending = false }
-    }
-    val enabled = !sending && !page.hub.readOnly
-    TalkBar(page, "", talk) {
-        if (hold != null) Button(hold.label, { tell(hold.act) }, enabled = enabled)
-        when {
-            part.found == null -> tried?.let { OpenIt(it) }
-            part.state == "done" && !isNight(build, System.currentTimeMillis()) ->
-                Button("Remove", { tell(BuildActs.remove(part.id)) }, enabled = enabled)
-        }
-    }
+        page.tellBuild(BuildActs.remove(part.id)) { taken -> if (!taken) sending = false }
+    }, enabled = !sending && !page.hub.readOnly)
 }

@@ -50,7 +50,6 @@ import no.pradhan.agentview.nativeapp.app.hub.go
 import no.pradhan.agentview.nativeapp.app.hub.pulls.openPull
 import no.pradhan.agentview.nativeapp.app.pageText
 import no.pradhan.agentview.nativeapp.app.text
-import no.pradhan.agentview.nativeapp.chat.buildpage.plan.name
 import no.pradhan.agentview.nativeapp.chat.chats.line
 import no.pradhan.agentview.nativeapp.chat.merged
 import no.pradhan.agentview.nativeapp.chat.waiting.shown

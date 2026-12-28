@@ -15,7 +15,7 @@ import io.github.anshuman13.tilework.palette
 @Composable
 internal fun PageText(text: String, style: TextStyle = Type.body, color: Color = palette.fg) = Text(
     text,
-    Modifier.fillMaxWidth().padding(horizontal = Tokens.listPad, vertical = Tokens.sp2),
+    Modifier.fillMaxWidth().padding(horizontal = Tokens.headPad, vertical = Tokens.sp2),
     style = style,
     color = color
 )

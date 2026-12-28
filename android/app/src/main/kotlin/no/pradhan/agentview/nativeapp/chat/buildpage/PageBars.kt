@@ -6,14 +6,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -26,17 +23,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import io.github.anshuman13.tilework.InlineField
 import io.github.anshuman13.tilework.OneLine
 import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.aboveSnacks
 import io.github.anshuman13.tilework.palette
+import no.pradhan.agentview.nativeapp.chat.composer.BoxFrame
 import no.pradhan.agentview.nativeapp.chat.composer.SendCircle
 
-// The bar at the foot of the page. A body has one of these three.
+// The bar at the foot of the page. A body has one of these or its own buttons.
 
 private const val BOX_LINES = 5
 
@@ -55,30 +52,26 @@ internal fun PageBar(
     content = content
 )
 
-// The look of both boxes. tap: what a tap on the whole of it does.
 @Composable
-private fun Modifier.messageBox(tap: Modifier.() -> Modifier = { this }): Modifier {
+private fun Modifier.messageBox(): Modifier {
     val shape = RoundedCornerShape(Tokens.touch / 2)
     return heightIn(min = Tokens.touch).clip(shape).background(palette.raised)
-        .border(BorderStroke(Tokens.hairline, palette.border), shape).tap()
+        .border(BorderStroke(Tokens.hairline, palette.borderCard), shape)
         .padding(horizontal = Tokens.sp8, vertical = Tokens.sp4)
 }
 
-// A box that opens the conversation, with the page's button beside it. hint: empty for a box without text.
+// A box that opens the conversation or the session of an agent, where you write.
 @Composable
-internal fun TalkBar(
-    page: BuildPage,
-    hint: String = "Message this chat",
-    onTap: () -> Unit = page::talk,
-    trailing: @Composable RowScope.() -> Unit = {}
-) = PageBar(page) {
+internal fun TalkBar(page: BuildPage, words: String = "Write to the build", onTap: () -> Unit = page::talk) = BoxFrame(
+    open = false,
+    Modifier.aboveSnacks(page.hub.shell.snackFloor).padding(horizontal = Tokens.listPad, vertical = Tokens.sp4)
+) {
     Box(
-        Modifier.weight(1f)
-            .messageBox { clickable(onClickLabel = "Open the conversation", onClick = onTap) }
-            .semantics { if (hint.isEmpty()) contentDescription = "Message this chat" },
+        Modifier.fillMaxWidth().heightIn(min = Tokens.roundRow)
+            .clickable(role = Role.Button, onClickLabel = "Open the session", onClick = onTap)
+            .padding(horizontal = Tokens.sp8),
         contentAlignment = Alignment.CenterStart
-    ) { OneLine(hint, color = palette.fgMuted, inRow = true, popup = false) }
-    trailing()
+    ) { OneLine(words, color = palette.fgMuted, inRow = true, popup = false) }
 }
 
 // What is typed in a box.
@@ -93,7 +86,7 @@ internal class Typed(text: String = "") {
 
 // A box to write in. What you typed stays under `key` until onSend says it was taken. alone: it may be sent empty,
 // such as when notes go along. typed: what the box holds, for a body that needs it
-// too. trailing: beside the box while there is nothing to send.
+// too.
 @Composable
 internal fun WriteBar(
     page: BuildPage,
@@ -101,7 +94,6 @@ internal fun WriteBar(
     hint: String,
     alone: Boolean = false,
     typed: Typed = rememberSaveable(key, saver = Typed.saver) { Typed() },
-    trailing: @Composable () -> Unit = {},
     onSend: (text: String, done: (Boolean) -> Unit) -> Unit
 ) {
     var sending by remember(key) { mutableStateOf(false) }
@@ -117,7 +109,6 @@ internal fun WriteBar(
                 maxLines = BOX_LINES
             )
         }
-        if (!canSend && !sending) trailing()
         SendTyped(canSend, sending) {
             sending = true
             onSend(typed.text.trim()) { sent ->
@@ -134,17 +125,5 @@ private fun SendTyped(canSend: Boolean, sending: Boolean, onSend: () -> Unit) {
     if (!canSend && !sending) return
     SendCircle("Send", canSend, onSend) {
         TileworkIcon("arrow-up", null, Tokens.iconLg, tint = if (canSend) palette.bg else palette.fgMuted)
-    }
-}
-
-// Which of the pictures is shown.
-@Composable
-internal fun Dots(at: Int, of: Int, modifier: Modifier = Modifier) = FlowRow(
-    modifier,
-    horizontalArrangement = Arrangement.spacedBy(Tokens.sp4, Alignment.CenterHorizontally),
-    verticalArrangement = Arrangement.spacedBy(Tokens.sp4)
-) {
-    repeat(of) {
-        Box(Modifier.size(Tokens.dot).clip(CircleShape).background(if (it == at) palette.fg else palette.selected))
     }
 }

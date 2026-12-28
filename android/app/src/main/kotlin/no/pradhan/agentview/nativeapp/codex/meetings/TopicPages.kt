@@ -36,7 +36,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import no.pradhan.agentview.nativeapp.app.hub.resolveQuestion
 import no.pradhan.agentview.nativeapp.app.text
-import no.pradhan.agentview.nativeapp.chat.buildpage.plan.name
 import no.pradhan.agentview.nativeapp.chat.buildpage.said
 import no.pradhan.agentview.nativeapp.chat.transcript.s
 import no.pradhan.agentview.nativeapp.codex.CodexState

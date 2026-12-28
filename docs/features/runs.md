@@ -160,7 +160,7 @@ A chat with a plan or a build on the engine shows one page with the conversation
 - The page of a task that is fixed says what the review found or what you sent back, with the drawing beside the built screen.
 - A finished feature and a finished build keep their page. While the build goes on its agents fix what they find, and nothing asks you about it. What is still wrong at the end has a card per feature after the questions, with Fix it, Leave it and Show (`feature/problem.rs`). Those and the cards of what was not built have the Undo of an answer (`chats.md`), and Build the rest answers all that was not built at once.
 - Open it is the main button of a finished feature and a finished build (`feature/open_it.rs`). A build knows no address of the built app, so it says in the place of the conversation what you can do now and how to try it, and for a whole build what is left for you and what was not checked. Copy the summary in the menu copies the same.
-- A finished feature or task with a built screen has Send back in the head (`feature/send_back.rs`). Its window asks what is wrong, and with which screen when it has several. At the weekly limit and in a stopped build there is no Send back or Try again.
+- A finished feature or task with a built screen has Send back in the head (`feature/send_back.rs`). Its window asks what is wrong, and with which screen when it has several. At the weekly limit and in a stopped build there is no Send back or Retry.
 - Review changes in the menu of a build that ended shows everything since the commit before the first task.
 - With two or more builds, or a build and a plan that has not started, the menu has the others. A plan that waits for Build all shows first, unless the build needs you.
 - What the build says in the conversation, such as a part that is done, is a line with its time that opens the feature or the task (`lines.rs`).
@@ -175,28 +175,30 @@ A build with a stop time has the same page, with what is in `feature/night/`. Th
 
 ## Plan page on the phone
 
-A chat with a plan or a build on the engine shows its page (`chat/buildpage/`). The message box at the foot opens the conversation in its place, and Back returns to where you were on the page.
+A chat with a plan or a build on the engine shows its page (`chat/buildpage/`). The header has the folder, or the page the open one was opened from, and the menu. Session in the menu and the box at the foot open the conversation in its place, and Back returns to where you were on the page.
 
 - A plan with several features opens on their list, and each opens its own page (`PlanPartBody`). What was decided stands under the list.
-- Build overnight stands beside Build all (`night/NightPanel.kt`). It first asks what `before` holds, one question at a time and each with Undo, and then for the stop time and whether to stop or find more work when all is built. Find more work shows its prompt, which you can change, and what a search always does. The card says when the Mac runs on its battery.
-- The plan of a feature has its goal, How it looks, How it behaves and Tasks (`plan/PlanBody.kt`). With screens of both apps a switch shows those of the Mac or the phone. A screen without a drawing shows how it is today, and says so. A press on a picture makes it large, here and on the page of a feature that is built.
+- The foot has only Build overnight and Build all. Why they have to wait stands over them.
+- A new check command stands whole under the title, before the plan. Change the check in the menu starts a message about it.
+- Build overnight opens a page of its own (`night/NightPanel.kt`). It first asks what `before` holds, one question at a time and each with Undo, and then for the stop time and whether to stop or find more work when all is built. Find more work shows its prompt, which you can change, and what a search always does. The page says when the Mac runs on its battery.
+- The plan of a feature has its goal, How it looks, How it behaves and Tasks (`plan/PlanBody.kt`). With screens of both apps a switch shows those of the Mac or the phone. A screen without a drawing shows how it is today, and says so.
+- The pictures are swiped sideways, here and on the page of a feature that is built (`plan/Look.kt`, on `PictureRow`). A press opens them large at the same one, over the page.
 - How it behaves lists what each part does, every decision with its reason, the note and what stays as it is. A tap on a decision opens the conversation with the start of your change in the box. An older plan's choices stand there as decisions, without their options.
 - A task opens its own page (`plan/PlanTask.kt`): its text, its drawings, its subtasks by name, Done when and Starts after. A subtask opens what is to be done in it (`task/Subtasks.kt`).
-- A press on a drawing there makes it large (`plan/PlanPicture.kt`), with a choice of screen and state. A tap on the dots beside a picture's name shows its next state. A tap in the large drawing presses its choices, such as its steps. A tap anywhere else pins a note, which belongs to the step it was pinned on, and what you type goes to the chat with the notes.
-- A new check command stands whole above Build all.
-- "The plan is ready" in the conversation has Read the plan, which opens the page. It is only there for the chat's newest plan.
+- Large, a drawing has a choice of state and a box for a change under it. A tap in it presses its choices, such as its steps. A tap anywhere else pins a note, which belongs to the step it was pinned on, and what you type goes to the chat with the notes.
+- "The plan is ready" in the conversation opens the page. That works only for the chat's newest plan.
 
 ## Running build on the phone
 
-A build with one feature opens on that feature (`chat/buildpage/FeatureBody.kt`). It is the page of its plan, with the built screens in place of the drawings as they come.
+A build with one feature opens on that feature (`chat/buildpage/FeatureBody.kt`). It is the page of its plan, with the tasks first and the built screens in place of the drawings as they come.
 
-- A build with several features opens on their list (`RunningBody.kt`): what the build is for, then a row per feature that opens its page. Its hexagon and word follow the same rules as a task's, and the word is Building until its check or review runs. It says Fixing while a fix is built, and Fix waiting while the fix waits for another feature.
-
-- A task opens its own page (`TaskBody.kt`): its text, its built screens or drawings, the names of its subtasks with how far they are, Done when, which is ticked once the task is done, and Starts after. A press on a screen makes it large (`task/BuildPicture.kt`), and a tap there steps through a drawing. The text and Done when come from the build's spec (`what` and `done` of a task, `taskTexts` in `shared/build/taskPart.ts`).
-- While the task goes on, the line under its name says how it stands and opens the chat of its agent (`AgentBody.kt`), as the box at the foot does. There you write to it, pick an older try or start it over. Back leads to the task. The chat of a finished task is in the page's menu, and its box writes to the main chat.
-- Each task has a mark at its end: grey is not started, yellow is in progress, green is done. Only a task that runs, is paused, needs you, was not built or was left out has a word beside it. A finished task that is built again says Fix waiting until its fix starts, then Fixing. The check and review of the feature are one row after the tasks, Review, until the feature is done. It waits while something is fixed.
-- A running build has no main button. Pause beside the message box pauses the feature, and Resume goes on. Pause also works on a feature that has not started. While a question stands on the page there is no Pause, but the menu still has Pause after this task. The menu also has the history.
-- What needs you stands in a card over the drawings, one question at a time, with how many come after it (`QuestionPanel.kt`). The same card is on the page of its task. Nothing is picked in advance. A task takes one of its answers or your own words, the check command one of its two answers, and a failed check has Skip and Run it again.
+- A build with several features opens on their list (`RunningBody.kt`): what the build is for, then a row per feature with what it is about. Its mark and word follow the same rules as a task's, and the word is Building until its check or review runs. It says Fixing while a fix is built, and Fix waiting while the fix waits for another feature.
+- A task opens its own page (`TaskBody.kt`): its text, its built screens or drawings, the names of its subtasks with how far they are, Done when, which is ticked once the task is done, and Starts after. The text and Done when come from the build's spec (`what` and `done` of a task, `taskTexts` in `shared/build/taskPart.ts`).
+- While the task goes on, the line under its name says how it stands and opens the session of its agent (`AgentBody.kt`), as the box at the foot does. There you write to it and pick an older try. Back leads to the task. The session of a finished task is in the page's menu, and its box writes to the main chat.
+- Start this task over and Set this task aside are in the menu of an open task, and both ask first.
+- Each task has a mark before its name. Only a task that runs, is paused, needs you, was not built or was left out has a word at its end. A finished task that is built again says Fix waiting until its fix starts, then Fixing. The check and review of the feature are one row after the tasks, Review, until the feature is done. It waits while something is fixed.
+- Pause and Resume of the feature are in the menu. Pause also works on a feature that has not started. While a question stands on the page there is no Pause, but the menu still has Pause after this task. The menu also has What happened, the history.
+- What needs you stands under the title, one question at a time, with how many come after it (`QuestionPanel.kt`). The same is on the page of its task. A press on an answer gives it, with Undo. Something else opens a field for your own words, which are there again after an Undo. A failed check has Skip and Run it again.
 - A permission shows its whole command with Deny and Allow, and is answered in the chat's `pending`. Several questions at once, or one with several answers, stay in the chat's own card at the foot.
 - After the build has ended, an open question still stands on this page.
 
@@ -204,21 +206,21 @@ A build with one feature opens on that feature (`chat/buildpage/FeatureBody.kt`)
 
 A build with a stop time has the same page, with what is in `chat/buildpage/night/`. What it says of what was not built is checked with `shared/fixtures/build-night.json`, which the desktop reads too.
 
-- One line under its goal says until when it runs, or `why` it ended, waits or still goes on.
+- One line under its title says until when it runs, or `why` it ended, waits or still goes on.
 - While it runs by itself until the stop time, its page shows no card. A question stands on the page of its feature and its task, and the row says Needs you.
 - After that, or when nothing can go on, the cards come one at a time (`Cards.kt`): the questions, then what was not built, then what the review could not get fixed. Open it comes once the first two are gone.
-- What was not built says why, and from when it can go on. Leave it out takes the feature or the task. The other button starts everything that was not built, so it says Try again only when this is all of it, else Build the rest. At the weekly limit it is not there, and the build's page does not show the card. The row keeps Not built or Left out.
+- What was not built says why, and from when it can go on. Leave it out takes the feature or the task. The other button starts everything that was not built, so it says Retry only when this is all of it, else Build the rest. At the weekly limit it is not there, and the build's page does not show the card. The row keeps Not built or Left out.
 - Found by itself lists what the build added, apart from what you asked for, and the search while it runs. A search opens a page with its prompt, where it looks and what came of it (`LookBody.kt`). It reports only at its end, so while it runs all places say Looking.
 - A feature it found says why it was added. Remove takes one that is built out again once the night is over, and its row then says Removed. One that stayed a plan says what it would do and what is not decided (`FoundPlan.kt`). Go on with it hands the plan to the chat, and Not now leaves it out.
 - The night lists what happened by the clock, newest first, and a line opens its feature or the search.
 
 ## Review and result on the phone
 
-- Review opens its own page (`ReviewBody.kt`): what it does, the integration tests, then each screen: ticked, Sent back, Looking or not started. The review hands in all screens at its end, so while it runs every screen it has not seen says Looking. It takes no messages, and its chat is in the page's menu.
+- Review opens its own page (`ReviewBody.kt`): what it does, the integration tests, then each screen: ticked, Sent back, Looking or Not started. The review hands in all screens at its end, so while it runs every screen it has not seen says Looking. It takes no messages, and its session is in the page's menu.
 - The page of a task that is fixed says what the review found or what you sent back, with the drawing beside the built screen. A fix has no page of its own, and its box writes to the agent of the fix.
-- A finished feature and a finished build keep their page. What is still wrong at the end of the build stands in one line per feature, with Show, Leave it and Fix it (`ProblemPanel.kt`).
-- Open it tells what you can do now and how to try it, since a build knows no address of the built app. For a whole build it also has what is left for you and what was not checked (`OpenIt.kt`).
-- A finished task with a built screen has Send back (`SendBack.kt`), which asks what is wrong, and with which screen when it has several. At the weekly limit and in a stopped build there is no Send back or Try again.
+- A finished feature and a finished build keep their page. What is still wrong at the end of the build has a card per feature, with Leave it and Fix it (`ProblemPanel.kt`).
+- Open it is the button at the foot. Its page tells what you can do now and how to try it, since a build knows no address of the built app. For a whole build it also has what is left for you and what was not checked (`OpenIt.kt`).
+- A finished feature or task with a built screen has Send back at the foot (`SendBack.kt`). Its sheet asks what is wrong, and with which screen when there are several, and keeps what you did not send. At the weekly limit and in a stopped build there is no Send back or Retry.
 
 ## A run in its chat
 

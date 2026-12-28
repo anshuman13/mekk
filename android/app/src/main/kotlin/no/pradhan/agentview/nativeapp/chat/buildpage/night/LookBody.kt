@@ -14,7 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
@@ -25,13 +24,14 @@ import no.pradhan.agentview.nativeapp.chat.buildpage.LOOK
 import no.pradhan.agentview.nativeapp.chat.buildpage.LOOKING
 import no.pradhan.agentview.nativeapp.chat.buildpage.Mark
 import no.pradhan.agentview.nativeapp.chat.buildpage.PageText
+import no.pradhan.agentview.nativeapp.chat.buildpage.PartName
 import no.pradhan.agentview.nativeapp.chat.buildpage.QuestionPanel
 import no.pradhan.agentview.nativeapp.chat.buildpage.WorkLine
-import no.pradhan.agentview.nativeapp.chat.buildpage.WorkMark
 import no.pradhan.agentview.nativeapp.chat.buildpage.lookRow
 import no.pradhan.agentview.nativeapp.chat.buildpage.rememberAsks
 import no.pradhan.agentview.nativeapp.net.BuildPart
 import no.pradhan.agentview.nativeapp.net.EngineBuild
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
 
 private val PLACES = listOf("The built app", "What the reviews found", "Open tasks on the Board")
 
@@ -44,18 +44,18 @@ internal fun LookBody(page: BuildPage, build: EngineBuild, modifier: Modifier = 
     val looks = lookRow(build, emptySet()) != null
     val found = build.parts.filter { it.found != null }
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = Tokens.sp12)) {
-        item(key = "name") { PageText(LOOKING, Type.title, palette.fgStrong) }
+        item(key = "name") { LargeTitle(LOOKING) }
         item(key = "text") {
             PageText("When your own features are built or wait for you, an agent looks for more with this prompt.")
         }
         build.more?.let { item(key = "prompt") { Prompt(it) } }
         item(key = "asks") { QuestionPanel(page, build, asks) }
-        item(key = "places") { SectionHeader("What it looked at") }
+        item(key = "places") { PartName("What it looked at") }
         items(PLACES) { name ->
             val word = if (looks) "Looking" else null
-            WorkLine(name, word, null) { WorkMark(if (looks) Mark.Working else Mark.Done, it) }
+            WorkLine(name, word, null, if (looks) Mark.Working else Mark.Done)
         }
-        if (found.isNotEmpty()) item(key = "did") { SectionHeader("What it did with it") }
+        if (found.isNotEmpty()) item(key = "did") { PartName("What it did with it") }
         items(found, key = { "found-${it.id}" }) { Did(it) { page.open(Body.Part, it.id) } }
     }
 }
@@ -64,7 +64,7 @@ internal fun LookBody(page: BuildPage, build: EngineBuild, modifier: Modifier = 
 private fun Prompt(text: String) = Text(
     text,
     Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp6).fillMaxWidth()
-        .clip(RoundedCornerShape(Tokens.radiusLg)).background(palette.hover)
+        .clip(RoundedCornerShape(Tokens.radiusLg)).background(palette.groupCard)
         .padding(horizontal = Tokens.sp8, vertical = Tokens.sp6),
     style = Type.body,
     color = palette.fg
@@ -73,7 +73,7 @@ private fun Prompt(text: String) = Text(
 @Composable
 private fun Did(part: BuildPart, onOpen: () -> Unit) = Column(
     Modifier.fillMaxWidth().clickable(onClick = onOpen).heightIn(min = Tokens.touch)
-        .padding(horizontal = Tokens.listPad, vertical = Tokens.sp4)
+        .padding(horizontal = Tokens.headPad, vertical = Tokens.sp5)
 ) {
     Text(part.name, style = Type.body.copy(fontWeight = FontWeight.Medium), color = palette.fg)
     Text(didWith(part), style = Type.footnote, color = palette.fgMuted)

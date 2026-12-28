@@ -1,22 +1,19 @@
 package no.pradhan.agentview.nativeapp.chat.buildpage
 
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.ButtonVariant
-import io.github.anshuman13.tilework.Card
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
@@ -26,7 +23,7 @@ import io.github.anshuman13.tilework.rememberNow
 import no.pradhan.agentview.nativeapp.codex.whenText
 import no.pradhan.agentview.nativeapp.net.ChatRun
 
-// What a build says in the conversation, such as "Refund list for staff is done": a small card that opens what it is
+// What a build says in the conversation, such as "Refund list for staff is done": a line that opens what it is
 // about on the page.
 
 // about: "part-list", "task-9", "check" or "end". PLAN_READY has the slug of the plan as its run.
@@ -75,30 +72,31 @@ class SaidPage(val plan: String?, val open: (Said) -> Unit)
 
 // The plan waits for you. An older plan of the chat is only named, because the page has the newest.
 @Composable
-internal fun PlanReady(said: Said, on: SaidPage) {
-    val shape = RoundedCornerShape(Tokens.radiusLg)
-    Row(
-        Modifier.fillMaxWidth().clip(
-            shape
-        ).border(Tokens.hairline, palette.border, shape).heightIn(min = Tokens.buttonLg)
-            .padding(start = Tokens.sp8, end = Tokens.sp4, top = Tokens.sp2, bottom = Tokens.sp2),
-        horizontalArrangement = Arrangement.spacedBy(Tokens.sp6),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        TileworkIcon("checklist", null, Tokens.iconSm, tint = palette.fgMuted)
-        Text(said.title, Modifier.weight(1f), style = Type.body, color = palette.fg)
-        if (on.plan == said.run) Button("Read the plan", { on.open(said) }, variant = ButtonVariant.Filled)
-    }
-}
+internal fun PlanReady(said: Said, on: SaidPage) =
+    SaidLine("mark-done", palette.fgMuted, said.title, "", { on.open(said) }.takeIf { on.plan == said.run })
 
 @Composable
 internal fun SaidByBuild(said: Said, onOpen: () -> Unit) {
     val now by rememberNow(false)
     val time = whenText(said.at, now, withTime = true, clockOnly = true).replaceFirstChar { it.uppercase() }
-    Card(onOpen) {
-        Column(Modifier.padding(Tokens.sp6), Arrangement.spacedBy(Tokens.gapXs)) {
-            Text(said.title, style = Type.body, color = palette.fg)
-            Text("$time \u00b7 see it \u203a", style = Type.meta, color = palette.fgMuted)
-        }
+    val (icon, tint) = when {
+        said.title.endsWith(" is done") -> "mark-done" to palette.accent
+        said.title.endsWith(" needs you") -> "mark-question" to palette.fgStrong
+        else -> "mark-done" to palette.fgMuted
+    }
+    SaidLine(icon, tint, said.title, time, onOpen)
+}
+
+@Composable
+private fun SaidLine(icon: String, tint: Color, title: String, under: String, onOpen: (() -> Unit)?) = Row(
+    Modifier.fillMaxWidth().then(if (onOpen == null) Modifier else Modifier.clickable(onClick = onOpen))
+        .heightIn(min = Tokens.touch).padding(vertical = Tokens.sp4),
+    horizontalArrangement = Arrangement.spacedBy(Tokens.sp6),
+    verticalAlignment = Alignment.CenterVertically
+) {
+    TileworkIcon(icon, null, Tokens.icon, tint = tint)
+    Column(Modifier.weight(1f)) {
+        Text(title, style = Type.body.copy(fontWeight = FontWeight.Medium), color = palette.fgStrong)
+        if (under.isNotEmpty()) Text(under, style = Type.footnote, color = palette.fgMuted)
     }
 }

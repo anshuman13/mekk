@@ -38,7 +38,6 @@ import io.github.anshuman13.tilework.rememberCopyText
 import kotlinx.coroutines.flow.update
 import no.pradhan.agentview.nativeapp.app.hub.askCodex
 import no.pradhan.agentview.nativeapp.app.text
-import no.pradhan.agentview.nativeapp.chat.buildpage.plan.name
 import no.pradhan.agentview.nativeapp.chat.chats.line
 import no.pradhan.agentview.nativeapp.chat.composer.says
 import no.pradhan.agentview.nativeapp.codex.ChangedElsewhere

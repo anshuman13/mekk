@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.notify
 import no.pradhan.agentview.nativeapp.app.hub.taskTranscript
 import no.pradhan.agentview.nativeapp.chat.transcript.ChatView
 import no.pradhan.agentview.nativeapp.chat.transcript.nextView

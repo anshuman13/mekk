@@ -22,7 +22,6 @@ import io.github.anshuman13.tilework.MenuSeparator
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.rememberCopyText
 import kotlinx.coroutines.flow.first
-import no.pradhan.agentview.nativeapp.chat.buildpage.plan.name
 import no.pradhan.agentview.nativeapp.chat.chats.line
 import no.pradhan.agentview.nativeapp.chat.transcript.s
 import no.pradhan.agentview.nativeapp.codex.meetingTitle

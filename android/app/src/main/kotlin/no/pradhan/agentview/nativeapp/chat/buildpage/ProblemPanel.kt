@@ -4,16 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.Panel
+import io.github.anshuman13.tilework.ButtonsAcross
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
@@ -25,51 +17,41 @@ import no.pradhan.agentview.nativeapp.chat.work.plainTitle
 import no.pradhan.agentview.nativeapp.net.BuildActs
 import no.pradhan.agentview.nativeapp.net.BuildProblem
 import no.pradhan.agentview.nativeapp.net.EngineBuild
+import no.pradhan.agentview.nativeapp.ui.FootButton
 
-// What is still wrong with a feature, in one line until you open it. from: names its task or feature, which opens.
 private const val LEAVE = "Leave it"
 private const val FIX = "Fix it"
 
 internal fun problemKey(build: EngineBuild, problem: BuildProblem) = "${build.id} problem ${problem.id}"
 
+// What waits for you without a question: its title, why, and the buttons with the main one last. more: how many come
+// after it.
+@Composable
+internal fun WaitsFor(title: String, texts: List<String>, more: Int, buttons: (@Composable () -> Unit)?) =
+    Column(Modifier.padding(vertical = Tokens.sp4), Arrangement.spacedBy(Tokens.sp5)) {
+        Column(Modifier.padding(horizontal = Tokens.headPad), Arrangement.spacedBy(Tokens.sp2)) {
+            moreAfter(more)?.let { Text(it, style = Type.footnote, color = palette.fgMuted) }
+            CardTitle(title)
+            texts.forEach { Text(it, style = Type.subheadline, color = palette.fgMuted) }
+        }
+        if (buttons != null) ButtonsAcross(Modifier.padding(horizontal = Tokens.listPad), buttons)
+    }
+
+// What is still wrong with a feature. from: it names its task or feature.
 @Composable
 internal fun ProblemPanel(page: BuildPage, build: EngineBuild, problem: BuildProblem, more: Int, from: Boolean) {
-    var shown by remember(problem.id) { mutableStateOf(false) }
-    val answer = { again: Boolean ->
-        val line = answeredLine(listOf(if (again) FIX else LEAVE))
-        val act = BuildActs.problem(problem.id, again)
-        page.hub.answerBuild(problemKey(build, problem), page.chat, build.id, line, act)
+    val answer = { label: String ->
+        val act = BuildActs.problem(problem.id, again = label == FIX)
+        page.hub.answerBuild(problemKey(build, problem), page.chat, build.id, answeredLine(listOf(label)), act)
     }
-    Panel(Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp6)) {
-        Column(verticalArrangement = Arrangement.spacedBy(Tokens.sp2)) {
-            if (from) Source(page, build, problem)
-            Text(
-                problemTitle(problem),
-                Modifier.semantics { heading() },
-                style = Type.body.copy(fontWeight = FontWeight.Medium),
-                color = palette.fg
-            )
-            if (shown) problem.texts.forEach { Text(it, style = Type.body, color = palette.fg) }
-        }
-        Foot(more, shown, { shown = !shown }, answer.takeIf { !page.hub.readOnly }, takesWork(build))
+    val where = if (from) whereOf(build, problem)?.let { " in $it" }.orEmpty() else ""
+    val enabled = !page.hub.readOnly
+    WaitsFor(problemTitle(problem) + where, problem.texts, more) {
+        FootButton(LEAVE, { answer(LEAVE) }, enabled = enabled)
+        if (takesWork(build)) FootButton(FIX, { answer(FIX) }, filled = true, enabled = enabled)
     }
 }
 
-// answer: null while it cannot be given.
-@Composable
-private fun Foot(more: Int, shown: Boolean, show: () -> Unit, answer: ((Boolean) -> Unit)?, fixes: Boolean) =
-    CardFoot(moreAfter(more)) {
-        Button(if (shown) "Hide" else "Show", show)
-        Button(LEAVE, { answer?.invoke(false) }, enabled = answer != null)
-        if (fixes) Button(FIX, { answer?.invoke(true) }, enabled = answer != null)
-    }
-
-@Composable
-private fun Source(page: BuildPage, build: EngineBuild, problem: BuildProblem) {
-    val task = build.tasks.firstOrNull { it.n == problem.task }
-    val part = build.parts.firstOrNull { it.id == problem.feature }
-    when {
-        task != null -> From(plainTitle(task.text)) { page.open(Body.Task, "${task.n}") }
-        part != null -> From(part.name) { page.open(Body.Part, part.id) }
-    }
-}
+private fun whereOf(build: EngineBuild, problem: BuildProblem) =
+    build.tasks.firstOrNull { it.n == problem.task }?.let { plainTitle(it.text) }
+        ?: build.parts.firstOrNull { it.id == problem.feature }?.name

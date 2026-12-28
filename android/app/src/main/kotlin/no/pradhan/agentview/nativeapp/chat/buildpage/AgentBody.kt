@@ -21,10 +21,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.Chip
 import io.github.anshuman13.tilework.ChipRow
-import io.github.anshuman13.tilework.ConfirmDialog
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.MoreRow
@@ -35,6 +33,7 @@ import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.keepScrollInside
 import io.github.anshuman13.tilework.palette
 import kotlinx.coroutines.launch
+import no.pradhan.agentview.nativeapp.app.hub.notify
 import no.pradhan.agentview.nativeapp.chat.agents.AgentBody
 import no.pradhan.agentview.nativeapp.chat.agents.agentWork
 import no.pradhan.agentview.nativeapp.chat.running.doingNow
@@ -52,6 +51,7 @@ import no.pradhan.agentview.nativeapp.chat.work.StepOutputs
 import no.pradhan.agentview.nativeapp.chat.work.rememberMinutes
 import no.pradhan.agentview.nativeapp.net.BuildActs
 import no.pradhan.agentview.nativeapp.net.EngineBuild
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
 import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.select
 import no.pradhan.agentview.nativeapp.ui.sheetHeight
@@ -66,6 +66,7 @@ internal fun AgentChat(page: BuildPage, build: EngineBuild, n: Int, modifier: Mo
     var picked by rememberSaveable(build.id, n) { mutableStateOf<Int?>(null) }
     val tryN = picked?.takeIf { p -> work.tries.any { it.n == p } } ?: last
     Column(modifier) {
+        LargeTitle("Agent of this task")
         if (work.tries.size > 1) {
             ChipRow {
                 work.tries.forEach { t ->
@@ -90,7 +91,7 @@ internal fun AgentBar(page: BuildPage, build: EngineBuild, n: Int) {
     }
 }
 
-internal const val MESSAGE_AGENT = "Message this agent"
+internal const val MESSAGE_AGENT = "Write to this agent"
 
 // The steps or the helper opened over the transcript, by id.
 private class TaskOver(steps: MutableState<String?>, agent: MutableState<String?>) {
@@ -223,10 +224,9 @@ private fun AgentSheet(
     }
 }
 
-// What a task asks, waits for or gave, and Start over.
+// What a task asks, waits for or gave.
 @Composable
 private fun TaskStand(page: BuildPage, build: EngineBuild, work: Work, doing: String) {
-    var sure by rememberSaveable(build.id, work.n) { mutableStateOf(false) }
     val asks = rememberAsks(page, build).filter { it.n == work.n }
     Column(
         Modifier.fillMaxWidth().padding(top = Tokens.sp8),
@@ -238,15 +238,6 @@ private fun TaskStand(page: BuildPage, build: EngineBuild, work: Work, doing: St
         if (work.commits.isNotEmpty()) Text(commitLine(work.commits), style = Type.meta, color = palette.metaFg)
         if (asks.isEmpty()) work.needs?.let { Text(it.text, style = Type.body, color = palette.fg) }
         QuestionPanel(page, build, asks, inset = false)
-        if (canStartOver(build, work)) Button("Start over", { sure = true }, enabled = !page.hub.readOnly)
-    }
-    if (sure) {
-        ConfirmDialog(
-            "Start task ${work.n} over?",
-            "Its agent stops, and a new one begins the task again.",
-            "Start over",
-            { page.tellBuild(BuildActs.startOver(work.n)) }
-        ) { sure = false }
     }
 }
 

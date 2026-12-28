@@ -101,3 +101,10 @@ fun triedOf(b: EngineBuild, part: BuildPart?): Tried? {
     return Tried(features, left, end?.fixed.orEmpty(), end?.unchecked.orEmpty())
         .takeIf { features.isNotEmpty() || left.isNotEmpty() }
 }
+
+// id: of the part, empty for the whole build.
+fun triedAt(b: EngineBuild, id: String): Tried? =
+    if (id.isEmpty()) triedOf(b, null) else b.parts.firstOrNull { it.id == id }?.let { triedOf(b, it) }
+
+// Those of the finished tasks of a feature.
+fun returnableOf(b: EngineBuild, part: BuildPart): List<BuildScreen> = part.tasks.flatMap { returnable(b, it) }

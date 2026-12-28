@@ -1,38 +1,22 @@
 package no.pradhan.agentview.nativeapp.chat.buildpage.night
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.ButtonVariant
-import io.github.anshuman13.tilework.Panel
 import io.github.anshuman13.tilework.Rest
-import io.github.anshuman13.tilework.Text
-import io.github.anshuman13.tilework.Tokens
-import io.github.anshuman13.tilework.Type
-import io.github.anshuman13.tilework.palette
 import kotlinx.serialization.json.JsonObject
 import no.pradhan.agentview.nativeapp.app.hub.answerBuild
-import no.pradhan.agentview.nativeapp.chat.buildpage.Body
 import no.pradhan.agentview.nativeapp.chat.buildpage.BuildPage
-import no.pradhan.agentview.nativeapp.chat.buildpage.CardFoot
-import no.pradhan.agentview.nativeapp.chat.buildpage.From
 import no.pradhan.agentview.nativeapp.chat.buildpage.ProblemPanel
 import no.pradhan.agentview.nativeapp.chat.buildpage.QuestionPanel
+import no.pradhan.agentview.nativeapp.chat.buildpage.WaitsFor
 import no.pradhan.agentview.nativeapp.chat.buildpage.problemKey
 import no.pradhan.agentview.nativeapp.chat.composer.answeredLine
-import no.pradhan.agentview.nativeapp.chat.composer.moreAfter
 import no.pradhan.agentview.nativeapp.net.BuildActs
 import no.pradhan.agentview.nativeapp.net.EngineBuild
+import no.pradhan.agentview.nativeapp.ui.FootButton
 
 private const val OUT = "Leave it out"
 
-// One of them at a time. from: each names what it is about, which opens.
+// One of them at a time. from: each names what it is about.
 @Composable
 internal fun Cards(page: BuildPage, build: EngineBuild, all: Waiting, from: Boolean = false) {
     val held = { key: String -> page.hub.answers.of(key) != null }
@@ -65,31 +49,14 @@ private fun NotBuiltPanel(page: BuildPage, build: EngineBuild, missing: Missing,
     }
     val out = { leaveOut(missing)?.let { tell(outKey(build, missing), OUT, it) } }
     val again = { missing.again?.let { tell(restKey(build), it, BuildActs.buildRest()) } }
-    Panel(Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp6)) {
-        Column(verticalArrangement = Arrangement.spacedBy(Tokens.sp2)) {
-            if (from && missing.feature != null) From(missing.name) { page.open(Body.Part, missing.feature) }
-            Text(
-                missing.title,
-                Modifier.semantics { heading() },
-                style = Type.body.copy(fontWeight = FontWeight.Medium),
-                color = palette.fg
-            )
-            Text(missing.text, style = Type.body, color = palette.fg)
-        }
-        if (missing.out || missing.again != null) {
-            NotBuiltFoot(missing, more, !page.hub.readOnly, { out() }, { again() })
-        }
+    val enabled = !page.hub.readOnly
+    val title = if (from) missing.title.replaceFirst("This feature", missing.name) else missing.title
+    val buttons: @Composable () -> Unit = {
+        if (missing.out) FootButton(OUT, { out() }, enabled = enabled)
+        missing.again?.let { FootButton(it, { again() }, filled = true, enabled = enabled) }
     }
+    WaitsFor(title, listOf(missing.text), more, buttons.takeIf { missing.out || missing.again != null })
 }
-
-@Composable
-private fun NotBuiltFoot(missing: Missing, more: Int, enabled: Boolean, onOut: () -> Unit, onAgain: () -> Unit) =
-    CardFoot(moreAfter(more)) {
-        if (missing.out) Button(OUT, onOut, enabled = enabled)
-        if (missing.again != null) {
-            Button(missing.again, onAgain, variant = ButtonVariant.Filled, enabled = enabled)
-        }
-    }
 
 private fun leaveOut(missing: Missing): JsonObject? =
     missing.feature?.let(BuildActs::leaveOut) ?: missing.task?.let(BuildActs::setAside)

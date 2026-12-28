@@ -6,23 +6,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -33,12 +27,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.ButtonVariant
+import io.github.anshuman13.tilework.ButtonsAcross
 import io.github.anshuman13.tilework.InlineField
 import io.github.anshuman13.tilework.Mono
 import io.github.anshuman13.tilework.OneLine
-import io.github.anshuman13.tilework.Panel
 import io.github.anshuman13.tilework.Rest
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.TileworkIcon
@@ -58,12 +53,9 @@ import no.pradhan.agentview.nativeapp.chat.composer.answeredLine
 import no.pradhan.agentview.nativeapp.chat.composer.moreAfter
 import no.pradhan.agentview.nativeapp.net.BuildActs
 import no.pradhan.agentview.nativeapp.net.EngineBuild
-import no.pradhan.agentview.nativeapp.net.NeedsAnswer
 import no.pradhan.agentview.nativeapp.net.Pending
+import no.pradhan.agentview.nativeapp.ui.FootButton
 import no.pradhan.agentview.nativeapp.ui.select
-
-// The ring of a picked answer, which leaves a small dot free.
-private val PICKED = Tokens.radiusSm
 
 @Composable
 internal fun rememberAsks(page: BuildPage, build: EngineBuild): List<Question> {
@@ -119,7 +111,7 @@ internal fun UnderGiven(page: BuildPage, given: List<String>, inset: Boolean = t
     val answers = page.hub.answers
     val edge = if (inset) Modifier.padding(horizontal = Tokens.listPad) else Modifier
     Rest(given) {
-        Column {
+        Column(Modifier.padding(bottom = Tokens.sp4)) {
             for (key in given) answers.of(key)?.let { HeldLine(it, { answers.undo(key) }, edge) }
             next()
         }
@@ -142,7 +134,7 @@ private fun First(
 // A button that answers a question.
 internal class Choice(val label: String, val run: (done: (Boolean) -> Unit) -> Unit)
 
-// How a question is answered. two: with one of two buttons, the last one filled. Without them you pick one of its
+// How a question is answered. two: with one of two buttons, the last one filled. Without them you press one of its
 // answers or, with `own`, write one.
 internal class Answering(
     val two: List<Choice> = emptyList(),
@@ -200,26 +192,28 @@ internal fun AskPanel(
         sending = true
         run { taken -> if (!taken) sending = false }
     }
-    val edge = if (inset) Modifier.padding(horizontal = Tokens.listPad) else Modifier
-    Panel(edge.padding(vertical = Tokens.sp6)) {
-        Asked(question, onFrom)
-        Command(question.needs.command)
+    // Text starts further in than a box of rows.
+    val words = if (inset) Tokens.headPad else 0.dp
+    val box = if (inset) Tokens.listPad else 0.dp
+    Column(Modifier.padding(vertical = Tokens.sp4), Arrangement.spacedBy(Tokens.sp5)) {
+        Asked(question, after, onFrom, words)
+        Command(question.needs.command, box)
         if (how.two.isEmpty()) {
-            Answers(question, how.own, after, enabled) { text -> send { done -> how.send(text, done) } }
+            Answers(question, how.own, enabled, box) { text -> send { done -> how.send(text, done) } }
         } else {
-            Choices(how.two, after, enabled) { send(it.run) }
+            Choices(how.two, enabled, box) { send(it.run) }
         }
-        AnswerWait(wait)
+        Box(Modifier.padding(horizontal = words)) { AnswerWait(wait) }
     }
 }
 
 @Composable
-private fun Choices(two: List<Choice>, after: String?, enabled: Boolean, onPick: (Choice) -> Unit) = CardFoot(after) {
-    two.forEachIndexed { i, choice ->
-        val variant = if (i == two.lastIndex) ButtonVariant.Filled else ButtonVariant.Outlined
-        Button(choice.label, { onPick(choice) }, variant = variant, enabled = enabled)
+private fun Choices(two: List<Choice>, enabled: Boolean, edge: Dp, onPick: (Choice) -> Unit) =
+    ButtonsAcross(Modifier.padding(horizontal = edge)) {
+        two.forEachIndexed { i, choice ->
+            FootButton(choice.label, { onPick(choice) }, filled = i == two.lastIndex, enabled = enabled)
+        }
     }
-}
 
 @Composable
 internal fun From(title: String, onOpen: () -> Unit) = Row(
@@ -231,107 +225,92 @@ internal fun From(title: String, onOpen: () -> Unit) = Row(
     TileworkIcon("chevron-right", null, Tokens.iconSm, tint = palette.fgMuted)
 }
 
+// after: how many come after it, or which one it is.
 @Composable
-private fun Asked(question: Question, onFrom: (() -> Unit)?) = Column {
+private fun Asked(question: Question, after: String?, onFrom: (() -> Unit)?, edge: Dp) = Column(
+    Modifier.padding(horizontal = edge)
+) {
     if (onFrom != null) From(question.title, onFrom)
+    if (after != null) Text(after, style = Type.footnote, color = palette.fgMuted)
     val needs = question.needs
-    Text(
-        needs.text,
-        Modifier.semantics { heading() },
-        style = Type.body.copy(fontWeight = FontWeight.Medium),
-        color = palette.fg
-    )
+    CardTitle(needs.text)
     if (!needs.example.isNullOrEmpty()) {
-        Text(needs.example, Modifier.padding(top = Tokens.sp2), style = Type.body, color = palette.fg)
+        Text(needs.example, Modifier.padding(top = Tokens.sp2), style = Type.subheadline, color = palette.fgMuted)
     }
 }
 
+@Composable
+internal fun CardTitle(text: String, modifier: Modifier = Modifier) = Text(
+    text,
+    modifier.semantics { heading() },
+    style = Type.headline.copy(fontWeight = FontWeight.SemiBold),
+    color = palette.fgStrong
+)
+
 // Whole, however long it is.
 @Composable
-private fun Command(command: String?) {
+private fun Command(command: String?, edge: Dp) {
     if (command.isNullOrEmpty()) return
     Text(
         command,
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(Tokens.radius)).background(palette.hover)
-            .padding(horizontal = Tokens.sp6, vertical = Tokens.sp4),
+        Modifier.padding(horizontal = edge).fillMaxWidth().clip(RoundedCornerShape(Tokens.radiusLg))
+            .background(palette.groupCard).padding(horizontal = Tokens.sp6, vertical = Tokens.sp6),
         style = Mono,
         color = palette.fg
     )
 }
 
-// The foot of the card: how many come after this one, and its buttons.
-@OptIn(ExperimentalLayoutApi::class)
+// Rows to pick from, in one box.
 @Composable
-internal fun CardFoot(after: String? = null, buttons: @Composable () -> Unit) = Row(
-    Modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.spacedBy(Tokens.sp4),
-    verticalAlignment = Alignment.CenterVertically
+internal fun ChoiceBox(modifier: Modifier = Modifier, rows: @Composable ColumnScope.() -> Unit) = Column(
+    modifier.fillMaxWidth().clip(RoundedCornerShape(Tokens.radiusLg)).background(palette.groupCard),
+    content = rows
+)
+
+// A press on an answer gives it. What you typed is there again after an Undo.
+@Composable
+private fun Answers(
+    question: Question,
+    own: Boolean,
+    enabled: Boolean,
+    edge: Dp,
+    onSend: (String) -> Unit
 ) {
-    if (after != null) Text(after, Modifier.weight(1f), style = Type.footnote, color = palette.fgMuted)
-    FlowRow(
-        if (after != null) Modifier else Modifier.weight(1f),
-        horizontalArrangement = Arrangement.spacedBy(Tokens.sp4, Alignment.End)
-    ) { buttons() }
-}
-
-// What you picked or typed. One takes the place of the other.
-@Stable
-private class Reply(picked: String? = null, typed: String = "") {
-    var picked by mutableStateOf(picked)
-        private set
-    var typed by mutableStateOf(typed)
-        private set
-    val text get() = picked ?: typed.trim()
-
-    fun pick(answer: String) {
-        picked = answer
-        typed = ""
-    }
-
-    fun type(words: String) {
-        typed = words
-        if (words.isNotBlank()) picked = null
-    }
-
-    companion object {
-        val saver = listSaver<Reply, String?>({ listOf(it.picked, it.typed) }, { Reply(it[0], it[1].orEmpty()) })
-    }
-}
-
-// Nothing is picked in advance.
-@Composable
-private fun Answers(question: Question, own: Boolean, after: String?, enabled: Boolean, onSend: (String) -> Unit) {
+    val side = Modifier.padding(horizontal = edge)
     val answers = question.needs.answers
-    val reply = rememberSaveable(saver = Reply.saver) { Reply() }
+    var typed by rememberSaveable { mutableStateOf("") }
+    var writes by rememberSaveable { mutableStateOf(answers.isEmpty()) }
     if (answers.isNotEmpty()) {
-        Column(Modifier.selectableGroup()) {
-            answers.forEach { a -> AnswerRow(a, reply.picked == a.text, enabled) { reply.pick(a.text) } }
+        ChoiceBox(side) {
+            answers.forEach { a -> PickLine(a.text, a.result, on = false, enabled) { onSend(a.text) } }
+            if (own) PickLine("Something else", "", on = writes, enabled) { writes = !writes }
         }
     }
-    if (own) {
-        val hint = if (answers.isEmpty()) "Write your answer" else "Or write your own answer"
-        WriteField(reply.typed, reply::type, hint)
-    }
-    CardFoot(after) {
-        val ready = enabled && reply.text.isNotEmpty()
-        Button("Answer", { onSend(reply.text) }, variant = ButtonVariant.Filled, enabled = ready)
+    if (own && writes) {
+        Box(side) { WriteField(typed, { typed = it }, "Write your answer") }
+        ButtonsAcross(side) {
+            val ready = enabled && typed.isNotBlank()
+            FootButton("Answer", { onSend(typed.trim()) }, filled = true, enabled = ready)
+        }
     }
 }
 
 @Composable
-private fun AnswerRow(answer: NeedsAnswer, on: Boolean, enabled: Boolean, onPick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().heightIn(min = Tokens.touch).clip(RoundedCornerShape(Tokens.radius))
-        .selectable(on, enabled, Role.RadioButton, onClick = onPick)
-        .padding(horizontal = Tokens.sp4, vertical = Tokens.sp4),
-    horizontalArrangement = Arrangement.spacedBy(Tokens.sp6)
+internal fun PickLine(text: String, under: String, on: Boolean, enabled: Boolean = true, press: () -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = Tokens.touch).clickable(enabled, role = Role.Button, onClick = press)
+        .padding(horizontal = Tokens.sp6, vertical = Tokens.sp5),
+    horizontalArrangement = Arrangement.spacedBy(Tokens.sp6),
+    verticalAlignment = Alignment.CenterVertically
 ) {
-    Box(
-        Modifier.padding(top = Tokens.gapXs).size(Tokens.icon)
-            .border(if (on) PICKED else Tokens.stroke, if (on) palette.fg else palette.fgMuted, CircleShape)
+    TileworkIcon(
+        if (on) "mark-done" else "mark-empty",
+        if (on) "Picked" else null,
+        Tokens.icon,
+        tint = if (on) palette.accent else palette.fgMuted
     )
     Column(Modifier.weight(1f)) {
-        Text(answer.text, style = Type.body.copy(fontWeight = FontWeight.Medium), color = palette.fg)
-        if (answer.result.isNotEmpty()) Text(answer.result, style = Type.footnote, color = palette.fgMuted)
+        Text(text, style = Type.body.copy(fontWeight = FontWeight.Medium), color = palette.fg)
+        if (under.isNotEmpty()) Text(under, style = Type.footnote, color = palette.fgMuted)
     }
 }
 

@@ -42,6 +42,9 @@ fun canWrite(b: EngineBuild, w: Work) = b.state != "stopped" && w.state != "done
 fun canStartOver(b: EngineBuild, w: Work) =
     b.state != "stopped" && !w.step && w.tries.isNotEmpty() && w.state !in setOf("done", "merging", "checking")
 
+// A task that is open and not being merged, as on the Mac.
+fun canSetAside(b: EngineBuild, w: Work) = canWrite(b, w) && w.state !in setOf("aside", "merging", "checking")
+
 // The lines of its Done when.
 fun checksOf(done: String): List<String> =
     done.lines().map { it.trim().removePrefix("- ") }.filter { it.isNotEmpty() }

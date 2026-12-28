@@ -13,17 +13,15 @@ import io.github.anshuman13.tilework.Loading
 import no.pradhan.agentview.nativeapp.chat.buildpage.night.FoundPlanBar
 import no.pradhan.agentview.nativeapp.chat.buildpage.night.FoundPlanBody
 import no.pradhan.agentview.nativeapp.chat.buildpage.night.LookBody
+import no.pradhan.agentview.nativeapp.chat.buildpage.night.NightPage
+import no.pradhan.agentview.nativeapp.chat.buildpage.plan.LargeShots
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.PlanBar
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.PlanBody
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.PlanPartBar
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.PlanPartBody
-import no.pradhan.agentview.nativeapp.chat.buildpage.plan.PlanPictureBar
-import no.pradhan.agentview.nativeapp.chat.buildpage.plan.PlanPictureBody
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.PlanTaskBar
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.PlanTaskBody
-import no.pradhan.agentview.nativeapp.chat.buildpage.plan.partOfScreen
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.planTask
-import no.pradhan.agentview.nativeapp.chat.buildpage.task.BuildPictureBody
 import no.pradhan.agentview.nativeapp.chat.buildpage.task.PlanBody
 import no.pradhan.agentview.nativeapp.chat.buildpage.task.ReviewedBody
 import no.pradhan.agentview.nativeapp.chat.buildpage.task.SubtaskBody
@@ -38,9 +36,9 @@ import no.pradhan.agentview.nativeapp.ui.NotLoaded
 // agent of the build waits for, over the bar.
 @Composable
 internal fun PageView(page: BuildPage, chat: PageChat, onBack: (() -> Unit)?, asks: @Composable () -> Unit) {
-    val shown = page.shown
-    val parts = shown?.let { pageParts(page, it) }
+    val parts = page.under?.let { pageParts(page, it) }
     BackHandler(page.canGoBack) { page.back() }
+    BackHandler(page.asksNight) { page.night(false) }
     Column(Modifier.fillMaxSize()) {
         PageTop(page, chat, onBack)
         val body = Modifier.weight(1f).fillMaxWidth()
@@ -59,6 +57,7 @@ internal fun PageView(page: BuildPage, chat: PageChat, onBack: (() -> Unit)?, as
         asks()
         if (parts == null) TalkBar(page) else parts.bar()
     }
+    page.shown?.takeIf { it.body == Body.Picture }?.let { LargeShots(page, it.id) }
 }
 
 private class PageParts(val body: @Composable (Modifier) -> Unit, val bar: @Composable () -> Unit)
@@ -74,15 +73,14 @@ private fun pageParts(page: BuildPage, shown: Opened): PageParts? {
 
 private fun planParts(page: BuildPage, plan: BuildPlan, shown: Opened): PageParts {
     val task = if (shown.body == Body.Task) planTask(plan, shown.id) else null
-    val part = if (shown.body == Body.Picture) partOfScreen(plan, shown.id) else null
     val feature = if (shown.body == Body.Part) plan.parts.firstOrNull { it.id == shown.id } else null
     val subtask = if (shown.body == Body.Subtask) planSubtask(plan, shown.id) else null
     return when {
-        subtask != null -> PageParts({ SubtaskBody(subtask, it) }) { TalkBar(page, "") }
+        page.asksNight -> PageParts({ NightPage(page, plan, it) }) {}
+        subtask != null -> PageParts({ SubtaskBody(subtask, it) }) { TalkBar(page) }
         feature != null ->
             PageParts({ PlanPartBody(page, plan, feature, it) }) { PlanPartBar(page, plan, feature) }
         task != null -> PageParts({ PlanTaskBody(page, plan, task, it) }) { PlanTaskBar(page, plan, task) }
-        part != null -> PageParts({ PlanPictureBody(page, plan, shown.id, it) }) { PlanPictureBar(page, plan, part) }
         else -> PageParts({ PlanBody(page, plan, it) }) { PlanBar(page, plan) }
     }
 }
@@ -97,8 +95,8 @@ private fun buildParts(page: BuildPage, build: EngineBuild, shown: Opened): Page
         }
     }
     Body.Task -> shown.id.toIntOrNull()?.let { n -> workParts(page, build, n) }
-    Body.Subtask -> builtSubtask(build, shown.id)?.let { s -> PageParts({ SubtaskBody(s, it) }) { TalkBar(page, "") } }
-    Body.Picture -> PageParts({ BuildPictureBody(page, build, shown.id, it) }) { TalkBar(page, "") }
+    Body.Subtask -> builtSubtask(build, shown.id)?.let { s -> PageParts({ SubtaskBody(s, it) }) { TalkBar(page) } }
+    Body.Tried -> triedAt(build, shown.id)?.let { tried -> PageParts({ TriedBody(tried, it) }) {} }
     Body.Agent -> shown.id.toIntOrNull()?.let { n ->
         PageParts({ AgentChat(page, build, n, it) }) { AgentBar(page, build, n) }
     }

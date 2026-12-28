@@ -67,6 +67,14 @@ internal class BuildPage(val hub: Hub, val chat: String, saved: PagePlace) {
     // The plan is shown, or a part of it.
     val onPlan: Boolean by derivedStateOf { baseOf(plan, build, place.pick)?.body == Body.Plan }
 
+    // The page under a large picture.
+    val under: Opened? by derivedStateOf {
+        openedOn(plan, build, place).lastOrNull { it.body != Body.Picture } ?: baseOf(plan, build, place.pick)
+    }
+
+    // Build overnight asks in place of the plan.
+    val asksNight: Boolean by derivedStateOf { place.night && onPlan && plan?.started == false }
+
     val canGoBack: Boolean by derivedStateOf { openedOn(plan, build, place).isNotEmpty() }
 
     // Over what is shown. Back closes it.
@@ -101,9 +109,18 @@ internal class BuildPage(val hub: Hub, val chat: String, saved: PagePlace) {
         place = PagePlace(if (shows) place.pick else said.run, openedBy(said))
     }
 
-    // What you write to send a screen back; null ends it.
+    // What you write to send a screen back; null ends it. What is not sent is there again the next time.
     fun note(text: String?) {
+        if (text != null) unsentNote = text
         place = place.copy(note = text)
+    }
+
+    var unsentNote = ""
+        private set
+
+    fun noteSent() {
+        unsentNote = ""
+        place = place.copy(note = null)
     }
 
     // Build overnight asks what would stop the night, then when it ends.

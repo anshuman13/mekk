@@ -235,11 +235,11 @@ fun statesOf(s: BuildScreen, shot: Shot): List<String> =
 fun builtName(s: BuildScreen) = if (s.real == null && s.drawing == null) "${s.name} today" else s.name
 
 // Pause or Resume on the feature's page. While it asks you something only its answer stands there.
-class Hold(val label: String, val act: JsonObject)
+class Hold(val label: String, val icon: String, val act: JsonObject)
 
 fun holdOf(b: EngineBuild, part: BuildPart, asks: Boolean): Hold? = when {
     b.state in ENDED || part.state == "done" -> null
-    part.state == "paused" -> Hold("Resume", BuildActs.resume(part.id))
+    part.state == "paused" -> Hold("Resume", "debug-continue", BuildActs.resume(part.id))
     asks || stuckOn(part, workRows(b, part, emptySet())) != null -> null
-    else -> Hold("Pause", BuildActs.pause(part.id))
+    else -> Hold("Pause", "debug-pause", BuildActs.pause(part.id))
 }

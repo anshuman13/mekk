@@ -23,7 +23,8 @@ fun hasBuildPage(plan: SessionPlan?, run: ChatRun?): Boolean = when {
 
 // What fills the page. Each has its own file.
 // Agent: the chat of a task's agent.
-enum class Body { Plan, Picture, Part, Task, Subtask, Agent, Running }
+// Tried: what Open it tells, of the build or of the part.
+enum class Body { Plan, Picture, Part, Task, Subtask, Agent, Running, Tried }
 
 // id: the part, the screen of a picture, or the place of the task that is open.
 @Serializable
@@ -84,6 +85,7 @@ private fun isThere(o: Opened, base: Opened, plan: BuildPlan?, build: EngineBuil
         Body.Task -> workAt(build, o.id) != null
         Body.Agent -> workAt(build, o.id)?.hasAgent == true
         Body.Running -> true
+        Body.Tried -> triedAt(build, o.id) != null
         Body.Subtask -> builtSubtask(build, o.id) != null
         Body.Picture -> build.screens.any { it.id == o.id }
         Body.Plan -> false
@@ -158,11 +160,7 @@ private fun buildWay(b: EngineBuild, opened: List<Opened>): List<Crumb> {
     }
     return when (o.body) {
         Body.Part -> at(b.parts.firstOrNull { it.id == o.id })
-        Body.Task -> o.id.toIntOrNull()?.let { homeOf(b, it) }?.let { n ->
-            val over = stepOver(b, n)
-            at(featureOf(b, n)).then(over?.second, Opened(Body.Task, "${over?.first}"))
-                .then(workRow(b, n, emptySet())?.name, o)
-        } ?: root
+        Body.Task -> taskWay(b, o, ::at) ?: root
         Body.Subtask -> buildWay(b, listOf(Opened(Body.Task, taskOf(o.id)))).then(builtSubtask(b, o.id)?.name, o)
         // Over the page it was opened from.
         Body.Picture -> {
@@ -171,7 +169,15 @@ private fun buildWay(b: EngineBuild, opened: List<Opened>): List<Crumb> {
             val way = if (under.isEmpty()) at(b.parts.firstOrNull { it.id == screen?.part }) else buildWay(b, under)
             way.then(screen?.name, o)
         }
-        Body.Agent -> buildWay(b, opened.dropLast(1).ifEmpty { listOf(Opened(Body.Task, o.id)) }).then("Chat", o)
+        Body.Tried -> at(b.parts.firstOrNull { it.id == o.id }).then("Open it", o)
+        Body.Agent -> buildWay(b, opened.dropLast(1).ifEmpty { listOf(Opened(Body.Task, o.id)) }).then("Session", o)
         else -> root
     }
+}
+
+private fun taskWay(b: EngineBuild, o: Opened, at: (BuildPart?) -> List<Crumb>): List<Crumb>? {
+    val n = o.id.toIntOrNull()?.let { homeOf(b, it) } ?: return null
+    val over = stepOver(b, n)
+    return at(featureOf(b, n)).then(over?.second, Opened(Body.Task, "${over?.first}"))
+        .then(workRow(b, n, emptySet())?.name, o)
 }

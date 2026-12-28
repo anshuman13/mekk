@@ -32,17 +32,15 @@ fun drawnScreens(chat: String, plan: BuildPlan): List<Drawn> = plan.parts.flatMa
     .sortedBy { it.screen.app != PHONE_APP }
 
 // A line under How it behaves. decision: the agent made it by itself, so you may want another.
-data class Behaviour(val label: String?, val text: String, val decision: PlanDecision? = null)
+data class Behaviour(val text: String, val why: String = "", val decision: PlanDecision? = null)
 
 fun sentence(text: String) = text.trim().let { if (it.isEmpty() || it.last() in ".!?") it else "$it." }
 
 fun behaviours(plan: BuildPlan): List<Behaviour> {
     // Each of several parts says it on its own page, and so does one with the text you agreed on.
     val parts = listOfNotNull(plan.parts.singleOrNull()).filter { it.notice.isNotBlank() && it.spec == null }
-        .map { Behaviour(null, sentence(it.notice)) }
-    val decisions = plan.decisions.map { d ->
-        Behaviour(null, listOf(d.what, d.why).map(::sentence).filter { it.isNotEmpty() }.joinToString(" "), d)
-    }
+        .map { Behaviour(sentence(it.notice)) }
+    val decisions = plan.decisions.map { Behaviour(it.what, sentence(it.why), it) }
     val note = plan.note?.let { Behaviour("Good to know", it) }
     val rest = plan.untouched.takeIf { it.isNotEmpty() }?.let { Behaviour("Not touched", it.joinToString(", ")) }
     return parts + decisions + listOfNotNull(note, rest)
