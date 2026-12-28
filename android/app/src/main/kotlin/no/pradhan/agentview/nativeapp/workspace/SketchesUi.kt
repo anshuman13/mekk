@@ -14,54 +14,35 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.ButtonVariant
-import io.github.anshuman13.tilework.CardGrid
 import io.github.anshuman13.tilework.ConfirmDialog
-import io.github.anshuman13.tilework.CoverCard
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.HintLine
-import io.github.anshuman13.tilework.IconBtn
-import io.github.anshuman13.tilework.Menu
 import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.MenuSeparator
-import io.github.anshuman13.tilework.MoreButton
-import io.github.anshuman13.tilework.MoreRow
-import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.SearchField
-import io.github.anshuman13.tilework.TabItem
-import io.github.anshuman13.tilework.Tabs
 import io.github.anshuman13.tilework.TextDialog
 import io.github.anshuman13.tilework.ThemeMode
 import io.github.anshuman13.tilework.TileworkTheme
@@ -79,23 +60,33 @@ import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.deleteSketch
 import no.pradhan.agentview.nativeapp.app.hub.readFile
 import no.pradhan.agentview.nativeapp.app.hub.renameSketch
+import no.pradhan.agentview.nativeapp.app.hub.restoreSketch
 import no.pradhan.agentview.nativeapp.app.hub.sketches
 import no.pradhan.agentview.nativeapp.app.pageText
+import no.pradhan.agentview.nativeapp.folders.rememberFolder
 import no.pradhan.agentview.nativeapp.net.READ_ONLY_SENT
 import no.pradhan.agentview.nativeapp.net.protocolJson
+import no.pradhan.agentview.nativeapp.ui.FolderHeader
+import no.pradhan.agentview.nativeapp.ui.FootButton
+import no.pradhan.agentview.nativeapp.ui.FootButtons
+import no.pradhan.agentview.nativeapp.ui.ItemRow
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
 import no.pradhan.agentview.nativeapp.ui.LoadState
 import no.pradhan.agentview.nativeapp.ui.Loaded
 import no.pradhan.agentview.nativeapp.ui.PageBody
+import no.pradhan.agentview.nativeapp.ui.PicturePages
+import no.pradhan.agentview.nativeapp.ui.RoundMore
+import no.pradhan.agentview.nativeapp.ui.RowLead
+import no.pradhan.agentview.nativeapp.ui.RowPicture
+import no.pradhan.agentview.nativeapp.ui.WhereHeader
 import no.pradhan.agentview.nativeapp.ui.agoShort
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
-import no.pradhan.agentview.nativeapp.ui.shownRows
 import no.pradhan.agentview.nativeapp.ui.themeOf
 import no.pradhan.agentview.sketch.Screen
 import no.pradhan.agentview.sketch.SketchScreen
 import kotlin.math.abs
 
-private const val FOLD = 5
 private const val MOVED = "It may have moved or been deleted"
 
 internal fun parseSketches(body: String): List<SketchFile> = protocolJson.decodeFromString(
@@ -137,14 +128,10 @@ fun SketchesScreen(hub: Hub, direct: String, onBack: () -> Unit) {
         }
     }
     val still = motionOff()
-    val scroll = rememberScrollState()
-    // The list stays composed under the open sketch, so its thumbnail WebViews are not destroyed (which restarted the
-    // renderer and left the sketch blank and headerless for a second). Zoom in on open and out on back (web: the
-    // sk-zoom
-    // view transition), instant at animator scale 0.
+    // Zoom in on open and out on back, instant at animator scale 0.
     Box(Modifier.fillMaxSize()) {
         Box(if (file != null) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
-            SketchList(hub, load, reload, scroll, onBack) { open = it }
+            SketchList(hub, load, reload, onBack) { open = it }
         }
         AnimatedContent(
             file,
@@ -176,7 +163,6 @@ private fun SketchList(
     hub: Hub,
     load: Loaded<List<SketchFile>>,
     reload: () -> Unit,
-    scroll: ScrollState,
     onBack: () -> Unit,
     onOpen: (String) -> Unit
 ) {
@@ -184,47 +170,65 @@ private fun SketchList(
     var query by rememberSaveable(chat) { mutableStateOf("") }
     val sketches = load.data
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Sketches", onBack = onBack) { IconBtn("refresh", "Refresh", reload) }
-        PageBody {
-            when {
-                sketches == null -> LoadState("the sketches", load, reload)
-                sketches.isEmpty() -> EmptyState("No sketches yet", small = false, action = {
-                    Button("New sketch", { newSketch(hub) }, variant = ButtonVariant.Filled)
+        FolderHeader(rememberFolder(hub), onBack) {
+            RoundMore { close ->
+                MenuItem("New sketch", "add", {
+                    close()
+                    newSketch(hub)
                 })
-                else -> Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-                    LoadState("the sketches", load, reload)
-                    if (sketches.size > SKETCH_SEARCH_MIN) SearchField(query, { query = it }, "Search sketches")
-                    SketchCards(hub, sketches, query, reload, onOpen)
-                    Spacer(Modifier.padding(bottom = Tokens.sp16))
+                MenuItem("Refresh", "refresh", {
+                    close()
+                    reload()
+                })
+            }
+        }
+        LargeTitle("Sketches")
+        Box(Modifier.weight(1f)) {
+            PageBody {
+                when {
+                    sketches == null -> LoadState("the sketches", load, reload)
+                    sketches.isEmpty() -> EmptyState(
+                        "No sketches yet",
+                        hint = "Ask a session to draw a screen with /sketch. It shows here.",
+                        icon = "sketch",
+                        small = false
+                    )
+                    else -> Column {
+                        LoadState("the sketches", load, reload)
+                        SearchField(query, { query = it }, "Search sketches")
+                        SketchRows(hub, sketches, query, reload, onOpen)
+                    }
                 }
             }
+        }
+        if (sketches?.isEmpty() == true) {
+            FootButtons(hub.shell.snackFloor) { FootButton("New sketch", { newSketch(hub) }, filled = true) }
         }
     }
 }
 
 @Composable
-private fun SketchCards(
+private fun SketchRows(
     hub: Hub,
     sketches: List<SketchFile>,
     query: String,
     reload: () -> Unit,
     onOpen: (String) -> Unit
 ) {
-    val chat by hub.store.state.select { it.shownId }
-    var all by rememberSaveable(chat) { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<SketchFile?>(null) }
     var deleting by remember { mutableStateOf<SketchFile?>(null) }
     val download = rememberSketchDownload(hub)
     val matching = if (query.isBlank()) sketches else sketches.filter { sketchMatches(it.name, query) }
-    val few = shownRows(matching.size, all || query.isNotBlank(), FOLD)
-    if (matching.isEmpty()) HintLine("No results")
-    CardGrid(matching.take(few), Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp4)) { s ->
-        SketchItem(hub, s, { onOpen(s.name) }) { close ->
-            SketchMenu(close, { renaming = s }, { download(s) }) { deleting = s }
+    val now = System.currentTimeMillis()
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
+        if (matching.isEmpty()) item(key = "none") { HintLine("No results") }
+        items(matching, key = { it.path }) { s ->
+            val open = { onOpen(s.name) }
+            val time = agoShort(s.mtime.toLong(), now)
+            ItemRow(sketchTitle(s.name), open, RowLead.Icon("sketch"), time = time, menu = { close ->
+                SketchMenu(close, open, { renaming = s }, { download(s) }) { deleting = s }
+            })
         }
-    }
-    if (few < matching.size) {
-        MoreRow("Show ${matching.size - few} more", { all = true }, start = Tokens.listPad)
     }
     renaming?.let { s ->
         TextDialog(
@@ -240,11 +244,18 @@ private fun SketchCards(
     deleting?.let { s ->
         ConfirmDialog(
             "Delete ${sketchTitle(s.name)}?",
-            "The sketch file is removed. This cannot be undone.",
+            "",
             "Delete",
-            { hub.deleteSketch(s.name) { if (it) reload() } },
+            { delete(hub, s, reload) },
             onDismiss = { deleting = null }
         )
+    }
+}
+
+private fun delete(hub: Hub, s: SketchFile, reload: () -> Unit) = hub.deleteSketch(s.name) { ok ->
+    if (ok) {
+        reload()
+        hub.notify("${sketchTitle(s.name)} deleted") { hub.restoreSketch(s.name) { if (it) reload() } }
     }
 }
 
@@ -255,7 +266,17 @@ private fun rename(hub: Hub, s: SketchFile, to: String, reload: () -> Unit) = wh
 }
 
 @Composable
-private fun SketchMenu(close: () -> Unit, onRename: () -> Unit, onDownload: () -> Unit, onDelete: () -> Unit) {
+private fun SketchMenu(
+    close: () -> Unit,
+    onOpen: () -> Unit,
+    onRename: () -> Unit,
+    onDownload: () -> Unit,
+    onDelete: () -> Unit
+) {
+    MenuItem("Open", "sketch", {
+        close()
+        onOpen()
+    })
     MenuItem("Rename", "edit", {
         close()
         onRename()
@@ -277,32 +298,6 @@ private fun appIsDark(hub: Hub): Boolean = when (hub.theme.collectAsStateWithLif
     "dark" -> true
     "light" -> false
     else -> isSystemInDarkTheme()
-}
-
-// What a tap and a long press on a sketch do, on its card and on the picture over the card.
-private class Press(val tap: () -> Unit, val long: () -> Unit)
-
-// A sketch in the list: a tap opens it, a long press opens its menu.
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun SketchItem(
-    hub: Hub,
-    s: SketchFile,
-    onOpen: () -> Unit,
-    menu: @Composable ColumnScope.(close: () -> Unit) -> Unit
-) {
-    var more by remember { mutableStateOf(false) }
-    val press = Press(onOpen) { more = true }
-    Box {
-        CoverCard(
-            sketchTitle(s.name),
-            onOpen,
-            meta = agoShort(s.mtime.toLong(), System.currentTimeMillis(), " ago"),
-            onLongClick = press.long,
-            cover = { SketchThumb(hub, s, press) }
-        )
-        Menu(more, { more = false }) { menu { more = false } }
-    }
 }
 
 @Composable
@@ -341,37 +336,6 @@ private fun newSketch(hub: Hub) {
     hub.link.value = DeepLink(chat = hub.pageChat)
 }
 
-// The card cover: the sketch at desktop width in a script-free WebView, live only while the card is on screen, so a
-// long list keeps a few WebViews. The overlay takes the taps and long presses.
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun SketchThumb(hub: Hub, file: SketchFile, press: Press) {
-    var seen by remember { mutableStateOf(false) }
-    var onScreen by remember { mutableStateOf(false) }
-    Box(
-        Modifier.fillMaxSize().onGloballyPositioned {
-            onScreen = it.boundsInWindow().height > 0f
-            if (onScreen) seen = true
-        }
-    ) {
-        if (seen) {
-            val (load) = rememberLoad(file.path, file.mtime) { hub.readSketch(file.path) }
-            val f = load.data
-            val dark = appIsDark(hub)
-            if (onScreen && f != null && f.problem == null) {
-                SketchFrame(
-                    remember(f, dark) { sketchPage(f.page, if (dark) "dark" else "light", true) },
-                    true,
-                    Modifier.fillMaxSize(),
-                    thumb = true
-                )
-            }
-        }
-        val touch = Modifier.combinedClickable(onLongClick = press.long, onClick = press.tap)
-        Box(Modifier.matchParentSize().clearAndSetSemantics {}.then(touch))
-    }
-}
-
 private const val FIRST_STATE = "data-state=\"filled\""
 
 @Composable
@@ -389,7 +353,7 @@ private fun SketchView(hub: Hub, file: SketchFile, ready: Boolean, onBack: () ->
             f == null -> LoadState("the sketch", load, reload)
             f.problem != null -> SketchProblem(if (f.problem == "large") "Too large to show" else MOVED)
             !ready -> Unit
-            f.screen != null -> DrawnSketch(hub, f, f.screen, isDark)
+            f.screen != null -> DrawnSketch(hub, f, f.screen, isDark, Modifier.weight(1f))
             else -> SketchPreview(f.page, isDark, desktop)
         }
     }
@@ -402,38 +366,45 @@ private fun SketchHeader(
     onBack: () -> Unit,
     desktop: Pair<Boolean, () -> Unit>,
     dark: Pair<Boolean, () -> Unit>
-) = PageHeader(sketchTitle(file.name), onBack = onBack) {
-    MoreButton { close ->
-        if (!isDrawn(file.name)) {
-            MenuItem("Desktop width", "", {
+) {
+    WhereHeader("sketch", "Sketches", onBack) {
+        RoundMore { close ->
+            MenuItem(if (dark.first) "Light" else "Dark", "color-mode", {
                 close()
-                desktop.second()
-            }, checked = desktop.first)
+                dark.second()
+            })
+            if (!isDrawn(file.name)) {
+                MenuItem("Desktop width", "vm", {
+                    close()
+                    desktop.second()
+                }, checked = desktop.first)
+            }
+            MenuSeparator()
+            CopyPathItems(file.path, cwd) { close() }
         }
-        MenuItem(if (dark.first) "Show in light" else "Show in dark", "", {
-            close()
-            dark.second()
-        })
-        CopyPathItems(file.path, cwd) { close() }
     }
+    LargeTitle(sketchTitle(file.name), lines = 1)
 }
 
-// One for the phone is drawn here, one for the desktop is a picture to zoom in.
+// Its states beside each other, to swipe. One for the phone is drawn here, one for the desktop is a picture to zoom in.
 @Composable
-private fun DrawnSketch(hub: Hub, sketch: ReadSketch, screen: Screen, dark: Boolean) {
-    var state by rememberSaveable { mutableIntStateOf(0) }
+private fun DrawnSketch(hub: Hub, sketch: ReadSketch, screen: Screen, dark: Boolean, modifier: Modifier = Modifier) {
     val look by hub.look.collectAsStateWithLifecycle()
-    val names = screen.names
-    if (names.size > 1) Tabs(names.mapIndexed { i, name -> TabItem("$i", name) }, "$state", { state = it.toInt() })
-    if (sketch.forPhone) {
-        TileworkTheme(themeOf(look), if (dark) ThemeMode.Dark else ThemeMode.Light) { SketchScreen(screen, state) }
-    } else {
-        val page = remember(sketch, dark, state) {
-            val shown = sketch.page.replace(FIRST_STATE, "data-state=\"${stateSlug(names[state])}\"")
-            sketchPage(shown, if (dark) "dark" else "light", true)
+    val mode = if (dark) ThemeMode.Dark else ThemeMode.Light
+    val states = screen.names.mapIndexed { i, name ->
+        RowPicture("$i", name) {
+            if (sketch.forPhone) {
+                TileworkTheme(themeOf(look), mode) { SketchScreen(screen, i) }
+            } else {
+                val page = remember(sketch, dark, i) {
+                    val shown = sketch.page.replace(FIRST_STATE, "data-state=\"${stateSlug(name)}\"")
+                    sketchPage(shown, if (dark) "dark" else "light", true)
+                }
+                SketchFrame(page, true, zooms = true)
+            }
         }
-        SketchFrame(page, true, zooms = true)
     }
+    PicturePages(states, modifier.padding(vertical = Tokens.sp4))
 }
 
 @Composable

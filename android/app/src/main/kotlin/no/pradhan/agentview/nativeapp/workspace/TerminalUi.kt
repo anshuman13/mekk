@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -28,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -35,26 +38,34 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.Chip
-import io.github.anshuman13.tilework.Divider
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.IconBtn
+import io.github.anshuman13.tilework.MenuItem
+import io.github.anshuman13.tilework.MenuSeparator
 import io.github.anshuman13.tilework.Mono
-import io.github.anshuman13.tilework.PageHeader
+import io.github.anshuman13.tilework.TabItem
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.TextField
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.colors.TileworkColors
 import io.github.anshuman13.tilework.palette
+import io.github.anshuman13.tilework.rememberCopyText
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.closeTerminal
 import no.pradhan.agentview.nativeapp.app.hub.newTerminal
 import no.pradhan.agentview.nativeapp.app.hub.terminals
 import no.pradhan.agentview.nativeapp.app.hub.write
+import no.pradhan.agentview.nativeapp.folders.rememberFolder
 import no.pradhan.agentview.nativeapp.net.LiveSocket
 import no.pradhan.agentview.nativeapp.net.enc
+import no.pradhan.agentview.nativeapp.ui.FolderHeader
+import no.pradhan.agentview.nativeapp.ui.FootButton
+import no.pradhan.agentview.nativeapp.ui.FootButtons
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
 import no.pradhan.agentview.nativeapp.ui.LoadState
+import no.pradhan.agentview.nativeapp.ui.PageTabs
+import no.pradhan.agentview.nativeapp.ui.RoundMore
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.select
 
@@ -76,47 +87,63 @@ fun TerminalScreen(hub: Hub, onBack: () -> Unit) {
         }
     }
     val id = tabs.firstOrNull { it.id == active }?.id ?: tabs.lastOrNull()?.id
+    var failed by remember(chat) { mutableStateOf(false) }
+    val screen = remember(id) { TermScreen() }
+    val copyText = rememberCopyText()
+    val open = {
+        hub.newTerminal("The terminal did not open") { ok ->
+            failed = !ok
+            active = ""
+            if (ok) reload()
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Terminal", onBack = onBack) { IconBtn("refresh", "Refresh", reload) }
-        if (tabs.size > 1) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(
-                    rememberScrollState()
-                ).padding(horizontal = Tokens.listPad, vertical = Tokens.sp4),
-                horizontalArrangement = Arrangement.spacedBy(Tokens.sp4)
-            ) {
-                tabs.forEach { t -> Chip(t.name.ifEmpty { "Terminal" }, { active = t.id }, on = t.id == id) }
+        FolderHeader(rememberFolder(hub), onBack) {
+            RoundMore { close ->
+                MenuItem("New terminal", "add", {
+                    close()
+                    open()
+                }, enabled = !hub.readOnly)
+                MenuItem("Copy all", "copy", {
+                    close()
+                    copyText(screen.lines().joinToString("\n") { it.text }.trimEnd(), "Output")
+                }, enabled = id != null)
+                MenuItem("Refresh", "refresh", {
+                    close()
+                    reload()
+                })
+                MenuSeparator()
+                MenuItem("Close this terminal", "close", {
+                    close()
+                    if (id != null) hub.closeTerminal(id) { if (it) reload() }
+                }, enabled = id != null && !hub.readOnly)
             }
+        }
+        LargeTitle("Terminal")
+        if (tabs.size > 1) {
+            PageTabs(tabs.map { TabItem(it.id, it.name.ifEmpty { "Terminal" }) }, id.orEmpty()) { active = it }
         }
         when {
             load.data == null -> LoadState("the terminals", load, reload)
-            id == null -> EmptyState(
-                "No terminal open",
-                hint = "A terminal runs a shell in the chat's folder",
-                small = false,
-                action = if (hub.readOnly) {
-                    null
-                } else {
-                    (
-                        {
-                            Button(
-                                "New terminal",
-                                { hub.newTerminal("Terminal unavailable") { if (it) reload() } },
-                                variant = ButtonVariant.Filled
-                            )
-                        }
-                        )
-                }
-            )
-            else -> TermView(hub, id, onGone = reload)
+            id == null -> NoTerminal(hub, failed, open)
+            else -> TermView(hub, id, screen, onGone = reload)
         }
     }
 }
 
 @Composable
-private fun TermView(hub: Hub, id: String, onGone: () -> Unit) {
-    val screen = remember(id) { TermScreen() }
+private fun ColumnScope.NoTerminal(hub: Hub, failed: Boolean, onOpen: () -> Unit) {
+    val title = if (failed) "The terminal did not open" else "No terminal is open"
+    Box(Modifier.weight(1f)) { EmptyState(title, icon = "terminal", small = false) }
+    if (hub.readOnly) return
+    FootButtons(hub.shell.snackFloor) {
+        FootButton(if (failed) "Retry" else "New terminal", onOpen, filled = true)
+    }
+}
+
+@Composable
+private fun TermView(hub: Hub, id: String, screen: TermScreen, onGone: () -> Unit) {
     var version by remember(id) { mutableIntStateOf(0) }
     val origin by hub.origin.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
@@ -155,13 +182,14 @@ private fun TermView(hub: Hub, id: String, onGone: () -> Unit) {
     }
     val lines = remember(version) { screen.lines() }
     LaunchedEffect(lines.size, version) { if (follow[0] && lines.isNotEmpty()) list.scrollToItem(lines.lastIndex) }
-    var input by rememberSaveable(id) { mutableStateOf("") }
     val scroll = rememberScrollState()
     fun send(data: String) { if (hub.writes.allowed()) socket.send(termInput(data)) }
 
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth().background(palette.containerLow)) {
-            LazyColumn(Modifier.fillMaxSize().padding(horizontal = Tokens.sp4), state = list) {
+        val card = Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp4)
+            .clip(RoundedCornerShape(Tokens.radiusSheet)).background(palette.containerLow)
+        Box(Modifier.weight(1f).fillMaxWidth().then(card)) {
+            LazyColumn(Modifier.fillMaxSize().padding(horizontal = Tokens.sp6, vertical = Tokens.sp4), state = list) {
                 itemsIndexed(
                     lines,
                     key = { i, _ -> i },
@@ -177,34 +205,41 @@ private fun TermView(hub: Hub, id: String, onGone: () -> Unit) {
                 }
             }
         }
-        Divider(color = palette.border, thickness = Tokens.hairline)
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(
-                rememberScrollState()
-            ).padding(horizontal = Tokens.listPad, vertical = Tokens.sp4),
-            horizontalArrangement = Arrangement.spacedBy(Tokens.sp4)
-        ) {
-            TERM_KEYS.forEach { (label, seq) -> Chip(label, { send(seq) }) }
-        }
-        Row(Modifier.fillMaxWidth().padding(start = Tokens.listPad, end = Tokens.sp2, bottom = Tokens.sp4)) {
-            TextField(
-                input,
-                { input = it },
-                Modifier.weight(1f),
-                placeholder = "Type a command",
-                singleLine = true,
-                style = TermMono,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),
-                keyboardActions = KeyboardActions(onSend = {
-                    send(input + "\r")
-                    input = ""
-                }),
-            )
-            IconBtn("send", "Send", {
+        TermInput(id, ::send)
+    }
+}
+
+// The keys a phone does not have, and the field for a command.
+@Composable
+private fun TermInput(id: String, send: (String) -> Unit) = Column {
+    var input by rememberSaveable(id) { mutableStateOf("") }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(
+            rememberScrollState()
+        ).padding(horizontal = Tokens.listPad, vertical = Tokens.sp4),
+        horizontalArrangement = Arrangement.spacedBy(Tokens.sp4)
+    ) {
+        TERM_KEYS.forEach { (label, seq) -> Chip(label, { send(seq) }) }
+    }
+    Row(Modifier.fillMaxWidth().padding(start = Tokens.listPad, end = Tokens.sp2, bottom = Tokens.sp4)) {
+        TextField(
+            input,
+            { input = it },
+            Modifier.weight(1f),
+            placeholder = "Type a command",
+            singleLine = true,
+            pill = true,
+            style = TermMono,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),
+            keyboardActions = KeyboardActions(onSend = {
                 send(input + "\r")
                 input = ""
-            })
-        }
+            }),
+        )
+        IconBtn("send", "Send", {
+            send(input + "\r")
+            input = ""
+        })
     }
 }
 

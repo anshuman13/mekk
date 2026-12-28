@@ -92,6 +92,12 @@ fun Hub.renameSketch(
     to: String,
     done: (Boolean) -> Unit
 ) = sketchWrite("Not renamed", done) { api.post("/api/sketches/rename?name=${enc(name)}&to=${enc(to)}", "", pageChat) }
+fun Hub.restoreSketch(
+    name: String,
+    done: (Boolean) -> Unit
+) = sketchWrite("Not brought back", done) { api.post("/api/sketches/restore?name=${enc(name)}", "", pageChat) }
+fun Hub.closeTerminal(id: String, done: (Boolean) -> Unit) =
+    writes.run("The terminal did not close", { api.delete("/api/terms?id=${enc(id)}", pageChat) }, done)
 fun Hub.deleteSketch(
     name: String,
     done: (Boolean) -> Unit

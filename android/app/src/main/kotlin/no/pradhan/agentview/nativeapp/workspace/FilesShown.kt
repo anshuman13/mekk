@@ -2,15 +2,15 @@ package no.pradhan.agentview.nativeapp.workspace
 
 // What the Files page shows of a project, as the Explorer on the Mac (`workspace/files/rules.rs`).
 enum class FilesShown(val label: String) {
-    Every("Every file"),
-    Changed("Only changed"),
-    Ignored("Also the ones git ignores")
+    Every("All files"),
+    Changed("Changed"),
+    Ignored("Also what git ignores")
 }
 
 private val NEW = setOf("?", "A", "U")
 
-// "New" or "Changed" for git's letter of a file.
-fun changeWord(status: String) = if (status in NEW) "New" else "Changed"
+// Git has never seen the file: its name is green, and that of a changed one yellow.
+fun isNewFile(status: String) = status in NEW
 
 // The changed files that are there, with their folders open.
 fun changedRows(files: List<GitFile>): List<TreeRow> {

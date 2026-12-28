@@ -6,10 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -29,27 +27,24 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonRow
-import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ButtonVariant
+import io.github.anshuman13.tilework.ButtonsAcross
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.HintLine
-import io.github.anshuman13.tilework.IconBtn
 import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.Menu
 import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.MenuSeparator
-import io.github.anshuman13.tilework.MoreButton
 import io.github.anshuman13.tilework.MoreRow
-import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.SearchField
 import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Sheet
@@ -79,13 +74,21 @@ import no.pradhan.agentview.nativeapp.app.pageText
 import no.pradhan.agentview.nativeapp.app.text
 import no.pradhan.agentview.nativeapp.chat.composer.unsentWait
 import no.pradhan.agentview.nativeapp.chat.work.unsentOn
+import no.pradhan.agentview.nativeapp.folders.rememberFolder
 import no.pradhan.agentview.nativeapp.ui.DiffLine
+import no.pradhan.agentview.nativeapp.ui.FolderHeader
+import no.pradhan.agentview.nativeapp.ui.FootButton
+import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.ItemRow
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
 import no.pradhan.agentview.nativeapp.ui.LoadState
 import no.pradhan.agentview.nativeapp.ui.Loaded
 import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.PageBody
+import no.pradhan.agentview.nativeapp.ui.PageLine
 import no.pradhan.agentview.nativeapp.ui.RingState
+import no.pradhan.agentview.nativeapp.ui.RoundMenu
+import no.pradhan.agentview.nativeapp.ui.RoundMore
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.ZoomPicture
 import no.pradhan.agentview.nativeapp.ui.codeWrap
@@ -184,7 +187,10 @@ fun FilesScreen(hub: Hub, onBack: () -> Unit, start: String = "", frame: PageFra
         shown = s
         hub.prefs.edit().putString(SHOWN_KEY + cwd, s.name).apply()
     }
-    val own = PageFrame({ menu -> PageHeader("Files", onBack = onBack) { menu?.let { MoreButton(content = it) } } }, {})
+    val own = PageFrame({ menu ->
+        FolderHeader(rememberFolder(hub), onBack) { menu?.let { RoundMenu("filter", "Which files", it) } }
+        LargeTitle("Files")
+    }, {})
     Framed(frame ?: own, { close -> FilesMenu(shown, show, { expanded = emptyList() }, { refresh++ }, close) }) {
         PageBody {
             Column {
@@ -281,12 +287,12 @@ private fun LazyListScope.changedItems(
     if (v.rows.isEmpty()) {
         item(key = "none") {
             EmptyState("Nothing has changed", small = false, action = {
-                Button("Show every file", { onShow(FilesShown.Every) })
+                Button("Show all files", { onShow(FilesShown.Every) })
             })
         }
     }
     items(v.rows, key = { it.path }) { r ->
-        TreeLine(r, true, v.cwd, status[r.path]?.let(::changeWord)) { if (!r.dir) onPress(r) }
+        TreeLine(r, true, v.cwd, null, status[r.path]) { if (!r.dir) onPress(r) }
     }
 }
 
@@ -313,7 +319,7 @@ private fun NamedFiles(
         }
         items(found, key = { it }) { path ->
             val folder = parentOf(path).ifEmpty { null }
-            ItemRow(path.substringAfterLast('/'), { onOpen(path) }, RowLead.None, line = folder)
+            ItemRow(path.substringAfterLast('/'), { onOpen(path) }, RowLead.Icon("file"), line = folder)
         }
         if (canLook) {
             item(key = "text") {
@@ -356,8 +362,15 @@ private fun LazyListScope.foundRows(found: Result<FileHits>?, onRetry: () -> Uni
             )
         }
         hits.hits.isEmpty() -> item { HintLine("No results") }
-        else -> items(hits.hits, key = { hitPlace(it) }) { h ->
-            ItemRow(h.text.trim(), { onOpen(h) }, RowLead.None, line = hitPlace(h))
+        else -> {
+            val files = hits.hits.distinctBy { it.path }.size
+            item(key = "name") {
+                GroupName("In the text of $files ${if (files == 1) "file" else "files"}", first = true)
+            }
+            items(hits.hits, key = { hitPlace(it) }) { h ->
+                val name = h.path.substringAfterLast('/')
+                ItemRow(name, { onOpen(h) }, RowLead.Icon("file"), line = h.text.trim(), time = "${h.line}")
+            }
         }
     }
     if (hits?.more == true) item { HintLine("First 200 results") }
@@ -365,11 +378,19 @@ private fun LazyListScope.foundRows(found: Result<FileHits>?, onRetry: () -> Uni
 
 // A file or folder of the tree. A long press copies its path or name.
 @Composable
-private fun TreeLine(r: TreeRow, open: Boolean, cwd: String, note: String?, onClick: () -> Unit) {
+private fun TreeLine(
+    r: TreeRow,
+    open: Boolean,
+    cwd: String,
+    note: String?,
+    status: String? = null,
+    onClick: () -> Unit
+) {
     var copying by remember { mutableStateOf(false) }
+    val ink = status?.let { if (isNewFile(it)) palette.ok else palette.warn }
     Box {
         ListRow(
-            r.name,
+            if (ink == null) r.name else AnnotatedString(r.name, SpanStyle(color = ink)),
             note,
             modifier = Modifier.padding(start = Tokens.sp6 * minOf(r.depth, MAX_INDENT_DEPTH)),
             muted = r.hidden,
@@ -424,10 +445,15 @@ fun FileScreen(
     val showDoc = preview && isDoc
     val diff = canDiff && mode == "diff" && !showDoc
     val docEdit = remember(path) { DocEditState() }
+    val cwd by hub.store.state.select { st -> shownCwd(st).orEmpty() }
 
     Column(Modifier.fillMaxSize()) {
-        PageHeader(path.substringAfterLast('/'), onBack = onBack) {
-            MoreButton { close ->
+        FolderHeader(rememberFolder(hub), onBack) {
+            RoundMore { close ->
+                MenuItem("Ask the session", "comment", {
+                    close()
+                    hub.draftPrompt("@$path ")
+                }, enabled = !hub.readOnly)
                 if (isDoc) {
                     MenuItem(
                         "Rendered document",
@@ -463,12 +489,15 @@ fun FileScreen(
                         wrap = !wrap
                     }, checked = wrap)
                 }
+                CopyPathItems(path, cwd, close = close)
                 MenuItem("Reload", "refresh", {
                     close()
                     reload()
                 })
             }
         }
+        parentOf(path).takeIf { it.isNotEmpty() }?.let { PageLine(it) }
+        LargeTitle(path.substringAfterLast('/'), lines = 1)
         Box(Modifier.fillMaxSize()) {
             when {
                 file == null -> LoadState("the file", load, reload)
@@ -626,33 +655,13 @@ fun CodeView(
             }
         }
         pick?.let { p ->
-            Row(
-                Modifier.fillMaxWidth().background(
-                    palette.groupCard
-                ).padding(horizontal = Tokens.sp4, vertical = Tokens.sp4),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconBtn("close", "Clear the pick", clear)
-                Text(
-                    if (p.first == p.last) "Line ${p.first + 1}" else "Lines ${p.first + 1}-${p.last + 1}",
-                    Modifier.weight(1f),
-                    color = palette.fg,
-                    style = Type.callout
-                )
-                Button(
-                    "Add to chat",
-                    {
-                        onQuote?.invoke(
-                            p.first + 1,
-                            p.last + 1,
-                            lines.subList(p.first, p.last + 1).joinToString("\n")
-                        )
-                        clear()
-                    },
-                    variant = ButtonVariant.Filled,
-                    size = ButtonSize.Sm,
-                    icon = "comment"
-                )
+            val which = if (p.first == p.last) "line ${p.first + 1}" else "lines ${p.first + 1} to ${p.last + 1}"
+            ButtonsAcross(Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp4)) {
+                FootButton("Clear", clear)
+                FootButton("Add $which", {
+                    onQuote?.invoke(p.first + 1, p.last + 1, lines.slice(p).joinToString("\n"))
+                    clear()
+                }, filled = true)
             }
         }
     }

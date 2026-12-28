@@ -102,15 +102,23 @@ fun LargePictures(
     val pager = rememberPagerState(start) { pictures.size }
     Sheet(onDismiss, title, padded = false) {
         Column(modifier.height(sheetHeight()).keepScrollInside().padding(bottom = Tokens.sp8)) {
-            Swiped(pictures, pager, LARGE_WIDTH, Tokens.listPad, Modifier.weight(1f)) { i, picture ->
-                Column(Modifier.fillMaxWidth()) {
-                    val shape = RoundedCornerShape(Tokens.radiusSheet)
-                    Box(Modifier.weight(1f).fillMaxWidth().clip(shape), Alignment.Center) { picture.draw(true) }
-                    Caption(picture, i, pictures.size)
-                }
-            }
+            PicturePages(pictures, Modifier.weight(1f), pager)
             if (foot != null) pictures.getOrNull(pager.settledPage)?.let { foot(it) }
         }
+    }
+}
+
+// The large pictures by themselves, for a page that is about them.
+@Composable
+fun PicturePages(
+    pictures: List<RowPicture>,
+    modifier: Modifier = Modifier,
+    pager: PagerState = rememberPagerState { pictures.size }
+) = Swiped(pictures, pager, LARGE_WIDTH, Tokens.listPad, modifier) { i, picture ->
+    Column(Modifier.fillMaxWidth()) {
+        val shape = RoundedCornerShape(Tokens.radiusSheet)
+        Box(Modifier.weight(1f).fillMaxWidth().clip(shape), Alignment.Center) { picture.draw(true) }
+        Caption(picture, i, pictures.size)
     }
 }
 
