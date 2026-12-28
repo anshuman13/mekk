@@ -46,8 +46,10 @@ import no.pradhan.agentview.nativeapp.finance.markets.namedHoldings
 import no.pradhan.agentview.nativeapp.finance.personal.MoneyPage
 import no.pradhan.agentview.nativeapp.finance.personal.OverviewLinks
 import no.pradhan.agentview.nativeapp.finance.personal.PersonalPage
+import no.pradhan.agentview.nativeapp.finance.personal.SlipFile
 import no.pradhan.agentview.nativeapp.finance.personal.WorthPart
 import no.pradhan.agentview.nativeapp.finance.personal.overview
+import no.pradhan.agentview.nativeapp.finance.personal.rememberSlipFile
 import no.pradhan.agentview.nativeapp.finance.portfolio.PageActs
 import no.pradhan.agentview.nativeapp.finance.portfolio.PortfolioActs
 import no.pradhan.agentview.nativeapp.finance.portfolio.PortfolioPage
@@ -184,6 +186,8 @@ private fun FinancePages(hub: Hub, now: Long) {
     val loads = rememberFinance(hub, mine)
     val acts = rememberActs(hub, loads)
     val place = rememberPlace(hub)
+    // Here, as choosing a file puts the app in the background, which hides the amounts and closes Income.
+    val slip = rememberSlipFile(hub, loads.reload.personal)
     val page = place.page?.takeIf { mine || !it.mine }
     val symbol = place.symbol
     if (symbol == null) TellPage { financeText(place.tab, page, loads.market.data, loads.world.data) }
@@ -200,7 +204,7 @@ private fun FinancePages(hub: Hub, now: Long) {
             loads.reload.market
         ) { place.symbol = null }
         page != null -> kept.SaveableStateProvider(page.name) {
-            PageOver(hub, loads, place, page, now) { acts.sync(PORTFOLIO) }
+            PageOver(hub, loads, place, page, slip, now) { acts.sync(PORTFOLIO) }
         }
         else -> kept.SaveableStateProvider("tabs") {
             FinanceTabs(hub, loads, place, acts, now)
@@ -314,6 +318,7 @@ private fun PageOver(
     loads: FinanceLoads,
     place: FinancePlace,
     page: FinancePage,
+    slip: SlipFile,
     now: Long,
     onSync: () -> Unit
 ) {
@@ -329,7 +334,7 @@ private fun PageOver(
         page == FinancePage.Watchlist -> WatchlistPage(hub, loads.market, mine, acts, back)
         page == FinancePage.Statement -> StatementPage(hub, back, loads.reload::all)
         page.area == FinanceArea.Money ->
-            MoneyPage(hub, loads.personal, page, localDay(now), loads.reload.personal, back)
+            MoneyPage(hub, loads.personal, page, slip, localDay(now), loads.reload.personal, back)
         page.area == FinanceArea.Portfolio -> {
             val view = PortfolioView(loads.money, loads.market.data, mine, now)
             val one = { id: String ->

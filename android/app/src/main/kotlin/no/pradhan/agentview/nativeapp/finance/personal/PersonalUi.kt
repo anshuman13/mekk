@@ -79,6 +79,7 @@ internal fun MoneyPage(
     hub: Hub,
     load: Loaded<PersonalPage?>,
     page: FinancePage,
+    slip: SlipFile,
     today: String,
     onRetry: () -> Unit,
     onBack: () -> Unit
@@ -94,7 +95,7 @@ internal fun MoneyPage(
             null,
             page.under,
             onBack
-        ) { if (data != null && onEdit != null) EditAction(hub, page, onEdit, onRetry) }
+        ) { if (data != null && onEdit != null) EditAction(page, slip, onEdit) }
         if (data == null) {
             Waiting("your money", load.error, onRetry)
         } else {
@@ -112,23 +113,20 @@ internal fun MoneyPage(
 }
 
 @Composable
-private fun RowScope.EditAction(hub: Hub, page: FinancePage, onEdit: (PersonalEdit) -> Unit, onSave: () -> Unit) =
+private fun RowScope.EditAction(page: FinancePage, slip: SlipFile, onEdit: (PersonalEdit) -> Unit) =
     when (page) {
         FinancePage.Home -> RoundAction("pen", "Edit", { onEdit(PersonalEdit.MortgageEdit) })
         FinancePage.Cash -> RoundAction("plus", "Add account", { onEdit(PersonalEdit.Cash()) })
         FinancePage.Pension -> RoundAction("pen", "Edit", { onEdit(PersonalEdit.PensionEdit) })
-        FinancePage.Income -> {
-            val slip = rememberSlipFile(hub, onSave)
-            RoundMenu("plus", "Add a payslip") { close ->
-                MenuItem("Choose a file", "file", {
-                    close()
-                    slip.choose()
-                }, enabled = !slip.busy)
-                MenuItem("Type it in", "pen", {
-                    close()
-                    onEdit(PersonalEdit.Slip())
-                })
-            }
+        FinancePage.Income -> RoundMenu("plus", "Add a payslip") { close ->
+            MenuItem("Choose a file", "file", {
+                close()
+                slip.choose()
+            }, enabled = !slip.busy)
+            MenuItem("Type it in", "pen", {
+                close()
+                onEdit(PersonalEdit.Slip())
+            })
         }
         else -> RoundAction("pen", "Edit", { onEdit(PersonalEdit.BudgetEdit) })
     }

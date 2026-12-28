@@ -180,7 +180,8 @@ amounts is in the menu, and with amounts hidden the phone does not ask for `/api
 Portfolio has the value with its line, the first five holdings, which one small menu sorts, and rows for the pages behind it:
 Transactions, Returns, Allocation, Dividends and fees and Accounts, with a page for each account. A long press on a holding or a
 transaction shows its other facts. Upload a statement has the same steps as on the desktop. The forms of your own numbers are sheets,
-and What if on Home is one too. Add a payslip reads a file or takes what you type.
+and What if on Home is one too. Add a payslip reads a file or takes what you type. The amounts hide
+while you choose the file, and Finance asks for a PDF's password when you are back.
 
 Markets has the first five rows of the watchlist, three indexes and three currencies and rates, each with all of them one tap away,
 then Biggest companies, What moved and US sectors as pages. The Watchlist finds a stock while you type, looks it up on Interactive Brokers,
