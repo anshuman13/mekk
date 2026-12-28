@@ -163,7 +163,7 @@ impl BuildPage {
         } else {
             let main = Self::plain_button("build-side-close", "Main session", cx, |p, _, cx| p.close_side(cx));
             // The head of the page has it for Open it.
-            let main = Some(main).filter(|_| side != Side::Tried);
+            let main = (side != Side::Tried).then_some(main);
             bar.children(main).child(hide_button(cx.entity(), c))
         };
         // The body scrolls and may keep a foot, such as the field of a message, so it gets the height as it is.
