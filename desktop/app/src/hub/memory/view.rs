@@ -157,7 +157,7 @@ impl Memory {
                 });
             })
         });
-        menu::icon("memory-filter", "funnel-lines", "Filter", Vec::from(entries).into())
+        menu::icon("memory-filter", "funnel-lines", "Filter", Vec::from(entries))
     }
 
     // The folders while there are none to show: still loading, or why they did not load.

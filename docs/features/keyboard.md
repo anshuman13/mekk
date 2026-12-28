@@ -163,7 +163,7 @@ All other keys go to the shell.
 | ⌘Enter / Escape | A comment on a line | Add it, or close the field; what you typed stays until you leave the file |
 | f | A pull request | Fix the failed checks in a new session |
 | Page Up / Page Down, Space / ⇧Space | A pull request | Scroll the page |
-| n | Routines | New routine: type the name, Enter, then the prompt |
+| n | Routines | New routine; ⌘Enter in what it does makes it |
 | r / o / Delete | Routines, on a row or a routine's page | Run now, turn on or off, delete (asks first) |
 | e | A routine's page | Edit the prompt; Escape saves it and gives the keys back to the page |
 | Arrows | Board | Move between the rows, or the cards of the columns |

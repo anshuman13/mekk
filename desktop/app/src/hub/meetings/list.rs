@@ -22,15 +22,6 @@ pub fn header(label: impl Into<String>, c: &Colors) -> Div {
     kit::section(label.into(), c)
 }
 
-pub fn line(
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
-    meta: Option<String>,
-    c: &Colors,
-) -> Stateful<Div> {
-    icon_line(id, None, label, meta, c)
-}
-
 // A line that starts with an icon.
 pub fn icon_line(
     id: impl Into<ElementId>,

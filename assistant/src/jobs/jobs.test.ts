@@ -4,7 +4,7 @@ import { pausedScans, type Paused } from '../core/claude.js';
 import { openDb } from '../core/db.js';
 import { applyChanges } from '../core/sync.js';
 import type { pushNtfy } from '../../../shared/node/ntfy.js';
-import { canRead, dueJobs, jobAllows, nextRun, runDue, runJob } from './jobs.js';
+import { canRead, dueJobs, jobAllows, nextRun, runDue, runJob, stopRun } from './jobs.js';
 import { HOUR } from '../../../shared/time.js';
 
 const at = (y: number, mo: number, d: number, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
@@ -81,6 +81,21 @@ describe('dueJobs', () => {
 });
 
 describe('runDue', () => {
+  test('a run you stop has not failed', async () => {
+    const { db, now } = seed(1);
+    const pushed: string[] = [];
+    const run: typeof runJob = async (_db, job, _notify, _query, signal) => {
+      await new Promise((r) => setTimeout(r, 5));
+      stopRun(job.profile, job.id);
+      signal?.throwIfAborted();
+      return { result: 'done', added: [], notified: false, cost: null };
+    };
+    await runDue(db, now, run, async (title) => !!pushed.push(title));
+    expect(db.prepare('SELECT status, output FROM runs').get()).toEqual({ status: 'ok', output: 'Stopped' });
+    expect(db.prepare('SELECT id FROM items').get()).toBeNull();
+    expect(pushed).toEqual([]);
+    expect(stopRun('work', 'a')).toBe(false);
+  });
   test('keeps a Run now pressed during the run on a phone whose clock is behind', async () => {
     const db = openDb(':memory:');
     const now = Date.now();

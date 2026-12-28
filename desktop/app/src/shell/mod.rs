@@ -474,7 +474,7 @@ impl Shell {
         let wiki = cx.new(|cx| Wiki::new(hub.clone(), window, cx));
         let memory = cx.new(|cx| Memory::new(hub.clone(), window, cx));
         let board = cx.new(|cx| Board::new(hub.clone(), &store, &dir, window, cx));
-        let jobs = cx.new(|cx| Jobs::new(hub.clone(), window, cx));
+        let jobs = cx.new(|cx| Jobs::new(hub.clone(), store.clone(), window, cx));
         let hub_search = cx.new(|cx| HubSearch::new(hub.clone(), recent, window, cx));
         let finance = cx.new(|cx| Finance::new(store.read(cx).api(), dir.clone(), window, cx));
         let travel = cx.new(|cx| Travel::new(store.read(cx).api(), window, cx));
@@ -738,6 +738,15 @@ impl Shell {
             }),
             cx.subscribe(&wiki, |s, _, open: &OpenSession, cx| {
                 s.sidebar.update(cx, |b, cx| b.open_saved(&open.0, cx));
+            }),
+            cx.subscribe(&jobs, |s, _, open: &OpenSession, cx| {
+                s.sidebar.update(cx, |b, cx| b.open_saved(&open.0, cx));
+            }),
+            cx.subscribe_in(&jobs, window, |s, _, open: &search::Open, window, cx| {
+                s.open_hit(open, window, cx);
+            }),
+            cx.subscribe_in(&jobs, window, |s, _, ask: &AskChat, window, cx| {
+                s.ask_chat(ask, window, cx, |s, sent, _, cx| s.say_unsent(sent, cx));
             }),
             cx.subscribe(&memory, |s, _, open: &OpenSession, cx| {
                 s.sidebar.update(cx, |b, cx| b.open_saved(&open.0, cx));
@@ -2397,7 +2406,10 @@ impl Render for Shell {
                 self.board.update(cx, |p, _| p.room = left);
                 self.board.clone().into_any_element()
             }
-            Page::Jobs => self.jobs.clone().into_any_element(),
+            Page::Jobs => {
+                self.jobs.update(cx, |p, _| p.room = left);
+                self.jobs.clone().into_any_element()
+            }
             Page::HubSearch => self.hub_search.clone().into_any_element(),
             Page::Summary => {
                 self.summary.update(cx, |p, _| p.room = left);

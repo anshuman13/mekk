@@ -2,8 +2,8 @@ use hubstore::sync::Row;
 use serde_json::{Value, json};
 
 use super::rules::{
-    cron_words, custom_start, describe, failed_jobs, held_until, is_change, job_edits, job_place, job_state, new_job,
-    parse_schedule, row_line, run_opened, schedule_of, tasks_of,
+    cron_words, custom_start, describe, failed_jobs, held_until, job_edits, job_place, job_state, parse_schedule,
+    row_line, run_opened, schedule_of, tasks_of, toggle_tool,
 };
 
 fn fixture(name: &str) -> Value {
@@ -300,25 +300,9 @@ fn failed_jobs_stand_first_and_those_off_last() {
 }
 
 #[test]
-fn a_new_job_is_kept_from_its_first_real_change() {
-    let new = new_job("j1".into(), "work", 0);
-    let changes = |patch: Value| is_change(&new, patch.as_object().unwrap());
-    for none in [
-        json!({}),
-        json!({ "name": "New routine" }),
-        json!({ "schedule": "weekdays 08:00", "next_run_at": null }),
-        json!({ "prompt": " " }),
-        Value::Object(job_edits(&new, " ", "")),
-    ] {
-        assert!(!changes(none.clone()), "{none}");
-    }
-    for some in [
-        json!({ "name": "Standup" }),
-        json!({ "prompt": "List my issues" }),
-        json!({ "schedule": "daily 08:00", "next_run_at": null }),
-        json!({ "enabled": 0, "next_run_at": null }),
-        json!({ "quiet": 1 }),
-    ] {
-        assert!(changes(some.clone()), "{some}");
+fn a_tool_is_added_or_taken_away() {
+    for c in list(&fixture("toggle-connector")) {
+        let got = toggle_tool(c["tools"].as_str().unwrap(), c["id"].as_str().unwrap());
+        assert_eq!(json!(got), c["expected"], "{}", c["name"]);
     }
 }

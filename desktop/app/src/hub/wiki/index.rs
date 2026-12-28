@@ -184,7 +184,7 @@ impl Wiki {
             })
             .apart(),
         ];
-        menu::icon("wiki-display", "sliders", "Display options", entries.into())
+        menu::icon("wiki-display", "sliders", "Display options", entries)
     }
 
     // A fact with the page it is on.

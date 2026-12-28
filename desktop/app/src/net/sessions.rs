@@ -25,7 +25,22 @@ pub struct SavedSession {
     pub failed: bool,
 }
 
+// `ChatCron` in shared/chat/crons.ts: a check or timer an agent set in a chat, by the live chat's id.
+#[derive(Debug, Clone, Default, PartialEq, serde::Deserialize)]
+#[serde(default)]
+pub struct ChatCron {
+    pub chat: String,
+    pub text: String,
+    pub next: Option<i64>,
+}
+
 impl Api {
+    pub fn chat_crons(&self) -> Result<Vec<ChatCron>, String> {
+        let wait = std::time::Duration::from_secs(20);
+        let v = self.json_call("GET", "/api/crons", &[], &serde_json::Value::Null, wait)?;
+        serde_json::from_value(v).map_err(|e| e.to_string())
+    }
+
     pub fn saved_sessions(&self) -> Result<Vec<SavedSession>, String> {
         let v = self.json_call("GET", "/api/sessions", &[], &Value::Null, WAIT)?;
         serde_json::from_value(v).map_err(|e| e.to_string())

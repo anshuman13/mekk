@@ -247,6 +247,22 @@ impl Api {
         Ok((word("draft"), word("note")))
     }
 
+    // Stops the run of a routine that is on its way.
+    pub fn job_stop(&self, profile: &str, id: &str) -> Result<(), String> {
+        let query = [("profile", profile), ("id", id)];
+        let wait = Duration::from_secs(30);
+        self.json_call("POST", "/api/assistant/jobs/stop", &query, &Value::Null, wait)
+            .map(|_| ())
+    }
+
+    // New words for a routine that failed. They are saved once you use them.
+    pub fn job_fix(&self, profile: &str, id: &str) -> Result<String, String> {
+        let query = [("profile", profile), ("id", id)];
+        let wait = Duration::from_secs(150);
+        let v = self.json_call("POST", "/api/assistant/jobs/fix", &query, &Value::Null, wait)?;
+        Ok(v["words"].as_str().unwrap_or_default().to_owned())
+    }
+
     // How Mordin replies in Slack while you are away, and what went out.
     pub fn hub_autopilot(&self) -> Result<Value, String> {
         let wait = Duration::from_secs(15);

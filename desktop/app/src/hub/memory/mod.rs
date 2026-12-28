@@ -98,6 +98,7 @@ struct Answered {
     yes: bool,
 }
 
+type Waits = ((u64, i64), Option<&'static str>);
 type Shown = ((u64, i64), u64, Option<&'static str>, String);
 
 pub struct Memory {
@@ -119,7 +120,7 @@ pub struct Memory {
     // Save asked the hub whether it answers, and writes them once it does.
     saving: bool,
     note: Note,
-    waits: Memo<((u64, i64), Option<&'static str>), Vec<Ask>>,
+    waits: Memo<Waits, Vec<Ask>>,
     // The row that shows beside the list, by its key. Without one it is the first.
     at: Option<String>,
     answered: Option<Answered>,

@@ -31,7 +31,7 @@ pub use language::{
 };
 pub use memory::{Forgotten, MemoryFile};
 pub use ops::DeployTo;
-pub use sessions::SavedSession;
+pub use sessions::{ChatCron, SavedSession};
 pub use sse::{BACKOFF_SECONDS, SseItem, SseParser, backoff_ms};
 pub use stream::{EventStream, StreamEvent};
 pub use terms::{TermEvent, TermInfo, TermSocket, clear_frame, input_frame, resize_frame};

@@ -90,7 +90,17 @@ const jobExtra = (job: Pick<Job, 'id' | 'profile'>, ok: boolean): PushExtra => (
   target: { type: 'routine', id: job.id, profile: job.profile },
 });
 
-export async function runJob(db: Database, job: Job, notify = pushNtfy, query = ask) {
+// The runs that are on their way, by routine, to stop one.
+const stops = new Map<string, AbortController>();
+const STOPPED = 'Stopped';
+
+export function stopRun(profile: Profile, id: string) {
+  const stop = stops.get(`${profile}:${id}`);
+  stop?.abort();
+  return !!stop;
+}
+
+export async function runJob(db: Database, job: Job, notify = pushNtfy, query = ask, signal?: AbortSignal) {
   const account = jobAccount(job);
   const added: string[] = [];
   let notified = false;
@@ -208,6 +218,7 @@ export async function runJob(db: Database, job: Job, notify = pushNtfy, query = 
     },
     20 * 60_000,
     job.id,
+    signal,
   )) {
     if (m.type === 'result') {
       if (m.subtype !== 'success') throw new Error(`Ended with ${m.subtype}`);
@@ -413,6 +424,9 @@ type Outcome = {
 
 async function execute(db: Database, job: Job, run: typeof runJob, notify: typeof pushNtfy): Promise<Outcome> {
   const out: Outcome = { status: 'ok', output: '', notified: false, cost: null, skipped: false, nothingNew: false };
+  const [key, stop] = [`${job.profile}:${job.id}`, new AbortController()];
+  // One with a repo only starts a chat, which has a Stop of its own.
+  if (!job.repo) stops.set(key, stop);
   try {
     if (job.repo) {
       const started = await startCoding(job, job.repo);
@@ -420,7 +434,10 @@ async function execute(db: Database, job: Job, run: typeof runJob, notify: typeo
       out.output = started ?? 'Skipped: the last run is still open';
     } else {
       // Two jobs on Mekk's one Chrome would fight over its tabs, so browser jobs take turns.
-      const go = () => run(db, job, notify);
+      const go = () => {
+        stop.signal.throwIfAborted();
+        return run(db, job, notify, undefined, stop.signal);
+      };
       const { result, added, ...r } = await (jobAllows(job.tools).browser ? serial('job-browser', go) : go());
       out.notified = r.notified;
       out.cost = r.cost;
@@ -430,8 +447,12 @@ async function execute(db: Database, job: Job, run: typeof runJob, notify: typeo
         'Finished with nothing to report';
     }
   } catch (err) {
+    // You stopped it, so it did not fail and says nothing on the phone.
+    if (stop.signal.aborted) return { ...out, output: STOPPED, nothingNew: true };
     out.status = 'error';
     out.output = errText(err);
+  } finally {
+    stops.delete(key);
   }
   return out;
 }

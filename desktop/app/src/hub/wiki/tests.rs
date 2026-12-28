@@ -5,8 +5,8 @@ use super::super::memory::groups::{Folder, memory_groups};
 use super::claims::{ClaimIndex, edited_claim_text, is_old, past_age, replace_target};
 use super::never_store::never_store;
 use super::rules::{
-    Claim, Mentions, approve_all_changes, approve_changes, drift_facts, next_claim, page_lines, recent_pages,
-    reject_changes, review_list, search_wiki, stale_facts, step_claim,
+    Mentions, approve_all_changes, approve_changes, drift_facts, next_claim, page_lines, recent_pages, reject_changes,
+    review_list, search_wiki, stale_facts, step_claim,
 };
 
 pub fn fixture(name: &str) -> Value {

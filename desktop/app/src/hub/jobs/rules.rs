@@ -9,7 +9,7 @@ use crate::time::{clock, day_start, local, meeting_when, now_ms, week_day};
 const UNTITLED: &str = "Untitled job";
 pub const FAILED_JOB_MS: i64 = 24 * 3_600_000;
 pub const DAYS: [&str; 7] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-const DAY_NAMES: [&str; 7] = [
+pub const DAY_NAMES: [&str; 7] = [
     "Sundays",
     "Mondays",
     "Tuesdays",
@@ -25,7 +25,7 @@ pub const KINDS: [(&str, &str); 5] = [
     ("weekly", "Once a week"),
     ("custom", "Custom"),
 ];
-const ACCOUNTS: [(&str, &str); 3] = [("main", "Account 1"), ("alt", "Account 2"), ("alt2", "Account 3")];
+pub const ACCOUNTS: [(&str, &str); 3] = [("main", "Account 1"), ("alt", "Account 2"), ("alt2", "Account 3")];
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Schedule {
@@ -194,7 +194,7 @@ pub fn cron_words(line: &str) -> Option<String> {
     }
 }
 
-fn day_word(t: i64, now: i64) -> String {
+pub fn day_word(t: i64, now: i64) -> String {
     let days = (day_start(t) - day_start(now) + 43_200_000).div_euclid(86_400_000);
     match days {
         0 => "today".to_string(),
@@ -260,8 +260,8 @@ pub fn run_title(r: &Row) -> String {
     }
 }
 
-// When a run started and how long it took.
-pub fn run_meta(r: &Row, now: i64) -> String {
+// How long a run took, and when it started.
+pub fn run_meta(r: &Row, now: i64) -> (String, String) {
     let (start, end) = (num(r, "started_at"), num(r, "finished_at"));
     let secs = if start != 0 && end != 0 {
         ((end - start) as f64 / 1000.0).round().max(1.0) as i64
@@ -269,15 +269,12 @@ pub fn run_meta(r: &Row, now: i64) -> String {
         0
     };
     let at = meeting_when(start, now);
-    match secs {
-        0 => at,
-        s if s < 60 => format!("{at} · {s} s"),
-        s => format!("{at} · {} min {} s", s / 60, s % 60),
-    }
-}
-
-pub fn run_cost(r: &Row) -> Option<String> {
-    r.get("cost").and_then(Value::as_f64).filter(|c| *c != 0.0).map(money)
+    let took = match secs {
+        0 => String::new(),
+        s if s < 60 => format!("{s} s"),
+        s => format!("{} min {} s", s / 60, s % 60),
+    };
+    (took, at)
 }
 
 pub fn picked_account(j: &Row) -> Option<&str> {
@@ -420,6 +417,148 @@ pub fn failed_run<'a>(j: &Row, runs: &'a [Row], now: i64) -> Option<&'a Row> {
     (num(j, "enabled") != 0 && text(last, "status") == "error" && !queued(j, runs, now)).then_some(last)
 }
 
+// What stands at the end of a routine's row: its state or schedule, and its next run.
+pub fn row_ends(j: &Row, runs: &[Row], now: i64, paused: &[Value]) -> (String, String) {
+    let schedule = describe(j.get("schedule").and_then(Value::as_str));
+    let place = Some(text(j, "repo")).filter(|r| !r.is_empty());
+    let place = place.map_or_else(String::new, |r| {
+        format!(", in {}", crate::hub::board::rules::repo_name(r))
+    });
+    let on = num(j, "enabled") != 0;
+    let next = opt(j, "next_run_at").filter(|n| *n > now && on && has_prompt(j));
+    let next = next.map_or_else(String::new, |n| meeting_when(n, now));
+    // The next run says the clock.
+    let bare = match schedule.rsplit_once(' ') {
+        Some((days, at)) if !next.is_empty() && is_clock(at) && !days.starts_with("Once") => days.to_owned(),
+        _ => schedule,
+    };
+    let about = match job_state(j, runs, now, paused) {
+        Some(b) if b.status == "running" => "Running now".into(),
+        Some(b) if b.status == "waiting" => crate::format::capital(&b.reason.unwrap_or_default()),
+        _ if on && !has_prompt(j) => "No prompt, does not run".into(),
+        _ => match failed_run(j, runs, now) {
+            Some(run) => run_title(run),
+            None => format!("{bare}{place}"),
+        },
+    };
+    (about, next)
+}
+
+// The entries of a routine's `tools`, and those with one more or one less, as `toggleConnector` on the phone.
+pub fn tool_ids(tools: &str) -> Vec<String> {
+    let ids = tools.split(',').map(str::trim).filter(|t| !t.is_empty());
+    ids.map(str::to_owned).collect()
+}
+
+pub fn toggle_tool(tools: &str, id: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    for t in tool_ids(tools) {
+        if !out.contains(&t) {
+            out.push(t);
+        }
+    }
+    match out.iter().position(|t| t == id) {
+        Some(at) => drop(out.remove(at)),
+        None => out.push(id.to_owned()),
+    }
+    out.join(", ")
+}
+
+// The entry that lets it use every tool of a server, as `toolId` on the phone.
+pub fn server_tools(server: &str) -> String {
+    format!("mcp__{}__*", crate::ops::mcp_rules::slug(server))
+}
+
+// The name of an entry: "the browser", a server without its marks, or the entry itself.
+pub fn tool_name(id: &str) -> String {
+    if id == "browser" {
+        return "the browser".into();
+    }
+    let server = id.strip_prefix("mcp__").and_then(|t| t.strip_suffix("__*"));
+    server.map_or_else(
+        || id.to_owned(),
+        |s| s.trim_start_matches("claude_ai_").replace('_', " "),
+    )
+}
+
+// What it may do beyond reading.
+pub fn uses(j: &Row) -> String {
+    let repo = text(j, "repo");
+    if !repo.is_empty() {
+        return format!("Works in a copy of {}", crate::hub::board::rules::repo_name(repo));
+    }
+    let names: Vec<String> = tool_ids(text(j, "tools")).iter().map(|t| tool_name(t)).collect();
+    match names.as_slice() {
+        [] => "May use tasks".into(),
+        [one] => format!("May use tasks and {one}"),
+        [one, two] => format!("May use tasks, {one} and {two}"),
+        more => format!("May use tasks and {} more", more.len()),
+    }
+}
+
+pub fn tells(j: &Row) -> &'static str {
+    if num(j, "quiet") != 0 {
+        "When it found something"
+    } else {
+        "Every time"
+    }
+}
+
+// Three to start from, the first ones of `JOB_PRESETS` on the phone: a name, when, what it does, and whether it only tells
+// what it found.
+pub struct Preset {
+    pub name: &'static str,
+    pub about: &'static str,
+    pub schedule: &'static str,
+    pub prompt: &'static str,
+    pub quiet: bool,
+}
+
+pub const PRESETS: [Preset; 3] = [
+    Preset {
+        name: "Morning briefing",
+        about: "Today's meetings and what is due, on weekdays at 07:30",
+        schedule: "weekdays 07:30",
+        prompt: "Use mcp__mekk__meetings and mcp__mekk__tasks to read today's meetings and my open tasks that are due today \
+                 or overdue. Write a short briefing with these sections: Meetings today (time and title), Due today, \
+                 Overdue. Skip a section that has nothing. Send it to me with notify.",
+        quiet: false,
+    },
+    Preset {
+        name: "Weekly digest",
+        about: "Meetings, decisions and tasks of the week, each Friday",
+        schedule: "weekly fri 16:00",
+        prompt: "Use mcp__mekk__meetings and mcp__mekk__tasks to read this past week: meetings (with their summary and \
+                 decisions) and tasks (opened, done and still open). Write a digest with these sections: Meetings this \
+                 week, Decisions, Tasks opened, Tasks closed, Stale tasks (open over 14 days). Keep each section to a few \
+                 short lines and skip a section that has nothing. Save it with mcp__mekk__tasks as a new note with the \
+                 title \"Weekly digest\".",
+        quiet: false,
+    },
+    Preset {
+        name: "PR review digest",
+        about: "Pull requests that wait for you, on weekdays at 08:00",
+        schedule: "weekdays 08:00",
+        prompt: "List the open pull requests that wait on my review and the ones I opened that have new review comments, \
+                 using the GitHub tools this job allows. For each one give the repo, the title, the author and how long it \
+                 has waited, oldest first. Add a task for each pull request that waited over 2 days. Send me the list with \
+                 notify when there is one.",
+        quiet: true,
+    },
+];
+
+// What a session is asked about a run, as `runAsk` on the phone (`run-ask.json`).
+pub fn run_ask(name: &str, r: &Row) -> String {
+    const MAX: usize = 6000;
+    let output = text(r, "output");
+    let cut = match output.char_indices().nth(MAX) {
+        Some((at, _)) => format!("{}\n(output cut at {MAX} characters)", &output[..at]),
+        None => output.to_owned(),
+    };
+    let at = local(num(r, "started_at")).strftime("%Y-%m-%d %H:%M");
+    format!("Help me with this job run.\n\nAbout the job run \"{name}\" at {at}:\n{cut}")
+}
+
 // Where a job stands in the list: failed first, then by the next run, then what is off.
 pub fn job_place(j: &Row, runs: &[Row], now: i64) -> (u8, i64, String) {
     let part = if num(j, "enabled") == 0 {
@@ -485,15 +624,6 @@ pub fn new_job(id: String, profile: &str, now: i64) -> Row {
     .as_object()
     .cloned()
     .unwrap_or_default()
-}
-
-// Whether an edit gives a new job something of its own, so it is worth keeping. An emptied name or a blank prompt does not.
-pub fn is_change(new: &Row, patch: &Row) -> bool {
-    patch.iter().any(|(k, v)| match (k.as_str(), v.as_str()) {
-        ("name", Some(UNTITLED)) => false,
-        ("prompt", Some(p)) => !p.trim().is_empty(),
-        _ => new.get(k) != Some(v),
-    })
 }
 
 // One cron field (`*`, `a-b`, lists and `/step`) within its range, as `shared/tasks/schedule.ts` reads it.

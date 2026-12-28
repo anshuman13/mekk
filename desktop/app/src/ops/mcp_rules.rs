@@ -64,7 +64,7 @@ pub fn scope_title(id: &str) -> String {
     }
 }
 
-fn slug(server: &str) -> String {
+pub fn slug(server: &str) -> String {
     server
         .chars()
         .map(|c| {

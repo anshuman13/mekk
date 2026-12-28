@@ -677,22 +677,28 @@ below). One without a prompt never runs: its row and page say "No prompt, does n
 never queued (`job-no-prompt.json`). A job held by its account's usage limit says until when (`job-held.json`). Run now runs
 it once within a minute, also when it is off.
 
-A job's page has the name, When (`job-schedule.json`), the prompt, Only push when it found something, and its runs newest
-first with their output. Mordin stores each run's cost. A job with a repo opens an unattended chat in a new worktree
-instead, sandboxed to it, and nothing is pushed until you approve it ([autopilot.md](../autopilot.md)).
+A job's page has the name, When (`job-schedule.json`), the prompt, when it tells you, what it may use, and its runs newest
+first with their output. Mordin stores each run's cost, which Usage shows. A job with a repo opens an unattended chat in a
+new worktree instead, sandboxed to it, and nothing is pushed until you approve it ([autopilot.md](../autopilot.md)).
+Stop ends a run on its way (`POST /jobs/stop` of the hub): it counts as done, not as failed. After a failure Mordin can
+write the prompt again from the last three runs (`POST /jobs/fix`, `assistant/src/jobs/fix.ts`), and nothing changes
+until you use his words.
 
-- **Desktop** (`desktop/app/src/hub/jobs/`): the list has the failed routines first, with the reason in the muted line, then
-  the others by their next run, then those that are off (`job_place`). Only a failure has a badge; running and queued stand
-  in the muted line. Common cron lines read as words, "Every 30 min, 08-17 on weekdays", and any other shows as it is
-  (`cron_words`). Run now shows on hover and in the row's menu, with Delete, which asks first and has Undo. A page has Run
-  now, the switch and a menu with Rename and Delete in its header. When is one line that opens to the kind buttons, day and
-  time, or a custom line Mordin can run (Custom starts as once, an hour from now). Then the runs, each with its result, when
-  it started and how long it took. An opened run has its first line in full, then the rest of the output and the cost; a
-  failed last run is open from the start. The prompt and the tasks the job added come
-  last. It shows the account and where the job runs but cannot change them.
-  After Run now the page asks Mordin every 5 seconds until the run has ended, so it is seen to start and to end. New
-  routine asks for the name, then Enter goes to the prompt; keys in [keyboard.md](keyboard.md#pages). It is saved with its
-  first change (`is_change`), and one that is left before that is not kept
+- **Desktop** (`desktop/app/src/hub/jobs/`): the list has Failed with the reason, On by the next run (`job_place`), Set by
+  a session (the timers and repeating checks of open chats, `GET /api/crons`; a press opens the chat) and Off. A row has
+  its switch, and Run now and Delete on a right click. Common cron lines read as words, "Every 30 min, 08-17 on weekdays",
+  and any other shows as it is (`cron_words`)
+- **New routine on the desktop** is a window: the name, what it does, and a menu each for when it runs, when it tells you,
+  what it may use (the browser, a server's tools, or a folder) and the account. "Another day or time" shows the kinds,
+  the day and the time as fields, or a custom line Mordin can run (Custom starts as once, an hour from now). Nothing is
+  saved before Make routine, and typed words stay when the window closes. Without any routine the page has three to start
+  from (`PRESETS`)
+- **A page on the desktop** has the prompt edited in place, and the same menus in the side column with the next run and the
+  tasks the job added. Run now and Stop, and Turn on or off, are in its head; Rename, Ask about the last run and Delete,
+  which asks first and has Undo, in its menu. A failed last run stands on top with Run again and Ask Mordin to fix it,
+  which gives new words to use or refuse. The last run is open from the start.
+  After Run now the page asks Mordin every 5 seconds until the run has ended, so it is seen to start and to end. Keys are
+  in [keyboard.md](keyboard.md#pages)
 - **Phone**: everything that runs by itself is on this page (`codex/jobs/RoutinesUi.kt`, groups and order in
   `RoutinesLogic.kt`). First the routines, the failed ones on top with their next run and the first line of why, seven and then "Show N
   more". Then In chats with the timers

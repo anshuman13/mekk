@@ -24,6 +24,8 @@ use crate::time::now_ms;
 
 // What `from` says of a memory you wrote on this page.
 const BY_YOU: &str = "Written by you";
+type Act = Box<dyn Fn(&mut Memory, &mut Context<Memory>)>;
+
 pub const TWO: &str = "These two say different things";
 
 // "Every new work session is told this, in all folders", or why none is.
@@ -47,7 +49,7 @@ impl Memory {
     }
 
     fn more_of(&self, f: &Row, cx: &Context<Self>) -> Vec<Entry> {
-        let entry = |label: &'static str, icon: &'static str, act: Box<dyn Fn(&mut Self, &mut Context<Self>)>| {
+        let entry = |label: &'static str, icon: &'static str, act: Act| {
             let me = cx.weak_entity();
             Entry::new(label, icon, move |_, cx| {
                 let _ = me.update(cx, |m, cx| act(m, cx));

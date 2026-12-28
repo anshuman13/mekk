@@ -1340,6 +1340,13 @@ const GET: Record<string, (u: URL) => unknown> = {
     hubSync(JSON.stringify({ since: 0, changes: [change] }));
     return { status: 'asked', at, draft };
   },
+  '/api/assistant/jobs/fix': () => ({
+    words: 'Read the end of the log of the nightly import, 200 lines at a time. Say which shops miss prices, and why.',
+  }),
+  '/api/assistant/jobs/stop': () => ({ ok: true }),
+  '/api/crons': () => [
+    { chat: 'c2', text: 'Look if the import has finished', repeats: false, next: Date.now() + 20 * 60_000 },
+  ],
   '/api/assistant/photo': () => ({ name: '00000000-0000-4000-8000-000000000001.jpg' }),
   '/api/assistant/transcripts/search': searchTranscripts,
   '/api/assistant/transcript': (u) => transcript(u) ?? json({ error: 'No transcript' }, 404),

@@ -1,6 +1,8 @@
-// Routines: the hub's scheduled jobs over the hub copy. The list (name, schedule in words and next run, or why the last
-// run failed; Run now, the switch and Delete), a new job, and a job's page (Run now, the switch, When, its runs with
-// their output, the prompt, and the tasks it added). Escape leaves a field, then goes back.
+// Routines: the hub's scheduled jobs over the hub copy. The list by what they need of you (`view.rs`), the window for a
+// new one with the menus that both it and a page have (`form.rs`), and a routine's own page (`page.rs`). Escape leaves a
+// field, then goes back.
+mod form;
+mod page;
 pub mod rules;
 #[cfg(test)]
 mod tests;
@@ -19,12 +21,18 @@ use serde_json::{Map, Value, json};
 use super::Hub;
 use super::long::LongList;
 use super::memo::Memo;
+use super::memory::OpenSession;
 use super::rows::{deleted, key};
+use super::search::Open;
+use super::wiki::AskChat;
 use crate::held::{Field, Pick};
+use crate::net::{ChatCron, Repo};
+use crate::ops::data::McpRow;
 use crate::page_text::{self, PageText};
 use crate::shell::history::{PageScroll, Spot, Top};
 use crate::shell::wake::{self, Every, Scope};
 use crate::sidebar::Page;
+use crate::store::{Changed, Store};
 use crate::theme::keys;
 use crate::time::{at_time, clock_text, now_ms};
 use rules::{job_edits, job_name, parse_schedule, schedule_of};
@@ -70,10 +78,28 @@ pub struct Jobs {
     // On the open page: the name as a field, When as choices, and the parts that show all their rows.
     renaming: bool,
     when_open: bool,
-    unfolded: HashSet<&'static str>,
+    unfolded: bool,
     runs_open: HashSet<String>,
-    // A new job, until the hub copy has it.
-    draft: Option<Draft>,
+    // The window for a new one is open, with what was chosen in it and why it was not made.
+    draft: Option<Row>,
+    new_name: Field<InputState>,
+    new_prompt: Field<TextareaState>,
+    refused: Option<String>,
+    // The menu of the window that is open.
+    menu: Option<&'static str>,
+    // One that was made just now, until the hub copy has it.
+    made: Option<Row>,
+    store: Entity<Store>,
+    // How wide the page is.
+    pub room: Pixels,
+    // The checks and timers of open chats, and what a routine may use: the servers and the folders.
+    front: bool,
+    crons: Vec<ChatCron>,
+    servers: Vec<McpRow>,
+    repos: Vec<Repo>,
+    folded: HashSet<&'static str>,
+    // New words for the routine with this key, once Mordin was asked for them.
+    fix: Option<(String, Fix)>,
     // The job Delete asks about.
     deleting: Option<Row>,
     note: Option<String>,
@@ -88,11 +114,17 @@ pub struct Jobs {
     _subs: Vec<Subscription>,
 }
 
-// It goes to the hub with its first real change, and is dropped when it is left before that.
-struct Draft {
-    row: Row,
-    sent: bool,
+// What Mordin makes of a routine that failed.
+#[derive(Clone)]
+enum Fix {
+    Reads,
+    Words(String),
+    Failed(String),
 }
+
+impl EventEmitter<Open> for Jobs {}
+impl EventEmitter<OpenSession> for Jobs {}
+impl EventEmitter<AskChat> for Jobs {}
 
 #[derive(Clone, Copy)]
 enum Part {
@@ -115,21 +147,43 @@ fn obj(v: Value) -> Map<String, Value> {
 }
 
 impl Jobs {
-    pub fn new(hub: Entity<Hub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let name = cx.new(|cx| InputState::new(window, cx).placeholder("Job name"));
+    pub fn new(hub: Entity<Hub>, store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let name = cx.new(|cx| InputState::new(window, cx).placeholder("Name"));
         let prompt = cx.new(|cx| {
             TextareaState::new(window, cx)
-                .auto_grow(4, 20)
+                .auto_grow(1, 20)
                 .placeholder("List my issues that changed since yesterday and add a task for anything that needs me.")
+        });
+        let new_name = cx.new(|cx| InputState::new(window, cx).placeholder("Name, such as Watch the flour price"));
+        let new_prompt = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(4, 12)
+                .placeholder("What should it do, and what do you want to hear about?")
         });
         let time = cx.new(|cx| InputState::new(window, cx).placeholder("08:00"));
         let custom = cx.new(|cx| InputState::new(window, cx).placeholder("once 2027-01-04 09:00 or */15 8-17 * * 1-5"));
         let save_on = |ev: &InputEvent| matches!(ev, InputEvent::Blur | InputEvent::PressEnter { .. });
         let subs = vec![
             wake::on_front(cx, |j, page, cx| {
-                if page.is_some_and(|p| p != Page::Jobs) {
-                    j.leave(cx);
+                j.front = page == Some(Page::Jobs);
+                if j.front {
+                    j.load_crons(cx);
                 }
+            }),
+            cx.subscribe(&store, |j, _, changed: &Changed, cx| {
+                if changed.live && j.front {
+                    j.load_crons(cx);
+                }
+            }),
+            cx.subscribe(&new_name, |_, _, ev: &InputEvent, cx| {
+                if matches!(ev, InputEvent::Change) {
+                    cx.notify();
+                }
+            }),
+            cx.subscribe_in(&new_prompt, window, |j, _, ev: &InputEvent, window, cx| match ev {
+                InputEvent::PressEnter { secondary: true, .. } => j.make(window, cx),
+                InputEvent::Change => cx.notify(),
+                _ => {}
             }),
             cx.observe_in(&hub, window, |j, _, window, cx| {
                 j.follow(window, cx);
@@ -138,16 +192,9 @@ impl Jobs {
             }),
             cx.subscribe_in(&name, window, move |j, _, ev: &InputEvent, window, cx| {
                 if save_on(ev) {
-                    j.keep_a_name(window, cx);
                     j.save_text(cx);
-                    let entered = !matches!(ev, InputEvent::Blur);
-                    if std::mem::take(&mut j.renaming) && entered {
-                        // A new routine needs its prompt next.
-                        if j.prompt.text(cx).trim().is_empty() {
-                            j.edit_prompt(window, cx);
-                        } else {
-                            j.focus.focus(window, cx);
-                        }
+                    if std::mem::take(&mut j.renaming) && !matches!(ev, InputEvent::Blur) {
+                        j.focus.focus(window, cx);
                     }
                     cx.notify();
                 }
@@ -178,9 +225,22 @@ impl Jobs {
             custom: Field::new(custom),
             renaming: false,
             when_open: false,
-            unfolded: HashSet::new(),
+            unfolded: false,
             runs_open: HashSet::new(),
             draft: None,
+            new_name: Field::new(new_name),
+            new_prompt: Field::new(new_prompt),
+            refused: None,
+            menu: None,
+            made: None,
+            store,
+            room: px(1200.),
+            front: false,
+            crons: Vec::new(),
+            servers: Vec::new(),
+            repos: Vec::new(),
+            folded: HashSet::new(),
+            fix: None,
             deleting: None,
             note: None,
             asked: None,
@@ -221,46 +281,51 @@ impl Jobs {
 
     fn find(&self, k: &str, cx: &App) -> Option<Row> {
         let row = self.rows("jobs", cx).iter().find(|j| key(j) == k);
-        let new = self.draft.as_ref().map(|d| &d.row).filter(|j| key(j) == k);
+        let new = self.made.as_ref().filter(|j| key(j) == k);
         row.or(new).filter(|j| !deleted(j)).cloned()
     }
 
-    fn unsent(&self) -> bool {
-        self.draft.as_ref().is_some_and(|d| !d.sent)
+    fn load_crons(&mut self, cx: &mut Context<Self>) {
+        let api = self.hub.read(cx).api();
+        cx.spawn(async move |this, cx| {
+            let got = cx.background_spawn(async move { api.chat_crons() }).await;
+            let _ = this.update(cx, |j, cx| {
+                // Without an answer those that were there stay.
+                if let Ok(crons) = got
+                    && j.crons != crons
+                {
+                    j.crons = crons;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
-    // Enter over the selected name empties the field: a new routine then has the name it came with.
-    fn keep_a_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(d) = self.draft.as_ref().filter(|d| !d.sent)
-            && self.name.text(cx).trim().is_empty()
-        {
-            self.name.reset(text(&d.row, "name"), window, cx);
-        }
-    }
-
-    // Another page shows: a new routine without a change is not kept.
-    fn leave(&mut self, cx: &mut Context<Self>) {
-        if !self.unsent() {
-            return;
-        }
-        self.save(cx);
-        if self.unsent() {
-            self.drop_note();
-            (self.draft, self.open, self.renaming) = (None, None, false);
-            cx.notify();
-        }
+    // The servers and folders a routine may use, read once they are asked for.
+    fn load_uses(&mut self, cx: &mut Context<Self>) {
+        let api = self.hub.read(cx).api();
+        cx.spawn(async move |this, cx| {
+            let got = cx
+                .background_spawn(async move { (api.repos(), api.mcp_probe("", false)) })
+                .await;
+            let _ = this.update(cx, |j, cx| {
+                j.repos = got.0.unwrap_or_default();
+                j.repos.retain(|r| !r.branch.is_empty());
+                j.repos.sort_by_key(|r| r.name.to_lowercase());
+                j.servers = got.1.unwrap_or_default();
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn edit(&mut self, j: &Row, patch: Value, cx: &mut Context<Self>) {
         let (mut row, patch) = (j.clone(), obj(patch));
-        if let Some(d) = self.draft.as_mut().filter(|d| key(&d.row) == key(j)) {
-            if !d.sent && !rules::is_change(&d.row, &patch) {
-                return;
-            }
-            d.sent = true;
+        if let Some(made) = self.made.as_mut().filter(|d| key(d) == key(j)) {
             // The whole row goes along, as the hub copy may not have it yet.
-            row = edited(&d.row, &patch, now_ms());
-            d.row.clone_from(&row);
+            row = edited(made, &patch, now_ms());
+            made.clone_from(&row);
         }
         self.hub.update(cx, |h, cx| h.edit_row("jobs", row, patch, cx));
     }
@@ -292,15 +357,15 @@ impl Jobs {
             keys::leave(CONTEXT, window, cx);
         }
         self.save(cx);
-        if self.unsent() {
-            self.draft = None;
-        }
         self.drop_note();
+        self.load_uses(cx);
         self.runs_open.clear();
         // Why it failed is what one comes to read.
         let failed = rules::failed_run(j, self.rows("runs", cx), now_ms()).map(|r| text(r, "id").to_string());
-        self.runs_open.extend(failed);
-        self.unfolded.clear();
+        // Of one that worked the last run is, too.
+        let last = last_run(j, self.rows("runs", cx));
+        self.runs_open.extend(failed.or(last));
+        self.unfolded = false;
         (self.renaming, self.when_open) = (false, false);
         let (k, schedule) = (key(j), text(j, "schedule"));
         self.name.fill(format!("job:{k}:name"), text(j, "name"), window, cx);
@@ -317,11 +382,11 @@ impl Jobs {
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let rows = self.rows("jobs", cx);
         if self
-            .draft
+            .made
             .as_ref()
-            .is_some_and(|d| rows.iter().any(|j| key(j) == key(&d.row)))
+            .is_some_and(|d| rows.iter().any(|j| key(j) == key(d)))
         {
-            self.draft = None;
+            self.made = None;
         }
         let Some(j) = self.job(cx) else { return };
         let schedule = text(&j, "schedule");
@@ -367,6 +432,7 @@ impl Jobs {
         cx.notify();
     }
 
+    // Shows the days and the time under what it does.
     pub fn toggle_when(&mut self, cx: &mut Context<Self>) {
         self.save(cx);
         self.when_open = !self.when_open;
@@ -387,29 +453,16 @@ impl Jobs {
     }
 
     pub fn save(&mut self, cx: &mut Context<Self>) {
+        self.stash_new(cx);
         self.save_text(cx);
         self.save_time(cx);
         self.save_custom(cx);
-    }
-
-    pub fn add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let now = now_ms();
-        let row = rules::new_job(uuid::Uuid::new_v4().to_string(), "work", now);
-        let patch = json!({ "name": "New routine", "schedule": "weekdays 08:00", "prompt": "", "enabled": 1 });
-        let row = edited(&row, &obj(patch), now);
-        self.open_job(&row, window, cx);
-        self.draft = Some(Draft { row, sent: false });
-        self.rename(window, cx);
     }
 
     pub fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.open.is_some() {
             self.drop_note();
             self.save(cx);
-            if self.unsent() {
-                self.drop_note();
-                self.draft = None;
-            }
             self.renaming = false;
             self.open = None;
         }
@@ -419,6 +472,10 @@ impl Jobs {
     }
 
     fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.draft.is_some() {
+            self.drop_new(window, cx);
+            return;
+        }
         let typing = [
             self.prompt.input.focus_handle(cx),
             self.time.input.focus_handle(cx),
@@ -428,13 +485,71 @@ impl Jobs {
             return self.back(window, cx);
         }
         self.save(cx);
-        // Nothing was changed in a new routine, so there is no page to stay on. A time that is no time yet stays.
-        let wrong_time = |j: Row| self.time.typed(&time_of(text(&j, "schedule")), cx);
-        if self.unsent() && !self.job(cx).is_some_and(wrong_time) {
-            return self.back(window, cx);
-        }
         self.focus.focus(window, cx);
         cx.notify();
+    }
+
+    // The runs are the hub's, so Stop asks it. The run then says that it was stopped.
+    pub fn stop(&mut self, j: &Row, cx: &mut Context<Self>) {
+        let api = self.hub.read(cx).api();
+        let (profile, id) = (text(j, "profile").to_owned(), text(j, "id").to_owned());
+        cx.spawn(async move |this, cx| {
+            let got = cx.background_spawn(async move { api.job_stop(&profile, &id) }).await;
+            let _ = this.update(cx, |p, cx| {
+                if let Err(e) = got {
+                    p.say(format!("Not stopped: {e}"), None, cx);
+                }
+                p.hub.update(cx, |h, cx| h.sync(cx));
+            });
+        })
+        .detach();
+    }
+
+    // Asks for new words after a failure.
+    fn ask_fix(&mut self, j: &Row, cx: &mut Context<Self>) {
+        self.save_text(cx);
+        let k = key(j);
+        self.fix = Some((k.clone(), Fix::Reads));
+        let api = self.hub.read(cx).api();
+        let (profile, id) = (text(j, "profile").to_owned(), text(j, "id").to_owned());
+        cx.spawn(async move |this, cx| {
+            let got = cx.background_spawn(async move { api.job_fix(&profile, &id) }).await;
+            let _ = this.update(cx, |p, cx| {
+                // Another routine may have been asked about since.
+                if p.fix.as_ref().is_some_and(|(of, _)| *of == k) {
+                    let fix = match got {
+                        Ok(words) if !words.is_empty() => Fix::Words(words),
+                        Ok(_) => Fix::Failed("Mordin found no better words".into()),
+                        Err(e) => Fix::Failed(e),
+                    };
+                    p.fix = Some((k, fix));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    // Takes the new words and runs it with them.
+    fn use_fix(&mut self, j: &Row, words: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.fix = None;
+        self.edit(j, json!({ "prompt": words }), cx);
+        self.prompt.put(words, text(j, "prompt"), window, cx);
+        let mut row = j.clone();
+        row.insert("prompt".into(), json!(words));
+        self.run_now(&row, cx);
+    }
+
+    // A session about the last run.
+    fn ask_last(&mut self, j: &Row, cx: &mut Context<Self>) {
+        let runs = rules::runs_of(self.rows("runs", cx), j);
+        let Some(run) = runs.first() else { return };
+        cx.emit(AskChat {
+            text: rules::run_ask(&job_name(j), run),
+            profile: text(j, "profile").to_owned(),
+            id: None,
+        });
     }
 
     fn save_text(&mut self, cx: &mut Context<Self>) {
@@ -530,10 +645,7 @@ impl Jobs {
         self.asked = Some((key(j), last));
     }
 
-    pub fn ask_delete(&mut self, j: &Row, window: &mut Window, cx: &mut Context<Self>) {
-        if self.unsent() {
-            return self.back(window, cx);
-        }
+    pub fn ask_delete(&mut self, j: &Row, cx: &mut Context<Self>) {
         self.deleting = Some(j.clone());
         cx.notify();
     }
@@ -561,11 +673,6 @@ impl Jobs {
             self.open = None;
             self.focus.focus(window, cx);
         }
-    }
-
-    pub fn show_all(&mut self, part: &'static str, cx: &mut Context<Self>) {
-        self.unfolded.insert(part);
-        cx.notify();
     }
 
     pub fn toggle_run(&mut self, id: String, cx: &mut Context<Self>) {
@@ -657,6 +764,6 @@ impl Jobs {
                 "tasks": rules::tasks_of(self.rows("items", cx), &j).len(),
             })
         });
-        json!({ "jobs": jobs, "open": open, "note": self.note })
+        json!({ "jobs": jobs, "open": open, "note": self.note, "new": self.draft.is_some(), "crons": self.crons.len() })
     }
 }
