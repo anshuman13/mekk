@@ -10,7 +10,7 @@ use super::{Back, Forward, NewTab, ReopenTab, ToggleSidebar, frames};
 use crate::sidebar::{W, list_w, parts};
 use crate::theme::kit::Tip as _;
 use crate::theme::menu::{self, Entry};
-use crate::theme::{Colors, Theme, kit, tokens};
+use crate::theme::{Colors, Theme, file_icon, kit, tokens};
 
 pub const H: Pixels = px(42.);
 // Where the traffic lights sit, centred in the row.
@@ -132,6 +132,7 @@ impl TitleBar {
         });
         let lead = match look.state {
             Some(state) => parts::sign(state, c),
+            None if look.icon == "file" => file_icon::icon(&look.name, false, false),
             None => parts::icon(look.icon, tokens::ICON, ink),
         };
         let tab = div()

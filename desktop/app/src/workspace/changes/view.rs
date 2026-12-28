@@ -18,7 +18,7 @@ use crate::theme::dialog::Dialog;
 use crate::theme::in_view::rows_in_view;
 use crate::theme::menu::{self, Entry};
 use crate::theme::press::on;
-use crate::theme::{Colors, Theme, dialog, kit, nothing, tokens};
+use crate::theme::{Colors, Theme, dialog, file_icon, kit, nothing, tokens};
 
 const LIST_W: Pixels = px(368.);
 const ROW_H: Pixels = tokens::H_CONTROL;
@@ -612,7 +612,7 @@ impl Changes {
                 kit::at(d, Some(&self.focus), c)
             })
             .hover(move |d| d.bg(ground))
-            .child(kit::icon("file", tokens::ICON, c.fg_muted).flex_none())
+            .child(file_icon::icon(name, false, false))
             .child(
                 div()
                     // A long name leaves room for the folder that tells it from its twin.

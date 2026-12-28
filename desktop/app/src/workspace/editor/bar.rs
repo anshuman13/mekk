@@ -9,7 +9,7 @@ use super::blocks::BlockAction;
 use super::{Doc, Editor, FormatDocument, GoToLine, Save, SplitEditor, csv, is_doc};
 use crate::diff::{DiffMode, counts};
 use crate::theme::menu::{self, Entry};
-use crate::theme::{Theme, kit, tokens};
+use crate::theme::{Theme, file_icon, kit, tokens};
 
 type Run = fn(&mut Editor, &mut Window, &mut Context<Editor>);
 
@@ -200,7 +200,7 @@ impl Editor {
                 .text_size(tokens::TEXT_META)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(color)
-                .child(kit::icon("file", tokens::ICON, c.fg_muted))
+                .child(file_icon::icon(&name, false, false))
                 .child(kit::cut(name).flex_1().min_w_0())
                 .child(close),
         )

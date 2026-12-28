@@ -339,7 +339,7 @@ pub fn file(
     let (folder, name) = shown.rsplit_once('/').unwrap_or(("", shown));
     let (store, path) = (store.clone(), path.to_owned());
     let row = kit::row(ElementId::Name(format!("file-{key}").into()), c)
-        .child(icon("file", tokens::ICON_ROW, c.fg_muted))
+        .child(file_icon::icon(name, false, false))
         .child(kit::lines(name.to_owned(), Some(folder.to_owned()), c))
         .child(kit::meta("Open", c.accent))
         .on_click(move |_, _, cx| {

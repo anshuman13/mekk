@@ -20,7 +20,7 @@ use super::{
 use crate::net::{Api, GraphCommit, NO_ANSWER, NO_SERVER, TreeEntry};
 use crate::settings::prefs::Prefs;
 use crate::theme::press::on;
-use crate::theme::{Colors, Theme, dialog, kit, tokens};
+use crate::theme::{Colors, Theme, dialog, file_icon, kit, tokens};
 
 // A repo with up to this many files and folders at its top opens with those folders unfolded.
 const FEW: usize = 8;
@@ -727,7 +727,7 @@ impl Explorer {
                 }
             }))
             .child(arrow(None, c))
-            .child(kit::icon(if dir { "folder" } else { "file" }, tokens::ICON, c.fg_muted).flex_none())
+            .child(file_icon::icon("", dir, false))
             .child(name)
             .into_any_element()
     }
@@ -754,7 +754,7 @@ impl Explorer {
                 false => d.hover(move |d| d.bg(hover)),
             })
             .child(arrow(row.dir.then_some(open), c))
-            .child(kit::icon(if row.dir { "folder" } else { "file" }, tokens::ICON, c.fg_muted).flex_none())
+            .child(file_icon::icon(&row.name, row.dir, open))
             .child(kit::cut(row.name.clone()).min_w_0().text_color(color))
             .children(folder.map(|f| {
                 div()

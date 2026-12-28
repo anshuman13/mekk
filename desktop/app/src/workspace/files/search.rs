@@ -18,7 +18,7 @@ use crate::page_text::PageText;
 use crate::shell::{FindInChat, ReplaceInFiles};
 use crate::theme::kit::Tip as _;
 use crate::theme::menu::{self, Entry};
-use crate::theme::{Theme, keys, kit, tokens};
+use crate::theme::{Theme, file_icon, keys, kit, tokens};
 
 #[cfg(test)]
 #[path = "search_tests.rs"]
@@ -361,7 +361,7 @@ impl Render for Search {
                         tokens::ICON_SMALL,
                         c.fg_muted,
                     ))
-                    .child(icon("file", c.fg_muted))
+                    .child(file_icon::icon(name, false, false))
                     .child(
                         div()
                             .flex_none()

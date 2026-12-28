@@ -10,7 +10,7 @@ use gpui_kit::*;
 use super::rules::{Cell, InlineRow, Line, Mark, folded, inline_changed, inline_rows, patch_rows};
 use super::view::{Code, DiffMode, Ink, line, row, tint};
 use crate::settings::prefs::Prefs;
-use crate::theme::{Colors, Theme, kit, tokens};
+use crate::theme::{Colors, Theme, file_icon, kit, tokens};
 use crate::workspace::editor::{code_lang, grammar};
 
 pub const HEAD_H: Pixels = px(36.);
@@ -629,7 +629,7 @@ pub fn card_head(path: &str, add: usize, del: usize, c: &Colors) -> Div {
         .rounded_t(tokens::R_CONTROL)
         .bg(c.surf_card)
         .text_size(tokens::TEXT_META)
-        .child(kit::icon("file", tokens::ICON, c.fg_muted).flex_none())
+        .child(file_icon::icon(name, false, false))
         .child(
             div()
                 .flex_none()
