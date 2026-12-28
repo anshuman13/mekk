@@ -150,6 +150,15 @@ impl TitleBar {
             .when(!on, |d| d.hover(move |d| d.bg(hover)))
             .child(lead.flex_none())
             .children((!pinned).then(|| kit::cut(look.name.clone()).flex_1().min_w_0()))
+            .when(look.unsaved, |d| {
+                d.child(
+                    div()
+                        .id(("tab-unsaved", i))
+                        .flex_none()
+                        .aria_label("Not saved")
+                        .child(parts::icon("circle-filled", tokens::ICON_SMALL, ink)),
+                )
+            })
             .when(pinned, |d| d.tip(look.name.clone()))
             .children(close)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

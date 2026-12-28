@@ -207,12 +207,12 @@ catch up once when it shows again; a test fails on a repeating timer or animatio
 inline and split diff views), `workspace/files/`
 (the Files and Search pages: explorer tree with create, rename or move and delete, ⌘P switcher with fuzzy match,
 ⇧⌘F search with replace using JS replacement rules), `workspace/editor/` (gpui-component's code editor with
-tree-sitter grammars per language, tabs, ⌘\ split sharing one buffer, ⌘S save with the read's mtime
+tree-sitter grammars per language, each open file a tab of the window, ⌘\ split sharing one buffer, ⌘S save with the read's mtime
 and What differs when a chat wrote in the same file, ⌘F and ⌥⌘F find and replace, ⌃G go to line, hot exit of tabs and unsaved text in
 `gpui-editor.json`, TypeScript and Python language features over `/api/ts` attached as gpui-component providers in
 `language.rs`, change markers and caret-line blame in `gutter.rs` and `marks.rs`, and the diff modes with block Put in,
 Leave out and Revert in `blocks.rs`), `workspace/changes/` (the Source Control page and the history graph with compare,
-lanes in `lanes.rs`), `workspace/terminal/` (the ⌘J panel: an `alacritty_terminal` grid per
+lanes in `lanes.rs`), `workspace/terminal/` (the ⌘J page: an `alacritty_terminal` grid per
 `/api/terms` terminal painted on a canvas, plus run-in-terminal), `hub/` (the local Mordin copy as a GPUI entity: opens
 `assistant.db` in the app data folder, keeps the shown rows per synced table and syncs through
 `/api/assistant/sync` once a minute in the active window and after each edit; `hub/home/` the Home page, `hub/tasks/` the Tasks page, `hub/meetings/` the Meetings pages, `hub/wiki/` the Library (index, page, Review), `hub/board/` the Board, `hub/jobs/` Routines, `hub/search/` Mordin's Search page, `hub/ask/` the conversation with Mordin, `hub/rows.rs` shared row helpers, `hub/plan.rs` the day planner, `hub/undo.rs` the note with Undo and the edits it takes back, `theme/menu.rs` the row menu,

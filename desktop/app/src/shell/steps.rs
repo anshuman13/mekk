@@ -22,7 +22,7 @@ impl Shell {
             None
         };
         let spot = match page {
-            Page::Chat => Spot::default(),
+            Page::Chat | Page::Terminal => Spot::default(),
             Page::Files | Page::Search | Page::Changes => {
                 let workspace = self.workspace.read(cx);
                 if chat.as_deref() != Some(workspace.chat()) {
@@ -73,7 +73,7 @@ impl Shell {
     fn go_to(&mut self, place: &Place, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let spot = &place.spot;
         match place.page {
-            Page::Chat => true,
+            Page::Chat | Page::Terminal => true,
             Page::Files | Page::Search | Page::Changes => self.workspace.update(cx, |w, cx| w.go_to(spot, window, cx)),
             Page::Home | Page::Needs => self.home.update(cx, |p, cx| p.go_to(spot, window, cx)),
             Page::Mordin => true,

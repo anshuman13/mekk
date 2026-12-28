@@ -6,6 +6,7 @@ use gpui_kit::*;
 
 use super::gutter::{ChangeKind, ChangeRange, UNCOMMITTED, change_ranges, disk_lines, inline_label, line_hash};
 use super::{Editor, fetch};
+use crate::diff::{Mark, file_diff};
 use crate::theme::Theme;
 
 fn decorations(s: &EditorState, ranges: &[ChangeRange], cx: &App) -> Vec<GutterDecoration> {
@@ -56,14 +57,21 @@ impl Editor {
                 return;
             };
             let sent = text.clone();
-            let (ranges, to_disk) = cx
+            let (ranges, to_disk, counts) = cx
                 .background_spawn(async move {
                     let ranges = if head.is_empty() {
                         vec![]
                     } else {
                         change_ranges(&head, &sent)
                     };
-                    (ranges, disk_lines(&disk, &sent))
+                    let counts = if head.is_empty() {
+                        (0, 0)
+                    } else {
+                        let lines = file_diff(&head, &sent);
+                        let of = |mark| lines.iter().filter(|(m, _)| *m == mark).count();
+                        (of(Mark::Add), of(Mark::Del))
+                    };
+                    (ranges, disk_lines(&disk, &sent), counts)
                 })
                 .await;
             let _ = this.update(cx, |e, cx| {
@@ -74,6 +82,7 @@ impl Editor {
                     return;
                 }
                 doc.to_disk = to_disk;
+                doc.counts = counts;
                 let other = doc.ranges != ranges;
                 doc.ranges = ranges;
                 e.color_marks(&key, cx);
@@ -108,6 +117,13 @@ impl Editor {
             doc.lines[group] = line;
             cx.notify();
         }
+    }
+
+    // Where the caret is.
+    pub(super) fn caret_text(&self, g: usize, cx: &App) -> Option<String> {
+        let doc = self.docs.get(self.groups[g].shown()?)?;
+        let at = doc.views[g].as_ref()?.read(cx).cursor_position();
+        Some(format!("Line {}, {}", at.line + 1, at.character + 1))
     }
 
     // The blame text of the caret's line in group `g`, once the file's blame and line map are in.

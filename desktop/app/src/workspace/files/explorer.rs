@@ -1,28 +1,33 @@
-// The Explorer pane: the chat folder as a tree (folders open on click and load on first open,
-// files open in the editor, git changes tinted), then the Outline and Timeline folds. The Files header creates,
-// renames (a new folder in the path moves it) and deletes (to the trash) the selected entry.
+// The file list: the chat folder as a tree (folders open on click and load on first open, files open beside it, a changed
+// name is yellow and a new one green), and in its place the files whose name has the words of the field. It creates, renames
+// (a new folder in the path moves it) and deletes (to the trash). Only the rows in view are drawn.
 use crate::page_text::PageText;
-use crate::theme::kit::Tip as _;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::theme::menu::{self, Entry};
 use gpui_kit::component::Sizable;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use tilework_gpui::{Button, Modal};
 
 use super::{
-    FilesShown, OpenFile, PreviewFile, TREE, TreeRow, change_word, changed_rows, fetch, join, moved_path, outline,
+    FilesShown, OpenFile, PreviewFile, TREE, TreeRow, best_matches, changed_rows, fetch, join, moved_path, page,
     parent_of, tree_rows,
 };
-use crate::net::{Api, GraphCommit, NO_ANSWER, NO_SERVER, NetResult, TreeEntry, has_language};
+use crate::net::{Api, GraphCommit, NO_ANSWER, NO_SERVER, TreeEntry};
 use crate::settings::prefs::Prefs;
-use crate::sidebar::parts;
-use crate::theme::{Theme, dialog, file_icon, kit, tokens};
+use crate::theme::press::on;
+use crate::theme::{Colors, Theme, dialog, kit, tokens};
 
 // A repo with up to this many files and folders at its top opens with those folders unfolded.
 const FEW: usize = 8;
+// The names a search shows at most.
+const FOUND: usize = 200;
+// The arrow, the icon and the name start this far in, and each folder deeper one step more.
+const INDENT: Pixels = tokens::SPACE_12;
 
 #[derive(Debug, Clone, PartialEq)]
 enum Edit {
@@ -54,21 +59,23 @@ pub struct Explorer {
     project: String,
     files_shown: FilesShown,
     pub focus: FocusHandle,
-    branch: String,
     changed: HashMap<String, String>,
-    // The Outline and Timeline folds.
-    folds: [bool; 2],
-    // The shown file's Outline symbols and Timeline commits, and the file each was loaded for.
-    symbols: Vec<outline::Symbol>,
-    commits: Vec<GraphCommit>,
-    loaded: [String; 2],
-    // Why the Outline or the Timeline did not load.
-    unfolded: [Option<String>; 2],
+    // The open files with text that is not saved.
+    pub unsaved: HashSet<String>,
+    // The words of the field over the tree, and the files that have them once they are found.
+    find: Entity<InputState>,
+    found: Option<Vec<TreeRow>>,
+    // Every file of the folder, read when the field is used or no file is open.
+    files: Option<Arc<Vec<String>>>,
+    finding: Option<Task<()>>,
     // The shown file's row is scrolled to once its folders are listed.
     reveal: bool,
     scroll: UniformListScrollHandle,
-    _sub: Subscription,
+    _subs: [Subscription; 2],
 }
+
+// What an entry of a menu does with the selected file.
+pub type Act = fn(&mut Explorer, &mut Window, &mut Context<Explorer>);
 
 impl Explorer {
     // What a chat reads of it: the folder and the file or folder you selected.
@@ -118,6 +125,12 @@ impl Explorer {
                 e.submit(cx);
             }
         });
+        let find = cx.new(|cx| InputState::new(window, cx).placeholder("Find a file by name"));
+        let typed = cx.subscribe(&find, |e, _, ev: &InputEvent, cx| match ev {
+            InputEvent::Change => e.search(cx),
+            InputEvent::Focus => e.read_files(cx),
+            _ => {}
+        });
         Self {
             api,
             chat: String::new(),
@@ -138,16 +151,15 @@ impl Explorer {
             project: String::new(),
             files_shown: FilesShown::default(),
             focus: cx.focus_handle(),
-            branch: String::new(),
             changed: HashMap::new(),
-            folds: [false, false],
-            symbols: vec![],
-            commits: vec![],
-            loaded: [String::new(), String::new()],
-            unfolded: [None, None],
+            unsaved: HashSet::new(),
+            find,
+            found: None,
+            files: None,
+            finding: None,
             reveal: false,
             scroll: UniformListScrollHandle::new(),
-            _sub: sub,
+            _subs: [sub, typed],
         }
     }
 
@@ -182,67 +194,75 @@ impl Explorer {
             self.reveal = true;
             self.relist(cx);
         }
-        self.load_folds(cx);
         cx.notify();
     }
 
-    // Loads the open Outline and Timeline for the shown file when they were loaded for another one.
-    fn load_folds(&mut self, cx: &mut Context<Self>) {
-        let Some(path) = self.shown.clone() else {
-            return;
-        };
+    pub fn set_unsaved(&mut self, unsaved: HashSet<String>, cx: &mut Context<Self>) {
+        if self.unsaved != unsaved {
+            self.unsaved = unsaved;
+            cx.notify();
+        }
+    }
+
+    // Reads the names of all files, for the field and for their count.
+    pub fn read_files(&mut self, cx: &mut Context<Self>) {
         if self.chat.is_empty() {
             return;
         }
-        if self.folds[0] && self.loaded[0] != path {
-            self.loaded[0] = path.clone();
-            let (api, chat, p, at) = (self.api.clone(), self.chat.clone(), path.clone(), path.clone());
-            fetch(
-                cx,
-                move || -> NetResult<Vec<outline::Symbol>> {
-                    let file = api.read_file(&chat, &p)?;
-                    if outline::has_markdown(&p) {
-                        return Ok(outline::markdown(&file.content));
-                    }
-                    if has_language(&p)
-                        && let Ok(r) = api.ts(&chat, &p, &file.content, "navtree", 0)
-                    {
-                        return Ok(r
-                            .symbols
-                            .unwrap_or_default()
-                            .into_iter()
-                            .map(|s| outline::Symbol {
-                                icon: outline::kind_icon(&s.kind),
-                                name: s.name,
-                                line: s.line,
-                                depth: s.depth,
-                            })
-                            .collect());
-                    }
-                    Ok(outline::scan(&file.content))
-                },
-                move |e, symbols, cx| {
-                    if e.loaded[0] == at {
-                        (e.symbols, e.unfolded[0]) = or_why(symbols);
-                        cx.notify();
-                    }
-                },
-            );
+        let (api, chat, of) = (self.api.clone(), self.chat.clone(), self.chat.clone());
+        fetch(
+            cx,
+            move || api.files(&chat),
+            move |e, r, cx| {
+                if e.chat != of {
+                    return;
+                }
+                match r {
+                    Ok(files) => e.files = Some(Arc::new(files)),
+                    Err(err) => e.unread = Some(err.to_string()),
+                }
+                e.search(cx);
+            },
+        );
+    }
+
+    // How many files the folder has, once they are read.
+    pub fn count(&self) -> Option<usize> {
+        self.files.as_ref().map(|f| f.len())
+    }
+
+    // Finds the names off the main thread: a big folder has tens of thousands of them.
+    fn search(&mut self, cx: &mut Context<Self>) {
+        cx.notify();
+        let words = self.find.read(cx).value().trim().to_owned();
+        if words.is_empty() {
+            (self.found, self.finding) = (None, None);
+            return;
         }
-        if self.folds[1] && self.loaded[1] != path {
-            self.loaded[1] = path.clone();
-            let (api, chat, p) = (self.api.clone(), self.chat.clone(), path.clone());
-            fetch(
-                cx,
-                move || api.file_log(&chat, &p, 50).map(|g| g.commits),
-                move |e, commits, cx| {
-                    if e.loaded[1] == path {
-                        (e.commits, e.unfolded[1]) = or_why(commits);
-                        cx.notify();
-                    }
-                },
-            );
-        }
+        let Some(files) = self.files.clone() else { return };
+        let work = cx.background_spawn(async move {
+            let row = |path: &str| TreeRow {
+                path: path.to_owned(),
+                name: path.rsplit('/').next().unwrap_or(path).to_owned(),
+                dir: false,
+                depth: 0,
+            };
+            let found = best_matches(&files, &words, FOUND);
+            found.into_iter().map(|(path, _)| row(path)).collect::<Vec<_>>()
+        });
+        self.finding = Some(cx.spawn(async move |e, cx| {
+            let found = work.await;
+            let _ = e.update(cx, |e, cx| {
+                e.found = Some(found);
+                e.scroll.scroll_to_item(0, ScrollStrategy::Top);
+                cx.notify();
+            });
+        }));
+    }
+
+    // The rows that show: what was found, else the tree.
+    fn listed(&self) -> &[TreeRow] {
+        self.found.as_deref().unwrap_or(&self.rows)
     }
 
     pub fn load_git(&mut self, cx: &mut Context<Self>) {
@@ -255,7 +275,6 @@ impl Explorer {
             move || api.git_status(&chat),
             |e, r, cx| {
                 if let Ok(st) = r {
-                    e.branch = st.branch;
                     e.changed = st.files.into_iter().map(|f| (f.path, f.status)).collect();
                     e.relist(cx);
                 }
@@ -263,7 +282,7 @@ impl Explorer {
         );
     }
 
-    fn copy_path(&self, path: &str, absolute: bool, cx: &mut Context<Self>) {
+    pub fn copy_path(&self, path: &str, absolute: bool, cx: &mut Context<Self>) {
         let text = if absolute {
             join(&self.cwd, path)
         } else {
@@ -307,13 +326,13 @@ impl Explorer {
         let at = self
             .selected
             .as_ref()
-            .and_then(|s| self.rows.iter().position(|r| &r.path == s));
+            .and_then(|s| self.listed().iter().position(|r| &r.path == s));
         let to = match at {
             Some(i) if down => i + 1,
             Some(i) => i.saturating_sub(1),
             None => 0,
         };
-        if let Some(path) = self.rows.get(to).map(|r| r.path.clone()) {
+        if let Some(path) = self.listed().get(to).map(|r| r.path.clone()) {
             self.pick(path, cx);
         }
     }
@@ -355,15 +374,6 @@ impl Explorer {
         self.relist(cx);
     }
 
-    // The git letter of a file, or of a folder holding changes ("" then, tint only).
-    fn change(&self, row: &TreeRow) -> Option<&str> {
-        if row.dir {
-            let prefix = format!("{}/", row.path);
-            return self.changed.keys().any(|p| p.starts_with(&prefix)).then_some("");
-        }
-        self.changed.get(&row.path).map(String::as_str)
-    }
-
     pub fn set_chat(&mut self, chat: &str, cx: &mut Context<Self>) {
         self.chat = chat.to_owned();
         self.dirs.clear();
@@ -374,6 +384,9 @@ impl Explorer {
         self.confirm_delete = false;
         self.edit = None;
         self.unread = None;
+        self.files = None;
+        self.found = None;
+        self.finding = None;
         self.changed.clear();
         self.relist(cx);
         self.load_git(cx);
@@ -389,8 +402,10 @@ impl Explorer {
             self.load(p, cx);
         }
         self.load_git(cx);
-        self.loaded = Default::default();
-        self.load_folds(cx);
+        // The names are read again when they are used the next time.
+        if self.files.is_some() {
+            self.read_files(cx);
+        }
     }
 
     fn load(&mut self, path: String, cx: &mut Context<Self>) {
@@ -456,7 +471,7 @@ impl Explorer {
             && let Some(i) = self
                 .selected
                 .as_ref()
-                .and_then(|s| self.rows.iter().position(|r| &r.path == s))
+                .and_then(|s| self.listed().iter().position(|r| &r.path == s))
         {
             self.reveal = false;
             self.scroll.scroll_to_item(i, ScrollStrategy::Nearest);
@@ -487,7 +502,10 @@ impl Explorer {
             }
             self.relist(cx);
         } else if preview {
-            cx.emit(PreviewFile(row.path.clone()));
+            cx.emit(PreviewFile {
+                path: row.path.clone(),
+                line: None,
+            });
             cx.notify();
         } else {
             cx.emit(OpenFile {
@@ -501,7 +519,7 @@ impl Explorer {
     fn selected_row(&self) -> Option<&TreeRow> {
         self.selected
             .as_ref()
-            .and_then(|s| self.rows.iter().find(|r| &r.path == s))
+            .and_then(|s| self.listed().iter().find(|r| &r.path == s))
     }
 
     fn start(&mut self, edit: Edit, window: &mut Window, cx: &mut Context<Self>) {
@@ -518,19 +536,36 @@ impl Explorer {
         cx.notify();
     }
 
-    fn create(&mut self, dir: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn create(&mut self, dir: bool, window: &mut Window, cx: &mut Context<Self>) {
         let parent = match self.selected_row() {
             Some(r) if r.dir => r.path.clone(),
             Some(r) => parent_of(&r.path).to_owned(),
             None => String::new(),
         };
+        // The new row stands in the tree.
+        self.find.update(cx, |f, cx| f.set_value("", window, cx));
+        self.found = None;
         if !parent.is_empty() {
             self.expanded.insert(parent.clone());
+            self.relist(cx);
         }
+        let at = self.new_at(&parent);
+        self.scroll.scroll_to_item(at, ScrollStrategy::Nearest);
         self.start(Edit::Create { parent, dir }, window, cx);
     }
 
-    fn rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    // The place in the list of the row a new file is named in: the first one of its folder.
+    fn new_at(&self, parent: &str) -> usize {
+        self.rows.iter().position(|r| r.path == parent).map_or(0, |i| i + 1)
+    }
+
+    // The file or folder a menu was opened for.
+    pub fn act_on(&mut self, path: &str, act: Act, window: &mut Window, cx: &mut Context<Self>) {
+        self.selected = Some(path.to_owned());
+        act(self, window, cx);
+    }
+
+    pub fn rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(from) = self.selected.clone() {
             self.start(Edit::Rename { from }, window, cx);
         }
@@ -605,7 +640,7 @@ impl Explorer {
     }
 
     // Asks first; the dialog's button is `delete_now`.
-    fn delete(&mut self, cx: &mut Context<Self>) {
+    pub fn delete(&mut self, cx: &mut Context<Self>) {
         self.confirm_delete = self.selected.is_some();
         cx.notify();
     }
@@ -642,355 +677,271 @@ impl Explorer {
     }
 }
 
-impl Render for Explorer {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let c = Theme::of(cx).c;
-        let this = cx.entity();
-        let has_sel = self.selected.is_some();
-        let keys = self.focus.is_focused(window);
-        let icon = |name: &str, color: Hsla| kit::icon(name, tokens::ICON_ROW, color);
-        let act = |id: &'static str, name: &'static str, tip: &'static str| parts::act(id, name, &c).tip(tip);
-        let header = |id: &'static str, label: &'static str, fold: Option<(usize, bool)>| {
-            parts::section(id, label, fold.map(|(_, open)| open), &c)
-                .group(id)
-                .when_some(fold, |d, (i, _)| {
-                    d.on_click(cx.listener(move |e, _, _, cx| {
-                        e.folds[i] = !e.folds[i];
-                        e.load_folds(cx);
-                        cx.notify();
-                    }))
-                })
-        };
-
-        // Files: header, repo row, the inline field, the tree.
-        let files_header = header("files-header", "Files", None).child(
-            div()
-                .flex()
-                .invisible()
-                .group_hover("files-header", |s| s.visible())
-                .child(
-                    act("new-file", "new-file", "New file").on_click(cx.listener(|e, _, w, cx| e.create(false, w, cx))),
-                )
-                .child(
-                    act("new-folder", "new-folder", "New folder")
-                        .on_click(cx.listener(|e, _, w, cx| e.create(true, w, cx))),
-                )
-                .when(has_sel, |d| {
-                    d.child(act("rename", "edit", "Rename").on_click(cx.listener(|e, _, w, cx| e.rename(w, cx))))
-                        .child(act("delete", "trash", "Delete").on_click(cx.listener(|e, _, _, cx| e.delete(cx))))
-                })
-                .child(act("refresh", "refresh", "Refresh").on_click(cx.listener(|e, _, _, cx| e.refresh(cx))))
-                .child(
-                    act("collapse", "collapse-all", "Collapse all")
-                        .on_click(cx.listener(|e, _, _, cx| e.collapse_all(cx))),
-                ),
-        );
-        let repo = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(tokens::SPACE_6)
-            .h(tokens::H_CONTROL)
-            .px(tokens::SPACE_12)
-            .child(icon("repo", c.fg_muted))
-            .child(div().text_color(c.fg).child(self.root.clone()))
-            .child(
-                div()
-                    .flex_1()
-                    .text_size(tokens::TEXT_SMALL)
-                    .text_color(c.fg_muted)
-                    .child(self.branch.clone()),
-            );
-        let entries = FilesShown::ALL.map(|shown| {
-            let this = this.clone();
+impl Explorer {
+    // Files or Search, and at their end which files show and what can be made.
+    fn bar(&self, cx: &Context<Self>) -> Div {
+        let me = cx.entity();
+        let shown = FilesShown::ALL.map(|shown| {
+            let me = me.clone();
             Entry::new(shown.label(), "", move |_, cx| {
-                this.update(cx, |e, cx| e.show_files(shown, cx));
+                me.update(cx, |e, cx| e.show_files(shown, cx));
             })
             .on(shown == self.files_shown)
         });
-        let narrowed = self.files_shown != FilesShown::Every;
-        let repo = repo.child(menu::filter_on("ex-filter", narrowed, entries.to_vec()));
-        let chosen = narrowed.then(|| {
-            div()
-                .flex_none()
-                .px(tokens::SPACE_12)
-                .pb(tokens::SPACE_4)
-                .text_size(tokens::TEXT_SMALL)
-                .text_color(c.fg_muted)
-                .child(self.files_shown.label())
-        });
-        let nothing = (self.files_shown == FilesShown::Changed && self.rows.is_empty()).then(|| {
-            let every = kit::button("ex-every", "Show every file", &c)
-                .on_click(cx.listener(|e, _, _, cx| e.show_files(FilesShown::Every, cx)));
-            div()
-                .flex()
-                .flex_col()
-                .flex_none()
-                .items_start()
-                .gap(tokens::SPACE_8)
-                .px(tokens::SPACE_12)
-                .py(tokens::SPACE_8)
-                .child("Nothing has changed")
-                .child(every)
-        });
-        let editing = self.edit.as_ref().map(|edit| {
-            let label = match edit {
-                Edit::Create { dir: true, parent } => format!("New folder in {}", shown_dir(parent)),
-                Edit::Create { dir: false, parent } => format!("New file in {}", shown_dir(parent)),
-                Edit::Rename { .. } => "Rename or move to".to_string(),
-            };
-            div()
-                .flex()
-                .flex_col()
-                .gap(tokens::SPACE_4)
-                .px(tokens::SPACE_12)
-                .pb(tokens::SPACE_4)
-                .capture_key_down(cx.listener(|e, ev: &KeyDownEvent, _, cx| {
-                    if ev.keystroke.key == "escape" {
-                        e.cancel(cx);
-                        cx.stop_propagation();
-                    }
-                }))
-                .child(div().text_size(tokens::TEXT_META).text_color(c.fg_muted).child(label))
-                .child(Input::new(&self.input).small())
-        });
-        let only_changed = self.files_shown == FilesShown::Changed;
-        let rows: Vec<(TreeRow, Option<String>, bool)> = self
-            .rows
-            .iter()
-            .map(|r| {
-                (
-                    r.clone(),
-                    self.change(r).map(str::to_owned),
-                    only_changed || self.expanded.contains(&r.path),
-                )
-            })
-            .collect();
-        let selected = self.selected.clone();
-        let tree = uniform_list("explorer-rows", rows.len(), move |range, _, _| {
-            range
-                .map(|i| {
-                    let (row, change, open) = rows[i].clone();
-                    let on = selected.as_deref() == Some(row.path.as_str());
-                    let this = this.clone();
-                    let tint = change.as_ref().map(|s| match s.as_str() {
-                        "?" | "A" | "U" => c.ok,
-                        "D" => c.err,
-                        _ => c.modified,
-                    });
-                    let letter = change.filter(|s| !s.is_empty()).map(|s| match s.as_str() {
-                        _ if only_changed => change_word(&s).to_owned(),
-                        "?" => "U".to_owned(),
-                        _ => s,
-                    });
-                    let line = div()
-                        .id(ElementId::Name(row.path.clone().into()))
-                        .flex()
-                        .w_full()
-                        .items_center()
-                        .h(tokens::H_TREE)
-                        .pl(tokens::SPACE_12 + tokens::SPACE_8 * row.depth as f32)
-                        .pr(tokens::SPACE_12)
-                        .whitespace_nowrap()
-                        .cursor_pointer()
-                        .when(on, |d| kit::picked(d, keys, &c))
-                        .when(!on, |d| d.hover(|d| d.bg(c.list_hover)))
-                        .child(div().flex().flex_none().w(tokens::ICON_ROW).when(row.dir, |d| {
-                            d.child(icon(if open { "chevron-down" } else { "chevron-right" }, c.fg))
-                        }))
-                        .child(file_icon::icon(&row.name, row.dir, open))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .pl(tokens::SPACE_6)
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .text_color(tint.unwrap_or(c.fg))
-                                .child(row.name.clone()),
-                        )
-                        .children(letter.map(|l| {
-                            div()
-                                .pl(tokens::SPACE_4)
-                                .text_size(tokens::TEXT_META)
-                                .text_color(tint.unwrap_or(c.fg))
-                                .child(l)
-                        }))
-                        .on_click({
-                            let (this, row) = (this.clone(), row.clone());
-                            move |ev: &ClickEvent, window, cx| {
-                                this.update(cx, |e, cx| {
-                                    e.focus.focus(window, cx);
-                                    e.click(&row, ev.click_count() < 2, cx)
-                                })
-                            }
-                        });
-                    type Act = fn(&mut Explorer, &mut Window, &mut Context<Explorer>);
-                    let entry = |label: &'static str, act: Act| {
-                        let (this, path) = (this.clone(), row.path.clone());
-                        Entry::new(label, "", move |window, cx| {
-                            this.update(cx, |e, cx| {
-                                e.selected = Some(path.clone());
-                                act(e, window, cx);
-                            });
-                        })
-                    };
-                    let entries = vec![
-                        entry("New File...", |e, w, cx| e.create(false, w, cx)),
-                        entry("New Folder...", |e, w, cx| e.create(true, w, cx)),
-                        entry("Rename...", |e, w, cx| e.rename(w, cx)).keys("f2").apart(),
-                        entry("Copy Path", |e, _, cx| {
-                            let p = e.selected.clone().unwrap_or_default();
-                            e.copy_path(&p, true, cx);
-                        }),
-                        entry("Copy Relative Path", |e, _, cx| {
-                            let p = e.selected.clone().unwrap_or_default();
-                            e.copy_path(&p, false, cx);
-                        }),
-                        entry("Delete...", |e, _, cx| e.delete(cx))
-                            .keys("secondary-backspace")
-                            .danger(),
-                    ];
-                    menu::on_right_click(&row.path, line, Rc::new(entries))
-                })
-                .collect()
-        })
-        .track_scroll(&self.scroll)
-        .flex_1();
-        let fold = |id: &'static str, label: &'static str, i: usize| {
-            div()
-                .border_t_1()
-                .border_color(c.border)
-                .child(header(id, label, Some((i, self.folds[i]))))
+        let entry = |label: &'static str, icon: &'static str, act: Act| {
+            let me = me.clone();
+            Entry::new(label, icon, move |window, cx| me.update(cx, |e, cx| act(e, window, cx)))
         };
-        let shown = self.shown.clone().unwrap_or_default();
-        let fold_row = |id: ElementId, depth: usize, icon_name: &'static str, text: String, meta: Option<String>| {
-            div()
-                .id(id)
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(tokens::SPACE_6)
-                .h(tokens::H_TREE)
-                .pl(px(28.) + tokens::SPACE_8 * depth as f32)
-                .pr(tokens::SPACE_12)
-                .whitespace_nowrap()
-                .overflow_hidden()
-                .cursor_pointer()
-                .hover(|d| d.bg(c.list_hover))
-                .child(icon(icon_name, c.fg_muted))
-                .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().child(text))
-                .children(meta.map(|m| {
-                    div()
-                        .flex_none()
-                        .text_size(tokens::TEXT_SMALL)
-                        .text_color(c.fg_muted)
-                        .child(m)
-                }))
+        let mut which = shown.to_vec();
+        which.push(entry("Fold all folders", "collapse-all", |e, _, cx| e.collapse_all(cx)).apart());
+        which.push(entry("Refresh", "refresh", |e, _, cx| e.refresh(cx)));
+        let new = vec![
+            entry("New file", "new-file", |e, w, cx| e.create(false, w, cx)),
+            entry("New folder", "new-folder", |e, w, cx| e.create(true, w, cx)),
+        ];
+        page::pane_bar(0)
+            .child(menu::filter_on(
+                "ex-filter",
+                self.files_shown != FilesShown::Every,
+                which,
+            ))
+            .child(menu::icon("ex-new", "add", "New", new))
+    }
+
+    // The field a new file or folder gets its name in, as a row of the tree.
+    fn new_row(&self, depth: usize, dir: bool, c: &Colors, cx: &Context<Self>) -> AnyElement {
+        let name = div()
+            .flex_1()
+            .min_w_0()
+            .rounded(tokens::R_ROW)
+            .border_1()
+            .border_color(c.focus)
+            .bg(c.field)
+            .child(Input::new(&self.input).appearance(false).xsmall());
+        tree_line("ex-new-row", depth)
+            .capture_key_down(cx.listener(|e, ev: &KeyDownEvent, window, cx| {
+                if ev.keystroke.key == "escape" {
+                    e.cancel(cx);
+                    e.focus.focus(window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .child(arrow(None, c))
+            .child(kit::icon(if dir { "folder" } else { "file" }, tokens::ICON, c.fg_muted).flex_none())
+            .child(name)
+            .into_any_element()
+    }
+
+    fn row(&self, i: usize, keys: bool, c: &Colors, cx: &Context<Self>) -> AnyElement {
+        let Some(row) = self.listed().get(i) else {
+            return div().into_any_element();
         };
-        let fold_list = |rows: Vec<AnyElement>, empty: &'static str| {
-            div()
-                .id(empty)
-                .flex()
-                .flex_col()
-                .flex_none()
-                .max_h(px(240.))
-                .overflow_y_scroll()
-                .restrict_scroll_to_axis()
-                .when(rows.is_empty(), |d| {
-                    d.child(
-                        div()
-                            .h(tokens::H_TREE)
-                            .pl(tokens::SPACE_24)
-                            .text_color(c.fg_muted)
-                            .child(empty),
-                    )
-                })
-                .children(rows)
+        let picked = self.selected.as_deref() == Some(row.path.as_str());
+        let open = self.files_shown == FilesShown::Changed || self.expanded.contains(&row.path);
+        let color = match self.changed.get(&row.path).map(String::as_str) {
+            Some("?" | "A" | "U") => c.ok,
+            Some("D") => c.err,
+            Some(_) => c.modified,
+            None => c.fg,
         };
-        let outline_rows: Vec<AnyElement> = self
-            .symbols
-            .iter()
-            .enumerate()
-            .map(|(i, s)| {
-                let (path, line) = (shown.clone(), s.line);
-                fold_row(("sym", i).into(), s.depth, s.icon, s.name.clone(), None)
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        cx.emit(OpenFile {
-                            path: path.clone(),
-                            line: Some(line),
-                        })
-                    }))
-                    .into_any_element()
+        // Where a file that was found is.
+        let folder = self.found.is_some().then(|| parent_of(&row.path).to_owned());
+        let (hover, clicked) = (c.list_hover, row.clone());
+        let line = tree_line(ElementId::Name(row.path.clone().into()), row.depth)
+            .cursor_pointer()
+            .map(|d| match picked {
+                true => kit::picked(d, keys, c),
+                false => d.hover(move |d| d.bg(hover)),
             })
-            .collect();
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0., |d| d.as_millis() as f64);
-        let timeline_rows: Vec<AnyElement> = self
-            .commits
-            .iter()
-            .enumerate()
-            .map(|(i, cm)| {
-                let (path, commit) = (shown.clone(), cm.clone());
-                let meta = format!("{}, {}", cm.author.split(' ').next().unwrap_or(""), ago(now - cm.at));
-                fold_row(("commit", i).into(), 0, "git-commit", cm.subject.clone(), Some(meta))
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        cx.emit(ShowCommit {
-                            commit: commit.clone(),
-                            path: path.clone(),
-                        })
-                    }))
-                    .into_any_element()
-            })
-            .collect();
-        let unfolded = |i: usize, id: &'static str, what: &str| {
-            let why = self.unfolded[i].clone()?;
-            let retry = kit::button(id, "Retry", &c).on_click(cx.listener(move |e, _, _, cx| {
-                e.loaded[i].clear();
-                e.load_folds(cx);
-            }));
-            Some(
-                crate::theme::failed(cx, format!("Could not load the {what}: {why}"), Some(retry), &c)
+            .child(arrow(row.dir.then_some(open), c))
+            .child(kit::icon(if row.dir { "folder" } else { "file" }, tokens::ICON, c.fg_muted).flex_none())
+            .child(kit::cut(row.name.clone()).min_w_0().text_color(color))
+            .children(folder.map(|f| {
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .text_ellipsis_middle()
+                    .font_weight(FontWeight::NORMAL)
+                    .text_color(c.fg_muted)
+                    .child(f)
+            }))
+            .children(self.unsaved.contains(&row.path).then(|| {
+                div()
+                    .id("not-saved")
                     .flex_none()
-                    .mx(tokens::SPACE_8)
-                    .mb(tokens::SPACE_4),
-            )
+                    .aria_label("Not saved")
+                    .child(kit::icon("circle-filled", tokens::ICON_SMALL, c.fg_muted))
+            }))
+            .on_click(cx.listener(move |e, ev: &ClickEvent, window, cx| {
+                e.focus.focus(window, cx);
+                e.click(&clicked, ev.click_count() < 2, cx);
+            }));
+        let me = cx.entity();
+        let entry = |label: &'static str, icon: &'static str, act: Act| {
+            let (me, path) = (me.clone(), row.path.clone());
+            Entry::new(label, icon, move |window, cx| {
+                me.update(cx, |e, cx| e.act_on(&path, act, window, cx));
+            })
         };
+        let copy = |absolute: bool| -> Act {
+            if absolute {
+                |e, _, cx| e.copy_path(&e.selected.clone().unwrap_or_default(), true, cx)
+            } else {
+                |e, _, cx| e.copy_path(&e.selected.clone().unwrap_or_default(), false, cx)
+            }
+        };
+        let entries = vec![
+            entry("New file", "new-file", |e, w, cx| e.create(false, w, cx)),
+            entry("New folder", "new-folder", |e, w, cx| e.create(true, w, cx)),
+            entry("Copy path", "copy", copy(true)).apart(),
+            entry("Copy path in the project", "copy", copy(false)),
+            entry("Rename or move", "edit", |e, w, cx| e.rename(w, cx))
+                .keys("f2")
+                .apart(),
+            entry("Delete", "trash", |e, _, cx| e.delete(cx))
+                .keys("secondary-backspace")
+                .danger(),
+        ];
+        menu::on_right_click(&row.path, div().px(tokens::SPACE_8).child(line), Rc::new(entries))
+    }
+
+    // The rows in view of the tree, or of what was found.
+    fn tree(&self, keys: bool, cx: &mut Context<Self>) -> UniformList {
+        let new = match &self.edit {
+            Some(Edit::Create { parent, dir }) => {
+                let depth = if parent.is_empty() {
+                    0
+                } else {
+                    parent.split('/').count()
+                };
+                Some((self.new_at(parent), depth, *dir))
+            }
+            _ => None,
+        };
+        let count = self.listed().len() + usize::from(new.is_some());
+        let rows = cx.processor(move |e, range: std::ops::Range<usize>, _, cx| {
+            let c = Theme::of(cx).c;
+            range
+                .map(|i| match new {
+                    Some((at, depth, dir)) if i == at => {
+                        let row = e.new_row(depth, dir, &c, cx);
+                        div().px(tokens::SPACE_8).child(row).into_any_element()
+                    }
+                    Some((at, ..)) if i > at => e.row(i - 1, keys, &c, cx),
+                    _ => e.row(i, keys, &c, cx),
+                })
+                .collect::<Vec<_>>()
+        });
+        uniform_list("explorer-rows", count, rows)
+            .track_scroll(&self.scroll)
+            .flex_1()
+    }
+
+    // Asks before a file goes, or for its new path.
+    fn question(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if let Some(Edit::Rename { .. }) = &self.edit {
+            let close = Rc::new(on(cx, |e: &mut Self, window, cx| {
+                e.cancel(cx);
+                e.focus.focus(window, cx);
+            }));
+            let (cancel, save) = (close.clone(), on(cx, |e: &mut Self, _, cx| e.submit(cx)));
+            let ask = Modal::new("ex-rename", "Rename or move", move |_, window, cx| close(window, cx))
+                .focus(&self.input.focus_handle(cx))
+                .child(Input::new(&self.input))
+                .children(self.error.clone().map(|e| kit::error_line(e, &Theme::of(cx).c)))
+                .button(Button::new("ex-rename-no", "Cancel").on_click(move |_, window, cx| cancel(window, cx)))
+                .button(
+                    Button::new("ex-rename-yes", "Rename")
+                        .primary()
+                        .on_click(move |_, window, cx| save(window, cx)),
+                );
+            return Some(ask.into_any_element());
+        }
+        let path = self.selected.as_deref().filter(|_| self.confirm_delete)?;
+        let name = path.rsplit('/').next().unwrap_or(path);
+        let ask = dialog::dialog(
+            "ex-delete",
+            format!("Move {name} to the Trash?"),
+            "You can put it back from the Trash in Finder.",
+            "Move to Trash",
+            cx.listener(|e, _, _, cx| e.delete_now(cx)),
+            cx.listener(|e, _, _, cx| {
+                e.confirm_delete = false;
+                cx.notify();
+            }),
+        );
+        Some(ask.deletes().into_any_element())
+    }
+}
+
+// A row of the tree, `depth` folders deep.
+fn tree_line(id: impl Into<ElementId>, depth: usize) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .w_full()
+        .items_center()
+        .gap(tokens::SPACE_6)
+        .h(tokens::H_TREE)
+        .pl(tokens::SPACE_8 + INDENT * depth as f32)
+        .pr(tokens::SPACE_8)
+        .rounded(tokens::SPACE_6)
+        .text_size(tokens::TEXT_META)
+        .font_weight(FontWeight::MEDIUM)
+        .whitespace_nowrap()
+}
+
+// The arrow of a folder. A file keeps its room.
+fn arrow(open: Option<bool>, c: &Colors) -> Div {
+    let icon = open.map(|open| if open { "fold-open" } else { "fold-shut" });
+    div()
+        .flex()
+        .flex_none()
+        .w(tokens::ICON_SMALL)
+        .children(icon.map(|name| kit::icon(name, tokens::ICON_SMALL, c.fg_muted)))
+}
+
+impl Render for Explorer {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let c = Theme::of(cx).c;
+        let keys = self.focus.is_focused(window);
+        let line = |text: &'static str| {
+            div()
+                .px(tokens::SPACE_16)
+                .py(tokens::SPACE_8)
+                .text_color(c.fg_muted)
+                .child(text)
+        };
+        let nothing = if self.found.as_ref().is_some_and(Vec::is_empty) {
+            Some(line("No files match"))
+        } else if self.found.is_none() && self.files_shown == FilesShown::Changed && self.rows.is_empty() {
+            Some(line("Nothing has changed"))
+        } else {
+            None
+        };
+        let naming = matches!(self.edit, Some(Edit::Rename { .. }));
+        let error = self.error.clone().filter(|_| !naming);
         div()
             .key_context(TREE)
-            .track_focus(&self.focus)
-            .on_key_down(cx.listener(Self::key))
             .flex()
             .flex_col()
             .size_full()
-            .text_size(tokens::TEXT_BODY)
-            .child(parts::title("Files", &c))
-            .child(files_header)
-            .child(repo)
-            .children(chosen)
-            .children(editing)
-            .children(self.confirm_delete.then(|| {
-                let path = self.selected.as_deref().unwrap_or_default();
-                let name = path.rsplit('/').next().unwrap_or(path);
-                dialog::dialog(
-                    "ex-delete",
-                    format!("Move {name} to the Trash?"),
-                    "You can put it back from the Trash in Finder.",
-                    "Move to Trash",
-                    cx.listener(|e, _, _, cx| e.delete_now(cx)),
-                    cx.listener(|e, _, _, cx| {
-                        e.confirm_delete = false;
-                        cx.notify();
-                    }),
-                )
-                .deletes()
-            }))
-            .children(
-                self.error
-                    .clone()
-                    .map(|e| div().px(tokens::SPACE_12).text_color(c.err).child(e)),
+            .text_size(tokens::TEXT_SMALL)
+            .child(self.bar(cx))
+            .child(
+                div()
+                    .flex_none()
+                    .px(tokens::SPACE_8)
+                    .pb(tokens::SPACE_8)
+                    .child(kit::search_small(&self.find, &c)),
             )
+            .children(error.map(|e| {
+                div()
+                    .px(tokens::SPACE_16)
+                    .pb(tokens::SPACE_8)
+                    .child(kit::error_line(e, &c))
+            }))
             .children(self.unread.clone().map(|e| {
                 let retry = kit::button("ex-retry", "Retry", &c).on_click(cx.listener(|e, _, _, cx| e.refresh(cx)));
                 crate::theme::failed(cx, format!("Could not list the files: {e}"), Some(retry), &c)
@@ -998,41 +949,16 @@ impl Render for Explorer {
                     .mx(tokens::SPACE_8)
             }))
             .children(nothing)
-            .child(tree)
-            .child(fold("outline", "Outline", 0))
-            .when(self.folds[0], |d| match unfolded(0, "ex-outline-retry", "outline") {
-                Some(failed) => d.child(failed),
-                None => d.child(fold_list(outline_rows, "No symbols")),
-            })
-            .child(fold("timeline", "Timeline", 1))
-            .when(self.folds[1], |d| match unfolded(1, "ex-timeline-retry", "timeline") {
-                Some(failed) => d.child(failed),
-                None => d.child(fold_list(timeline_rows, "No commits")),
-            })
-    }
-}
-
-// What loaded, or nothing and why.
-fn or_why<T>(r: NetResult<Vec<T>>) -> (Vec<T>, Option<String>) {
-    match r {
-        Ok(rows) => (rows, None),
-        Err(e) => (vec![], Some(e.to_string())),
-    }
-}
-
-fn shown_dir(p: &str) -> &str {
-    if p.is_empty() { "the root" } else { p }
-}
-
-// "now", "5m", "3h", "2d", "4w", "8mo" since a time in ms.
-fn ago(ms: f64) -> String {
-    let m = (ms / 60_000.).max(0.) as u64;
-    match m {
-        0 => "now".into(),
-        1..=59 => format!("{m}m"),
-        60..=1439 => format!("{}h", m / 60),
-        1440..=20159 => format!("{}d", m / 1440),
-        20160..=86399 => format!("{}w", m / 10080),
-        _ => format!("{}mo", m / 43200),
+            .child(
+                div()
+                    .track_focus(&self.focus)
+                    .on_key_down(cx.listener(Self::key))
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .child(self.tree(keys, cx)),
+            )
+            .children(self.question(cx))
     }
 }

@@ -15,6 +15,8 @@ pub struct Look {
     pub icon: &'static str,
     pub state: Option<RowState>,
     pub name: SharedString,
+    // An open file with text that is not saved.
+    pub unsaved: bool,
 }
 
 // What a tab shows in the row.
@@ -37,6 +39,7 @@ impl Tab {
             icon: "comment",
             state: None,
             name: "New session".into(),
+            unsaved: false,
         };
         Self {
             trail,
@@ -66,12 +69,87 @@ impl Default for Tabs {
     }
 }
 
+// The file a tab shows.
+fn file_of(trail: &Trail) -> Option<(&str, &str)> {
+    let now = trail.now()?;
+    match now.spot.parts().as_slice() {
+        ["file", path, ..] => Some((now.chat.as_deref()?, *path)),
+        _ => None,
+    }
+}
+
 impl Shell {
+    fn is_unsaved(&self, place: &Place, path: &str, cx: &App) -> bool {
+        let chat = place.chat.as_deref().unwrap_or_default();
+        self.workspace.read(cx).editor.read(cx).has_unsaved(chat, path)
+    }
+
+    // The file of the tab at `i`.
+    fn tab_file(&self, i: usize) -> Option<(String, String)> {
+        let trail = if i == self.tabs.at {
+            &self.trail
+        } else {
+            &self.tabs.list.get(i)?.trail
+        };
+        file_of(trail).map(|(chat, path)| (chat.to_owned(), path.to_owned()))
+    }
+
+    // Before the editor shows a file: the tab that has it comes to the front. When the file that shows stays open, the new
+    // one gets a tab of its own, and else it takes the place of the one before.
+    pub(super) fn file_opens(&mut self, path: &str, apart: bool, _: &mut Window, cx: &mut Context<Self>) {
+        let file = (self.workspace.read(cx).chat().to_owned(), path.to_owned());
+        let has = |s: &Self, i: usize| s.tab_file(i).as_ref() == Some(&file);
+        if has(self, self.tabs.at) {
+            return;
+        }
+        let there = (0..self.tabs.list.len()).find(|i| has(self, *i));
+        let at = match there {
+            Some(i) => i,
+            None if apart && self.tab_file(self.tabs.at).is_some() => {
+                self.tabs.list.push(Tab::new(Trail::default()));
+                self.tabs.list.len() - 1
+            }
+            None => return,
+        };
+        self.put_away();
+        self.tabs.at = at;
+        self.trail = std::mem::take(&mut self.tabs.list[at].trail);
+        self.show_strip(cx);
+    }
+
+    // The editor closed a file, so its tab goes too. The last tab stays and shows the files.
+    pub(super) fn file_shut(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let file = (self.workspace.read(cx).chat().to_owned(), path.to_owned());
+        while self.tabs.list.len() > 1
+            && let Some(i) = (0..self.tabs.list.len()).find(|i| self.tab_file(*i).as_ref() == Some(&file))
+        {
+            self.drop_tab(i, window, cx);
+        }
+    }
+
+    // Whether the file of the tab at `i` has text that is not saved and shows in no other tab, so closing it has to ask.
+    fn holds_unsaved(&self, i: usize, cx: &App) -> bool {
+        let Some(file) = self.tab_file(i) else { return false };
+        let other = (0..self.tabs.list.len()).any(|j| j != i && self.tab_file(j).as_ref() == Some(&file));
+        !other && self.workspace.read(cx).editor.read(cx).has_unsaved(&file.0, &file.1)
+    }
+
+    // Takes the file of a closed tab out of the editor, unless another tab shows it.
+    fn let_go(&mut self, file: Option<(String, String)>, cx: &mut Context<Self>) {
+        let Some((chat, path)) = file else { return };
+        let other = (0..self.tabs.list.len()).any(|i| self.tab_file(i).is_some_and(|(c, p)| c == chat && p == path));
+        if !other && self.workspace.read(cx).chat() == chat {
+            let editor = self.workspace.read(cx).editor.clone();
+            editor.update(cx, |e, cx| e.close_all(&path, cx));
+        }
+    }
+
     fn look_of(&self, place: &Place, cx: &App) -> Option<Look> {
         let file = |path: &str| Look {
             icon: "file",
             state: None,
             name: path.rsplit('/').next().unwrap_or(path).to_owned().into(),
+            unsaved: self.is_unsaved(place, path, cx),
         };
         if let ["file", path, ..] = place.spot.parts().as_slice() {
             return Some(file(path));
@@ -85,6 +163,7 @@ impl Shell {
                 icon: page_icon(Page::Settings),
                 state: None,
                 name: format!("Settings › {group}").into(),
+                unsaved: false,
             });
         }
         if place.page != Page::Chat {
@@ -95,6 +174,7 @@ impl Shell {
                     Page::Away => "No answer".into(),
                     page => title(page).into(),
                 },
+                unsaved: false,
             });
         }
         let id = place.chat.as_deref()?;
@@ -108,6 +188,7 @@ impl Shell {
             icon: "comment",
             state: chat.and_then(row_state),
             name: name.unwrap_or("New session").to_owned().into(),
+            unsaved: false,
         })
     }
 
@@ -178,10 +259,32 @@ impl Shell {
         self.take_tab(at, window, cx);
     }
 
+    // A file with text that is not saved is asked about first. The text of another session's file stays kept with it.
     pub(super) fn close_tab(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if self.tabs.list.len() < 2 || i >= self.tabs.list.len() {
+        if i >= self.tabs.list.len() {
             return;
         }
+        let file = self.tab_file(i);
+        let here = file.as_ref().is_some_and(|f| f.0 == self.workspace.read(cx).chat());
+        if here && self.holds_unsaved(i, cx) {
+            self.pick_tab(i, window, cx);
+            return self.let_go_shown(file, cx);
+        }
+        if self.tabs.list.len() < 2 {
+            return self.let_go_shown(file, cx);
+        }
+        self.drop_tab(i, window, cx);
+        self.let_go(file, cx);
+    }
+
+    fn let_go_shown(&mut self, file: Option<(String, String)>, cx: &mut Context<Self>) {
+        if let Some((_, path)) = file {
+            let editor = self.workspace.read(cx).editor.clone();
+            editor.update(cx, |e, cx| e.close_all(&path, cx));
+        }
+    }
+
+    fn drop_tab(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.put_away();
         let shown = self.tabs.at;
         let gone = self.tabs.list.remove(i);
@@ -200,16 +303,19 @@ impl Shell {
         }
     }
 
-    // Closes the tabs beside `i` that `goes` names by place. A pinned one stays.
+    // Closes the tabs beside `i` that `goes` names by place. A pinned one stays, and a file that is not saved.
     fn close_all(&mut self, i: usize, goes: impl Fn(usize) -> bool, window: &mut Window, cx: &mut Context<Self>) {
-        let gone = |at: usize, tab: &Tab| at != i && !tab.pinned && goes(at);
+        let kept: Vec<bool> = (0..self.tabs.list.len()).map(|at| self.holds_unsaved(at, cx)).collect();
+        let gone = |at: usize, tab: &Tab| at != i && !tab.pinned && !kept[at] && goes(at);
         if gone(self.tabs.at, &self.tabs.list[self.tabs.at]) {
             self.pick_tab(i, window, cx);
         }
         self.put_away();
         let shown = self.tabs.at;
+        let mut files = vec![];
         for (at, tab) in std::mem::take(&mut self.tabs.list).into_iter().enumerate() {
             if gone(at, &tab) {
+                files.push(file_of(&tab.trail).map(|(chat, path)| (chat.to_owned(), path.to_owned())));
                 self.tabs.closed.push(tab);
                 continue;
             }
@@ -219,6 +325,9 @@ impl Shell {
             self.tabs.list.push(tab);
         }
         self.trail = std::mem::take(&mut self.tabs.list[self.tabs.at].trail);
+        for file in files {
+            self.let_go(file, cx);
+        }
         self.show_strip(cx);
     }
 

@@ -51,6 +51,11 @@ pub struct Prefs {
     pub folds: BTreeMap<String, bool>,
     // What the Explorer shows of a project, by folder, when it is not every file.
     pub files_shown: BTreeMap<String, String>,
+    // The file list is hidden, and how wide it is while it shows.
+    pub files_hidden: bool,
+    pub files_width: f32,
+    // The Outline and the commits show beside an open file.
+    pub files_side: bool,
 }
 
 impl Default for Prefs {
@@ -69,6 +74,9 @@ impl Default for Prefs {
             rail_hidden: false,
             folds: BTreeMap::new(),
             files_shown: BTreeMap::new(),
+            files_hidden: false,
+            files_width: 300.,
+            files_side: false,
         }
     }
 }

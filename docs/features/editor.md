@@ -8,20 +8,28 @@ repo's instruction file; see [On the phone](#on-the-phone).
 A file opens from the Explorer, the ⌘P switcher or a ⇧⌘F search result, at the result's line. ⌘P puts a name that is the
 typed text up to its ending first ("store" finds `store.ts` before `stores.csv`), then shorter names.
 
-- Tabs sit in one or two groups. ⌘\ splits, both groups edit one buffer, and ⌘W closes. Closing a file with unsaved text
-  asks Save (Enter), Don't Save (⌘D) or Cancel (Escape), and the question has the keys. A new tab scrolls into view, and
-  tabs with the same file name show the folders that differ. When the tabs do not fit, an arrow at their end lists the open
-  files with a search field, those that are not saved first, and Close all that are saved, with Undo (`editor/closing.rs`)
+- Files is one page (`files/page.rs`): the list at the left, the open file beside it. The button at the start of the head hides
+  the list, and its edge can be dragged. Both are kept, and so is the panel at the right with the Outline and the commits of the
+  file (`files/side.rs`)
+- An open file is a tab of the window. A click in the list or on a search result shows a file in the tab of the one before. A
+  double click, an edit and Enter keep it, and then the next one gets a tab of its own (`file_opens` in `shell/tabs.rs`). A file
+  that is open already comes to the front
+- A dot beside the name in the tab, the head and the list means that the text is not saved. Closing such a tab, or the file with
+  ⌘W, asks Save (Enter), Don't Save (⌘D) or Cancel (Escape), and the question has the keys. Close other tabs leaves these tabs
+  open. The text of another session's file stays kept with that session
+- Split (⌘\) shows the file twice, side by side. Both edit one buffer, and each side has a bar with its name and a cross
+- The menu of the head has Ask the session about this, Copy path, Find in this file, Go to a line, Split, Tidy the text, Rename or
+  move and Delete. Open files lists what this session has open, those that are not saved first, with Close all that are saved
+  and its Undo (`editor/closing.rs`)
 - A file Mekk cannot show says what it is and how large, with Show in Finder on the Mac that has it (`editor/cannot.rs`,
   on the phone `CannotShow.kt`, `shared/fixtures/cannot-show.json`). Text and tables open up to 5 MB
 - ⌘P says when the files are still loading, and why they could not be listed, with Retry; Enter tries again too. The list
   from before stays while it is read again
-- A single click in the Explorer opens a preview tab, and a double click keeps it. A preview click leaves the keys in
-  the Explorer, so F2 and Delete act on the row
+- A single click leaves the keys in the list, so F2 and Delete act on the row
 - The chat's agent opens a file with its `open_file` tool: it shows here at its line, or on the Sketches page for a sketch,
   and the keys stay in the composer. Only the open chat's files do, and only while the window is on the chat, its files or
   Sketches
-- With no file, terminal or history open, the chat takes the editor's place
+- With no file open the page says how many files the folder has
 - Unsaved text and each chat's open tabs are kept in `gpui-editor.json` in the app data folder (last 20 chats), so a
   restart brings them back (`editor/drafts.rs`)
 - Open files, change bars and git marks are read again after a save, a git action, when the keys leave the terminal and
@@ -60,9 +68,9 @@ A file without unsaved text takes a new text on disk by itself. With unsaved tex
 
 - **Text**: tree-sitter highlighting, ⌘F find and ⌥⌘F replace, ⌃G Go to Line, and completions and hover for TypeScript
   and Python
-- **Diff**: the Diff button at the end of a group's tab strip, or ⌥⌘D, steps the file through the editor, an inline diff
-  and a split diff against HEAD (read-only, `desktop/app/src/diff/`). It is coloured as code, starts at the first change, and folds unchanged lines behind a line that opens them. F7 and ⇧F7 jump between changes, also right after a click in Source Control, and Put in, Leave out
-  and Undo act on the block F7 last moved to, the first before that; an accent bar at its left edge marks it. Undo edits the text as one undo step
+- **Diff**: the number of changed lines in the head, or ⌥⌘D, steps the file through the editor, an inline diff
+  and a split diff against HEAD (read-only, `desktop/app/src/diff/`). It is coloured as code, starts at the first change, and folds unchanged lines behind a line that opens them. F7 and ⇧F7 jump between changes, also right after a click in Source Control, and in the menu beside Back to the file
+  Add to the commit, Leave out and Undo act on the block F7 last moved to, the first before that; an accent bar at its left edge marks it. Undo edits the text as one undo step
   (`editor/blocks.rs`), and the save after it keeps a copy of the file in [Kept copies](workspace.md#source-control) first. An image or binary file has no diff
 - **Markdown** opens rendered or as source, a **CSV** file as a table or text (`editor/csv.rs`), and a spec with its
   Tasks header ([layout.md](layout.md#specs)). A new empty file, and one opened at a line, shows as text. Images show as
@@ -70,30 +78,33 @@ A file without unsaved text takes a new text on disk by itself. With unsaved tex
   moves. On the phone a pinch zooms and a drag moves (`ZoomPicture.kt`)
 - **Change bars** in the gutter mark added lines green, changed ones amber and deleted ones red (`gutter.rs`). A click on
   a bar opens a peek under the change with the old and the new lines, Undo this change, and Add to the commit or Leave out of the
-  commit; Escape or an edit closes it. After an undo a line under the tabs has Bring it back. ⌥F5 and ⇧⌥F5 go to the next and previous change from the caret, and move an open peek along (`peek.rs`)
-- **Blame**: a strip under each group shows who last changed the caret's line ("you, 3d · subject", or "Not committed
+  commit; Escape or an edit closes it. After an undo a line over the text has Bring it back. ⌥F5 and ⇧⌥F5 go to the next and previous change from the caret, and move an open peek along (`peek.rs`)
+- **Blame**: the line under each text shows where the caret is and who last changed the caret's line ("you, 3d · subject", or "Not committed
   yet")
 
 ## Explorer
 
-The tree has the folder's files with coloured icons and git marks, Outline and Timeline. A filter shows every file, only the
-changed ones with Changed or New behind each, or also those git ignores. The choice stands over the tree and is kept for each
+The tree has the folder's files. A changed file has a yellow name and a new one a green name, without a word. The filter shows all
+files, only the changed ones, or also those git ignores. The choice is kept for each
 project; the phone's Files page has the same three. It opens on the chat's repo; one
 with at most 8 files and folders at its top has those folders unfolded.
 
+- The field over the tree finds files by name, at most 200, off the main thread. Only the rows in view are drawn, and a folder is
+  read when it opens, so a project with tens of thousands of files stays fast
 - ⇧⌘E or a click on the Explorer's icon brings the keys to the tree: ↑ and ↓ move, → and ← unfold and fold, Enter opens the
   file, `n` makes one. They come there too after a rename, and when the last file is closed
-- New File, New Folder, Rename (F2; editing the path moves the file) and Delete (⌘⌫, asks first). Open tabs
+- New file and New folder (their row stands in the tree), Rename or move (F2; editing the path moves the file) and Delete (⌘⌫, asks first). Open tabs
   follow a moved file or folder with their unsaved text, and a deleted file's tabs close unless they hold unsaved text
 - Delete moves the file to `~/.Trash`. `POST /api/fs/create`, `/api/fs/rename` and `/api/fs/delete` refuse paths outside
   the code folder, through links, the root and `.git` (`server/src/workspace/fileOps.ts`)
-- The Outline lists the file's symbols. A Timeline row shows what that commit changed in the file, in the history view.
-  A fold that did not load says why, with Retry
+- The Outline lists the file's symbols. A commit shows what it changed in the file, in the history view.
+  A part that did not load says why, with Retry
 - File glyphs come from file-icons (ISC) and MFixx (MIT); codicons cover the rest (Tilework's `file_icon`)
 
 ## Search across files
 
-⇧⌘F opens Search in the side panel, with case, whole word and regex toggles, a replace field, and files to include and exclude. Globs are comma separated:
+⇧⌘F opens Search in place of the tree, with case, whole word and pattern in the field. Its menu has Replace, and Only in some
+folders with the files to search in and to leave out. Globs are comma separated:
 a bare name or pattern matches at any depth, one with a slash from the folder root, and each also matches everything
 under it (`globSpecs` in `server/src/workspace/search.ts`).
 

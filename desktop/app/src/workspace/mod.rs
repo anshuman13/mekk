@@ -1,5 +1,5 @@
-// The chat folder's workspace: the editor (or the history graph, or the kept copies) with the terminal panel under it, the Explorer,
-// Search or Source Control pane the sidebar shows, and the ⌘P switcher over the window.
+// The chat folder's workspace: the page Files (`files/page.rs`) or Changes, the history graph or the kept copies in its place, the
+// terminals, and the ⌘P switcher over the window.
 pub mod changes;
 pub mod editor;
 pub mod files;
@@ -7,18 +7,22 @@ pub mod terminal;
 mod wide;
 
 use gpui_kit::*;
+use tilework_gpui::Breadcrumbs;
 
+use crate::hub::board::bar::{page, page_head};
 use crate::page_text::PageText;
 use crate::settings::prefs::Prefs;
 use crate::shell::history::Spot;
 use crate::shell::wake;
 use crate::sidebar::Page;
 use crate::store::{Changed, ShowFile, ShowRange, Store, Touched};
+use crate::theme::press::on;
+use crate::theme::{Theme, kit, menu, tokens};
 use changes::copies::{CloseCopies, Copies, CopyGone};
 use changes::history::{CloseHistory, History};
 use changes::{Changes, Leads, OpenDiff, ShowCopies, ShowHistory, Wrote};
-use editor::{Editor, GitChanged};
-use files::{Explorer, Moved, OpenFile, PreviewFile, Search, ShowCommit, Switcher, search::FilesChanged};
+use editor::{Editor, GitChanged, Shut};
+use files::{Explorer, Moved, OpenFile, PreviewFile, Search, ShowCommit, Side, Switcher, search::FilesChanged};
 use std::path::PathBuf;
 use terminal::Terminal;
 
@@ -27,6 +31,7 @@ pub enum Pane {
     Explorer,
     Search,
     Changes,
+    Terminal,
 }
 
 // What the main area shows. The other two stand in place of the editor.
@@ -43,7 +48,11 @@ pub struct Workspace {
     // Where the chat's files are: its worktree, or its folder.
     dir: String,
     pub pane: Pane,
+    // The name of the project, and the folder of the app's own files.
+    project: String,
+    data: PathBuf,
     pub explorer: Entity<Explorer>,
+    side: Entity<Side>,
     pub search: Entity<Search>,
     pub switcher: Entity<Switcher>,
     pub editor: Entity<Editor>,
@@ -52,7 +61,7 @@ pub struct Workspace {
     pub copies: Entity<Copies>,
     pub terminal: Entity<Terminal>,
     pub main: Main,
-    // No file is open and the terminal is folded.
+    // No file is open.
     empty: bool,
     pub focus: FocusHandle,
     // Source control was not read since something changed, as it does not show.
@@ -74,7 +83,8 @@ impl Workspace {
         let history = cx.new(|cx| History::new(api.clone(), window, cx));
         let copies = cx.new(|cx| Copies::new(api.clone(), cx));
         let terminal = cx.new(|cx| Terminal::new(api.clone(), cx));
-        let editor = cx.new(|cx| Editor::new(api, dir, window, cx));
+        let side = cx.new(|cx| Side::new(api.clone(), Prefs::of(cx).files_side));
+        let editor = cx.new(|cx| Editor::new(api, dir.clone(), window, cx));
         let texts = editor.clone();
         search.update(cx, |s, _| {
             s.unsaved = Box::new(move |chat, path, cx| texts.read(cx).has_unsaved(chat, path));
@@ -85,7 +95,7 @@ impl Workspace {
         });
         let typed = terminal.read(cx).body.clone();
         let subs = vec![
-            // A command or an editor in the terminal may have changed the open files.
+            // A command or an editor in a terminal may have changed the open files.
             cx.on_focus_out(&typed, window, |w, _, window, cx| w.read_soon(window, cx)),
             cx.subscribe_in(&store, window, |w, _, changed: &Changed, window, cx| {
                 w.follow_chat(cx);
@@ -109,8 +119,12 @@ impl Workspace {
                 w.open(ev, window, cx)
             }),
             cx.subscribe_in(&explorer, window, |w, _, ev: &PreviewFile, window, cx| {
-                w.preview(&ev.0, window, cx)
+                w.preview(ev, window, cx)
             }),
+            cx.subscribe_in(&search, window, |w, _, ev: &PreviewFile, window, cx| {
+                w.preview(ev, window, cx)
+            }),
+            cx.subscribe_in(&side, window, |w, _, ev: &OpenFile, window, cx| w.open(ev, window, cx)),
             cx.subscribe_in(&search, window, |w, _, ev: &OpenFile, window, cx| {
                 w.open(ev, window, cx)
             }),
@@ -125,6 +139,7 @@ impl Workspace {
             }),
             cx.subscribe_in(&changes, window, |w, _, ev: &OpenDiff, window, cx| {
                 w.main = Main::Editor;
+                w.opening(&ev.path, cx);
                 w.editor.update(cx, |e, cx| e.open_diff(&ev.path, !ev.stay, window, cx));
                 cx.emit(Opened);
                 cx.notify();
@@ -166,7 +181,7 @@ impl Workspace {
                     None => e.deleted(&ev.from, cx),
                 })
             }),
-            cx.subscribe_in(&explorer, window, |w, _, ev: &ShowCommit, window, cx| {
+            cx.subscribe_in(&side, window, |w, _, ev: &ShowCommit, window, cx| {
                 let opens = std::mem::replace(&mut w.main, Main::History) != Main::History;
                 w.history.update(cx, |h, cx| {
                     if opens {
@@ -203,7 +218,14 @@ impl Workspace {
             }),
             cx.observe(&editor, |w, editor, cx| {
                 let shown = editor.read(cx).shown().map(str::to_owned);
-                w.explorer.update(cx, |x, cx| x.set_shown(shown, cx));
+                let open = editor.read(cx).open_files().into_iter();
+                let unsaved = open.filter(|f| editor.read(cx).is_unsaved(&f.0)).map(|f| f.0).collect();
+                w.side.update(cx, |s, cx| s.show(shown.clone(), cx));
+                w.explorer.update(cx, |x, cx| {
+                    x.set_unsaved(unsaved, cx);
+                    x.set_shown(shown, cx);
+                });
+                cx.notify();
                 w.see_empty(cx);
                 // The open change says whether it goes into the commit, which Source control knows.
                 if w.late && editor.read(cx).has_peek() {
@@ -217,7 +239,11 @@ impl Workspace {
                     w.editor.update(cx, |e, cx| e.read_goes(cx));
                 }
             }),
-            cx.observe(&terminal, |w, _, cx| w.see_empty(cx)),
+            // The names in the list and their number are the page's too.
+            cx.observe(&explorer, |_, _, cx| cx.notify()),
+            cx.observe(&terminal, |_, _, cx| cx.notify()),
+            cx.observe(&side, |_, _, cx| cx.notify()),
+            cx.subscribe(&editor, |_, _, shut: &Shut, cx| cx.emit(Shut(shut.0.clone()))),
             cx.subscribe_in(&editor, window, |w, _, ev: &GitChanged, window, cx| {
                 w.changes.update(cx, |c, cx| {
                     if let Some(path) = &ev.0 {
@@ -235,7 +261,10 @@ impl Workspace {
             chat: String::new(),
             dir: String::new(),
             pane: Pane::Explorer,
+            project: String::new(),
+            data: dir,
             explorer,
+            side,
             search,
             switcher,
             editor,
@@ -253,11 +282,6 @@ impl Workspace {
         }
     }
 
-    // Nothing to show beside the chat, so the chat takes the room.
-    pub fn is_bare(&self) -> bool {
-        self.empty && self.main == Main::Editor
-    }
-
     // What a chat reads of it: what the main area shows, then the list beside it.
     pub fn page_text(&self, cx: &App) -> PageText {
         let page = match self.main {
@@ -269,6 +293,7 @@ impl Workspace {
             Pane::Explorer => self.explorer.read(cx).page_text(),
             Pane::Search => self.search.read(cx).page_text(cx),
             Pane::Changes => self.changes.read(cx).page_text(cx),
+            Pane::Terminal => String::new(),
         })
     }
 
@@ -278,6 +303,7 @@ impl Workspace {
             Pane::Explorer => self.explorer.read(cx).focus.clone(),
             Pane::Search => self.search.read(cx).field(cx),
             Pane::Changes => self.changes.read(cx).focus.clone(),
+            Pane::Terminal => self.terminal.read(cx).body.clone(),
         }
     }
 
@@ -323,9 +349,17 @@ impl Workspace {
     }
 
     fn see_empty(&mut self, cx: &mut Context<Self>) {
-        let empty = self.editor.read(cx).open_files().is_empty() && !self.terminal.read(cx).open;
-        if std::mem::replace(&mut self.empty, empty) != empty {
-            cx.notify();
+        let empty = self.editor.read(cx).open_files().is_empty();
+        if std::mem::replace(&mut self.empty, empty) != empty && empty {
+            self.count_files(cx);
+        }
+    }
+
+    // The page without a file says how many there are.
+    fn count_files(&mut self, cx: &mut Context<Self>) {
+        let shows = wake::on_page(Page::Files, cx) || wake::on_page(Page::Search, cx);
+        if self.empty && shows && self.explorer.read(cx).count().is_none() {
+            self.explorer.update(cx, |e, cx| e.read_files(cx));
         }
     }
 
@@ -369,11 +403,13 @@ impl Workspace {
         let name = cwd.rsplit('/').next().unwrap_or_default().to_owned();
         self.changes.update(cx, |c, _| c.folder.clone_from(&name));
         self.history.update(cx, |h, _| h.folder.clone_from(&name));
-        self.copies.update(cx, |p, _| p.folder = name);
+        self.copies.update(cx, |p, _| p.folder.clone_from(&name));
+        self.project = name;
         self.explorer.update(cx, |e, cx| {
             e.set_root(&cwd, &dir, cx);
             e.set_chat(&id, cx)
         });
+        self.side.update(cx, |s, cx| s.set_chat(&id, cx));
         self.search.update(cx, |s, cx| s.set_chat(&id, cx));
         self.editor.update(cx, |e, cx| e.set_chat(&id, cx));
         self.changes.update(cx, |c, cx| c.set_chat(&id, cx));
@@ -382,6 +418,7 @@ impl Workspace {
         self.copies.update(cx, |p, cx| p.set_chat(&id, cx));
         self.read_copies(cx);
         self.terminal.update(cx, |t, cx| t.set_chat(&id, cx));
+        self.count_files(cx);
     }
 
     // Reads Source control while it shows, else when it does. `now` reads it anyway.
@@ -407,19 +444,32 @@ impl Workspace {
         self.read_changes(false, cx);
         if wake::on_page(Page::Files, cx) {
             self.explorer.update(cx, |e, cx| e.refresh(cx));
+            self.side.update(cx, |s, cx| s.refresh(cx));
         }
         self.editor.update(cx, |e, cx| e.reload_changed(window, cx));
         self.read_copies(cx);
     }
 
-    fn preview(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+    // Said before the editor shows the file, so the window can give it a tab of its own first.
+    fn opening(&self, path: &str, cx: &mut Context<Self>) {
+        let editor = self.editor.read(cx);
+        let apart = editor.shown() != Some(path) && editor.keeps_shown();
+        cx.emit(Opening {
+            path: path.to_owned(),
+            apart,
+        });
+    }
+
+    fn preview(&mut self, ev: &PreviewFile, window: &mut Window, cx: &mut Context<Self>) {
         self.main = Main::Editor;
-        self.editor.update(cx, |e, cx| e.preview(path, window, cx));
+        self.opening(&ev.path, cx);
+        self.editor.update(cx, |e, cx| e.preview(&ev.path, ev.line, window, cx));
         cx.emit(Opened);
     }
 
     fn open(&mut self, ev: &OpenFile, window: &mut Window, cx: &mut Context<Self>) {
         self.main = Main::Editor;
+        self.opening(&ev.path, cx);
         self.editor.update(cx, |e, cx| e.open(&ev.path, ev.line, window, cx));
         cx.emit(Opened);
     }
@@ -428,6 +478,7 @@ impl Workspace {
     pub fn show_file(&mut self, file: &ShowFile, window: &mut Window, cx: &mut Context<Self>) {
         self.follow_chat(cx);
         self.main = Main::Editor;
+        self.opening(&file.path, cx);
         self.editor
             .update(cx, |e, cx| e.show(&file.path, file.line, window, cx));
         cx.emit(Opened);
@@ -472,6 +523,15 @@ impl Workspace {
 // A file was opened, so the window shows the workspace.
 pub struct Opened;
 
+// This file is about to show. `apart`: the one that shows stays open beside it.
+pub struct Opening {
+    pub path: String,
+    pub apart: bool,
+}
+
+impl EventEmitter<Opening> for Workspace {}
+impl EventEmitter<Shut> for Workspace {}
+
 impl EventEmitter<Opened> for Workspace {}
 
 impl Workspace {
@@ -483,40 +543,53 @@ impl Workspace {
         self.pane = pane;
         match pane {
             Pane::Explorer => self.explorer.update(cx, |e, cx| e.refresh(cx)),
-            Pane::Search => {}
+            Pane::Search | Pane::Terminal => {}
             Pane::Changes => self.read_changes(true, cx),
         }
+        self.count_files(cx);
         cx.notify();
     }
+}
 
-    // The pane the sidebar shows beside the editor.
-    pub fn pane_view(&self) -> AnyView {
-        match self.pane {
-            Pane::Explorer => self.explorer.clone().into(),
-            Pane::Search => self.search.clone().into(),
-            Pane::Changes => self.changes.clone().into(),
-        }
+impl Workspace {
+    // The session's terminals under a head that says whose they are.
+    fn terminal_page(&self, cx: &mut Context<Self>) -> AnyElement {
+        let c = Theme::of(cx).c;
+        let chats = &self.store.read(cx).chats;
+        let title = chats.rows().find(|r| r.id == self.chat).map(|r| r.title.clone());
+        let title = title.filter(|t| !t.is_empty()).unwrap_or_else(|| "New session".into());
+        let path = Breadcrumbs::new("term-path");
+        let path = if self.project.is_empty() {
+            path
+        } else {
+            path.step(self.project.clone(), on(cx, |w, _, cx| w.lead(Leads::Files, cx)))
+        };
+        let path = path
+            .step(title, on(cx, |w, _, cx| w.lead(Leads::Chat, cx)))
+            .here("Terminal");
+        let entries = self.terminal.update(cx, |t, cx| t.entries(cx));
+        page()
+            .child(
+                page_head(&c)
+                    .child(kit::icon("folder", tokens::ICON, c.fg_muted).flex_none())
+                    .child(div().min_w_0().child(path))
+                    .child(menu::more("term-more", entries)),
+            )
+            .child(div().flex_1().min_h_0().child(self.terminal.clone()))
+            .into_any_element()
     }
 }
 
 impl Render for Workspace {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let main = match (self.pane, self.main) {
             // The page Changes, which has its list and the change beside it.
             (Pane::Changes, Main::Editor) => self.changes.clone().into_any_element(),
-            (_, Main::Editor) => self.editor.clone().into_any_element(),
+            (Pane::Terminal, _) => self.terminal_page(cx),
+            (_, Main::Editor) => self.files_page(cx),
             (_, Main::History) => self.history.clone().into_any_element(),
             (_, Main::Copies) => self.copies.clone().into_any_element(),
         };
-        div().track_focus(&self.focus).flex().size_full().child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .child(div().flex_1().min_h_0().child(main))
-                .child(self.terminal.clone()),
-        )
+        div().track_focus(&self.focus).size_full().child(main)
     }
 }

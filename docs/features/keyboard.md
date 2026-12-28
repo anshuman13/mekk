@@ -25,7 +25,7 @@ In the chat's box ⇧Tab and Enter also act once; a held ⇧Enter goes on adding
 | ⌘B | Close or open the sidebar |
 | ⌘T / ⌘W | A new tab, close the tab; ⇧⌘T opens the last closed one again, ⌥⌘W closes the others |
 | ⌃Tab / ⌃⇧Tab | The next or previous tab |
-| ⌘J | Open the terminal, or close it and go back to where you typed before |
+| ⌘J | Open the terminals of the session, or go back to the page before |
 | ⌘, | Settings |
 | ⌘Q | Quit; what was typed in a field is saved first |
 | ⇧⌘Space | Raise the window with the composer focused; works from any app |
@@ -96,7 +96,7 @@ All other keys go to the shell.
 | --- | --- |
 | ⌘T / ⌘W | Open another terminal, close the shown one |
 | ⇧⌘[ / ⇧⌘] | The previous or next tab |
-| Enter | Close a tab whose session has ended |
+| Enter | Start a new terminal in place of one that ended |
 | ⌘K | Clear |
 | ⌘C / ⌘V | Copy the selection, paste |
 | ⇧PageUp / ⇧PageDown | Scroll |

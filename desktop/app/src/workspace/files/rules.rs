@@ -68,9 +68,9 @@ impl FilesShown {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Every => "Every file",
-            Self::Changed => "Only changed",
-            Self::Ignored => "Also the ones git ignores",
+            Self::Every => "All files",
+            Self::Changed => "Changed",
+            Self::Ignored => "Also what git ignores",
         }
     }
 
@@ -85,15 +85,6 @@ impl FilesShown {
 
     pub fn of(id: &str) -> Self {
         Self::ALL.into_iter().find(|s| s.id() == id).unwrap_or_default()
-    }
-}
-
-// "New" or "Changed" for git's letter of a file.
-pub fn change_word(status: &str) -> &'static str {
-    if matches!(status, "?" | "A" | "U") {
-        "New"
-    } else {
-        "Changed"
     }
 }
 

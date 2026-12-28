@@ -1,4 +1,4 @@
-// The list of the open files behind the arrow at the end of the tabs, and Close all that are saved with its Undo.
+// The list of the open files, from the menu of the page, and Close all that are saved with its Undo.
 use gpui_kit::*;
 use tilework_gpui::{Command, CommandPalette};
 
@@ -27,6 +27,11 @@ impl Editor {
         self.focused = g;
         self.listing = Some(g);
         cx.notify();
+    }
+
+    // The line with Undo shows, also when no file is left.
+    pub fn just_closed(&self) -> bool {
+        self.closed.is_some()
     }
 
     fn unsaved_in(&self, path: &str) -> bool {

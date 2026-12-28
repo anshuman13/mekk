@@ -1,6 +1,5 @@
-// The editor's view: per group a tab strip over the editor, the line for a file that changed on disk, the close prompt and the
+// The editor's view: per group the open file, the line for a file that changed on disk, the close prompt and the
 // Go to Line input.
-use crate::theme::kit::Tip as _;
 use gpui_kit::component::input::{Editor as CodeEditor, EditorState, GutterStyle, Input, RopeExt};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -8,24 +7,15 @@ use tilework_gpui::Button;
 
 use gpui_kit::component::text::{TextView, TextViewStyle};
 
-use super::blocks::BlockAction;
 use super::spec::{is_spec_path, spec_progress, spec_tasks};
 use super::{
     CLOSING, CONTEXT, DIFFERS, Doc, DropAndClose, Editor, KeepOpen, Problem, SaveAndClose, cannot, code_lang, csv,
-    grammar, is_doc, tab_folders,
+    grammar,
 };
-use crate::diff::{DiffMode, diff_view};
-use crate::theme::{Theme, file_icon, kit, tokens};
+use crate::diff::diff_view;
+use crate::theme::{Theme, kit, tokens};
 use crate::workspace::wide::{editor_width, wide_diff};
 use tilework_gpui::swipe::watch_editor;
-
-fn name_of(path: &str) -> String {
-    path.rsplit('/').next().unwrap_or(path).to_owned()
-}
-
-fn icon(name: &str, size: Pixels, color: Hsla) -> Svg {
-    kit::icon(name, size, color)
-}
 
 // A small button with its key after the label.
 pub(super) fn keyed(id: impl Into<ElementId>, label: &'static str, key: &'static str) -> Button {
@@ -102,272 +92,6 @@ fn doc_style() -> TextViewStyle {
 }
 
 impl Editor {
-    fn tab_strip(&self, g: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let c = Theme::of(cx).c;
-        let tabs = &self.groups[g];
-        let folders = tab_folders(&tabs.files);
-        // Only tabs that do not fit need the list.
-        let list = (self.strip[g].max_offset().x > px(0.)).then(|| {
-            kit::icon_button(("tabs-list", g), "All open files", "chevron-down", &c)
-                .tip("All open files")
-                .on_click(cx.listener(move |e, _, _, cx| e.list_files(g, cx)))
-        });
-        let strip = kit::sideways(div().id(("tabs", g)), &self.strip[g])
-            .flex()
-            .flex_1()
-            .min_w_0()
-            .h(tokens::H_HEADER)
-            .overflow_x_scroll()
-            .bg(c.surf_sidebar)
-            .children(tabs.files.iter().enumerate().map(|(i, path)| {
-                let shown = tabs.active == Some(i);
-                let dirty = self.docs.get(path).is_some_and(|d| d.dirty);
-                let preview = tabs.preview.as_deref() == Some(path.as_str());
-                let (p, q) = (path.clone(), path.clone());
-                let group = SharedString::from(format!("tab-{g}-{i}"));
-                div()
-                    .id(("tab", g * 10_000 + i))
-                    .group(group.clone())
-                    .relative()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(tokens::SPACE_6)
-                    .h_full()
-                    .px(tokens::SPACE_12)
-                    .whitespace_nowrap()
-                    .text_size(tokens::TEXT_BODY)
-                    .text_color(if shown { c.fg } else { c.fg_muted })
-                    .hover(|d| d.text_color(c.fg))
-                    .when(shown, |d| {
-                        d.bg(c.surf_bg).child(
-                            div()
-                                .absolute()
-                                .left_0()
-                                .right_0()
-                                .bottom_0()
-                                .h(tokens::SPACE_2)
-                                .bg(c.accent),
-                        )
-                    })
-                    .child(file_icon::icon(path, false, false))
-                    .child(div().when(preview, |d| d.italic()).child(name_of(path)))
-                    .children(Some(&folders[i]).filter(|f| !f.is_empty()).map(|folder| {
-                        div()
-                            .text_size(tokens::TEXT_SMALL)
-                            .text_color(c.fg_muted)
-                            .child(folder.clone())
-                    }))
-                    .child(
-                        div()
-                            .id(("tab-close", g * 10_000 + i))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(tokens::H_TREE)
-                            .mr(-tokens::SPACE_4)
-                            .rounded(tokens::R_CONTROL)
-                            .when(!shown && !dirty, |d| d.invisible())
-                            .group_hover(group, |s| s.visible())
-                            .hover(|d| d.bg(c.list_selected))
-                            .child(if dirty {
-                                icon("circle-filled", tokens::ICON, c.fg_muted)
-                            } else {
-                                icon("close", tokens::ICON, c.fg_muted)
-                            })
-                            .on_click(cx.listener(move |e, _, _, cx| {
-                                cx.stop_propagation();
-                                e.focused = g;
-                                e.close(&q, cx);
-                            })),
-                    )
-                    .on_click(cx.listener(move |e, ev: &ClickEvent, _, cx| {
-                        e.focused = g;
-                        e.groups[g].open(&p);
-                        if ev.click_count() > 1 {
-                            e.groups[g].pin(&p);
-                        }
-                        e.take_focus = true;
-                        e.schedule_keep(cx);
-                        cx.notify();
-                    }))
-            }));
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .bg(c.surf_sidebar)
-            .child(strip)
-            .children(list.map(|l| div().flex_none().px(tokens::SPACE_4).child(l)))
-    }
-
-    // The row under the tabs: the path as breadcrumbs, then the view toggles.
-    fn bar(&self, g: usize, path: &str, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let c = Theme::of(cx).c;
-        let tabs = &self.groups[g];
-        let parts: Vec<&str> = path.split('/').collect();
-        let last = parts.len() - 1;
-        let crumbs = parts.iter().enumerate().flat_map(|(i, p)| {
-            let sep = (i > 0).then(|| icon("chevron-right", tokens::ICON, c.fg_muted).into_any_element());
-            let crumb = div()
-                .flex()
-                .items_center()
-                .gap(tokens::SPACE_4)
-                .min_w_0()
-                .when(i == last, |d| {
-                    d.flex_none().text_color(c.fg).child(file_icon::icon(p, false, false))
-                })
-                .child(div().overflow_hidden().text_ellipsis().child(p.to_string()))
-                .into_any_element();
-            sep.into_iter().chain([crumb])
-        });
-        let toggle = |id: &'static str, name: &'static str, on: bool, tip: &'static str| {
-            div()
-                .id((id, g))
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(tokens::H_TREE)
-                .rounded(tokens::R_CONTROL)
-                .hover(|d| d.bg(c.list_selected))
-                .tip(tip)
-                .child(icon(name, tokens::ICON_ROW, if on { c.accent } else { c.fg_muted }))
-        };
-        let doc = is_doc(path);
-        let rendered = !tabs.shows_source(path) && tabs.diff.is_none();
-        // An image or binary file has no lines to compare.
-        let plain = self.docs.get(path).is_some_and(|d| d.binary || d.picture);
-        let in_diff = tabs.diff.is_some() && g == self.focused && !plain;
-        let block = |id: &'static str, name: &'static str, tip: &'static str, a: BlockAction| {
-            toggle(id, name, false, tip).on_click(cx.listener(move |e, _, window, cx| e.block_action(a, window, cx)))
-        };
-        let p1 = path.to_owned();
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(tokens::SPACE_8)
-            .h(tokens::H_TREE)
-            .pl(tokens::SPACE_16)
-            .pr(tokens::SPACE_8)
-            .bg(c.surf_bg)
-            .text_size(tokens::TEXT_SMALL)
-            .text_color(c.fg_muted)
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_w_0()
-                    .items_center()
-                    .gap(tokens::SPACE_2)
-                    .whitespace_nowrap()
-                    .overflow_hidden()
-                    .children(crumbs),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(tokens::SPACE_2)
-                    .children(
-                        self.git_note
-                            .clone()
-                            .filter(|_| g == self.focused)
-                            .map(|n| div().child(n)),
-                    )
-                    .when(in_diff, |d| {
-                        d.child(block(
-                            "stage-block",
-                            "add",
-                            "Put this change in the commit",
-                            BlockAction::PutIn,
-                        ))
-                        .child(block(
-                            "unstage-block",
-                            "remove",
-                            "Leave this change out of the commit",
-                            BlockAction::LeaveOut,
-                        ))
-                        .child(block(
-                            "revert-block",
-                            "discard",
-                            "Undo this change block in the editor",
-                            BlockAction::Revert,
-                        ))
-                    })
-                    .when(csv::is_table(path), |d| {
-                        let p = path.to_owned();
-                        let tip = if rendered {
-                            "Show the raw text"
-                        } else {
-                            "Show as a table"
-                        };
-                        d.child(toggle("csv-table", "table", rendered, tip).on_click(cx.listener(
-                            move |e, _, window, cx| {
-                                e.focused = g;
-                                e.groups[g].diff = None;
-                                e.groups[g].toggle_source(&p);
-                                e.take_focus = true;
-                                e.show_views(window, cx);
-                                cx.notify();
-                            },
-                        )))
-                    })
-                    .when(doc, |d| {
-                        let tip = if rendered {
-                            "Show the Markdown source"
-                        } else {
-                            "Show the rendered document"
-                        };
-                        d.child(
-                            toggle("md-preview", "open-preview", rendered, tip).on_click(cx.listener(
-                                move |e, _, window, cx| {
-                                    e.focused = g;
-                                    e.groups[g].diff = None;
-                                    e.groups[g].toggle_source(&p1);
-                                    e.take_focus = true;
-                                    e.show_views(window, cx);
-                                    cx.notify();
-                                },
-                            )),
-                        )
-                    })
-                    .when(!plain, |d| {
-                        d.child(
-                            toggle(
-                                "diff-toggle",
-                                "diff",
-                                tabs.diff.is_some(),
-                                "Show the change against the last commit (⌥⌘D)",
-                            )
-                            .on_click(cx.listener(move |e, _, window, cx| {
-                                e.focused = g;
-                                let on = e.groups[g].diff.is_none();
-                                e.set_diff(on.then_some(DiffMode::Inline), window, cx);
-                            })),
-                        )
-                    })
-                    .when(tabs.diff.is_some() && !plain, |d| {
-                        let split = tabs.diff == Some(DiffMode::Split);
-                        let tip = if split {
-                            "Show the change inline"
-                        } else {
-                            "Show the change side by side"
-                        };
-                        d.child(
-                            toggle("diff-split", "split-horizontal", split, tip).on_click(cx.listener(
-                                move |e, _, window, cx| {
-                                    e.focused = g;
-                                    let mode = if split { DiffMode::Inline } else { DiffMode::Split };
-                                    e.set_diff(Some(mode), window, cx);
-                                },
-                            )),
-                        )
-                    }),
-            )
-    }
-
     // A rendered Markdown file, with the Tasks header and its count over a spec.
     fn rendered(&self, path: &str, text: String, cx: &mut Context<Self>) -> AnyElement {
         let c = Theme::of(cx).c;
@@ -470,7 +194,7 @@ impl Editor {
                 .items_center()
                 .justify_center()
                 .text_color(c.fg_muted)
-                .child("No file open. ⌘P finds one")
+                .child("No file is open here")
                 .into_any_element(),
             Some((p, Some(d))) if d.error.is_some() => {
                 let path = p.to_owned();
@@ -560,26 +284,27 @@ impl Editor {
                     }
                 }),
             )
-            .child(self.tab_strip(g, cx))
-            .children(self.groups[g].shown().map(str::to_owned).map(|p| self.bar(g, &p, cx)))
+            .children(self.group_bar(g, cx))
             .children(meanwhile)
             .children((g == self.focused).then(|| self.closed_line(&c, cx)).flatten())
             .children((g == self.focused).then(|| self.undone_line(&c, cx)).flatten())
             .children(problem)
             .child(div().flex_1().min_h_0().child(body))
-            .children(self.blame_label(g, cx).filter(|_| shows_source).map(|label| {
+            .children(self.caret_text(g, cx).filter(|_| shows_source).map(|at| {
+                let label = self.blame_label(g, cx).unwrap_or_default();
                 div()
+                    .flex()
                     .flex_none()
-                    .px(tokens::SPACE_12)
-                    .py(tokens::SPACE_2)
+                    .items_center()
+                    .gap(tokens::SPACE_16)
+                    .h(tokens::H_CONTROL)
+                    .px(tokens::SPACE_16)
                     .border_t_1()
                     .border_color(c.border)
-                    .text_size(tokens::TEXT_SMALL)
+                    .text_size(tokens::TEXT_META)
                     .text_color(c.fg_muted)
-                    .whitespace_nowrap()
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .child(label)
+                    .child(kit::cut(label).flex_1().min_w_0())
+                    .child(div().flex_none().child(at))
             }))
             .into_any_element()
     }
@@ -616,9 +341,11 @@ impl Editor {
                 .flex()
                 .items_center()
                 .gap(tokens::SPACE_8)
-                .px(tokens::SPACE_12)
+                .min_h(px(40.))
+                .pl(tokens::SPACE_16)
+                .pr(tokens::SPACE_8)
                 .py(tokens::SPACE_4)
-                .bg(c.surf_panel)
+                .text_size(tokens::TEXT_SMALL)
                 .border_b_1()
                 .border_color(c.border)
                 .child(div().flex_1().min_w_0().child(format!("Save the changes to {path}?")))
@@ -649,9 +376,8 @@ impl Render for Editor {
         self.follow_caret(cx);
         self.show_markdown(cx);
         for (g, tabs) in self.groups.iter().enumerate() {
-            if self.strip_shown[g].as_deref() != tabs.shown() {
-                self.strip_shown[g] = tabs.shown().map(str::to_owned);
-                self.strip[g].scroll_to_item(tabs.active.unwrap_or(0));
+            if self.was_shown[g].as_deref() != tabs.shown() {
+                self.was_shown[g] = tabs.shown().map(str::to_owned);
                 // Another file starts at its left edge.
                 self.wide[g].set_offset(point(px(0.), self.wide[g].offset().y));
             }

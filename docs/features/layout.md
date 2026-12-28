@@ -29,15 +29,15 @@ footer has the way to the chat. The parts, their places and their sizes follow L
 - **Session page** (`shell/rail.rs`): the header has the project and the session's name. At the right, with 900px or more, stand cards for its
   properties (what it does, its folder and its branch, named without a leading `chat/` and the number at its end), its changes, its files and its
   terminal. Each folds, and the button over them hides them all
-- **A page's own list** (Files, Changes, Pull requests) fills the page until something is open, then stands at its left
+- **A page's own list** (Files, Changes, Pull requests) stands at its left. That of Files can be hidden and made wider ([editor.md](editor.md))
 - **Row menu** (the ··· button that takes the sign's place while you point at a chat in Sessions, or a right-click,
   `sidebar/row_menu.rs`): Rename, Pin, Mute and Archive, the same words in the same order as on the phone
   (`shared/fixtures/chat-menu.json`). Rename asks over the window. Archive happens at once and shows Undo for 8 seconds, which puts the chat back in its place.
   It is greyed out for a chat that runs or waits on you, or that started one that does, also when a search hides that one (`at_rest` in
   `sidebar/projects.rs`). It takes the builds a chat started with it; on such a build it takes only that one. A pin and a crossed out bell stand in place of the age
 - **Editor, Source Control and GitHub**: see [Editor](editor.md) and [Workspace](workspace.md)
-- **Terminal** (⌘J): a panel in the open chat's folder. Its bar has the tabs, New and Close, which closes the shown
-  terminal and with the last one the panel. A click on the bar folds it
+- **Terminal** (⌘J): a page with the terminals of the open session, one pill for each, New and Close. ⌘J again goes back to
+  the page before
 - **Command menu** (⌘K, ⇧⌘P or F1, `palette/`), over any page. Empty, it has the sessions that need you or work, then what you can
   start (New), where you can go and what you can show, each with its keys. A text finds commands first, then open and saved
   sessions, open tasks, meetings, Library pages and routines by title, at most 4 of a kind and 12 rows. When nothing fits it offers to ask
@@ -483,8 +483,8 @@ them in a menu in place.
 ## Copy a file path
 
 Copy path, Copy relative path (left out for a path outside the chat's folder) and Copy name follow
-`shared/fixtures/copy-path.json`. The desktop app has Copy Path and Copy Relative Path in the row menus of the Explorer
-and Source Control. On the phone a long press on a Files row or a file card opens them, and an open sketch's menu lists them.
+`shared/fixtures/copy-path.json`. The desktop app has Copy path and Copy path in the project in the row menus of Files,
+and Copy path in Changes. On the phone a long press on a Files row or a file card opens them, and an open sketch's menu lists them.
 
 Search in files uses `GET /api/search?q=` from 2 characters (`server/src/workspace/search.ts`): `git grep`, tracked and
 untracked files without ignored ones, a plain folder search outside a repo, first 200 hits. The desktop Search page is in

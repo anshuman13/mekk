@@ -1,6 +1,7 @@
 // The code editor: one or two groups of tabs over gpui-component's code editor, one buffer per file shared by both
 // groups, saves through `/api/file` with the read's mtime, and the unsaved text kept across restarts (hot exit).
 mod assist;
+mod bar;
 mod blocks;
 mod brackets;
 mod cannot;
@@ -165,6 +166,8 @@ struct Doc {
     to_disk: Vec<Option<usize>>,
     marks: [Option<GutterDecorationCollection>; 2],
     brackets: [Option<TextDecorationCollection>; 2],
+    // How many lines the text has more and less than at HEAD.
+    counts: (usize, usize),
     // The changes against HEAD the bars mark.
     ranges: Vec<gutter::ChangeRange>,
     // Each view's caret line, so a move to another line shows that line's blame.
@@ -201,6 +204,11 @@ impl Doc {
 }
 
 type TickOf = Box<dyn Fn(&str, &App) -> Option<Tick>>;
+
+// No group shows this file any more.
+pub struct Shut(pub String);
+
+impl EventEmitter<Shut> for Editor {}
 
 pub struct Editor {
     api: Api,
@@ -239,9 +247,8 @@ pub struct Editor {
     // The chat's folder, when its files are on this Mac.
     pub folder: Option<PathBuf>,
     assist: assist::Assist,
-    // Each group's tab strip scrolls to the shown tab when another one shows.
-    strip: [ScrollHandle; 2],
-    strip_shown: [Option<String>; 2],
+    // What each group showed at the last draw: another file starts at its left edge.
+    was_shown: [Option<String>; 2],
     // Where each group's table, or its diff with word wrap off, is scrolled to.
     wide: [ScrollHandle; 2],
     // Word wrap as the code views have it.
@@ -268,8 +275,7 @@ impl Editor {
             closing: vec![],
             asks: false,
             ask: cx.focus_handle(),
-            strip: Default::default(),
-            strip_shown: [None, None],
+            was_shown: [None, None],
             wide: Default::default(),
             wrap: true,
             go_to,
@@ -345,15 +351,46 @@ impl Editor {
     }
 
     // Shows the file as the focused group's preview tab, which the next preview replaces until it is pinned.
-    pub fn preview(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn preview(&mut self, path: &str, line: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
         let g = self.focused;
+        if line.is_some() {
+            self.groups[g].show_source(path);
+        }
         if let Some(old) = self.groups[g].open_preview(path)
             && !self.groups.iter().any(|t| t.files.contains(&old))
         {
             self.docs.remove(&old);
         }
         // The keys stay in the explorer, where F2 and Delete act on the row.
-        self.show_file(path, None, false, window, cx);
+        self.show_file(path, line.map(|l| (l, 1)), false, window, cx);
+    }
+
+    // The shown file stays open when another one is opened: it was opened to stay, or it has text that is not saved.
+    pub fn keeps_shown(&self) -> bool {
+        let tabs = &self.groups[self.focused];
+        self.groups.len() == 1 && tabs.shown().is_some() && tabs.preview.as_deref() != tabs.shown()
+    }
+
+    // Closes the file in every group. One with unsaved text asks first and stays until that is answered.
+    pub fn close_all(&mut self, path: &str, cx: &mut Context<Self>) {
+        let has = |t: &Tabs| t.files.iter().any(|f| f == path);
+        if self.docs.get(path).is_some_and(Doc::unsaved) {
+            if let Some(g) = self.groups.iter().position(has) {
+                self.focused = g;
+                self.groups[g].open(path);
+            }
+            if !self.closing.iter().any(|p| p == path) {
+                self.closing.push(path.to_owned());
+            }
+            return cx.notify();
+        }
+        self.drop_everywhere(path, cx);
+    }
+
+    fn drop_everywhere(&mut self, path: &str, cx: &mut Context<Self>) {
+        while self.groups.iter().any(|t| t.files.iter().any(|f| f == path)) {
+            self.drop_tab(path, cx);
+        }
     }
 
     fn open_at(&mut self, path: &str, at: Option<(usize, usize)>, window: &mut Window, cx: &mut Context<Self>) {
@@ -965,7 +1002,7 @@ impl Editor {
 
     fn drop_and_close(&mut self, cx: &mut Context<Self>) {
         if let Some(path) = self.closing.first().cloned() {
-            self.drop_tab(&path, cx);
+            self.drop_everywhere(&path, cx);
         }
     }
 
@@ -1019,6 +1056,7 @@ impl Editor {
         }
         if !self.groups.iter().any(|t| t.files.iter().any(|f| f == path)) {
             self.docs.remove(path);
+            cx.emit(Shut(path.to_owned()));
         }
         if self.groups.len() > 1 && self.groups[g].files.is_empty() {
             self.groups.remove(g);

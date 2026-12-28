@@ -71,10 +71,10 @@ use crate::theme::{Colors, Theme, keys, kit, tokens};
 use crate::time::now_ms;
 use crate::travel::{self, Travel};
 use crate::workspace::changes::Leads;
-use crate::workspace::editor::Placed;
+use crate::workspace::editor::{Placed, Shut};
 use crate::workspace::files::{Moved, ShowFiles};
-use crate::workspace::terminal::Folded;
-use crate::workspace::{Main, Opened, Pane, Workspace};
+use crate::workspace::terminal::Terminal;
+use crate::workspace::{Main, Opened, Opening, Pane, Workspace};
 use bridge::{Click, Label, Press, Request, Route, Swipe, WindowTo};
 use frame::Rect;
 use frames::{Cause, Frames};
@@ -502,14 +502,9 @@ impl Shell {
         let beside_chat = transcript.read(cx).design.clone();
         let focus = sidebar.read(cx).focus.clone();
         focus.focus(window, cx);
-        let (editor, explorer, terminal, changes) = {
+        let (editor, explorer, changes) = {
             let w = workspace.read(cx);
-            (
-                w.editor.clone(),
-                w.explorer.clone(),
-                w.terminal.clone(),
-                w.changes.clone(),
-            )
+            (w.editor.clone(), w.explorer.clone(), w.changes.clone())
         };
         let named = settings.clone();
         changes.update(cx, |c, cx| {
@@ -588,8 +583,11 @@ impl Shell {
                 let chat = s.workspace.read(cx).chat().to_owned();
                 s.file_moved(&chat, &ev.from, ev.to.as_deref());
             }),
-            cx.subscribe_in(&terminal, window, |s, _, _: &Folded, window, cx| {
-                s.leave_terminal(false, window, cx);
+            cx.subscribe_in(&workspace, window, |s, _, ev: &Opening, window, cx| {
+                s.file_opens(&ev.path, ev.apart, window, cx);
+            }),
+            cx.subscribe_in(&workspace, window, |s, _, shut: &Shut, window, cx| {
+                s.file_shut(&shut.0, window, cx);
             }),
             cx.subscribe(&workspace, |s, _, _: &Opened, cx| {
                 if !matches!(s.page, Page::Files | Page::Search) {
@@ -860,9 +858,6 @@ impl Shell {
             }),
             // Keys and menu actions follow the focus: with it on nothing no shortcut reaches the shell.
             cx.on_focus_lost(window, |s, window, cx| {
-                if s.leave_terminal(true, window, cx) {
-                    return;
-                }
                 // A row that opened its item is gone: the page itself hears the arrows and Escape then.
                 let to = s.page_focus(cx).filter(|f| f.is_rendered(window));
                 let to = to.unwrap_or_else(|| s.focus.clone());
@@ -1047,17 +1042,15 @@ impl Shell {
             Page::Files => Some(Pane::Explorer),
             Page::Search => Some(Pane::Search),
             Page::Changes => Some(Pane::Changes),
+            Page::Terminal => Some(Pane::Terminal),
             _ => None,
         };
         if let Some(pane) = pane {
-            let view = self.workspace.update(cx, |w, cx| {
-                w.show_pane(pane, cx);
-                w.pane_view()
-            });
-            self.sidebar.update(cx, |s, cx| {
-                s.pane = Some(view);
-                cx.notify();
-            });
+            self.workspace.update(cx, |w, cx| w.show_pane(pane, cx));
+        }
+        if left == Page::Terminal || page == Page::Terminal {
+            let terminal = self.workspace.read(cx).terminal.clone();
+            terminal.update(cx, |t, cx| t.set_open(page == Page::Terminal, window, cx));
         }
         if left == Page::Mordin {
             self.talk.update(cx, |t, cx| t.left(cx));
@@ -1643,6 +1636,7 @@ impl Shell {
             Page::Sketches => &self.sketches.read(cx).focus,
             Page::AllChats => &self.all_chats.read(cx).focus,
             Page::Changes => &self.workspace.read(cx).changes.read(cx).focus,
+            Page::Terminal => &self.workspace.read(cx).terminal.read(cx).body,
             Page::Files => &self.workspace.read(cx).explorer.read(cx).focus,
             Page::Search => return Some(self.workspace.read(cx).search.read(cx).field(cx)),
             Page::Chat => return None,
@@ -1674,7 +1668,7 @@ impl Shell {
             Page::Design => self.design.read(cx).page_text(),
             Page::Sketches => self.sketches.read(cx).page_text(cx),
             Page::AllChats => self.all_chats.read(cx).page_text(cx),
-            Page::Files | Page::Search | Page::Changes => self.workspace.read(cx).page_text(cx),
+            Page::Files | Page::Search | Page::Changes | Page::Terminal => self.workspace.read(cx).page_text(cx),
             Page::Chat => {
                 let build = self.transcript.read(cx).page_text(cx);
                 build.unwrap_or_else(|| PageText::new("the chat alone").line("No other page is open beside the chat."))
@@ -1761,15 +1755,6 @@ impl Shell {
         self.workspace.update(cx, |w, cx| w.show_switcher(window, cx));
     }
 
-    // The terminal sits under the editor, so it shows the files page first.
-    fn show_workspace(&mut self, cx: &mut Context<Self>) -> bool {
-        if matches!(self.page, Page::Files | Page::Search | Page::Changes) {
-            return false;
-        }
-        self.sidebar.update(cx, |s, cx| s.open_page(Page::Files, cx));
-        true
-    }
-
     // The numbers beside Needs you, Tasks and Pull requests: what waits for you, due by the end of today,
     // and those that need you.
     fn count_places(&mut self, cx: &mut Context<Self>) {
@@ -1794,56 +1779,33 @@ impl Shell {
         self.sidebar.update(cx, |s, cx| s.toggle(cx));
     }
 
+    // Opens the page of the terminals, or leaves it for the page before.
     fn toggle_terminal(&mut self, _: &ToggleTerminal, window: &mut Window, cx: &mut Context<Self>) {
         self.close_overlay(window, cx);
-        let shown = self.show_workspace(cx);
-        let terminal = self.workspace.read(cx).terminal.clone();
-        terminal.update(cx, |t, cx| {
-            if shown && t.open {
-                t.take_keys(window, cx);
-            } else {
-                t.toggle(window, cx);
-            }
-        });
+        if self.page != Page::Terminal {
+            return self.show_terminal(window, cx).update(cx, |t, cx| t.start(cx));
+        }
+        let last = self.trail.last_but(|page| page == Page::Terminal).cloned();
+        if !last.is_some_and(|place| self.show_place(&place, window, cx)) {
+            self.sidebar.update(cx, |s, cx| s.open_page(Page::Chat, cx));
+        }
+    }
+
+    fn show_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<Terminal> {
+        self.sidebar.update(cx, |s, cx| s.open_page(Page::Terminal, cx));
+        self.follow_page(window, cx);
+        self.workspace.read(cx).terminal.clone()
     }
 
     fn run_in_terminal(&mut self, a: &RunInTerminal, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_workspace(cx);
-        let terminal = self.workspace.read(cx).terminal.clone();
+        let terminal = self.show_terminal(window, cx);
         terminal.update(cx, |t, cx| t.run(&a.cmd, window, cx));
-    }
-
-    // The keys the terminal had go back to where they were, or else to the open file or the chat box. The frame without
-    // the panel may come before the panel says that it closed, so a lost focus asks too. True when the keys moved.
-    fn leave_terminal(&mut self, lost: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let (terminal, page) = {
-            let w = self.workspace.read(cx);
-            (w.terminal.clone(), w.focus.clone())
-        };
-        if !terminal.update(cx, |t, _| std::mem::take(&mut t.folded)) {
-            return false;
-        }
-        let (back, body) = terminal.update(cx, |t, _| (t.back.take(), t.body.clone()));
-        // A click on the panel's bar leaves them with the page around it, which has no use for them.
-        let idle = |f: &FocusHandle| *f == page || *f == self.focus;
-        let held = |f: FocusHandle| idle(&f) || body.contains(&f, window);
-        let free = lost || window.focused(cx).is_none_or(held);
-        if !free || !self.page.is_workspace() {
-            return false;
-        }
-        // The chat list gave its place to the files when the panel opened from the chat page.
-        let list = self.sidebar.read(cx).focus.clone();
-        if let Some(back) = back.filter(|f| !idle(f) && *f != list && f.is_rendered(window)) {
-            back.focus(window, cx);
-        } else if !self.workspace.update(cx, |w, cx| w.focus_file(cx)) {
-            self.type_in_chat(window, cx);
-        }
-        true
     }
 
     fn find_in_files(&mut self, _: &FindInFiles, window: &mut Window, cx: &mut Context<Self>) {
         self.close_overlay(window, cx);
         self.sidebar.update(cx, |s, cx| s.open_page(Page::Search, cx));
+        self.workspace.update(cx, |w, cx| w.show_list(cx));
         let search = self.workspace.read(cx).search.clone();
         search.update(cx, |s, cx| s.focus(window, cx));
     }
@@ -1868,6 +1830,7 @@ impl Shell {
     fn show_list(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         self.close_overlay(window, cx);
         self.sidebar.update(cx, |s, cx| s.open_page(page, cx));
+        self.workspace.update(cx, |w, cx| w.show_list(cx));
         // The list has to be on the page before it can have the keys.
         self.follow_page(window, cx);
         let workspace = self.workspace.read(cx);
@@ -2421,28 +2384,8 @@ impl Render for Shell {
                 self.design.update(cx, |p, _| p.room = left);
                 self.design.clone().into_any_element()
             }
-            Page::Files | Page::Search | Page::Changes => self.workspace.clone().into_any_element(),
+            Page::Files | Page::Search | Page::Changes | Page::Terminal => self.workspace.clone().into_any_element(),
             Page::Away => self.away_page(cx),
-        };
-        // A page's own list stands at its left, and fills it while nothing is open.
-        let bare = self.page.is_workspace() && self.workspace.read(cx).is_bare();
-        let main = match self.sidebar.read(cx).own_pane().cloned() {
-            Some(pane) if bare => pane.into_any_element(),
-            Some(pane) => div()
-                .flex()
-                .size_full()
-                .child(
-                    div()
-                        .flex_none()
-                        .w(tokens::W_LIST.min(left * 0.4))
-                        .h_full()
-                        .border_r_1()
-                        .border_color(c.border)
-                        .child(pane),
-                )
-                .child(div().flex_1().min_w_0().h_full().child(main))
-                .into_any_element(),
-            None => main,
         };
         let shows = self.chat_in_view();
         if self.chat_shows != shows {

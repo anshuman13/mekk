@@ -177,7 +177,13 @@ impl Editor {
             return;
         }
         let to = self.nav.arrive(path, line, stay);
+        // A file that gives its place to the next one still does.
+        let g = self.focused;
+        let passes = self.groups[g].preview.clone().filter(|p| *p == to.path);
         self.open_at(&to.path, Some((to.line, to.col)), window, cx);
+        if passes.is_some() {
+            self.groups[g].preview = passes;
+        }
     }
 
     fn go(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {

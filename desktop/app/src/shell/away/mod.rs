@@ -136,7 +136,7 @@ impl Shell {
         match self.page {
             Page::Memory => self.memory.update(cx, |p, cx| p.load(cx)),
             Page::Sketches => self.sketches.update(cx, |p, cx| p.load(cx)),
-            Page::Files | Page::Search | Page::Changes => {
+            Page::Files | Page::Search | Page::Changes | Page::Terminal => {
                 let work = self.workspace.read(cx);
                 let (files, changes) = (work.explorer.clone(), work.changes.clone());
                 files.update(cx, |p, cx| p.refresh(cx));

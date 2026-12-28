@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use tilework_gpui::Button;
 
 use super::super::{
     CHANGED, NOT_FOUND, NOT_SAVED, OpenFile, SearchInput, Written, fetch, files_text, places_text, replace_lines,
@@ -355,20 +356,23 @@ impl Search {
     }
 
     // Under the Replace field: how many places the button changes.
-    pub(super) fn all_button(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
+    pub(super) fn all_button(&self, cx: &mut Context<Self>) -> Button {
         let act = if self.replace.read(cx).value().is_empty() {
             "Remove all"
         } else {
             "Replace all"
         };
         let n: usize = self.places.iter().flatten().map(|f| f.places).sum();
-        let button = if self.can_replace() {
-            kit::button("replace-all", format!("{act} {}", grouped(n)), c)
-                .on_click(cx.listener(|s, _, _, cx| s.ask_all(cx)))
+        let ready = self.can_replace();
+        let label = if ready {
+            format!("{act} {}", grouped(n))
         } else {
-            kit::button("replace-all", act, c).opacity(tokens::OFF).cursor_default()
+            act.to_owned()
         };
-        div().flex().child(button)
+        Button::new("replace-all", label)
+            .round()
+            .disabled(!ready)
+            .on_click(cx.listener(|s, _, _, cx| s.ask_all(cx)))
     }
 
     // The progress with Stop, or what the last replace or its Undo did.
@@ -382,7 +386,7 @@ impl Search {
                 .flex_wrap()
                 .items_center()
                 .gap(tokens::SPACE_8)
-                .px(tokens::SPACE_12)
+                .px(tokens::SPACE_16)
                 .text_color(c.fg_muted)
                 .child(words)
         };
@@ -412,7 +416,7 @@ impl Search {
             div()
                 .id(("left", i))
                 .flex_none()
-                .px(tokens::SPACE_12)
+                .px(tokens::SPACE_16)
                 .py(tokens::SPACE_2)
                 .cursor_pointer()
                 .hover(|d| d.bg(c.list_hover))
@@ -427,7 +431,7 @@ impl Search {
             div()
                 .child(
                     div()
-                        .px(tokens::SPACE_12)
+                        .px(tokens::SPACE_16)
                         .text_color(c.fg_muted)
                         .child("Left as it was"),
                 )

@@ -1,15 +1,18 @@
-// The chat folder's files: the explorer tree, the ⌘P switcher and search across files with replace.
+// The page Files (`page.rs`): the explorer tree and what stands beside it, the ⌘P switcher and search across files with replace.
 mod explorer;
 pub mod outline;
+mod page;
 mod rules;
 pub mod search;
+mod side;
 mod switcher;
 #[cfg(test)]
 mod tests;
 
-pub use explorer::{Explorer, Moved, ShowCommit, ShowFiles};
+pub use explorer::{Act, Explorer, Moved, ShowCommit, ShowFiles};
 pub use rules::*;
 pub use search::Search;
+pub use side::Side;
 pub use switcher::{Switcher, char_ranges};
 
 use gpui_kit::*;
@@ -28,10 +31,13 @@ pub fn init(cx: &mut App) {
     ]);
 }
 
-// Asks to show a file, at a 1-based line when given.
-// Shows a file in the preview tab.
-pub struct PreviewFile(pub String);
+// Shows a file, at a 1-based line when given, until the next one is opened in its place.
+pub struct PreviewFile {
+    pub path: String,
+    pub line: Option<usize>,
+}
 
+// Asks to show a file and to keep it open.
 pub struct OpenFile {
     pub path: String,
     pub line: Option<usize>,

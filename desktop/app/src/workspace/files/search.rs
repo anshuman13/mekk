@@ -1,24 +1,24 @@
-// ⇧⌘F: search across the chat folder's files with case, word and regex options and include/exclude globs, results
+// Search beside Files (⇧⌘F): the words in every file of the chat folder, with case, word and regex options and include/exclude globs, results
 // grouped by file; a result opens its file at the line. `replace` writes every match of one file or of all.
 mod replace;
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use gpui_kit::component::Sizable;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use tilework_gpui::Button;
 
 use replace::{Job, Work};
 
-use super::{HITS, OpenFile, fetch, files_text, hit_text, places_text};
+use super::{HITS, OpenFile, PreviewFile, fetch, files_text, hit_text, page, places_text};
 use crate::net::{Api, Places, SearchHit, SearchQuery};
 use crate::page_text::PageText;
-use crate::shell::FindInChat;
-use crate::sidebar::parts;
+use crate::shell::{FindInChat, ReplaceInFiles};
 use crate::theme::kit::Tip as _;
-use crate::theme::{Theme, file_icon, keys, kit, tokens};
+use crate::theme::menu::{self, Entry};
+use crate::theme::{Theme, keys, kit, tokens};
 
 #[cfg(test)]
 #[path = "search_tests.rs"]
@@ -40,7 +40,7 @@ pub struct Search {
     case: bool,
     word: bool,
     regex: bool,
-    // The Replace field behind the chevron, the include and exclude globs behind the ellipsis.
+    // The Replace field, and the folders to search in and to leave out: both from the menu.
     show_replace: bool,
     show_details: bool,
     pub hits: Vec<SearchHit>,
@@ -84,16 +84,17 @@ impl Search {
 }
 
 impl EventEmitter<OpenFile> for Search {}
+impl EventEmitter<PreviewFile> for Search {}
 impl EventEmitter<FilesChanged> for Search {}
 
 impl Search {
     pub fn new(api: Api, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut input =
             |p: &'static str, cx: &mut Context<Self>| cx.new(|cx| InputState::new(window, cx).placeholder(p));
-        let q = input("Search", cx);
-        let replace = input("Replace", cx);
-        let include = input("files to include", cx);
-        let exclude = input("files to exclude", cx);
+        let q = input("Words in all files", cx);
+        let replace = input("New text", cx);
+        let include = input("Search in", cx);
+        let exclude = input("Leave out", cx);
         let mut subs: Vec<_> = [&q, &include, &exclude]
             .into_iter()
             .map(|i| {
@@ -264,10 +265,11 @@ impl Search {
 impl Render for Search {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = Theme::of(cx).c;
-        let icon = |name: &str, color: Hsla| kit::icon(name, tokens::ICON_ROW, color);
+        let icon = |name: &str, color: Hsla| kit::icon(name, tokens::ICON, color).flex_none();
         let tool = |id: &'static str, name: &'static str, on: bool| {
             div()
                 .id(id)
+                .role(Role::Button)
                 .flex()
                 .flex_none()
                 .items_center()
@@ -275,22 +277,37 @@ impl Render for Search {
                 .size(tokens::H_PILL)
                 .rounded(tokens::R_ROW)
                 .cursor_pointer()
-                .when(on, |d| d.bg(c.accent).text_color(c.on_primary))
+                .when(on, |d| d.bg(c.list_selected))
                 .when(!on, |d| d.hover(|d| d.bg(c.list_hover)))
-                .child(icon(name, if on { c.on_primary } else { c.fg }))
+                .child(icon(name, if on { c.fg_strong } else { c.fg_muted }))
         };
         let flag =
             |id: &'static str, name: &'static str, tip: &'static str, on: bool, which: u8, cx: &mut Context<Self>| {
                 tool(id, name, on)
+                    .aria_label(tip)
                     .tip(tip)
                     .on_click(cx.listener(move |s, _, _, cx| s.toggle(which, cx)))
             };
-        let toggles = div()
-            .flex()
-            .gap(tokens::SPACE_2)
-            .child(flag("case", "case-sensitive", "Match case", self.case, 0, cx))
-            .child(flag("word", "whole-word", "Whole word", self.word, 1, cx))
-            .child(flag("regex", "regex", "Regular expression", self.regex, 2, cx));
+        let toggles = [
+            flag("case", "case-sensitive", "Match case", self.case, 0, cx),
+            flag("word", "whole-word", "Whole word", self.word, 1, cx),
+            flag("regex", "regex", "Pattern", self.regex, 2, cx),
+        ];
+        let field = |lead: Option<&'static str>, input: &Entity<InputState>| {
+            kit::field(&c)
+                .h(tokens::H_LIST)
+                .px(tokens::SPACE_8)
+                .gap(tokens::SPACE_4)
+                .rounded(tokens::R_CONTROL)
+                .border_color(c.border_card)
+                .children(lead.map(|name| icon(name, c.fg_muted)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(Input::new(input).appearance(false).text_size(tokens::TEXT_SMALL)),
+                )
+        };
         let ready = self.can_replace();
         let removes = self.replace.read(cx).value().is_empty();
         let swap = |id: &'static str| {
@@ -326,9 +343,10 @@ impl Render for Search {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .gap(tokens::SPACE_4)
+                    .gap(tokens::SPACE_6)
                     .h(tokens::H_TREE)
-                    .px(tokens::SPACE_12)
+                    .px(tokens::SPACE_8)
+                    .rounded(tokens::SPACE_6)
                     .whitespace_nowrap()
                     .cursor_pointer()
                     .hover(|d| d.bg(c.list_hover))
@@ -338,16 +356,25 @@ impl Render for Search {
                         }
                         cx.notify();
                     }))
-                    .child(icon(if open { "chevron-down" } else { "chevron-right" }, c.fg))
-                    .child(file_icon::icon(name, false, false))
-                    .child(div().flex_none().text_color(c.fg).child(name.to_owned()))
+                    .child(kit::icon(
+                        if open { "fold-open" } else { "fold-shut" },
+                        tokens::ICON_SMALL,
+                        c.fg_muted,
+                    ))
+                    .child(icon("file", c.fg_muted))
+                    .child(
+                        div()
+                            .flex_none()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(c.fg)
+                            .child(name.to_owned()),
+                    )
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .overflow_hidden()
                             .text_ellipsis()
-                            .text_size(tokens::TEXT_SMALL)
                             .text_color(c.fg_muted)
                             .child(dir.to_owned()),
                     )
@@ -357,7 +384,7 @@ impl Render for Search {
                             s.replace_in(&path, cx)
                         })))
                     })
-                    .child(parts::count_pill(count, &c));
+                    .child(div().flex_none().text_color(c.fg_muted).child(count.to_string()));
                 // A folded file is a row the arrows stop at, an open one has its hits.
                 groups.push(if open {
                     head.into_any_element()
@@ -375,20 +402,26 @@ impl Render for Search {
                     .flex()
                     .flex_none()
                     .gap(tokens::SPACE_8)
-                    .pl(tokens::SPACE_48)
-                    .pr(tokens::SPACE_12)
+                    .pl(tokens::SPACE_40)
+                    .pr(tokens::SPACE_8)
                     .h(tokens::H_TREE)
+                    .rounded(tokens::SPACE_6)
+                    .font_family(tokens::FONT_CODE)
+                    .text_color(c.fg_muted)
                     .items_center()
                     .whitespace_nowrap()
                     .overflow_hidden()
                     .cursor_pointer()
                     .hover(|d| d.bg(c.list_hover))
                     .child(StyledText::new(text).with_highlights(found.into_iter().map(|r| (r, mark))))
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        cx.emit(OpenFile {
-                            path: path.clone(),
-                            line,
-                        })
+                    // Enter and a double click keep the file open and give it the keys.
+                    .on_click(cx.listener(move |_, ev: &ClickEvent, _, cx| {
+                        let path = path.clone();
+                        if ev.is_keyboard() || ev.click_count() > 1 {
+                            cx.emit(OpenFile { path, line });
+                        } else {
+                            cx.emit(PreviewFile { path, line });
+                        }
                     }))
                     .into_any_element(),
             );
@@ -418,46 +451,54 @@ impl Render for Search {
                 if files == 1 { "file" } else { "files" },
             )),
         };
+        let me = cx.entity();
+        let details = self.show_details;
+        let more = vec![
+            Entry::new("Replace", "arrow-swap", |window, cx| {
+                window.dispatch_action(Box::new(ReplaceInFiles), cx);
+            })
+            .keys("secondary-shift-h"),
+            Entry::new("Only in some folders", "folder", move |_, cx| {
+                me.update(cx, |s, cx| {
+                    s.show_details = !s.show_details;
+                    cx.notify();
+                });
+            })
+            .on(details),
+        ];
+        let replaces = self.show_replace.then(|| {
+            let cancel = Button::new("replace-cancel", "Cancel").quiet().round();
+            let cancel = cancel.on_click(cx.listener(|s, _, window, cx| {
+                s.show_replace = false;
+                s.focus(window, cx);
+                cx.notify();
+            }));
+            let row = div()
+                .flex()
+                .items_center()
+                .child(self.all_button(cx))
+                .child(div().flex_1())
+                .child(cancel);
+            div()
+                .flex()
+                .flex_col()
+                .gap(tokens::SPACE_8)
+                .child(field(Some("arrow-swap"), &self.replace))
+                .child(row)
+        });
         let form = div()
             .flex()
-            .gap(tokens::SPACE_2)
-            .pl(tokens::SPACE_4)
-            .pr(tokens::SPACE_12)
-            .child(
-                tool(
-                    "toggle-replace",
-                    if self.show_replace {
-                        "chevron-down"
-                    } else {
-                        "chevron-right"
-                    },
-                    false,
-                )
-                .h_auto()
-                .tip(if self.show_replace {
-                    "Hide replace"
-                } else {
-                    "Show replace"
-                })
-                .on_click(cx.listener(|s, _, _, cx| {
-                    s.show_replace = !s.show_replace;
-                    s.count(cx);
-                    cx.notify();
-                })),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(tokens::SPACE_4)
-                    .child(Input::new(&self.q).small().suffix(toggles))
-                    .when(self.show_replace, |d| {
-                        d.child(Input::new(&self.replace).small())
-                            .child(self.all_button(&c, cx))
-                    }),
-            );
+            .flex_none()
+            .flex_col()
+            .gap(tokens::SPACE_8)
+            .px(tokens::SPACE_8)
+            .pb(tokens::SPACE_4)
+            .child(field(Some("search"), &self.q).children(toggles))
+            .children(replaces)
+            .when(details, |d| {
+                d.child(field(Some("folder"), &self.include))
+                    .child(field(Some("circle-slash"), &self.exclude))
+            });
         keys::over(div(), HITS, Some(&self.scroll))
             .on_key_down(cx.listener(Self::key))
             // ⌘F and / while the keys are in this pane.
@@ -465,48 +506,16 @@ impl Render for Search {
             .flex()
             .flex_col()
             .size_full()
-            .gap(tokens::SPACE_4)
-            .text_size(tokens::TEXT_BODY)
-            .child(
-                parts::title("Search", &c).child(div().flex_1()).child(
-                    tool("details", "ellipsis", self.show_details)
-                        .tip("Files to include and exclude")
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            s.show_details = !s.show_details;
-                            cx.notify();
-                        })),
-                ),
-            )
+            .text_size(tokens::TEXT_SMALL)
+            .child(page::pane_bar(1).child(menu::more("search-more", more)))
             .child(form)
-            .when(self.show_details, |d| {
-                d.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(tokens::SPACE_4)
-                        .pl(tokens::SPACE_24)
-                        .pr(tokens::SPACE_12)
-                        .child(
-                            div()
-                                .text_size(tokens::TEXT_META)
-                                .text_color(c.fg_muted)
-                                .child("files to include"),
-                        )
-                        .child(Input::new(&self.include).small())
-                        .child(
-                            div()
-                                .text_size(tokens::TEXT_META)
-                                .text_color(c.fg_muted)
-                                .child("files to exclude"),
-                        )
-                        .child(Input::new(&self.exclude).small()),
-                )
-            })
-            .children(
-                self.note
-                    .clone()
-                    .map(|n| div().px(tokens::SPACE_12).text_color(c.fg_muted).child(n)),
-            )
+            .children(self.note.clone().map(|n| {
+                div()
+                    .px(tokens::SPACE_16)
+                    .py(tokens::SPACE_4)
+                    .text_color(c.fg_muted)
+                    .child(n)
+            }))
             .children(self.work_line(&c, cx))
             .children(self.failed.clone().map(|e| {
                 let retry = kit::button("search-retry", "Retry", &c).on_click(cx.listener(|s, _, _, cx| s.search(cx)));
@@ -516,8 +525,13 @@ impl Render for Search {
             }))
             .children(summary.map(|s| {
                 div()
-                    .px(tokens::SPACE_12)
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .h(tokens::H_LIST)
+                    .px(tokens::SPACE_16)
                     .text_size(tokens::TEXT_META)
+                    .font_weight(FontWeight::MEDIUM)
                     .text_color(c.fg_muted)
                     .child(s)
             }))
@@ -528,6 +542,9 @@ impl Render for Search {
                     .flex_col()
                     .flex_1()
                     .min_h_0()
+                    .px(tokens::SPACE_8)
+                    .pb(tokens::SPACE_8)
+                    .text_size(tokens::TEXT_META)
                     .overflow_y_scroll()
                     .restrict_scroll_to_axis()
                     .track_scroll(&self.scroll)

@@ -49,7 +49,7 @@ fn list_w(window: Pixels) -> Pixels {
 }
 
 // The page rows in sidebar order with their titles.
-pub const PAGES: [(Page, &str); 25] = [
+pub const PAGES: [(Page, &str); 26] = [
     (Page::Home, "Home"),
     (Page::Tasks, "Tasks"),
     (Page::Meetings, "Meetings"),
@@ -65,6 +65,7 @@ pub const PAGES: [(Page, &str); 25] = [
     (Page::Files, "Files"),
     (Page::Search, "Find in files"),
     (Page::Changes, "Changes"),
+    (Page::Terminal, "Terminal"),
     (Page::Deploy, "Going live"),
     (Page::GitHub, "Pull requests"),
     (Page::Mcp, "MCP servers"),
@@ -101,6 +102,8 @@ pub enum Page {
     Files,
     Search,
     Changes,
+    // The terminals of the open session.
+    Terminal,
     Sketches,
     // Every chat that waits for you.
     Needs,
@@ -138,6 +141,7 @@ impl Page {
             Page::Files => "files",
             Page::Search => "search",
             Page::Changes => "changes",
+            Page::Terminal => "terminal",
             Page::Sketches => "sketches",
             Page::Needs => "needs",
             Page::Mordin => "mordin",
@@ -152,7 +156,7 @@ impl Page {
 
     // Hub pages show the Ask bar under them.
     pub fn is_workspace(self) -> bool {
-        matches!(self, Page::Files | Page::Search | Page::Changes)
+        matches!(self, Page::Files | Page::Search | Page::Changes | Page::Terminal)
     }
 
     // A list of chats, with the Sessions list beside it.
@@ -200,9 +204,6 @@ pub struct Sidebar {
     // The two sections, folded or not.
     pub mordin_folded: bool,
     pub sessions_folded: bool,
-    // The workspace pane (Explorer, Search or Source Control) the page shows for workspace pages.
-    pub pane: Option<AnyView>,
-    // The Pull requests page's own list.
     // The numbers after the pages, by name.
     pub counts: BTreeMap<&'static str, usize>,
     pub settings: Option<Entity<Settings>>,
@@ -452,7 +453,6 @@ impl Sidebar {
             shown: true,
             mordin_folded: Prefs::of(cx).mordin_folded,
             sessions_folded: Prefs::of(cx).sessions_folded,
-            pane: None,
             counts: BTreeMap::new(),
             settings: None,
             update: None,
@@ -769,13 +769,6 @@ impl Sidebar {
     pub fn toggle(&mut self, cx: &mut Context<Self>) {
         self.shown = !self.shown;
         cx.notify();
-    }
-
-    // The page's own list, which stands in the page: the files or what a search found.
-    pub fn own_pane(&self) -> Option<&AnyView> {
-        self.pane
-            .as_ref()
-            .filter(|_| matches!(self.page, Page::Files | Page::Search))
     }
 
     // Whether a chat another one started shows under it while folded.

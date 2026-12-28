@@ -172,18 +172,17 @@ a trailing `:*` match anything), fails with "Blocked by the deny rules: <pattern
 
 ## Terminal
 
-The desktop terminal (`desktop/app/src/workspace/terminal/`) is a panel opened and closed with ⌘J. Closed, it
-leaves its bar under the editor while the chat has a terminal; with no file open the chat takes that room, bar included.
-The keys go back to where they were, or else to the open file or the chat box. The panel shows the chat's `/api/terms`
-terminals as tabs, with New and Close in the bar, each an `alacritty_terminal` grid over the `/ws?term=<id>` socket,
+The terminals of a session (`desktop/app/src/workspace/terminal/`) are a page of their own, opened with ⌘J or from the Terminal
+card of the session. ⌘J again goes back to the page before, and the terminals run on. The page shows the chat's `/api/terms`
+terminals as pills, with New and Close beside them and Clear and Close all in the menu, each an `alacritty_terminal` grid over the `/ws?term=<id>` socket,
 which reconnects after 1 to 10 s. It has 10,000 lines of scrollback, mouse selection (double-click a word, triple-click a
-line), ⌘C, ⌘V as bracketed paste and ⌘K to clear, and the pty follows the panel's size. The phone has a Terminal page on
+line), ⌘C, ⌘V as bracketed paste and ⌘K to clear, and the pty follows the page's size. The phone has a Terminal page on
 the same terminals.
 
-⌘T opens another terminal, ⌘W closes the shown one and shows its neighbour, and ⇧⌘[ and ⇧⌘] go round the tabs. Closing
-the last one closes the panel. When a terminal cannot be opened or closed, the panel says so with Retry, and the
-server's reason is under Details. A session that ends on its own keeps its tab, marked "ended", and its output until
-Enter or Close; a `!` command then goes to a running terminal or a new one. Text on a coloured background is drawn light
+⌘T opens another terminal, ⌘W closes the shown one and shows its neighbour, and ⇧⌘[ and ⇧⌘] go round the tabs. Without a
+terminal the page has New terminal. When one cannot be opened or closed, the page says so with Retry, and the
+server's reason is under Details. A terminal that ends on its own keeps its tab, marked "ended", and its output until
+Close, and Enter starts a new one in its place; a `!` command then goes to a running terminal or a new one. Text on a coloured background is drawn light
 or dark, whichever can be read, and white or light grey text in the light theme is drawn dark.
 
 A composer message starting with `!` runs as a command in the chat's terminal, opening one if the chat has none, and so does

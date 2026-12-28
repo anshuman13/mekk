@@ -106,8 +106,10 @@ pub fn commands(projects: Vec<(String, String)>, chats: Vec<ChatName>) -> Vec<Co
         act(Kind::Page, "back", "Back", "arrow-left", "⌘["),
         act(Kind::Page, "forward", "Forward", "arrow-right", "⌘]"),
     ]);
-    // Find in files is there with its keys.
-    let pages = PAGES.iter().filter(|(page, _)| *page != Page::Search);
+    // Find in files and Terminal are there with their keys.
+    let pages = PAGES
+        .iter()
+        .filter(|(page, _)| !matches!(page, Page::Search | Page::Terminal));
     out.extend(pages.map(|(page, title)| {
         let key = if *page == Page::Settings { "⌘," } else { "" };
         act(

@@ -35,12 +35,14 @@ pub struct TermPane {
     _pump: Task<()>,
 }
 
-// What a terminal asks of the panel.
+// What a terminal asks of the page.
 pub enum Ask {
     // The server no longer has this terminal.
     Gone,
     New,
     Close,
+    // This one ended, so a new one takes its place.
+    Again,
     // The tab this many places on, or back when below zero.
     Step(isize),
 }
@@ -87,7 +89,7 @@ impl TermPane {
             TermEvent::Gone => {
                 self.ended = true;
                 self.grid
-                    .feed("\x1b[0m\r\nThe session has ended. Press Enter to close this tab.\x1b[?25l");
+                    .feed("\x1b[0m\r\nThis terminal has ended. Enter starts it again.\x1b[?25l");
                 cx.emit(Ask::Gone);
             }
         }
@@ -175,7 +177,7 @@ impl TermPane {
         }
         if self.ended {
             if k.key == "enter" {
-                cx.emit(Ask::Close);
+                cx.emit(Ask::Again);
                 cx.stop_propagation();
             }
             return;
@@ -257,7 +259,7 @@ pub fn palette(c: &Colors) -> Palette {
             c.ansi11, c.ansi12, c.ansi13, c.ansi14, c.ansi15,
         ],
         fg: c.fg,
-        bg: c.surf_panel,
+        bg: c.surf_bg,
     }
 }
 
@@ -333,7 +335,7 @@ impl Render for TermPane {
             .key_context("Terminal")
             .track_focus(&self.focus)
             .size_full()
-            .bg(c.surf_panel)
+            .bg(c.surf_bg)
             .p(PAD)
             .cursor(CursorStyle::IBeam)
             .on_key_down(cx.listener(Self::key))

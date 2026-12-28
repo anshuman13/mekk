@@ -40,6 +40,7 @@ pub fn page_icon(page: Page) -> &'static str {
         || match page {
             Page::Chat => "comment",
             Page::Changes => "source-control",
+            Page::Terminal => "terminal",
             Page::Sketches => "paintcan",
             Page::Deploy => "rocket",
             Page::Search | Page::HubSearch => "search",

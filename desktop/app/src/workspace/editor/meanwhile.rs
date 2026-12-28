@@ -175,7 +175,7 @@ impl Editor {
         self.mark(path, cx);
         cx.emit(GitChanged(None));
         if close && !self.docs[path].dirty {
-            self.drop_tab(path, cx);
+            self.drop_everywhere(path, cx);
         }
     }
 
@@ -205,7 +205,7 @@ impl Editor {
                         doc.adopt(f);
                         e.mark(&key, cx);
                         if close {
-                            e.drop_tab(&key, cx);
+                            e.drop_everywhere(&key, cx);
                         }
                     }
                     (Ok(f), why) => {
@@ -472,9 +472,11 @@ pub(super) fn row(c: &Colors) -> Div {
         .flex_none()
         .items_center()
         .gap(tokens::SPACE_8)
-        .px(tokens::SPACE_12)
+        .min_h(px(40.))
+        .pl(tokens::SPACE_16)
+        .pr(tokens::SPACE_8)
         .py(tokens::SPACE_4)
-        .bg(c.surf_panel)
         .border_b_1()
         .border_color(c.border)
+        .text_size(tokens::TEXT_SMALL)
 }
