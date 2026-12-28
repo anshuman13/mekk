@@ -727,6 +727,9 @@ impl Shell {
                     s.wiki.update(cx, |p, cx| p.asked(sent, window, cx));
                 });
             }),
+            cx.subscribe_in(&wiki, window, |s, _, open: &search::Open, window, cx| {
+                s.open_hit(open, window, cx);
+            }),
             cx.subscribe_in(&wiki, window, |s, _, open: &OpenMemory, window, cx| {
                 s.open_memory(&open.0, window, cx);
             }),
@@ -1590,8 +1593,11 @@ impl Shell {
             self.memory.update(cx, |m, cx| m.find(window, cx));
             return true;
         }
+        if self.page == Page::Wiki {
+            self.wiki.update(cx, |w, cx| w.find(window, cx));
+            return true;
+        }
         let field = match self.page {
-            Page::Wiki => self.wiki.read(cx).search.clone(),
             Page::HubSearch => self.hub_search.read(cx).field.clone(),
             Page::Finance => self.finance.read(cx).search_field(),
             Page::Mcp => self.mcp.read(cx).query.clone(),
@@ -2379,7 +2385,10 @@ impl Render for Shell {
                 self.meetings.update(cx, |p, _| p.room = left);
                 self.meetings.clone().into_any_element()
             }
-            Page::Wiki => self.wiki.clone().into_any_element(),
+            Page::Wiki => {
+                self.wiki.update(cx, |p, _| p.room = left);
+                self.wiki.clone().into_any_element()
+            }
             Page::Memory => self.memory.clone().into_any_element(),
             Page::Board | Page::Projects => {
                 self.board.update(cx, |p, _| p.room = left);

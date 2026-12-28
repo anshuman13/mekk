@@ -1,49 +1,24 @@
-// What can be done to one claim and where it was said, for the rows of a page and of Review. The first acts are icons
-// at the end of the row, which show on hover and on the row the keys act on; all of them are in the row's menu.
-use std::rc::Rc;
-
+// What can be done to one fact, as the entries of its menu, and where it was said.
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use hubstore::sync::{Row, text};
+use hubstore::sync::{Row, num, text};
 
 use super::claims::{chat_of, proposal_source, state};
-use super::rules::{self, REJECT_REASONS, Source};
-use super::{View, Wiki};
+use super::rules::{self, Source};
+use super::{Form, Wiki};
 use crate::hub::memory::OpenSession;
 use crate::hub::rows::key;
-use crate::theme::kit::Tip;
-use crate::theme::menu::{self, Entry};
-use crate::theme::{Theme, kit, tokens};
+use crate::theme::menu::Entry;
+use crate::time::{day_word, now_ms};
 
-type Run = Rc<dyn Fn(&mut Wiki, &mut Window, &mut Context<Wiki>)>;
-
-pub struct Act {
-    label: SharedString,
-    icon: &'static str,
-    // It has an icon in the row too.
-    first: bool,
-    run: Run,
-}
-
-impl Act {
-    fn new(
-        label: impl Into<SharedString>,
-        icon: &'static str,
-        run: impl Fn(&mut Wiki, &mut Window, &mut Context<Wiki>) + 'static,
-    ) -> Self {
-        Self {
-            label: label.into(),
-            icon,
-            first: false,
-            run: Rc::new(run),
-        }
-    }
-
-    fn first(mut self) -> Self {
-        self.first = true;
-        self
-    }
-}
+// What No says, and the reason it is kept under.
+pub const REASONS: [(&str, Option<&str>); 5] = [
+    ("It is not true", Some("Wrong")),
+    ("Not worth keeping", Some("Not useful")),
+    ("It is already there", Some("Already known")),
+    ("Too narrow", Some("Too narrow")),
+    ("No reason", None),
+];
 
 pub fn entry(
     label: impl Into<SharedString>,
@@ -57,188 +32,111 @@ pub fn entry(
     })
 }
 
-pub fn entries(acts: &[Act], cx: &Context<Wiki>) -> Rc<Vec<Entry>> {
-    let all = acts.iter().map(|a| {
-        let run = a.run.clone();
-        entry(a.label.clone(), a.icon, cx, move |w, window, cx| run(w, window, cx))
-    });
-    Rc::new(all.collect())
+// Where a fact was said, as something to open.
+pub enum Way {
+    Url(String),
+    Session(String),
 }
 
 impl Wiki {
-    // `page` is the title of the claim's page, for the copied text.
-    pub fn claim_acts(&self, f: &Row, page: &str, stale: bool, cx: &App) -> Vec<Act> {
-        if state(f) == Some("proposed") {
-            return self.proposal_acts(f, cx);
+    pub fn go_way(way: &Way, cx: &mut Context<Self>) {
+        match way {
+            Way::Url(url) => cx.open_url(url),
+            Way::Session(id) => cx.emit(OpenSession(id.clone())),
         }
+    }
+
+    // `page` is the title of the fact's page, for the copied text.
+    pub fn claim_acts(&self, f: &Row, page: &str, cx: &Context<Self>) -> Vec<Entry> {
         let retired = state(f) == Some("retired");
         let mut out = Vec::new();
-        if stale {
-            let row = f.clone();
-            out.push(
-                Act::new("Confirm", "check", move |w, _, cx| {
-                    w.act(cx, |d, cx| d.confirm(&row, cx))
+        let row = f.clone();
+        out.push(entry("Edit", "edit", cx, move |w, window, cx| {
+            w.start(Form::Change(key(&row)), window, cx);
+        }));
+        let row = f.clone();
+        if retired {
+            out.push(entry("True again", "history", cx, move |w, _, cx| {
+                w.act(cx, |d, cx| d.set_state(&row, false, cx));
+            }));
+        } else {
+            let gone = f.clone();
+            out.push(entry("Not true any more", "archive", cx, move |w, _, cx| {
+                w.act(cx, |d, cx| d.set_state(&gone, true, cx));
+            }));
+            out.push(if rules::contest_of(f).is_some() {
+                entry("Mark as settled", "check", cx, move |w, _, cx| {
+                    w.act(cx, |d, cx| d.resolve(&row, cx));
                 })
-                .first(),
-            );
+            } else {
+                entry("I see it differently", "warning", cx, move |w, window, cx| {
+                    w.start(Form::Change(key(&row)), window, cx);
+                })
+            });
+            let row = f.clone();
+            out.push(entry("Still true", "check", cx, move |w, _, cx| {
+                w.act(cx, |d, cx| d.confirm(&row, cx));
+            }));
         }
-        let row = f.clone();
-        out.push(
-            Act::new("Edit", "edit", move |w, window, cx| {
-                w.start_edit(&row, false, window, cx)
-            })
-            .first(),
-        );
         let (row, title) = (f.clone(), page.to_string());
-        out.push(Act::new("Copy with source", "copy", move |w, _, cx| {
-            w.cite(&row, &title, cx)
-        }));
-        for s in rules::sources_of(f) {
-            if let Some(url) = s.url {
-                out.push(Act::new(
-                    format!("Open {}", s.label),
-                    "link-external",
-                    move |_, _, cx| cx.open_url(&url),
-                ));
-            }
-        }
-        let row = f.clone();
-        out.push(if rules::contest_of(f).is_some() {
-            Act::new("Resolve", "check", move |w, _, cx| {
-                w.act(cx, |d, cx| d.resolve(&row, cx))
+        out.push(
+            entry("Copy with where it comes from", "copy", cx, move |w, _, cx| {
+                w.cite(&row, &title, cx);
             })
-        } else {
-            Act::new("Contest", "warning", move |w, window, cx| {
-                w.start_edit(&row, true, window, cx)
-            })
-        });
-        let row = f.clone();
-        let (label, icon) = if retired {
-            ("Restore", "history")
-        } else {
-            ("Retire", "archive")
-        };
-        out.push(Act::new(label, icon, move |w, _, cx| {
-            w.act(cx, |d, cx| d.set_state(&row, !retired, cx));
-        }));
+            .apart(),
+        );
+        out.extend(self.ways(f, cx));
         out
     }
 
-    fn proposal_acts(&self, f: &Row, cx: &App) -> Vec<Act> {
-        let decide = |label: SharedString, icon: &'static str, approve: bool, reason: Option<&'static str>| {
-            let row = f.clone();
-            Act::new(label, icon, move |w, _, cx| {
-                w.decide(std::slice::from_ref(&row), approve, reason, cx);
+    // "Open where it was said", and with several places the name of each.
+    pub fn ways(&self, f: &Row, cx: &Context<Self>) -> Vec<Entry> {
+        let ways: Vec<(String, Way)> = said(f).into_iter().filter_map(|(s, w)| Some((s, w?))).collect();
+        let one = ways.len() == 1;
+        ways.into_iter()
+            .map(|(label, way)| {
+                let words = if one {
+                    "Open where it was said".to_owned()
+                } else {
+                    format!("Open {label}")
+                };
+                let el = entry(words, "link-external", cx, move |_, _, cx| Self::go_way(&way, cx));
+                if one { el.note(label) } else { el }
             })
-        };
-        let mut out = vec![
-            decide("Approve".into(), "check", true, None).first(),
-            decide("Reject".into(), "close", false, None).first(),
-        ];
-        if let Some(old) = self.desk.similar(cx).get(&key(f)).cloned() {
-            let row = f.clone();
-            out.push(Act::new("Replace the similar one", "arrow-swap", move |w, _, cx| {
-                w.replace_similar(&row, &old, cx);
-            }));
-        }
-        if self.view == View::Review {
-            let row = f.clone();
-            out.push(Act::new("Open page", "book", move |w, window, cx| {
-                w.open_from_review(&row, window, cx)
-            }));
-        }
-        for r in REJECT_REASONS {
-            out.push(decide(format!("Reject: {r}").into(), "close", false, Some(r)));
-        }
-        out
+            .collect()
     }
+}
 
-    // The icons and the menu button at the end of a claim's row. They keep their place while hidden.
-    pub fn acts_el(&self, k: &str, acts: &[Act], menu: Rc<Vec<Entry>>, on: bool, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let icons: Vec<Stateful<Div>> = acts
-            .iter()
-            .filter(|a| a.first)
-            .map(|a| {
-                let run = a.run.clone();
-                kit::icon_button(
-                    SharedString::from(format!("act-{}-{k}", a.label)),
-                    a.label.clone(),
-                    a.icon,
-                    &c,
-                )
-                .tip(a.label.clone())
-                .when(!on, |d| d.opacity(0.).group_hover(kit::ROW_GROUP, |s| s.opacity(1.)))
-                .on_click(cx.listener(move |w, _, window, cx| {
-                    cx.stop_propagation();
-                    run(w, window, cx);
-                }))
-            })
-            .collect();
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .children(icons)
-            .child(menu::button_on(k, on, menu))
+// Where a fact comes from: its sources, each with the way there when it has one. A chat without a name is left out.
+pub fn said(f: &Row) -> Vec<(String, Option<Way>)> {
+    let chat = chat_of(f).map(str::to_string);
+    let mut sources = rules::sources_of(f);
+    sources.retain(|s| !s.label.trim().is_empty());
+    if sources.is_empty() {
+        sources.extend(proposal_source(f).map(|from| Source {
+            kind: String::new(),
+            label: from.into(),
+            url: None,
+        }));
     }
+    sources
+        .into_iter()
+        .map(|s| {
+            let chat = chat.clone().filter(|_| s.kind == "chat").map(Way::Session);
+            (s.label, s.url.map(Way::Url).or(chat))
+        })
+        .collect()
+}
 
-    // Where a proposal was said: its sources, as links where they lead somewhere, with the words it was made of in a
-    // tooltip.
-    pub fn said_el(&self, f: &Row, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
-        let c = Theme::of(cx).c;
-        let chat = chat_of(f).map(str::to_string);
-        let mut sources = rules::sources_of(f);
-        // As in Memory, a chat without a name is no way to go.
-        sources.retain(|s| !s.label.trim().is_empty());
-        if sources.is_empty() {
-            sources.extend(proposal_source(f).map(|from| Source {
-                kind: String::new(),
-                label: from.into(),
-                url: None,
-            }));
-        }
-        let why = text(f, "why").trim().to_string();
-        let k = key(f);
-        let one = |(i, s): (usize, Source)| {
-            let chat = chat.clone().filter(|_| s.kind == "chat");
-            let el = div()
-                .id(SharedString::from(format!("said-{i}-{k}")))
-                .min_w_0()
-                .truncate()
-                .child(s.label)
-                .when(!why.is_empty(), |d| d.tip(format!("“{why}”")));
-            let link = |d: Stateful<Div>| d.text_color(c.accent).cursor_pointer().hover(|d| d.underline());
-            match (s.url, chat) {
-                (Some(url), _) => link(el).on_click(cx.listener(move |_, _, _, cx| {
-                    cx.stop_propagation();
-                    cx.open_url(&url);
-                })),
-                (None, Some(id)) => link(el).on_click(cx.listener(move |_, _, _, cx| {
-                    cx.stop_propagation();
-                    cx.emit(OpenSession(id.clone()));
-                })),
-                (None, None) => el,
-            }
-        };
-        sources.into_iter().enumerate().map(one).collect()
-    }
+// "Christmas sales, today".
+pub fn said_line(f: &Row) -> String {
+    let from: Vec<String> = said(f).into_iter().map(|(label, _)| label).collect();
+    let at = num(f, "at");
+    let when = (at > 0).then(|| day_word(at, now_ms()));
+    let parts = [from.join(", ")].into_iter().chain(when).filter(|p| !p.is_empty());
+    crate::format::capital(&parts.collect::<Vec<_>>().join(", "))
+}
 
-    // The muted line under a claim, its parts with a dot between them.
-    pub fn dotted(parts: Vec<AnyElement>, cx: &App) -> Div {
-        let c = Theme::of(cx).c;
-        let mut line = div()
-            .flex()
-            .flex_wrap()
-            .gap_x(tokens::SPACE_4)
-            .text_size(tokens::TEXT_SMALL)
-            .text_color(c.fg_muted);
-        for (i, part) in parts.into_iter().enumerate() {
-            if i > 0 {
-                line = line.child("·");
-            }
-            line = line.child(part);
-        }
-        line
-    }
+pub fn why(f: &Row) -> &str {
+    text(f, "why").trim()
 }

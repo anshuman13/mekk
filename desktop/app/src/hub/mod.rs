@@ -11,6 +11,7 @@ pub mod look;
 pub mod meetings;
 pub mod memo;
 pub mod memory;
+pub mod pair;
 pub mod plan;
 pub mod rows;
 pub mod search;

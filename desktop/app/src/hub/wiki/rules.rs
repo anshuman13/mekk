@@ -6,8 +6,8 @@ use hubstore::sync::{Row, num, parse_times, text};
 use serde_json::{Value, json};
 
 use super::claims::{
-    ClaimIndex, RETIRE_AFTER, decision_key, is_old, key_words, link, may_change, past_age, proposal_source,
-    replace_target, state, title_words,
+    ClaimIndex, RETIRE_AFTER, decision_key, is_old, key_words, link, may_change, past_age, replace_target, state,
+    title_words,
 };
 use crate::hub::meetings::rules::{Decision, decision_log};
 use crate::hub::rows::{deleted, key, live};
@@ -15,8 +15,11 @@ use crate::hub::undo::{Change, obj};
 use crate::time::at_time;
 
 pub const UNTITLED: &str = "Untitled";
-pub const REJECT_REASONS: [&str; 4] = ["Too narrow", "Wrong", "Already known", "Not useful"];
-const SECTION_ORDER: [&str; 4] = ["Teams", "Projects", "People", "Practices"];
+// The section of a page that has none of the others.
+pub const PAGES: &str = "Pages";
+pub const SECTION_ORDER: [&str; 4] = ["Teams", "Projects", "People", "Practices"];
+// In place of the time now, for the facts of a page however long nobody touched them.
+pub const ANY_AGE: i64 = 0;
 
 pub fn page_title(p: &Row) -> String {
     Some(text(p, "title").trim())
@@ -253,19 +256,18 @@ pub fn one_line(t: &str) -> String {
 
 // The `n` pages that changed last; none when the sections hold no more than those.
 pub fn recent_pages(pages: &[Row], lines: &HashMap<String, PageLine>, n: usize) -> Vec<Row> {
-    let mut list: Vec<&Row> = live(pages).filter(|p| text(p, "section") != "overview").collect();
+    let list = changed_pages(pages, lines);
     if list.len() <= n {
         return Vec::new();
     }
-    list.sort_by_key(|p| -lines.get(&key(p)).map_or(0, |l| l.changed));
-    list.into_iter().take(n).cloned().collect()
+    list.into_iter().take(n).collect()
 }
 
-// The source that every claim of a group of two or more has, which then stands once under the group.
-pub fn shared_source(claims: &[Claim]) -> Option<String> {
-    let first = source_labels(&claims.first()?.fact);
-    let same = claims.len() > 1 && claims.iter().all(|c| source_labels(&c.fact) == first);
-    (same && !first.is_empty()).then_some(first)
+// All pages, the one that changed last first.
+pub fn changed_pages(pages: &[Row], lines: &HashMap<String, PageLine>) -> Vec<Row> {
+    let mut list: Vec<&Row> = live(pages).filter(|p| text(p, "section") != "overview").collect();
+    list.sort_by_key(|p| -lines.get(&key(p)).map_or(0, |l| l.changed));
+    list.into_iter().cloned().collect()
 }
 
 pub fn source_labels(f: &Row) -> String {
@@ -361,13 +363,6 @@ pub fn next_sort(sections: &[(String, Vec<Row>)]) -> f64 {
 // The section of the claims whose page is gone.
 const GONE: &str = "gone";
 
-#[derive(Debug, PartialEq)]
-pub struct ReviewFilter {
-    pub key: String,
-    pub label: String,
-    pub count: usize,
-}
-
 pub struct ReviewSection {
     pub key: String,
     pub title: String,
@@ -375,54 +370,15 @@ pub struct ReviewSection {
 }
 
 pub struct ReviewList {
-    pub filters: Vec<ReviewFilter>,
-    pub filter: String,
     pub sections: Vec<ReviewSection>,
 }
 
-// The Review claims list: chips (All, one per source label, New pages; none at 0), the filter in use (All when the
-// asked one has no rows), and the shown claims by page, newest first, those of a page that is gone last.
-pub fn review_list(pages: &[Row], facts: &[Row], filter: &str) -> ReviewList {
-    let list = page_proposals(facts);
+// What waits for a yes by page, newest first, that of a page that is gone last.
+pub fn review_list(pages: &[Row], facts: &[Row]) -> ReviewList {
     let alive: HashMap<String, &Row> = pages.iter().filter(|p| !deleted(p)).map(|p| (key(p), p)).collect();
     let page_row = |f: &Row| page_of(f).and_then(|p| alive.get(&format!("{}:{p}", text(f, "profile"))).copied());
-    let source_key = |f: &Row| proposal_source(f).map(|s| format!("source:{s}"));
-    let is_new = |f: &Row| page_row(f).is_some_and(|p| state(p) == Some("proposed"));
-    let mut filters = vec![ReviewFilter {
-        key: "all".into(),
-        label: "All".into(),
-        count: list.len(),
-    }];
-    for f in &list {
-        let Some(k) = source_key(f) else { continue };
-        match filters.iter_mut().find(|x| x.key == k) {
-            Some(c) => c.count += 1,
-            None => filters.push(ReviewFilter {
-                key: k,
-                label: proposal_source(f).unwrap_or_default().into(),
-                count: 1,
-            }),
-        }
-    }
-    filters.push(ReviewFilter {
-        key: "new".into(),
-        label: "New pages".into(),
-        count: list.iter().filter(|f| is_new(f)).count(),
-    });
-    filters.retain(|c| c.key == "all" || c.count > 0);
-    let shown = if filters.iter().any(|c| c.key == filter) {
-        filter
-    } else {
-        "all"
-    }
-    .to_string();
-    let matches = |f: &Row| match shown.as_str() {
-        "all" => true,
-        "new" => is_new(f),
-        s => source_key(f).as_deref() == Some(s),
-    };
     let mut sections: Vec<ReviewSection> = Vec::new();
-    for f in list.into_iter().filter(|f| matches(f)) {
+    for f in page_proposals(facts) {
         let page = page_row(f);
         let k = page.map_or_else(|| GONE.to_string(), key);
         match sections.iter_mut().find(|s| s.key == k) {
@@ -445,11 +401,48 @@ pub fn review_list(pages: &[Row], facts: &[Row], filter: &str) -> ReviewList {
         }
     }
     sections.sort_by_key(|s| s.key == GONE);
-    ReviewList {
-        filters,
-        filter: shown,
-        sections,
+    ReviewList { sections }
+}
+
+// What stood on a page before, newest first: what was put away and what other facts took the place of, each with when it
+// stopped to be true.
+pub fn before(facts: &[Row], page: &str, groups: &[Group]) -> Vec<(Row, i64)> {
+    let gone = older_claims(facts, Some(page), ANY_AGE).into_iter().map(|f| {
+        let times = parse_times(f.get("field_times"));
+        let at = times.get("state").copied().unwrap_or_else(|| num(&f, "updated_at"));
+        (f, at)
+    });
+    let replaced = groups.iter().flat_map(|g| &g.claims).flat_map(|c| {
+        let ends = std::iter::once(&c.fact).chain(&c.old).map(|f| num(f, "at"));
+        c.old.iter().cloned().zip(ends)
+    });
+    let mut out: Vec<(Row, i64)> = gone.chain(replaced).collect();
+    out.sort_by_key(|(_, at)| -at);
+    out
+}
+
+// The page as Markdown, as `wikiMarkdown` on the phone.
+pub fn markdown(title: &str, groups: &[Group]) -> String {
+    let mut out = vec![format!("# {title}")];
+    for g in groups {
+        let live = g.claims.iter().filter(|c| state(&c.fact) != Some("proposed"));
+        let lines: Vec<String> = live
+            .map(|c| {
+                let mut labels: Vec<String> = sources_of(&c.fact).into_iter().map(|s| s.label).collect();
+                labels.dedup();
+                let from = if labels.is_empty() {
+                    String::new()
+                } else {
+                    format!("\n  Sources: {}", labels.join(", "))
+                };
+                format!("- {}{from}", text(&c.fact, "text"))
+            })
+            .collect();
+        if !lines.is_empty() {
+            out.push(format!("## {}\n\n{}", g.heading, lines.join("\n")));
+        }
     }
+    out.join("\n\n") + "\n"
 }
 
 // The live claim a proposal replaces: the named claim, or the claim that has since superseded it.
@@ -916,6 +909,10 @@ impl Mentions {
             skip: key_words(&phrase),
             found,
         }
+    }
+
+    pub fn all(&self) -> impl Iterator<Item = &Mention> {
+        self.found.iter().map(|(.., m)| m)
     }
 
     // Those of the claim's profile that share a key word with it beyond the title's.

@@ -35,7 +35,7 @@ choice is there when it opens again.
 
 A field with its own Save or Enter is never written by itself. What was typed in it is kept in the same file when the
 field is left and when the app quits, and is back when the same field of the same row opens again; Save, an emptied field,
-and Escape in the field drop it. This holds for the Library's new page, new claim, claim edit, Contest note and Ask (each
+and Escape in the field drop it. This holds for the Library's new page, new fact, a fact's words and Ask (each
 page has its own), for Memory's new memory, edit and file edit, and for a new task, a task's new step
 and a new card's title (one per column). Enter on a claim that another device changed meanwhile shows the same choice instead of saving; after
 Keep this one, Enter saves. Travel's trip and home address forms do the same: Save first reads the trip from the server, sends
@@ -577,12 +577,10 @@ Edit project for its name, and Delete project.
 The wiki is built from claims with sources (Slack, Linear, PR, Doc, Meeting, Chat). A page belongs to Teams, Projects,
 People, Practices or Pages; claims without a page are Memory, which has its own page.
 
-- **Index**: a search over pages and claims, New page, Propose claim (phone), Ask (a new chat with the claims), Review,
-  and the sections with Needs review marks. Memories are left out of the index and of Review
-- **Index on the desktop**: the claims to review, then Recently changed (the 5 pages whose title, summary or claims were
-  edited last, left out when there are no more than 5), then the sections, 7 pages each until Show all. A row shows the
-  page's newest claim, after the day in Recently changed, and Needs review at its end in every list. A search lists claims first, with the words marked and the page's name below, 7 until Show all,
-  then pages; a click on a claim opens its page at that claim
+- **List on the desktop** (`desktop/app/src/hub/wiki/`): Changed last (the 5 pages whose title, summary or facts were edited
+  last, left out when there are no more than 5), then all pages by section. A row has the page's newest fact and when it
+  changed. The search lists facts first, then pages. The display menu has By last change, Show what may be old, Show put
+  away pages (each with Restore) and Ask the Library, a new chat with the facts
 - **Index on the phone** (`codex/wiki/WikiIndex.kt`): a search, one row "3 claims to review" while any wait, then the pages
   by section, five each and then "Show N more". A page's muted line is Needs review when it does, then
   the day and the text of its newest claim. It has Archive on a long press.
@@ -590,33 +588,32 @@ People, Practices or Pages; claims without a page are Memory, which has its own 
 - **A page on the phone** (`codex/wiki/WikiUi.kt`) has its name in the header. A tap on a claim shows all of it and its
   dates. A proposed claim swipes right for Approve and left for Reject, an old one for Confirm and Retire, and a long
   press has Edit, Cite, its chat, its other sources, and the tasks and meetings that name it. Review has the same swipes
-- **Claims to look at**: claims and memories untouched for 90 days (Stale, `stale-claims.json`), claims a later decision may have changed (Maybe changed,
-  `drift-claims.json`) and the newest current claims. The desktop index has them as a folded Needs a look, 3 each until
-  Show all; it also has Archived with Restore. On the phone Review has a chip for each, with Confirm and Retire
-  on a stale claim, and a search lists the archived pages it matches with Restore ("archived" lists all of them)
-- **Page**: claims by heading, with what they replaced, similar claims (`similar-claim.json`) and the tasks and meetings
-  that mention the page (`claim-mentions.json`), and a folded Older. A page with proposals has Approve all and Reject all.
-  On the desktop it reads as text, each claim over its source and date; a source that all claims of a heading have stands
-  once under them. The header says when the page last changed and has Propose, with Ask and Archive in its menu
-- **Claim actions**: Approve, Reject or Replace it on a proposal; else Confirm when stale, Edit, Cite, Resolve on a contested
-  claim, Retire or Restore, each with Undo. Contest is on the desktop only. There the first ones are icons on a page's
-  claims, on hover and on the claim the arrow keys are at, and all are in the claim's menu (… or a right click), with Open for a
-  source that has a link
-- **Memory** never expires by age. A new memory is saved at once and replaces one it restates; a page has Propose, which
-  saves a proposal for Review
-- **Review** lists every proposal for a page with filter chips per source, and leaves a proposed memory to the Memory page; picked claims are approved, or rejected with a
-  reason, in one step (`review-batch.json`)
-- **Review on the desktop**: one claim has the focus. A approves, R rejects, S skips, and the next one follows; after the
-  last come the skipped ones. The bar at the foot has the same three, and acts on the picked claims once there are any. A
-  row shows the claim, its page (over the card when it has 2 or more, with Pick all), where it was said as a link, and
-  what it replaces. A chat without a name is left out. Undo goes back to that claim. The chips are left out when all proposals are for one page
+- **What may be old**: claims and memories untouched for 90 days (Stale, `stale-claims.json`), claims a later decision may
+  have changed (`drift-claims.json`) and the newest current claims. The desktop shows the first two from the display menu,
+  each with Still true or the decision. On the phone Review has a chip for each, with Confirm and Retire on a stale claim,
+  and a search lists the archived pages it matches with Restore ("archived" lists all of them)
+- **A page on the desktop**: what waits for a yes on top, with No and Yes, add it, then the facts by heading, then Before:
+  what was put away or replaced, and until when. The side column has the section, which a press changes, where the facts
+  come from, and the open tasks and meetings that name the page (with a fact chosen by the arrows, those that name that
+  fact). The menu has Rename, Copy as text, all of what waits at once, and Put away
+- **A fact on the desktop**: a press opens Edit, Not true any more, I see it differently, Still true, Copy with where it
+  comes from and the way to where it was said. Edit opens a window with the words: Save writes them, and Not sure
+  marks the fact as not settled with them as a note. A fact from Add a fact or New page is live at once, as you wrote it.
+  Each has Undo
+- **Memory** never expires by age. A new memory is saved at once and replaces one it restates; on the phone a page has Propose,
+  which saves a proposal for Review
+- **To approve on the desktop** (`wiki/approve.rs`): the list of what waits, and one fact beside it with what was said, by
+  whom and when, and what it takes the place of or is like. Approve, Edit (approves other words) and No, which asks for a
+  reason. The answer stays with Next and Undo. A approves, R says no without a reason and S skips; over an answer each of
+  them only goes on. The menu approves all, or all of one page, after a question (`review-batch.json`). While Mordin does
+  not answer nothing can be decided
+- **Review on the phone** lists every proposal for a page with filter chips per source, and leaves a proposed memory to the
+  Memory page; picked claims are approved, or rejected with a reason, in one step
 - Mordin proposes claims from meetings and Slack channel decisions of the last two weeks, and up to 3 stated preferences
   from a chat idle for 5 minutes ([codex-wiki.md](../codex-wiki.md)). It does not propose a claim like a rejected one, from
   a source you mostly reject, or about one task, file or ticket
 
-The desktop shows what mentions a claim only on the claim the keys are at. The desktop page is `desktop/app/src/hub/wiki/`; it has no rename, Notes, or opening of a mentioned task or
-meeting. The phone also has Notes, Rename, Copy as Markdown, Open chat on a claim a chat proposed, and swipes to approve
-and reject. In read-only mode it hides every write.
+The phone also has Notes and swipes to approve and reject. In read-only mode it hides every write.
 
 ### Memory
 

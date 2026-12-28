@@ -110,9 +110,9 @@ All other keys go to the shell.
 | Enter | Every page with rows, Board | Open the row or card |
 | ⌘F or / | Tasks, Board, Meetings, Library, Memory, Search, Finance's Watchlist and transactions, MCP servers, Sketches, Settings, Design system | Focus the search field |
 | Tab, then Enter or Space | Every page with a view switch | Reach the switch, pick a view |
-| ↑ / ↓, Enter | A Library page | Move over its claims, edit one or approve a proposal |
-| ↑ / ↓, Enter | Library's Review | Move over the claims, open the claim's page |
-| a / r / s | Library's Review | Approve, reject or skip, and go on to the next |
+| ↑ / ↓, Enter | A Library page | Move over its facts, change the words of one |
+| ↑ / ↓, Enter | Library, To approve | Move over the facts, open the page of one; after an answer Enter goes on |
+| a / r / s | Library, To approve | Approve, say no or skip; after an answer each goes on to the next |
 | a / r | Memory, a suggestion on the page, on its own page or in the list | Approve or reject it and go on to the next; ⌘Z goes back to it |
 | Space | Tasks | Open the task |
 | x | Tasks | Select |
