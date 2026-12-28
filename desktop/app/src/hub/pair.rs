@@ -142,14 +142,14 @@ pub fn did(line: &'static str, yes: bool, c: &Colors) -> Div {
 // The fields of a window: the name in large words, and the text under it.
 pub fn name_field(input: &Entity<InputState>) -> Div {
     div()
-        .mx(-tokens::SPACE_12)
+        .mx(-tokens::SPACE_8)
         .font_weight(FontWeight::SEMIBOLD)
         .child(Input::new(input).appearance(false).text_size(tokens::TEXT_TITLE))
 }
 
 pub fn words_field(input: &Entity<TextareaState>) -> Div {
     div()
-        .mx(-tokens::SPACE_12)
+        .mx(-tokens::SPACE_8)
         .child(Textarea::new(input).appearance(false).text_size(tokens::TEXT_READING))
 }
 

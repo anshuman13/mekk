@@ -1,5 +1,5 @@
-// One folder of the Memory page: a line for its rules and one for each memory file, then one file with its text and Edit.
-// The files are read when the folder opens and after an edit. The last edit can be undone.
+// One folder beside the list of the Memory page: its rules and its memory files, then one file with its text and Edit.
+// The files are read when the folder shows and after an edit. The last edit can be undone.
 use gpui_kit::component::input::{Escape, InputEvent, Textarea, TextareaState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -7,12 +7,11 @@ use serde_json::{Value, json};
 
 use super::groups::name_of;
 use super::marks::{Mark, is_index, mark_line, mark_of, title_of, where_of};
-use super::page::{buttons, lead};
-use super::view::line_row;
 use crate::chat::markdown;
 use crate::held::{ELSEWHERE, Field, Pick};
 use crate::hub::Hub;
-use crate::hub::long::TEXT_W;
+use crate::hub::look;
+use crate::hub::pair::{foot, quiet};
 use crate::hub::wiki::never_store::never_store;
 use crate::net::{Forgotten, MemoryFile};
 use crate::page_text::PageText;
@@ -20,10 +19,10 @@ use crate::shell::history::{PageScroll, Top};
 use crate::sidebar::is_personal;
 use crate::theme::Colors;
 use crate::theme::menu::{self, Entry};
-use crate::theme::press::{edged, press};
+use crate::theme::press::{filled, on, pill, press};
 use crate::theme::{Theme, keys, kit, tokens};
 use crate::time::now_ms;
-use tilework_gpui::Button;
+use tilework_gpui::Breadcrumbs;
 
 actions!(memory_folder, [Back]);
 
@@ -34,10 +33,12 @@ pub fn init(cx: &mut App) {
 }
 
 pub enum Done {
-    // The folder was left for the page.
+    // The list takes the keys back.
     Left,
     // A file changed, so the page's list may too.
     Wrote,
+    // Add a rule was pressed.
+    Rule,
 }
 
 // What Undo puts back.
@@ -48,7 +49,7 @@ enum Was {
 }
 
 #[derive(Clone)]
-struct Undo {
+pub struct Undo {
     folder: String,
     path: String,
     was: Was,
@@ -59,6 +60,17 @@ struct Note {
     text: String,
     failed: bool,
     undo: Option<Undo>,
+}
+
+// The file with one more line, as `appendRule` on the phone.
+pub fn append_rule(text: &str, rule: &str) -> String {
+    let line = rule.split_whitespace().collect::<Vec<_>>().join(" ");
+    let head = if text.is_empty() || text.ends_with('\n') {
+        text.to_owned()
+    } else {
+        format!("{text}\n")
+    };
+    format!("{head}- {line}\n")
 }
 
 pub struct FolderPage {
@@ -125,13 +137,18 @@ impl FolderPage {
         !self.folder.is_empty()
     }
 
-    pub fn open(&mut self, folder: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn path(&self) -> &str {
+        &self.folder
+    }
+
+    pub fn open(&mut self, folder: &str, cx: &mut Context<Self>) {
+        self.stash(cx);
+        self.editing = false;
         folder.clone_into(&mut self.folder);
         self.files = None;
         self.file = None;
         self.note = None;
         self.scroll.put(folder, Top::default());
-        self.focus.focus(window, cx);
         self.load(cx);
     }
 
@@ -187,11 +204,6 @@ impl FolderPage {
         title_of(f, &self.folder, self.files.as_deref().unwrap_or_default())
     }
 
-    // The open file, for the bar over the page.
-    pub fn file_name(&self) -> Option<String> {
-        self.shown().map(|f| self.title(f))
-    }
-
     // Back to the folder, with what was typed kept.
     pub fn leave_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.stash(cx);
@@ -217,13 +229,12 @@ impl FolderPage {
         mark_of(f, self.hub.read(cx).rows("facts"), profile, now_ms())
     }
 
-    // Out of the edit, then the file, then the folder.
+    // Out of the edit, then the file, then back to the list.
     fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.editing {
             self.text.clear(window, cx);
             self.editing = false;
         } else if self.file.take().is_none() {
-            self.close(cx);
             return cx.emit(Done::Left);
         }
         self.focus.focus(window, cx);
@@ -314,6 +325,27 @@ impl FolderPage {
         cx.notify();
     }
 
+    // Puts a rule at the end of the folder's own file, and gives what its Undo needs.
+    pub fn add_rule(&mut self, folder: String, rule: String, cx: &mut Context<Self>) -> Task<Result<Undo, String>> {
+        let api = self.hub.read(cx).api();
+        cx.background_spawn(async move {
+            let files = api.memory_files(&folder)?;
+            let file = files.iter().find(|f| f.rules && f.editable);
+            let file = file.ok_or("this folder has no file for its rules")?;
+            let was = api.memory_save(&folder, &file.path, &append_rule(&file.text, &rule))?;
+            Ok(Undo {
+                path: file.path.clone(),
+                folder,
+                was: Was::Text(was),
+            })
+        })
+    }
+
+    pub fn added(&mut self, undo: Undo, cx: &mut Context<Self>) {
+        self.say("Rule added", Some(undo), cx);
+        self.wrote(cx);
+    }
+
     fn wrote(&mut self, cx: &mut Context<Self>) {
         if self.is_open() {
             self.load(cx);
@@ -381,13 +413,17 @@ impl FolderPage {
         cx.notify();
     }
 
-    fn row_el(&self, f: &MemoryFile, first: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn row_el(&self, f: &MemoryFile, cx: &mut Context<Self>) -> AnyElement {
         let c = Theme::of(cx).c;
         let path = f.path.clone();
-        let row = line_row(format!("memory-file-{path}"), self.title(f), &c).when(first, |d| d.border_t_1());
+        let row = look::tall(SharedString::from(format!("memory-file-{path}")), &c)
+            .cursor_pointer()
+            .child(look::prose(self.title(f), &c).flex_1().min_w_0())
+            .child(kit::icon("chevron-right", tokens::ICON, c.fg_muted));
         kit::stop(row, &c, cx)
-            .on_click(cx.listener(move |p, _, _, cx| {
+            .on_click(cx.listener(move |p, _, window, cx| {
                 p.file = Some(path.clone());
+                p.focus.focus(window, cx);
                 cx.notify();
             }))
             .into_any_element()
@@ -398,23 +434,27 @@ impl FolderPage {
         let page = div()
             .flex()
             .flex_col()
-            .child(kit::item_title(name_of(&self.folder).to_owned(), &c).mb(tokens::SPACE_4));
+            .child(look::title(name_of(&self.folder).to_owned(), &c))
+            .child(quiet("Only sessions in this folder are told this", &c).pt(tokens::SPACE_4));
         if files.is_empty() {
-            return page.child(lead("It has no rules or memory files.", &c));
+            return page.child(quiet("It has no rules or memory files", &c).pt(tokens::SPACE_24));
         }
         let (memory, rules): (Vec<&MemoryFile>, Vec<&MemoryFile>) =
             files.iter().partition(|f| f.path.contains("/memory/") && !f.rules);
-        let rows = rules.into_iter().chain(memory).enumerate();
-        page.child(lead("Told to every chat in this folder.", &c))
-            .children(rows.map(|(i, f)| self.row_el(f, i == 0, cx)))
+        let mut group = |page: Div, name: &'static str, files: Vec<&MemoryFile>| {
+            if files.is_empty() {
+                return page;
+            }
+            page.child(look::sect(name, "", &c))
+                .children(files.into_iter().map(|f| self.row_el(f, cx)))
+        };
+        let page = group(page, "Rules", rules);
+        group(page, "Memory files", memory)
     }
 
     fn file_el(&self, f: &MemoryFile, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
-        let page = div()
-            .flex()
-            .flex_col()
-            .child(kit::item_title(self.title(f), &c).mb(tokens::SPACE_12));
+        let page = div().flex().flex_col().child(look::title(self.title(f), &c));
         if self.editing {
             let off = self.busy || self.text.text(cx).trim().is_empty();
             let failed = self.note.as_ref().is_some_and(|n| n.failed);
@@ -427,30 +467,65 @@ impl FolderPage {
             });
             let line = self.text.line("memory-file-line", &f.text, ELSEWHERE, settle, &c, cx);
             return page
-                .child(div().mb(tokens::SPACE_16).child(Textarea::new(&self.text.input)))
-                .children(line.map(|l| l.mb(tokens::SPACE_16)))
-                .child(buttons([
-                    press("memory-file-save", label, Button::primary, off, cx, |p, window, cx| {
-                        p.save(window, cx);
-                    }),
-                    press("memory-file-cancel", "Cancel", edged, false, cx, |p, window, cx| {
-                        p.back(window, cx);
-                    }),
+                .child(div().pt(tokens::SPACE_16).child(Textarea::new(&self.text.input)))
+                .children(line.map(|l| l.pt(tokens::SPACE_8)))
+                .child(foot([
+                    press(
+                        "memory-file-save",
+                        label,
+                        filled,
+                        off,
+                        cx,
+                        |p: &mut Self, window, cx| {
+                            p.save(window, cx);
+                        },
+                    ),
+                    press(
+                        "memory-file-cancel",
+                        "Cancel",
+                        pill,
+                        false,
+                        cx,
+                        |p: &mut Self, window, cx| {
+                            p.back(window, cx);
+                        },
+                    ),
                 ]));
         }
-        let mark = self.mark(f, cx).map(|m| lead(mark_line(&m, f.at, now_ms()), &c));
-        let page = page.children(mark);
+        let mark = self.mark(f, cx).map(|m| quiet(mark_line(&m, f.at, now_ms()), &c));
+        let page = page.children(mark.map(|m| m.pt(tokens::SPACE_4)));
         let page = if f.text.trim().is_empty() {
-            page.child(lead("This file is empty.", &c))
+            page.child(quiet("This file is empty", &c).pt(tokens::SPACE_16))
         } else {
             let text = markdown(&format!("memory-text-{}", f.path), &f.text);
-            page.child(div().mb(tokens::SPACE_16).child(text))
+            page.child(div().pt(tokens::SPACE_16).child(text))
         };
         page.children((f.editable && !self.busy).then(|| {
-            buttons([press("memory-file-edit", "Edit", edged, false, cx, |p, window, cx| {
-                p.start_edit(window, cx);
-            })])
+            foot([press(
+                "memory-file-edit",
+                "Edit",
+                pill,
+                false,
+                cx,
+                |p: &mut Self, window, cx| {
+                    p.start_edit(window, cx);
+                },
+            )])
         }))
+    }
+
+    fn head_el(&mut self, file: Option<&MemoryFile>, cx: &mut Context<Self>) -> Div {
+        let c = Theme::of(cx).c;
+        let name = name_of(&self.folder).to_owned();
+        let Some(file) = file else {
+            return look::head("folder", name, &c);
+        };
+        let leave = on(cx, |p: &mut Self, window, cx| p.leave_file(window, cx));
+        let path = Breadcrumbs::new("memory-path").step(name, leave).here(self.title(file));
+        look::page_head(&c)
+            .child(kit::icon("folder", tokens::ICON, c.fg_muted))
+            .child(div().flex_1().min_w_0().child(path))
+            .children(self.more_el(cx))
     }
 
     fn note_el(&self, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
@@ -505,17 +580,31 @@ impl Render for FolderPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = Theme::of(cx).c;
         let file = self.shown().cloned();
-        let mut column = kit::column().max_w(TEXT_W).pt(tokens::SPACE_32).gap(tokens::SPACE_12);
+        let mut column = look::column().pt(tokens::SPACE_24);
         if let Some(why) = self.error.clone() {
             let retry = kit::button("memory-files-retry", "Retry", &c).on_click(cx.listener(|p, _, _, cx| p.load(cx)));
             column = column.child(crate::theme::failed(cx, why, Some(retry), &c));
         }
+        let adds = file.is_none() && self.files.iter().flatten().any(|f| f.rules && f.editable);
+        let add = adds.then(|| {
+            foot([press(
+                "memory-rule-add",
+                "Add a rule",
+                pill,
+                false,
+                cx,
+                |_: &mut Self, _, cx| {
+                    cx.emit(Done::Rule);
+                },
+            )])
+        });
         column = match (&file, &self.files) {
             (Some(f), _) => column.child(self.file_el(f, cx)),
-            (None, Some(files)) => column.child(self.files_el(files, cx)),
-            (None, None) if self.error.is_none() => column.child(kit::loading("memory-files", 4)),
+            (None, Some(files)) => column.child(self.files_el(files, cx)).children(add),
+            (None, None) if self.error.is_none() => column.child(kit::loading_lines("memory-files", 4)),
             _ => column,
         };
+        let head = self.head_el(file.as_ref(), cx);
         // The folder and each file open at their top.
         let name = self.file.as_ref().unwrap_or(&self.folder);
         let id = SharedString::from(format!("memory-at-{name}"));
@@ -527,6 +616,9 @@ impl Render for FolderPage {
             .on_action(cx.listener(|p, _: &Escape, window, cx| p.back(window, cx)))
             .relative()
             .size_full()
-            .child(kit::noted(page, self.note_el(&c, cx)))
+            .child(kit::noted(
+                look::page().child(head).child(div().flex_1().min_h_0().child(page)),
+                self.note_el(&c, cx),
+            ))
     }
 }

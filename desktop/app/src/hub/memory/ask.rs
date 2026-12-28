@@ -1,5 +1,5 @@
-// The one question the Memory page has: a suggestion, two memories that disagree, or one that may be out of date with
-// the reason to ask. The phone has the same rules in `MemoryAsk.kt`, and both are checked by
+// What the Memory page asks: the suggestions, two memories that disagree, and one that may be out of date with the reason
+// to ask. The phone has the same rules in `MemoryAsk.kt`, and both are checked by
 // shared/fixtures/memory-ask.json and memory-from.json.
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -74,9 +74,6 @@ impl Doubt {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Ask {
-    // Nothing was ever remembered.
-    First,
-    Nothing,
     Suggested { fact: Row, old: Option<Row> },
     // The newer one first.
     Disagree { new: Row, old: Row },
@@ -84,48 +81,48 @@ pub enum Ask {
 }
 
 impl Ask {
-    // Which question it is, for what follows another one on the page.
+    // The key of its row in the list.
     pub fn id(&self) -> String {
         match self {
-            Self::First => "first".into(),
-            Self::Nothing => "nothing".into(),
-            Self::Suggested { fact, .. } => format!("suggested:{}", key(fact)),
-            Self::Disagree { new, old } => format!("disagree:{}:{}", key(new), key(old)),
+            Self::Suggested { fact, .. } => key(fact),
+            Self::Disagree { new, old } => format!("two:{}|{}", key(new), key(old)),
             Self::Old { fact, .. } => format!("old:{}", key(fact)),
         }
     }
 }
 
-// The memory with `first` as its key is asked about before the other suggestions.
-pub fn ask(facts: &[Row], first: Option<&str>, now: i64) -> Ask {
+// Whether anything was ever remembered.
+pub fn ever(facts: &[Row]) -> bool {
+    let ours = facts.iter().filter(|f| page_of(f).is_none());
+    ours.filter(|f| !deleted(f)).any(|f| state(f) != Some("rejected"))
+}
+
+// What waits for you: the suggestions, two that disagree, and one that may be out of date.
+pub fn asks(facts: &[Row], now: i64) -> Vec<Ask> {
     let ours = |f: &&Row| page_of(f).is_none();
-    let waiting: Vec<&Row> = proposals(facts).into_iter().filter(ours).collect();
-    let asked = waiting.iter().find(|f| Some(key(f).as_str()) == first);
-    if let Some(f) = asked.or(waiting.first()) {
-        return Ask::Suggested {
-            fact: (*f).clone(),
+    let mut out: Vec<Ask> = proposals(facts)
+        .into_iter()
+        .filter(ours)
+        .map(|f| Ask::Suggested {
+            fact: f.clone(),
             old: replaced_claim(f, facts).cloned(),
-        };
-    }
+        })
+        .collect();
     let current = current_claim(facts);
     let told: Vec<&Row> = live(facts)
         .filter(ours)
         .filter(|f| current(f) && link(f, "contested").is_none())
         .collect();
     if let Some((new, old)) = clash(&told) {
-        return Ask::Disagree {
+        out.push(Ask::Disagree {
             new: new.clone(),
             old: old.clone(),
-        };
+        });
     }
     if let Some((f, why)) = out_of_date(facts, &told, now) {
-        return Ask::Old { fact: f.clone(), why };
+        out.push(Ask::Old { fact: f.clone(), why });
     }
-    let any = facts
-        .iter()
-        .filter(ours)
-        .any(|f| !deleted(f) && state(f) != Some("rejected"));
-    if any { Ask::Nothing } else { Ask::First }
+    out
 }
 
 struct Said {

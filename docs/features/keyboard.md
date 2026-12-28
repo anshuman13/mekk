@@ -113,7 +113,8 @@ All other keys go to the shell.
 | ↑ / ↓, Enter | A Library page | Move over its facts, change the words of one |
 | ↑ / ↓, Enter | Library, To approve | Move over the facts, open the page of one; after an answer Enter goes on |
 | a / r / s | Library, To approve | Approve, say no or skip; after an answer each goes on to the next |
-| a / r | Memory, a suggestion on the page, on its own page or in the list | Approve or reject it and go on to the next; ⌘Z goes back to it |
+| a / r | Memory, a suggestion | Yes or no; after an answer both go on to the next, and ⌘Z goes back to it |
+| ↑ / ↓, Enter | Memory | Move over the list, change the words of the memory that shows |
 | Space | Tasks | Open the task |
 | x | Tasks | Select |
 | d | Tasks | Done, or back to open |

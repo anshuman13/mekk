@@ -2,7 +2,7 @@ use hubstore::sync::{Row, text};
 use serde_json::{Value, json};
 
 use super::ask::{
-    Ask, Before, Doubt, approved, ask, corrected, from, keep_both, keep_one, more_wait, still_true, written,
+    Ask, Before, Doubt, approved, asks, corrected, ever, from, keep_both, keep_one, more_wait, still_true, written,
 };
 use super::marks::{mark_of, title_of, where_of};
 use super::rules::{given, learned, remembered, retired_line, told_log, told_to, twins, undone};
@@ -145,21 +145,24 @@ fn now_of(f: &Value) -> i64 {
 }
 
 #[test]
-fn the_page_asks_one_thing() {
+fn what_waits_for_an_answer() {
     let f = fixture("memory-ask");
     let now = now_of(&f);
     let id = |f: &Row| text(f, "id").to_owned();
     for c in list(&f["cases"]) {
         let facts: Vec<Row> = list(&c["facts"]).iter().map(timed).collect();
-        let first = c["first"].as_str().map(|id| format!("work:{id}"));
-        let got = match ask(&facts, first.as_deref(), now) {
-            Ask::First => json!({ "kind": "first" }),
-            Ask::Nothing => json!({ "kind": "nothing" }),
-            Ask::Suggested { fact, old } => {
+        // The list has all of them, so none is asked for by name.
+        if !c["first"].is_null() {
+            continue;
+        }
+        let got = match asks(&facts, now).into_iter().next() {
+            None if ever(&facts) => json!({ "kind": "nothing" }),
+            None => json!({ "kind": "first" }),
+            Some(Ask::Suggested { fact, old }) => {
                 json!({ "kind": "suggested", "of": [id(&fact)], "old": old.map(|o| id(&o)) })
             }
-            Ask::Disagree { new, old } => json!({ "kind": "disagree", "of": [id(&new), id(&old)] }),
-            Ask::Old { fact, why } => json!({ "kind": "old", "of": [id(&fact)], "why": why }),
+            Some(Ask::Disagree { new, old }) => json!({ "kind": "disagree", "of": [id(&new), id(&old)] }),
+            Some(Ask::Old { fact, why }) => json!({ "kind": "old", "of": [id(&fact)], "why": why }),
         };
         assert_eq!(got, c["want"], "{}", c["name"]);
     }
@@ -232,7 +235,7 @@ fn an_answer_ends_the_question() {
     let mut nine = open("nine", "The shop opens at 09:00 on Saturdays.", now - 2 * DAY);
     nine.insert("pinned".into(), json!(5));
     let both = vec![ten.clone(), nine.clone()];
-    assert!(matches!(ask(&both, None, now), Ask::Disagree { .. }));
+    assert!(matches!(asks(&both, now)[..], [Ask::Disagree { .. }]));
     let told = |facts: &[Row]| -> Vec<String> {
         given(facts, "work")
             .0
@@ -245,7 +248,7 @@ fn an_answer_ends_the_question() {
     assert_eq!(told(&kept), ["The shop opens at 10:00 on Saturdays."]);
     assert!(kept[0]["pinned"] == now);
     let kept = after(both.clone(), &[keep_both(&ten, &nine)]);
-    assert_eq!((told(&kept).len(), ask(&kept, None, now)), (2, Ask::Nothing));
+    assert_eq!((told(&kept).len(), asks(&kept, now)), (2, vec![]));
     let new = written(
         "new".into(),
         "It opens at 10:00, in December at 09:00",
@@ -255,7 +258,7 @@ fn an_answer_ends_the_question() {
     );
     let again = after(both, &new);
     assert_eq!(told(&again), ["It opens at 10:00, in December at 09:00"]);
-    assert_eq!(ask(&again, None, now), Ask::Nothing);
+    assert_eq!(asks(&again, now), []);
 
     // Still true, and other words, are not asked about again.
     let mut port = open("port", "The test shop runs on port 4000.", now - DAY);
@@ -263,7 +266,7 @@ fn an_answer_ends_the_question() {
         "doubt".into(),
         json!(json!({ "at": now - DAY, "found": "it runs on port 4100" }).to_string()),
     );
-    assert!(matches!(ask(std::slice::from_ref(&port), None, now), Ask::Old { .. }));
+    assert!(matches!(asks(std::slice::from_ref(&port), now)[..], [Ask::Old { .. }]));
     let before = Before {
         at: now,
         text: "The test shop runs on port 4000.".into(),
@@ -281,7 +284,7 @@ fn an_answer_ends_the_question() {
                 ..Doubt::default()
             }
         );
-        assert_eq!(ask(&left, None, now + 2 * DAY), Ask::Nothing);
+        assert_eq!(asks(&left, now + 2 * DAY), []);
     }
 
     // Other words answer what was contested, and Undo brings that back.
@@ -302,4 +305,15 @@ fn an_answer_ends_the_question() {
     let facts = vec![old, asks.clone()];
     let changes = approved(&asks, Some("Show all prices with tax"), &facts, now);
     assert_eq!(told(&after(facts, &changes)), ["Show all prices with tax"]);
+}
+
+#[test]
+fn a_rule_goes_at_the_end() {
+    for c in list(&fixture("append-rule")) {
+        // Without words nothing is saved, which the window sees to.
+        if let Some(want) = c["expected"].as_str() {
+            let (text, rule) = (c["text"].as_str().unwrap(), c["rule"].as_str().unwrap());
+            assert_eq!(super::folder::append_rule(text, rule), want, "{}", c["name"]);
+        }
+    }
 }

@@ -617,30 +617,22 @@ The phone also has Notes and swipes to approve and reject. In read-only mode it 
 
 ### Memory
 
-What every new chat is told. The page asks about one memory at a time, and All memories lists the rest. Both apps show the
-same question in the same words (`shared/fixtures/memory-ask.json`, `memory-from.json`; `hub/memory/ask.rs`,
-`codex/memory/MemoryAsk.kt`).
+What every new session is told. Both apps have the same questions in the same words (`shared/fixtures/memory-ask.json`,
+`memory-from.json`; `hub/memory/ask.rs`, `codex/memory/MemoryAsk.kt`).
 
-- **What it asks**, the first of these that there is:
-  1. A suggestion, newest first: "May every new chat remember this?" with Approve, Edit and Reject. It says which chat it
-     came from and your words there, and what it takes the place of
+- **What waits for you**, in this order:
+  1. The suggestions, newest first, with the chat each came from, your words there and what it takes the place of
   2. Two memories that disagree: the same words with other numbers, or a "never" in one of them. Each has Keep this one;
      below them are Write it again, which saves one memory in place of both, and Keep both, which does not ask again
-  3. "Is this still true?" with the reason, Still true, Edit and Retire. It asks when a chat found something newer, or
+  3. "Is this still true?" with the reason. It asks when a chat found something newer, or
      when a memory over 90 days old was in no new chat for 30 days while others were. It asks about one a day at most, and
      not again for 90 days after an answer
-- **Nothing to ask**: a search over All memories. Before the first memory, a field to write one
 - **+** saves a memory at once, in place of one it restates
-- **All memories** has one search and a filter: All, Work, Personal, Waiting for you, Folders and Retired. A row is the
-  memory alone, pinned ones first, then the newest (`memory-groups.json`), 20 rows and then Show more. A row says Work or
-  Personal only when both have a memory with the same words. A search under All covers everything, files too, and one
-  that finds nothing offers Clear search
-- **One memory** has its own page, from a row, a search hit, a `wiki:memory` link or an answer in a chat
+- **One memory** opens from a row, a search hit, a `wiki:memory` link or an answer in a chat
   ([chats.md](chats.md#memory)): the words, where they came from and which chats are told them (up to 6000 characters fit,
-  `memory-page.json`). The ••• menu has Pin, Open the chat it came from and Copy
-- **Edit** puts the words in a field on that page, over the sentence they came from. After Save the page says "You changed
-  it" with the words before (`before` in the `doubt` column), and a contested memory is contested no more
-- Save, Retire and Restore lead back to the list with one line and Undo. A restored memory counts as new
+  `memory-page.json`). The ••• menu pins it, opens the chat it came from and copies it
+- **Edit** starts from the words. After Save the memory says "You changed it" with the words before (`before` in the
+  `doubt` column), and a contested memory is contested no more. A restored memory counts as new
 - **A folder** has a line for its rules and one for each memory file (`memory-files.json`); a file opens with its text and
   Edit. Forget, for a memory file, is in the ••• menu. Both have Undo, and the files need the Mac. A file's page says when
   it is like a memory you rejected, repeats one or is old (`memory-marks.json`)
@@ -650,17 +642,27 @@ same question in the same words (`shared/fixtures/memory-ask.json`, `memory-from
 
 #### Memory on the desktop
 
-`desktop/app/src/hub/memory/`. The page stands alone, with no list in the side column.
+`desktop/app/src/hub/memory/`. The list stands at the left: Waits for you, Every session is told (pinned ones first, then
+the newest, `memory-groups.json`) and Folders. What is chosen stands beside it, the first row by itself.
 
-- **By keyboard** A approves and R rejects the suggestion, and ⌘Z goes back to it. ⌘F or / opens the list, where ↑ and ↓ go
-  through all rows, also those out of view
-- In the list Enter opens the row, and ↓ on the last one shows more. A on a suggestion that replaces a memory opens its
-  page, which shows the old words
-- A folder's files are read when it opens and after an edit. A file an agent changed meanwhile is not written over
+- A row says Work or Personal only when both have a memory with the same words. The filter has Work, Personal and
+  Forgotten, and a search under All looks through everything
+- An answer stays in its place with Next and Undo. Forget asks first; a forgotten memory has Bring it back
+- **The + and Edit** open a window. A new memory is for all folders, work or personal, or for one folder, where it is a line
+  at the end of its own rules file (`append-rule.json`)
+- **By keyboard** ↑ and ↓ go through the rows and Enter opens the words. A says yes and R no to the suggestion that shows,
+  and over an answer they only go on; ⌘Z takes it back. ⌘F or / opens the search
+- A folder's files are read when it shows and after an edit. A file an agent changed meanwhile is not written over
 
 #### Memory page on the phone
 
-More > Memory (`codex/memory/`). The same pages as on the desktop, with the answers at the bottom.
+More > Memory (`codex/memory/`). The page asks about one memory at a time, with the answers at the bottom: Approve, Edit
+and Reject, or Still true, Edit and Retire. With nothing to ask it has a search over All memories, and before the first
+memory a field to write one.
+
+- **All memories** has one search and a filter: All, Work, Personal, Waiting for you, Folders and Retired. A row is the
+  memory alone, 20 rows and then Show more. One that finds nothing offers Clear search. Save, Retire and Restore lead back
+  to the list with one line and Undo
 
 - The list starts with the side the app shows. Back leaves a field without saving; there is no Cancel
 - While the Mac does not answer the line at the top says so, as on every page

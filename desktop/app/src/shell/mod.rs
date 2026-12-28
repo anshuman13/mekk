@@ -1618,7 +1618,7 @@ impl Shell {
             Page::Tasks => return Some(self.tasks.read(cx).takes_keys(cx)),
             Page::Meetings => return Some(self.meetings.read(cx).takes_keys(cx)),
             Page::Wiki => &self.wiki.read(cx).focus,
-            Page::Memory => return Some(self.memory.read(cx).takes_keys(cx)),
+            Page::Memory => return Some(self.memory.read(cx).takes_keys()),
             Page::Board | Page::Projects => &self.board.read(cx).focus,
             Page::Jobs => &self.jobs.read(cx).focus,
             Page::HubSearch => &self.hub_search.read(cx).focus,
@@ -2389,7 +2389,10 @@ impl Render for Shell {
                 self.wiki.update(cx, |p, _| p.room = left);
                 self.wiki.clone().into_any_element()
             }
-            Page::Memory => self.memory.clone().into_any_element(),
+            Page::Memory => {
+                self.memory.update(cx, |p, _| p.room = left);
+                self.memory.clone().into_any_element()
+            }
             Page::Board | Page::Projects => {
                 self.board.update(cx, |p, _| p.room = left);
                 self.board.clone().into_any_element()

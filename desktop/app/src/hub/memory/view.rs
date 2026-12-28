@@ -1,70 +1,30 @@
-// All memories: one search and a filter over what new chats are told, what waits, the folders and what was retired. A row
-// is the memory alone, on one line, and opens its page.
-use std::rc::Rc;
-
+// The list of the Memory page: what waits for you, what every session is told and the folders, or what was forgotten. A
+// search looks through all of them.
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use hubstore::sync::{Row, text};
-
-use super::groups::{Folder, Groups, name_of};
-use super::rules::twins;
-use super::{Filter, Memory, Place, ROWS};
-use crate::hub::long::{in_text, ruled_row};
-use crate::hub::rows::key;
-use crate::hub::tasks::actions::profile_label;
-use crate::hub::wiki::rules::replaced_claim;
-use crate::shell::history::Top;
-use crate::theme::Colors;
-use crate::theme::menu::{self, Entry};
-use crate::theme::press::{edged, press};
-use crate::theme::{Theme, kit, tokens};
+use hubstore::sync::{Row, num, text};
 use tilework_gpui::Button;
 
-const GAP: Pixels = tokens::SPACE_24;
+use super::ask::{Ask, ever};
+use super::groups::{Folder, name_of};
+use super::rules::twins;
+use super::write::Form;
+use super::{Filter, Memory};
+use crate::format::plural;
+use crate::hub::look;
+use crate::hub::pair::{pair, pick, search_row};
+use crate::hub::rows::key;
+use crate::hub::tasks::actions::profile_label;
+use crate::theme::menu::{self, Entry};
+use crate::theme::press::{on, press};
+use crate::theme::{Theme, kit, tokens};
 
-#[derive(Clone, Copy, PartialEq)]
-enum Group {
-    Yours,
-    Waiting,
-    Retired,
-}
+const WAITS: &str = "Waits for you";
+const TOLD: &str = "Every session is told";
+const FOLDERS: &str = "Folders";
+const GONE: &str = "Forgotten";
 
-#[derive(Clone, Copy, PartialEq)]
-enum Item {
-    Empty,
-    Section(&'static str),
-    Claim(Group, usize),
-    Folder(usize),
-    More,
-    Folders,
-}
-
-impl Item {
-    fn is_row(self) -> bool {
-        matches!(self, Self::Claim(..) | Self::Folder(_))
-    }
-}
-
-fn folder_key(path: &str) -> String {
-    format!("folder:{path}")
-}
-
-// What the row with this key opens.
-pub fn place_of(k: &str) -> Place {
-    match k.strip_prefix("folder:") {
-        Some(path) => Place::Folder(path.to_owned()),
-        None => Place::One(k.to_owned()),
-    }
-}
-
-const FILTERS: [Filter; 6] = [
-    Filter::All,
-    Filter::Work,
-    Filter::Personal,
-    Filter::Waiting,
-    Filter::Folders,
-    Filter::Retired,
-];
+const FILTERS: [Filter; 4] = [Filter::All, Filter::Work, Filter::Personal, Filter::Forgotten];
 
 impl Filter {
     pub fn name(self) -> &'static str {
@@ -72,262 +32,289 @@ impl Filter {
             Self::All => "All",
             Self::Work => "Work",
             Self::Personal => "Personal",
-            Self::Waiting => "Waiting for you",
-            Self::Folders => "Folders",
-            Self::Retired => "Retired",
+            Self::Forgotten => GONE,
         }
     }
 }
 
-// A memory or a folder on one line.
-pub(super) fn line_row(id: String, words: String, c: &Colors) -> Stateful<Div> {
-    ruled_row(id, words.clone(), c).child(kit::cut(words).flex_1().min_w_0().text_color(c.fg_strong))
+// One line of the list.
+#[derive(Clone)]
+enum Line {
+    Head(&'static str),
+    Row {
+        id: String,
+        words: String,
+        end: Option<String>,
+        pinned: bool,
+    },
+    // The folders are read, or could not be.
+    Folders,
+    None,
+    End,
+}
+
+fn folder_id(path: &str) -> String {
+    format!("folder:{path}")
+}
+
+fn asked(ask: &Ask) -> String {
+    match ask {
+        Ask::Suggested { fact, .. } | Ask::Old { fact, .. } => text(fact, "text").to_owned(),
+        Ask::Disagree { new, old } => format!("{} / {}", text(new, "text"), text(old, "text")),
+    }
 }
 
 impl Memory {
-    // The title, the search and the filter over the list.
-    pub(super) fn list_page(&self, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
-        let refused = self.refused_el(c, cx).map(Styled::mb_0);
-        let search = kit::search(&self.search, c).flex_1();
-        let tools = div()
-            .flex()
-            .items_center()
-            .gap(tokens::SPACE_8)
-            .child(search)
-            .child(self.filter_el(cx));
-        let head = div()
-            .flex()
-            .flex_col()
-            .gap(tokens::SPACE_8)
-            .child(kit::item_title("All memories", c))
-            .children(refused)
-            .child(tools);
-        let list = self.list_el(cx);
-        // The edge the rows go under, once they do.
-        let edge = if self.list.at() == Top::default() {
-            transparent_black()
-        } else {
-            c.border_strong
-        };
-        let list = div().flex_1().min_h_0().border_t_1().border_color(edge).child(list);
-        div()
-            .flex()
-            .flex_col()
-            .size_full()
-            .child(in_text(head, tokens::SPACE_32).flex_none().pb(tokens::SPACE_16))
-            .child(list)
-            .into_any_element()
+    fn searches(&self, cx: &App) -> bool {
+        !self.query(cx).is_empty()
     }
 
-    fn filter_el(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let me = cx.entity();
-        let entry = |f: Filter| {
+    fn lines(&self, cx: &App) -> Vec<Line> {
+        let g = self.shown(cx);
+        let (searches, gone) = (self.searches(cx), self.filter == Filter::Forgotten);
+        let words = self.query(cx).to_lowercase();
+        let hit = |t: &str| {
+            let t = t.to_lowercase();
+            words.split_whitespace().all(|w| t.contains(w))
+        };
+        let twins = twins(&g.yours);
+        let memory = |f: &Row| {
+            let k = key(f);
+            // Work and personal ones with the same words look alike without it.
+            let end = twins.contains(&k).then(|| profile_label(text(f, "profile")).to_owned());
+            Line::Row {
+                end,
+                words: text(f, "text").to_owned(),
+                pinned: num(f, "pinned") > 0,
+                id: k,
+            }
+        };
+        let folder = |f: &Folder, all: &[Folder]| {
+            let name = name_of(&f.path);
+            let same = all.iter().filter(|o| name_of(&o.path) == name).count() > 1;
+            let end = if same {
+                f.path.clone()
+            } else {
+                plural(f.files.len(), "file")
+            };
+            Line::Row {
+                id: folder_id(&f.path),
+                words: name.to_owned(),
+                end: Some(end),
+                pinned: false,
+            }
+        };
+        let mut out = Vec::new();
+        let mut group = |on: bool, name: &'static str, rows: Vec<Line>| {
+            if !on || rows.is_empty() {
+                return;
+            }
+            out.push(Line::Head(name));
+            if !self.folded.contains(name) {
+                out.extend(rows);
+            }
+        };
+        let waits = self.asks(cx);
+        let waits = waits.iter().filter(|a| hit(&asked(a))).map(|a| Line::Row {
+            id: a.id(),
+            words: asked(a),
+            end: None,
+            pinned: false,
+        });
+        group(!gone, WAITS, waits.collect());
+        group(!gone, TOLD, g.yours.iter().map(memory).collect());
+        let folders = g.projects.iter().map(|f| folder(f, &g.projects)).collect();
+        group(self.filter == Filter::All, FOLDERS, folders);
+        group(gone || searches, GONE, g.retired.iter().map(memory).collect());
+        if self.filter == Filter::All && (self.folders.error.is_some() || !self.folders.loaded) {
+            out.push(Line::Folders);
+        }
+        if out.is_empty() {
+            out.push(Line::None);
+        }
+        out.push(Line::End);
+        out
+    }
+
+    // The keys of the rows ↑ and ↓ go through, from the top.
+    pub fn order(&self, cx: &App) -> Vec<String> {
+        let ids = self.lines(cx).into_iter().filter_map(|l| match l {
+            Line::Row { id, .. } => Some(id),
+            _ => None,
+        });
+        ids.collect()
+    }
+
+    fn filter_menu(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let me = cx.weak_entity();
+        let entries = FILTERS.map(|f| {
             let me = me.clone();
-            let icon = if self.filter == f { "check" } else { "blank" };
-            Entry::new(f.name(), icon, move |_, cx| {
-                me.update(cx, |m, cx| {
+            Entry::toggle(f.name(), self.filter == f, move |_, cx| {
+                let _ = me.update(cx, |m, cx| {
                     m.filter = f;
-                    m.cursor = None;
                     m.list.top();
-                    m.rows = ROWS;
-                    cx.notify();
+                    m.choose(None, cx);
                 });
             })
-        };
-        menu::select("memory-filter", self.filter.name(), Rc::new(FILTERS.map(entry).into()))
+        });
+        menu::icon("memory-filter", "funnel-lines", "Filter", Vec::from(entries).into())
     }
 
-    fn empty_el(&self, query: &str, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let hub = self.hub.read(cx);
-        if hub.unread() {
-            return div();
-        }
-        if !query.is_empty() {
-            return div()
-                .flex()
-                .flex_col()
-                .items_start()
-                .gap(tokens::SPACE_12)
-                .text_color(c.fg_muted)
-                .child("No memories with those words.")
-                .child(press(
-                    "memory-clear",
-                    "Clear search",
-                    edged,
-                    false,
-                    cx,
-                    |m, window, cx| {
-                        m.search.update(cx, |i, cx| i.set_value("", window, cx));
-                    },
-                ));
-        }
-        let (icon, title, text) = match self.filter {
-            Filter::Waiting => (
-                "pass",
-                "No memory waits for you",
-                "What a chat wants to remember shows up here for your OK.",
-            ),
-            Filter::Retired => (
-                "archive",
-                "Nothing retired",
-                "A memory you retire is kept here, and chats no longer get it.",
-            ),
-            Filter::Folders => (
-                "folder",
-                "No folders",
-                "A folder with rules or memory files shows up here.",
-            ),
-            _ => (
-                "lightbulb",
-                "Nothing is remembered yet",
-                "Tell a chat how you like to work, or add a memory with the +.",
-            ),
-        };
-        hub.empty_state(icon, title, text, c)
-    }
-
-    fn row_el(&self, k: String, words: String, end: Option<String>, cx: &mut Context<Self>) -> Stateful<Div> {
-        let c = Theme::of(cx).c;
-        let on = self.cursor.as_ref() == Some(&k);
-        line_row(format!("memory-row-{k}"), words, &c)
-            .when(on, |d| kit::at(d, Some(&self.focus), &c).aria_active_descendant())
-            .children(end.map(|t| kit::meta(t, c.fg_muted)))
-            .on_click(cx.listener(move |m, _, window, cx| {
-                m.cursor = Some(k.clone());
-                m.go(place_of(&k), window, cx);
-            }))
-    }
-
-    fn claim_el(&self, f: &Row, group: Group, twins: &[String], cx: &mut Context<Self>) -> Stateful<Div> {
-        let k = key(f);
-        // Work and personal ones with the same words look alike without it.
-        let side = twins.contains(&k).then(|| profile_label(text(f, "profile")).to_owned());
-        self.row_el(k, text(f, "text").to_owned(), side, cx)
-            .when(group == Group::Waiting, |d| {
-                let keys = if replaced_claim(f, self.facts(cx)).is_some() {
-                    "A opens it, R rejects"
-                } else {
-                    "A approves, R rejects"
-                };
-                d.aria_description(keys).aria_keyshortcuts("A R")
-            })
-    }
-
-    fn folder_el(&self, f: &Folder, all: &[Folder], cx: &mut Context<Self>) -> Stateful<Div> {
-        let name = name_of(&f.path);
-        let same = all.iter().filter(|o| name_of(&o.path) == name).count() > 1;
-        self.row_el(folder_key(&f.path), name.to_owned(), same.then(|| f.path.clone()), cx)
-    }
-
-    // Projects while there are none to show: still loading, or why they did not load.
+    // The folders while there are none to show: still loading, or why they did not load.
     fn folders_el(&self, cx: &mut Context<Self>) -> Div {
         let c = Theme::of(cx).c;
         let Some(why) = self.folders.error.clone() else {
-            return kit::loading("memory-folders", 3);
+            return div().child(kit::loading_lines("memory-folders", 2));
         };
         let retry = kit::button("memory-retry", "Retry", &c).on_click(cx.listener(|m, _, _, cx| m.load(cx)));
         crate::theme::failed(cx, why, Some(retry), &c)
     }
 
-    // The list's rows from the top, each with its key. A search under All looks through everything, and then names what is
-    // no memory that chats are told.
-    fn items(&self, g: &Groups, cx: &App) -> Vec<(Item, String)> {
-        let everything = self.filter == Filter::All && !self.query(cx).is_empty();
-        let claims = |group: Group, rows: &[Row]| {
-            let rows = rows.iter().enumerate();
-            rows.map(|(i, f)| (Item::Claim(group, i), key(f))).collect::<Vec<_>>()
-        };
-        let folders = g.projects.iter().enumerate();
-        let folders: Vec<_> = folders.map(|(i, f)| (Item::Folder(i), folder_key(&f.path))).collect();
-        let told = matches!(self.filter, Filter::All | Filter::Work | Filter::Personal);
-        let mut items: Vec<(Item, String)> = Vec::new();
-        for (on, title, rows) in [
-            (told, "", claims(Group::Yours, &g.yours)),
-            (
-                self.filter == Filter::Waiting,
-                Filter::Waiting.name(),
-                claims(Group::Waiting, &g.waiting),
-            ),
-            (self.filter == Filter::Folders, Filter::Folders.name(), folders),
-            (
-                self.filter == Filter::Retired,
-                Filter::Retired.name(),
-                claims(Group::Retired, &g.retired),
-            ),
-        ] {
-            if !(on || everything) || rows.is_empty() {
-                continue;
-            }
-            if everything && !title.is_empty() {
-                items.push((Item::Section(title), title.into()));
-            }
-            items.extend(rows);
-        }
-        // The first row that does not show yet ends the list.
-        let rows = items.iter().enumerate().filter(|(_, (item, _))| item.is_row());
-        let cut = rows.map(|(i, _)| i).nth(self.rows);
-        if let Some(at) = cut {
-            items.truncate(at);
-            items.push((Item::More, "more".into()));
-            return items;
-        }
-        let reads = everything || self.filter == Filter::Folders;
-        if reads && (self.folders.error.is_some() || !self.folders.loaded) {
-            items.push((Item::Folders, "folders".into()));
-        }
-        if items.is_empty() {
-            items.push((Item::Empty, "empty".into()));
-        }
-        items
+    fn head_line(&self, name: &'static str, cx: &mut Context<Self>) -> Div {
+        crate::pane::group(
+            "memory-group",
+            name,
+            None,
+            !self.folded.contains(name),
+            [],
+            cx,
+            move |m: &mut Self, cx| {
+                if !m.folded.remove(name) {
+                    m.folded.insert(name);
+                }
+                cx.notify();
+            },
+        )
+        .pb(px(0.))
     }
 
-    // The keys of the rows ↑ and ↓ go through, from the top.
-    pub fn order(&self, cx: &App) -> Vec<String> {
-        let items = self.items(&self.shown(cx), cx).into_iter();
-        items.filter(|(item, _)| item.is_row()).map(|(_, k)| k).collect()
-    }
-
-    pub fn list_el(&self, cx: &mut Context<Self>) -> AnyElement {
-        let q = self.query(cx);
-        let g = self.shown(cx);
-        let items = self.items(&g, cx);
-        let cursor = self
-            .cursor
-            .as_ref()
-            .and_then(|at| items.iter().position(|(_, k)| k == at));
-        let (items, keys): (Vec<Item>, Vec<String>) = items.into_iter().unzip();
+    fn list_el(&self, cx: &mut Context<Self>) -> AnyElement {
+        let lines = self.lines(cx);
+        let shows = if self.answered.is_some() { None } else { self.shows(cx) };
+        let keys: Vec<String> = lines
+            .iter()
+            .map(|l| match l {
+                Line::Head(name) => (*name).to_owned(),
+                Line::Row { id, .. } => id.clone(),
+                Line::Folders => "folders".into(),
+                Line::None => "none".into(),
+                Line::End => "end".into(),
+            })
+            .collect();
+        let cursor = shows.as_ref().and_then(|at| keys.iter().position(|k| k == at));
         self.list.set(keys.into_iter().map(|k| (k, None)).collect(), cursor);
-        let twins = twins(&g.yours);
         let row = move |m: &mut Self, i: usize, _: &mut Window, cx: &mut Context<Self>| {
             let c = Theme::of(cx).c;
-            // The first of its rows has a rule over it too.
-            let first = i == 0 || !items[i - 1].is_row();
-            let line = |el: Stateful<Div>| in_text(el.when(first, |d| d.border_t_1()), px(0.));
-            let el = match items[i] {
-                Item::Empty => in_text(m.empty_el(&q, &c, cx), tokens::SPACE_16),
-                Item::Section(title) => in_text(kit::section(title, &c), GAP),
-                Item::Claim(group, i) => {
-                    let rows = match group {
-                        Group::Waiting => &g.waiting,
-                        Group::Yours => &g.yours,
-                        Group::Retired => &g.retired,
-                    };
-                    line(m.claim_el(&rows[i], group, &twins, cx))
+            let el = match &lines[i] {
+                Line::Head(name) => m.head_line(name, cx).when(i > 0, |d| d.pt(tokens::SPACE_12)),
+                Line::Row { id, words, end, pinned } => {
+                    let to = id.clone();
+                    let el = pick(
+                        SharedString::from(format!("memory-row-{id}")),
+                        words.clone(),
+                        end.clone(),
+                        shows.as_ref() == Some(id),
+                        &c,
+                    )
+                    .children(pinned.then(|| kit::icon("pinned", tokens::ICON, c.fg_strong)))
+                    .on_click(cx.listener(move |m, _, window, cx| {
+                        m.choose(Some(to.clone()), cx);
+                        m.focus.focus(window, cx);
+                    }));
+                    div().child(el)
                 }
-                Item::Folder(i) => line(m.folder_el(&g.projects[i], &g.projects, cx)),
-                Item::More => {
-                    let more = press("memory-show-more", "Show more", Button::quiet, false, cx, |m, _, cx| {
-                        m.rows += ROWS;
-                        cx.notify();
-                    });
-                    in_text(div().flex().ml(-tokens::SPACE_12).child(more), tokens::SPACE_12)
-                }
-                Item::Folders => in_text(m.folders_el(cx), tokens::SPACE_16),
+                Line::Folders => div().px(tokens::SPACE_16).py(tokens::SPACE_12).child(m.folders_el(cx)),
+                Line::None => div()
+                    .p(tokens::SPACE_16)
+                    .text_size(tokens::TEXT_SMALL)
+                    .text_color(c.fg_muted)
+                    .child(if m.searches(cx) {
+                        "No memories with those words"
+                    } else if m.filter == Filter::Forgotten {
+                        "Nothing is forgotten"
+                    } else {
+                        "Nothing here"
+                    }),
+                Line::End => div().h(tokens::SPACE_24),
             };
-            el.when(i + 1 == items.len(), |d| d.pb(tokens::SPACE_48))
-                .into_any_element()
+            el.into_any_element()
         };
         self.list.view(cx.processor(row)).into_any_element()
+    }
+
+    pub(super) fn page_el(&self, cx: &mut Context<Self>) -> AnyElement {
+        let c = Theme::of(cx).c;
+        let hub = self.hub.read(cx);
+        let reading = hub.reading();
+        let first = !reading && !hub.unread() && !ever(self.facts(cx)) && self.folders.list.is_empty();
+        if first && self.folders.loaded {
+            let new = press(
+                "memory-first",
+                "Remember something",
+                Button::primary,
+                false,
+                cx,
+                |m: &mut Self, window, cx| {
+                    m.start(Form::New, window, cx);
+                },
+            );
+            return look::page()
+                .child(look::head("lightbulb", "Memory", &c))
+                .children(look::not_synced(&self.hub, "This list", &c, cx))
+                .child(look::nothing(
+                    "lightbulb",
+                    "Nothing to remember yet",
+                    "Tell every new session something once, such as: the shop is closed on Sundays.",
+                    [new],
+                    &c,
+                ))
+                .into_any_element();
+        }
+        let add = on(cx, |m: &mut Self, window, cx| m.start(Form::New, window, cx));
+        let head = look::head("lightbulb", "Memory", &c)
+            .child(look::quiet(
+                "memory-find",
+                "search",
+                "Search",
+                cx,
+                |m: &mut Self, window, cx| {
+                    if m.finding {
+                        m.close_search(window, cx);
+                    } else {
+                        m.find(window, cx);
+                    }
+                },
+            ))
+            .child(self.filter_menu(cx))
+            .child(
+                div().debug_selector(|| "memory-add".into()).child(
+                    tilework_gpui::IconButton::new("memory-add", "Remember something", "add")
+                        .tip("Remember something")
+                        .on_click(move |_, window, cx| add(window, cx)),
+                ),
+            );
+        let search = self
+            .finding
+            .then(|| search_row("memory-find-close", &self.search, &c, cx, Self::close_search));
+        let body = if reading {
+            div()
+                .p(tokens::SPACE_16)
+                .child(kit::loading_lines("memory-loading", 6))
+                .into_any_element()
+        } else {
+            self.list_el(cx)
+        };
+        let list = look::page()
+            .child(head)
+            .children(look::not_synced(&self.hub, "This list", &c, cx))
+            .children(search)
+            .child(div().flex_1().min_h_0().child(body));
+        let pane = if reading {
+            div().into_any_element()
+        } else {
+            self.pane_el(cx)
+        };
+        pair(list, pane, self.room, &c).into_any_element()
     }
 
     // What the last action did, with its Undo.

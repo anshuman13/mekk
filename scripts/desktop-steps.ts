@@ -126,7 +126,7 @@ const VIEWS: Record<string, View> = {
     is: ['meetings.mode', 'Decisions'],
     text: 'the paymen',
   },
-  memory: { page: 'memory', search: 'Search all memories and files', text: 'the gift c' },
+  memory: { page: 'memory', key: '/', search: 'Search memories and folders', text: 'the gift c' },
   board: { page: 'board', table: 'items' },
   wiki: { ...LIBRARY, key: '/', search: 'Search the Library', text: 'the price ' },
   'wiki+review': { ...LIBRARY, steps: ['"To approve"'], is: ['wiki.view.kind', 'review'] },
