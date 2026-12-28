@@ -9,6 +9,7 @@ use crate::hub::undo::{Change, obj};
 use crate::time::at_time;
 
 const TITLE_MAX: usize = 60;
+const HOUR: i64 = 3_600_000;
 const FAILED: &str = "Mordin could not answer this";
 
 #[derive(Debug, Clone, PartialEq)]
@@ -52,6 +53,17 @@ pub fn messages<'a>(rows: &'a [Row], items: &[Row], profile: Option<&str>) -> Ve
         .collect();
     out.sort_by_key(|r| (at_of(r), key(r)));
     out
+}
+
+// What you and Mordin said to each other. What a routine found is only on his own page.
+pub fn own(r: &Row) -> bool {
+    kind_of(r) != Some(Kind::RoutineRun)
+}
+
+// The same of the last hour, and what still runs or waits for you.
+pub fn lately(r: &Row, now: i64) -> bool {
+    let waits = matches!(text(r, "state"), "asked" | "answering" | "waiting" | "proposed");
+    own(r) && (now - at_of(r) < HOUR || waits)
 }
 
 // What stands under a question.

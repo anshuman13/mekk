@@ -149,6 +149,18 @@ row then changes its `kind`. An app that does not know the new kind skips the ro
 - A push waits until its ask comes up, and one that never does gets none (`slack/hold.ts`).
 - Undo in the thread writes `undone`, which brings back the row it replaced. Remove writes `stopped`. What waited for it then comes up at once.
 
+### What belongs together
+
+`sense/sense.ts` finds which open things are one matter: a question that a pull request answers, or two people who report the same. It
+reads what I can act on now, at most 40 things: asks that are up, my tasks of today and the pull requests that are mine or wait for my review.
+
+- It runs when one of them changed, at most every 10 minutes and in working hours, as one Sonnet call without tools. With fewer than two things it asks nobody
+- The matters are in one `briefs` row per profile with the id and kind `sense`. `rows` is `{matters: [{id, title, why, keys, split}]}`. A key is
+  `task:<profile>:<id>`, `same:<key>` or `pull:<url>`, the first one to do first. An app that does not know the kind leaves it out
+- An app writes `split: 1` when I take a matter apart. No two of its things are put together again
+- Each Mac says which pull requests it read with `POST /pulls` (`tellHub` in `server/src/integrations/pulls/all.ts`), so Mordin asks GitHub nothing. What a
+  Mac said more than a day ago does not count
+
 ### Morning brief
 
 `assistant/src/morning/`. When the night ends (To in Settings, or 08:00 with Quiet nights off), or up to 9 hours later when the hub was

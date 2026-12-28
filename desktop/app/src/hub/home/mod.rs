@@ -1,10 +1,11 @@
-// Home and Needs you over the hub copy. Home is the list of today with the plan for it; Needs you (`inbox/`) is everything
+// Home and Needs you over the hub copy. On Home Mordin says what matters now (`front.rs`), with the tasks of today; Needs you (`inbox/`) is everything
 // that waits for an answer, the morning brief first.
 mod after;
 mod ask_first;
 mod brief;
 mod day;
 mod first;
+mod front;
 mod inbox;
 mod kept;
 mod list;
@@ -14,6 +15,7 @@ mod plan_page;
 mod rules;
 mod same;
 mod send;
+mod sense;
 mod today;
 mod told;
 mod trouble;
@@ -44,6 +46,7 @@ use super::undo::{Back, Change};
 use super::{Hub, look};
 use crate::held::Field;
 use crate::needs::Needs;
+use crate::ops::data::PullRequest;
 use crate::page_text::{self, PageText};
 use crate::shell::history::{Spot, Top};
 use crate::shell::wake::{self, Every, Reads, Scope};
@@ -65,6 +68,10 @@ use trouble::Trouble;
 actions!(home, [TickTask, StepOut]);
 
 pub const CONTEXT: &str = "Home";
+// Mordin looks at you, and blinks.
+const BLINKS: Duration = Duration::from_secs(7);
+const SHUT: Duration = Duration::from_millis(140);
+
 pub fn init(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("d", TickTask, Some("Home && !Input")),
@@ -90,6 +97,13 @@ pub struct OpenMeeting(pub String);
 
 // Opens the window that adds a task.
 pub struct NewTask;
+
+// Opens a pull request on its page, with the question before its merge.
+pub struct OpenPull {
+    pub dir: String,
+    pub number: u64,
+    pub merge: bool,
+}
 
 // Opens one task's sheet on the Tasks page.
 pub struct OpenTask(pub Row);
@@ -138,8 +152,17 @@ pub struct Home {
     inbox: inbox::Inbox,
     // Your own words for a session that asks.
     words: Entity<TextareaState>,
-    // The late tasks are folded.
-    late_shut: bool,
+    // The lines of Home that are open, and the first thing on it.
+    folds: HashSet<&'static str>,
+    first_need: Option<String>,
+    // The pull requests that are yours or wait for your review.
+    pub pulls: Vec<PullRequest>,
+    // What you asked Mordin just now, with what tells a new message from an old one, and what it was when it was drawn.
+    pub said: Option<(AnyView, String)>,
+    heard: Option<Option<String>>,
+    // Mordin's eyes are shut.
+    blinks: bool,
+    _blink: Entity<Every>,
     // The plan that shows over the page.
     plan_on: Option<plan::On>,
     trouble: Trouble,
@@ -175,6 +198,7 @@ impl EventEmitter<Ticked> for Home {}
 impl EventEmitter<Said> for Home {}
 impl EventEmitter<OpenMeeting> for Home {}
 impl EventEmitter<OpenTask> for Home {}
+impl EventEmitter<OpenPull> for Home {}
 impl EventEmitter<NewTask> for Home {}
 impl EventEmitter<OpenElsewhere> for Home {}
 
@@ -191,6 +215,7 @@ impl Home {
             h.others.forget();
             cx.notify();
         });
+        let blink = wake::every(BLINKS, Scope::Page(Page::Home), cx, Self::blink);
         let look = wake::reads(Scope::Mordin, cx, |h, cx| h.read_others(cx));
         let reply = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 8).placeholder("Your reply"));
         let words = cx.new(|cx| {
@@ -260,7 +285,13 @@ impl Home {
             ask: None,
             inbox,
             words,
-            late_shut: false,
+            folds: HashSet::new(),
+            first_need: None,
+            pulls: Vec::new(),
+            said: None,
+            heard: None,
+            blinks: false,
+            _blink: blink,
             plan_on: None,
             trouble: Trouble::default(),
             named: false,
@@ -280,6 +311,19 @@ impl Home {
             _tick: tick,
             look,
         }
+    }
+
+    fn blink(&mut self, cx: &mut Context<Self>) {
+        self.blinks = true;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SHUT).await;
+            let _ = this.update(cx, |h, cx| {
+                h.blinks = false;
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn now(&self, cx: &App) -> Today {
@@ -354,6 +398,7 @@ impl Home {
             self.inbox.done = None;
         }
         if page != Page::Home {
+            self.heard = None;
             self.plan_on = None;
         }
         self.on_needs = needs;
@@ -486,7 +531,7 @@ impl Render for Home {
         let now = now_ms();
         let page = match self.view {
             _ if self.on_needs => self.needs_page(window, cx),
-            View::Now => self.day_page(now, cx),
+            View::Now => self.front_page(now, cx),
             View::Told => {
                 let body = self.told_page(&c, cx);
                 self.told_view(told::TITLE.into(), body, cx)

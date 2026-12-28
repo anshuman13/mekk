@@ -29,6 +29,7 @@ use crate::shell::wake::{self, Every, Scope};
 use crate::store::{ASK, Drafts};
 use crate::time::{local, now_ms};
 use rules::is_question;
+pub use view::Lately;
 use voice::Voice;
 
 // How often the hub is asked for news while something runs.
@@ -73,6 +74,8 @@ pub struct Talk {
     finding: bool,
     // It stands at the foot of another page, whose open item a question is about.
     pub within: bool,
+    // That page is Home, which shows what was said itself.
+    pub home: bool,
     pub about: Option<About>,
     // The messages show over the box there.
     unfolded: bool,
@@ -148,6 +151,7 @@ impl Talk {
             search,
             finding: false,
             within: false,
+            home: false,
             about: None,
             unfolded: false,
             hint: HINT,

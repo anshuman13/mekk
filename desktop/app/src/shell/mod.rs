@@ -35,9 +35,9 @@ use crate::design::step::ShowChat;
 use crate::finance::{self, Finance};
 use crate::held::Unsaved;
 use crate::hub::Hub;
-use crate::hub::ask::{StartSession, Talk};
+use crate::hub::ask::{Lately, StartSession, Talk};
 use crate::hub::board::{self, Board, BuildProject, SearchAll};
-use crate::hub::home::{self, Go, Home, NewTask, OpenMeeting, OpenTask, Said, Ticked};
+use crate::hub::home::{self, Go, Home, NewTask, OpenMeeting, OpenPull, OpenTask, Said, Ticked};
 use crate::hub::jobs::{self, Jobs};
 use crate::hub::meetings::{self, Meetings};
 use crate::hub::memory::{self, Memory, OpenSession};
@@ -166,6 +166,7 @@ pub struct Shell {
     settings: Entity<Settings>,
     design: Entity<Design>,
     talk: Entity<Talk>,
+    lately: Entity<Lately>,
     sketches: Entity<Sketches>,
     all_chats: Entity<AllChats>,
     palette: Entity<Palette>,
@@ -501,6 +502,7 @@ impl Shell {
         let sketches = cx.new(|cx| Sketches::new(store.read(cx).api(), store.clone(), window, cx));
         let all_chats = cx.new(|cx| AllChats::new(sidebar.clone(), window, cx));
         let talk = cx.new(|cx| Talk::new(hub.clone(), drafts.clone(), window, cx));
+        let lately = cx.new(|cx| Lately::new(talk.clone(), cx));
         let palette = cx.new(|cx| Palette::new(&dir, window, cx));
         let beside_chat = transcript.read(cx).design.clone();
         let focus = sidebar.read(cx).focus.clone();
@@ -636,7 +638,12 @@ impl Shell {
                 }
             }),
             cx.observe(&hub, |s, _, cx| s.count_places(cx)),
-            cx.observe(&pulls, |s, _, cx| s.count_places(cx)),
+            cx.observe(&pulls, |s, _, cx| {
+                s.count_places(cx);
+                if s.page == Page::Home {
+                    cx.notify();
+                }
+            }),
             cx.subscribe(&update, |s, _, ask: &Restart, cx| s.restart(ask.quiet, cx)),
             cx.subscribe_in(&home, window, |s, _, open: &OpenMeeting, window, cx| {
                 s.visit_meeting(open, window, cx)
@@ -719,6 +726,11 @@ impl Shell {
                 if std::mem::replace(&mut s.adding, adding) && !adding && s.page != Page::Tasks {
                     s.note = tasks.update(cx, |t, _| t.take_note());
                 }
+            }),
+            cx.subscribe_in(&home, window, |s, _, open: &OpenPull, window, cx| {
+                s.sidebar.update(cx, |b, cx| b.open_page(Page::GitHub, cx));
+                let (dir, number, merge) = (open.dir.clone(), open.number, open.merge);
+                s.pulls.update(cx, |p, cx| p.open_from(&dir, number, merge, window, cx));
             }),
             cx.subscribe_in(&home, window, |s, _, _: &NewTask, window, cx| s.open_add(window, cx)),
             cx.subscribe(&home, |s, _, ticked: &Ticked, cx| {
@@ -955,6 +967,7 @@ impl Shell {
             settings,
             design,
             talk,
+            lately,
             sketches,
             all_chats,
             palette,
@@ -1173,6 +1186,7 @@ impl Shell {
             Page::Finance => self.finance.update(cx, |p, cx| p.load(cx)),
             Page::Travel => self.travel.update(cx, |p, cx| p.load(cx)),
             Page::Deploy => self.deploy.update(cx, |p, cx| p.load(cx)),
+            Page::Home => self.pulls.update(cx, |p, cx| p.read_list(false, cx)),
             Page::GitHub => self.pulls.update(cx, |p, cx| p.load(false, cx)),
             Page::Mcp => self.mcp.update(cx, |p, cx| p.load(false, cx)),
             Page::Usage => self.usage.update(cx, |p, cx| p.load(cx)),
@@ -2403,7 +2417,9 @@ impl Render for Shell {
         let left = room;
         let within = self.page.is_hub() && self.page != Page::Mordin;
         let about = self.about(cx);
-        self.talk.update(cx, |t, _| (t.within, t.about) = (within, about));
+        let at_home = self.page == Page::Home;
+        self.talk
+            .update(cx, |t, _| (t.within, t.home, t.about) = (within, at_home, about));
         // On Needs you it stands under the one that shows, beside the list.
         let ask = (within && self.page != Page::Needs).then(|| self.talk.clone());
         let main = match self.page {
@@ -2413,7 +2429,11 @@ impl Render for Shell {
             Page::Chat => self.transcript.clone().into_any_element(),
             Page::Home | Page::Needs => {
                 let ask = (self.page == Page::Needs).then(|| self.talk.clone().into());
-                self.home.update(cx, |p, _| (p.room, p.ask) = (left, ask));
+                let said = at_home.then(|| self.talk.read(cx).lately_mark(cx)).flatten();
+                let said = said.map(|mark| (self.lately.clone().into(), mark));
+                let pulls = self.pulls.read(cx).yours();
+                self.home
+                    .update(cx, |p, _| (p.room, p.ask, p.said, p.pulls) = (left, ask, said, pulls));
                 self.home.clone().into_any_element()
             }
             Page::Mordin => self.talk.clone().into_any_element(),

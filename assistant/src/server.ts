@@ -13,6 +13,7 @@ import { HUB_URL, slackScan, startSlack } from './slack/slack.js';
 import { gmailScan, startGmail } from './calendar/gmail.js';
 import { startMorning } from './morning/morning.js';
 import { startFocus } from './focus/judge.js';
+import { startSense } from './sense/sense.js';
 import { startThread } from './thread/thread.js';
 import { startStallWatch } from './core/scan.js';
 import { hm } from './core/time.js';
@@ -124,6 +125,7 @@ async function start() {
     startGmail(getDb);
     startThread(getDb);
     startFocus(getDb);
+    startSense(getDb);
     startStallWatch(getDb, {
       slack: slackScan.setUp,
       gmail: gmailScan.setUp,

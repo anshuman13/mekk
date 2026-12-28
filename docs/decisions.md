@@ -274,3 +274,5 @@ build, so Screen Recording and Accessibility were lost. It stays a process of it
 **Commits is a list by day without the lines between branches.** Linear has none, and the lines said little that the days, the branch button and Compare do not (27 Dec 2026).
 
 **The Mac has the one conversation with Mordin, as the phone does.** It is a page of its own, and what needs you is a list beside it instead of a card in it (27 Dec 2026).
+
+**On Home Mordin talks first.** A list of today repeated what the sidebar, Tasks and Meetings show. Now he says what matters, puts what belongs together on one card with the button that helps, and folds the rest into a line. Meetings show only around their start (28 Dec 2026).

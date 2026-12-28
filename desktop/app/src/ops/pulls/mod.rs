@@ -22,7 +22,7 @@ use gpui_kit::*;
 use serde_json::{Value, json};
 
 use super::OpenChat;
-use super::data::{PullAt, PullList, PullRequest};
+use super::data::{PullAt, PullGroup, PullList, PullRequest};
 use crate::net::Api;
 use crate::page_text::PageText;
 use crate::protocol::LiveChat;
@@ -67,6 +67,8 @@ pub struct Pulls {
     pub open: Option<PullAt>,
     // A link asked for this one of the open chat's project, until that chat is here.
     wanted: Option<u64>,
+    // Home asked to merge this one, once it is read.
+    merges: Option<PullAt>,
     // The folders where a session was started to repair a pull request, by its address.
     helped: Vec<(PullAt, String)>,
     pub(super) one: One,
@@ -139,6 +141,7 @@ impl Pulls {
             hidden: HashSet::new(),
             open: None,
             wanted: None,
+            merges: None,
             helped: vec![],
             one: One::default(),
             _subs: subs,
@@ -180,7 +183,7 @@ impl Pulls {
         self.open_wanted(cx);
     }
 
-    pub(super) fn read_list(&mut self, fresh: bool, cx: &mut Context<Self>) {
+    pub fn read_list(&mut self, fresh: bool, cx: &mut Context<Self>) {
         if self.loading {
             return;
         }
@@ -228,6 +231,25 @@ impl Pulls {
             let at = self.at(&dir, number, cx);
             self.open_pr(at, cx);
         }
+    }
+
+    // One from the list of Home. With `merge` the question before it opens as soon as nothing stands in the way.
+    pub fn open_from(&mut self, dir: &str, number: u64, merge: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let at = self.at(dir, number, cx);
+        self.merges = merge.then(|| at.clone());
+        self.open_pr(at, cx);
+        self.page_focus.focus(window, cx);
+    }
+
+    // Your own that are open, and those that wait for your review.
+    pub fn yours(&self) -> Vec<PullRequest> {
+        let not = [PullGroup::Others, PullGroup::Done];
+        self.all
+            .pulls
+            .iter()
+            .filter(|p| !not.contains(&p.group))
+            .cloned()
+            .collect()
     }
 
     // What has the keys.

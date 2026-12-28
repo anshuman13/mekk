@@ -1,9 +1,12 @@
 // The pull requests of all projects in one list, with what needs you first.
 import { existsSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { PullGroup, PullList, PullRequest, PullRow } from '../../../../shared/protocol.js';
 import { DAY, HOUR, MIN } from '../../../../shared/time.js';
 import { listAll } from '../../agent/allChats.js';
+import { profileOf } from '../../settings.js';
+import { tellHub } from '../assistant.js';
 import { closedPrs, listPrs, repoKey } from '../github.js';
 
 const MOST_DONE = 10;
@@ -39,6 +42,20 @@ export async function recentFolders() {
 }
 
 // open: the folders of the open sessions, whose errors are told. One that is only recent is left out when it fails.
+// What Mordin needs to see that a question and a pull request are about the same thing (assistant/src/sense/).
+const STANDS: Partial<Record<PullGroup, string>> = {
+  ready: 'mine, can be merged now',
+  waiting: 'mine, waits for others or is a draft',
+  stopped: 'mine, stopped',
+  review: 'somebody asks for my review',
+};
+function forMordin(p: PullRow) {
+  const stands = STANDS[p.group];
+  if (!stands) return [];
+  const why = p.why ? `: ${p.why}` : '';
+  return [{ url: p.url, title: p.title, project: p.project, stands: `${stands}${why}`, profile: profileOf(p.dir) }];
+}
+
 export async function allPulls(open: string[], recent: string[], fresh: boolean): Promise<PullList> {
   const errors: string[] = [];
   const told = new Set(open.map(repoKey));
@@ -60,6 +77,7 @@ export async function allPulls(open: string[], recent: string[], fresh: boolean)
   const rows = got.flatMap((r) => r.rows).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const done = rows.filter((r) => r.group === 'done').slice(0, MOST_DONE);
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+  void tellHub('/pulls', { mac: os.hostname(), pulls: rows.flatMap(forMordin) });
   return {
     pulls: [...rows.filter((r) => r.group !== 'done'), ...done],
     projects: got.map((r) => r.project).sort(byName),

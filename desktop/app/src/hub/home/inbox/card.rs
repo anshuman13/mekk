@@ -24,6 +24,7 @@ use crate::sidebar::ago;
 use crate::time::{clock, now_ms, stamp};
 
 pub const MORDIN: &str = "Mordin";
+pub const READY: &str = ", a reply is ready";
 // The same as in shared/chat/waitingWords.ts.
 const READ_IT: &str = "Read it before it starts.";
 
@@ -158,7 +159,7 @@ fn ask_card(r: &Row) -> Card {
         .as_ref()
         .and_then(|f| f.ask.clone())
         .unwrap_or_else(|| task_title(r));
-    let ready = draft_of(r).map_or("", |_| ", a reply is ready");
+    let ready = draft_of(r).map_or("", |_| READY);
     let place = place_of(r);
     let app = app_of(r);
     Card {

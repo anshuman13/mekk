@@ -109,6 +109,17 @@ export async function assistantRoute(
   }
 }
 
+// Tells Mordin something it can do without. An older hub, or one that is away, does not hold anything up.
+export async function tellHub(route: string, body: unknown) {
+  if (!hubConfigured()) return;
+  await fetch(`${hubBase()}${route}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => undefined);
+}
+
 export type HubRow = { id: string; profile: 'work' | 'personal'; deleted: boolean; updated_at: number } & Record<
   string,
   unknown

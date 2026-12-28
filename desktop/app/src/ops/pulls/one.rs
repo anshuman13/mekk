@@ -268,6 +268,7 @@ impl Pulls {
             return;
         }
         self.put(new, cx);
+        self.merge_wanted(cx);
     }
 
     // Shows this answer.

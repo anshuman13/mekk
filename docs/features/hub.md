@@ -48,11 +48,20 @@ taken out elsewhere is not saved back: the phone says so and offers Add again.
 
 ### Home
 
-Home is the list of today (`desktop/app/src/hub/home/list.rs`, on the phone the Today page): late tasks first, then the
-meetings and tasks of the day by time, then those without a time.
+On the Mac Mordin says what matters now (`desktop/app/src/hub/home/front.rs`), on the phone Home is the Today page.
 
-- A press on a ring ticks a task, and a row opens its task or meeting. The next meeting with a link has Join. A row says how far
-  the steps are, that it repeats and who asked. The + of Today and New task on an empty day open the new task window
+- **What matters now**: at most four things in the order of Needs you, each with the one button that helps: Send for a reply that is read
+  there in full and needs no decision, Add to my tasks for a meeting that ended, Answer for a session, Merge or Review for a pull
+  request, else Look at it. A press on the row opens it on its own page. Send waits 5 seconds, with Undo under the cards. Merge opens the pull
+  request with the question before the merge. The buttons rest for a moment when the things change
+- **A matter** (`home/sense.rs`): things that belong together are one card with a title, why, and the things in the order to do them,
+  such as a pull request and the question that waits for it. Mordin finds them ([assistant.md](../assistant.md#what-belongs-together)). Its menu
+  has These don't belong together, with Undo
+- **The rest** is one line, "Four more can wait", that opens. The tasks of today are another, with a ring to tick each and Plan my day
+- **A meeting** shows only from 10 minutes before it starts until 10 minutes after, with Join and up to three open points of its agenda
+- **What you ask** Mordin on Home comes under it, for an hour and as long as it runs. What a routine found is only on the page Mordin
+- When nothing waits only Mordin shows. From 16:00 it says what was done today and what is for tomorrow
+- The face looks at you and blinks each 7 seconds while the page shows (`BLINKS`)
 - **Plan my day** (`home/plan.rs` and `plan_page.rs`) opens a window over the page: each task of today gets a time between the
   meetings, from 08:00 to 17:00. A task without a length takes 30 minutes. Its length is changed there and goes in its title; a
   cross leaves it out, with Put it back. A task that has a time keeps it, unless it has passed
@@ -160,8 +169,8 @@ messages come 50 at a time as you scroll up. Each day starts with its name. The 
 ### Mordin's conversation on the desktop
 
 The same thread, as the page Mordin (`desktop/app/src/hub/ask/`), and at the foot of every other page of his, on Needs you under the
-request that shows. There it is one line. With the keys in it, which ⇧⌘Space gives it, the messages open over it, up to 40% of the
-window high, and the page above scrolls. Escape or the arrow closes them, and See all opens the page. With a request, task, meeting or
+request that shows. There it is one line. With the keys in it, which ⇧⌘Space gives it, the messages open over the field in the same frame, up to 40% of the
+window high, without the results of routines, and the page above scrolls. On Home they stand in the page itself. Escape or the arrow closes them, and See all opens the page. With a request, task, meeting or
 Library page open the field says "Ask Mordin about this": the text is a question unless you change it, goes to the profile of what is
 open, and carries its type and id in `about`, which the hub reads into the prompt (`readOpen` in `assistant/src/thread/lookup.ts`). Chats that other pages start, such as Ask on a Library page, still float over the page.
 

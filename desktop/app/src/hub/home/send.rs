@@ -110,7 +110,7 @@ impl Home {
         }
     }
 
-    fn go_out(&mut self, row: Row, body: String, asks: Option<AskFirst>, cx: &mut Context<Self>) {
+    pub(super) fn go_out(&mut self, row: Row, body: String, asks: Option<AskFirst>, cx: &mut Context<Self>) {
         let k = key(&row);
         // One reply of an ask is on its way at a time.
         if self.is_going(&format!("task:{k}")) {
@@ -147,6 +147,12 @@ impl Home {
             let draft = draft_of(&s.row).unwrap_or_default();
             self.reply.put(&s.text, &draft, window, cx);
         }
+        cx.notify();
+    }
+
+    // Undo on Home, where the reply has no field.
+    pub(super) fn hold_back(&mut self, k: &str, cx: &mut Context<Self>) {
+        self.sending.retain(|s| key(&s.row) != k || s.stage != Stage::Waits);
         cx.notify();
     }
 

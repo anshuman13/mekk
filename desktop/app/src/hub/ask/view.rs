@@ -55,7 +55,7 @@ fn bubble(words: &str, c: &Colors) -> Div {
             .px(tokens::SPACE_16)
             .py(tokens::SPACE_12)
             .rounded(tokens::R_CARD)
-            .bg(c.surf_card)
+            .bg(c.background_quiet)
             .text_size(tokens::TEXT_READING)
             .line_height(tokens::LINE_READING)
             .text_color(c.fg_strong)
@@ -524,7 +524,8 @@ impl Talk {
             .children(under)
     }
 
-    fn thread_el(&mut self, rows: &[Row], c: &Colors, cx: &mut Context<Self>) -> Stateful<Div> {
+    // The messages under each other.
+    fn column_el(&self, rows: &[Row], c: &Colors, cx: &Context<Self>) -> Div {
         let now = now_ms();
         let mut all: Vec<(i64, Div)> = Vec::new();
         for r in &rows[rows.len().saturating_sub(self.shown)..] {
@@ -551,10 +552,6 @@ impl Talk {
             all.push((at, el));
         }
         all.sort_by_key(|m| m.0);
-        if self.seen != rows.len() {
-            self.seen = rows.len();
-            self.scroll.scroll_to_bottom();
-        }
         let mut day = String::new();
         let mut column = div()
             .flex()
@@ -580,7 +577,7 @@ impl Talk {
         }
         for (at, el) in all {
             let of = whole_day(at, now);
-            if of != day {
+            if of != day && !self.within {
                 let name = div()
                     .flex()
                     .justify_center()
@@ -592,6 +589,15 @@ impl Talk {
             }
             column = column.child(el);
         }
+        column
+    }
+
+    fn thread_el(&mut self, rows: &[Row], c: &Colors, cx: &mut Context<Self>) -> Stateful<Div> {
+        if self.seen != rows.len() {
+            self.seen = rows.len();
+            self.scroll.scroll_to_bottom();
+        }
+        let column = self.column_el(rows, c, cx);
         // A short conversation stands at the foot, over the field.
         div()
             .id("talk-scroll")
@@ -600,8 +606,13 @@ impl Talk {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
-            .px(tokens::SPACE_24)
-            .when(!self.within, |d| d.flex_1().child(div().flex_1()))
+            .map(|d| {
+                if self.within {
+                    d.px(tokens::SPACE_16)
+                } else {
+                    d.flex_1().px(tokens::SPACE_24).child(div().flex_1())
+                }
+            })
             .child(column)
     }
 
@@ -741,7 +752,8 @@ impl Talk {
         std::iter::once(kind.into_any_element()).chain(when).collect()
     }
 
-    fn box_el(&self, c: &Colors, cx: &Context<Self>) -> Div {
+    // `said` stands in the same frame, over the field.
+    fn box_el(&self, said: Option<Div>, c: &Colors, cx: &Context<Self>) -> Div {
         let typed = !self.typed(cx).is_empty();
         let listening = self.voice.is_some();
         let hub = self.hub.read(cx);
@@ -842,7 +854,12 @@ impl Talk {
             .pb(tokens::SPACE_16)
             .children(note)
             .child(
-                inner
+                div()
+                    .flex()
+                    .flex_col()
+                    .overflow_hidden()
+                    .children(said)
+                    .child(inner)
                     .rounded(tokens::R_CARD)
                     .border_1()
                     .border_color(c.border_strong)
@@ -868,28 +885,23 @@ impl Talk {
             .child(page)
     }
 
-    // At the foot of another page: the box, and over it what was said, which the box opens.
+    // At the foot of another page: the box, which grows up with what was said once you go to it.
     fn within_el(&mut self, rows: &[Row], window: &Window, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let some = self.unfolded && !(rows.is_empty() && self.taken.is_empty());
+        let rows: Vec<Row> = rows.iter().filter(|r| thread::own(r)).cloned().collect();
+        let some = !self.home && self.unfolded && !(rows.is_empty() && self.taken.is_empty());
         let said = some.then(|| {
             let all = press("talk-all", "See all", Button::quiet, false, cx, |_, _, cx| {
                 cx.emit(Go(Page::Mordin));
             });
             let fold = look::quiet("talk-fold", "chevron-down", "Close", cx, |t, _, cx| t.fold(cx));
-            let head = div()
+            let acts = div()
                 .flex()
                 .flex_none()
                 .items_center()
+                .justify_end()
                 .gap(tokens::SPACE_4)
-                .w_full()
-                .max_w(COLUMN)
-                .mx_auto()
-                .pt(tokens::SPACE_4)
-                .border_t_1()
-                .border_color(c.border)
-                .text_size(tokens::TEXT_SMALL)
-                .text_color(c.fg_muted)
-                .child(div().flex_1().child("Mordin"))
+                .px(tokens::SPACE_8)
+                .pt(tokens::SPACE_8)
                 .child(all)
                 .child(fold);
             div()
@@ -897,11 +909,13 @@ impl Talk {
                 .flex_col()
                 .min_h_0()
                 .max_h(window.viewport_size().height * WITHIN)
-                .child(div().flex_none().px(tokens::SPACE_24).child(head))
-                .child(self.thread_el(rows, c, cx))
+                .border_b_1()
+                .border_color(c.border_card)
+                .child(acts)
+                .child(self.thread_el(&rows, c, cx))
         });
-        div().flex().flex_col().flex_none().w_full().children(said).child(
-            self.box_el(c, cx)
+        div().flex().flex_col().flex_none().w_full().child(
+            self.box_el(said, c, cx)
                 .pt(tokens::SPACE_8)
                 .on_mouse_down(MouseButton::Left, cx.listener(|t, _, _, cx| t.unfold(cx))),
         )
@@ -964,8 +978,46 @@ impl Talk {
             .flex_col()
             .flex_1()
             .justify_center()
-            .child(self.box_el(c, cx))
+            .child(self.box_el(None, c, cx))
             .child(examples)
+    }
+}
+
+// What was said lately, in the page of Home.
+pub struct Lately {
+    talk: Entity<Talk>,
+    _sub: Subscription,
+}
+
+impl Lately {
+    pub fn new(talk: Entity<Talk>, cx: &mut Context<Self>) -> Self {
+        let sub = cx.observe(&talk, |_, _, cx| cx.notify());
+        Self { talk, _sub: sub }
+    }
+}
+
+impl Render for Lately {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let c = Theme::of(cx).c;
+        self.talk.update(cx, |t, cx| {
+            let rows = t.lately(cx);
+            t.column_el(&rows, &c, cx).py(tokens::SPACE_8)
+        })
+    }
+}
+
+impl Talk {
+    fn lately(&self, cx: &App) -> Vec<Row> {
+        let (hub, now) = (self.hub.read(cx), now_ms());
+        let rows = thread::messages(hub.rows("thread"), hub.rows("items"), None);
+        rows.into_iter().filter(|r| thread::lately(r, now)).cloned().collect()
+    }
+
+    // Changes with each new message and each answer. None when nothing was said lately.
+    pub fn lately_mark(&self, cx: &App) -> Option<String> {
+        let rows = self.lately(cx);
+        let last = rows.last().map(|r| format!("{} {}", rows.len(), text(r, "state")));
+        last.or_else(|| (!self.taken.is_empty()).then(String::new))
     }
 }
 
@@ -1021,7 +1073,8 @@ impl Render for Talk {
         } else if rows.is_empty() && self.taken.is_empty() {
             page.child(self.first_el(&c, cx))
         } else {
-            page.child(self.thread_el(&rows, &c, cx)).child(self.box_el(&c, cx))
+            page.child(self.thread_el(&rows, &c, cx))
+                .child(self.box_el(None, &c, cx))
         };
         self.keys(page, cx).size_full()
     }

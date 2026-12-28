@@ -21,12 +21,6 @@ pub struct Today {
     pub briefs: Vec<Row>,
 }
 
-impl Today {
-    pub fn meeting(&self, k: &str) -> Option<&Row> {
-        self.all.iter().find(|m| key(m) == k)
-    }
-}
-
 // A meeting's start and end; one without an end ends as it starts.
 pub fn span_of(m: &Row) -> Span {
     let starts = at_time(m.get("starts_at")).unwrap_or(0);

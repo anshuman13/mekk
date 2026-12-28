@@ -739,6 +739,22 @@ const jobs = () => [
 
 const message = (chat: string, days: number, clock: string) =>
   `https://slack.example.com/archives/${chat}/p${Math.round(at(days, clock) / 1000)}000100`;
+// What belongs together on Home: the question waits for the pull request of pulls.ts.
+const matters = () =>
+  row('briefs', 'sense', NOW - HOUR, {
+    kind: 'sense',
+    to_at: Math.round(NOW - HOUR),
+    rows: JSON.stringify({
+      matters: [
+        {
+          id: 'rollout',
+          title: 'The rollout waits for you',
+          why: 'The shops need the faster suite in before Ada can start.',
+          keys: ['pull:https://github.com/o/r/pull/8', 'task:work:ask-monday'],
+        },
+      ],
+    }),
+  });
 const brief = () =>
   row('briefs', 'slack-brief', NOW - HOUR, {
     kind: 'slack',
@@ -838,6 +854,7 @@ export const baseRows = (): HubRow[] => [
   ...claims(),
   ...memories(),
   ...jobs(),
+  matters(),
   brief(),
   ...chats(),
   ...talk(),

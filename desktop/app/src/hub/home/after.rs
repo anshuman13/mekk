@@ -164,7 +164,7 @@ impl Home {
     }
 
     // You are done with a meeting: its actions become tasks or go, and it stays away. Undo brings both back.
-    fn over(&mut self, k: &str, yes: Vec<Row>, no: Vec<Row>, add: bool, cx: &mut Context<Self>) {
+    pub(super) fn over(&mut self, k: &str, yes: Vec<Row>, no: Vec<Row>, add: bool, cx: &mut Context<Self>) {
         let now = now_ms();
         let said = match (add, yes.len()) {
             (true, 0) => "Read".to_owned(),

@@ -25,6 +25,17 @@ impl Pulls {
         cx.notify();
     }
 
+    pub(super) fn merge_wanted(&mut self, cx: &mut Context<Self>) {
+        let wanted = self.merges.take().is_some_and(|at| self.open.as_ref() == Some(&at));
+        let ready = self
+            .one
+            .loaded()
+            .is_some_and(|d| d.detail.stand.step == PullStep::Ready);
+        if wanted && ready && self.can_merge() {
+            self.ask_merge(cx);
+        }
+    }
+
     fn way(&self) -> (&'static str, &'static str) {
         let kept = self.one.review.merge.as_ref().map_or("", |m| m.way.as_str());
         WAYS.into_iter().find(|w| w.0 == kept).unwrap_or(WAYS[0])

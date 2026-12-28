@@ -21,7 +21,9 @@ import {
 } from '../slack/autopilot.js';
 import { askFirst, NotAsked } from '../slack/askFirst.js';
 import { errText } from '../../../shared/util.js';
+import { savePulls } from '../sense/sense.js';
 import { keepPhoto } from '../thread/photos.js';
+import { z } from 'zod';
 import { body, fail, readJson, send, type HubCtx, type Routes } from './http.js';
 
 function taskAction(act: typeof finishTask) {
@@ -39,7 +41,32 @@ function accept(source: 'slack' | 'gmail', name: string) {
   };
 }
 
+const Pulls = z.object({
+  mac: z.string().min(1).max(100),
+  pulls: z
+    .array(
+      z.object({
+        url: z.string().max(500),
+        title: z.string().max(500),
+        project: z.string().max(200),
+        stands: z.string().max(200),
+        profile: z.enum(['work', 'personal']),
+      }),
+    )
+    .max(200),
+});
+
 export const taskRoutes: Routes = {
+  // The pull requests that wait for me, from a Mac that read them.
+  'POST /pulls': async (c) => {
+    const data = await body<unknown>(c, 500_000);
+    if (!data) return;
+    const said = Pulls.safeParse(data);
+    if (!said.success) return send(c.res, 400, { error: 'Invalid pull requests' });
+    savePulls(c.getDb(), said.data.mac, said.data.pulls);
+    send(c.res, 200, { ok: true });
+  },
+
   'POST /parse': async (c) => {
     const data = await body<{ profile?: unknown; text?: unknown }>(c, 20_000);
     if (!data) return;

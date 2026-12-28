@@ -217,7 +217,7 @@ impl Home {
     }
 
     // What the page says while a reply is on its way.
-    pub(super) fn going_words(&self, r: &Row) -> Option<(String, bool)> {
+    pub(in crate::hub::home) fn going_words(&self, r: &Row) -> Option<(String, bool)> {
         let s = self.sending(&key(r))?;
         let to = s.asks.as_ref().map_or_else(|| person(r).to_owned(), |a| a.who.clone());
         Some(match s.stage {

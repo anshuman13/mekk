@@ -74,7 +74,7 @@ pub fn is_slack_ask(r: &Row) -> bool {
 }
 
 // Why a task that is open may be done.
-pub(super) fn unsure(r: &Row) -> Option<String> {
+pub(in crate::hub::home) fn unsure(r: &Row) -> Option<String> {
     let open = !deleted(r) && matches!(text(r, "status"), "open" | "suggested");
     let proof = open.then(|| maybe_done(text(r, "tags"), text(r, "text")))??;
     Some(proof.reason)
