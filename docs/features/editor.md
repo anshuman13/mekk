@@ -184,7 +184,7 @@ or keys. [keyboard.md](keyboard.md) lists the keys it has.
 
 - **Files** lists the folder and opens a file as text. Its field finds files by name, and the last row looks for the same words
   in the text of files. A long press on a line picks it, taps on other lines stretch the
-  pick, and Add to chat quotes `path:start-end` with the lines (`shared/fixtures/lines-quote.json`)
+  pick, and Add lines 5 to 6 at the foot quotes `path:start-end` with the lines (`shared/fixtures/lines-quote.json`)
 - A file path in a chat's reply (inline code or a link, with an optional `:line`) opens the file in a sheet at that line
   (`ui/FilePath.kt`, `shared/fixtures/file-path.json`). It is read through the chat whose transcript holds it, so
   relative and hidden-folder paths resolve against that chat's folder

@@ -204,8 +204,9 @@ Every public composable in `nativeapp/ui/`. The rest is Tilework's.
 - `Markdown`, `CodeBlock`: Tilework's, with links to files, diagrams and, for shell, Run in the terminal
 - `FolderHeader`, `LargeTitle`, `PageTabs`, `RoundMore`, `GroupName`, `FootFade`, `MordinMark`: the frame of a page under a `FloatingHeader` (`Frame.kt`)
 - `RoundMenu`: a round button of the header with its menu; `RoundMore` is the one with the dots
-- `PictureRow`, `LargePictures`: pictures beside each other, swiped sideways, one large one at a time with the edge of the next
+- `PictureRow`, `LargePictures`, `PicturePages`: pictures beside each other, swiped sideways, one large one at a time with the edge of the next
   and its name and "1 of 3" under it. A tap opens them in a sheet at the same picture, where a `ZoomPicture` can be pinched.
+  `PicturePages` is that large view on a page of its own, as for the states of a sketch.
   A `RowPicture` has its name, a short word before the count and what draws it
 - `ItemRow`: the row of tasks, asks, chats, routines and meetings: a `RowLead` (ring, sign, the square tick of a picked row, time, icon, blank to stay in line
   with ringed rows, or none to start at the edge), a title in medium weight on at most

@@ -1,6 +1,7 @@
 package no.pradhan.agentview.nativeapp.workspace
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.net.Uri
 import android.view.MotionEvent
 import android.view.View
@@ -9,6 +10,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -397,10 +399,10 @@ private fun DrawnSketch(hub: Hub, sketch: ReadSketch, screen: Screen, dark: Bool
                 TileworkTheme(themeOf(look), mode) { SketchScreen(screen, i) }
             } else {
                 val page = remember(sketch, dark, i) {
-                    val shown = sketch.page.replace(FIRST_STATE, "data-state=\"${stateSlug(name)}\"")
+                    val shown = sketch.page.replaceFirst(FIRST_STATE, "data-state=\"${stateSlug(name)}\"")
                     sketchPage(shown, if (dark) "dark" else "light", true)
                 }
-                SketchFrame(page, true, zooms = true)
+                SketchFrame(page, true, swiped = true)
             }
         }
     }
@@ -455,37 +457,62 @@ private fun WebView.dragsInSheet() {
 private fun View.hasRoom(dx: Float, dy: Float) =
     if (abs(dy) >= abs(dx)) canScrollVertically(if (dy < 0) 1 else -1) else canScrollHorizontally(if (dx < 0) 1 else -1)
 
+private const val ZOOMED = 1.05f
+
+// A web view holds on to every drag. Among pictures to swipe (`swiped`) the swipe is theirs until the page is zoomed in.
+private class SketchHolder(context: Context, private val web: WebView, private val swiped: Boolean) :
+    FrameLayout(context) {
+    // The scale at which all of the page shows, which is the smallest it has.
+    private var whole = Float.MAX_VALUE
+    private var now = 0f
+
+    init {
+        addView(web)
+    }
+
+    fun scaled(to: Float) {
+        whole = minOf(whole, to)
+        now = to
+    }
+
+    override fun requestDisallowInterceptTouchEvent(disallow: Boolean) =
+        super.requestDisallowInterceptTouchEvent(disallow && (!swiped || now > whole * ZOOMED))
+}
+
 @Composable
 internal fun SketchFrame(
     page: String,
     desktop: Boolean,
     modifier: Modifier = Modifier.fillMaxSize(),
-    thumb: Boolean = false,
-    zooms: Boolean = false
+    // It is one of the pictures to swipe, and a pinch zooms it.
+    swiped: Boolean = false
 ) {
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            WebView(ctx).apply {
+            val made = WebView(ctx).apply {
                 fillFrame()
                 lockSketch(settings.asSketch())
-                settings.setSupportZoom(zooms)
-                settings.builtInZoomControls = zooms
+                settings.setSupportZoom(swiped)
+                settings.builtInZoomControls = swiped
                 settings.displayZoomControls = false
                 visibility = View.INVISIBLE
-                // A card cover is a picture: the card names it, so screen readers skip the page inside.
-                if (thumb) importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
                     override fun onPageFinished(
                         view: WebView,
                         url: String?
                     ) { view.visibility = View.VISIBLE }
+                    override fun onScaleChanged(view: WebView, oldScale: Float, newScale: Float) {
+                        (view.parent as? SketchHolder)?.scaled(newScale)
+                    }
                 }
                 dragsInSheet()
             }
+            SketchHolder(ctx, made, swiped)
         },
-        update = { web ->
+        update = { frame ->
+            val web = frame.getChildAt(0) as WebView
             val key = desktop to page
             if (web.tag != key) {
                 web.tag = key
@@ -494,6 +521,6 @@ internal fun SketchFrame(
                 web.loadDataWithBaseURL(null, page, "text/html", "utf-8", null)
             }
         },
-        onRelease = { it.destroy() },
+        onRelease = { (it.getChildAt(0) as WebView).destroy() },
     )
 }

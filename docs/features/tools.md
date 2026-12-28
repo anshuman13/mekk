@@ -253,7 +253,8 @@ the Board. A click opens it large. Which paths count as a sketch is in `sketch-p
 - **Desktop** (`desktop/app/src/sketches/`): the preview is the app's only web view, hidden while another page or the
   palette shows, and while its menu or a question is open. A sketch the chat opens with the `open_file` tool shows here. Escape goes to
   the place before it, such as the chat or the list
-- **Phone**: a WebView with JavaScript, network and file access off. A chat shows a card for a sketch it wrote and the top of one it opened (`SketchOpened.kt`); a
+- **Phone**: a list without pictures. The states of an opened sketch are swiped sideways (`PicturePages` in `ui/PictureRow.kt`), and a pinch
+  zooms one for the desktop; the swipe is the sketch's own only while it is zoomed in (`SketchHolder`). An HTML one shows in a WebView with JavaScript, network and file access off. A chat shows a card for a sketch it wrote and the top of one it opened (`SketchOpened.kt`); a
   tap on either, or on a sketch's path in a reply, opens the preview, and Back returns to the same place in the chat. The menu
   has Desktop width, light or dark, and the copy items
 

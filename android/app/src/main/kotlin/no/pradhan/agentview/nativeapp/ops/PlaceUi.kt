@@ -15,6 +15,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import io.github.anshuman13.tilework.Button
+import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.HintLine
 import io.github.anshuman13.tilework.ListRow
@@ -112,7 +114,7 @@ private fun LazyListScope.placeRows(flow: DeployFlow, s: DeployStatus, env: Depl
     if (versions.isNotEmpty()) item(key = "versions") { GroupName("Versions", first = false) }
     items(versions, key = { "version-${it.sha}" }) { v ->
         val back = { flow.askPutBack(env, System.currentTimeMillis()) }
-        VersionRow(v, back.takeIf { v.back && !s.stuck && flow.idle })
+        VersionRow(v, back.takeIf { v.back && !s.stuck && flow.idle && env.taken != null })
     }
     if (firstVersion(s, env)) {
         item(key = "first") { HintLine("There is no earlier version to put back.") }
@@ -123,8 +125,10 @@ private fun LazyListScope.placeRows(flow: DeployFlow, s: DeployStatus, env: Depl
 private fun VersionRow(v: DeployVersionRow, onBack: (() -> Unit)?) = ListRow(
     v.at,
     leading = { if (v.now) StageMark(Stage.Done, desc = "Runs there now") else RowIcon("history") },
-    trailing = { RowTime(v.by) },
-    onClick = onBack
+    trailing = {
+        RowTime(v.by)
+        if (onBack != null) Button("Put back", onBack, size = ButtonSize.Sm)
+    }
 )
 
 @Composable

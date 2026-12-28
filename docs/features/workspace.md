@@ -177,7 +177,7 @@ card of the session. ⌘J again goes back to the page before, and the terminals 
 terminals as pills, with New and Close beside them and Clear and Close all in the menu, each an `alacritty_terminal` grid over the `/ws?term=<id>` socket,
 which reconnects after 1 to 10 s. It has 10,000 lines of scrollback, mouse selection (double-click a word, triple-click a
 line), ⌘C, ⌘V as bracketed paste and ⌘K to clear, and the pty follows the page's size. The phone has a Terminal page on
-the same terminals.
+the same terminals, with New terminal, Copy all and Close this terminal in its menu and the field for a command at the foot.
 
 ⌘T opens another terminal, ⌘W closes the shown one and shows its neighbour, and ⇧⌘[ and ⇧⌘] go round the tabs. Without a
 terminal the page has New terminal. When one cannot be opened or closed, the page says so with Retry, and the

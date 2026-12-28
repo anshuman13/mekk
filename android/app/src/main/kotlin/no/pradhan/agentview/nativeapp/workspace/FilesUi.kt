@@ -313,6 +313,8 @@ private fun NamedFiles(
     LazyColumn(Modifier.fillMaxSize()) {
         when {
             files == null -> item(key = "wait") { LoadState("the files", load, retry) }
+            // The keyboard would cover the way to look in the text.
+            found.isEmpty() && canLook -> item(key = "none") { HintLine("No file with that name") }
             found.isEmpty() -> item(key = "none") {
                 EmptyState("No file with that name", small = false, action = { Button("Clear search", onClear) })
             }
