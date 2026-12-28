@@ -16,6 +16,8 @@ const SETTLE: Duration = Duration::from_secs(2);
 #[derive(Debug, Clone)]
 pub enum Go {
     Chat(ClientMessage),
+    // The chat is set to Auto first. When that fails the answer does not go either.
+    InAuto(ClientMessage),
     Build {
         run: String,
         act: BuildAct,
@@ -135,6 +137,16 @@ impl Store {
                 self.sent.push(msg.clone());
                 self.note_answer(&chat, &msg);
                 self.call_in(chat, msg, cx)
+            }
+            Go::InAuto(msg) => {
+                self.asked = true;
+                self.note_answer(&chat, &msg);
+                let auto = ClientMessage::SetPermissionMode { mode: "auto".into() };
+                let (api, cid) = (self.api(), self.stream.cid.clone());
+                cx.background_spawn(async move {
+                    api.cmd(&cid, &chat, &auto)?;
+                    api.cmd(&cid, &chat, &msg)
+                })
             }
             Go::Build { run, act } => {
                 let api = self.api();

@@ -23,6 +23,7 @@ use super::pending::{
     plan_paragraphs, plan_room, read_first, reply_key, sends_on_click,
 };
 use crate::chat::above::SHARE;
+use crate::chat::head::mode_choices;
 use crate::chat::build::PANEL_W;
 use crate::chat::transcript::rows::step_label;
 use crate::chat::transcript::timeline;
@@ -610,11 +611,40 @@ impl AskCard {
     }
 
     fn answer(&mut self, allow: bool, always: bool, note: Option<String>, cx: &mut Context<Self>) {
+        let Some((line, msg)) = self.answered(allow, always, note) else {
+            return;
+        };
+        self.send(line, Go::Chat(msg), cx);
+    }
+
+    // The session is set to Auto with the answer, both after the Undo.
+    fn allow_in_auto(&mut self, cx: &mut Context<Self>) {
+        if self.waits() || self.early(cx) || !self.auto_fits(cx) {
+            return;
+        }
+        if let Some((line, msg)) = self.answered(true, false, None) {
+            self.send(line, Go::InAuto(msg), cx);
+        }
+    }
+
+    // Not for a plan, nor in a session that is in Auto or has none. The phone's `canSwitchToAuto` is the same.
+    fn auto_fits(&self, cx: &App) -> bool {
+        let store = self.store.read(cx);
+        let session = &store.chats.session;
+        let mode = session.permission_mode.as_deref().unwrap_or_default();
+        !self.is_plan()
+            && store.chat_id() == self.chat
+            && !mode.is_empty()
+            && mode != "auto"
+            && mode_choices(session.provider.as_deref()).contains(&"auto")
+    }
+
+    fn answered(&self, allow: bool, always: bool, note: Option<String>) -> Option<(String, ClientMessage)> {
         let PendingRequest::Permission {
             id, tool_name, title, ..
         } = &self.request
         else {
-            return;
+            return None;
         };
         let line = decided_line(tool_name, title, allow, always);
         let msg = ClientMessage::Permission {
@@ -625,15 +655,22 @@ impl AskCard {
             read: allow && read_first(&self.request) && self.seen,
             changes: self.changes.filter(|_| allow),
         };
-        self.send(line, msg, cx);
+        Some((line, msg))
     }
 
     // The choice at `o`, or Something else after the last one.
     fn take(&mut self, o: usize, window: &mut Window, cx: &mut Context<Self>) {
         let q = self.step;
         let question = &self.questions()[q];
-        if o < question.options.len() {
-            self.choose(q, o, cx);
+        if let Some(option) = question.options.get(o) {
+            // Where you pick one, the pick leads to the next question. Picked before, it stays.
+            let leads = !question.multi_select && q + 1 < self.questions().len() && !self.given(cx);
+            if !(leads && self.replies[q].picked.contains(&option.label)) {
+                self.choose(q, o, cx);
+            }
+            if leads {
+                self.turn_to(q + 1, window, cx);
+            }
             return;
         }
         let several = question.multi_select;
@@ -672,27 +709,27 @@ impl AskCard {
             let id = id.clone();
             let said = questions.iter().filter_map(|q| answers.get(&q.question));
             let line = answered_line(said.map(String::as_str));
-            self.send(line, ClientMessage::Answer { id, answers }, cx);
+            self.send(line, Go::Chat(ClientMessage::Answer { id, answers }), cx);
         }
     }
 
     // It goes out once its Undo is over. The box asks why at once: what is written there goes after it.
-    fn send(&mut self, line: String, msg: ClientMessage, cx: &mut Context<Self>) {
+    fn send(&mut self, line: String, go: Go, cx: &mut Context<Self>) {
         if self.given(cx) || away::is(cx) {
             return;
         }
         let denies = matches!(
-            msg,
-            ClientMessage::Permission {
+            go,
+            Go::Chat(ClientMessage::Permission {
                 allow: false,
                 note: None,
                 ..
-            }
+            })
         );
         let (id, chat) = (self.request.id(), self.chat.clone());
         self.store.update(cx, |s, cx| {
             s.ask_why(&chat, denies, cx);
-            s.hold(id, chat, line, Go::Chat(msg), cx);
+            s.hold(id, chat, line, go, cx);
         });
         self.reading = false;
         // Undo comes up under the pointer.
@@ -960,15 +997,15 @@ impl AskCard {
             .child(text);
         let all = (self.long && !plan).then(|| self.more(id, c, cx)).flatten();
         let below = self.long && !plan && (!self.whole || self.waits());
-        let clip = div().relative().child(clip).children(below.then(|| fade(c.field)));
+        let clip = div().relative().child(clip).children(below.then(|| fade(c.surf_bg)));
         let block = div()
             .w_full()
             .px(tokens::SPACE_12)
             .py(tokens::SPACE_8)
             .rounded(tokens::R_CONTROL)
             .border_1()
-            .border_color(transparent_black())
-            .bg(c.background_quiet)
+            .border_color(c.border_card)
+            .bg(c.surf_bg)
             .text_color(c.fg)
             .track_focus(&self.reader)
             .when(self.outlined(&self.reader), |d| d.focus(|d| d.border_color(c.focus)))
@@ -1017,6 +1054,8 @@ impl AskCard {
         };
         let first = read_first(req) && !self.page && !opens;
         let waits = self.waits();
+        // Allow in another way than the button.
+        let allows = !plan && !opens && !waits;
         let no = if plan { "Keep planning" } else { "Deny" };
         let refuse = button(no, "⌘D").on_click(cx.listener(|a, _, _, cx| {
             a.refuse(cx);
@@ -1066,14 +1105,16 @@ impl AskCard {
             .gap(tokens::SPACE_8)
             .mt(AROUND)
             .children(both)
-            .children(goes_on);
+            .children(goes_on)
+            .child(div().flex_1())
+            .children((self.behind > 0).then(|| note(more_after(self.behind), c.fg_muted)));
         let title = div()
             .flex()
             .items_start()
             .justify_between()
             .gap(tokens::SPACE_8)
             .child(head(title.clone(), c).min_w_0())
-            .children((wait.is_none()).then(|| self.menu(id, *can_always_allow && !plan && !opens && !waits, cx)));
+            .children((wait.is_none()).then(|| self.menu(id, *can_always_allow && allows, allows, cx)));
         let mut out = vec![title.into_any_element()];
         out.extend(detail.clone().filter(|_| !self.page).map(|d| note(d, c.fg_muted)));
         out.extend(body);
@@ -1085,15 +1126,21 @@ impl AskCard {
     }
 
     // What else answers it, and Later.
-    fn menu(&self, id: &str, always: bool, cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn menu(&self, id: &str, always: bool, allows: bool, cx: &Context<Self>) -> impl IntoElement + use<> {
         let card = cx.weak_entity();
-        let later = Entry::within("Later", Self::later_entries(&card, self.request.deadline()));
+        let later = Entry::within("Later", Self::later_entries(&card, self.request.deadline())).apart();
+        let auto = (allows && self.auto_fits(cx)).then(|| {
+            let card = card.clone();
+            Entry::new("Allow and switch to Auto", "", move |_, cx| {
+                let _ = card.update(cx, |a, cx| a.allow_in_auto(cx));
+            })
+        });
         let always = always.then(|| {
             Entry::new("Always allow", "", move |_, cx| {
                 let _ = card.update(cx, |a, cx| a.press(true, cx));
             })
         });
-        let entries = always.into_iter().chain([later]).collect();
+        let entries = always.into_iter().chain(auto).chain([later]).collect();
         div()
             .flex_none()
             .debug_selector(|| "ask-more".into())
@@ -1117,17 +1164,23 @@ impl AskCard {
         let name = option.map_or_else(|| "other".to_owned(), |x| x.label.clone());
         let about = option.map(|x| x.description.clone()).filter(|d| !d.is_empty());
         let previews = option.is_some_and(|x| has_text(&x.preview));
+        // The label and what it means on one line, which wraps when it is long.
+        let named = HighlightStyle {
+            color: Some(c.fg_strong),
+            font_weight: Some(FontWeight::MEDIUM),
+            ..Default::default()
+        };
+        let end = label.len();
+        let text = match about {
+            Some(about) => format!("{label}\u{a0} {about}"),
+            None => label,
+        };
         let text = div()
             .flex_1()
             .min_w_0()
-            .child(
-                div()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(c.fg_strong)
-                    .line_height(tokens::LINE_BODY)
-                    .child(label),
-            )
-            .children(about.map(|d| note(d, c.fg_muted)));
+            .text_color(c.fg_muted)
+            .line_height(tokens::LINE_BODY)
+            .child(StyledText::new(text).with_highlights([(0..end, named)]));
         div()
             .id(ElementId::Name(format!("{}-{q}-{o}", self.request.id()).into()))
             .debug_selector(|| format!("ask-{name}"))
@@ -1135,13 +1188,14 @@ impl AskCard {
             .flex()
             .flex_none()
             .items_start()
-            .gap(tokens::SPACE_12)
+            .gap(tokens::SPACE_8)
             .w_full()
-            .px(tokens::SPACE_12)
-            .py(tokens::SPACE_8)
+            .px(tokens::SPACE_4)
+            .py(tokens::SPACE_6)
             .rounded(tokens::R_CONTROL)
             .border_1()
-            .border_color(if on { c.fg_strong } else { c.border_card })
+            .border_color(transparent_black())
+            .when(on, |d| d.bg(c.list_selected))
             .cursor_pointer()
             .hover(|d| d.bg(c.list_hover))
             .when(self.outlined(&self.choices[q][o]), |d| {
@@ -1157,6 +1211,16 @@ impl AskCard {
                     .child(kit::pick_mark(on, question.multi_select, c)),
             )
             .child(text)
+            .when(o < 9, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .text_size(tokens::TEXT_META)
+                        .line_height(tokens::LINE_BODY)
+                        .text_color(c.fg_muted)
+                        .child((o + 1).to_string()),
+                )
+            })
             .when(previews, |d| {
                 d.on_hover(cx.listener(move |a, on: &bool, _, cx| {
                     if *on && a.over != Some((q, o)) {
@@ -1236,7 +1300,7 @@ impl AskCard {
                     .child(head(question.question.clone(), c).min_w_0())
                     .children(place.map(|p| div().flex_none().child(p))),
             )
-            .children(choices)
+            .child(div().flex().flex_col().gap(tokens::SPACE_2).children(choices))
             .children(own)
             .children(self.preview(q, question, c))
     }
@@ -1258,7 +1322,8 @@ impl AskCard {
         let fade = more.then(|| fade(c.background_lane_card));
         let list = div().relative().child(list).children(fade);
         let ready = self.ready();
-        let shown = self.gathers() || self.replies[self.step].other || ready;
+        // A pick goes on by itself, except on the last of several, where Send sends them all.
+        let shown = question.multi_select || self.replies[self.step].other || ready || self.gathers() && self.step > 0;
         let foot = self
             .foot(questions.len(), shown.then_some(ready), cx)
             .into_any_element();
@@ -1300,8 +1365,8 @@ impl AskCard {
             .flex()
             .gap(tokens::SPACE_8)
             .mt(AROUND)
-            .children(go)
             .children(back)
+            .children(go)
             // On the first question only; Back leads to it.
             .children((self.step == 0).then(|| self.later_button(cx)))
     }
@@ -1451,11 +1516,11 @@ impl Render for AskCard {
             .flex_col()
             .w_full()
             .gap(tokens::SPACE_8)
-            .p(tokens::SPACE_16)
-            .rounded(tokens::RADIUS_XLARGE)
+            .p(tokens::SPACE_12)
+            .rounded(tokens::R_CARD)
             .bg(c.background_lane_card)
             .border_1()
-            .border_color(c.border_card)
+            .border_color(c.border_strong)
             .text_size(tokens::TEXT_BODY)
             .children(body)
             .children(asked.then_some(failed.clone()).flatten().map(|e| note(e, c.err)))
@@ -1469,7 +1534,7 @@ impl Render for AskCard {
                     });
                 })
             });
-        let behind = (self.behind > 0).then(|| note(more_after(self.behind), c.fg_muted));
+        let behind = (self.behind > 0 && !asked).then(|| note(more_after(self.behind), c.fg_muted));
         div()
             .flex()
             .flex_col()

@@ -227,7 +227,9 @@ impl Rail {
         let store = self.store.read(cx);
         let session = store.box_session();
         let live = store.chats.live.iter().find(|l| l.id == store.chat_id());
-        let (text, tone) = if session.compacting == Some(true) {
+        let (text, tone) = if !store.chats.pending.is_empty() {
+            ("Needs you".into(), Tone::Needs)
+        } else if session.compacting == Some(true) {
             ("Compacting".into(), Tone::Running)
         } else if let Some(l) = live {
             header_state(l, self.build.read(cx).stand())
