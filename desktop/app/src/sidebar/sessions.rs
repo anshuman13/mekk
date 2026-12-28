@@ -242,7 +242,7 @@ impl Sidebar {
                     .capture_any_mouse_down(cx.listener(|s, _, _, cx| s.opens_places(cx)))
                     .child(menu::button(&format!("project-{key}"), entries.clone()).of(g.name.to_owned())),
             );
-        let hover = c.list_hover;
+        let hover = c.card.opacity(0.6);
         let row = div()
             .id(SharedString::from(format!("group-{key}")))
             .group(kit::ROW_GROUP)

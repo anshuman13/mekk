@@ -100,6 +100,7 @@ Where Mekk uses which colour. The Colour page of the Design system shows the val
 | Field fill | `field` |
 | Hovered row | `list_hover` |
 | Selected row | `list_selected` |
+| The open tab and the open place in the sidebar, grey in every theme | `card` |
 | Selected row in the focused list, and on a card, where `list_selected` hardly shows in dark | `list_focus_selected` |
 | Mordin card and its hover | `card`, `card_hover` |
 | Card a chat asks with, the command on it | `lane_card`, `field` |

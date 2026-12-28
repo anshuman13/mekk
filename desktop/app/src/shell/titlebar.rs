@@ -108,8 +108,9 @@ impl TitleBar {
         let (look, pinned) = (&shown.look, shown.pinned);
         let on = i == self.strip.at;
         let ink = if on { c.fg_strong } else { c.fg_muted.opacity(0.6) };
-        let hover = c.list_hover;
-        let fill = if on { c.list_selected } else { c.surf_bg };
+        // Grey in every theme, as in Linear.
+        let fill = if on { c.card } else { c.surf_bg };
+        let hover = c.card.opacity(0.6);
         let close = (self.strip.tabs.len() > 1 && !pinned).then(|| {
             div()
                 .id(("tab-close", i))

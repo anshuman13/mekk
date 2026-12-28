@@ -357,7 +357,7 @@ pub fn place_row(
     on: bool,
     c: &Colors,
 ) -> Stateful<Div> {
-    let hover = c.list_hover;
+    let hover = c.card.opacity(0.6);
     let ink = if on { c.fg_strong } else { c.fg_muted };
     div()
         .id(id.into())
@@ -375,7 +375,7 @@ pub fn place_row(
         .font_weight(FontWeight::MEDIUM)
         .text_color(ink)
         .cursor_pointer()
-        .when(on, |d| d.bg(c.list_selected))
+        .when(on, |d| d.bg(c.card))
         .when(!on, |d| d.hover(move |d| d.bg(hover)))
         .children(name.map(|name| icon(name, tokens::ICON, ink)))
         .child(kit::cut(label.into()).flex_1().min_w_0())
