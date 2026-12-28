@@ -122,6 +122,17 @@ function keepChannelIds(db: Database, c: SlackConfig, r: ScanResult) {
   setMeta(db, 'slack:channels', JSON.stringify(ids));
 }
 
+// What others wrote in the threads of my open asks: reading a channel does not show the replies in its threads.
+function threadStep(db: Database, unix: number) {
+  const inChannels = openAsks(db).filter((a) => !/ · DM$/.test(a.people ?? ''));
+  const ids = new Set(inChannels.map((a) => a.source_url?.match(/\/archives\/([A-Z0-9]+)\//)?.[1]).filter(Boolean));
+  if (!ids.size) return [];
+  const where = [...ids].map((id) => `in:<#${id}>`).join(' ');
+  return [
+    `5. New replies in threads, to see which open asks somebody else took care of: slack_search_public_and_private with filters "${where} is:thread", after="${unix}", sort "timestamp", include_context false. Read the thread of an open ask below when one of these is in it.`,
+  ];
+}
+
 export function scanPrompt(db: Database, c: SlackConfig, since: number, now: number, extra: string[] = []) {
   const chats = db
     .prepare(
@@ -136,6 +147,7 @@ export function scanPrompt(db: Database, c: SlackConfig, since: number, now: num
     `2. Mentions of me: slack_search_public_and_private with keywords ["<@${c.me}>"], after="${unix}", sort "timestamp", include_context false.`,
     `3. My own messages, to see what I answered, including thread replies: slack_search_public_and_private with keywords ["from:<@${c.me}>"], after="${unix}", sort "timestamp", include_context false.`,
     `4. These channels, with slack_read_channel oldest="${unix}" limit 40: ${c.channels.map((n) => `#${n} ${ids[n] ?? '(id unknown, find it with slack_list_user_channels name_prefix)'}`).join(', ')}.`,
+    ...threadStep(db, unix),
     'Make all of these reads in parallel in one turn. When a read returns a next cursor, read the next page with it until there is none, so nothing since that time is missed. Read a thread with slack_read_thread only when a new message there might ask something of me.',
     '',
     `Permalinks look like https://${c.domain}/archives/<channel id>/p<ts without the dot>.`,
@@ -149,7 +161,7 @@ export function scanPrompt(db: Database, c: SlackConfig, since: number, now: num
     ...voiceLines(db),
     ...correctionLines(db),
     ...extra,
-    'In answered, list permalinks of the open asks below that I have replied to (in the thread, in the DM or anywhere my own messages show I answered it) or that someone resolved. When my reply promises more work, list the ask in answered and add the promise in said.',
+    'In answered, list permalinks of the open asks below that I have replied to (in the thread, in the DM or anywhere my own messages show I answered it) or that somebody else took care of in its thread: they answered it, gave what was asked for, told the person what to do, or closed the request after that. A colleague who only says they will look at it, or a bot that closes a thread nobody answered, does not count. When my reply promises more work, list the ask in answered and add the promise in said.',
     `In said, add each new message of mine that commits me to do something ("I'll send it tomorrow", "will check and get back to you"). Skip messages that report something already done ("added now", "invited") or only give an opinion, promises I kept later in the same chat, and anything already in my tracked tasks. Today is ${localDate(now)}; set due only when I named a time.`,
     'In fulfilled, list permalinks of the open promises below that I have since done, for example when I posted what I promised.',
     COMMAND_STEP,

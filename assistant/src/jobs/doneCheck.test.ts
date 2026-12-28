@@ -346,6 +346,29 @@ test('a Slack permalink closes when an escaped tool result showed that message, 
   expect(get(db, 'parent').status).toBe('open');
 });
 
+test('a reply of somebody else in the thread closes an ask, the ask itself and a reply that was not read do not', async () => {
+  const db = openDb(':memory:');
+  const at = (ts: string) => `https://x.slack.com/archives/C1/p${ts}`;
+  const ask = at('1796202550837169');
+  for (const id of ['slack:answered', 'slack:itself', 'slack:unread', 'slack:elsewhere'])
+    item(db, id, { source_url: ask });
+  const done = (id: string, url: string) => ({ id, verdict: 'done' as const, url, reason: 'Alan gave access' });
+  const verdicts = [
+    done('slack:answered', at('1796209452406059')),
+    done('slack:itself', ask),
+    done('slack:unread', at('1796209452406060')),
+    done('slack:elsewhere', at('1796209452406059').replace('C1', 'C2')),
+  ];
+  const thread = 'Channel: #help (C1)\\nMessage TS: 1796202550.837169\\nMessage TS: 1796209452.406059\\n> Assigned';
+  await doneCheck(db, 'work', NOW, stub(verdicts, [], [thread]));
+  expect(['answered', 'itself', 'unread', 'elsewhere'].map((id) => get(db, `slack:${id}`).status)).toEqual([
+    'done',
+    'open',
+    'open',
+    'open',
+  ]);
+});
+
 test('fails when the model never saves, but still gives every sent task its checked time', async () => {
   const db = openDb(':memory:');
   for (let i = 0; i < 25; i++) item(db, `t${i}`, {});

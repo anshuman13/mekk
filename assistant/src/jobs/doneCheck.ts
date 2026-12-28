@@ -18,8 +18,8 @@ import { run, slackConfig } from '../slack/slack.js';
 
 export const MAX_CHECKS = 40;
 const SEEN = 'donecheck:seen';
-// Rollover moves these every morning; they do not count as the user touching a task.
-const ROLL_FIELDS = new Set(['at', 'rolls', 'rolled_from', 'moves']);
+// Mordin writes these by himself; they do not count as the user touching a task.
+const OWN_FIELDS = new Set(['at', 'rolls', 'rolled_from', 'moves', 'focus', 'same_ask', 'ask_first']);
 
 export type CheckTask = {
   id: string;
@@ -71,7 +71,7 @@ export function pickTasks(db: Database, profile: Profile, now: number, max = MAX
     Math.max(
       0,
       ...Object.entries(times(r))
-        .filter(([f, t]) => !ROLL_FIELDS.has(f) && !(f === 'status' && demoted(r)) && !ownWrite(r, f, t))
+        .filter(([f, t]) => !OWN_FIELDS.has(f) && !(f === 'status' && demoted(r)) && !ownWrite(r, f, t))
         .map(([, t]) => t),
     );
   const midnight = dayStart(now);
@@ -194,7 +194,9 @@ export function checkPrompt(
     "A task is done only when a tool result shows I did it or the thing it waits for happened. Give that result's link as url and one short line as reason. Never make up a link.",
     ...(has.slack
       ? [
-          'For Slack give the permalink of the message that shows it, copied from the search result, not a link built from a thread or channel.',
+          'A task whose id starts with "slack:" is a message somebody wrote to me. First read its thread with slack_read_thread, several in parallel: the channel id is the path segment after /archives/, and message_ts is the p-number with a dot before its last 6 digits.',
+          'Such a task is also done when somebody else took care of it there: they answered the question, gave what was asked for, told the person what to do, or closed the request after that, and the person did not ask again. It is open when a colleague only says they will look at it, or when a bot closed a thread that nobody answered.',
+          'For Slack give the permalink of the message that shows it, copied from the search result. For a reply in a thread you read, take the link of the task and put the Message TS of that reply, without the dot, after the p.',
         ]
       : []),
     ...(has.gmail
@@ -223,7 +225,7 @@ const threadIn = (url: string, text: string) => {
 // Closes tasks with a done verdict and an http link that a tool result of the pass showed exactly; the task's own link
 // counts only when a tool result returned it. A Gmail thread link also counts when a tool result named its thread id,
 // and a Slack permalink when a tool result showed the same message's permalink with or without its query. Tool results
-// come JSON-escaped, so escaped slashes are undone first.
+// come JSON-escaped, so escaped slashes are undone first. The message a Slack task came from never counts.
 // A done verdict the rule turns down counts as rejected, is logged and keeps its old checked time, so the next pass
 // picks it first, until its third rejection in a row; every other sent task gets today's checked time.
 // A dry run lists every verdict in dry and writes nothing.
@@ -287,10 +289,20 @@ export function linkCheck(results: string) {
   const shown = urlsIn(seen);
   const shownSlack = new Set([...shown].map(slackMessage).filter(Boolean));
   return (url: string) =>
-    /^https?:\/\/\S+$/.test(url) && (shown.has(url) || threadIn(url, seen) || shownSlack.has(slackMessage(url)));
+    /^https?:\/\/\S+$/.test(url) &&
+    (shown.has(url) || threadIn(url, seen) || shownSlack.has(slackMessage(url)) || replyIn(url, seen));
 }
 
-const ownSource = (t: CheckTask, url: string) => t.source === 'action' && url === trimUrl(t.source_url ?? '');
+// A thread that was read names its channel and the time of each message, not their links.
+function replyIn(url: string, seen: string) {
+  const [, channel, sec, part] = slackMessage(url)?.match(/\/([A-Z0-9]+)\/p(\d+)(\d{6})$/) ?? [];
+  return !!channel && seen.includes(`(${channel})`) && seen.includes(`Message TS: ${sec}.${part}`);
+}
+
+// The message that asks is no proof that somebody answered it.
+const ownSource = (t: CheckTask, url: string) =>
+  (t.source === 'action' && url === trimUrl(t.source_url ?? '')) ||
+  (t.id.startsWith('slack:') && slackMessage(url) === slackMessage(t.source_url ?? ''));
 
 function listUnsaved(tasks: CheckTask[], verdicts: Verdict[], dry: DryRow[]) {
   const answered = new Set(verdicts.map((v) => v.id));
