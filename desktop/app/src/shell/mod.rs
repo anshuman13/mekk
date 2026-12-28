@@ -1337,7 +1337,8 @@ impl Shell {
         let sidebar = self.sidebar.read(cx);
         let mut commands = palette::commands(sidebar.other_projects(cx), sidebar.chat_names(cx));
         commands.extend(palette::hub_commands(self.hub.read(cx)));
-        self.palette.update(cx, |p, cx| p.show(commands, window, cx));
+        let away = self.hub.read(cx).unsynced.is_some();
+        self.palette.update(cx, |p, cx| p.show(commands, away, window, cx));
     }
 
     // One picker at a time: a shortcut pressed in the palette or the file switcher closes it first.
@@ -1386,6 +1387,13 @@ impl Shell {
             self.sidebar.update(cx, |s, cx| s.new_in(cwd, cx));
         } else if let Some(text) = id.strip_prefix(palette::EVERYTHING) {
             self.search_all(text.to_owned(), window, cx);
+        } else if let Some(text) = id.strip_prefix(palette::ASK) {
+            self.sidebar.update(cx, |s, cx| s.open_page(Page::Mordin, cx));
+            self.talk.update(cx, |t, cx| t.type_words(text, window, cx));
+        } else if let Some(text) = id.strip_prefix(palette::START) {
+            self.new_chat(&NewChat, window, cx);
+            let composer = self.transcript.read(cx).composer.clone();
+            composer.update(cx, |c, cx| c.add(text, window, cx));
         } else if let Some(typed) = id.strip_prefix(palette::ADD) {
             self.add_task(typed, cx);
         } else if let Some(hit) = id.strip_prefix("hit:") {
@@ -1416,6 +1424,7 @@ impl Shell {
                 "newChat" => self.new_chat(&NewChat, window, cx),
                 "nextChat" => self.next_chat(&NextChat, window, cx),
                 "addTask" => self.open_add(window, cx),
+                "syncHub" => self.hub.update(cx, |h, cx| h.sync(cx)),
                 "told" => self.show_told(&ShowTold, window, cx),
                 "back" => _ = self.travel(true, window, cx),
                 "forward" => _ = self.travel(false, window, cx),
@@ -2447,6 +2456,11 @@ impl Render for Shell {
         };
         let close = cx.listener(|s, yes: &bool, window, cx| s.close_note(*yes, window, cx));
         let note = self.note.el("shell-note", close, &c);
+        let dims = self
+            .palette
+            .read(cx)
+            .open
+            .then(|| div().absolute().inset_0().bg(c.scrim));
         let overlay = shown.map(|over| {
             div()
                 .absolute()
@@ -2554,6 +2568,7 @@ impl Render for Shell {
                     ),
             )
             .children(over_page)
+            .children(dims)
             .children(overlay)
             .children(self.edge.map(|back| kit::swipe_arrow(back, &c)));
         self.frames.wrap(content)

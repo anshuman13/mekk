@@ -1,33 +1,41 @@
-// Command ranking: word-start and subsequence matching. Before typing the last used rows and then the pages; a typed text
-// lists pages, actions, chats and the hub's rows in the order of `Kind`.
+// Command ranking: word-start and subsequence matching. Before typing the sessions that need you or work, then what can be
+// started, the pages and what can be shown; a typed text lists commands, sessions and the hub's rows in the order of `Kind`.
 use std::collections::HashMap;
+
+use crate::sidebar::RowState;
 
 // What a row is, in the order a typed text lists them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Kind {
+    New,
     Page,
-    Action,
+    View,
     Chat,
     Task,
     Meeting,
     Library,
     Routine,
-    // The row that searches the hub, and the last one, which makes the text a task.
-    Everything,
+    // What to do with a text that nothing fits, and the row that makes it a task.
+    Ask,
     Add,
+    // Mordin does not answer, and the last row, which opens the Search page.
+    Away,
+    Everything,
 }
 
 impl Kind {
+    // The heading over its rows.
     pub fn name(self) -> &'static str {
         match self {
-            Kind::Page => "Page",
-            Kind::Action => "Action",
-            Kind::Chat => "Chat",
-            Kind::Task => "Task",
-            Kind::Meeting => "Meeting",
+            Kind::New => "New",
+            Kind::Page => "Go to",
+            Kind::View => "View",
+            Kind::Chat => "Sessions",
+            Kind::Task => "Tasks",
+            Kind::Meeting => "Meetings",
             Kind::Library => "Library",
-            Kind::Routine => "Routine",
-            Kind::Everything | Kind::Add => "",
+            Kind::Routine => "Routines",
+            Kind::Ask | Kind::Add | Kind::Away | Kind::Everything => "",
         }
     }
 }
@@ -38,16 +46,11 @@ pub struct Command {
     pub label: String,
     pub key: Option<&'static str>,
     pub kind: Kind,
-    // Shown after the kind: a chat's repo, a meeting's day or what was read from a new task.
+    pub icon: &'static str,
+    // What a session does, which its sign shows in place of the icon.
+    pub state: Option<RowState>,
+    // At the end of the row: a session's project, a meeting's day or what was read from a new task.
     pub more: String,
-}
-
-impl Command {
-    pub fn note(&self) -> String {
-        let parts = [self.kind.name(), self.more.as_str()];
-        let parts: Vec<&str> = parts.into_iter().filter(|p| !p.is_empty()).collect();
-        parts.join(" · ")
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -65,8 +68,8 @@ pub struct Row {
 pub const MAX_ROWS: usize = 12;
 // Rows of one kind, so a name many meetings share leaves room for the rest.
 pub const MAX_KIND: usize = 4;
-// The last used rows shown before typing.
-pub const RECENT: usize = 5;
+// The sessions before typing.
+pub const NOW: usize = 5;
 
 fn boundary(lower: &[char], i: usize) -> bool {
     i == 0 || !lower[i - 1].is_ascii_lowercase() && !lower[i - 1].is_ascii_digit()
@@ -141,12 +144,17 @@ pub fn match_command(label: &str, query: &str, loose: bool) -> Option<Match> {
     })
 }
 
-// The last used rows, then the pages.
-fn untyped(commands: &[Command], recent: &[String]) -> Vec<Row> {
-    let used = recent.iter().filter_map(|id| commands.iter().find(|c| c.id == *id));
-    let used: Vec<&Command> = used.take(RECENT).collect();
-    let pages = commands.iter().filter(|c| c.kind == Kind::Page && !used.contains(c));
-    let rows = used.iter().copied().chain(pages);
+// The sessions that need you or work, those that need you first, then every command.
+fn untyped(commands: &[Command]) -> Vec<Row> {
+    let mut now: Vec<&Command> = commands
+        .iter()
+        .filter(|c| matches!(c.state, Some(RowState::Needs | RowState::Failed | RowState::Running)))
+        .collect();
+    now.sort_by_key(|c| c.state == Some(RowState::Running));
+    now.truncate(NOW);
+    let mut own: Vec<&Command> = commands.iter().filter(|c| c.kind < Kind::Chat).collect();
+    own.sort_by_key(|c| c.kind);
+    let rows = now.into_iter().chain(own);
     rows.map(|c| Row {
         cmd: c.clone(),
         hits: vec![],
@@ -159,7 +167,7 @@ fn untyped(commands: &[Command], recent: &[String]) -> Vec<Row> {
 pub fn rank_commands(commands: &[Command], query: &str, recent: &[String], max: usize) -> Vec<Row> {
     let query = query.trim();
     if query.is_empty() {
-        return untyped(commands, recent);
+        return untyped(commands);
     }
     let order = |c: &Command, loose: bool| {
         let named = c.label.to_lowercase() == query.to_lowercase();
@@ -172,7 +180,7 @@ pub fn rank_commands(commands: &[Command], query: &str, recent: &[String], max: 
             if let Some(m) = match_command(&c.label, query, false) {
                 return Some((order(c, false), c, m));
             }
-            let own = matches!(c.kind, Kind::Page | Kind::Action);
+            let own = c.kind < Kind::Chat;
             let m = own.then(|| match_command(&c.label, query, true)).flatten()?;
             Some((order(c, true), c, m))
         })

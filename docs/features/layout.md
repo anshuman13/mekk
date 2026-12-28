@@ -38,13 +38,13 @@ footer has the way to the chat. The parts, their places and their sizes follow L
 - **Editor, Source Control and GitHub**: see [Editor](editor.md) and [Workspace](workspace.md)
 - **Terminal** (⌘J): a panel in the open chat's folder. Its bar has the tabs, New and Close, which closes the shown
   terminal and with the last one the panel. A click on the bar folds it
-- **Command palette** (⌘K, ⇧⌘P or F1), the one search. Before you type it lists the 5 rows used last and then the pages. A
-  text finds pages first, then actions, open and saved chats, open tasks, meetings, Library pages and routines by title, at
-  most 4 of a kind and 12 rows. "New chat in <name>" starts a chat in another project. What a row is and its key stand muted at the right. Under them "Search everything for
-  ..." takes the text to the [Search page](hub.md#search), the only one that asks Mordin for transcripts. The last row,
-  "Add task: ...", adds the text as a task and stays on the page, which says "Added" with Undo. The date, repeat, tags and
-  estimate it read stand at its right. The action "Add task" opens Tasks with its field focused.
-  Text in files has its own search (⇧⌘F)
+- **Command menu** (⌘K, ⇧⌘P or F1, `palette/`), over any page. Empty, it has the sessions that need you or work, then what you can
+  start (New), where you can go and what you can show, each with its keys. A text finds commands first, then open and saved
+  sessions, open tasks, meetings, Library pages and routines by title, at most 4 of a kind and 12 rows. When nothing fits it offers to ask
+  Mordin or to start a session with the words, which are put in the box and not sent. "Add task: ..." adds the text as a task and stays on the page,
+  which says "Added" with Undo; the date, repeat, tags and estimate it read stand at its right. The last row, Show all results, takes the
+  text to the [Search page](hub.md#search), the only one that asks Mordin for transcripts. While Mordin does not answer a row says so and tries
+  again. Text in files has its own search (⇧⌘F)
 
 ### Menus and dialogs
 
@@ -392,8 +392,8 @@ The menu of the list has Check all, Show hidden servers and Add claude.ai connec
 - A server's page has who is signed in, where it comes from, who uses it and its tools; a press on a tool shows what it takes. Its menu has
   Move to Work or Personal, Manage on claude.ai (which opens in the browser), Off in this session, Turn off (only for an app of ChatGPT, for every
   session) and Hide or Show it again. On the desktop a right-click on a row has the same menu
-- One that does not start shows what it says, with Retry and Fix with an agent, which starts a session that looks for the cause and
-  asks before it changes anything
+- One that does not start shows what it says, with Retry and Fix with an agent, which asks the open session to look for the cause and
+  to ask before it changes anything
 - Hide and Move go by the whole name, and Hide has Undo. What was hidden or moved by the first word of a name before stays so (`shared/fixtures/mcp-hidden.json`)
 - Sign in on the phone opens claude.ai there for a claude.ai connector and names the account to use. Any other sign-in ends on the Mac,
   so the phone asks "Are you at Studio?" before it opens. The page goes on by itself when you are done.

@@ -236,7 +236,7 @@ impl McpPage {
         cx.emit(AskAgent(rules::setup_prompt(command)));
     }
 
-    // A new session looks for why one does not start.
+    // The open session looks for why one does not start.
     fn fix(&mut self, r: &McpRow, cx: &mut Context<Self>) {
         let why = r.error.as_deref().unwrap_or("It did not connect");
         cx.emit(AskAgent(rules::fix_prompt(rules::short_name(&r.name), why)));

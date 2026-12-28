@@ -145,6 +145,14 @@ impl Talk {
         self.input.update(cx, |i, cx| i.focus(window, cx));
     }
 
+    // Words from the command menu, put after what stands in the box. They are sent only with a press.
+    pub fn type_words(&mut self, words: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.mode = Some(Mode::Ask);
+        self.input.update(cx, |i, cx| i.insert(words.to_owned(), window, cx));
+        self.focus_field(window, cx);
+        cx.notify();
+    }
+
     // The microphone closes with the page, and what was taken off the list is gone.
     pub fn left(&mut self, cx: &mut Context<Self>) {
         self.voice = None;
