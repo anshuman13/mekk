@@ -340,13 +340,25 @@ fn going_live_fixture() {
             "{}",
             c["name"]
         );
-        assert_eq!(
-            words::failed_line(&env, &f, &all, main, now),
-            c["line"],
-            "{}",
-            c["name"]
-        );
+        if let Some(ask) = c["ask"].as_str() {
+            assert_eq!(words::failed_ask(&env, &f), ask);
+        }
     }
+    let env: DeployEnv = read(&fx["versions"]["env"]);
+    assert_eq!(words::runs_short(&env, main, now), fx["versions"]["short"]);
+    let rows = words::versions(&env, main, now).into_iter();
+    let rows: Vec<_> = rows
+        .map(|v| json!({ "when": v.when, "by": v.by, "now": v.now, "back": v.back }))
+        .collect();
+    assert_eq!(json!(rows), fx["versions"]["expected"]);
+    let ask = &fx["takenAsk"];
+    let changes = ask["changes"].as_array().unwrap().iter();
+    let changes: Vec<_> = changes.map(|t| json!({ "title": t })).collect();
+    let env: DeployEnv = read(&json!({ "words": ask["words"] }));
+    assert_eq!(
+        words::taken_ask(&env, &read(&json!({ "changes": changes }))),
+        ask["expected"]
+    );
     for c in list("taken") {
         assert_eq!(words::taken(&read::<DeployTaken>(&c), now), c["expected"]);
     }

@@ -70,6 +70,63 @@ pub fn runs(env: &DeployEnv, all: &[DeployEnv], main: &str, now: i64) -> String 
     }
 }
 
+// The same in a few words, beside the name of the place.
+pub fn runs_short(env: &DeployEnv, main: &str, now: i64) -> String {
+    let Some(d) = &env.deployed else {
+        return "Nothing yet".into();
+    };
+    let when = parse(&d.at).map_or_else(String::new, |t| format!("{} {}", day_word(t, now), clock(t)));
+    match branch(env, d, main) {
+        Some(b) => b.to_owned(),
+        None => capital(&when),
+    }
+}
+
+// What customers have while main has more.
+pub fn customers_have(env: &DeployEnv, all: &[DeployEnv], main: &str, now: i64) -> String {
+    let d = env.deployed.as_ref().filter(|_| env.production);
+    d.map_or_else(String::new, |d| {
+        format!("Customers have the {}.", version(env, d, all, main, now))
+    })
+}
+
+// A version that ran at a place.
+pub struct Version {
+    pub when: String,
+    pub by: String,
+    // It runs there now, or it is the one that can be put back.
+    pub now: bool,
+    pub back: bool,
+}
+
+// What ran at a place, the one of now first. A version that ran twice stands there once.
+pub fn versions(env: &DeployEnv, main: &str, now: i64) -> Vec<Version> {
+    let ran = env
+        .history
+        .iter()
+        .filter(|h| matches!(h.state.as_str(), "success" | "inactive"));
+    let mut seen: Vec<&DeployRecord> = vec![];
+    for d in env.deployed.iter().chain(ran).chain(&env.rollback_to) {
+        if !seen.iter().any(|s| s.sha == d.sha) {
+            seen.push(d);
+        }
+    }
+    let is = |d: &DeployRecord, of: &Option<DeployRecord>| of.as_ref().is_some_and(|o| o.sha == d.sha);
+    let row = |d: &DeployRecord| {
+        let at = parse(&d.at).map_or_else(String::new, |t| format!("{}, {}", day_word(t, now), clock(t)));
+        Version {
+            when: match branch(env, d, main) {
+                Some(b) => joined([b.to_owned(), at], ", "),
+                None => capital(&at),
+            },
+            by: capital(sender(&d.by, d.mine).unwrap_or_default()),
+            now: is(d, &env.deployed),
+            back: is(d, &env.rollback_to),
+        }
+    };
+    seen.into_iter().map(row).collect()
+}
+
 // The title of a place's own page, and the line under it.
 pub fn head(env: &DeployEnv, all: &[DeployEnv], main: &str, now: i64) -> (String, String) {
     let only = if takes_only_main(env) {
@@ -175,10 +232,31 @@ pub fn failed(env: &DeployEnv, f: &DeployFailed, all: &[DeployEnv], main: &str, 
     (failed_title(env, f), under)
 }
 
-// The same on the first page, where the reason is one press away.
-pub fn failed_line(env: &DeployEnv, f: &DeployFailed, all: &[DeployEnv], main: &str, now: i64) -> String {
-    let title = failed_title(env, f) + ".";
-    joined([title].into_iter().chain(still(env, all, main, now)), " ")
+// What the agent is asked about the newest deploy that failed.
+pub fn failed_ask(env: &DeployEnv, f: &DeployFailed) -> String {
+    let step = if f.step.is_empty() {
+        String::new()
+    } else {
+        format!(" at {}", f.step)
+    };
+    let why = f.why.trim_end_matches('.');
+    let said = if why.is_empty() {
+        String::new()
+    } else {
+        format!(": {why}")
+    };
+    let ask = format!("{}{step}{said}. Find out why and repair it.", failed_title(env, f));
+    joined([ask, log(f)], "\n\n")
+}
+
+// What the agent is asked after a version was put back.
+pub fn taken_ask(env: &DeployEnv, t: &DeployTaken) -> String {
+    let titles = t.changes.iter().map(|c| format!("- {}", c.title));
+    let head = format!(
+        "These changes were taken back from {}. Find out what went wrong.",
+        env.words
+    );
+    joined([head].into_iter().chain(titles), "\n")
 }
 
 // "09:46  App failed", one line for each thing the service said.

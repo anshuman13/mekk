@@ -6,13 +6,13 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tilework_gpui::Button;
 
-use super::live::{change_rows, running_el};
+use super::live::{change_rows, heading, log_el, running_el};
 use super::{Ask, CONTEXT, Deploy, title_el, words};
-use crate::chat::transcript::timeline::code_block;
 use crate::ops::data::{DeployBranch, DeployEnv, DeployStatus};
+use crate::pane;
 use crate::shell::wake;
 use crate::theme::menu::Entry;
-use crate::theme::{Colors, keys, kit, tokens};
+use crate::theme::{Colors, keys, kit, nothing, tokens};
 use crate::time::now_ms;
 
 const TYPED: Duration = Duration::from_millis(250);
@@ -44,6 +44,12 @@ impl Deploy {
     pub(super) fn place_env(&self) -> Option<&DeployEnv> {
         let name = self.open.as_ref()?;
         self.status.as_ref()?.envs.iter().find(|e| e.name == *name)
+    }
+
+    // What a place is called, for its tab.
+    pub fn place_name(&self, name: &str) -> Option<String> {
+        let env = self.status.as_ref()?.envs.iter().find(|e| e.name == name)?;
+        Some(env.place.clone())
     }
 
     // Shows the page of a place, or the first page.
@@ -151,26 +157,47 @@ impl Deploy {
         log.into_iter().chain([Self::service_entry(s)]).collect()
     }
 
-    // The version before this one, or that there is none.
-    fn back_el(&self, s: &DeployStatus, env: &DeployEnv, c: &Colors, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if s.stuck() || env.deployed.is_none() {
-            return None;
+    // The question about the version before. Nothing goes there without its button.
+    pub(super) fn ask_back(&mut self, cx: &mut Context<Self>) {
+        let env = self
+            .place_env()
+            .filter(|e| words::put_back(e, now_ms()).is_some())
+            .cloned();
+        if let Some(env) = env.filter(|_| !self.busy()) {
+            self.press();
+            self.ask = Some(Ask::Rollback(env));
+            cx.notify();
         }
-        let Some(label) = words::put_back(env, now_ms()) else {
-            let none = "There is no earlier version to put back.";
-            return words::takes_only_main(env).then(|| kit::meta(none, c.fg_muted).into_any_element());
-        };
-        let env = env.clone();
-        let back = Button::new("dp-back", label)
-            .icon("history")
-            .on_click(cx.listener(move |d, _, _, cx| {
-                if !d.busy() {
-                    d.press();
-                    d.ask = Some(Ask::Rollback(env.clone()));
-                    cx.notify();
-                }
-            }));
-        Some(div().flex().child(back).into_any_element())
+    }
+
+    // What ran there. Only the version before can be put back.
+    fn versions_el(&self, s: &DeployStatus, env: &DeployEnv, c: &Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let versions = words::versions(env, &s.head.branch, now_ms());
+        if versions.is_empty() {
+            return vec![];
+        }
+        let none = versions.len() > 1 && !versions.iter().any(|v| v.back) && words::takes_only_main(env);
+        let rows = versions.into_iter().enumerate().map(|(i, v)| {
+            let (icon, color) = if v.now {
+                ("pass-filled", c.mark_done)
+            } else {
+                ("history", c.fg_muted)
+            };
+            let back = (v.back && !s.stuck()).then(|| {
+                let back = Button::new("dp-back", "Put back").round();
+                let back = back.on_click(cx.listener(|d, _, _, cx| d.ask_back(cx)));
+                div().flex_none().debug_selector(|| "dp-back".into()).child(back)
+            });
+            pane::still(("dp-version", i))
+                .mx(-tokens::SPACE_12)
+                .child(kit::icon(icon, tokens::ICON, color).flex_none())
+                .child(pane::name(v.when, c).flex_1())
+                .child(pane::meta(v.by, c.fg_muted))
+                .children(back)
+        });
+        let rows = div().flex().flex_col().children(rows).into_any_element();
+        let none = none.then(|| kit::meta("There is no earlier version to put back.", c.fg_muted).into_any_element());
+        [heading("Versions", c), rows].into_iter().chain(none).collect()
     }
 
     // What runs there, or why the newest deploy did not get there.
@@ -178,66 +205,82 @@ impl Deploy {
         let now = now_ms();
         if let Some(f) = &env.failed {
             let (title, under) = words::failed(env, f, &s.envs, &s.head.branch, now);
-            let log = (words::no_reason(f) && !f.url.is_empty()).then(|| {
-                let url = f.url.clone();
-                let open = Button::new("dp-log", "Open the log").primary();
-                let open = open.on_click(move |_, _, cx| cx.open_url(&url));
-                div().flex().child(open).into_any_element()
-            });
-            let lines = (!f.lines.is_empty()).then(|| code_block(&words::log(f), c.fg, c));
-            return [title_el(title, under, c)]
-                .into_iter()
-                .chain(log)
-                .chain(lines)
-                .collect();
+            let parts = [Some(title_el(title, under, c)), log_el(f, c), Self::log_link(f)];
+            return parts.into_iter().flatten().collect();
         }
         let (title, under) = words::head(env, &s.envs, &s.head.branch, now);
         let Some(t) = &env.taken else {
             return vec![title_el(title, under, c)];
         };
-        let rows = change_rows(&t.changes, now, c);
-        let list = (!rows.is_empty()).then(|| kit::list(rows, kit::ROW_PAD, c).into_any_element());
-        [title_el(title, words::taken(t, now), c)]
-            .into_iter()
-            .chain(list)
-            .collect()
+        let mut parts = vec![title_el(title, words::taken(t, now), c)];
+        if !t.changes.is_empty() {
+            parts.push(heading("Taken back", c));
+            parts.push(change_rows(&t.changes, now, c));
+        }
+        parts
     }
 
-    pub(super) fn place_el(
-        &self,
-        s: &DeployStatus,
-        env: &DeployEnv,
-        c: &Colors,
-        cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
-        if let Some(r) = &env.running {
-            return running_el(r, c);
+    // At the right of the head of a place.
+    pub(super) fn place_buttons(&self, s: &DeployStatus, env: &DeployEnv, cx: &mut Context<Self>) -> Vec<Button> {
+        if env.running.is_some() {
+            return vec![];
         }
-        let mut parts = Self::head_el(s, env, c);
-        // Production gets it from the first page, with what goes out and how its checks went.
-        let sends = !env.production && words::takes_only_main(env) && !s.stuck() && !words::is_out(env, &s.head.sha);
-        let send = sends.then(|| {
-            let to = env.clone();
-            Button::new("dp-send", format!("Deploy to {}", env.words))
-                .primary()
+        let to = env.clone();
+        let send = |id: &'static str, label: String, cx: &mut Context<Self>| {
+            Button::new(id, label)
+                .round()
                 .loading(self.busy() && self.ask.is_none())
                 .on_click(cx.listener(move |d, _, _, cx| d.look(to.clone(), String::new(), cx)))
-        });
+        };
         let opens = (!env.address.is_empty() && env.deployed.is_some()).then(|| {
             let url = env.address.clone();
             Button::new("dp-open", format!("Open {}", env.words))
                 .icon("link-external")
+                .quiet()
+                .round()
                 .on_click(move |_, _, cx| cx.open_url(&url))
         });
-        if send.is_some() || opens.is_some() {
-            let row = div().flex().flex_wrap().gap(tokens::SPACE_8);
-            parts.push(row.children(send).children(opens).into_any_element());
+        let mut out: Vec<Button> = opens.into_iter().collect();
+        if let Some(t) = &env.taken {
+            if !s.stuck() {
+                out.push(send("dp-again", "Send them again".into(), cx));
+            }
+            out.push(Self::ask_button(
+                "dp-cause",
+                "Find the cause",
+                words::taken_ask(env, t),
+                cx,
+            ));
+        } else if !env.production && words::takes_only_main(env) && !s.stuck() && !words::is_out(env, &s.head.sha) {
+            // Production gets it from the first page, with what goes out and how its checks went.
+            out.push(send("dp-send", format!("Deploy to {}", env.words), cx).primary());
         }
-        parts.extend(self.back_el(s, env, c, cx));
-        if self.takes_branches() {
-            parts.push(self.branches_el(env, c, cx));
-        }
-        parts
+        out
+    }
+
+    pub(super) fn place_el(&self, s: &DeployStatus, env: &DeployEnv, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
+        let parts = if let Some(r) = &env.running {
+            running_el(r, c)
+        } else {
+            let mut parts = Self::head_el(s, env, c);
+            if self.takes_branches() {
+                parts.push(self.branches_el(env, c, cx));
+            }
+            parts.extend(self.versions_el(s, env, c, cx));
+            parts
+        };
+        div()
+            .flex()
+            .flex_col()
+            .w_full()
+            .max_w(tokens::W_COLUMN + tokens::SPACE_48)
+            .mx_auto()
+            .gap(tokens::SPACE_16)
+            .px(tokens::SPACE_24)
+            .pt(tokens::SPACE_16)
+            .pb(tokens::SPACE_48)
+            .children(parts)
+            .into_any_element()
     }
 
     fn branches_el(&self, env: &DeployEnv, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
@@ -255,11 +298,11 @@ impl Deploy {
             }
             Some(Ok(rows)) if rows.is_empty() => {
                 let text = "Only branches on GitHub can go out.";
-                kit::empty_state("git-branch", "No branch with that name", text, c).into_any_element()
+                nothing("No branch with that name", text, None, c).into_any_element()
             }
             Some(Ok(rows)) => {
                 let rows = rows.iter().enumerate().map(|(i, b)| self.branch_row(i, b, c, cx));
-                kit::list(rows.collect(), kit::ROW_PAD, c).into_any_element()
+                div().flex().flex_col().children(rows).into_any_element()
             }
         };
         let body = div()
@@ -267,20 +310,27 @@ impl Deploy {
             .flex_col()
             .gap(tokens::SPACE_12)
             .capture_key_down(cx.listener(|d, ev, window, cx| d.key(ev, window, cx)))
-            .child(kit::search(&self.finder.field, c))
+            .child(kit::search_small(&self.finder.field, c))
             .child(list);
-        kit::group(kit::section(label, c), body).into_any_element()
+        div()
+            .flex()
+            .flex_col()
+            .gap(tokens::SPACE_12)
+            .child(heading(label, c))
+            .child(body)
+            .into_any_element()
     }
 
     fn branch_row(&self, i: usize, b: &DeployBranch, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
-        let row = kit::row(SharedString::from(format!("dp-branch-{}", b.reference)), c);
+        let row = pane::row(SharedString::from(format!("dp-branch-{}", b.reference)), c).mx(-tokens::SPACE_12);
         let field = self.finder.field.focus_handle(cx);
         let typed = !self.finder.asked.is_empty();
         let marked = i == self.finder.marked && (typed || i > 0);
         let row = if marked { kit::at(row, Some(&field), c) } else { row };
         kit::stop(row, c, cx)
-            .child(kit::lines(b.title.clone(), words::changed(&b.at, now_ms()), c))
-            .child(kit::icon("chevron-right", tokens::ICON, c.fg_muted))
+            .child(kit::icon("git-branch", tokens::ICON, c.fg_muted).flex_none())
+            .child(pane::name(b.title.clone(), c).flex_1())
+            .children(words::changed(&b.at, now_ms()).map(|t| pane::meta(t, c.fg_muted)))
             .on_click(cx.listener(move |d, _, _, cx| d.pick(i, cx)))
             .into_any_element()
     }

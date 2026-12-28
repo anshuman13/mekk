@@ -13,13 +13,13 @@ use crate::ops::data::{CheckState, PersonState, PrCheck, PullStep};
 use crate::theme::menu::{self, Entry};
 use crate::theme::{Colors, kit, tokens};
 
-const SIDE_W: Pixels = px(284.);
+pub(in crate::ops) const SIDE_W: Pixels = px(284.);
 const ROW_H: Pixels = px(30.);
 const BAR_W: Pixels = px(64.);
 // With more files than this the rest are on Diff.
 const MOST_FILES: usize = 12;
 
-pub(super) fn check_mark(state: CheckState, c: &Colors) -> (&'static str, Hsla) {
+pub(in crate::ops) fn check_mark(state: CheckState, c: &Colors) -> (&'static str, Hsla) {
     match state {
         CheckState::Success => ("pass-filled", c.ok),
         CheckState::Failure => ("mark-failed", c.err),
@@ -28,7 +28,7 @@ pub(super) fn check_mark(state: CheckState, c: &Colors) -> (&'static str, Hsla) 
     }
 }
 
-fn row(
+pub(in crate::ops) fn row(
     id: impl Into<ElementId>,
     (icon, color): (&'static str, Hsla),
     label: impl Into<SharedString>,
@@ -53,7 +53,7 @@ fn row(
         )
 }
 
-fn value(text: impl Into<SharedString>, color: Hsla) -> Div {
+pub(in crate::ops) fn value(text: impl Into<SharedString>, color: Hsla) -> Div {
     div()
         .flex_none()
         .text_size(tokens::TEXT_META)
@@ -62,7 +62,7 @@ fn value(text: impl Into<SharedString>, color: Hsla) -> Div {
         .child(text.into())
 }
 
-fn group(label: &'static str, rows: Vec<AnyElement>, c: &Colors) -> Div {
+pub(in crate::ops) fn group(label: &'static str, rows: Vec<AnyElement>, c: &Colors) -> Div {
     div()
         .pb(tokens::SPACE_24)
         .child(

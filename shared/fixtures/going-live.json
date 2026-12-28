@@ -39,7 +39,8 @@
     ["2026-01-13T09:12:00", "GitHub does not answer. This is from yesterday at 09:12."]
   ],
   "failed": [
-    {"name": "at a step", "place": 0, "failed": {"at": "2026-01-14T09:47:00", "step": "Smoke tests", "why": "", "silent": false}, "title": "The deploy to production failed", "under": "At 09:47, at Smoke tests. Customers still have the version of 6 January.", "line": "The deploy to production failed. Customers still have the version of 6 January."},
+    {"name": "at a step", "place": 0, "failed": {"at": "2026-01-14T09:47:00", "step": "Smoke tests", "why": "", "silent": false}, "title": "The deploy to production failed", "under": "At 09:47, at Smoke tests. Customers still have the version of 6 January.", "ask": "The deploy to production failed at Smoke tests. Find out why and repair it.",
+      "line": "The deploy to production failed. Customers still have the version of 6 January."},
     {"name": "with what the service said, days ago", "place": 4, "failed": {"at": "2026-01-12T09:47:00", "step": "", "why": "No such image", "silent": false}, "title": "The deploy to Test failed", "under": "On Monday at 09:47: No such image. Test still has open-saturdays.", "line": "The deploy to Test failed. Test still has open-saturdays."},
     {"name": "where nothing ran", "place": 6, "failed": {"at": "2026-01-14T09:47:00", "step": "App", "why": "", "silent": false}, "title": "The deploy to Test failed", "under": "At 09:47, at App.", "line": "The deploy to Test failed."},
     {"name": "without a reason", "place": 0, "failed": {"at": "2026-01-14T09:47:00", "step": "", "why": "", "silent": false}, "title": "The deploy to production failed", "under": "At 09:47. The deploy service gave no reason. Customers still have the version of 6 January.", "line": "The deploy to production failed. Customers still have the version of 6 January."},
@@ -65,5 +66,30 @@
     {"name": "all is out", "checks": "failed", "behind": 0, "running": false, "offline": false, "expected": false},
     {"name": "a deploy runs", "checks": "failed", "behind": 3, "running": true, "offline": false, "expected": false},
     {"name": "GitHub does not answer", "checks": "failed", "behind": 3, "running": false, "offline": true, "expected": false}
-  ]
+  ],
+  "versions": {
+    "env": {
+      "production": true,
+      "deployed": { "sha": "c", "branch": "main", "at": "2026-01-13T14:20:00", "by": "Ada", "mine": true },
+      "rollbackTo": { "sha": "b", "branch": "main", "at": "2026-01-12T10:12:00", "by": "Grace" },
+      "history": [
+        { "sha": "d", "branch": "main", "state": "failure", "at": "2026-01-14T09:00:00" },
+        { "sha": "c", "branch": "main", "state": "success", "at": "2026-01-13T14:20:00" },
+        { "sha": "b", "branch": "main", "state": "inactive", "at": "2026-01-12T10:12:00", "by": "Grace" },
+        { "sha": "b", "branch": "main", "state": "inactive", "at": "2026-01-12T09:00:00" },
+        { "sha": "a", "branch": "main", "state": "inactive", "at": "2026-01-06T09:48:00", "by": "" }
+      ]
+    },
+    "short": "Yesterday 14:20",
+    "expected": [
+      { "when": "Yesterday, 14:20", "by": "You", "now": true, "back": false },
+      { "when": "Monday, 10:12", "by": "Grace", "now": false, "back": true },
+      { "when": "6 January, 09:48", "by": "", "now": false, "back": false }
+    ]
+  },
+  "takenAsk": {
+    "words": "production",
+    "changes": ["Print a label", "Show the prices"],
+    "expected": "These changes were taken back from production. Find out what went wrong.\n- Print a label\n- Show the prices"
+  }
 }

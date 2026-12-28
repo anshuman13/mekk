@@ -12,12 +12,14 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use serde_json::{Value, json};
-use tilework_gpui::{Banner, Breadcrumbs, Button, Tone};
+use tilework_gpui::{Breadcrumbs, Choices};
 
 use super::data::{DeployEnv, DeployStatus, DeployVersion, LiveAct, PullChat};
 use super::pulls::StartChat;
+use crate::hub::board::bar::{bar_row, page_head};
 use crate::net::{Api, DeployTo};
 use crate::page_text::PageText;
+use crate::pane;
 use crate::shell::history::{PageScroll, Spot};
 use crate::shell::wake::{self, Scope};
 use crate::sidebar::Page;
@@ -25,7 +27,8 @@ use crate::store::{Changed, Store};
 use crate::theme::Colors;
 use crate::theme::dialog::Dialog;
 use crate::theme::menu::{self, Entry};
-use crate::theme::{Theme, dialog, keys, kit, tokens};
+use crate::theme::press::on;
+use crate::theme::{Theme, dialog, keys, kit, nothing, tokens};
 use crate::time::now_ms;
 use place::Finder;
 pub use words::{left_out, put_back, setup_prompt};
@@ -56,6 +59,10 @@ pub enum Ask {
 // Asks the agent of the open chat for something.
 pub struct AskAgent(pub String);
 
+// Leads to the files of the project.
+pub struct ShowFiles;
+
+impl EventEmitter<ShowFiles> for Deploy {}
 impl EventEmitter<StartChat> for Deploy {}
 impl EventEmitter<AskAgent> for Deploy {}
 
@@ -82,6 +89,8 @@ pub struct Deploy {
     fixing: Option<Task<()>>,
     // Why the last press did nothing, until the next one.
     refused: Option<String>,
+    // It was putting a version back, which can be asked again.
+    not_back: bool,
     ask: Option<Ask>,
     finder: Finder,
     scroll: PageScroll,
@@ -120,6 +129,7 @@ impl Deploy {
             sending: false,
             fixing: None,
             refused: None,
+            not_back: false,
             ask: None,
             finder: Finder::new(field),
             scroll: PageScroll::default(),
@@ -166,6 +176,7 @@ impl Deploy {
     // A press takes away why the last one did nothing.
     fn press(&mut self) {
         self.refused = None;
+        self.not_back = false;
         self.look = None;
     }
 
@@ -302,6 +313,7 @@ impl Deploy {
         };
         self.press();
         self.sending = true;
+        let back = matches!(ask, Ask::Rollback(_));
         let api = self.api.clone();
         let asked = (self.chat.clone(), self.app.clone());
         cx.spawn(async move |this, cx| {
@@ -327,6 +339,11 @@ impl Deploy {
                     Ok(()) => {
                         d.sent = AFTER_SEND;
                         d.read(cx);
+                    }
+                    Err(e) if back => {
+                        d.not_back = true;
+                        let why = e.strip_prefix("Nothing was put back.").unwrap_or(&e).trim().to_owned();
+                        d.refuse(format!("Nothing was put back. {why}"), cx);
                     }
                     Err(e) => d.refuse(e, cx),
                 }
@@ -477,79 +494,96 @@ impl Deploy {
         })
     }
 
-    // Where the page is, the apps of the project when there are several, and the menu.
-    fn bar(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
+    // Where the page is, its menu and what can be done now.
+    fn head(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
         let path = Breadcrumbs::new("dp-path");
-        let path = match self.place_env() {
-            Some(env) => {
-                let me = cx.entity().downgrade();
-                let back = move |window: &mut Window, cx: &mut App| {
-                    let _ = me.update(cx, |d, cx| d.close(window, cx));
-                };
-                path.step(NAME, back).here(env.place.clone())
-            }
-            None => path.here(NAME),
+        let project = self.project(cx);
+        let path = if project.is_empty() {
+            path
+        } else {
+            path.step(project, on(cx, |_, _, cx| cx.emit(ShowFiles)))
         };
-        let apps = self.status.as_ref().filter(|s| s.apps.len() > 1).map(|s| {
-            let items = s.apps.iter().map(|a| {
-                let app = a.clone();
-                kit::seg_item(SharedString::from(format!("dp-app-{a}")), a.clone(), *a == s.app, c)
-                    .on_click(cx.listener(move |d, _, _, cx| d.pick_app(app.clone(), cx)))
-            });
-            kit::segmented(items, c)
+        let (path, entries, buttons) = match (self.status.clone(), self.place_env().cloned()) {
+            (Some(s), Some(env)) => (
+                path.step(NAME, on(cx, |d, window, cx| d.close(window, cx)))
+                    .here(env.place.clone()),
+                self.place_menu(&env),
+                self.place_buttons(&s, &env, cx),
+            ),
+            (Some(s), None) => (path.here(NAME), self.live_menu(cx), self.live_buttons(&s, cx)),
+            (None, _) => (path.here(NAME), self.live_menu(cx), vec![]),
+        };
+        page_head(c)
+            .child(kit::icon("folder", tokens::ICON, c.fg_muted).flex_none())
+            .child(div().min_w_0().child(path))
+            .child(menu::more("dp-more", entries))
+            .child(div().flex_1())
+            .children(buttons)
+    }
+
+    fn project(&self, cx: &App) -> String {
+        let store = self.store.read(cx);
+        let row = store.chats.rows().find(|r| Some(&r.id) == self.chat.as_ref());
+        let cwd = row.map(|r| r.cwd.clone()).unwrap_or_default();
+        cwd.trim_end_matches('/')
+            .rsplit('/')
+            .next()
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    // One pill for each app of the project, when there are several.
+    fn apps(&self, cx: &Context<Self>) -> Option<Div> {
+        let s = self
+            .status
+            .as_ref()
+            .filter(|s| s.apps.len() > 1 && self.open.is_none())?;
+        let (me, apps) = (cx.weak_entity(), s.apps.clone());
+        let at = apps.iter().position(|a| *a == s.app);
+        let tabs = Choices::pills("dp-apps", "Apps", apps.clone(), at).on_pick(move |i, _, cx| {
+            let _ = me.update(cx, |d, cx| d.pick_app(apps[*i].clone(), cx));
         });
-        let entries = match self.place_env() {
-            Some(env) => self.place_menu(env),
-            None => self.live_menu(cx),
-        };
-        let end = div().flex().items_center().gap(tokens::SPACE_8).children(apps);
-        kit::page_bar(c)
-            .child(path)
-            .child(end.when(!entries.is_empty(), |d| d.child(menu::more("dp-more", entries))))
+        Some(bar_row().child(tabs))
     }
 
     // Why the last press did nothing, and what is wrong with what the page shows.
-    fn banners(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let refused = self.refused.clone().map(|e| Banner::new("dp-refused", Tone::Warn, e));
+    fn lines(&self, c: &Colors, cx: &mut Context<Self>) -> Vec<Div> {
+        let refused = self.refused.clone().map(|e| {
+            let again = self.not_back.then(|| {
+                pane::button("dp-back-again", "Retry", cx, |d: &mut Self, _, cx| {
+                    d.press();
+                    d.ask_back(cx);
+                })
+            });
+            pane::failed(e, again, c)
+        });
         let old = self.status.as_ref().and_then(|s| {
             let read = s.as_of.as_deref().map(|at| words::as_of(at, now_ms()));
             read.or_else(|| self.error.clone())
         });
         let old = old.map(|text| {
-            let retry = cx.listener(|d, _: &ClickEvent, _, cx| d.refresh(cx));
-            Banner::new("dp-old", Tone::Warn, text).button(
-                Button::new("dp-retry", "Retry")
-                    .disabled(self.reading.is_some())
-                    .on_click(retry),
-            )
+            let retry = pane::button("dp-retry", "Retry", cx, |d: &mut Self, _, cx| d.refresh(cx));
+            pane::failed(text, [retry.disabled(self.reading.is_some())], c)
         });
-        refused
-            .into_iter()
-            .chain(old)
-            .map(IntoElement::into_any_element)
-            .collect()
+        refused.into_iter().chain(old).collect()
     }
 
     // The page without a status: it is on its way, could not be read, or the project has no deploy file.
-    fn none_el(&self, c: &Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn none_el(&self, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
         let Some(e) = &self.error else {
-            return vec![kit::loading("dp-loading", 5).into_any_element()];
+            return div()
+                .p(tokens::SPACE_24)
+                .child(kit::loading("dp-loading", 5))
+                .into_any_element();
         };
         if let Some(repo) = no_file(e) {
-            let ask = setup_prompt(repo);
-            let write = Button::new("dp-setup", "Let the agent write it")
-                .primary()
-                .on_click(cx.listener(move |_, _, _, cx| cx.emit(AskAgent(ask.clone()))));
-            let title = format!("Mekk does not know where {repo} runs");
-            let text = "A deploy file says which places there are and what may go there.";
-            return vec![
-                kit::empty_state("rocket", title, text, c).into_any_element(),
-                div().flex().child(write).into_any_element(),
-            ];
+            let write = Self::ask_button("dp-setup", "Let the agent write it", setup_prompt(repo), cx);
+            let text = "A small file says how this project goes out. A session can write it.";
+            return nothing("Not set up yet", text, Some(write.into_any_element()), c).into_any_element();
         }
-        let retry = kit::button("dp-retry", "Retry", c).on_click(cx.listener(|d, _, _, cx| d.refresh(cx)));
+        let retry = pane::button("dp-retry", "Retry", cx, |d: &mut Self, _, cx| d.refresh(cx));
         let text = format!("{}.", e.trim_end_matches('.'));
-        vec![crate::theme::failed(cx, text, Some(retry), c).into_any_element()]
+        pane::failed(crate::theme::reason(cx, text), [retry], c).into_any_element()
     }
 }
 
@@ -560,7 +594,13 @@ fn no_file(e: &str) -> Option<&str> {
 
 // The large title of what is so now, over one line.
 fn title_el(title: impl Into<SharedString>, under: String, c: &Colors) -> AnyElement {
-    let line = (!under.is_empty()).then(|| div().text_color(c.fg_muted).child(under));
+    let line = (!under.is_empty()).then(|| {
+        div()
+            .text_size(tokens::TEXT_READING)
+            .line_height(tokens::LINE_READING)
+            .text_color(c.fg_muted)
+            .child(under)
+    });
     div()
         .flex()
         .flex_col()
@@ -573,28 +613,33 @@ fn title_el(title: impl Into<SharedString>, under: String, c: &Colors) -> AnyEle
 impl Render for Deploy {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = Theme::of(cx).c;
-        let bar = self.bar(&c, cx);
-        let parts = match self.status.clone() {
+        let body = match self.status.clone() {
             None => self.none_el(&c, cx),
             Some(s) => match self.place_env().cloned() {
                 Some(env) => self.place_el(&s, &env, &c, cx),
                 None => self.live_el(&s, &c, cx),
             },
         };
-        let body = kit::column()
-            .pt(tokens::SPACE_24)
-            .children(self.banners(cx))
-            .children(parts);
+        let head = self.head(&c, cx);
+        let (apps, lines) = (self.apps(cx), self.lines(&c, cx));
         let scroll = self.scroll.show(self.scroll_name(), self.status.is_some());
-        let page = kit::page("deploy-scroll", body).track_scroll(scroll);
+        let body = div()
+            .id("deploy-scroll")
+            .size_full()
+            .overflow_y_scroll()
+            .restrict_scroll_to_axis()
+            .track_scroll(scroll)
+            .child(body);
         keys::over(div().id("deploy-page"), CONTEXT, Some(scroll))
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::cancel))
             .flex()
             .flex_col()
             .size_full()
-            .child(bar)
-            .child(div().flex_1().min_h_0().child(page))
+            .child(head)
+            .children(lines)
+            .children(apps)
+            .child(div().flex_1().min_h_0().child(body))
             .children(self.question(cx))
     }
 }

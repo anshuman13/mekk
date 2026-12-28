@@ -10,7 +10,7 @@ mod one;
 mod overview;
 mod page;
 mod review;
-mod side;
+pub(in crate::ops) mod side;
 #[cfg(test)]
 mod tests;
 
