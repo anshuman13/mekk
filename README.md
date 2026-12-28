@@ -8,41 +8,47 @@
   <p><sub>Claude Code · Codex · OpenRouter models · Native Mac app in Rust · Native Android app in Kotlin · MIT</sub></p>
 </div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-build-dark.webp"><img src="docs/assets/readme-build-light.webp" alt="A build in the desktop app: its features and how far each one is, with the chat on the right" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-build-dark.webp"><img src="docs/assets/readme-build-light.webp" alt="A build in the desktop app: its features and how far each one is, with the session on the right" width="100%"></picture>
 
-| Follow a build | Line up messages | Answer the agent |
+| See what needs you | Plan on the Board |
+| :---: | :---: |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-needs-dark.webp"><img src="docs/assets/readme-needs-light.webp" alt="A question from Slack with a reply that is ready to send, on the Mac" width="100%"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-board-dark.webp"><img src="docs/assets/readme-board-light.webp" alt="The Board on the Mac, with tasks grouped by status" width="100%"></picture> |
+
+| Start your day | Go on with a session | Follow a build |
 | :---: | :---: | :---: |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-phone-build_tasks-dark.webp"><img src="docs/assets/readme-phone-build_tasks-light.webp" alt="The features of a build on the phone" width="260"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-phone-waiting_two-dark.webp"><img src="docs/assets/readme-phone-waiting_two-light.webp" alt="Messages waiting for the agent on the phone" width="260"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-phone-request-dark.webp"><img src="docs/assets/readme-phone-request-light.webp" alt="A permission request on the phone" width="260"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-phone-home-dark.webp"><img src="docs/assets/readme-phone-home-light.webp" alt="What needs you and the meetings and tasks of today, on the phone" width="260"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-phone-chat-dark.webp"><img src="docs/assets/readme-phone-chat-light.webp" alt="A session on the phone, with what the agent changed and ran" width="260"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-phone-build-dark.webp"><img src="docs/assets/readme-phone-build-light.webp" alt="The features of a build on the phone" width="260"></picture> |
 
 ## What is it?
 
-Mekk runs coding agents on your own Mac, behind one interface. The desktop app and the phone app show the same chats, so
+Mekk runs coding agents on your own Mac, behind one interface. The desktop app and the phone app show the same sessions, so
 you can start work at your desk and answer the agent from anywhere. Mordin, the assistant beside it, keeps your tasks, meetings and notes.
 
 ## Features
 
-### Chats
+### Sessions
 - **Any agent.** Claude Code, Codex or a model through OpenRouter, in any repo under your workspace folders.
 - **Nothing is lost.** Messages you send while the agent works wait their turn, and survive Stop, a failure, a usage limit and a restart.
-- **What needs you.** One list of questions, permissions and finished chats. Seen on one device is seen on all.
+- **What needs you.** One list of questions, permissions, finished sessions and messages from colleagues. Seen on one device is seen on all.
 - **Read before you allow.** Open a whole command, change or plan first, or put the request off until later.
-- **Go back.** Search and restore old chats, return to before any message, or go on from a reply in a new chat.
-- **Memory.** Rules you state in a chat are saved with Undo, shown on their own page and given to every new chat.
+- **Go back.** Search and restore old sessions, return to before any message, or go on from a reply in a new session.
+- **Memory.** Rules you state in a session are saved with Undo, shown on their own page and given to every new session.
 
 ### Builds
-- **From request to commits.** Work an idea out in a chat, say yes, and it waits in the Backlog of the Board. Build all builds what is there.
+- **From request to commits.** Work an idea out in a session, say yes, and it waits in the Backlog of the Board. Build all builds what is there.
 - **One feature at a time.** One agent plans it, one builds it and a fresh one reviews it. Its task on the Board moves along.
 - **Sketches first.** New screens are drawn with the real parts of the apps, and the result is compared with the sketch.
 - **Made for the night.** A build retries after a lost connection, can work out ideas for the Board in the time that is left, and ends with a check, a review and a recap.
 
 ### Workspace
+- **Tabs.** Pages and sessions open in tabs, each with its own Back and Forward. ⌘K finds any of them.
 - **Code.** An editor with diffs, Source Control and a terminal. Commit, push, review pull requests and send changes to customers, on the Mac and the phone.
 - **Undo keeps a copy.** What you undo stays in Kept copies for 7 days, so you can bring it back.
-- **Your colours.** Light and dark in black and white, or in one of the other looks of the [Tilework](https://github.com/anshuman13/tilework) design system.
+- **Your colours.** Light and dark in black and white, or in another look, such as Linear, from the [Tilework](https://github.com/anshuman13/tilework) design system.
 - **Your tools.** Your own Chrome, MCP servers, deploys, usage, sketches, finance and travel.
 
 ### Mordin
 - **Your day.** Home, Tasks, Meetings, Library, Board, Projects and Routines, filled from Slack, Gmail, the calendar and meeting transcripts.
+- **Replies.** Questions from Slack come with a reply you can edit and send. One that a colleague solved closes by itself.
 - **In context.** Person pages, and related notes and meetings while you write.
 - **Quiet.** Nothing rings at night, and one message in the morning says what waits. Urgent pushes wait during a meeting.
 
@@ -73,8 +79,8 @@ You need a Mac with [Bun](https://bun.sh), and Claude Code or Codex installed. T
 - **Your own logins.** Mekk uses the Claude Code and Codex CLIs you have installed, with their accounts and limits.
 - **It keeps the Mac awake** while the menu bar app runs. Quitting that app stops Mekk.
 - **Away from home** the phone reaches the Mac over [NetBird](https://netbird.io). There is no hosted version.
-- **Restarts are safe.** Running chats go on when the server restarts.
-- **Files.** Settings and logs are in `~/.mekk`. `PROJECT_DIR=/path` sets the folder of the very first chat.
+- **Restarts are safe.** Running sessions go on when the server restarts.
+- **Files.** Settings and logs are in `~/.mekk`. `PROJECT_DIR=/path` sets the folder of the very first session.
 
 ## Development
 
@@ -94,7 +100,7 @@ Rules for working in this repo, for people and agents, are in [AGENTS.md](AGENTS
 
 ## Docs
 
-- [Features](docs/features.md): an index of one file per area (layout, editor, Mordin, chats, models, workspace, runs, tools, keyboard)
+- [Features](docs/features.md): an index of one file per area (layout, editor, Mordin, sessions, models, workspace, runs, tools, keyboard)
 - [Integrations](docs/integrations.md): Chrome and MCP servers
 - [Phone and other Macs](docs/macs.md), including the [native Android app](docs/macs.md#native-android-app)
 - [Assistant plan](docs/assistant.md) and [Mordin wiki and meetings](docs/codex-wiki.md)
