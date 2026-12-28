@@ -157,11 +157,13 @@ fn ended(m: &Row, now: i64) -> bool {
     ends(m).or_else(|| starts(m)).is_some_and(|end| end <= now)
 }
 
-// A day in the calendar without people or a call, or time kept free, is a meeting only once something came out of it.
+// A day in the calendar without people or a call, or time kept free, is a meeting only once something came out of it,
+// and notes of your own once they have a word.
 fn is_meeting(m: &Row) -> bool {
     let empty = |f: &str| text(m, f).trim().is_empty();
     let made = !empty("summary") || !empty("notes") || !list_of(text(m, "decisions")).is_empty();
-    made || !(is_event(m) || text(m, "id").starts_with("block:"))
+    let blank = super::notes_page::is_notes(m) && empty("title");
+    made || !(is_event(m) || text(m, "id").starts_with("block:") || blank)
 }
 
 // Each event once. Of two copies the one with a summary stays, then the one of work.

@@ -43,7 +43,8 @@ internal fun TitleField(
     readOnly: Boolean,
     onNext: () -> Unit,
     asks: FocusRequester,
-    focus: Boolean = false
+    focus: Boolean = false,
+    hint: String = "Task title"
 ) {
     val place = Modifier.fillMaxWidth()
     if (readOnly) {
@@ -56,7 +57,7 @@ internal fun TitleField(
         { onType(it.replace('\n', ' ')) },
         "Title",
         place.focusRequester(asks),
-        placeholder = "Task title",
+        placeholder = hint,
         style = Type.pageTitle,
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
         keyboardActions = KeyboardActions(onNext = { onNext() }),

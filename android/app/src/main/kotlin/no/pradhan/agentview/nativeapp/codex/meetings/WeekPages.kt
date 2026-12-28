@@ -1,17 +1,10 @@
 package no.pradhan.agentview.nativeapp.codex.meetings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -19,19 +12,14 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.unit.dp
+import io.github.anshuman13.tilework.BarChart
+import io.github.anshuman13.tilework.BarRow
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.MenuSeparator
-import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
-import io.github.anshuman13.tilework.Type
-import io.github.anshuman13.tilework.color
-import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.rememberCopyText
 import kotlinx.coroutines.flow.first
 import no.pradhan.agentview.nativeapp.chat.buildpage.plan.name
@@ -47,7 +35,6 @@ import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.codex.Row as TaskRow
 
 private val WEEK_NAMES = listOf("This week", "Last week", "The week before")
-private const val BAR = 110
 
 // One week: what is still open with the reason, what was decided and what is done. The menu has the other weeks.
 @Composable
@@ -164,7 +151,12 @@ internal fun TimePage(p: FindPage, onSeries: (String) -> Unit) {
     val hours = remember(p.meetings, p.minute) { meetingHours(p.meetings, p.now) }
     val last = hours.weeks.dropLast(1).lastOrNull()?.hours ?: 0.0
     TitledPage("Time in meetings", "${hoursText(last)} last week", p.links.pop) {
-        item(key = "bars") { Bars(hours.weeks, p.now) }
+        item(key = "bars") {
+            Box(Modifier.padding(horizontal = Tokens.headPad, vertical = Tokens.sp6)) {
+                val rows = hours.weeks.map { w -> shortDay(w.start, p.now).let { BarRow(it, it, w.hours) } }
+                BarChart(rows, ::hoursText, "Hours in meetings each week", plain = true)
+            }
+        }
         if (hours.series.isNotEmpty()) {
             item(key = "series") { GroupName("Where the time went, last 4 weeks", first = true) }
         }
@@ -176,34 +168,6 @@ internal fun TimePage(p: FindPage, onSeries: (String) -> Unit) {
                 line = s.line,
                 time = hoursText(s.hours)
             )
-        }
-    }
-}
-
-@Composable
-private fun Bars(weeks: List<WeekHours>, now: Long) = Column(
-    Modifier.padding(horizontal = Tokens.headPad, vertical = Tokens.sp6)
-) {
-    val most = maxOf(1.0, weeks.maxOf { it.hours })
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(Tokens.sp4),
-        verticalAlignment = Alignment.Bottom
-    ) {
-        weeks.forEach { w ->
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(hoursText(w.hours).removeSuffix(" h"), style = Type.label, color = palette.fgMuted)
-                Box(
-                    Modifier.fillMaxWidth().height((w.hours / most * BAR).toInt().dp)
-                        .clip(RoundedCornerShape(topStart = Tokens.sp1, topEnd = Tokens.sp1))
-                        .background(palette.chart1)
-                )
-            }
-        }
-    }
-    Row(Modifier.fillMaxWidth().padding(top = Tokens.sp2), Arrangement.SpaceBetween) {
-        listOf(weeks.first(), weeks.last()).forEach {
-            Text(shortDay(it.start, now), style = Type.meta, color = palette.fgMuted)
         }
     }
 }

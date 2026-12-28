@@ -34,16 +34,12 @@ import no.pradhan.agentview.nativeapp.ui.LargeTitle
 import no.pradhan.agentview.nativeapp.ui.PageLine
 import no.pradhan.agentview.nativeapp.ui.WhereHeader
 
-// The pages behind Meetings and their routes. Earlier and Decisions have their name in the header; the others, whose
-// route starts with MEETING_PAGES, only a way back, with the title on the page.
+// The pages behind Meetings and their routes. Each has a way back in its header and its title on the page.
 
 const val FIND_ROUTES = "meetings:"
-const val ALL_MEETINGS = FIND_ROUTES + "all"
-
-// Earlier with only those that have tasks to approve.
-const val TO_APPROVE = "$ALL_MEETINGS#approve"
-const val DECISIONS_ROUTE = FIND_ROUTES + "decided"
 const val MEETING_PAGES = FIND_ROUTES + "page:"
+const val ALL_MEETINGS = MEETING_PAGES + "all"
+const val DECISIONS_ROUTE = MEETING_PAGES + "decided"
 const val WEEK_ROUTE = MEETING_PAGES + "week"
 const val TIME_ROUTE = MEETING_PAGES + "time"
 const val TOPICS_ROUTE = MEETING_PAGES + "topics"
@@ -79,12 +75,12 @@ internal fun FindPages(page: FindPage, route: String, st: CodexState, moves: Fin
     if (noMeetings(st)) {
         val scope = rememberCoroutineScope()
         return Column(Modifier.fillMaxSize()) {
-            if (route.startsWith(MEETING_PAGES)) PageHeader("", onBack = page.links.pop)
+            PageHeader("", onBack = page.links.pop)
             NotLoaded { scope.launch { page.hub.codex.sync() } }
         }
     }
     when {
-        route.startsWith(ALL_MEETINGS) -> AllMeetings(page, route.substringAfter('#', HeldFilter.All.code))
+        route.startsWith(ALL_MEETINGS) -> AllMeetings(page)
         route == DECISIONS_ROUTE -> AllDecisions(page)
         route == WEEK_ROUTE -> WeekPage(page, moves.task)
         route == TIME_ROUTE -> TimePage(page, moves.series)

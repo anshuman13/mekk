@@ -136,10 +136,12 @@ private fun blank(m: Row, field: String) = m.str(field).isNullOrBlank()
 
 private fun endOf(m: Row) = m.endsAt ?: m.startsAt ?: 0L
 
-// A day in the calendar without people or a call, or time kept free, is a meeting only once something came out of it.
+// A day in the calendar without people or a call, or time kept free, is a meeting only once something came out of it,
+// and notes of your own once they have a word.
 private fun isMeeting(m: Row): Boolean {
     val made = !blank(m, "summary") || !blank(m, "notes") || jsonList(m.str("decisions")).isNotEmpty()
-    return made || !(isEvent(m) || isBlock(m))
+    val empty = isOwnNotes(m) && blank(m, "title")
+    return made || !(isEvent(m) || isBlock(m) || empty)
 }
 
 // Each event once, newest first. Of two copies the one with a summary stays, then the one of work.

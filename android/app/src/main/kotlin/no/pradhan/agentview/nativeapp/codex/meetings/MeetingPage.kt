@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -272,7 +273,14 @@ internal fun OneLineSheet(title: String, hint: String, onDismiss: () -> Unit, on
         onText(text)
         onDismiss()
     }, onDismiss) {
-        TextField(typed, { typed = it }, Modifier.padding(horizontal = Tokens.listPad), placeholder = hint)
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(focus) { focus.requestFocus() }
+        TextField(
+            typed,
+            { typed = it },
+            Modifier.padding(horizontal = Tokens.listPad).focusRequester(focus),
+            placeholder = hint
+        )
     }
 }
 
@@ -384,7 +392,7 @@ internal fun NotesPage(c: MeetingCtx) {
 private fun NameField(title: HeldField, readOnly: Boolean) = Column(InPage) {
     val keys = LocalFocusManager.current
     val focus = remember { FocusRequester() }
-    TitleField(title.typed, title::type, readOnly, { keys.clearFocus() }, focus)
+    TitleField(title.typed, title::type, readOnly, { keys.clearFocus() }, focus, hint = "Name of the meeting")
     ChangedElsewhere(title)
 }
 

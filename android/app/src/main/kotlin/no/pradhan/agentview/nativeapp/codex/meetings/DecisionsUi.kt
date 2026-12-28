@@ -28,7 +28,9 @@ import no.pradhan.agentview.nativeapp.codex.meetingTitle
 import no.pradhan.agentview.nativeapp.finance.words
 import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.ItemRow
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
 import no.pradhan.agentview.nativeapp.ui.RowLead
+import no.pradhan.agentview.nativeapp.ui.WhereHeader
 
 // Every decision by month, with a search, and the question which one holds when a later one may have changed it.
 
@@ -85,6 +87,8 @@ internal fun AllDecisions(p: FindPage) {
     val words = query.trim()
     val months = remember(log, words) { byMonth(findDecisions(log, words), p.now) { it.meeting.startsAt ?: 0L } }
     Column(Modifier.fillMaxSize()) {
+        WhereHeader("calendar", "Meetings", p.links.pop)
+        LargeTitle("Decisions")
         SearchField(query, { query = it }, "Find a decision, a meeting or a person", raised = true)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
             val shown = if (words.isEmpty()) open else months.size

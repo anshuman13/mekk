@@ -16,6 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonVariant
@@ -124,7 +126,15 @@ private fun NameSheet(title: String, action: String, start: String, onDismiss: (
         onDismiss()
     }, onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Tokens.listPad)) {
-            TextField(typed, { typed = it }, singleLine = true, placeholder = "A word or two")
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(focus) { focus.requestFocus() }
+            TextField(
+                typed,
+                { typed = it },
+                Modifier.focusRequester(focus),
+                singleLine = true,
+                placeholder = "A word or two"
+            )
             Text(
                 "Looks in names, decisions and what was said",
                 Modifier.padding(top = Tokens.sp4),

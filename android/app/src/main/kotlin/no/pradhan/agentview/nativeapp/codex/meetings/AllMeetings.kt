@@ -41,6 +41,7 @@ import no.pradhan.agentview.nativeapp.codex.bolded
 import no.pradhan.agentview.nativeapp.codex.jobs.of
 import no.pradhan.agentview.nativeapp.codex.meetingTitle
 import no.pradhan.agentview.nativeapp.codex.overview.Spot
+import no.pradhan.agentview.nativeapp.codex.overview.allDay
 import no.pradhan.agentview.nativeapp.codex.overview.asked
 import no.pradhan.agentview.nativeapp.codex.overview.saidRoute
 import no.pradhan.agentview.nativeapp.codex.search.parseQuery
@@ -50,6 +51,8 @@ import no.pradhan.agentview.nativeapp.net.attempt
 import no.pradhan.agentview.nativeapp.sessions.all.found
 import no.pradhan.agentview.nativeapp.travel.today
 import no.pradhan.agentview.nativeapp.ui.GroupName
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
+import no.pradhan.agentview.nativeapp.ui.WhereHeader
 import no.pradhan.agentview.nativeapp.ui.loadErrorText
 import no.pradhan.agentview.nativeapp.ui.rememberSettled
 import java.time.LocalDate
@@ -93,16 +96,17 @@ private class Asked(val query: String, val filter: HeldFilter, val heard: Heard?
     val asking get() = words.isNotEmpty() && heard == null
 }
 
-// filter is the code of the one it opens with.
 @Composable
-internal fun AllMeetings(p: FindPage, filter: String) {
+internal fun AllMeetings(p: FindPage) {
     var query by rememberSaveable { mutableStateOf("") }
-    var code by rememberSaveable { mutableStateOf(filter) }
+    var code by rememberSaveable { mutableStateOf(HeldFilter.All.code) }
     val typed = query.trim()
     val words = remember(typed) { parseQuery(typed).words.joinToString(" ") }
     val heard = rememberHeard(p.hub, HeardAsk(words, p.profile, code), p.now)
     val asked = remember(typed, code, heard) { Asked(typed, HeldFilter.of(code), heard) }
     Column(Modifier.fillMaxSize()) {
+        WhereHeader("calendar", "Meetings", p.links.pop)
+        LargeTitle("Earlier")
         Row(
             Modifier.padding(end = Tokens.listPad),
             Arrangement.spacedBy(Tokens.gapXs),
@@ -125,7 +129,9 @@ private fun FoundList(p: FindPage, asked: Asked, onAll: (keepWords: Boolean) -> 
     val at = "${asked.filter.code} ${asked.query}"
     var open by rememberSaveable(at) { mutableIntStateOf(MONTHS) }
     val months = remember(p.meetings, p.items, at, p.minute) {
-        val kept = if (asked.query.isEmpty()) heldMeetings(p.meetings, p.now) else emptyList()
+        // What still runs stands under Coming up.
+        val held = if (asked.query.isEmpty()) heldMeetings(p.meetings, p.now) else emptyList()
+        val kept = held.filter { allDay(it) || !isLive(it, p.now) }
         byMonth(keepMeetings(kept, p.items, asked.filter, p.now), p.now) { it.startsAt ?: 0L }
     }
     val found = remember(p.meetings, p.items, asked, p.minute) {
