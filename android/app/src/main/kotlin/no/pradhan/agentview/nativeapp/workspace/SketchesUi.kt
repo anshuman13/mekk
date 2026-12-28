@@ -459,7 +459,7 @@ private fun View.hasRoom(dx: Float, dy: Float) =
 
 private const val ZOOMED = 1.05f
 
-// A web view holds on to every drag. Among pictures to swipe (`swiped`) the swipe is theirs until the page is zoomed in.
+// A web view holds on to every drag. Among pictures to swipe (`swiped`) the swipe is theirs until the page is zoomed.
 private class SketchHolder(context: Context, private val web: WebView, private val swiped: Boolean) :
     FrameLayout(context) {
     // The scale at which all of the page shows, which is the smallest it has.

@@ -7,7 +7,7 @@ use gpui_kit::{Entity, TestAppContext, VisualTestContext, WindowAppearance};
 use serde_json::{Value, json};
 
 use super::blocks::BlockAction;
-use super::{Editor, Problem, replace_text};
+use super::{Editor, Problem, SplitEditor, replace_text};
 use crate::net::Api;
 use crate::settings::prefs::Prefs;
 use crate::theme::Theme;
@@ -240,4 +240,20 @@ fn a_save_after_revert_asks_for_a_copy_and_the_next_one_does_not(cx: &mut TestAp
     pane.write("three\n");
     pane.save();
     assert_eq!(pane.disk.lock().unwrap().2, [true, false, true]);
+}
+
+// The window closes a tab with this, also when the file stands twice in it.
+#[gpui_kit::test]
+fn closing_a_tab_asks_before_unsaved_text_goes(cx: &mut TestAppContext) {
+    let mut pane = Pane::new(cx);
+    pane.write("mine\n");
+    pane.run(|e, window, cx| e.on_split(&SplitEditor, window, cx));
+    pane.run(|e, _, cx| e.close_all(FILE, cx));
+    assert_eq!(pane.text(), "mine\n");
+    pane.run(|e, _, cx| e.keep_open(cx));
+    pane.run(|e, _, cx| e.close_all(FILE, cx));
+    assert_eq!((pane.text(), pane.on_disk()), ("mine\n".into(), "one\n".into()));
+    pane.run(|e, _, cx| e.save_and_close(cx));
+    assert_eq!(pane.on_disk(), "mine\n");
+    assert!(pane.editor.read_with(pane.cx, |e, _| e.docs.is_empty()));
 }

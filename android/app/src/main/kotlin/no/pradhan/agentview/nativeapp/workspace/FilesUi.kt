@@ -308,11 +308,15 @@ private fun NamedFiles(
 ) {
     val (load, retry) = rememberLoad(chat) { hub.chatFiles(chat) }
     val files = load.data
-    val found = remember(files, query) { filesNamed(files.orEmpty(), query) }
+    // A big folder has tens of thousands of names. The rows of the letters before stay until the new ones are found.
+    val named by produceState<List<String>?>(null, files, query) {
+        if (files != null) value = withContext(Dispatchers.Default) { filesNamed(files, query) }
+    }
+    val found = named.orEmpty()
     val canLook = fileQuery(query) != null
     LazyColumn(Modifier.fillMaxSize()) {
         when {
-            files == null -> item(key = "wait") { LoadState("the files", load, retry) }
+            files == null || named == null -> item(key = "wait") { LoadState("the files", load, retry) }
             // The keyboard would cover the way to look in the text.
             found.isEmpty() && canLook -> item(key = "none") { HintLine("No file with that name") }
             found.isEmpty() -> item(key = "none") {

@@ -5,7 +5,7 @@ mod replace;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{Enter, Input, InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tilework_gpui::Button;
@@ -493,6 +493,8 @@ impl Render for Search {
             .gap(tokens::SPACE_8)
             .px(tokens::SPACE_8)
             .pb(tokens::SPACE_4)
+            // Enter in a field has searched already. Without this it would replace the selected words with nothing.
+            .on_action(|_: &Enter, _, _| {})
             .child(field(Some("search"), &self.q).children(toggles))
             .children(replaces)
             .when(details, |d| {
