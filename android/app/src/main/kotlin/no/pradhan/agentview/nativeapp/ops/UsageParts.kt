@@ -82,7 +82,7 @@ internal fun ChartBox(title: String, modifier: Modifier = Modifier, content: @Co
 
 // The tokens of each day. A tap on a day shows its number.
 @Composable
-internal fun DayBars(days: List<UsageDay>, title: String) {
+internal fun TokenDays(days: List<UsageDay>, title: String) {
     var at by remember(days) { mutableStateOf<UsageDay?>(null) }
     val top = remember(days) { scaleTop(days.maxOfOrNull(::dayTotal) ?: 0) }
     val (most, half) = scaleTexts(top)

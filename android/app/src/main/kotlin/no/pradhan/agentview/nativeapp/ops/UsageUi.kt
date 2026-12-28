@@ -110,7 +110,7 @@ private fun TokensPage(account: UsageAccount, onBack: () -> Unit) {
     val totals = remember(days) { tokenTotals(days) }
     SettingsPage("Tokens each day", onBack, where = "Usage") {
         PageTabs(listOf(WEEK_DAYS, USAGE_DAYS).map { TabItem("$it", "$it days") }, span) { span = it }
-        DayBars(days, account.name)
+        TokenDays(days, account.name)
         val kinds = TOKEN_KINDS.map { k ->
             @Composable { SettingsRow(TOKEN_LABEL[k].orEmpty(), value = tokenWords(totals[k] ?: 0)) }
         }
