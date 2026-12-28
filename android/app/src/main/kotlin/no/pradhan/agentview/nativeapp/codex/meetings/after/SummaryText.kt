@@ -1,5 +1,6 @@
 package no.pradhan.agentview.nativeapp.codex.meetings.after
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,10 +27,13 @@ import io.github.anshuman13.tilework.MoreRow
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
+import io.github.anshuman13.tilework.color
 import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.rememberCopyText
+import no.pradhan.agentview.nativeapp.app.hub.pin
+import no.pradhan.agentview.nativeapp.chat.buildpage.said
 import no.pradhan.agentview.nativeapp.codex.meetings.MeetingCtx
-import no.pradhan.agentview.nativeapp.codex.meetings.makeAction
+import no.pradhan.agentview.nativeapp.codex.meetings.taskWithUndo
 import no.pradhan.agentview.nativeapp.codex.Row as TaskRow
 
 // The summary of a meeting. A press on a sentence opens a small menu: pin it, make it a task, copy it.
@@ -40,7 +44,7 @@ internal fun SummaryText(c: MeetingCtx, all: List<TaskRow>) {
     var open by rememberSaveable(c.m.key) { mutableStateOf(false) }
     val fold = foldAt(blocks).takeUnless { open }
     Column(
-        Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp2),
+        Modifier.padding(horizontal = Tokens.headPad, vertical = Tokens.sp2),
         verticalArrangement = Arrangement.spacedBy(Tokens.sp4)
     ) {
         blocks.take(fold ?: blocks.size).forEach { b ->
@@ -87,14 +91,12 @@ private fun sentenceEntries(c: MeetingCtx, all: List<TaskRow>, said: String): Li
     if (c.hub.readOnly) return listOf(copy)
     val pinned = pinOf(all, said)
     val pin = if (pinned == null) {
-        MenuEntry("Pin", "pin") { c.ops.pins.pin(said, c.m) }
+        MenuEntry("Keep it at the top", "pin") { c.ops.pins.pin(said, c.m) }
     } else {
         MenuEntry("Unpin", "pin") { c.ops.pins.unpin(pinned) }
     }
     val task = MenuEntry("Make a task", "add") {
-        makeAction(c, said)?.let { r ->
-            c.actions.undoable("Task made") { c.actions.edit(r, mapOf("deleted" to true)) }
-        }
+        taskWithUndo(c, said)
     }
     return listOf(pin, task, copy)
 }

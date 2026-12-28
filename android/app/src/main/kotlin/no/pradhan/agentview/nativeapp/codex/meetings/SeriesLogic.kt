@@ -1,11 +1,16 @@
 package no.pradhan.agentview.nativeapp.codex.meetings
 
+import androidx.compose.runtime.getValue
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.add
 import no.pradhan.agentview.nativeapp.codex.DAY_MS
 import no.pradhan.agentview.nativeapp.codex.Row
+import no.pradhan.agentview.nativeapp.codex.board.matches
 import no.pradhan.agentview.nativeapp.codex.liveRows
+import no.pradhan.agentview.nativeapp.finance.summary
 import no.pradhan.agentview.nativeapp.net.protocolJson
 
 // A recurring series, and the questions the meetings left open.
@@ -154,14 +159,12 @@ fun seriesRepeats(m: Row, prev: Row, now: Long): Repeats {
 class NotesTemplate(val label: String, val headings: List<String>)
 
 val NOTES_TEMPLATES = linkedMapOf(
-    "one_on_one" to NotesTemplate("1:1", listOf("Check-in", "Discussion", "Feedback", "Next steps")),
-    "standup" to NotesTemplate("Standup", listOf("Done", "Planned", "Blockers")),
-    "decision" to NotesTemplate("Decision", listOf("Context", "Options", "Decision", "Owner and date")),
+    "decision" to NotesTemplate("Decision", listOf("What we choose between", "What we chose", "Why")),
+    "standup" to NotesTemplate("Weekly talk", listOf("Since last week", "Next week", "In the way")),
+    "one_on_one" to NotesTemplate("One to one", listOf("How it goes", "What you need from me")),
 )
 
 fun notesTemplateText(key: String) = NOTES_TEMPLATES.getValue(key).headings.joinToString("") { "## $it\n\n" }
-
-fun notesTemplateCaret(key: String) = "## ${NOTES_TEMPLATES.getValue(key).headings[0]}\n".length
 
 // The profile, a colon, the series title or the meeting id.
 fun notesPickKey(m: Row) = "${m.profile}:${seriesTitle(m.title).ifEmpty { m.id }}"

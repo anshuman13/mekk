@@ -1,6 +1,6 @@
 // What to talk about in a meeting: what Mordin found from the times before, and your own points. A tick and a point of your
 // own are lines of a checklist in the meeting's agenda, so that both apps have them. Checked by
-// shared/fixtures/meeting-talk.json, which the phone's TalkLogic.kt runs too.
+// shared/fixtures/meeting-talk.json, which the phone's TalkPoint.kt runs too.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Point {
     pub text: String,

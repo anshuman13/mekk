@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -19,35 +20,31 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonVariant
-import io.github.anshuman13.tilework.Chevron
 import io.github.anshuman13.tilework.Chip
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.MenuSeparator
 import io.github.anshuman13.tilework.MoreRow
-import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Tokens
-import io.github.anshuman13.tilework.plural
 import io.github.anshuman13.tilework.rememberCopyText
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.askCodex
 import no.pradhan.agentview.nativeapp.app.hub.resolveQuestion
+import no.pradhan.agentview.nativeapp.chat.buildpage.said
+import no.pradhan.agentview.nativeapp.chat.composer.Picked
 import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.MINUTE_MS
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.askIn
 import no.pradhan.agentview.nativeapp.codex.firstName
-import no.pradhan.agentview.nativeapp.codex.meetingTitle
-import no.pradhan.agentview.nativeapp.codex.meetings.after.lastToApprove
-import no.pradhan.agentview.nativeapp.codex.meetings.after.toApprove
 import no.pradhan.agentview.nativeapp.codex.neverSynced
-import no.pradhan.agentview.nativeapp.codex.overview.actionsOf
 import no.pradhan.agentview.nativeapp.codex.overview.notConnected
 import no.pradhan.agentview.nativeapp.codex.prepText
 import no.pradhan.agentview.nativeapp.codex.setup.NotConnected
 import no.pradhan.agentview.nativeapp.codex.tasks.matchesProfile
 import no.pradhan.agentview.nativeapp.codex.tasks.shiftsAt
+import no.pradhan.agentview.nativeapp.sessions.row
+import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.RetryLoad
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.shownRows
@@ -84,9 +81,7 @@ internal fun MeetingsListPage(
             val wait = remember(list, st.briefs) {
                 list.card?.takeUnless(::isSolo)?.let { cardWait(waitsOf(it, mine, st.items, st.briefs, now)) }
             }
-            val approve = remember(mine, st.items, minute) { lastToApprove(mine, st.items, now) }
-            val waiting = approve.first.map { it to toApprove(actionsOf(st.items, it)).size }
-            ComingUp(list, to, none, { approveRows(waiting, approve.second, now, to) }) { m ->
+            ComingUp(list, to, none) { m ->
                 val prepare: () -> Unit = { hub.askCodex(askIn(st, prepText(m, now), m.profile), m.profile) }
                 NextMeeting(m, now, wait, prepare) { to.open(m) }
             }
@@ -112,7 +107,6 @@ private fun ComingUp(
     list: MeetingList,
     to: MeetingRoutes,
     none: @Composable () -> Unit,
-    approve: LazyListScope.() -> Unit,
     card: @Composable (Row) -> Unit
 ) {
     var all by rememberSaveable { mutableStateOf(false) }
@@ -120,32 +114,12 @@ private fun ComingUp(
     val shown = shownRows(total, all, COMING_ROWS)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
         list.card?.let { m -> item(key = "card") { card(m) } }
-        approve()
         dayRows(list.days, shown, list::comingLine, to)
         if (shown < total) more("Show ${total - shown} more") { all = true }
         if (list.overToday > 0) {
             item(key = "over") { MoreRow("Show ${list.overToday} earlier today", to.all, start = Tokens.listPad) }
         }
         if (!list.coming) item(key = "none") { none() }
-    }
-}
-
-// The last meetings with tasks to approve, "3 tasks, yesterday", and the way to the others.
-private fun LazyListScope.approveRows(rows: List<Pair<Row, Int>>, more: Boolean, now: Long, to: MeetingRoutes) {
-    if (rows.isEmpty()) return
-    item(key = "approve") { SectionHeader("Tasks to approve") }
-    items(rows, key = { "approve-${it.first.key}" }) { (m, n) ->
-        ListRow(
-            meetingTitle(m),
-            "${plural(n, "task")}, ${dayInLine(m.startsAt ?: now, now)}",
-            trailing = { Chevron() },
-            onClick = { to.open(m) }
-        )
-    }
-    if (more) {
-        item(key = "approve-all") {
-            MoreRow("All with tasks to approve", to.approve, icon = "chevron-right", start = Tokens.listPad)
-        }
     }
 }
 
@@ -173,7 +147,7 @@ private fun LazyListScope.pickedChip(hub: Hub, view: MeetingShow) = item(key = "
 
 private fun LazyListScope.dayRows(days: List<MeetingDay>, shown: Int, line: (Row) -> String?, to: MeetingRoutes) =
     firstDays(days, shown).forEach { d ->
-        item(key = "day-${d.label}") { SectionHeader(d.label) }
+        item(key = "day-${d.label}") { GroupName(d.label, first = false) }
         items(d.rows, key = ::entryKey) { e -> EntryRow(e, line, to) }
     }
 
@@ -200,7 +174,7 @@ private fun NoRows(view: MeetingShow, noMeetings: Boolean, off: Boolean, onNotes
         )
     } else if (noMeetings) {
         EmptyState("No meetings yet", hint = "Meetings from your calendar show here", small = false) {
-            Button("Take notes", onNotes, variant = ButtonVariant.Filled)
+            Button("New notes", onNotes, variant = ButtonVariant.Filled)
         }
     } else {
         EmptyState("No meetings coming up", small = false)
@@ -225,12 +199,17 @@ internal fun MeetingsMenu(hub: Hub, push: (String) -> Unit, onNotes: () -> Unit,
             run()
         }
     }
-    MenuItem("All meetings", "list-unordered", go { push(ALL_MEETINGS) })
-    MenuItem("Decisions", "checklist", go { push(DECISIONS_ROUTE) })
+    MenuItem("Earlier", "history", go { push(ALL_MEETINGS) })
+    MenuItem("Decisions", "check", go { push(DECISIONS_ROUTE) })
+    MenuItem("The week", "calendar", go { push(WEEK_ROUTE) })
+    MenuItem("Topics", "list-unordered", go { push(TOPICS_ROUTE) })
     listOf(MeetingShow.Questions to "question", MeetingShow.People to "person").forEach { (v, icon) ->
         MenuItem(v.label, icon, go { hub.shell.meetingView.value = v })
     }
-    if (!hub.readOnly) MenuItem("Take notes", "add", go(onNotes))
+    if (!hub.readOnly) {
+        MenuSeparator()
+        MenuItem("New notes", "add", go(onNotes))
+    }
 }
 
 // The long press of an action. Its ring and its page have the rest.

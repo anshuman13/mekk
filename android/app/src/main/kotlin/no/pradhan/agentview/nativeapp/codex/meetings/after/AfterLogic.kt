@@ -1,5 +1,12 @@
 package no.pradhan.agentview.nativeapp.codex.meetings.after
 
+import androidx.compose.runtime.getValue
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.serialization.json.put
+import no.pradhan.agentview.nativeapp.app.text
+import no.pradhan.agentview.nativeapp.chat.buildpage.said
+import no.pradhan.agentview.nativeapp.chat.transcript.Transcript
+import no.pradhan.agentview.nativeapp.chat.transcript.s
 import no.pradhan.agentview.nativeapp.codex.DAY_MS
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.clock
@@ -8,15 +15,11 @@ import no.pradhan.agentview.nativeapp.codex.daysFrom
 import no.pradhan.agentview.nativeapp.codex.firstName
 import no.pradhan.agentview.nativeapp.codex.liveRows
 import no.pradhan.agentview.nativeapp.codex.meetingTitle
-import no.pradhan.agentview.nativeapp.codex.meetings.HeldFilter
 import no.pradhan.agentview.nativeapp.codex.meetings.MState
 import no.pradhan.agentview.nativeapp.codex.meetings.displayName
-import no.pradhan.agentview.nativeapp.codex.meetings.heldMeetings
-import no.pradhan.agentview.nativeapp.codex.meetings.keepMeetings
 import no.pradhan.agentview.nativeapp.codex.meetings.longDay
 import no.pradhan.agentview.nativeapp.codex.meetings.meetingState
 import no.pradhan.agentview.nativeapp.codex.meetings.nameOf
-import no.pradhan.agentview.nativeapp.codex.meetings.othersOf
 import no.pradhan.agentview.nativeapp.codex.meetings.peopleOf
 import no.pradhan.agentview.nativeapp.codex.meetings.roomLeftOpen
 import no.pradhan.agentview.nativeapp.codex.meetings.sameName
@@ -24,20 +27,15 @@ import no.pradhan.agentview.nativeapp.codex.shownTitle
 import no.pradhan.agentview.nativeapp.codex.tasks.dayTimeWords
 import no.pradhan.agentview.nativeapp.codex.tasks.taskTitle
 import no.pradhan.agentview.nativeapp.codex.tasks.titleEdit
+import no.pradhan.agentview.nativeapp.travel.Notes
 
 // What the page of a meeting that is over says and offers: its parts, the tasks to approve, why there is no summary and
 // who a task can go to. Checked by shared/fixtures/after-meeting.json, which the Mac's meetings/after/rules.rs runs
 // too.
 
-// This many tasks to approve stand on the page itself.
-const val ON_PAGE = 3
-
 private const val PEOPLE = 6
 private const val PEOPLE_DAYS = 90
 private const val ROOM_DAYS = 7
-
-// The meetings with tasks to approve that Meetings shows.
-private const val APPROVE = 2
 
 // The person a task was given to was not told.
 const val NOT_TOLD = "not-told"
@@ -49,16 +47,9 @@ fun hasSummary(m: Row) = !m.str("summary").isNullOrBlank()
 
 // A page behind the meeting's own. code is its name in a route, as the Mac's Back and Forward have it.
 enum class AfterPart(val label: String, val code: String) {
-    FollowUp("Follow-up", "follow-up"),
-    Tasks("Are these yours?", "tasks"),
-    Transcript("Transcript", "transcript"),
-    Notes("Notes", "notes"),
-    Others("What others do", "others"),
-    Links("Links and pins", "links"),
-    Mine("Your tasks", "mine"),
-
-    // Before the meeting, on the page the follow-up has after it.
-    Agenda("Agenda", "agenda");
+    FollowUp("Write to everybody", "follow-up"),
+    Transcript("What was said", "transcript"),
+    Notes("My notes", "notes");
 
     companion object {
         fun of(code: String) = entries.firstOrNull { it.code == code }
@@ -98,41 +89,8 @@ fun isGiven(r: Row) = isYes(r) && !r.str("assignee").isNullOrBlank()
 // Yours since you added it.
 fun isMine(r: Row) = isYes(r) && r.str("assignee").isNullOrBlank()
 
-// The words under the page, each with something behind it. links are the documents without the call. While there is no
-// summary the notes are open on the page.
-fun afterWords(m: Row, actions: List<Row>, links: Int): List<AfterPart> {
-    val summed = hasSummary(m)
-    val others = othersOf(m).isNotEmpty() || actions.any { isGiven(it) || it.status == "dismissed" }
-    return listOf(
-        AfterPart.FollowUp to summed,
-        AfterPart.Transcript to (summed && m.str("transcript") != "notes"),
-        AfterPart.Notes to summed,
-        AfterPart.Others to others,
-        AfterPart.Links to (links > 0 || actions.any { it.status == "note" }),
-        AfterPart.Mine to actions.any(::isMine)
-    ).filter { it.second }.map { it.first }
-}
-
 // Tasks to approve: what is probably yours, then what nobody took.
 fun toApprove(actions: List<Row>) = listOf("suggested", "unassigned").flatMap { s -> actions.filter { it.status == s } }
-
-// What the button over the tasks to approve says, and what a press does.
-sealed class Approve(val label: String) {
-    // Opens their page.
-    data class Look(val n: Int) : Approve("Look at $n tasks")
-    data class Add(val n: Int) : Approve("Add $n to my tasks")
-    data object NoneMine : Approve("None are mine")
-
-    companion object {
-        // own is the page of the tasks alone, which shows them all.
-        fun of(tasks: Int, ticked: Int, own: Boolean): Approve? = when {
-            tasks == 0 -> null
-            tasks > ON_PAGE && !own -> Look(tasks)
-            ticked == 0 -> NoneMine
-            else -> Add(ticked)
-        }
-    }
-}
 
 // What was changed of a task to approve. It still waits for a yes after it.
 fun changePatch(r: Row, title: String, at: Long?): Map<String, Any?> = buildMap {
@@ -158,7 +116,7 @@ sealed interface Look {
     data class Kind(val name: String) : Look
 }
 
-enum class LookPress(val label: String) { Again("Look again"), Stop("Stop"), UseNotes("Use my notes") }
+enum class LookPress(val label: String) { Again("Look again"), Stop("Stop"), UseNotes("Make it from my notes") }
 
 // What stands in for the summary. The first press is the main one when it is led.
 data class Missing(
@@ -255,10 +213,4 @@ fun giveMessage(r: Row, m: Row, now: Long): String {
     val day = m.startsAt?.let { " on ${longDay(it, now)}" }.orEmpty()
     val due = r.at?.let { " It is due ${dayTimeWords(it, now)}." }.orEmpty()
     return "Hi ${ownerOf(r)}, this came out of ${meetingTitle(m)}$day: ${taskTitle(r).trimEnd('.')}.$due"
-}
-
-// The last two meetings with tasks to approve, newest first, and whether there are more.
-fun lastToApprove(meetings: List<Row>, items: List<Row>, now: Long): Pair<List<Row>, Boolean> {
-    val all = keepMeetings(heldMeetings(meetings, now), items, HeldFilter.Approve, now)
-    return all.take(APPROVE) to (all.size > APPROVE)
 }

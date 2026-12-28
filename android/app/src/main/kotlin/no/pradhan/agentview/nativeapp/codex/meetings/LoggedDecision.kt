@@ -1,5 +1,6 @@
 package no.pradhan.agentview.nativeapp.codex.meetings
 
+import androidx.compose.runtime.getValue
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.meetingTitle
 import no.pradhan.agentview.nativeapp.codex.needs.decisionsOf
@@ -8,11 +9,20 @@ import no.pradhan.agentview.nativeapp.codex.wiki.DecisionKey
 import no.pradhan.agentview.nativeapp.codex.wiki.decisionKey
 import no.pradhan.agentview.nativeapp.codex.wiki.mayChange
 import no.pradhan.agentview.nativeapp.codex.wiki.titleWords
+import no.pradhan.agentview.nativeapp.finance.words
 
 // What the meetings decided. An older decision knows the later one of its series that may have changed it, as in the
-// desktop's meetings/decisions.rs.
-class LoggedDecision(val meeting: Row, val at: Int, val text: String, val newer: LoggedDecision? = null) {
+// desktop's meetings/decisions.rs. replaced: you said that the later one holds.
+class LoggedDecision(
+    val meeting: Row,
+    val at: Int,
+    val text: String,
+    val newer: LoggedDecision? = null,
+    val replaced: Boolean = false
+) {
     val key get() = "${meeting.key}#$at"
+
+    fun settled(replaced: Boolean) = LoggedDecision(meeting, at, text, null, replaced)
 }
 
 // The decisions of one meeting, with what the changes are looked up by.

@@ -1,5 +1,6 @@
 package no.pradhan.agentview.nativeapp.codex.meetings.after
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,10 +32,13 @@ import io.github.anshuman13.tilework.SearchField
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
+import io.github.anshuman13.tilework.color
 import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.rememberCopyText
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.chat.transcript.s
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.meetings.MeetingCtx
 import no.pradhan.agentview.nativeapp.codex.meetings.Segment

@@ -11,11 +11,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonRow
 import io.github.anshuman13.tilework.ButtonVariant
@@ -25,26 +23,23 @@ import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.TextField
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
+import io.github.anshuman13.tilework.color
 import io.github.anshuman13.tilework.palette
 import io.github.anshuman13.tilework.rememberCopyText
+import no.pradhan.agentview.nativeapp.app.hub.send
+import no.pradhan.agentview.nativeapp.app.text
 import no.pradhan.agentview.nativeapp.codex.ChangedElsewhere
-import no.pradhan.agentview.nativeapp.codex.MINUTE_MS
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.meetingTitle
 import no.pradhan.agentview.nativeapp.codex.meetings.MeetingCtx
-import no.pradhan.agentview.nativeapp.codex.meetings.MeetingPrep
 import no.pradhan.agentview.nativeapp.codex.meetings.SaveSoon
-import no.pradhan.agentview.nativeapp.codex.meetings.agendaMarkdown
 import no.pradhan.agentview.nativeapp.codex.meetings.followUpText
 import no.pradhan.agentview.nativeapp.codex.meetings.namesLine
 import no.pradhan.agentview.nativeapp.codex.meetings.peopleOf
-import no.pradhan.agentview.nativeapp.codex.meetings.prepOf
 import no.pradhan.agentview.nativeapp.codex.rememberHeld
-import no.pradhan.agentview.nativeapp.codex.shownTitle
-import no.pradhan.agentview.nativeapp.codex.theirActions
 
-// The follow-up after a meeting and the agenda before it: a text you can change, then copy or share. While you did not
-// touch it, it follows the tasks and is not saved.
+// The text to everybody after a meeting: you change it, then copy or share it, and nothing is sent by itself. While you
+// did not touch it, it follows the tasks and is not saved.
 
 private const val LINES = 8
 
@@ -59,21 +54,6 @@ internal fun FollowUpPart(c: MeetingCtx, all: List<Row>) {
         if (people.isEmpty()) null else "To $people",
         meetingTitle(c.m)
     )
-}
-
-@Composable
-internal fun AgendaPart(c: MeetingCtx) {
-    val resolved by c.hub.resolvedQuestions.collectAsStateWithLifecycle()
-    val text = remember(c.st.meetings, c.st.items, c.m.key, c.now / MINUTE_MS, resolved) {
-        agendaOf(c, prepOf(c, resolved))
-    }
-    DraftPart(c, AfterPart.Agenda, "agenda", text, null, "Agenda: ${meetingTitle(c.m)}")
-}
-
-private fun agendaOf(c: MeetingCtx, p: MeetingPrep): String {
-    val theirs = theirActions(c.m, p.prior.map { it.meeting })
-    val yours = (p.prior.flatMap { it.open } + p.tasks).map { shownTitle(it) }
-    return agendaMarkdown(c.m, (theirs + yours).distinct(), p.questions.map { it.text })
 }
 
 // text is what the column stands for while it is empty.

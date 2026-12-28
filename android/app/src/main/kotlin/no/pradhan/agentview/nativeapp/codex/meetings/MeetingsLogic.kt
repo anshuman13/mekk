@@ -1,13 +1,22 @@
 package no.pradhan.agentview.nativeapp.codex.meetings
 
+import androidx.compose.runtime.getValue
 import io.github.anshuman13.tilework.plural
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.contentOrNull
+import no.pradhan.agentview.nativeapp.chat.allwork.Missing
+import no.pradhan.agentview.nativeapp.chat.chats.line
 import no.pradhan.agentview.nativeapp.chat.transcript.s
 import no.pradhan.agentview.nativeapp.codex.DAY_MS
 import no.pradhan.agentview.nativeapp.codex.MINUTE_MS
@@ -30,9 +39,11 @@ import no.pradhan.agentview.nativeapp.net.enc
 import no.pradhan.agentview.nativeapp.net.protocolJson
 import no.pradhan.agentview.nativeapp.sessions.matchesWords
 import no.pradhan.agentview.nativeapp.sessions.queryWords
+import java.net.URI
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.min
 
 private const val MINUTES_PER_HOUR = 60
 private const val BRIEF_CLAIMS = 3
@@ -76,6 +87,9 @@ private fun dayShort(t: Long): String = DateTimeFormatter.ofPattern(
 
 // Failed: the last try to read it did not work.
 enum class MState { Upcoming, Live, Waiting, Done, Missing, Failed, Manual }
+
+// Notes of yours for a meeting that is in no calendar.
+fun isOwnNotes(m: Row) = !m.id.startsWith("cal:") && !isBlock(m)
 
 fun meetingState(m: Row, now: Long): MState {
     if (!m.id.startsWith("cal:")) return MState.Manual
@@ -341,7 +355,7 @@ fun newNotes(profile: String, now: Long, id: String = java.util.UUID.randomUUID(
         updatedAt = now,
         f = SYNCED_FIELDS.getValue("meetings").associateWith { kotlinx.serialization.json.JsonNull }
     )
-    return edited(blank, mapOf("title" to "Notes", "starts_at" to now, "notes" to ""), now)
+    return edited(blank, mapOf("title" to "", "starts_at" to now, "ends_at" to now, "notes" to ""), now)
 }
 
 private val SAFE_LINK = Regex("^(https?:|mailto:)", RegexOption.IGNORE_CASE)
@@ -485,25 +499,6 @@ fun linearIssue(a: Row, m: Row): String =
     "https://linear.app/new?title=${enc(
         shownTitle(a)
     )}&description=${enc(draftFor(a, m).split("\n").drop(1).joinToString("\n"))}"
-
-fun agendaMarkdown(m: Row, actions: List<String>, questions: List<String>): String {
-    val date = m.startsAt?.let(::ymd)
-    val people = peopleOf(m)
-    val out = mutableListOf("# Agenda: ${meetingTitle(m)}${if (date != null) " ($date)" else ""}")
-    if (people.isNotEmpty()) out.add("Attendees: ${people.joinToString(", ")}")
-    listOf(
-        "Open actions" to actions,
-        "Open questions" to questions
-    )
-        .forEach { (head, lines) ->
-            if (lines.isNotEmpty()) {
-                out.add(
-                    "## $head\n\n${lines.joinToString("\n") { "- [ ] $it" }}"
-                )
-            }
-        }
-    return out.joinToString("\n\n") + "\n"
-}
 
 class Others(val who: String, val what: String)
 

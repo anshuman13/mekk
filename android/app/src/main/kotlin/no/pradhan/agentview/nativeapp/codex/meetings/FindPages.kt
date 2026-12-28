@@ -10,17 +10,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.ButtonRow
 import io.github.anshuman13.tilework.MoreRow
 import io.github.anshuman13.tilework.PageHeader
-import io.github.anshuman13.tilework.PageTitle
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
+import io.github.anshuman13.tilework.color
 import io.github.anshuman13.tilework.palette
 import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.hub.Hub
@@ -30,28 +29,32 @@ import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.liveRows
 import no.pradhan.agentview.nativeapp.codex.neverSynced
 import no.pradhan.agentview.nativeapp.codex.tasks.matchesProfile
+import no.pradhan.agentview.nativeapp.sessions.row
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
+import no.pradhan.agentview.nativeapp.ui.PageLine
+import no.pradhan.agentview.nativeapp.ui.WhereHeader
 
-// The pages that find what was said and decided, and their routes. All meetings and All decisions have their name in
-// the header; the others, whose route starts with MEETING_PAGES, only a way back, with the title on the page.
+// The pages behind Meetings and their routes. Earlier and Decisions have their name in the header; the others, whose
+// route starts with MEETING_PAGES, only a way back, with the title on the page.
 
 const val FIND_ROUTES = "meetings:"
 const val ALL_MEETINGS = FIND_ROUTES + "all"
 
-// All meetings with only those that have tasks to approve.
+// Earlier with only those that have tasks to approve.
 const val TO_APPROVE = "$ALL_MEETINGS#approve"
-const val ALL_DECISIONS = FIND_ROUTES + "decided"
+const val DECISIONS_ROUTE = FIND_ROUTES + "decided"
 const val MEETING_PAGES = FIND_ROUTES + "page:"
-const val DECISIONS_ROUTE = MEETING_PAGES + "decisions"
-private const val SAID_ROUTE = MEETING_PAGES + "said:"
-private const val CHANGED_ROUTE = MEETING_PAGES + "changed:"
-private const val SERIES_ROUTE = MEETING_PAGES + "series:"
+const val WEEK_ROUTE = MEETING_PAGES + "week"
+const val TIME_ROUTE = MEETING_PAGES + "time"
+const val TOPICS_ROUTE = MEETING_PAGES + "topics"
+const val TOPIC_ROUTE = MEETING_PAGES + "topic:"
 
 fun findTitle(route: String) = when {
-    route.startsWith(ALL_MEETINGS) -> "All meetings"
-    route == ALL_DECISIONS -> "All decisions"
+    route.startsWith(ALL_MEETINGS) -> "Earlier"
     route == DECISIONS_ROUTE -> "Decisions"
-    route.startsWith(SERIES_ROUTE) -> "Its meetings"
-    else -> "Meeting"
+    route == WEEK_ROUTE -> "Week"
+    route == TIME_ROUTE -> "Time in meetings"
+    else -> "Topics"
 }
 
 // Where these pages lead.
@@ -59,15 +62,6 @@ internal class FindLinks(val push: (String) -> Unit, val pop: () -> Unit) {
     fun meeting(m: Row) = push("meeting:${m.key}")
 
     fun notes(m: Row) = push("meeting:${m.key}#notes")
-
-    fun said(m: Row) = push(SAID_ROUTE + m.key)
-
-    fun ofSeries(key: String) = push(SERIES_ROUTE + key)
-
-    fun changed(d: LoggedDecision) = push(CHANGED_ROUTE + d.key)
-
-    // A decision that was changed later opens what became of it, another its meeting.
-    fun decision(d: LoggedDecision) = if (d.newer == null) decided(d) else changed(d)
 
     fun decided(d: LoggedDecision) = push(decidedRoute(d.meeting.key, d.at))
 }
@@ -81,69 +75,74 @@ internal fun decidedOf(anchor: String?): Int? =
     anchor?.takeIf { it.startsWith(DECIDED) }?.removePrefix(DECIDED)?.toIntOrNull()
 
 @Composable
-internal fun FindPages(route: String, hub: Hub, st: CodexState, profile: String?, now: Long, links: FindLinks) {
+internal fun FindPages(page: FindPage, route: String, st: CodexState, moves: FindMoves) {
     if (noMeetings(st)) {
         val scope = rememberCoroutineScope()
         return Column(Modifier.fillMaxSize()) {
-            if (route.startsWith(MEETING_PAGES)) PageHeader("", onBack = links.pop)
-            NotLoaded { scope.launch { hub.codex.sync() } }
+            if (route.startsWith(MEETING_PAGES)) PageHeader("", onBack = page.links.pop)
+            NotLoaded { scope.launch { page.hub.codex.sync() } }
         }
     }
-    val mine = remember(st.meetings, profile) { st.meetings.filter { matchesProfile(profile, it) } }
-    val page = FindPage(hub, mine, st.items, profile, now, links)
     when {
         route.startsWith(ALL_MEETINGS) -> AllMeetings(page, route.substringAfter('#', HeldFilter.All.code))
-        route == ALL_DECISIONS -> AllDecisions(page)
-        route == DECISIONS_ROUTE -> LatestDecisions(page)
-        route.startsWith(SAID_ROUTE) ->
-            SaidPage(hub, st.meetings.live(route.removePrefix(SAID_ROUTE)), now, links)
-        route.startsWith(CHANGED_ROUTE) -> ChangedPage(st.meetings, route.removePrefix(CHANGED_ROUTE), now, links)
-        else -> OccurrencesPage(st.meetings, route.removePrefix(SERIES_ROUTE), now, links)
+        route == DECISIONS_ROUTE -> AllDecisions(page)
+        route == WEEK_ROUTE -> WeekPage(page, moves.task)
+        route == TIME_ROUTE -> TimePage(page, moves.series)
+        route.startsWith(TOPIC_ROUTE) -> TopicPage(page, route.removePrefix(TOPIC_ROUTE), moves.claim)
+        else -> TopicsPage(page, moves.series)
     }
 }
+
+internal class FindMoves(val task: (Row) -> Unit, val series: (String) -> Unit, val claim: (Row) -> Unit)
 
 // The meetings have never been read, so nothing can be said about them.
 internal fun noMeetings(st: CodexState) = neverSynced(st) && liveRows(st.meetings).isEmpty()
 
-private fun List<Row>.live(key: String) = firstOrNull { it.key == key && !it.deleted }
-
-// What the pages of all meetings share. meetings are those of the shown profile.
+// What the pages behind Meetings share. meetings are those of the shown profile.
 internal class FindPage(
     val hub: Hub,
+    st: CodexState,
     val meetings: List<Row>,
-    val items: List<Row>,
     val profile: String?,
     val now: Long,
     val links: FindLinks
 ) {
+    val items = st.items
+    val briefs = st.briefs
+    val facts = st.facts
     val minute get() = now / MINUTE_MS
+
+    @Composable
+    fun rememberLog(): List<LoggedDecision> = remember(meetings, briefs, minute) {
+        settled(loggedDecisions(heldMeetings(meetings, now)), briefs)
+    }
 }
 
-// A page with a way back and its title over what it shows, and one button at the bottom.
+@Composable
+internal fun rememberFindPage(hub: Hub, st: CodexState, profile: String?, now: Long, links: FindLinks): FindPage {
+    val mine = remember(st.meetings, profile) { st.meetings.filter { matchesProfile(profile, it) } }
+    return FindPage(hub, st, mine, profile, now, links)
+}
+
+// A page with a way back and its title over what it shows.
 @Composable
 internal fun TitledPage(
     title: String,
     under: String,
     onBack: () -> Unit,
-    foot: Pair<String, () -> Unit>? = null,
+    menu: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit
 ) = Column(Modifier.fillMaxSize()) {
-    PageHeader("", onBack = onBack)
+    WhereHeader("calendar", "Meetings", onBack, menu?.let { { it() } })
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
         item(key = "title") {
             Column(Modifier.padding(bottom = Tokens.sp4)) {
-                PageTitle(title)
-                if (under.isNotEmpty()) HeadLine(under)
+                LargeTitle(title)
+                if (under.isNotEmpty()) PageLine(under)
             }
         }
         content()
     }
-    foot?.let { (label, onClick) -> PageFoot(label, onClick) }
-}
-
-@Composable
-internal fun PageFoot(label: String, onClick: () -> Unit) = ButtonRow(Modifier.padding(vertical = Tokens.sp6)) {
-    Button(label, onClick, Modifier.weight(1f))
 }
 
 @Composable

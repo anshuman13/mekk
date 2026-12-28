@@ -1,24 +1,24 @@
 {
   "templates": [
-    { "name": "1:1", "key": "one_on_one", "text": "## Check-in\n\n## Discussion\n\n## Feedback\n\n## Next steps\n\n", "caret": 12 },
-    { "name": "standup", "key": "standup", "text": "## Done\n\n## Planned\n\n## Blockers\n\n", "caret": 8 },
-    { "name": "decision", "key": "decision", "text": "## Context\n\n## Options\n\n## Decision\n\n## Owner and date\n\n", "caret": 11 }
+    { "name": "decision", "key": "decision", "text": "## What we choose between\n\n## What we chose\n\n## Why\n\n" },
+    { "name": "weekly talk", "key": "standup", "text": "## Since last week\n\n## Next week\n\n## In the way\n\n" },
+    { "name": "one to one", "key": "one_on_one", "text": "## How it goes\n\n## What you need from me\n\n" }
   ],
   "chips": [
     {
       "name": "no pick keeps the default order",
       "profile": "work", "title": "Team sync", "id": "m1", "picks": {},
-      "expected": [{ "key": "one_on_one", "selected": false }, { "key": "standup", "selected": false }, { "key": "decision", "selected": false }]
+      "expected": [{ "key": "decision", "selected": false }, { "key": "standup", "selected": false }, { "key": "one_on_one", "selected": false }]
     },
     {
       "name": "a pick comes first and selected",
       "profile": "work", "title": "Team sync", "id": "m1", "picks": { "work:team sync": "standup" },
-      "expected": [{ "key": "standup", "selected": true }, { "key": "one_on_one", "selected": false }, { "key": "decision", "selected": false }]
+      "expected": [{ "key": "standup", "selected": true }, { "key": "decision", "selected": false }, { "key": "one_on_one", "selected": false }]
     },
     {
       "name": "a pick of another profile is ignored",
       "profile": "personal", "title": "Team sync", "id": "m1", "picks": { "work:team sync": "standup" },
-      "expected": [{ "key": "one_on_one", "selected": false }, { "key": "standup", "selected": false }, { "key": "decision", "selected": false }]
+      "expected": [{ "key": "decision", "selected": false }, { "key": "standup", "selected": false }, { "key": "one_on_one", "selected": false }]
     }
   ]
 }

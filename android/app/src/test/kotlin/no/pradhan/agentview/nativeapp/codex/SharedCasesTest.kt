@@ -163,7 +163,9 @@ import no.pradhan.agentview.nativeapp.codex.jobs.tasksOf
 import no.pradhan.agentview.nativeapp.codex.jobs.toggleConnector
 import no.pradhan.agentview.nativeapp.codex.meetings.FoldEntry
 import no.pradhan.agentview.nativeapp.codex.meetings.FoldFacts
+import no.pradhan.agentview.nativeapp.codex.meetings.TalkPoint
 import no.pradhan.agentview.nativeapp.codex.meetings.actionCount
+import no.pradhan.agentview.nativeapp.codex.meetings.addTalk
 import no.pradhan.agentview.nativeapp.codex.meetings.displayName
 import no.pradhan.agentview.nativeapp.codex.meetings.foldMeetings
 import no.pradhan.agentview.nativeapp.codex.meetings.inSeries
@@ -172,14 +174,16 @@ import no.pradhan.agentview.nativeapp.codex.meetings.isLate
 import no.pradhan.agentview.nativeapp.codex.meetings.markSegments
 import no.pradhan.agentview.nativeapp.codex.meetings.matchLabel
 import no.pradhan.agentview.nativeapp.codex.meetings.meetingState
-import no.pradhan.agentview.nativeapp.codex.meetings.notesTemplateCaret
 import no.pradhan.agentview.nativeapp.codex.meetings.notesTemplateChips
 import no.pradhan.agentview.nativeapp.codex.meetings.notesTemplateText
 import no.pradhan.agentview.nativeapp.codex.meetings.pageMeta
 import no.pradhan.agentview.nativeapp.codex.meetings.personInbox
+import no.pradhan.agentview.nativeapp.codex.meetings.removeTalk
 import no.pradhan.agentview.nativeapp.codex.meetings.sameName
 import no.pradhan.agentview.nativeapp.codex.meetings.seriesTitle
 import no.pradhan.agentview.nativeapp.codex.meetings.stepMatch
+import no.pradhan.agentview.nativeapp.codex.meetings.talkPoints
+import no.pradhan.agentview.nativeapp.codex.meetings.tickTalk
 import no.pradhan.agentview.nativeapp.codex.meetings.unanswered
 import no.pradhan.agentview.nativeapp.codex.memory.MemoryFile
 import no.pradhan.agentview.nativeapp.codex.memory.MemoryFolder
@@ -2742,11 +2746,34 @@ class SharedCasesTest {
         File("../../shared/fixtures/$file.json").readText()
     ).jsonObject
 
+    @Test fun theAgendaKeepsTicksAndOwnPoints() {
+        val cases = fixture("meeting-talk")
+        fun text(c: JsonObject, key: String) = c.getValue(key).jsonPrimitive.content
+        cases.getValue("talk").jsonArray.map { it.jsonObject }.forEach { c ->
+            val found = c.getValue("found").jsonArray.map { f -> f.jsonArray.map { it.jsonPrimitive.content } }
+            val got = talkPoints(found.map { (text, meta) -> text to meta }, text(c, "agenda"))
+            val want = c.getValue("points").jsonArray.map { p ->
+                val of = p.jsonArray.map { it.jsonPrimitive.content }
+                TalkPoint(of[0], of[1], of[2].toBoolean(), of[3].toBoolean())
+            }
+            assertEquals(text(c, "name"), want, got)
+        }
+        cases.getValue("tick").jsonArray.map { it.jsonObject }.forEach { c ->
+            val got = tickTalk(text(c, "agenda"), text(c, "text"), text(c, "done").toBoolean())
+            assertEquals(text(c, "name"), text(c, "after"), got)
+        }
+        cases.getValue("add").jsonArray.map { it.jsonObject }.forEach { c ->
+            assertEquals(text(c, "name"), text(c, "after"), addTalk(text(c, "agenda"), text(c, "text")).orEmpty())
+        }
+        cases.getValue("remove").jsonArray.map { it.jsonObject }.forEach { c ->
+            assertEquals(text(c, "name"), text(c, "after"), removeTalk(text(c, "agenda"), text(c, "text")))
+        }
+    }
+
     @Test fun notesTemplates() {
         val fx = fixture("notes-templates")
         for (c in fx.getValue("templates").jsonArray.map { it.jsonObject }) {
             assertEquals(c.str("name"), c.str("text"), notesTemplateText(c.str("key")))
-            assertEquals(c.str("name"), c.getValue("caret").jsonPrimitive.int, notesTemplateCaret(c.str("key")))
         }
         for (c in fx.getValue("chips").jsonArray.map { it.jsonObject }) {
             val f = SYNCED_FIELDS.getValue("meetings").associateWith { JsonNull as JsonElement }.toMutableMap()

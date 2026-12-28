@@ -1,6 +1,7 @@
 package no.pradhan.agentview.nativeapp.codex.meetings
 
-import io.github.anshuman13.tilework.plural
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import no.pradhan.agentview.nativeapp.codex.DAYS_PER_WEEK
 import no.pradhan.agentview.nativeapp.codex.HOUR_MS
 import no.pradhan.agentview.nativeapp.codex.Row
@@ -9,6 +10,7 @@ import no.pradhan.agentview.nativeapp.codex.codexZone
 import no.pradhan.agentview.nativeapp.codex.dayPlus
 import no.pradhan.agentview.nativeapp.codex.dayStart
 import no.pradhan.agentview.nativeapp.codex.daysFrom
+import no.pradhan.agentview.nativeapp.codex.jobs.of
 import no.pradhan.agentview.nativeapp.codex.liveRows
 import no.pradhan.agentview.nativeapp.codex.overview.allDay
 import no.pradhan.agentview.nativeapp.codex.overview.soonLine
@@ -54,7 +56,7 @@ fun meetingList(meetings: List<Row>, items: List<Row>, now: Long): MeetingList {
     val today = dayStart(now)
     val end = dayPlus(today, DAYS_PER_WEEK.toLong() + 1)
     fun byDay(rows: List<Row>, dayOf: (Row) -> Long) = rows.groupBy(dayOf)
-        .map { (day, of) -> MeetingDay(dayTitle(day, of, now), foldMeetings(of, says::facts)) }
+        .map { (day, of) -> MeetingDay(dayTitle(day, now), foldMeetings(of, says::facts)) }
     // What began on an earlier day and still runs is a row of today.
     val days = byDay(ahead.filter { it !== card && startOf(it) < end }) { maxOf(dayStart(startOf(it)), today) }
     return MeetingList(card, days, over.count { daysFrom(startOf(it), now) == 0L }, dated.isEmpty(), says)
@@ -62,8 +64,8 @@ fun meetingList(meetings: List<Row>, items: List<Row>, now: Long): MeetingList {
 
 private fun startOf(m: Row) = m.startsAt ?: 0L
 
-private fun dayTitle(day: Long, rows: List<Row>, now: Long) = when (daysFrom(day, now)) {
-    0L -> if (rows.any { startOf(it) <= now }) "Today" else "Later today"
+private fun dayTitle(day: Long, now: Long) = when (daysFrom(day, now)) {
+    0L -> "Today"
     1L -> "Tomorrow"
     else -> longDay(day)
 }
@@ -82,9 +84,6 @@ fun firstDays(days: List<MeetingDay>, limit: Int): List<MeetingDay> {
 class MeetingSays(meetings: List<Row>, items: List<Row>, private val now: Long) {
     private val actions = items.groupBy { it.profile to it.meetingId }
     private val series = inSeries(meetings)
-    private val cadences by lazy {
-        meetings.filter { it.key in series }.groupBy(::seriesKeyOf).mapValues { cadenceOf(it.value) }
-    }
 
     private fun actionsOf(m: Row) = actions[m.profile to m.id].orEmpty()
 
@@ -94,15 +93,11 @@ class MeetingSays(meetings: List<Row>, items: List<Row>, private val now: Long) 
         allDay(m) -> "All day"
         isLive(m, now) -> soonLine(m, now)
         hasNotes(m) -> HAS_NOTES
-        else -> usual(m)
+        else -> namesLine(peopleOf(m)).ifEmpty { null }
     }
-
-    private fun usual(m: Row) = cadences[seriesKeyOf(m)]?.takeIf { m.key in series } ?: peopleCount(m)
 }
 
 private const val HAS_NOTES = "You have notes"
-
-private fun peopleCount(m: Row) = peopleOf(m).size.takeIf { it > 0 }?.let { plural(it, "person", "people") }
 
 fun dayWord(m: Row, now: Long): String = dayWord(startOf(m), now)
 

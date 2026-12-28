@@ -22,8 +22,10 @@ use crate::time::now_ms;
 
 const NOTES: &str = "note:";
 
+// Notes of yours, also those made on the phone.
 pub fn is_notes(m: &Row) -> bool {
-    text(m, "id").starts_with(NOTES)
+    let id = text(m, "id");
+    !id.starts_with("cal:") && !id.starts_with("block:")
 }
 
 // The page in the hub's own words, before there is anything to save.

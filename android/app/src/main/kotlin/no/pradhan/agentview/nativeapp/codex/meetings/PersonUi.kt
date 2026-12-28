@@ -27,6 +27,7 @@ import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.rememberCopyText
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.resolveQuestion
+import no.pradhan.agentview.nativeapp.chat.chats.line
 import no.pradhan.agentview.nativeapp.codex.CodexOps
 import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.MINUTE_MS
@@ -41,7 +42,9 @@ import no.pradhan.agentview.nativeapp.codex.pinsOf
 import no.pradhan.agentview.nativeapp.codex.shownTitle
 import no.pradhan.agentview.nativeapp.codex.tasks.taskRing
 import no.pradhan.agentview.nativeapp.net.Pending
+import no.pradhan.agentview.nativeapp.sessions.row
 import no.pradhan.agentview.nativeapp.ui.ItemRow
+import no.pradhan.agentview.nativeapp.ui.PageLine
 import no.pradhan.agentview.nativeapp.ui.RowLead
 import no.pradhan.agentview.nativeapp.ui.RowText
 import no.pradhan.agentview.nativeapp.ui.agoShort
@@ -83,7 +86,7 @@ internal fun PersonPage(hub: Hub, st: CodexState, name: String, now: Long, does:
             IconBtn("copy", "Copy as Markdown", { copyText(p.markdown, firstName(p.shown)) })
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = Tokens.sp16)) {
-            p.email?.let { item(key = "email") { HeadLine(it) } }
+            p.email?.let { item(key = "email") { PageLine(it) } }
             group("Waits for you", p.waiting, { it.key }, folds) { AskRow(it, now, hub.readOnly, does, to) }
             p.inbox.dm?.let { dm -> item(key = "dm") { DmRow(dm, now) } }
             group("Unanswered mail", p.inbox.mail, { it.url.orEmpty() + it.sentAt }, folds) { MailRow(it, now) }

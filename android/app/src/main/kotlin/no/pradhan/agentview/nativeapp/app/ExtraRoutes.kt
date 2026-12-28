@@ -3,7 +3,10 @@ package no.pradhan.agentview.nativeapp.app
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.MenuItem
@@ -11,6 +14,7 @@ import io.github.anshuman13.tilework.PageHeader
 import kotlinx.coroutines.launch
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.askCodex
+import no.pradhan.agentview.nativeapp.chat.chats.id
 import no.pradhan.agentview.nativeapp.codex.CodexOps
 import no.pradhan.agentview.nativeapp.codex.CodexState
 import no.pradhan.agentview.nativeapp.codex.PageAsk
@@ -23,16 +27,17 @@ import no.pradhan.agentview.nativeapp.codex.jobs.RoutinesPage
 import no.pradhan.agentview.nativeapp.codex.meetings.ALL_MEETINGS
 import no.pradhan.agentview.nativeapp.codex.meetings.FIND_ROUTES
 import no.pradhan.agentview.nativeapp.codex.meetings.FindLinks
+import no.pradhan.agentview.nativeapp.codex.meetings.FindMoves
 import no.pradhan.agentview.nativeapp.codex.meetings.FindPages
 import no.pradhan.agentview.nativeapp.codex.meetings.GoneMeeting
 import no.pradhan.agentview.nativeapp.codex.meetings.MeetingCtx
 import no.pradhan.agentview.nativeapp.codex.meetings.MeetingMoves
 import no.pradhan.agentview.nativeapp.codex.meetings.MeetingPage
 import no.pradhan.agentview.nativeapp.codex.meetings.MeetingRoutes
+import no.pradhan.agentview.nativeapp.codex.meetings.NotesPage
 import no.pradhan.agentview.nativeapp.codex.meetings.PersonDoes
 import no.pradhan.agentview.nativeapp.codex.meetings.PersonPage
 import no.pradhan.agentview.nativeapp.codex.meetings.SeriesPage
-import no.pradhan.agentview.nativeapp.codex.meetings.TO_APPROVE
 import no.pradhan.agentview.nativeapp.codex.meetings.after.AfterPage
 import no.pradhan.agentview.nativeapp.codex.meetings.after.AfterPart
 import no.pradhan.agentview.nativeapp.codex.meetings.after.MeetingPartPage
@@ -42,7 +47,9 @@ import no.pradhan.agentview.nativeapp.codex.meetings.after.partOf
 import no.pradhan.agentview.nativeapp.codex.meetings.after.partRoute
 import no.pradhan.agentview.nativeapp.codex.meetings.decidedOf
 import no.pradhan.agentview.nativeapp.codex.meetings.findTitle
+import no.pradhan.agentview.nativeapp.codex.meetings.isOwnNotes
 import no.pradhan.agentview.nativeapp.codex.meetings.meetings
+import no.pradhan.agentview.nativeapp.codex.meetings.rememberFindPage
 import no.pradhan.agentview.nativeapp.codex.needs.NEED_ROUTE
 import no.pradhan.agentview.nativeapp.codex.overview.saidOf
 import no.pradhan.agentview.nativeapp.codex.plan.On
@@ -106,8 +113,7 @@ internal fun meetingRoutes(push: (String) -> Unit) = MeetingRoutes(
     { push("meeting:${it.key}") },
     { push("meeting:${it.key}#notes") },
     { push("person:$it") },
-    { push(ALL_MEETINGS) },
-    { push(TO_APPROVE) }
+    { push(ALL_MEETINGS) }
 )
 
 @Composable
@@ -134,7 +140,6 @@ fun ExtraContent(
         { m, part -> push(partRoute(m, part)) },
         { push("person:$it") },
         { push("series:$it") },
-        links::ofSeries,
         onTask
     )
     val scope = rememberCoroutineScope()
@@ -144,17 +149,20 @@ fun ExtraContent(
         }
     }
     when {
-        route.startsWith(FIND_ROUTES) -> FindPages(route, hub, st, profile, now, links)
+        route.startsWith(FIND_ROUTES) -> {
+            val moves = FindMoves(onTask, { push("series:$it") }) { push(claimRoute(it)) }
+            FindPages(rememberFindPage(hub, st, profile, now, links), route, st, moves)
+        }
         route.startsWith("meeting:") -> {
             val m = st.meetings.firstOrNull { it.key == keyOf(wikiRoute) && !it.deleted }
             if (m == null) {
                 GoneMeeting(pop)
             } else {
-                MeetingRoute(MeetingCtx(hub, st, m, now, actions, ops, to), route, anchor) { push(wikiRoute) }
+                MeetingRoute(MeetingCtx(hub, st, m, now, actions, ops, to), route, anchor)
             }
         }
         route.startsWith("series:") ->
-            SeriesPage(st, key, now, actions.takeUnless { hub.readOnly }, to, links)
+            SeriesPage(rememberFindPage(hub, st, null, now, links), st, key, actions.takeUnless { hub.readOnly }, to)
         route == "review" -> ReviewListPage(
             st,
             profile,
@@ -218,16 +226,19 @@ fun ExtraContent(
     }
 }
 
-// A meeting that is over has its own page and those behind it. Once it has a summary its notes are one of them.
+// A meeting that is over, or that you said is, has its own page and those behind it. With a summary its notes are one
+// of them.
 @Composable
-private fun MeetingRoute(c: MeetingCtx, route: String, anchor: String?, onPage: () -> Unit) {
-    val over = isOver(c.m, c.now)
+private fun MeetingRoute(c: MeetingCtx, route: String, anchor: String?) {
+    var ended by rememberSaveable(c.m.key) { mutableStateOf(false) }
+    val over = ended || isOver(c.m, c.now)
     val notes = anchor == "notes"
     val part = partOf(route) ?: AfterPart.Notes.takeIf { notes && over && hasSummary(c.m) }
     when {
+        isOwnNotes(c.m) -> NotesPage(c)
         part != null -> MeetingPartPage(c, part, saidOf(route))
-        over -> AfterPage(c, notes, decidedOf(anchor))
-        else -> MeetingPage(c, onPage.takeIf { notes }, decidedOf(anchor))
+        over -> AfterPage(c, decidedOf(anchor))
+        else -> MeetingPage(c, notes) { ended = true }
     }
 }
 

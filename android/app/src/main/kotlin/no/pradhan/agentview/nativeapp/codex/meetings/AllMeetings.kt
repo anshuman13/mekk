@@ -1,6 +1,5 @@
 package no.pradhan.agentview.nativeapp.codex.meetings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,7 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -22,7 +21,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.Banner
 import io.github.anshuman13.tilework.Button
@@ -32,32 +30,33 @@ import io.github.anshuman13.tilework.ChoiceRow
 import io.github.anshuman13.tilework.EmptyState
 import io.github.anshuman13.tilework.HintLine
 import io.github.anshuman13.tilework.SearchField
-import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Sheet
 import io.github.anshuman13.tilework.Status
-import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
-import io.github.anshuman13.tilework.Type
-import io.github.anshuman13.tilework.palette
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import no.pradhan.agentview.nativeapp.app.hub.Hub
+import no.pradhan.agentview.nativeapp.app.hub.answer
 import no.pradhan.agentview.nativeapp.codex.bolded
-import no.pradhan.agentview.nativeapp.codex.firstName
+import no.pradhan.agentview.nativeapp.codex.jobs.of
 import no.pradhan.agentview.nativeapp.codex.meetingTitle
 import no.pradhan.agentview.nativeapp.codex.overview.Spot
-import no.pradhan.agentview.nativeapp.codex.overview.SpotLine
+import no.pradhan.agentview.nativeapp.codex.overview.asked
 import no.pradhan.agentview.nativeapp.codex.overview.saidRoute
 import no.pradhan.agentview.nativeapp.codex.search.parseQuery
 import no.pradhan.agentview.nativeapp.codex.sheets.MonthDays
 import no.pradhan.agentview.nativeapp.codex.sheets.localDay
 import no.pradhan.agentview.nativeapp.net.attempt
+import no.pradhan.agentview.nativeapp.sessions.all.found
+import no.pradhan.agentview.nativeapp.travel.today
+import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.loadErrorText
 import no.pradhan.agentview.nativeapp.ui.rememberSettled
 import java.time.LocalDate
 import java.time.YearMonth
-import no.pradhan.agentview.nativeapp.codex.Row as Meeting
 
-// All meetings: one search over the names, the people and the words that were said, one filter, and the months with the
-// newest two open. A meeting that was found by what was said opens the page with those lines.
+// Earlier: one search over the names, the people and the words that were said, one filter, and the months with the
+// newest two open. A meeting that was found by what was said opens at those words.
 
 private const val SEARCH_SETTLE_MS = 300L
 
@@ -143,8 +142,8 @@ private fun FoundList(p: FindPage, asked: Asked, onAll: (keepWords: Boolean) -> 
     LazyColumn(modifier.fillMaxWidth(), list, contentPadding = PaddingValues(bottom = Tokens.sp16)) {
         val failed = asked.heard?.failed
         if (failed != null) item(key = "failed") { Unheard(failed) { p.hub.shell.heard.value = null } }
-        monthRows(months, open, { it.key }, { SectionHeader(it) }, { open++ }) { m ->
-            HeldRow(m, meetingTitle(m), p.links::notes) { p.links.meeting(m) }
+        monthRows(months, open, { it.key }, { GroupName(it, first = it == months[0].label) }, { open++ }) { m ->
+            HeldRow(m, heldLine(m, p.items), p)
         }
         items(found, key = { "found-${it.meeting.key}" }) { FoundRow(it, asked.words, p) }
         when {
@@ -160,7 +159,7 @@ private fun FoundRow(f: FoundMeeting, words: String, p: FindPage) {
     val said = f.why is Why.Said
     val line = bolded(f.why.line, if (f.why is Why.Name) "" else words)
     TwoLines(f.meeting, meetingTitle(f.meeting), line, p.now, p.links::notes) {
-        if (said) p.links.said(f.meeting) else p.links.meeting(f.meeting)
+        if (said) p.links.push(saidRoute(f.meeting.key, words)) else p.links.meeting(f.meeting)
     }
 }
 
@@ -252,43 +251,4 @@ private fun DatesSheet(now: Long, onPick: (HeldFilter) -> Unit, onDismiss: () ->
             if (from == null) first = day else onPick(HeldFilter.Dates(minOf(from, day), maxOf(from, day)))
         }
     }
-}
-
-// The place in a meeting where the words were said.
-@Composable
-internal fun SaidPage(hub: Hub, m: Meeting?, now: Long, links: FindLinks) {
-    if (m == null) return GonePage(links.pop)
-    val heard by hub.shell.heard.collectAsStateWithLifecycle()
-    val spot = heard?.spots?.get(m.key)
-    val words = heard?.ask?.words.orEmpty()
-    val day = m.startsAt?.let { longDay(it, now) }.orEmpty()
-    val under = if (spot == null) day else "$day, where \"$words\" was mentioned"
-    TitledPage(
-        meetingTitle(m),
-        under,
-        links.pop,
-        "Open the meeting" to { links.push(saidRoute(m.key, words)) }
-    ) {
-        spot?.lines?.forEachIndexed { i, l ->
-            item(key = "line-$i") { SaidLine(l, words.takeIf { i == spot.at }) }
-        }
-    }
-}
-
-// marks is the words of the search on the line that has them.
-@Composable
-private fun SaidLine(line: SpotLine, marks: String?) = Row(
-    Modifier.fillMaxWidth().then(if (marks != null) Modifier.background(palette.selected) else Modifier)
-        .padding(horizontal = Tokens.listPad, vertical = Tokens.sp4),
-    Arrangement.spacedBy(Tokens.sp6)
-) {
-    if (line.who.isNotEmpty()) {
-        Text(
-            firstName(line.who),
-            Modifier.width(Tokens.rowStateW),
-            style = Type.body.copy(fontWeight = FontWeight.Medium),
-            color = palette.fg
-        )
-    }
-    Text(bolded(line.text, marks.orEmpty()), Modifier.weight(1f), style = Type.body, color = palette.fg)
 }

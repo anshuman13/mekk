@@ -1,6 +1,6 @@
 package no.pradhan.agentview.nativeapp.codex.meetings
 
-import no.pradhan.agentview.nativeapp.codex.HOUR_MS
+import kotlinx.coroutines.flow.mapNotNull
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.firstName
 import no.pradhan.agentview.nativeapp.codex.tasks.taskTitle
@@ -76,21 +76,6 @@ fun cardWait(w: Waits): String? {
         else -> null
     }
 }
-
-// The hub records a calendar meeting with other people. It can from an hour before the start until the end.
-private fun recordsSoon(m: Row, now: Long): Boolean {
-    val start = m.startsAt ?: return false
-    return m.id.startsWith("cal:") && !isSolo(m) && now in (start - HOUR_MS) until (m.endsAt ?: start)
-}
-
-// The room whose microphone the page asks about, null when it does not ask: only while recording is possible in the
-// next hour, not answered yet, and in a room this meeting or an earlier one of its series was recorded in.
-fun roomToAsk(m: Row, meetings: List<Row>, now: Long): String? =
-    if (m.long("room_me") != null || !recordsSoon(m, now)) {
-        null
-    } else {
-        (listOf(m) + seriesOf(meetings, m)).firstNotNullOfOrNull { it.str("room")?.ifBlank { null } }
-    }
 
 // Once it is over the answer is in the More menu, and reads the transcript again.
 fun roomLeftOpen(m: Row, now: Long): Boolean =

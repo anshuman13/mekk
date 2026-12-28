@@ -1,5 +1,7 @@
 package no.pradhan.agentview.nativeapp.codex.meetings
 
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import no.pradhan.agentview.nativeapp.codex.Row
 
 // Checked by shared/fixtures/meeting-fold.json.

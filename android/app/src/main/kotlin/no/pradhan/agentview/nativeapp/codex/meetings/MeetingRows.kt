@@ -1,6 +1,7 @@
 package no.pradhan.agentview.nativeapp.codex.meetings
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -14,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.ButtonRow
 import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.MenuItem
 import io.github.anshuman13.tilework.Panel
@@ -22,54 +22,58 @@ import io.github.anshuman13.tilework.SwipeAction
 import io.github.anshuman13.tilework.Text
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.Type
-import io.github.anshuman13.tilework.WithinPadding
+import io.github.anshuman13.tilework.color
 import io.github.anshuman13.tilework.palette
+import io.github.anshuman13.tilework.plural
 import io.github.anshuman13.tilework.rememberCopyText
 import io.github.anshuman13.tilework.stateLine
+import kotlinx.coroutines.flow.mapNotNull
 import no.pradhan.agentview.nativeapp.codex.Row
 import no.pradhan.agentview.nativeapp.codex.clock
-import no.pradhan.agentview.nativeapp.codex.dayLabel
 import no.pradhan.agentview.nativeapp.codex.daysFrom
 import no.pradhan.agentview.nativeapp.codex.meetingTitle
+import no.pradhan.agentview.nativeapp.codex.meetings.after.hasSummary
+import no.pradhan.agentview.nativeapp.codex.meetings.after.toApprove
+import no.pradhan.agentview.nativeapp.codex.needs.decisionsOf
+import no.pradhan.agentview.nativeapp.codex.overview.actionsOf
 import no.pradhan.agentview.nativeapp.codex.overview.allDay
+import no.pradhan.agentview.nativeapp.sessions.waits
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.RowLead
+import androidx.compose.foundation.layout.Row as LineRow
 
 // The rows of the Meetings pages.
 
-// The meeting that is on or comes next. A tap opens it, Prepare starts a chat that gets you ready, Join opens its call
-// on the day of the meeting.
+// The meeting that is on or comes next. A tap opens it, Get ready asks Mordin to prepare you, Join opens its call on
+// the day of the meeting.
 @Composable
 internal fun NextMeeting(m: Row, now: Long, wait: String?, onPrepare: () -> Unit, onOpen: () -> Unit) {
     val uri = LocalUriHandler.current
     val link = joinLink(m).takeIf { daysFrom(m.startsAt ?: now, now) <= 0 }
-    Box(Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp2)) {
+    Box(Modifier.padding(horizontal = Tokens.sp6, vertical = Tokens.sp2)) {
         Panel(Modifier.clip(RoundedCornerShape(Tokens.radiusLg)).clickable(onClick = onOpen)) {
             Column {
-                Text(meetingTitle(m), style = Type.headline, color = palette.fg)
-                Text(aheadLine(m, now), style = Type.meta, color = palette.fgMuted)
+                Text(aheadLine(m, now), style = Type.subheadline, color = palette.fgMuted)
+                Text(meetingTitle(m), style = Type.headline, color = palette.fgStrong)
+                if (wait != null) Text(wait, style = Type.body, color = palette.fgMuted)
             }
-            if (wait != null) Text(wait, style = Type.body, color = palette.fg)
-            WithinPadding {
-                ButtonRow {
-                    Button("Prepare", onPrepare, Modifier.weight(1f))
-                    if (link != null) {
-                        Button("Join", { uri.openUri(link) }, Modifier.weight(1f), ButtonVariant.Filled)
-                    }
-                }
+            LineRow(horizontalArrangement = Arrangement.spacedBy(Tokens.sp4)) {
+                Button("Get ready", onPrepare, variant = ButtonVariant.Raised)
+                if (link != null) Button("Join", { uri.openUri(link) }, variant = ButtonVariant.Filled)
             }
         }
     }
 }
 
-// A meeting with its time at the left and one thing about it. A long press has its notes and its calendar page.
+// A meeting with its people and its time. A long press has its notes and its calendar page.
 @Composable
 internal fun MeetingRow(m: Row, line: String?, onNotes: (Row) -> Unit, onOpen: () -> Unit) {
     ItemRow(
         meetingTitle(m),
         onOpen,
-        RowLead.Time(if (allDay(m)) "" else m.startsAt?.let(::clock).orEmpty()),
+        RowLead.Icon("calendar"),
         line = line,
+        time = if (allDay(m)) "All day" else m.startsAt?.let(::clock),
         menu = { close -> HeldMenu(m, onNotes, close) }
     )
 }
@@ -90,14 +94,33 @@ private fun HeldMenu(m: Row, onNotes: (Row) -> Unit, onClose: () -> Unit) {
     }
 }
 
-// A meeting of a list by month, with its day at the left; the month's heading has the year.
+// "Today 08:30", else its day.
+internal fun heldTime(m: Row, now: Long): String? = m.startsAt?.let {
+    if (daysFrom(it, now) == 0L) "Today ${clock(it)}" else shortDay(it, now)
+}
+
+// What came out of a meeting: "3 tasks to approve, 2 decisions", or that there is no summary.
+internal fun heldLine(m: Row, items: List<Row>): String? {
+    val waits = toApprove(actionsOf(items, m)).size
+    val decided = decisionsOf(m).size
+    val none = !hasSummary(m) && m.id.startsWith("cal:") && !isEvent(m)
+    val parts = listOfNotNull(
+        "${plural(waits, "task")} to approve".takeIf { waits > 0 },
+        plural(decided, "decision").takeIf { decided > 0 },
+        "No summary".takeIf { none }
+    )
+    return parts.joinToString(", ").ifEmpty { null }
+}
+
+// A meeting that was held, with what came out of it.
 @Composable
-internal fun HeldRow(m: Row, title: String, onNotes: (Row) -> Unit, onOpen: () -> Unit) = ItemRow(
-    title,
-    onOpen,
-    RowLead.Time(m.startsAt?.let(::dayLabel).orEmpty()),
-    lined = true,
-    menu = { close -> HeldMenu(m, onNotes, close) }
+internal fun HeldRow(m: Row, line: String?, p: FindPage) = ItemRow(
+    meetingTitle(m),
+    { p.links.meeting(m) },
+    RowLead.Icon("calendar"),
+    line = line,
+    time = heldTime(m, p.now),
+    menu = { close -> HeldMenu(m, p.links::notes, close) }
 )
 
 // A meeting that was found, with why under it and its day at the right.
@@ -112,10 +135,9 @@ internal fun TwoLines(
 ) = ItemRow(
     title,
     onOpen,
-    RowLead.None,
+    RowLead.Icon("calendar"),
     line = line,
-    time = m.startsAt?.let { shortDay(it, now) },
-    lined = true,
+    time = heldTime(m, now),
     menu = { close -> HeldMenu(m, onNotes, close) }
 )
 
@@ -128,8 +150,9 @@ internal fun RoutineRow(rows: List<Row>, row: @Composable (Row) -> Unit) {
         ItemRow(
             foldLabel(rows.size),
             { open = !open },
-            RowLead.Time(rows.mapNotNull { it.startsAt }.minOrNull()?.let(::clock).orEmpty()),
-            line = titles
+            RowLead.Icon(if (open) "chevron-down" else "chevron-right"),
+            line = titles,
+            time = rows.mapNotNull { it.startsAt }.minOrNull()?.let(::clock)
         )
         if (open) rows.forEach { row(it) }
     }
@@ -144,7 +167,7 @@ internal fun QuestionRow(
     lead: RowLead = RowLead.Blank,
     onResolve: (Question) -> Unit
 ) {
-    val resolve = SwipeAction("Resolve", "check") { onResolve(q) }
+    val resolve = SwipeAction("It is answered", "check") { onResolve(q) }
     ItemRow(
         q.text,
         { onOpen(q.meeting) },
@@ -165,7 +188,7 @@ internal fun QuestionRow(
 internal fun NudgeRow(g: Waiting, onPerson: (String) -> Unit) {
     val copyText = rememberCopyText()
     val uri = LocalUriHandler.current
-    val nudge = SwipeAction("Copy nudge", "copy") { copyText(nudgeText(g), "Nudge") }
+    val nudge = SwipeAction("Copy a friendly reminder", "copy") { copyText(nudgeText(g), "Reminder") }
     val what = g.rows.joinToString(", ") { it.title }
     ItemRow(
         g.name,

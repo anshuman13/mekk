@@ -32,11 +32,6 @@ pub fn notes_template_text(key: &str) -> String {
     notes_template(key).map_or_else(String::new, |t| t.2.iter().map(|h| format!("## {h}\n\n")).collect())
 }
 
-// The caret in UTF-16 units, as web's `notesTemplateCaret`.
-pub fn notes_template_caret(key: &str) -> usize {
-    notes_template(key).map_or(0, |t| format!("## {}\n", t.2[0]).encode_utf16().count())
-}
-
 pub fn series_key(m: &Row) -> String {
     let title = series_title(text(m, "title"));
     format!(
