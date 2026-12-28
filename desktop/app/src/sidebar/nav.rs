@@ -22,12 +22,12 @@ pub(super) const MORDIN: [(&str, Page); 5] = [
     ("home", Page::Home),
     ("pass", Page::Tasks),
     ("calendar", Page::Meetings),
-    ("stack", Page::Board),
+    ("comment", Page::Summary),
     ("cube", Page::Projects),
 ];
 // Behind More.
 const MORE: [(&str, Page); 6] = [
-    ("comment", Page::Summary),
+    ("stack", Page::Board),
     ("book", Page::Wiki),
     ("sync", Page::Jobs),
     ("lightbulb", Page::Memory),

@@ -12,7 +12,7 @@ footer has the way to the chat. The parts, their places and their sizes follow L
   (`shell/tabs.rs`) has a page or a session, with its own Back and Forward. A right-click has Pin, Duplicate, Reopen, Close,
   Close others and Close after. A pinned one stands first as an icon and stays when others close
 - **Sidebar** (244px, `sidebar/`; drag its edge for 200 to 420px, which stays after a restart): Mekk with its menu (Settings, Usage, Switch Mac), search and New session. Then Needs you, Pull requests
-  and All sessions, the section **Mordin** (Home, Tasks, Meetings, Board, Projects, and under More Slack, the Library, Routines, Memory, Finance
+  and All sessions, the section **Mordin** (Home, Tasks, Meetings, Slack, Projects, and under More the Board, the Library, Routines, Memory, Finance
   and Travel) and the section **Sessions**. At the foot are the app's update, when there is one, and Help, which opens the palette. Up and Down move
   over the rows, Enter opens. Both sections fold and stay so after a restart. ⌘B closes the sidebar
 - **Sessions** by project (`groups` in `sidebar/projects.rs`): pinned ones first, then stopped ones, then the newest. A sign at the right says
