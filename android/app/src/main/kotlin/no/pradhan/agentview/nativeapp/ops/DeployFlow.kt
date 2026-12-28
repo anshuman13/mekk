@@ -54,6 +54,10 @@ class DeployFlow(internal val hub: Hub, private val chat: String, val app: Strin
     // Why the last press did nothing, until the next one.
     var refused by mutableStateOf<String?>(null)
         private set
+
+    // The place where no version was put back, which can be asked again.
+    var notBack by mutableStateOf<String?>(null)
+        private set
     var ask by mutableStateOf<DeployAsk?>(null)
     private var sent by mutableIntStateOf(0)
     internal var turn by mutableIntStateOf(0)
@@ -91,8 +95,14 @@ class DeployFlow(internal val hub: Hub, private val chat: String, val app: Strin
         kept.status = status
     }
 
-    fun refresh() {
+    // A press takes away why the last one did nothing.
+    private fun press() {
         refused = null
+        notBack = null
+    }
+
+    fun refresh() {
+        press()
         reload()
     }
 
@@ -105,7 +115,7 @@ class DeployFlow(internal val hub: Hub, private val chat: String, val app: Strin
     // Asks the server what would go out, main when `ref` is empty, and then the user.
     fun look(env: DeployEnv, ref: String = "") {
         val s = status?.takeIf { idle } ?: return
-        refused = null
+        press()
         doing = "Asking GitHub what goes out…"
         scope.launch {
             val got = attempt { hub.deployVersion(s.app, env.name, ref, s.head.sha) }
@@ -121,14 +131,14 @@ class DeployFlow(internal val hub: Hub, private val chat: String, val app: Strin
     fun askPutBack(env: DeployEnv, now: Long) {
         val s = status?.takeIf { idle } ?: return
         val to = env.rollbackTo?.sha.orEmpty()
-        refused = null
+        press()
         val question = "${putBackLabel(env, now)} on ${env.words}?"
         ask = DeployAsk(question, putBackDetail(env, now), "Put it back", careful = true) {
-            send { hub.rollbackDeploy(s.app, env.name, to, it) }
+            send(back = env.name) { hub.rollbackDeploy(s.app, env.name, to, it) }
         }
     }
 
-    private fun send(start: (done: (Boolean, String?) -> Unit) -> Unit) {
+    private fun send(back: String? = null, start: (done: (Boolean, String?) -> Unit) -> Unit) {
         if (doing != null) return
         doing = SENDING
         start { ok, why ->
@@ -137,7 +147,8 @@ class DeployFlow(internal val hub: Hub, private val chat: String, val app: Strin
                 sent = AFTER_SEND
                 reload()
             } else if (why != null) {
-                refuse(why)
+                notBack = back
+                refuse(if (back != null) "$NOT_BACK ${why.removePrefix(NOT_BACK).trim()}" else why)
             }
         }
     }
@@ -145,7 +156,7 @@ class DeployFlow(internal val hub: Hub, private val chat: String, val app: Strin
     // A chat to repair the failed checks, in a folder of its own. What to ask waits in its box.
     fun fix() {
         val s = status?.takeIf { idle } ?: return
-        refused = null
+        press()
         doing = "Making a folder for the fix…"
         hub.fixMain(s.app) { chat ->
             doing = null
@@ -160,6 +171,7 @@ class DeployFlow(internal val hub: Hub, private val chat: String, val app: Strin
 
     private companion object {
         const val SENDING = "Sending…"
+        const val NOT_BACK = "Nothing was put back."
     }
 }
 

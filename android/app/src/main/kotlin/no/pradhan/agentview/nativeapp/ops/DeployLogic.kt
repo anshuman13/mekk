@@ -16,11 +16,11 @@ private const val NO_FILE = " has no deploy app"
 // The project of a refusal that says it has no deploy file.
 fun withoutDeployFile(error: String) = error.takeIf { NO_FILE in it }?.substringBefore(NO_FILE)
 
-private fun millis(iso: String) = isoMillis(iso).takeIf { it > 0 }
+internal fun millis(iso: String) = isoMillis(iso).takeIf { it > 0 }
 
-private fun capital(s: String) = s.replaceFirstChar { it.uppercase() }
+internal fun capital(s: String) = s.replaceFirstChar { it.uppercase() }
 
-private fun joined(by: String, vararg parts: String?) = parts.filterNot { it.isNullOrEmpty() }.joinToString(by)
+internal fun joined(by: String, vararg parts: String?) = parts.filterNot { it.isNullOrEmpty() }.joinToString(by)
 
 // "today", "yesterday", "Monday" and "6 January".
 fun dayWord(at: Long, now: Long): String {
@@ -40,11 +40,11 @@ private fun firstOut(env: DeployEnv, d: DeployRecord): Long? =
     (env.history.filter { it.sha == d.sha && it.state !in NOT_OUT } + d).mapNotNull { millis(it.at) }.minOrNull()
 
 // A branch other than main runs there.
-private fun branchOn(env: DeployEnv, d: DeployRecord, main: String) =
+internal fun branchOn(env: DeployEnv, d: DeployRecord, main: String) =
     d.branch.takeIf { !env.production && it.isNotEmpty() && it != main }
 
 // "version of 6 January", with the time where another version is of the same day.
-private fun versionOf(env: DeployEnv, d: DeployRecord, all: List<DeployEnv>, main: String, now: Long): String {
+internal fun versionOf(env: DeployEnv, d: DeployRecord, all: List<DeployEnv>, main: String, now: Long): String {
     val at = firstOut(env, d) ?: return "version of an unknown day"
     val others = all.mapNotNull { e -> e.deployed?.let { e to it } } + listOfNotNull(env.rollbackTo?.let { env to it })
     val versions = others.filter { (e, o) -> o.sha != d.sha && branchOn(e, o, main) == null }
@@ -55,7 +55,7 @@ private fun versionOf(env: DeployEnv, d: DeployRecord, all: List<DeployEnv>, mai
 
 private fun since(d: DeployRecord, now: Long) = millis(d.at)?.let { "since ${dayWord(it, now)}" }
 
-private fun sender(by: String, mine: Boolean) = if (mine) "you" else by.ifEmpty { null }
+internal fun sender(by: String, mine: Boolean) = if (mine) "you" else by.ifEmpty { null }
 
 // What runs at a place, for its row.
 fun runsAt(env: DeployEnv, all: List<DeployEnv>, main: String, now: Long): String {
@@ -97,7 +97,7 @@ private fun stillText(env: DeployEnv, all: List<DeployEnv>, main: String, now: L
     if (env.production) "Customers still have $what." else "${env.place} still has $what."
 }
 
-private fun failedTitle(env: DeployEnv, f: DeployFailed) = when {
+internal fun failedTitle(env: DeployEnv, f: DeployFailed) = when {
     f.silent -> "No word from the deploy to ${env.words}"
     env.failures > 1 -> "The last ${env.failures} deploys to ${env.words} failed"
     else -> "The deploy to ${env.words} failed"
@@ -122,10 +122,6 @@ fun failedHead(env: DeployEnv, f: DeployFailed, all: List<DeployEnv>, main: Stri
     val said = how.ifEmpty { null }?.let { "$it." }
     return failedTitle(env, f) to joined(" ", said, none, stillText(env, all, main, now))
 }
-
-// The same on the first page, where the reason is one press away.
-fun failedLine(env: DeployEnv, f: DeployFailed, all: List<DeployEnv>, main: String, now: Long) =
-    joined(" ", "${failedTitle(env, f)}.", stillText(env, all, main, now))
 
 // "09:46  App failed", one line for each thing the service said.
 fun deployLog(f: DeployFailed) = f.lines.joinToString("\n") { joined("  ", millis(it.at)?.let(::clock), it.text) }
@@ -172,29 +168,3 @@ fun asOfText(at: String, now: Long): String {
     val from = millis(at)?.let { t -> dayWord(t, now).let { if (it == "today") clock(t) else "$it at ${clock(t)}" } }
     return "GitHub does not answer." + from?.let { " This is from $it." }.orEmpty()
 }
-
-// "Put back 6 January", with the time where the version that runs now is of the same day.
-fun putBack(to: Long, runs: Long, now: Long) =
-    "Put back ${longDate(to, now)}" + if (dayStart(to) == dayStart(runs)) " ${clock(to)}" else ""
-
-// Null when no earlier version is left.
-fun putBackLabel(env: DeployEnv, now: Long): String? {
-    val (to, runs) = env.rollbackTo to env.deployed
-    return if (to == null || runs == null) null else putBack(isoMillis(to.at), isoMillis(runs.at), now)
-}
-
-// Which versions are left out because they were taken back, for the question.
-fun leftOut(skipped: List<Long>, now: Long) = when (skipped.size) {
-    0 -> ""
-    1 -> "The version of ${longDate(skipped[0], now)} was taken back once, so it is left out."
-    else -> "${skipped.size} versions were taken back once, so they are left out."
-}
-
-fun putBackDetail(env: DeployEnv, now: Long): String {
-    val out = leftOut(env.skipped.map(::isoMillis), now)
-    return joined("\n\n", leavingText(env), out)
-}
-
-// Only main goes there and no version is left to put back.
-fun firstVersion(s: DeployStatus, env: DeployEnv) =
-    !s.stuck && takesOnlyMain(env) && env.deployed != null && env.rollbackTo == null

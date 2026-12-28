@@ -184,3 +184,6 @@ fun rollbackBody(app: String, env: String, sha: String) = buildJsonObject {
 }.toString()
 
 fun fixMainBody(app: String) = buildJsonObject { put("app", app) }.toString()
+
+// A version that ran at a place. now: it runs there; back: it is the one that can be put back.
+data class DeployVersionRow(val sha: String, val at: String, val by: String, val now: Boolean, val back: Boolean)

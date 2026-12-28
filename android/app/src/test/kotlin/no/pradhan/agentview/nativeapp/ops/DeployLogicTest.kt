@@ -92,12 +92,29 @@ class DeployLogicTest {
             val env = place.copy(failures = c["failures"]?.jsonPrimitive?.int ?: 1)
             val f = read<DeployFailed>(c.getValue("failed"))
             assertEquals(c.text("name"), c.text("title") to c.text("under"), failedHead(env, f, all, main, now))
-            assertEquals(c.text("name"), c.text("line"), failedLine(env, f, all, main, now))
+            c["ask"]?.let { assertEquals(it.jsonPrimitive.content, failedAsk(env, f)) }
         }
         for (c in fx.list("taken").map { it.jsonObject }) assertEquals(c.text("expected"), takenText(read(c), now))
         for (c in fx.list("leaving").map { it.jsonObject }) {
             assertEquals(c.text("expected"), leavingText(DeployEnv(leaves = read(c.getValue("leaves")))))
         }
+    }
+
+    @Test fun versionsSharedCases() {
+        codexZone = ZoneId.of("Europe/Oslo")
+        val fx = goingLive()
+        val (now, main) = isoMillis(fx.text("now")) to fx.text("main")
+        val c = fx.getValue("versions").jsonObject
+        val env = read<DeployEnv>(c.getValue("env"))
+        assertEquals(c.text("short"), runsShort(env, main, now))
+        val want = c.list("expected").map { it.jsonObject }.map { v ->
+            listOf(v.text("when"), v.text("by"), v.text("now"), v.text("back"))
+        }
+        val got = versionsAt(env, main, now).map { listOf(it.at, it.by, "${it.now}", "${it.back}") }
+        assertEquals(want, got)
+        val ask = fx.getValue("takenAsk").jsonObject
+        val taken = DeployTaken(changes = (ask["changes"] as JsonArray).map { DeployChange(it.jsonPrimitive.content) })
+        assertEquals(ask.text("expected"), takenAsk(DeployEnv(words = ask.text("words")), taken))
     }
 
     @Test fun deployAnywaySharedCases() {

@@ -1,5 +1,6 @@
 package no.pradhan.agentview.nativeapp.ops
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,27 +20,29 @@ import io.github.anshuman13.tilework.HintLine
 import io.github.anshuman13.tilework.ListRow
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.MenuItem
-import io.github.anshuman13.tilework.MoreButton
-import io.github.anshuman13.tilework.PageHeader
+import io.github.anshuman13.tilework.RowTime
 import io.github.anshuman13.tilework.SearchField
-import io.github.anshuman13.tilework.SectionHeader
 import io.github.anshuman13.tilework.Tokens
 import no.pradhan.agentview.nativeapp.app.TellPage
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.deployBranches
 import no.pradhan.agentview.nativeapp.app.pageText
+import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.ItemRow
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
 import no.pradhan.agentview.nativeapp.ui.Loaded
-import no.pradhan.agentview.nativeapp.ui.NamedPress
 import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.PageBody
+import no.pradhan.agentview.nativeapp.ui.PageLine
+import no.pradhan.agentview.nativeapp.ui.RoundMore
 import no.pradhan.agentview.nativeapp.ui.RowLead
+import no.pradhan.agentview.nativeapp.ui.Stage
+import no.pradhan.agentview.nativeapp.ui.StageMark
+import no.pradhan.agentview.nativeapp.ui.WhereHeader
 import no.pradhan.agentview.nativeapp.ui.openLink
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 import no.pradhan.agentview.nativeapp.ui.rememberSettled
 import no.pradhan.agentview.nativeapp.ui.select
-import no.pradhan.agentview.nativeapp.workspace.Chevron
-import no.pradhan.agentview.nativeapp.workspace.StepWords
 
 // The page of one place: what runs there or is on its way, and the branches that can go there.
 @Composable
@@ -51,23 +54,27 @@ internal fun PlaceScreen(hub: Hub, name: String, onBack: () -> Unit) {
     val env = s?.envs?.firstOrNull { it.name == name }
     TellPage { placeText(s, env) }
     Column(Modifier.fillMaxSize()) {
-        PageHeader(env?.place ?: GOING_LIVE, onBack = onBack) {
-            if (env != null) PlaceMenu(s, env)
-        }
-        PageBody {
-            val finder = if (env != null && takesBranches(s, env)) rememberFinder(hub, chat, s.app) else null
-            LazyColumn(Modifier.fillMaxSize()) {
-                deployNews(hub, flow)
-                if (env != null) {
-                    placeRows(flow, s, env, finder)
-                } else if (s != null) {
-                    item { EmptyState("The deploy file has no such place", small = false) }
-                }
-                item { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
+        WhereHeader("rocket", GOING_LIVE, onBack) { if (env != null) PlaceMenu(s, env) }
+        Box(Modifier.weight(1f)) {
+            PageBody {
+                val finder = if (env != null && takesBranches(s, env)) rememberFinder(hub, chat, s.app) else null
+                LazyColumn(Modifier.fillMaxSize()) { placePage(flow, s, env, finder) }
             }
         }
+        if (env != null && env.running == null) PressFoot(hub, placePresses(flow, s, env, openLink()))
     }
     DeployQuestion(flow)
+}
+
+private fun LazyListScope.placePage(flow: DeployFlow, s: DeployStatus?, env: DeployEnv?, finder: Finder?) {
+    if (s != null && env != null) item(key = "place") { PlaceWords(flow, s, env) }
+    deployNews(flow)
+    if (s != null && env != null) {
+        placeRows(flow, s, env, finder)
+    } else if (s != null) {
+        item(key = "gone") { EmptyState("The deploy file has no such place", small = false) }
+    }
+    item(key = "end") { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
 }
 
 // The app that Going live showed; after a new start of Mekk the one in the name of the environment.
@@ -91,30 +98,41 @@ private fun takesBranches(s: DeployStatus, env: DeployEnv) =
     !s.stuck && env.running == null && !takesOnlyMain(env)
 
 private fun LazyListScope.placeRows(flow: DeployFlow, s: DeployStatus, env: DeployEnv, finder: Finder?) {
-    if (env.running != null) {
-        runningRows(env.running)
-        return
-    }
-    item(key = "place") { PlaceWords(flow, s, env) }
+    if (env.running != null) return stepRows(env.running)
     val now = System.currentTimeMillis()
-    val failed = env.failed
-    if (failed != null) {
-        if (failed.lines.isNotEmpty()) item(key = "lines") { LogLines(deployLog(failed)) }
-    } else {
-        items(env.taken?.changes.orEmpty()) { ListRow(it.title, changeLine(it, now)) }
+    val taken = env.taken?.changes.orEmpty()
+    if (env.failed != null) {
+        failedRows(env.failed)
+    } else if (taken.isNotEmpty()) {
+        item(key = "taken") { GroupName("Taken back", first = true) }
+        items(taken) { ChangeRow(it, now) }
+    }
+    finder?.let { branchRows(flow, env, it) }
+    val versions = versionsAt(env, s.head.branch, now)
+    if (versions.isNotEmpty()) item(key = "versions") { GroupName("Versions", first = false) }
+    items(versions, key = { "version-${it.sha}" }) { v ->
+        val back = { flow.askPutBack(env, System.currentTimeMillis()) }
+        VersionRow(v, back.takeIf { v.back && !s.stuck && flow.idle })
     }
     if (firstVersion(s, env)) {
         item(key = "first") { HintLine("There is no earlier version to put back.") }
     }
-    finder?.let { branchRows(flow, env, it) }
 }
+
+@Composable
+private fun VersionRow(v: DeployVersionRow, onBack: (() -> Unit)?) = ListRow(
+    v.at,
+    leading = { if (v.now) StageMark(Stage.Done, desc = "Runs there now") else RowIcon("history") },
+    trailing = { RowTime(v.by) },
+    onClick = onBack
+)
 
 @Composable
 private fun PlaceMenu(s: DeployStatus, env: DeployEnv) {
     val link = openLink()
     val log = env.failed?.url.orEmpty()
     if (log.isEmpty() && s.serviceUrl.isEmpty()) return
-    MoreButton { close ->
+    RoundMore { close ->
         if (log.isNotEmpty()) {
             MenuItem("Open the log", "output", {
                 close()
@@ -134,30 +152,30 @@ private fun placeTitle(s: DeployStatus, env: DeployEnv, now: Long): Pair<String,
 
 @Composable
 private fun PlaceWords(flow: DeployFlow, s: DeployStatus, env: DeployEnv) {
-    val link = openLink()
     val now = System.currentTimeMillis()
-    val (title, under) = placeTitle(s, env, now)
-    // Production gets it from the first page, with what goes out and how its checks went.
-    val sends = !env.production && env.defaultBranchOnly && !s.stuck && !isOut(env, s.head.sha)
-    val opens = env.address.isNotEmpty() && env.deployed != null
-    val back = putBackLabel(env, now).takeIf { !s.stuck }
-    // Without a reason the log is all there is to go by.
-    val log = env.failed?.takeIf(::noReason)?.url.orEmpty()
-    val main = when {
-        sends -> NamedPress("Deploy to ${env.words}") { flow.look(env) }
-        log.isNotEmpty() -> NamedPress("Open the log") { link(log) }
-        else -> null
+    val (title, under) = env.running?.let { it.title to startedText(it, now) } ?: placeTitle(s, env, now)
+    PageLine(env.place)
+    LargeTitle(title)
+    (flow.said ?: under.ifEmpty { null })?.let { PageLine(it, Modifier.padding(bottom = Tokens.sp4)) }
+}
+
+// What can be done with the place. Nothing goes there without the question that follows.
+private fun placePresses(flow: DeployFlow, s: DeployStatus, env: DeployEnv, link: (String) -> Unit) = buildList {
+    if (env.address.isNotEmpty() && env.deployed != null) {
+        add(Press("Open ${env.words}", false, true) { link(env.address) })
     }
-    StepWords(
-        title,
-        flow.said ?: under.ifEmpty { null },
-        main,
-        listOfNotNull(
-            if (opens) NamedPress("Open ${env.words}", "link-external") { link(env.address) } else null,
-            back?.let { NamedPress(it, "history") { flow.askPutBack(env, System.currentTimeMillis()) } }
-        ),
-        enabled = flow.idle
-    )
+    if (!s.stuck) sendPress(flow, s, env)?.let(::add)
+    if (env.taken != null) add(askPress(flow.hub, "Find the cause", takenAsk(env, env.taken)))
+    // After a version was put back the one before that is in its row.
+    val back = putBackLabel(env, System.currentTimeMillis()).takeIf { !s.stuck && env.taken == null }
+    if (back != null) add(Press(back, false, flow.idle) { flow.askPutBack(env, System.currentTimeMillis()) })
+}
+
+// Production gets it from the first page, with what goes out and how its checks went.
+private fun sendPress(flow: DeployFlow, s: DeployStatus, env: DeployEnv) = when {
+    env.taken != null -> Press("Send them again", false, flow.idle) { flow.look(env) }
+    env.production || !env.defaultBranchOnly || isOut(env, s.head.sha) -> null
+    else -> Press("Deploy to ${env.words}", true, flow.idle) { flow.look(env) }
 }
 
 // The branches that can go out, for the words in the field.
@@ -179,7 +197,7 @@ private fun rememberFinder(hub: Hub, chat: String, app: String): Finder {
 private fun LazyListScope.branchRows(flow: DeployFlow, env: DeployEnv, f: Finder) {
     item(key = "branches") {
         Column {
-            SectionHeader(if (env.deployed != null) "Send another branch" else "Send a branch")
+            GroupName(if (env.deployed != null) "Send another branch" else "Send a branch", first = true)
             SearchField(f.words, f.onWords, "Find a branch or paste a commit")
         }
     }
@@ -196,9 +214,8 @@ private fun LazyListScope.branchRows(flow: DeployFlow, env: DeployEnv, f: Finder
             ItemRow(
                 b.title,
                 { flow.look(env, b.ref) },
-                RowLead.None,
-                line = changedText(b.at, System.currentTimeMillis()),
-                trailing = { Chevron() }
+                RowLead.Icon("git-branch"),
+                time = changedText(b.at, System.currentTimeMillis())
             )
         }
     }
