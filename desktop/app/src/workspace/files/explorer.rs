@@ -125,7 +125,7 @@ impl Explorer {
                 e.submit(cx);
             }
         });
-        let find = cx.new(|cx| InputState::new(window, cx).placeholder("Find a file by name"));
+        let find = cx.new(|cx| InputState::new(window, cx).placeholder("Find"));
         let typed = cx.subscribe(&find, |e, _, ev: &InputEvent, cx| match ev {
             InputEvent::Change => e.search(cx),
             InputEvent::Focus => e.read_files(cx),
