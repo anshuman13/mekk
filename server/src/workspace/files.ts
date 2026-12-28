@@ -1,4 +1,4 @@
-import { lstat, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { inside } from '../../../shared/util.js';
@@ -97,9 +97,27 @@ export async function renameSketch(cwd: string, name: string, title: string) {
   return { name: to, path: `${from.rel}/${to}` };
 }
 
+const DELETED = '.deleted';
+
+// The last deleted one stays in a hidden folder beside the others, for Undo.
 export async function deleteSketch(cwd: string, name: string) {
-  await rm((await sketchFile(cwd, name)).abs);
+  const { abs, rel } = await sketchFile(cwd, name);
+  const kept = path.join(cwd, rel, DELETED);
+  await rm(kept, { recursive: true, force: true });
+  await mkdir(kept);
+  await rename(abs, path.join(kept, name));
   return { name };
+}
+
+export async function restoreSketch(cwd: string, name: string) {
+  if (await sketchFile(cwd, name).catch(() => null)) throw new Error(`A sketch named ${sketchTitle(name)} exists`);
+  for (const rel of SKETCH_DIRS) {
+    const kept = path.join(cwd, rel, DELETED, path.basename(name));
+    if (!(await lstat(kept).catch(() => null))?.isFile()) continue;
+    await rename(kept, path.join(cwd, rel, path.basename(name)));
+    return { name, path: `${rel}/${name}` };
+  }
+  throw new Error('Sketch not found');
 }
 
 // The folders in one, from the home folder on. Hidden ones are left out.

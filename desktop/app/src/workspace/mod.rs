@@ -467,7 +467,7 @@ impl Workspace {
         cx.emit(Opened);
     }
 
-    fn open(&mut self, ev: &OpenFile, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn open(&mut self, ev: &OpenFile, window: &mut Window, cx: &mut Context<Self>) {
         self.main = Main::Editor;
         self.opening(&ev.path, cx);
         self.editor.update(cx, |e, cx| e.open(&ev.path, ev.line, window, cx));

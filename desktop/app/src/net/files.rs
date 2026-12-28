@@ -277,6 +277,19 @@ impl Api {
         .map(|_| ())
     }
 
+    // The one that was deleted last.
+    pub fn restore_sketch(&self, chat: &str, name: &str) -> Result<(), String> {
+        let q = [("chat", chat), ("name", name)];
+        self.json_call(
+            "POST",
+            "/api/sketches/restore",
+            &q,
+            &Value::Null,
+            Duration::from_secs(15),
+        )
+        .map(|_| ())
+    }
+
     pub fn delete_sketch(&self, chat: &str, name: &str) -> Result<(), String> {
         let q = [("chat", chat), ("name", name)];
         self.json_call("DELETE", "/api/sketches", &q, &Value::Null, Duration::from_secs(15))

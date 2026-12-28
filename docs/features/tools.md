@@ -238,8 +238,11 @@ It names `~/.mekk/desktop-parts-guide.md` and `phone-parts-guide.md`, an index o
 - An HTML sketch from before still opens, in a guarded preview.
 
 The Sketches page lists the sketches directly in that folder of the open chat, newest first, with a search, Rename and
-Delete, which asks first (on the phone with a long press, beside Download). The desktop groups them by Today, This week and Earlier. An opened sketch has its states and Light or Dark, and an HTML one Desktop or Phone
-width. HTML runs without scripts or access to the app: each client adds a policy that blocks every load but inline styles and data images
+Delete (on the phone with a long press, beside Download). Delete asks once and has Undo: the one deleted last stays in the
+hidden folder `.deleted` beside the others. The desktop groups them by Today, This week and Earlier. An opened sketch has its
+states, and Light or Dark, and an HTML one Desktop or Phone width. On the desktop its menu has Ask for a change and Show the
+file too.
+HTML runs without scripts or access to the app: each client adds a policy that blocks every load but inline styles and data images
 (`shared/fixtures/sketch-doc.json`; names and search in `sketch-rename.json` and `sketch-filter.json`). A file that is gone
 or over 1 MB is not shown and the page says so (`sketch-problem.json`).
 
@@ -248,13 +251,13 @@ without one (`sketch-title.json`), over a picture of it at desktop width in the 
 the Board. A click opens it large. Which paths count as a sketch is in `sketch-path.json`; other files keep their card.
 
 - **Desktop** (`desktop/app/src/sketches/`): the preview is the app's only web view, hidden while another page or the
-  palette shows. A sketch the chat opens with the `open_file` tool shows here. Its back arrow and Escape go to
+  palette shows, and while its menu or a question is open. A sketch the chat opens with the `open_file` tool shows here. Escape goes to
   the place before it, such as the chat or the list
 - **Phone**: a WebView with JavaScript, network and file access off. A chat shows a card for a sketch it wrote and the top of one it opened (`SketchOpened.kt`); a
   tap on either, or on a sketch's path in a reply, opens the preview, and Back returns to the same place in the chat. The menu
   has Desktop width, light or dark, and the copy items
 
-The routes are `GET /api/sketches`, `POST /api/sketches/rename?name=&to=` and `DELETE /api/sketches?name=`
+The routes are `GET /api/sketches`, `POST /api/sketches/rename?name=&to=`, `DELETE /api/sketches?name=` and `POST /api/sketches/restore?name=`
 (`server/src/workspace/files.ts`); they act only on regular files, never symlinks or folders.
 
 ## Diagrams

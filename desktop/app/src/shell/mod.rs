@@ -72,7 +72,7 @@ use crate::time::now_ms;
 use crate::travel::{self, Travel};
 use crate::workspace::changes::Leads;
 use crate::workspace::editor::{Placed, Shut};
-use crate::workspace::files::{Moved, ShowFiles};
+use crate::workspace::files::{Moved, OpenFile, ShowFiles};
 use crate::workspace::terminal::Terminal;
 use crate::workspace::{Main, Opened, Opening, Pane, Workspace};
 use bridge::{Click, Label, Press, Request, Route, Swipe, WindowTo};
@@ -669,6 +669,21 @@ impl Shell {
                     s.meetings.update(cx, |m, cx| m.back(window, cx));
                 }
             }),
+            cx.subscribe_in(
+                &sketches,
+                window,
+                |s, _, lead: &sketches::Lead, window, cx| match lead {
+                    sketches::Lead::Ask(path) => s.ask_about(path, window, cx),
+                    sketches::Lead::File(path) => {
+                        let file = OpenFile {
+                            path: path.clone(),
+                            line: None,
+                        };
+                        s.workspace.update(cx, |w, cx| w.open(&file, window, cx));
+                    }
+                    sketches::Lead::Files => s.sidebar.update(cx, |b, cx| b.open_page(Page::Files, cx)),
+                },
+            ),
             cx.subscribe_in(&sketches, window, |s, _, _: &sketches::StepBack, window, cx| {
                 if !s.travel(true, window, cx) {
                     s.sketches.update(cx, |k, cx| k.close(window, cx));
@@ -832,6 +847,9 @@ impl Shell {
                 s.start_chat(Page::Deploy, start, window, cx);
             }),
             cx.subscribe(&deploy, |s, _, ask: &AskAgent, cx| s.ask_agent(ask, cx)),
+            cx.subscribe(&deploy, |s, _, _: &crate::ops::deploy::ShowFiles, cx| {
+                s.sidebar.update(cx, |b, cx| b.open_page(Page::Files, cx));
+            }),
             cx.subscribe(&mcp, |s, _, ask: &AskAgent, cx| s.ask_agent(ask, cx)),
             cx.subscribe_in(&hub_search, window, |s, _, open: &search::Open, window, cx| {
                 s.open_hit(open, window, cx);
@@ -1245,9 +1263,18 @@ impl Shell {
                 composer.update(cx, |c, cx| c.add(&format!("The change in {path}:\n\n"), window, cx));
                 self.focus_composer(&FocusComposer, window, cx);
             }
+            Leads::Ask(path) => self.ask_about(path, window, cx),
             // The workspace shows it.
             Leads::Commit(_) => {}
         }
+    }
+
+    // The box of the session with the file in it, as the @ menu puts it there.
+    fn ask_about(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.sidebar.update(cx, |b, cx| b.open_page(Page::Chat, cx));
+        let composer = self.transcript.read(cx).composer.clone();
+        composer.update(cx, |c, cx| c.add(&format!("@{path} "), window, cx));
+        self.focus_composer(&FocusComposer, window, cx);
     }
 
     // Shows a memory by its row key, or the page for none.

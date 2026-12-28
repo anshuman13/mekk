@@ -5,6 +5,7 @@ use super::history::{Place, Trail};
 use super::titlebar::Strip;
 use super::{CloseOtherTabs, CloseTab, NewTab, NextTab, PrevTab, ReopenTab, Shell};
 use crate::sidebar::{Page, RowState, page_icon, row_state, title};
+use crate::sketches::rules::sketch_title;
 use crate::store::NEW;
 
 const RECENT: usize = 9;
@@ -153,6 +154,21 @@ impl Shell {
         };
         if let ["file", path, ..] = place.spot.parts().as_slice() {
             return Some(file(path));
+        }
+        let own = match (place.page, place.spot.parts().as_slice()) {
+            (Page::Sketches, ["sketch", path]) => {
+                Some(sketch_title(path.rsplit('/').next().unwrap_or(path)).to_owned())
+            }
+            (Page::Deploy, ["place", name]) => self.deploy.read(cx).place_name(name),
+            _ => None,
+        };
+        if let Some(name) = own {
+            return Some(Look {
+                icon: page_icon(place.page),
+                state: None,
+                name: name.into(),
+                unsaved: false,
+            });
         }
         if place.page.in_settings() {
             let group = match place.spot.parts().first() {

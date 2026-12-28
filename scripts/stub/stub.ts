@@ -1408,11 +1408,13 @@ const GET: Record<string, (u: URL) => unknown> = {
       ...['order page', 'order page, narrow', 'checkout steps', 'empty basket', 'price tags', 'first ideas'].map(
         (n) => `${n}.html`,
       ),
-    ].map((name, i) => ({
-      name,
-      path: `.mekk/sketches/${name}`,
-      mtime: Date.now() - [0, 0.005, 0.01, 0.1, 1, 9, 12, 60][i] * DAY,
-    })),
+    ]
+      .map((name, i) => ({
+        name,
+        path: `.mekk/sketches/${name}`,
+        mtime: Date.now() - [0, 0.005, 0.01, 0.1, 1, 9, 12, 60][i] * DAY,
+      }))
+      .filter((s) => s.name !== goneSketch),
   '/api/sessions': () => [
     ...newSaved(),
     ...accounts.saved().map((c) => ({ ...c, lastModified: Date.now() })),
@@ -1868,7 +1870,16 @@ const SCRIPTS: Record<string, (body: string, u: URL) => Response | Promise<Respo
 };
 const terminals = (req: Request, u: URL) =>
   u.pathname === '/api/terms' && !isLong(req) ? json(termsReply(req.method, u)) : null;
+// The sketch that was deleted last.
+let goneSketch = '';
+function sketchGone(method: string, u: URL) {
+  if (method === 'DELETE' && u.pathname === '/api/sketches') goneSketch = u.searchParams.get('name') ?? '';
+  else if (u.pathname === '/api/sketches/restore') goneSketch = '';
+  else return null;
+  return json({ ok: true });
+}
 const ownWrite = async (method: string, u: URL, body: string) =>
+  sketchGone(method, u) ??
   projectWrite(method, u, body) ??
   sketchWrite(method, u.pathname, body, send) ??
   (await meetingWrite(method, u.pathname, body));

@@ -6,6 +6,7 @@ import { openInChrome } from '../chrome/chrome.js';
 import { provider } from '../agent/registry.js';
 import {
   deleteSketch,
+  restoreSketch,
   listDir,
   listFiles,
   listSketches,
@@ -242,6 +243,7 @@ export function chatFileRoutes(): Record<string, Entry<ChatCtx>> {
       renameSketch(chat.cwd, url.searchParams.get('name') ?? '', url.searchParams.get('to') ?? ''),
     ),
     'DELETE /api/sketches': entry(({ url, chat }) => deleteSketch(chat.cwd, url.searchParams.get('name') ?? '')),
+    'POST /api/sketches/restore': entry(({ url, chat }) => restoreSketch(chat.cwd, url.searchParams.get('name') ?? '')),
     // A sketch as a page with its pictures, for the app that does not draw it itself.
     'GET /api/sketches/page': entry(async ({ url, chat }) => ({
       html: await pageOf(path.resolve(codeDir(chat), url.searchParams.get('path') ?? '')),

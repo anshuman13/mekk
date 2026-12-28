@@ -8,8 +8,6 @@ use crate::time::{at_hour, day_start, local};
 
 const GUARD: &str = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:\"><base target=\"_blank\">";
 
-// The list shows a search box once it holds more than this many sketches.
-pub const SEARCH_MIN: usize = 6;
 const MAX_SKETCH: usize = 1_000_000;
 
 static META: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>"#).unwrap());

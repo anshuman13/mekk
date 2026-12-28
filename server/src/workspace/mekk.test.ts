@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { gitEnv } from '../../../testing.js';
 import { newLists } from '../session/build/design/designFiles.js';
-import { listSketches, readFileWithOriginal, writeFileText } from './files.js';
+import { deleteSketch, listSketches, readFileWithOriginal, restoreSketch, writeFileText } from './files.js';
 import { moveProject, onDisk, promptOnDisk } from './mekk.js';
 
 const dirs: string[] = [];
@@ -95,4 +95,12 @@ test('with both folders a stored path opens where its file is', () => {
   const cwd = project({ '.agentview/designs/a/state.json': '{}', '.mekk/specs/b.md': SPEC });
   expect(onDisk(`${cwd}/.mekk/designs/a/.kept`)).toBe(`${cwd}/.agentview/designs/a/.kept`);
   expect(onDisk(`${cwd}/.agentview/specs/b.md`)).toBe(`${cwd}/.mekk/specs/b.md`);
+});
+
+test('a deleted sketch comes back with its text', async () => {
+  const cwd = project({ '.mekk/sketches/a.html': 'mine' }, false);
+  await deleteSketch(cwd, 'a.html');
+  expect(await listSketches(cwd)).toEqual([]);
+  await restoreSketch(cwd, 'a.html');
+  expect(readFileSync(path.join(cwd, '.mekk/sketches/a.html'), 'utf8')).toBe('mine');
 });

@@ -273,14 +273,14 @@ one shows only its places. With several apps in the project each has a tab.
   Deploy anyway, where Cancel is the filled button
 - With everything out, or a deploy on its way, there is no button
 - When the newest deploy failed, the page says at which step, shows the last lines of the service and what customers still have.
-  Fix with the agent sends the step, the reason and the lines to the open chat, and Deploy again asks the same question as before
+  Fix with the agent sends the step, the reason and the lines to the open chat, and Deploy again asks the same question as before.
+  Open the whole log leads to the service. After many failures Mekk reads back until it finds the version that runs
 - While it goes out the page shows its steps, read every 10 seconds. The steps to come are those of the last deploy that
   worked there. A deploy without a word for an hour is no longer shown as running
 - You are told how each deploy you started in Mekk ended, also after a restart; a press opens Going live
 - When GitHub does not answer, the last state shows with its time and nothing can be sent
 - Without a deploy file, Let the agent write it asks the open chat for one. A file with a mistake shows the line, and until
   Fix with the agent has repaired it the server lets nothing out
-  Open the whole log leads to the service. After many failures Mekk reads back until it finds the version that runs
 
 Both apps show the same step of a deploy, whichever started it.
 

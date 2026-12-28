@@ -1,37 +1,38 @@
-// Sketches: the open chat's HTML mockups (`.mekk/sketches`). The list by day (search over six, seven of a group
-// until Show all, rename and delete), and a sketch's view with Desktop/Phone and Light/Dark. The sketch itself is HTML, so the
+// Sketches: the open chat's mockups (`.mekk/sketches`). The list by day with a search, and a sketch with its states, its width
+// and light or dark (`view.rs`). An HTML sketch itself is HTML, so the
 // guarded `design::preview` shows it; it is hidden whenever the page or the sketch is not shown. A `.sketch.json` is a
 // description of a screen, which the page draws itself with the parts of the design system; one for the phone shows as the
 // pictures the server has of it.
 pub mod rules;
+mod view;
 
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use serde_json::{Value, json};
 use sketch::{For, Screen};
-use tilework_gpui::{Choice, Choices};
 
 use crate::design::preview::{Doc, Preview};
-use crate::hub::wiki::index::ago;
 use crate::net::Api;
 use crate::net::SketchFile;
 use crate::page_text::PageText;
 use crate::shell::history::{Spot, Top};
 use crate::store::{Changed, Store};
-use crate::theme::dialog::Dialog;
-use crate::theme::in_view::list_in_view;
-use crate::theme::kit::Tip as _;
-use crate::theme::{Theme, dialog, keys, kit, tokens};
-use crate::time::now_ms;
-use rules::{LIVE, SEARCH_MIN, by_age, sketch_matches, sketch_problem, sketch_rename, sketch_title, state_slug};
+use crate::theme::Theme;
+use rules::{LIVE, sketch_problem, sketch_rename, sketch_title, state_slug};
 
 actions!(sketches, [Back, NewSketch]);
 
+// Asks the session about a sketch, or shows its file.
+pub enum Lead {
+    Ask(String),
+    File(String),
+    Files,
+}
+
+impl EventEmitter<Lead> for Sketches {}
+
 const CONTEXT: &str = "Sketches";
-const STAGE_PAD: Pixels = tokens::SPACE_16;
-// Two lines: the title and when it changed.
-const ROW_H: Pixels = tokens::H_ROW_TWO;
 
 pub fn init(cx: &mut App) {
     cx.bind_keys([KeyBinding::new("escape", Back, Some(CONTEXT))]);
@@ -87,8 +88,13 @@ pub struct Sketches {
     renaming: Option<String>,
     // The sketch the question before a delete is about.
     deleting: Option<String>,
-    // The groups that show all their rows.
-    unfolded: Vec<&'static str>,
+    folded: Vec<&'static str>,
+    // The field of the search shows.
+    searching: bool,
+    // The one that was deleted last, for Undo.
+    gone: Option<String>,
+    // The menu of an open sketch shows, which the page of an HTML one would cover.
+    menu: bool,
     note: Option<String>,
     shown: bool,
     chat: String,
@@ -98,7 +104,7 @@ pub struct Sketches {
 
 impl Sketches {
     pub fn new(api: Api, store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let query = cx.new(|cx| InputState::new(window, cx).placeholder("Search sketches"));
+        let query = cx.new(|cx| InputState::new(window, cx).placeholder("Search sketches..."));
         let rename = cx.new(|cx| InputState::new(window, cx).placeholder("Sketch name"));
         let subs = vec![
             cx.subscribe(&query, |_, _, ev: &InputEvent, cx| {
@@ -115,6 +121,7 @@ impl Sketches {
             cx.subscribe_in(&store, window, |s, store, _: &Changed, window, cx| {
                 let chat = store.read(cx).chat_id().to_owned();
                 if s.shown && chat != s.chat {
+                    s.gone = None;
                     s.close(window, cx);
                     s.load(cx);
                 }
@@ -139,7 +146,10 @@ impl Sketches {
             preview: cx.new(|_| Preview::default()),
             renaming: None,
             deleting: None,
-            unfolded: vec![],
+            folded: vec![],
+            searching: false,
+            gone: None,
+            menu: false,
             note: None,
             shown: false,
             chat: String::new(),
@@ -252,7 +262,9 @@ impl Sketches {
         let html = self
             .html
             .as_deref()
-            .filter(|_| self.shown && self.open.is_some() && self.problem.is_none());
+            .filter(|_| self.shown && self.open.is_some() && self.problem.is_none())
+            // It would cover what is asked over it.
+            .filter(|_| !self.menu && self.renaming.is_none() && self.deleting.is_none());
         let loaded = self.preview.update(cx, |p, cx| {
             p.device = device;
             let Some(html) = html else {
@@ -281,10 +293,18 @@ impl Sketches {
             .update(cx, |i, cx| i.set_value(sketch_title(&name).to_string(), window, cx));
         self.rename.read(cx).focus_handle(cx).focus(window, cx);
         self.renaming = Some(name);
-        cx.notify();
+        self.sync_preview(window, cx);
     }
 
-    fn do_rename(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    // Nothing is asked over the page any more.
+    fn answered(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.renaming = None;
+        self.deleting = None;
+        self.sync_preview(window, cx);
+        self.focus.focus(window, cx);
+    }
+
+    fn do_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(name) = self.renaming.clone() else {
             return;
         };
@@ -296,36 +316,69 @@ impl Sketches {
         };
         self.note = None;
         if file == name {
-            self.renaming = None;
-            cx.notify();
-            return;
+            return self.answered(window, cx);
         }
         let (api, chat) = (self.api.clone(), self.chat.clone());
         // The field stays until the server took the name.
-        self.run(move || api.rename_sketch(&chat, &name, &to), "Not renamed", cx);
+        let old = name.clone();
+        self.run(
+            move || api.rename_sketch(&chat, &name, &to),
+            "Not renamed",
+            window,
+            cx,
+            move |s, window, cx| {
+                if let Some(open) = s.open.as_mut().filter(|f| f.name == old) {
+                    open.path = open.path.replace(&old, &file);
+                    open.name = file;
+                }
+                s.answered(window, cx);
+            },
+        );
     }
 
-    fn do_delete(&mut self, cx: &mut Context<Self>) {
-        let Some(name) = self.deleting.take() else {
+    fn do_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(name) = self.deleting.clone() else {
             return;
         };
+        self.answered(window, cx);
         let (api, chat) = (self.api.clone(), self.chat.clone());
-        self.run(move || api.delete_sketch(&chat, &name), "Not deleted", cx);
+        let gone = name.clone();
+        self.run(
+            move || api.delete_sketch(&chat, &name),
+            "Not deleted",
+            window,
+            cx,
+            move |s, window, cx| {
+                if s.open.as_ref().is_some_and(|f| f.name == gone) {
+                    s.close(window, cx);
+                }
+                s.gone = Some(gone);
+            },
+        );
+    }
+
+    fn undo_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(name) = self.gone.take() else { return };
+        let (api, chat) = (self.api.clone(), self.chat.clone());
+        let run = move || api.restore_sketch(&chat, &name);
+        self.run(run, "Not brought back", window, cx, |_, _, _| {});
     }
 
     fn run(
         &mut self,
         call: impl FnOnce() -> Result<(), String> + Send + 'static,
         fail: &'static str,
+        window: &mut Window,
         cx: &mut Context<Self>,
+        done: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let got = cx.background_spawn(async move { call() }).await;
-            let _ = this.update(cx, |s, cx| {
+            let _ = this.update_in(cx, |s, window, cx| {
                 match got {
                     Ok(()) => {
-                        s.renaming = None;
                         s.note = None;
+                        done(s, window, cx);
                         s.load(cx);
                     }
                     Err(e) => s.note = Some(format!("{fail}: {e}")),
@@ -336,10 +389,9 @@ impl Sketches {
         .detach();
     }
 
-    fn back(&mut self, _: &Back, _: &mut Window, cx: &mut Context<Self>) {
-        if self.renaming.take().is_some() {
-            self.note = None;
-            cx.notify();
+    fn back(&mut self, _: &Back, window: &mut Window, cx: &mut Context<Self>) {
+        if self.searching && self.open.is_none() {
+            self.end_search(window, cx);
         } else if self.open.is_some() {
             cx.emit(StepBack);
         }
@@ -407,332 +459,5 @@ impl Sketches {
             "error": self.error,
             "note": self.note,
         })
-    }
-
-    fn view_el(&self, file: &SketchFile, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let seg = |id: &'static str,
-                   options: [(&'static str, &'static str); 2],
-                   picked: &str,
-                   set: fn(&mut Self, &'static str),
-                   cx: &mut Context<Self>| {
-            kit::segmented(
-                options.into_iter().map(|(v, label)| {
-                    kit::seg_item(format!("{id}-{v}"), label, v == picked, &c).on_click(cx.listener(
-                        move |s, _, window, cx| {
-                            set(s, v);
-                            s.sync_preview(window, cx);
-                        },
-                    ))
-                }),
-                &c,
-            )
-        };
-        let head = div()
-            .flex()
-            .items_center()
-            .gap(tokens::SPACE_8)
-            .h(tokens::H_ROW_TWO)
-            .px(tokens::SPACE_16)
-            .border_b_1()
-            .border_color(c.border)
-            .child(
-                kit::icon_button("sk-back", "Back", "arrow-left", &c)
-                    .debug_selector(|| "sk-back".into())
-                    .tip("Back")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(StepBack))),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .whitespace_nowrap()
-                    .text_size(tokens::TEXT_HEADLINE)
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(c.fg_strong)
-                    .child(sketch_title(&file.name).to_string()),
-            )
-            .children((!file.name.ends_with(LIVE)).then(|| {
-                seg(
-                    "sk-device",
-                    [("desktop", "Desktop"), ("phone", "Phone")],
-                    self.device,
-                    |s, v| s.device = v,
-                    cx,
-                )
-            }))
-            .child(seg(
-                "sk-theme",
-                [("light", "Light"), ("dark", "Dark")],
-                self.theme,
-                |s, v| s.theme = v,
-                cx,
-            ));
-        let body =
-            match self.problem {
-                Some("failed") => {
-                    let file = file.clone();
-                    let retry = kit::button("sk-retry", "Retry", &c)
-                        .on_click(cx.listener(move |s, _, window, cx| s.open_sketch(file.clone(), window, cx)));
-                    let line = format!("Could not load the sketch: {}", self.why);
-                    div()
-                        .p(tokens::SPACE_32)
-                        .child(crate::theme::failed(cx, line, Some(retry), &c))
-                }
-                Some(p) => {
-                    let file = file.clone();
-                    div().p(tokens::SPACE_32).child(
-                        kit::card(&c)
-                            .items_center()
-                            .gap(tokens::SPACE_8)
-                            .py(tokens::SPACE_24)
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(c.fg_strong)
-                                    .child("Could not load the sketch"),
-                            )
-                            .child(
-                                div()
-                                    .text_size(tokens::TEXT_SMALL)
-                                    .text_color(c.fg_muted)
-                                    .child(if p == "large" {
-                                        "Too large to show"
-                                    } else {
-                                        "It may have moved. Go back to the list"
-                                    }),
-                            )
-                            .when(p != "large", |d| {
-                                d.child(kit::action("sk-retry", "Retry", "refresh", &c).on_click(
-                                    cx.listener(move |s, _, window, cx| s.open_sketch(file.clone(), window, cx)),
-                                ))
-                            }),
-                    )
-                }
-                None if self.screen.is_some() => self.screen_el(cx),
-                None if self.html.is_some() => div().size_full().child(self.preview.clone()),
-                None => div().p(tokens::SPACE_32).child(kit::loading("sk-one-loading", 4)),
-            };
-        div()
-            .flex()
-            .flex_col()
-            .size_full()
-            .child(head)
-            .child(div().flex_1().min_h_0().p(STAGE_PAD).child(body))
-    }
-
-    // A described sketch, with its states over it when there are several.
-    fn screen_el(&self, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let Some(screen) = &self.screen else {
-            return div();
-        };
-        let states = screen.states();
-        let tabs = (states.len() > 1).then(|| {
-            Choices::tabs("sk-state", "States", states.into_iter().map(Choice::new), self.state).on_pick(cx.listener(
-                |s, at, window, cx| {
-                    s.state = *at;
-                    s.sync_preview(window, cx);
-                },
-            ))
-        });
-        let shown = match self.html {
-            Some(_) => div().flex_1().min_h_0().child(self.preview.clone()),
-            None => div()
-                .flex_1()
-                .min_h_0()
-                .border_1()
-                .border_color(c.border)
-                .overflow_hidden()
-                .child(sketch::live(self.theme == "dark", cx, |cx| screen.draw(self.state, cx))),
-        };
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .gap(tokens::SPACE_12)
-            .children(tabs)
-            .child(shown)
-    }
-
-    fn row_el(&self, f: &SketchFile, cx: &mut Context<Self>) -> AnyElement {
-        let c = Theme::of(cx).c;
-        let name = f.name.clone();
-        if self.renaming.as_deref() == Some(name.as_str()) {
-            return div()
-                .flex()
-                .items_center()
-                .gap(tokens::SPACE_12)
-                .min_h(ROW_H)
-                .px(kit::ROW_PAD)
-                .py(tokens::SPACE_6)
-                .child(
-                    kit::field(&c)
-                        .flex_1()
-                        .h(tokens::H_LIST)
-                        .child(div().flex_1().child(Input::new(&self.rename).appearance(false))),
-                )
-                .child(
-                    kit::action("sk-rename-ok", "Rename", "check", &c)
-                        .on_click(cx.listener(|s, _, window, cx| s.do_rename(window, cx))),
-                )
-                .child(
-                    kit::action("sk-rename-cancel", "Cancel", "close", &c).on_click(cx.listener(|s, _, _, cx| {
-                        s.renaming = None;
-                        cx.notify();
-                    })),
-                )
-                .into_any_element();
-        }
-        let (r, d, file) = (name.clone(), name.clone(), f.clone());
-        let meta = (f.mtime > 0.).then(|| ago(f.mtime as i64));
-        kit::stop(kit::row(format!("sk-{name}"), &c), &c, cx)
-            .child(kit::lines(sketch_title(&name).to_string(), meta, &c))
-            .child(
-                kit::hover_button(format!("sk-rename-{name}"), "Edit", "edit", &c).on_click(cx.listener(
-                    move |s, _, window, cx| {
-                        cx.stop_propagation();
-                        s.start_rename(r.clone(), window, cx);
-                    },
-                )),
-            )
-            .child(
-                kit::hover_button(format!("sk-delete-{name}"), "Delete", "trash", &c).on_click(cx.listener(
-                    move |s, _, _, cx| {
-                        cx.stop_propagation();
-                        s.renaming = None;
-                        s.note = None;
-                        s.deleting = Some(d.clone());
-                        cx.notify();
-                    },
-                )),
-            )
-            .child(kit::icon("chevron-right", tokens::ICON, c.fg_muted))
-            .on_click(cx.listener(move |s, _, window, cx| s.open_sketch(file.clone(), window, cx)))
-            .into_any_element()
-    }
-
-    fn head_el(&self, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let new = kit::primary("sk-new", "New sketch", "add", &c).on_click(cx.listener(|s, _, window, cx| {
-            s.focus.focus(window, cx);
-            window.dispatch_action(Box::new(NewSketch), cx);
-        }));
-        let many = self.list.as_ref().is_some_and(|l| l.len() > SEARCH_MIN);
-        let searched = many || !self.query.read(cx).value().is_empty();
-        div()
-            .flex()
-            .flex_col()
-            .gap(tokens::SPACE_12)
-            .child(kit::title_bar("Sketches", None, &c).child(new))
-            .when(searched, |d| d.child(kit::search(&self.query, &c)))
-    }
-
-    fn list_el(&self, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let list = self.list.clone();
-        let column = kit::body();
-        let failed = self.error.clone().map(|e| {
-            let retry = kit::button("sk-load", "Retry", &c).on_click(cx.listener(|s, _, _, cx| s.load(cx)));
-            crate::theme::failed(cx, format!("Could not load sketches: {e}"), Some(retry), &c)
-        });
-        let waits = failed.is_none();
-        let column = column.children(failed);
-        let Some(list) = list else {
-            return column.when(waits, |d| d.child(kit::loading("sk-loading", 6)));
-        };
-        if list.is_empty() {
-            return column.child(kit::empty("No sketches yet. Ask for one with /sketch <what>", &c));
-        }
-        let query = self.query.read(cx).value().to_string();
-        let shown: Vec<SketchFile> = list
-            .iter()
-            .filter(|s| sketch_matches(&s.name, &query))
-            .cloned()
-            .collect();
-        if shown.is_empty() {
-            return column.child(
-                kit::card(&c)
-                    .items_center()
-                    .gap(tokens::SPACE_8)
-                    .py(tokens::SPACE_16)
-                    .child(div().text_color(c.fg_muted).child("No sketches match"))
-                    .child(
-                        kit::action("sk-clear", "Clear search", "close", &c).on_click(cx.listener(
-                            |s, _, window, cx| {
-                                s.query.update(cx, |i, cx| i.set_value("", window, cx));
-                            },
-                        )),
-                    ),
-            );
-        }
-        let groups = by_age(shown, now_ms())
-            .into_iter()
-            .map(|(label, files)| self.group_el(label, files, !query.is_empty(), cx));
-        column.children(groups.collect::<Vec<_>>())
-    }
-
-    // A group of the list; what was searched for shows in full.
-    fn group_el(&self, label: &'static str, files: Vec<SketchFile>, found: bool, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let n = files.len();
-        let all = found || self.unfolded.contains(&label);
-        let shown = if all { n } else { n.min(kit::FOLD) };
-        let renaming = self.renaming.as_ref();
-        let field = renaming.and_then(|r| files.iter().position(|f| f.name == *r));
-        let more = (shown < n).then(|| {
-            let more = kit::show_all(SharedString::from(format!("sk-all-{label}")), n, &c)
-                .pl(kit::ROW_PAD)
-                .on_click(cx.listener(move |s, _, _, cx| {
-                    s.unfolded.push(label);
-                    cx.notify();
-                }));
-            div().border_t_1().border_color(c.border).child(more)
-        });
-        let row = cx.processor(move |s, i: usize, _, cx| s.row_el(&files[i], cx));
-        let card = list_in_view(shown, ROW_H, kit::ROW_PAD, field, &c, row).children(more);
-        kit::group(kit::section(label, &c), card)
-    }
-
-    // Asks before a sketch goes.
-    fn question(&self, cx: &mut Context<Self>) -> Option<Dialog> {
-        let name = self.deleting.as_ref()?;
-        let ask = dialog::dialog(
-            "sk-ask",
-            format!("Delete {}?", sketch_title(name)),
-            "This cannot be undone.",
-            "Delete sketch",
-            cx.listener(|s, _, _, cx| s.do_delete(cx)),
-            cx.listener(|s, _, _, cx| {
-                s.deleting = None;
-                cx.notify();
-            }),
-        );
-        Some(ask.deletes())
-    }
-}
-
-impl Render for Sketches {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let root = keys::over(div().id("sketches"), CONTEXT, Some(&self.scroll))
-            .track_focus(&self.focus)
-            .on_action(cx.listener(Self::back))
-            .size_full();
-        if let Some(file) = self.open.clone() {
-            return root.child(self.view_el(&file, cx));
-        }
-        let c = Theme::of(cx).c;
-        let note = self.note.clone().map(|n| {
-            let close = kit::icon_button("sk-note-close", "Close", "close", &c).on_click(cx.listener(|s, _, _, cx| {
-                s.note = None;
-                cx.notify();
-            }));
-            kit::note(n, c.fg_strong, vec![close], &c)
-        });
-        let page = kit::page("sketches-body", self.list_el(cx)).track_scroll(&self.scroll);
-        root.child(kit::noted(kit::held(self.head_el(cx), page), note))
-            .children(self.question(cx))
     }
 }

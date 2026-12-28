@@ -28,6 +28,8 @@ pub enum Leads {
     Files,
     // Puts the change of this file in the box of the chat, not sent.
     Show(String),
+    // Puts the file itself there.
+    Ask(String),
 }
 
 impl EventEmitter<Leads> for Changes {}

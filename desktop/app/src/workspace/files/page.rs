@@ -53,7 +53,7 @@ impl Workspace {
         let me = cx.entity();
         let ask = path.to_owned();
         let mut out = vec![Entry::new("Ask the session about this", "comment", move |_, cx| {
-            let lead = Leads::Show(ask.clone());
+            let lead = Leads::Ask(ask.clone());
             me.update(cx, |w, cx| w.lead(lead, cx));
         })];
         let explorer = self.explorer.clone();
