@@ -353,6 +353,10 @@ The page has five parts, tabs on the desktop and rows in the menu on the phone (
   when something came out of it
 - **Decisions**: every one by month. One that a later one of the same series may have changed (the Library's rule) says Maybe
   changed, and a press asks which holds. The answer is a `briefs` row of the kind `settled`, so every device has it
+- The menu of a decision (a right click, a long press in the phone's lists, a tap under Decided on the phone) has Put it in the
+  Library, which proposes a claim on the page the decision or its meeting names, or a new page with the meeting's name. On the
+  meeting's page and in all of the phone's lists it also has Bring it up, a point for the next meeting with that person
+  (`meetings/decisions.rs`, `meetings/deeds.rs`, `codex/meetings/DecisionDeeds.kt`)
 - **Week**: what is still open with the reason, what was decided and what is done, with the way to other weeks. Copy takes the
   work part only. A row that waits on somebody can copy a reminder. Time in meetings is its other side: a bar for each of
   eight weeks and the meetings that took the most time
@@ -400,8 +404,8 @@ the tasks to approve, what was decided and what others do. What was said and you
   transcript keep their text (`readable` in `assistant/src/meetings/transcripts.ts`)
 
 **Person**: what waits between you, their commitments, open questions, decisions with Copy, and meetings. Points to raise with a
-person (desktop) wait for the first meeting with them after they were raised, show under Talk about there and count as raised once
-that meeting ends.
+person wait for the first meeting with them after they were raised, show under Talk about there and count as raised once
+that meeting ends. The list of them on the person's page is on the desktop.
 
 A meeting opened at a decision or a line of what was said scrolls to it and marks it for 2 seconds. A click on a task opens it on
 Tasks, and its menu has Edit, Move to tomorrow, Not mine, Assign, New Linear issue, Copy as message and Delete.

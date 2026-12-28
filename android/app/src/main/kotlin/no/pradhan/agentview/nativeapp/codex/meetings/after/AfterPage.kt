@@ -61,8 +61,10 @@ import no.pradhan.agentview.nativeapp.codex.meetings.deleteNotes
 import no.pradhan.agentview.nativeapp.codex.meetings.displayName
 import no.pradhan.agentview.nativeapp.codex.meetings.docLinks
 import no.pradhan.agentview.nativeapp.codex.meetings.heldTime
+import no.pradhan.agentview.nativeapp.codex.meetings.libraryEntry
 import no.pradhan.agentview.nativeapp.codex.meetings.makeAction
 import no.pradhan.agentview.nativeapp.codex.meetings.othersOf
+import no.pradhan.agentview.nativeapp.codex.meetings.raiseEntries
 import no.pradhan.agentview.nativeapp.codex.meetings.rememberNotes
 import no.pradhan.agentview.nativeapp.codex.meetings.taskWithUndo
 import no.pradhan.agentview.nativeapp.codex.meetings.yourActions
@@ -293,11 +295,13 @@ private fun DecisionMenu(c: MeetingCtx, text: String, close: () -> Unit) {
     val copyText = rememberCopyText()
     val act = !c.hub.readOnly
     val hear = { c.to.part(c.m, AfterPart.Transcript) }
+    val raises = remember(c.st.meetings, c.m, text) { raiseEntries(c.hub, text, c.m, c.st.meetings, c.now) }
     val entries = listOfNotNull(
+        libraryEntry(c.hub, text, c.m).takeIf { act },
         MenuEntry("Make a task", "add") { taskWithUndo(c, text) }.takeIf { act },
         MenuEntry("Hear where it was said", "comment", onClick = hear).takeIf { c.m.str("transcript") != "notes" },
         MenuEntry("Copy", "copy") { copyText(text, "Decision") }
-    )
+    ) + raises.takeIf { act }.orEmpty()
     MenuEntries(entries, close)
 }
 

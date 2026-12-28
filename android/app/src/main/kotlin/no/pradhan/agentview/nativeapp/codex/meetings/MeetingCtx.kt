@@ -37,5 +37,5 @@ internal class MeetingCtx(
     val to: MeetingMoves
 )
 
-// What is known before a meeting from the times before.
-internal class MeetingPrep(val prior: List<Prior>, val questions: List<Question>)
+// What is known before a meeting: the points to raise in it, and what is open from the times before.
+internal class MeetingPrep(val points: List<Row>, val prior: List<Prior>, val questions: List<Question>)

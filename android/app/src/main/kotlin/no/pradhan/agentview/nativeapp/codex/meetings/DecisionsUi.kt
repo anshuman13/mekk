@@ -18,6 +18,7 @@ import io.github.anshuman13.tilework.Button
 import io.github.anshuman13.tilework.ButtonRow
 import io.github.anshuman13.tilework.ButtonVariant
 import io.github.anshuman13.tilework.EmptyState
+import io.github.anshuman13.tilework.MenuEntries
 import io.github.anshuman13.tilework.SearchField
 import io.github.anshuman13.tilework.Sheet
 import io.github.anshuman13.tilework.Tokens
@@ -47,9 +48,16 @@ internal fun DecisionRow(d: LoggedDecision, p: FindPage, named: Boolean = true, 
         RowLead.Icon("check"),
         line = line?.let { bolded(it, marks) },
         wraps = true,
-        time = d.meeting.startsAt?.let { shortDay(it, p.now) }
+        time = d.meeting.startsAt?.let { shortDay(it, p.now) },
+        menu = if (p.hub.readOnly) null else ({ close -> DecisionMenu(d, p, close) })
     )
     if (asks && d.newer != null) WhichHolds(d, d.newer, p) { asks = false }
+}
+
+@Composable
+private fun DecisionMenu(d: LoggedDecision, p: FindPage, close: () -> Unit) {
+    val raises = remember(p.meetings, d.key) { raiseEntries(p.hub, d.text, d.meeting, p.meetings, p.now) }
+    MenuEntries(listOf(libraryEntry(p.hub, d.text, d.meeting)) + raises, close)
 }
 
 @Composable

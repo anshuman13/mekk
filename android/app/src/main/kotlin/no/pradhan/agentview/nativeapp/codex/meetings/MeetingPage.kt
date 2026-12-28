@@ -72,9 +72,10 @@ private fun rememberPrep(c: MeetingCtx): MeetingPrep {
     val resolved by c.hub.resolvedQuestions.collectAsStateWithLifecycle()
     val st = c.st
     return remember(st.meetings, st.items, c.m.key, c.now / MINUTE_MS, resolved) {
+        val points = if (isSolo(c.m)) emptyList() else pointsFor(c.m, st.items, st.meetings)
         val prior = if (isSolo(c.m)) emptyList() else priorWith(c.m, st.meetings, st.items)
         val open = visibleQuestions(openQuestions(st.meetings, c.now), resolved)
-        MeetingPrep(prior, open.filter { q -> prior.any { it.meeting.key == q.meeting.key } })
+        MeetingPrep(points, prior, open.filter { q -> prior.any { it.meeting.key == q.meeting.key } })
     }
 }
 
@@ -90,7 +91,7 @@ internal fun MeetingPage(c: MeetingCtx, toNotes: Boolean, onOver: () -> Unit) {
     var joined by rememberSaveable(m.key) { mutableStateOf(false) }
     var adding by rememberSaveable(m.key) { mutableStateOf(false) }
     val runs = joined || onNow(m, c.now)
-    val found = remember(prep, c.now / MINUTE_MS) { talkFound(prep.prior, prep.questions, c.now) }
+    val found = remember(prep, c.now / MINUTE_MS) { talkFound(prep, c.now) }
     val points = remember(found, m) { talkPoints(found, m.str("agenda").orEmpty()) }
     LaunchedEffect(m.key) { if (toNotes) focus.requestFocus() }
     Column(Modifier.fillMaxSize()) {

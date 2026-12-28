@@ -60,14 +60,17 @@ fun removeTalk(agenda: String, text: String): String = agenda.lines().dropLastWh
 fun talkList(title: String, points: List<TalkPoint>): String =
     "# $title\n\n${points.joinToString("\n") { "- [${if (it.done) "x" else " "}] ${it.text}" }}\n"
 
-// The open actions and the open questions of the last meetings with the same people or title.
-fun talkFound(prior: List<Prior>, questions: List<Question>, now: Long): List<Pair<String, String>> {
+// The points to raise, then the open actions and the open questions of the last meetings with the same people or title.
+internal fun talkFound(prep: MeetingPrep, now: Long): List<Pair<String, String>> {
+    val raised = prep.points.map { r ->
+        taskTitle(r) to "To bring up with ${firstName(displayName(r.people.orEmpty()))}"
+    }
     val on = { m: Row -> m.startsAt?.let { shortDay(it, now) }.orEmpty() }
-    val promised = prior.flatMap { p ->
+    val promised = prep.prior.flatMap { p ->
         p.open.map { r ->
             val who = r.str("assignee")?.ifBlank { null }?.let { firstName(displayName(it)) } ?: "You"
             taskTitle(r) to "$who promised, ${on(p.meeting)}"
         }
     }
-    return promised + questions.map { it.text to "Open since ${on(it.meeting)}" }
+    return raised + promised + prep.questions.map { it.text to "Open since ${on(it.meeting)}" }
 }
