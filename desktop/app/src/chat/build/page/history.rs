@@ -3,7 +3,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::BuildPage;
-use super::plan::small;
+use super::parts::small;
 use crate::protocol::BuildDecision;
 use crate::theme::{Colors, kit, tokens};
 use crate::time::{now_ms, stamp};

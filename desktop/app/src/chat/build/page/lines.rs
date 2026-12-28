@@ -4,6 +4,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::BuildPage;
+use super::parts::words;
 use super::rules::Pick;
 use crate::format::capital;
 use crate::protocol::BuildRun;
@@ -68,74 +69,71 @@ pub fn said(id: &str, text: &str, builds: &[BuildRun]) -> Option<Said> {
     })
 }
 
+// Its mark, what happened and in quieter words when or to what.
+fn line(id: String, icon: (&'static str, Hsla), title: String, under: String, c: &Colors) -> Stateful<Div> {
+    div()
+        .id(SharedString::from(id))
+        .flex()
+        .items_start()
+        .gap(tokens::SPACE_8)
+        .py(tokens::SPACE_8)
+        .text_size(tokens::TEXT_SMALL)
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .h(tokens::LINE_SMALL)
+                .child(kit::icon(icon.0, tokens::ICON_ROW, icon.1)),
+        )
+        .child(words(title, under, c))
+}
+
 pub fn card(said: Said, at: i64, page: Entity<BuildPage>, c: &Colors) -> AnyElement {
-    let hover = c.card_hover;
+    let over = c.background_row_hover;
     let when = stamp(at, now_ms());
     let detail = if said.detail.is_empty() {
         when
     } else {
         format!("{when} · {}", said.detail)
     };
-    kit::card(c)
-        .id(SharedString::from(format!("build-said-{}-{}", said.run, said.about)))
-        .my(tokens::SPACE_4)
-        .px(tokens::SPACE_12)
-        .py(tokens::SPACE_8)
-        .text_size(tokens::TEXT_SMALL)
+    let icon = if said.title.ends_with(" is done") {
+        ("pass-filled", c.primary)
+    } else if said.title.ends_with(" needs you") {
+        ("mark-question", c.fg_strong)
+    } else {
+        ("pass", c.fg_muted)
+    };
+    let id = format!("build-said-{}-{}", said.run, said.about);
+    line(id, icon, said.title.clone(), detail, c)
+        .rounded(tokens::R_CONTROL)
         .cursor_pointer()
-        .hover(move |d| d.bg(hover))
-        .child(
-            div()
-                .flex()
-                .items_start()
-                .gap(tokens::SPACE_8)
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_color(c.fg_strong)
-                        .child(said.title.clone()),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .h(tokens::H_PILL)
-                        .child(kit::icon("chevron-right", tokens::ICON_SMALL, c.fg_muted)),
-                ),
-        )
-        .child(div().text_color(c.fg_muted).child(detail))
+        .hover(move |d| d.bg(over))
         .on_click(move |_, _, cx| page.update(cx, |p, cx| p.show_said(&said, cx)))
         .into_any_element()
 }
 
 // The plan waits for you. An older plan of the chat is only named, because the page has the newest.
 pub fn plan_card(said: &Said, page: Entity<BuildPage>, c: &Colors, cx: &App) -> AnyElement {
+    let over = c.background_row_hover;
+    let plan = page.read(cx).newest_plan().filter(|p| p.slug == said.run);
+    let title = plan.map(|p| p.title.clone()).unwrap_or_default();
     let newest = page.read(cx).has_newest(&said.run);
-    let read = newest.then(|| {
-        kit::primary("build-plan-read", "Read the plan", "", c)
-            .debug_selector(|| "build-plan-read".into())
+    line(
+        "build-plan-read".into(),
+        ("pass", c.fg_strong),
+        said.title.clone(),
+        title,
+        c,
+    )
+    .when(newest, |d| {
+        d.debug_selector(|| "build-plan-read".into())
+            .rounded(tokens::R_CONTROL)
+            .cursor_pointer()
+            .hover(move |d| d.bg(over))
             .on_click(move |_, _, cx| page.update(cx, |p, cx| p.read_plan(cx)))
-    });
-    let row = div()
-        .flex()
-        .items_center()
-        .gap(tokens::SPACE_12)
-        .min_h(tokens::H_BAR)
-        .pl(tokens::SPACE_16)
-        .pr(tokens::SPACE_8)
-        .child(kit::icon("checklist", tokens::ICON_ROW, c.fg_muted))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(c.fg_strong)
-                .child(said.title.clone()),
-        )
-        .children(read);
-    kit::card(c).my(tokens::SPACE_4).child(row).into_any_element()
+    })
+    .into_any_element()
 }
 
 impl BuildPage {

@@ -4,11 +4,12 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::super::super::BuildPage;
-use super::super::super::plan::{section, sentence};
+use super::super::super::parts::{page_top, section};
+use super::super::super::plan::sentence;
 use super::rules::is_night;
 use crate::chat::markdown;
 use crate::protocol::{BuildAct, BuildPart, BuildState, BuildView, FeatureState, PlanAct};
-use crate::theme::{Colors, kit, tokens};
+use crate::theme::{Colors, kit};
 use crate::time::now_ms;
 
 // What goes to the chat, whose agent then has the plan as its own.
@@ -45,8 +46,7 @@ impl BuildPage {
         div()
             .flex()
             .flex_col()
-            .gap(tokens::SPACE_24)
-            .child(Self::page_top(&part.name, part.text.clone(), c))
+            .child(page_top(&part.name, part.text.clone(), c))
             .children(Self::why_added(part, c))
             .children(points("build-found-does", "What it would do", &does, c))
             .children(points("build-found-open", "Not decided", &open, c))
@@ -60,16 +60,15 @@ impl BuildPage {
         &self,
         view: &BuildView,
         part: &BuildPart,
-        c: &Colors,
         cx: &Context<Self>,
-    ) -> Vec<Stateful<Div>> {
+    ) -> Vec<AnyElement> {
         let night = is_night(view, now_ms());
         let plan = part.found.as_ref().and_then(|f| f.plan.clone());
         let Some(slug) = plan else {
             if part.state != FeatureState::Done {
-                return self.hold_button(view, part, c, cx).into_iter().collect();
+                return self.hold_button(view, part, cx).into_iter().collect();
             }
-            let out = (!night).then(|| Self::remove_button(part, c, cx));
+            let out = (!night).then(|| Self::remove_button(part, cx));
             return out.into_iter().collect();
         };
         if night || part.not_built.is_some() || self.planning() == Some(slug.as_str()) {
@@ -78,30 +77,24 @@ impl BuildPage {
         let id = part.id.clone();
         // A build you stopped takes no answer any more.
         let leave = (view.sum.state != BuildState::Stopped).then(|| {
-            kit::button("build-found-leave", "Not now", c)
-                .debug_selector(|| "build-found-leave".into())
-                .on_click(cx.listener(move |p, _, _, cx| {
-                    let feature = Some(id.clone());
-                    p.tell(BuildAct::SetAside { task: None, feature }, cx);
-                }))
+            Self::button("build-found-leave", "Not now", false, cx, move |p, _, cx| {
+                let feature = Some(id.clone());
+                p.tell(BuildAct::SetAside { task: None, feature }, cx);
+            })
         });
-        let (go, label) = ("build-found-go", "Go on with it");
-        let go_on = if self.busy {
-            kit::primary_off(go, label, "", c)
-        } else {
-            kit::primary(go, label, "", c).on_click(cx.listener(move |p, _, _, cx| p.go_on_with(slug.clone(), cx)))
-        };
-        let go_on = go_on.debug_selector(move || go.into());
+        let go_on = Self::main_button("build-found-go", "Go on with it", self.busy, cx, move |p, _, cx| {
+            p.go_on_with(slug.clone(), cx)
+        });
         leave.into_iter().chain([go_on]).collect()
     }
 
-    fn remove_button(part: &BuildPart, c: &Colors, cx: &Context<Self>) -> Stateful<Div> {
+    fn remove_button(part: &BuildPart, cx: &Context<Self>) -> AnyElement {
         let act = BuildAct::Remove {
             feature: part.id.clone(),
         };
-        kit::button("build-found-remove", "Remove", c)
-            .debug_selector(|| "build-found-remove".into())
-            .on_click(cx.listener(move |p, _, _, cx| p.tell(act.clone(), cx)))
+        Self::button("build-found-remove", "Remove", false, cx, move |p, _, cx| {
+            p.tell(act.clone(), cx)
+        })
     }
 
     fn go_on_with(&mut self, slug: String, cx: &mut Context<Self>) {

@@ -18,9 +18,11 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::BuildPage;
+use super::parts::{counted, open_row, page_top, rows, section, state_row, still_row};
 use super::pictures;
-use super::plan::{looks, open_row, section, small};
+use super::plan::looks;
 use crate::protocol::{BuildAct, BuildPart, BuildScreen, BuildView};
+use crate::theme::icons::CANCELED_MARK;
 use crate::theme::press::on;
 use crate::theme::{Colors, Theme, kit, tokens};
 use crate::time::now_ms;
@@ -32,62 +34,41 @@ pub(super) use rules::{agent_at, feature_of, feature_steps, home_of, reviewed_at
 pub(super) use send_back::State as BackState;
 use tilework_gpui::Breadcrumbs;
 
-const ROW: Pixels = tokens::ROW_H;
 pub(super) const MARK: Pixels = tokens::ICON_ROW;
-const STATUS_W: Pixels = px(160.);
 
-pub(super) fn mark(mark: Mark, c: &Colors) -> Svg {
+fn mark(mark: Mark, c: &Colors) -> Svg {
     let (name, tone) = match mark {
         Mark::Waiting => ("mark-empty", c.fg_muted),
         Mark::Working | Mark::Planning => ("mark-half", c.modified),
-        Mark::NeedsYou => ("question", c.modified),
-        Mark::NotBuilt => ("circle-slash", c.fg_muted),
-        Mark::Done => ("pass-filled", c.ok),
+        Mark::NeedsYou => ("mark-question", c.fg_strong),
+        Mark::NotBuilt => (CANCELED_MARK, c.err),
+        Mark::Done => ("pass-filled", c.primary),
     };
     kit::icon(name, MARK, tone)
 }
 
-// The mark of a row and its word.
-fn status(mark: Svg, word: &'static str) -> Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(tokens::SPACE_8)
-        .w(STATUS_W)
-        .whitespace_nowrap()
-        .child(mark)
-        .child(word)
-}
-
-// Over the rows with a name and a status.
-fn table_head(name: &'static str, c: &Colors) -> Div {
-    div()
-        .flex()
-        .gap(tokens::SPACE_12)
-        .child(small(name, c.fg_muted).flex_1())
-        .child(small("Status", c.fg_muted).flex_none().w(STATUS_W))
-}
-
-fn row_name(name: &str, c: &Colors) -> Stateful<Div> {
-    kit::cut(name.to_owned())
-        .flex_1()
-        .min_w_0()
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(c.fg_strong)
+// What you left out is no failure.
+pub(super) fn mark_of(at: Mark, word: Option<&str>, c: &Colors) -> Svg {
+    match word {
+        Some("Left out" | "Removed" | "Not run") if at == Mark::NotBuilt => kit::icon(CANCELED_MARK, MARK, c.fg_muted),
+        _ => mark(at, c),
+    }
 }
 
 // One that is not built or drawn yet shows the screen as it was.
-fn or_today(s: &BuildScreen, name: &str) -> String {
-    if s.real.is_none() && s.drawing.is_none() {
-        format!("{name} today")
+fn named(s: &BuildScreen) -> (String, &'static str) {
+    if s.real.is_some() {
+        (s.name.clone(), "Built")
+    } else if s.drawing.is_some() {
+        (s.name.clone(), "")
     } else {
-        name.to_owned()
+        (format!("{} today", s.name), "")
     }
 }
 
 // A page of the build.
-enum At {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum At {
     Build,
     Feature(String),
     Task(u32),
@@ -115,7 +96,7 @@ impl BuildPage {
         path
     }
 
-    fn go(&mut self, to: &At, cx: &mut Context<Self>) {
+    pub(super) fn go(&mut self, to: &At, cx: &mut Context<Self>) {
         match to {
             At::Build => self.open_part(None, cx),
             At::Feature(id) => self.open_part(Some(id.clone()), cx),
@@ -123,13 +104,9 @@ impl BuildPage {
         }
     }
 
-    pub(super) fn build_crumbs(&self, view: &BuildView, c: &Colors, cx: &Context<Self>) -> Div {
-        let head = div().flex().flex_1().min_w_0().items_center().gap(tokens::SPACE_8);
+    pub(super) fn build_crumbs(&self, view: &BuildView, c: &Colors, cx: &Context<Self>) -> Vec<AnyElement> {
         let way = self.path(view);
         let large = self.large_in(view);
-        if way.len() == 1 && large.is_none() {
-            return head;
-        }
         let last = way.len() - 1;
         let start = Breadcrumbs::new("build-path");
         let path = way.into_iter().enumerate().fold(start, |path, (i, (name, to))| {
@@ -147,7 +124,17 @@ impl BuildPage {
             None => path,
         };
         let menus = large.map(|screen| self.built_menus(view, screen, c, cx));
-        head.child(path).children(menus.into_iter().flatten())
+        std::iter::once(div().min_w_0().child(path).into_any_element())
+            .chain(menus.into_iter().flatten())
+            .collect()
+    }
+
+    // The page over the open one, None on the first.
+    pub(super) fn over_build(&self, view: &BuildView, c: &Colors, cx: &Context<Self>) -> Option<Div> {
+        let mut way = self.path(view);
+        way.pop();
+        let (name, to) = way.pop()?;
+        Some(Self::back_line(name, c, cx, move |p, cx| p.go(&to, cx)))
     }
 
     pub(super) fn feature_body(
@@ -173,6 +160,11 @@ impl BuildPage {
             problems: review_rules::problems_of(view, part),
         };
         let line = if alone { Self::night_says(view, c) } else { None };
+        let tasks = if part.whole {
+            self.steps(view, part, c, cx)
+        } else {
+            self.work_table(view, part, c, cx)
+        };
         let night = if alone {
             self.night_rows(view, c, cx)
         } else {
@@ -181,22 +173,14 @@ impl BuildPage {
         div()
             .flex()
             .flex_col()
-            .gap(tokens::SPACE_24)
-            .child(Self::page_top(rules::feature_name(view, part), text, c).children(line))
-            .children(Self::why_added(part, c))
             .children(self.waits_panel(view, &waits, false, c, cx))
-            .children(if part.whole {
-                None
-            } else {
-                self.built_looks(view, part, c, cx)
-            })
-            .child(if part.whole {
-                self.steps(view, part, c, cx)
-            } else {
-                self.work_table(view, part, c, cx)
-            })
-            .children(night)
+            .children(line)
+            .child(page_top(rules::feature_name(view, part), text, c))
+            .children(Self::why_added(part, c))
+            .children(self.built_looks(view, part, c, cx))
+            .child(tasks)
             .children(plan.and_then(|p| self.behaviour(p, c, cx)))
+            .children(night)
             .into_any_element()
     }
 
@@ -217,7 +201,7 @@ impl BuildPage {
         let shown = shown.map(|(s, p)| {
             let fit = self.look_fit(p);
             let id = s.id.clone();
-            self.framed(&s.id, p, or_today(s, &s.name), fit, c, cx)
+            self.framed(&s.id, p, named(s), fit, c, cx)
                 .on_click(cx.listener(move |p, _, _, cx| p.open_large(id.clone(), cx)))
         });
         let tabs = app.map(|phone| Self::app_tabs(phone, c, cx));
@@ -226,14 +210,11 @@ impl BuildPage {
 
     fn work_table(&self, view: &BuildView, part: &BuildPart, c: &Colors, cx: &Context<Self>) -> Div {
         let asks = self.asked_at(view, cx);
-        let rows = rules::work_rows(view, part, &asks);
-        let rows = rows.iter().map(|row| self.work_row(view, row, c, cx));
-        div()
-            .flex()
-            .flex_col()
-            .gap(tokens::SPACE_4)
-            .child(table_head("Name", c))
-            .child(div().flex().flex_col().children(rows))
+        let all = rules::work_rows(view, part, &asks);
+        let tasks: Vec<_> = all.iter().filter(|r| r.n < rules::STEP_FROM).collect();
+        let done = tasks.iter().filter(|r| r.mark == Mark::Done).count();
+        let count = format!("{done} of {} done", tasks.len());
+        counted("Tasks", count, c).child(rows(all.iter().map(|row| self.work_row(view, row, c, cx))))
     }
 
     // It opens the page of the task. A check of no feature has none.
@@ -241,33 +222,23 @@ impl BuildPage {
         let n = row.n;
         let check = reviewed_at(view, n).is_none() && view.steps.iter().any(|s| s.n == n && s.kind == "check");
         let el = if check {
-            kit::still_row(("build-row", n)).mx(-kit::ROW_PAD)
+            still_row(("build-row", n))
         } else {
             open_row(("build-row", n), c).on_click(cx.listener(move |p, _, _, cx| p.open_task(n, cx)))
         };
-        el.debug_selector(move || format!("build-row-{n}"))
-            .h(ROW)
-            .child(row_name(&row.name, c))
-            .child(status(mark(row.mark, c), rules::status(row.mark, row.word)))
+        state_row(el, row.mark, &row.name, String::new(), row.word, c).debug_selector(move || format!("build-row-{n}"))
     }
 
     // Pause and Resume of the feature. No button while a question stands on its page.
-    pub(super) fn hold_button(
-        &self,
-        view: &BuildView,
-        part: &BuildPart,
-        c: &Colors,
-        cx: &Context<Self>,
-    ) -> Option<Stateful<Div>> {
+    pub(super) fn hold_button(&self, view: &BuildView, part: &BuildPart, cx: &Context<Self>) -> Option<AnyElement> {
         let hold = rules::hold(view, part, !self.asks_on(view, cx).is_empty())?;
         let feature = Some(part.id.clone());
         let (id, label, act) = match hold {
             Hold::Pause => ("build-page-pause", "Pause", BuildAct::Pause { now: false, feature }),
             Hold::Resume => ("build-page-resume", "Resume", BuildAct::Resume { feature }),
         };
-        let button = kit::button(id, label, c)
-            .debug_selector(move || id.into())
-            .on_click(cx.listener(move |p, _, _, cx| p.tell(act.clone(), cx)));
-        Some(button)
+        Some(Self::button(id, label, false, cx, move |p, _, cx| {
+            p.tell(act.clone(), cx)
+        }))
     }
 }

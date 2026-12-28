@@ -10,8 +10,10 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::super::BuildPage;
-use super::super::plan::{open_row, section, sentence};
-use super::rules::{found_rows, look_row};
+use super::super::parts::{open_row, rows, section, small, still_row};
+use super::super::plan::sentence;
+use super::rules::{Mark, found_rows, look_row};
+use super::{MARK, mark_of};
 use crate::protocol::{BuildPart, BuildView, NightEvent};
 use crate::theme::{Colors, kit, tokens};
 use crate::time::{clock, now_ms};
@@ -19,20 +21,26 @@ pub use missing::{card_ids, problem_id};
 use rules::look_at;
 pub use rules::{Waiting, is_night, missing_feature, missing_task, night_line};
 
-const TIME_W: Pixels = px(44.);
-// So that a line of text has 9 points over and under it.
-const LINE: Pixels = tokens::ROW_H;
+// How a line ends that says a feature is ready (`engine/night.ts`).
+const DONE: [&str; 2] = [" is built", " is built and reviewed"];
 
 impl BuildPage {
     pub(super) fn night_says(view: &BuildView, c: &Colors) -> Option<Div> {
         let line = night_line(view, now_ms())?;
-        Some(div().text_color(c.fg_muted).child(line))
+        let line = div()
+            .flex()
+            .items_center()
+            .gap(tokens::SPACE_8)
+            .pb(tokens::SPACE_16)
+            .child(kit::icon("moon", tokens::ICON, c.fg_muted).flex_none())
+            .child(small(line, c.fg_muted));
+        Some(line)
     }
 
     // Why the build added a feature by itself.
     pub(super) fn why_added(part: &BuildPart, c: &Colors) -> Option<Div> {
         let why = part.found.as_ref().map(|f| sentence(&f.why))?;
-        (!why.is_empty()).then(|| section("Why it was added", None, c).child(div().child(why)))
+        (!why.is_empty()).then(|| section("Why it was added", None, c).child(small(why, c.fg)))
     }
 
     // The plan of the chat that is made ready now, by its slug.
@@ -47,13 +55,13 @@ impl BuildPage {
         let found = found_rows(view, &asks, self.planning());
         let look = look_row(view, &asks);
         let any = !found.is_empty() || look.is_some();
-        let found = found.into_iter().map(|row| Self::feature_row(row, c, cx));
+        let found = found.into_iter().map(|row| Self::feature_row(view, row, c, cx));
         let look = look.map(|row| self.work_row(view, &row, c, cx));
-        let rows = div().flex().flex_col().children(found).children(look);
-        let found = any.then(|| section("Found by itself", None, c).child(rows));
+        let list = rows(found.chain(look));
+        let found = any.then(|| section("Found by itself", None, c).child(list));
         let lines = view.night.iter().rev().enumerate();
         let lines = lines.map(|(i, event)| Self::happened(view, i, event, c, cx));
-        let lines = div().flex().flex_col().children(lines);
+        let lines = rows(lines);
         let night = (!view.night.is_empty()).then(|| section("The night", None, c).child(lines));
         found.into_iter().chain(night).collect()
     }
@@ -69,19 +77,17 @@ impl BuildPage {
         } else if part.is_some() {
             open_row(id, c).on_click(cx.listener(move |p, _, _, cx| p.open_part(part.clone(), cx)))
         } else {
-            kit::still_row(id).mx(-kit::ROW_PAD)
+            still_row(id)
         };
-        let time = div()
-            .flex_none()
-            .w(TIME_W)
-            .text_color(c.fg_muted)
-            .child(clock(event.at));
+        let sign = if DONE.iter().any(|end| event.text.ends_with(end)) {
+            mark_of(Mark::Done, None, c).into_any_element()
+        } else {
+            let dot = div().size(tokens::SPACE_4).rounded_full().bg(c.fg_muted);
+            div().flex().justify_center().w(MARK).child(dot).into_any_element()
+        };
+        let line = format!("{} \u{b7} {}", clock(event.at), event.text);
         row.debug_selector(move || format!("build-night-{i}"))
-            .min_h(LINE)
-            .items_start()
-            .gap(tokens::SPACE_16)
-            .py(tokens::SPACE_8)
-            .child(time)
-            .child(div().flex_1().min_w_0().child(event.text.clone()))
+            .child(div().flex_none().child(sign))
+            .child(small(line, c.fg_muted).flex_1())
     }
 }

@@ -99,8 +99,9 @@ pub fn asked_by<'a>(plan: &'a BuildPlan, q: &NightQuestion) -> &'a str {
 // A line under How it behaves.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Behaviour {
-    pub label: Option<&'static str>,
     pub text: String,
+    // Why it was decided so.
+    pub why: String,
     // What the agent decided by itself, so you may want another.
     pub decision: Option<String>,
 }
@@ -115,9 +116,9 @@ pub fn sentence(text: &str) -> String {
 }
 
 pub fn behaviours(plan: &BuildPlan) -> Vec<Behaviour> {
-    let line = |label, text| Behaviour {
-        label,
+    let line = |text: String, why: &str| Behaviour {
         text,
+        why: why.to_owned(),
         decision: None,
     };
     // Each of several features says it on its own page, and so does one with the text you agreed on.
@@ -125,16 +126,13 @@ pub fn behaviours(plan: &BuildPlan) -> Vec<Behaviour> {
         [one] if one.spec.is_none() => sentence(&one.notice),
         _ => String::new(),
     };
-    let decisions = plan.decisions.iter().map(|d| {
-        let words = [sentence(&d.what), sentence(&d.why)];
-        Behaviour {
-            label: None,
-            text: words.join(" ").trim().to_owned(),
-            decision: Some(d.what.clone()),
-        }
+    let decisions = plan.decisions.iter().map(|d| Behaviour {
+        text: d.what.clone(),
+        why: sentence(&d.why),
+        decision: Some(d.what.clone()),
     });
-    let note = plan.note.clone().map(|n| line(Some("Good to know"), n));
-    let rest = (!plan.untouched.is_empty()).then(|| line(Some("Not touched"), plan.untouched.join(", ")));
-    let first = (!notice.is_empty()).then(|| line(None, notice));
+    let note = plan.note.as_deref().map(|n| line("Good to know".into(), n));
+    let rest = (!plan.untouched.is_empty()).then(|| line("Not touched".into(), &plan.untouched.join(", ")));
+    let first = (!notice.is_empty()).then(|| line(notice, ""));
     first.into_iter().chain(decisions).chain(note).chain(rest).collect()
 }

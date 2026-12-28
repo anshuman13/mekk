@@ -4,11 +4,11 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::BuildPage;
-use super::feature::{MARK, Mark, mark};
-use super::plan::{open_row, section};
+use super::feature::{MARK, Mark};
+use super::parts::{open_row, section, state_row};
 use crate::chat::markdown;
 use crate::protocol::PlanSubtask;
-use crate::theme::{Colors, kit, tokens};
+use crate::theme::{Colors, tokens};
 
 impl BuildPage {
     // n: the place of the task. working: its agent runs, so the first one that is not done is in progress.
@@ -32,13 +32,10 @@ impl BuildPage {
             };
             let at = (n, i);
             let open = self.unfolded.contains(&at);
-            let sign = if open { "chevron-down" } else { "chevron-right" };
             let row = open_row(SharedString::from(format!("build-subtask-{n}-{i}")), c)
-                .debug_selector(move || format!("build-subtask-{n}-{i}"))
-                .child(div().flex().flex_none().justify_center().w(MARK).child(mark(state, c)))
-                .child(kit::cut(s.name.clone()).flex_1().min_w_0().text_color(c.fg_strong))
-                .child(kit::icon(sign, tokens::ICON_SMALL, c.fg_muted).flex_none())
-                .on_click(cx.listener(move |p, _, _, cx| {
+                .debug_selector(move || format!("build-subtask-{n}-{i}"));
+            let row =
+                state_row(row, state, &s.name, String::new(), None, c).on_click(cx.listener(move |p, _, _, cx| {
                     if !p.unfolded.remove(&at) {
                         p.unfolded.insert(at);
                     }
@@ -46,7 +43,7 @@ impl BuildPage {
                 }));
             let what = open.then(|| {
                 div()
-                    .pl(MARK + tokens::SPACE_12)
+                    .pl(MARK + tokens::SPACE_8)
                     .pb(tokens::SPACE_12)
                     .text_color(c.fg_muted)
                     .child(markdown(&format!("subtask-{n}-{i}"), &s.what))

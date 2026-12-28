@@ -4,32 +4,14 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::super::BuildPage;
-use super::super::plan::section;
+use super::super::parts::{open_row, page_top, section, small, state_row, still_row, words};
+use super::MARK;
 use super::rules::{self, Mark, StepRow, WorkRow};
-use super::{MARK, mark};
 use crate::chat::markdown;
 use crate::chat::running::rules::time;
 use crate::protocol::{BuildPart, BuildScreen, BuildTask, BuildTry, BuildView, TaskState};
 use crate::theme::{Colors, kit, tokens};
 use crate::time::now_ms;
-
-// A row of a list with how it stands: its mark, its name over a small line, its word and an arrow when it opens.
-pub(super) fn state_row(
-    row: Stateful<Div>,
-    at: Svg,
-    name: &str,
-    under: String,
-    word: String,
-    c: &Colors,
-) -> Stateful<Div> {
-    row.child(div().flex().flex_none().justify_center().w(MARK).child(at))
-        .child(kit::lines(name.to_owned(), Some(under), c))
-        .child(kit::meta(word, c.fg_muted))
-}
-
-pub(super) fn opens(c: &Colors) -> Svg {
-    kit::icon("chevron-right", tokens::ICON_SMALL, c.fg_muted).flex_none()
-}
 
 // How long the agents of a step worked, over all their sessions.
 pub(super) fn worked<'a>(tries: impl IntoIterator<Item = &'a BuildTry>) -> String {
@@ -56,7 +38,7 @@ impl BuildPage {
         let rows = rows
             .into_iter()
             .map(|StepRow { row, under }| Self::to_step(&row, under, c, cx));
-        kit::list(rows.collect(), kit::ROW_PAD + MARK + tokens::SPACE_12, c)
+        section("Tasks", None, c).child(super::rows(rows))
     }
 
     // One that has not started has no page.
@@ -66,17 +48,11 @@ impl BuildPage {
             SharedString::from(format!("build-step-{}", at.name.to_lowercase())),
         );
         let selector = name.to_string();
-        let el = if n == 0 {
-            kit::still_row(name)
-        } else {
-            kit::row(name, c)
-        };
-        let word = rules::status(at.mark, at.word).to_owned();
-        let el = state_row(el, mark(at.mark, c), &at.name, under, word, c).debug_selector(move || selector);
+        let el = if n == 0 { still_row(name) } else { open_row(name, c) };
+        let el = state_row(el, at.mark, &at.name, under, at.word, c).debug_selector(move || selector);
         if n == 0 {
             return el.into_any_element();
         }
-        let el = el.child(opens(c));
         el.on_click(cx.listener(move |p, _, _, cx| p.open_task(n, cx)))
             .into_any_element()
     }
@@ -89,22 +65,14 @@ impl BuildPage {
         c: &Colors,
         cx: &Context<Self>,
     ) -> Option<Div> {
-        let rows = rows.iter().map(|r| {
+        let all = rows.iter().map(|r| {
             let n = r.n;
-            let word = if r.mark == Mark::Done {
-                done
-            } else {
-                rules::status(r.mark, r.word)
-            };
-            let el = kit::row(("build-row", n), c).debug_selector(move || format!("build-row-{n}"));
-            state_row(el, mark(r.mark, c), &r.name, String::new(), word.to_owned(), c)
-                .child(opens(c))
+            let word = if r.mark == Mark::Done { Some(done) } else { r.word };
+            let el = open_row(("build-row", n), c).debug_selector(move || format!("build-row-{n}"));
+            state_row(el, r.mark, &r.name, String::new(), word, c)
                 .on_click(cx.listener(move |p, _, _, cx| p.open_task(n, cx)))
-                .into_any_element()
         });
-        let rows: Vec<_> = rows.collect();
-        let inset = kit::ROW_PAD + MARK + tokens::SPACE_12;
-        (!rows.is_empty()).then(|| section(title, None, c).child(kit::list(rows, inset, c)))
+        (!rows.is_empty()).then(|| section(title, None, c).child(super::rows(all)))
     }
 
     // Its sketches and what the Planner decided.
@@ -124,35 +92,25 @@ impl BuildPage {
             .filter(|s| part.screens.contains(&s.id) && s.drawing.is_some());
         let rows = drawn.map(|s| {
             let id = s.id.clone();
-            let el = kit::row(SharedString::from(format!("build-sketch-{id}")), c);
+            let el = open_row(SharedString::from(format!("build-sketch-{id}")), c);
             let icon = if s.app == "phone" { "device-mobile" } else { "vm" };
-            state_row(
-                el,
-                kit::icon(icon, MARK, c.fg_muted),
-                &s.name,
-                app_of(s).into(),
-                String::new(),
-                c,
-            )
-            .child(opens(c))
-            .on_click(cx.listener(move |p, _, _, cx| p.open_large(id.clone(), cx)))
-            .into_any_element()
+            el.child(kit::icon(icon, MARK, c.fg_muted).flex_none())
+                .child(words(s.name.clone(), app_of(s), c))
+                .on_click(cx.listener(move |p, _, _, cx| p.open_large(id.clone(), cx)))
         });
         let rows: Vec<_> = rows.collect();
-        let inset = kit::ROW_PAD + MARK + tokens::SPACE_12;
-        let sketches = (!rows.is_empty()).then(|| section("Sketches", None, c).child(kit::list(rows, inset, c)));
+        let sketches = (!rows.is_empty()).then(|| section("Sketches", None, c).child(super::rows(rows)));
         let decided = part.decided.iter().map(|d| format!("- {d}\n")).collect::<String>();
         let decided = (!decided.is_empty())
             .then(|| section("Decided", None, c).child(markdown(&format!("build-decided-{}", part.id), &decided)));
         div()
             .flex()
             .flex_col()
-            .gap(tokens::SPACE_24)
-            .child(
-                Self::page_top(rules::PLANNED, worked(step.into_iter().flat_map(|s| &s.tries)), c)
-                    .children(problem.map(|why| div().child(why))),
-            )
             .children(self.question_panel(view, c, cx))
+            .child(
+                page_top(rules::PLANNED, worked(step.into_iter().flat_map(|s| &s.tries)), c)
+                    .children(problem.map(|why| small(why, c.fg_muted))),
+            )
             .children(sketches)
             .children(decided)
             .into_any_element()
@@ -172,13 +130,11 @@ impl BuildPage {
                 false => Mark::Waiting,
             };
             let id = format!("build-piece-{}-{i}", t.n);
-            let el = kit::still_row(SharedString::from(id.clone())).debug_selector(move || id);
-            let word = rules::status(at, None).to_owned();
-            state_row(el, mark(at, c), &s.name, String::new(), word, c).into_any_element()
+            let el = still_row(SharedString::from(id.clone())).debug_selector(move || id);
+            state_row(el, at, &s.name, String::new(), None, c)
         });
         let rows: Vec<_> = rows.collect();
-        let inset = kit::ROW_PAD + MARK + tokens::SPACE_12;
-        (!rows.is_empty()).then(|| kit::list(rows, inset, c))
+        (!rows.is_empty()).then(|| super::rows(rows))
     }
 
     // The same with each group's tasks under its name. A group that has started opens the page with its builder's chat.
@@ -202,7 +158,7 @@ impl BuildPage {
                 .flex_none()
                 .items_center()
                 .gap(tokens::SPACE_4)
-                .text_size(tokens::TEXT_SMALL)
+                .text_size(tokens::TEXT_META)
                 .text_color(c.fg_muted);
             let end = if at == n || t.tries.is_empty() {
                 end.child(word)
@@ -213,7 +169,7 @@ impl BuildPage {
                     .cursor_pointer()
                     .hover(|d| d.text_color(c.fg_strong))
                     .child(word)
-                    .child(opens(c))
+                    .child(kit::icon("chevron-right", tokens::ICON_SMALL, c.fg_muted).flex_none())
                     .on_click(cx.listener(move |p, _, _, cx| p.open_task(at, cx)));
                 div().flex_none().child(to)
             };

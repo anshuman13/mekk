@@ -9,7 +9,7 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::plan::small;
+use super::parts::small;
 use super::{BuildPage, Log};
 use crate::chat::transcript::{self, timeline};
 use crate::protocol::{BuildAct, BuildNeeds, BuildState, BuildTask, BuildTry, TaskState};
@@ -26,12 +26,14 @@ pub(super) struct State {
     open: HashSet<String>,
     // The task whose Start over was clicked, which asks first.
     pub over: Option<u32>,
+    // The same for Set aside.
+    pub aside: Option<u32>,
     _sub: Subscription,
 }
 
 impl State {
     pub fn new(window: &mut Window, cx: &mut Context<BuildPage>) -> Self {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Message this agent"));
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Write to this agent"));
         let sub = cx.subscribe(&input, |p: &mut BuildPage, _, e: &InputEvent, cx| match e {
             InputEvent::PressEnter { .. } => p.send_message(cx),
             InputEvent::Change if p.agent_state.sent => {
@@ -46,6 +48,7 @@ impl State {
             sent: false,
             open: HashSet::new(),
             over: None,
+            aside: None,
             _sub: sub,
         }
     }
@@ -54,7 +57,7 @@ impl State {
     pub fn clear(&mut self) {
         self.stale.set(true);
         self.sent = false;
-        self.over = None;
+        (self.over, self.aside) = (None, None);
         self.open.clear();
     }
 }
@@ -164,6 +167,25 @@ impl BuildPage {
         )
     }
 
+    pub(super) fn aside_dialog(n: u32, cx: &Context<Self>) -> impl IntoElement + use<> {
+        dialog::dialog(
+            "build-task-aside-ask",
+            "Set this task aside?",
+            "It is not built, and neither is what comes after it. You can start it over later.",
+            "Set aside",
+            cx.listener(move |p, _, _, cx| {
+                p.agent_state.aside = None;
+                let (task, feature) = (Some(n), None);
+                p.tell(BuildAct::SetAside { task, feature }, cx);
+                cx.notify();
+            }),
+            cx.listener(|p, _, _, cx| {
+                p.agent_state.aside = None;
+                cx.notify();
+            }),
+        )
+    }
+
     fn agent_log(&self, n: u32, log: &Log, live: bool, c: &Colors, cx: &Context<Self>) -> Vec<AnyElement> {
         if self.tries(n).is_empty() {
             return vec![small("Its agent has not started yet", c.fg_muted).into_any_element()];
@@ -245,17 +267,29 @@ impl BuildPage {
             kit::icon_button("build-task-send", "Send", "arrow-up", c)
                 .on_click(cx.listener(|p, _, _, cx| p.send_message(cx)))
         };
-        let field = kit::field(c)
+        let field = div()
             .debug_selector(|| "build-task-message".into())
-            .pr(tokens::SPACE_4)
+            .flex()
+            .items_center()
             .gap(tokens::SPACE_4)
+            .py(tokens::SPACE_12)
+            .pl(tokens::SPACE_8)
+            .pr(tokens::SPACE_12)
+            .rounded(tokens::R_CARD)
+            .border_1()
+            .border_color(c.border_strong)
+            .bg(c.surf_card)
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .child(Input::new(&self.agent_state.input).appearance(false)),
             )
-            .child(send.debug_selector(|| "build-task-send".into()).tip("Send"));
+            .child(
+                send.debug_selector(|| "build-task-send".into())
+                    .rounded_full()
+                    .tip("Send"),
+            );
         div()
             .relative()
             .flex()
@@ -263,8 +297,6 @@ impl BuildPage {
             .flex_none()
             .gap(tokens::SPACE_4)
             .p(tokens::SPACE_12)
-            .border_t_1()
-            .border_color(c.border)
             .children(self.agent_state.sent.then(|| small("Sent to its agent", c.fg_muted)))
             .child(field)
             .on_prepaint(move |_, window, cx| {

@@ -1,16 +1,15 @@
-// The frame of the page: its header with the way back and the `...` menu, the body in the middle, and the chat of a
+// The frame of the page under its head (head.rs): the body in the middle, and the chat of a
 // task's agent or the history at the right, in the place of the conversation. In a narrow window that fills the page.
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use super::head::{hide_button, side_head};
 use super::rules::{self, Layout};
 use super::{BuildPage, Shown, Side};
-use crate::chat::build::helpers::most;
 use crate::chat::build::plain_name;
-use crate::protocol::{BuildAct, BuildPlan, BuildState, BuildView, PlanAct};
+use crate::protocol::{BuildAct, BuildView};
 use crate::shell::frames;
 use crate::theme::kit::Tip;
-use crate::theme::menu::{self, Entry};
 use crate::theme::{Colors, Theme, dialog, kit, tokens};
 use crate::time::now_ms;
 
@@ -29,14 +28,18 @@ impl Render for BuildPage {
         if self.question_moved(cx) {
             cx.defer_in(window, |p, window, cx| p.follow_question(window, cx));
         }
-        let side = self.side.filter(|_| !self.enlarged());
+        let side = self.side_on().filter(|_| !self.enlarged());
         let side = side.map(|side| self.side_panel(side, wide, &c, cx));
         let middle = (side.is_none() || wide.is_some()).then(|| self.middle(covered, &c, cx));
         if self.pictures.wanted() {
             cx.defer_in(window, |p, window, cx| p.read_pictures(window, cx));
         }
-        // A drawing shows it under itself.
-        let refused = self.refused.clone().filter(|_| !self.is_live(cx));
+        let back = match self.shown() {
+            Some(Shown::Build(view)) => self.back_window(view, &c, cx),
+            _ => None,
+        };
+        // A drawing shows it under itself, and so does the window of Send back.
+        let refused = self.refused.clone().filter(|_| !self.is_live(cx) && back.is_none());
         let refused = refused.map(|why| {
             let close = kit::icon_button("build-page-refused-close", "Close", "close", &c)
                 .tip("Close")
@@ -59,6 +62,8 @@ impl Render for BuildPage {
             .children(refused)
             .children(self.stops.then(|| Self::stop_dialog(cx)))
             .children(self.agent_state.over.map(|n| Self::start_over_dialog(n, cx)))
+            .children(self.agent_state.aside.map(|n| Self::aside_dialog(n, cx)))
+            .children(back)
     }
 }
 
@@ -72,49 +77,32 @@ impl BuildPage {
         });
         let body = match &shown {
             Some(Shown::Plan(plan)) => vec![self.plan_body(plan, c, cx)],
-            Some(Shown::Build(view)) => self.build(view, c, cx),
+            Some(Shown::Build(view)) => vec![self.build(view, c, cx)],
             None if failed.is_some() => Vec::new(),
             None => vec![kit::loading("build-page-loading", 4).into_any_element()],
         };
         // What an agent asks shows over the box of the conversation, or here while that is covered.
-        let asks = if covered && (self.side.is_none() || self.enlarged()) {
+        let asks = if covered && (self.side_on().is_none() || self.enlarged()) {
             self.asks(cx)
         } else {
             Vec::new()
         };
-        // Its title stands on the page.
-        let titled = match shown {
-            Some(_) => !self.enlarged(),
-            None => false,
-        };
-        let above = match shown {
-            Some(Shown::Plan(plan)) => self.above_build(plan, c),
-            _ => None,
-        };
-        let page = div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .children(above)
-            .child(self.header(shown.as_ref(), c, cx));
+        let page = div().flex().flex_col().flex_1().min_w_0().h_full();
         if self.is_live(cx) {
             return page.children(self.live_body(asks, c, cx));
         }
         let column = div()
             .flex()
             .flex_col()
-            .gap(tokens::SPACE_24)
             .w_full()
             .max_w(self.column())
             .mx_auto()
-            .px(tokens::SPACE_24)
-            .pt(if titled { tokens::SPACE_40 } else { tokens::SPACE_16 })
+            .px(tokens::SPACE_40)
+            .pt(tokens::SPACE_24)
             // Room for the note at the foot.
             .pb(tokens::SPACE_48)
             .children(failed)
-            .children(asks)
+            .children(asks.into_iter().map(|a| a.mb(tokens::SPACE_24)))
             .children(body);
         page.child(
             div()
@@ -127,17 +115,22 @@ impl BuildPage {
         )
     }
 
-    fn build(&self, view: &BuildView, c: &Colors, cx: &Context<Self>) -> Vec<AnyElement> {
+    fn build(&self, view: &BuildView, c: &Colors, cx: &Context<Self>) -> AnyElement {
         if let Some(picture) = self.built_large(view, c, cx) {
-            return vec![picture.into_any_element()];
+            return picture.into_any_element();
         }
-        if let Some(page) = self.task_on().and_then(|n| self.built_task(view, n, c, cx)) {
-            return vec![page];
-        }
-        if let Some(part) = self.feature_on(view) {
-            return vec![self.feature_body(view, part, c, cx)];
-        }
-        vec![self.features_body(view, c, cx)]
+        let task = self.task_on().and_then(|n| self.built_task(view, n, c, cx));
+        let body = match (task, self.feature_on(view)) {
+            (Some(page), _) => page,
+            (None, Some(part)) => self.feature_body(view, part, c, cx),
+            (None, None) => self.features_body(view, c, cx),
+        };
+        div()
+            .flex()
+            .flex_col()
+            .children(self.over_build(view, c, cx))
+            .child(body)
+            .into_any_element()
     }
 
     fn asks(&self, cx: &App) -> Vec<Div> {
@@ -146,38 +139,32 @@ impl BuildPage {
     }
 
     fn side_panel(&self, side: Side, wide: Option<f32>, c: &Colors, cx: &Context<Self>) -> Div {
-        let (title, body) = match side {
-            Side::Task(n) => (self.side_title(n), self.agent_chat(n, &self.log, c, cx)),
+        let (title, body): (SharedString, _) = match side {
+            Side::Task(n) if wide.is_none() => (self.side_title(n), self.agent_chat(n, &self.log, c, cx)),
+            Side::Task(n) => ("Agent of this task".into(), self.agent_chat(n, &self.log, c, cx)),
             Side::History => (
                 "What the engine did".into(),
                 self.history_body(self.history.as_ref(), c, cx),
             ),
             Side::Tried => ("Open it".into(), self.tried_body(c)),
         };
-        let name = "build-side-close";
-        let title = kit::cut(title)
-            .flex_1()
-            .min_w_0()
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(c.fg_strong);
-        let close = |button: Stateful<Div>| {
-            button
-                .debug_selector(move || name.into())
-                .on_click(cx.listener(|p, _, _, cx| p.close_side(cx)))
-        };
-        let bar = kit::page_bar(c).gap(tokens::SPACE_8);
-        let bar = match side {
-            _ if wide.is_none() => bar
-                .child(close(kit::icon_button(name, "Back", "arrow-left", c).tip("Back")))
-                .child(title),
-            // The page beside it has the name of the task.
-            Side::Task(_) => {
-                let back = kit::action(name, "Main chat", "chevron-left", c);
-                bar.child(close(back).ml(-tokens::SPACE_8).text_color(c.fg_muted))
-            }
-            Side::History | Side::Tried => bar
-                .child(title)
-                .child(close(kit::icon_button(name, "Close", "close", c).tip("Close"))),
+        let bar = side_head(title, c);
+        let bar = if wide.is_none() {
+            let back = kit::icon_button("build-side-close", "Back", "arrow-left", c)
+                .debug_selector(|| "build-side-close".into())
+                .tip("Back")
+                .on_click(cx.listener(|p, _, _, cx| p.close_side(cx)));
+            div()
+                .flex()
+                .items_center()
+                .pl(tokens::SPACE_8)
+                .child(back)
+                .child(bar.flex_1().min_w_0())
+        } else {
+            let main = Self::plain_button("build-side-close", "Main session", cx, |p, _, cx| p.close_side(cx));
+            // The head of the page has it for Open it.
+            let main = Some(main).filter(|_| side != Side::Tried);
+            bar.children(main).child(hide_button(cx.entity(), c))
         };
         // The body scrolls and may keep a foot, such as the field of a message, so it gets the height as it is.
         // What the conversation it covers asks stands over it.
@@ -210,226 +197,6 @@ impl BuildPage {
             Some(Shown::Build(view)) => rules::stand(&view.sum, now_ms()),
             None => ("", String::new()),
         }
-    }
-
-    fn header(&self, shown: Option<&Shown<'_>>, c: &Colors, cx: &Context<Self>) -> Div {
-        let head = match shown {
-            Some(Shown::Plan(plan)) => self.plan_crumbs(plan, c, cx),
-            Some(Shown::Build(view)) => self.build_crumbs(view, c, cx),
-            None => div().flex_1(),
-        };
-        let narrow = rules::talk_width(f32::from(self.room)).is_none();
-        let chat = narrow.then(|| {
-            kit::action("build-page-chat", "Chat", "comment", c)
-                .debug_selector(|| "build-page-chat".into())
-                .on_click(cx.listener(|p, _, _, cx| p.back_to_chat(cx)))
-        });
-        let act = match shown {
-            Some(Shown::Plan(plan)) => self.plan_buttons(plan, c, cx),
-            Some(Shown::Build(view)) => self.build_buttons(view, c, cx),
-            None => Vec::new(),
-        };
-        let menu = shown.map(|s| menu::more("build-page-more", self.entries_of(s, cx)));
-        kit::page_bar(c)
-            .px(tokens::SPACE_24)
-            .gap(tokens::SPACE_8)
-            .child(head)
-            .children(chat)
-            .children(act)
-            .children(menu)
-    }
-
-    // None while Build overnight asks, which has its own.
-    fn plan_buttons(&self, plan: &BuildPlan, c: &Colors, cx: &Context<Self>) -> Vec<Stateful<Div>> {
-        if self.evening_on(plan) {
-            return Vec::new();
-        }
-        let open = !plan.approved && !plan.started;
-        let overnight = open.then(|| self.overnight_button(plan, c, cx));
-        overnight.into_iter().chain([self.build_all(plan, c, cx)]).collect()
-    }
-
-    // Approves the plan on show, with its drawings, and starts the build.
-    fn build_all(&self, plan: &BuildPlan, c: &Colors, cx: &Context<Self>) -> Stateful<Div> {
-        let (id, icon) = ("build-page-build-all", "play");
-        let button = if plan.approved || plan.started {
-            kit::primary_off(id, "Approved", "check", c)
-        } else if let Some(why) = &plan.waits {
-            kit::primary_off(id, "Build all", icon, c).tip(why.clone())
-        } else if self.busy {
-            kit::primary_off(id, "Build all", icon, c)
-        } else {
-            let rev = plan.rev.clone();
-            kit::primary(id, "Build all", icon, c).on_click(cx.listener(move |p, _, _, cx| {
-                let (rev, night) = (rev.clone(), None);
-                p.plan_act(PlanAct::Approve { rev, night }, cx, |_, _, _| {});
-            }))
-        };
-        button.debug_selector(|| "build-page-build-all".into())
-    }
-
-    // Send back on a finished task. On the page of a feature or the build Open it once that is done, and until then
-    // Pause or Resume of the feature. One the build found by itself has its own.
-    fn build_buttons(&self, view: &BuildView, c: &Colors, cx: &Context<Self>) -> Vec<Stateful<Div>> {
-        if self.enlarged() {
-            return Vec::new();
-        }
-        if let Some(n) = self.task_on() {
-            return self.back_button(view, n, c, cx).into_iter().collect();
-        }
-        let part = self.feature_on(view);
-        if let Some(part) = part.filter(|p| p.found.is_some()) {
-            return self.found_buttons(view, part, c, cx);
-        }
-        let open = self.open_button(view, c, cx);
-        let button = open.or_else(|| self.hold_button(view, part?, c, cx));
-        button.into_iter().collect()
-    }
-
-    // The commit before the first task, once the build on show has ended with changes.
-    fn changed_from(&self) -> Option<String> {
-        let view = self.view.as_ref().filter(|v| rules::over(v.sum.state))?;
-        let changed = view.tasks.iter().any(|t| !t.commits.is_empty());
-        view.base.clone().filter(|_| changed)
-    }
-
-    fn show_changes(&self, cx: &mut Context<Self>) {
-        if let Some(base) = self.changed_from() {
-            self.store.update(cx, |s, cx| s.show_range(base, "HEAD".into(), cx));
-        }
-    }
-
-    // In a narrow window: the chat of the open task's agent, else the conversation.
-    fn back_to_chat(&mut self, cx: &mut Context<Self>) {
-        match self.task_on().and_then(|n| self.agent_of(n)) {
-            Some(agent) => self.open_chat(agent, cx),
-            None => self.uncover(cx),
-        }
-    }
-
-    // Sends it and keeps nothing: the build is read again after it.
-    pub(super) fn tell(&mut self, act: BuildAct, cx: &mut Context<Self>) {
-        self.act(act, cx, |_, _, _| {});
-    }
-
-    // What you can do with what is on show, over the other builds of the chat and a plan that has not started.
-    fn entries_of(&self, shown: &Shown<'_>, cx: &Context<Self>) -> Vec<Entry> {
-        let mut all = self.acts_of(shown, cx);
-        let others = self.entries().into_iter().filter(|e| !e.on).enumerate();
-        all.extend(others.map(|(i, e)| {
-            let me = cx.weak_entity();
-            let entry = Entry::new(e.title, "history", move |_: &mut Window, cx: &mut App| {
-                let _ = me.update(cx, |p, cx| p.choose(e.pick.clone(), cx));
-            });
-            let entry = entry.note(e.word).group("Other builds");
-            if i == 0 { entry.apart() } else { entry }
-        }));
-        all
-    }
-
-    fn acts_of(&self, shown: &Shown<'_>, cx: &Context<Self>) -> Vec<Entry> {
-        let me = cx.weak_entity();
-        let on = |f: fn(&mut Self, u32, &mut Context<Self>), n: u32| {
-            let me = me.clone();
-            move |_: &mut Window, cx: &mut App| {
-                let _ = me.update(cx, |p, cx| f(p, n, cx));
-            }
-        };
-        let spec = Entry::new("Full spec", "file", on(|p, _, cx| p.open_spec(cx), 0));
-        let Shown::Build(view) = shown else { return vec![spec] };
-        let state = view.sum.state;
-        let history = Entry::new("History", "history", on(|p, _, cx| p.open_history(cx), 0));
-        let mut all = vec![spec, history];
-        if self.changed_from().is_some() {
-            let show = on(|p, _, cx| p.show_changes(cx), 0);
-            all.push(Entry::new("Review changes", "source-control", show));
-        }
-        if let Some(n) = self.task_on() {
-            // That of its fix, while there is one.
-            let at = self.agent_of(n).unwrap_or(n);
-            let chat = self.agent_of(n).filter(|_| self.side != Some(Side::Task(at)));
-            let (over, aside) = self.task_acts(at);
-            let chat = chat.map(|at| {
-                Entry::new(
-                    "Chat of this task",
-                    "comment-discussion",
-                    on(|p, n, cx| p.open_chat(n, cx), at),
-                )
-            });
-            let over = over.then(|| {
-                let ask = on(
-                    |p, n, cx| {
-                        p.agent_state.over = Some(n);
-                        cx.notify();
-                    },
-                    at,
-                );
-                Entry::new("Start this task over", "refresh", ask)
-            });
-            let aside = aside.then(|| {
-                let set = on(
-                    |p, n, cx| {
-                        let (task, feature) = (Some(n), None);
-                        p.tell(BuildAct::SetAside { task, feature }, cx);
-                    },
-                    at,
-                );
-                Entry::new("Set this task aside", "circle-slash", set)
-            });
-            let own = chat.into_iter().chain(over).chain(aside).enumerate();
-            all.extend(own.map(|(i, e)| if i == 0 { e.apart() } else { e }));
-        }
-        if rules::over(state) {
-            return all;
-        }
-        all.extend((1..=most(view.helpers)).map(|n| {
-            let label = if n == 1 {
-                "One task at once".into()
-            } else {
-                format!("{n} tasks at once")
-            };
-            let set = on(|p, helpers, cx| p.tell(BuildAct::Set { helpers }, cx), n);
-            let entry = Entry::toggle(label, n == view.helpers, set);
-            if n == 1 { entry.apart() } else { entry }
-        }));
-        if state == BuildState::Running {
-            let pause = on(
-                |p, _, cx| {
-                    let feature = None;
-                    p.tell(BuildAct::Pause { now: false, feature }, cx);
-                },
-                0,
-            );
-            all.push(Entry::new("Pause after this task", "debug-pause", pause).apart());
-        }
-        if matches!(state, BuildState::Pausing | BuildState::Paused) {
-            let resume = on(|p, _, cx| p.tell(BuildAct::Resume { feature: None }, cx), 0);
-            all.push(Entry::new("Resume", "play", resume).apart());
-        }
-        let stop = on(
-            |p, _, cx| {
-                p.stops = true;
-                cx.notify();
-            },
-            0,
-        );
-        all.push(Entry::new("Stop", "debug-stop", stop).danger());
-        all
-    }
-
-    fn open_spec(&self, cx: &mut Context<Self>) {
-        let (spec, cwd) = match self.shown() {
-            Some(Shown::Plan(plan)) => {
-                let cwd = self.store.read(cx).chats.session.cwd.clone();
-                (plan.spec.clone(), cwd.unwrap_or_default())
-            }
-            Some(Shown::Build(view)) => (view.spec.clone(), self.cwd(cx)),
-            None => return,
-        };
-        // An absolute path stays as it is.
-        let path = std::path::Path::new(&cwd).join(spec);
-        let path = path.to_string_lossy().into_owned();
-        self.store.update(cx, |s, cx| s.show_file(path, cx));
     }
 
     fn stop_dialog(cx: &Context<Self>) -> impl IntoElement + use<> {

@@ -5,10 +5,10 @@ use gpui_kit::*;
 
 use super::super::BuildPage;
 use super::super::large::Choice;
+use super::super::parts::small;
 use super::super::pictures::Shot;
 use super::figure::{Drawn, drawn};
 use super::rules::{At, Opened, version_of};
-use super::small;
 use crate::protocol::{BuildPlan, DesignNote, PlanAct, PlanPart, PlanScreen};
 use crate::theme::kit::Tip;
 use crate::theme::{Colors, Theme, kit, tokens};

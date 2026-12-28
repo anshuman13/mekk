@@ -7,9 +7,11 @@
 mod agent;
 mod feature;
 mod frame;
+mod head;
 mod history;
 mod large;
 pub mod lines;
+mod parts;
 mod pictures;
 mod plan;
 mod question;
@@ -35,6 +37,7 @@ use crate::sidebar::Page;
 use crate::store::{Changed, Chats, Store, merge_tail};
 use crate::theme::Rest;
 use crate::time::now_ms;
+pub use head::{BuildHead, talk_head};
 use pictures::Pictures;
 use rules::{Entry, Pick};
 pub use rules::{Layout, talk_width};
@@ -189,10 +192,10 @@ pub struct BuildPage {
     stops: bool,
     // A narrow window shows the conversation.
     talk: bool,
+    // The right side is closed in a wide one.
+    hidden: bool,
     pictures: Pictures,
     large: large::Large,
-    // The one whose list of what is wrong is open.
-    shown_problem: Option<String>,
     reads: Reads,
     // The times last drawn, and the clock that says when one changes.
     times: Vec<String>,
@@ -251,9 +254,9 @@ impl BuildPage {
             rest: Rest::default(),
             stops: false,
             talk: false,
+            hidden: false,
             pictures: Pictures::default(),
             large: large::Large::default(),
-            shown_problem: None,
             reads: Reads::default(),
             times: Vec::new(),
             tick: None,
@@ -276,13 +279,34 @@ impl BuildPage {
         !self.key.old && (plan || build)
     }
 
+    // The right side as far as it shows. A narrow window has no place for a closed one.
+    pub(super) fn side_on(&self) -> Option<Side> {
+        let closed = self.hidden && rules::talk_width(f32::from(self.room)).is_some();
+        self.side.filter(|_| !closed)
+    }
+
+    pub(super) fn hide_side(&mut self, cx: &mut Context<Self>) {
+        self.hidden = true;
+        cx.notify();
+    }
+
+    pub(super) fn show_side(&mut self, cx: &mut Context<Self>) {
+        self.hidden = false;
+        cx.notify();
+    }
+
     pub fn layout(&self) -> Layout {
-        rules::layout(f32::from(self.room), self.side.is_some() || self.enlarged(), self.talk)
+        rules::layout(
+            f32::from(self.room),
+            self.side.is_some() || self.hidden || self.enlarged(),
+            self.talk,
+        )
     }
 
     // Brings the conversation back.
     pub fn uncover(&mut self, cx: &mut Context<Self>) {
         let enlarged = self.enlarged();
+        self.hidden = false;
         if !self.shows() || (self.side.is_none() && !enlarged && self.talk) {
             return;
         }
@@ -359,7 +383,7 @@ impl BuildPage {
         self.log = Log::default();
         self.history = None;
         self.refused = None;
-        (self.busy, self.stops, self.talk) = (false, false, false);
+        (self.busy, self.stops, self.talk, self.hidden) = (false, false, false, false);
         self.pictures.clear();
         self.large.forget();
         self.reads = Reads::default();
@@ -601,7 +625,10 @@ impl BuildPage {
         self.task = Some(n);
         let wide = rules::talk_width(f32::from(self.room)).is_some();
         if let Some(agent) = self.agent_of(n).filter(|_| wide) {
+            let hidden = self.hidden;
             self.open_side(Side::Task(agent), cx);
+            // A side you closed stays closed while you look through the tasks.
+            self.hidden = hidden;
         }
     }
 
@@ -688,6 +715,7 @@ impl BuildPage {
 
     fn open_side(&mut self, side: Side, cx: &mut Context<Self>) {
         self.side = Some(side);
+        self.hidden = false;
         self.large.leave();
         self.talk = false;
         self.log = Log::default();

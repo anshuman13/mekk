@@ -7,8 +7,8 @@ use super::super::feature_of;
 use super::super::problem::{Card, card};
 use super::rules::{Missing, Of, Waiting, is_night, missing_now};
 use crate::protocol::{BuildAct, BuildView};
-use crate::theme::press::{edged, press};
-use crate::theme::{Colors, kit};
+use crate::theme::Colors;
+use crate::theme::press::{pill, press};
 use crate::time::now_ms;
 
 // What the answer to a card is held under. Build the rest answers all of them.
@@ -79,16 +79,18 @@ impl BuildPage {
         c: &Colors,
         cx: &Context<Self>,
     ) -> Div {
-        let from = match &it.of {
+        let show = match &it.of {
             Of::Feature(id) if from => {
-                let id = id.clone();
-                let link = kit::more_link("build-missing-of", it.name.clone(), c)
-                    .debug_selector(|| "build-missing-of".into())
-                    .px_0()
-                    .on_click(cx.listener(move |p, _, _, cx| p.open_part(Some(id.clone()), cx)));
-                Some(div().flex().child(link))
+                let to = Some(id.clone());
+                Some(Self::plain_button("build-missing-show", "Show", cx, move |p, _, cx| {
+                    p.open_part(to.clone(), cx)
+                }))
             }
             _ => None,
+        };
+        let title = match from {
+            true => it.title.replacen("This feature", &it.name, 1),
+            false => it.title.to_owned(),
         };
         let rests = self.rest.of(&format!("missing {:?}", it.of), cx) || crate::shell::away::is(cx);
         let out = it.out.then(|| {
@@ -97,7 +99,7 @@ impl BuildPage {
             press(
                 "build-missing-out",
                 label,
-                edged,
+                pill,
                 rests,
                 cx,
                 move |p: &mut BuildPage, _, cx| {
@@ -106,24 +108,19 @@ impl BuildPage {
             )
         });
         let again = it.again.map(|label| {
-            let id = "build-missing-again";
-            let button = if self.busy || rests {
-                kit::primary_off(id, label, "", c)
-            } else {
-                let rest = rest_id(run);
-                kit::primary(id, label, "", c)
-                    .on_click(cx.listener(move |p, _, _, cx| p.hold_card(&rest, label, BuildAct::BuildRest, cx)))
-            };
-            button.debug_selector(move || id.into()).into_any_element()
+            let rest = rest_id(run);
+            Self::main_button("build-missing-again", label, self.busy || rests, cx, move |p, _, cx| {
+                p.hold_card(&rest, label, BuildAct::BuildRest, cx)
+            })
         });
         card(
             "build-missing",
             Card {
-                from,
-                title: it.title.into(),
+                title: title.into(),
                 texts: std::slice::from_ref(&it.text),
                 more,
-                buttons: out.into_iter().chain(again).collect(),
+                buttons: again.into_iter().chain(out).collect(),
+                end: show,
             },
             c,
         )

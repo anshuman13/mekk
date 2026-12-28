@@ -12,29 +12,30 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tilework_gpui::Breadcrumbs;
 
+use super::feature::Mark;
+use super::parts::{boxed, counted, open_row, page_top, rows, section, small, state_row, still_row, words};
 use super::pictures::Shot;
 use super::{BuildPage, Shown};
 use crate::chat::markdown;
+use crate::hub::pair::opens;
 use crate::protocol::{BuildPlan, PlanPart, PlanTask};
-use crate::theme::kit::Tip;
+use crate::theme::menu::Entry;
 use crate::theme::press::on;
-use crate::theme::{Colors, keys, kit, tokens};
+use crate::theme::{Colors, kit, tokens};
 pub(super) use evening::settle;
 pub(super) use figure::{DESKTOP_SHAPE, PHONE_SHAPE};
 use figure::{Drawn, Fit, drawn};
 pub(super) use rules::sentence;
 use rules::{At, Behaviour, Opened};
-pub(super) use task::{TASK_GAP, task_fit};
 
 // How wide a page of the plan gets, and one picture of it.
-pub(super) const COLUMN: Pixels = tokens::W_READING;
+pub(super) const COLUMN: Pixels = px(828.);
 const LARGE: Pixels = px(1100.);
 // The pictures under How it looks.
-const LOOK_MIN: f32 = 140.;
-const LOOK_TALL: f32 = 196.;
-const LOOK_GAP: f32 = 16.;
-const LABEL_W: Pixels = px(184.);
-const ROW: Pixels = tokens::H_ROW_TWO;
+const LOOK_MIN: f32 = 180.;
+const LOOK_GAP: f32 = 12.;
+// How much of a phone's screen shows, for its width.
+const PHONE_TALL: f32 = 1.3;
 
 pub(super) struct State {
     opened: Vec<Opened>,
@@ -52,7 +53,7 @@ pub(super) struct State {
 
 impl State {
     pub fn new(window: &mut Window, cx: &mut Context<BuildPage>) -> Self {
-        let field = cx.new(|cx| InputState::new(window, cx));
+        let field = cx.new(|cx| InputState::new(window, cx).placeholder("Say what to change here"));
         let sub = cx.subscribe(&field, |p: &mut BuildPage, _, ev: &InputEvent, cx| {
             if matches!(ev, InputEvent::PressEnter { .. }) {
                 p.send_change(cx);
@@ -86,52 +87,6 @@ impl State {
     pub fn wipes(&self) -> bool {
         self.wipe
     }
-}
-
-pub(super) fn small(text: impl Into<SharedString>, tone: Hsla) -> Div {
-    div()
-        .min_w_0()
-        .text_size(tokens::TEXT_SMALL)
-        .text_color(tone)
-        .child(text.into())
-}
-
-fn strong(text: impl Into<SharedString>, c: &Colors) -> Div {
-    div()
-        .min_w_0()
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(c.fg_strong)
-        .child(text.into())
-}
-
-// A row that opens something. Its text lines up with the page's own, and Tab reaches it.
-pub(super) fn open_row(id: impl Into<ElementId>, c: &Colors) -> Stateful<Div> {
-    let focus = c.focus;
-    kit::row(id, c)
-        // The border takes a point more.
-        .mx(-kit::ROW_PAD - px(1.))
-        .rounded(tokens::R_CONTROL)
-        .tab_index(0)
-        .key_context(keys::CONTROL)
-        .border_1()
-        .border_color(transparent_black())
-        .focus_visible(move |d| d.border_color(focus))
-}
-
-// A heading with what stands at its end, over what is added to it.
-pub(super) fn section(label: impl Into<SharedString>, end: Option<Div>, c: &Colors) -> Div {
-    let head = div()
-        .flex()
-        .items_center()
-        .min_h(tokens::H_CONTROL)
-        .child(strong(label, c).flex_1())
-        .children(end);
-    div()
-        .flex()
-        .flex_col()
-        .gap(tokens::SPACE_8)
-        .pt(tokens::SPACE_16)
-        .child(head)
 }
 
 // The pictures under How it looks, beside each other.
@@ -204,65 +159,80 @@ impl BuildPage {
         })
     }
 
-    // The way to the page, at the left of the header. The first page has none, because its title stands on the page.
-    pub(super) fn plan_crumbs(&self, plan: &BuildPlan, c: &Colors, cx: &Context<Self>) -> Div {
+    // The way to the page, after its folder.
+    pub(super) fn plan_crumbs(&self, plan: &BuildPlan, c: &Colors, cx: &Context<Self>) -> Vec<AnyElement> {
         let mut way = rules::way_to(plan, &self.plan_state.opened);
-        let here = way.pop().filter(|_| !way.is_empty()).map(|(name, _)| name.to_owned());
-        let path = here.map(|here| {
-            let start = Breadcrumbs::new("plan-path");
-            let steps = way.into_iter().fold(start, |path, (name, opened)| {
-                let go = on(cx, move |p, _, cx| {
-                    p.plan_state.opened.clone_from(&opened);
-                    p.moved_in_plan(cx);
-                });
-                path.step(name.to_owned(), go)
-            });
-            steps.here(here)
+        let here = way.pop().map(|(name, _)| name.to_owned()).unwrap_or_default();
+        let start = Breadcrumbs::new("plan-path");
+        let steps = way.into_iter().fold(start, |path, (name, opened)| {
+            let go = on(cx, move |p, _, cx| p.go_in_plan(opened.clone(), cx));
+            path.step(name.to_owned(), go)
         });
         let menus = match self.at_in(plan) {
             At::Picture(_, screen) => self.picture_menus(plan, screen, c, cx),
             _ => Vec::new(),
         };
-        div()
-            .flex()
-            .flex_1()
-            .min_w_0()
-            .items_center()
-            .gap(tokens::SPACE_8)
-            .children(path)
-            .children(menus)
+        std::iter::once(div().min_w_0().child(steps.here(here)).into_any_element())
+            .chain(menus)
+            .collect()
     }
 
-    // What you have to know before you press Build all, over the header that has the button.
-    pub(super) fn above_build(&self, plan: &BuildPlan, c: &Colors) -> Option<Div> {
-        let open = !plan.started && !plan.approved && !self.evening_on(plan);
-        let check = plan.check.clone().filter(|_| open && plan.new_check).map(|command| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(tokens::SPACE_4)
-                .child(small("New check command", c.fg_muted))
-                .child(small(command, c.fg).w_full().font_family(tokens::FONT_CODE))
-        });
-        let why = plan.waits.clone().filter(|_| open).map(|why| small(why, c.fg_muted));
-        let account = plan.account.as_ref().filter(|_| open);
-        let account = account.map(|name| small(format!("Runs on {name}"), c.fg_muted));
-        if check.is_none() && why.is_none() && account.is_none() {
+    fn go_in_plan(&mut self, opened: Vec<Opened>, cx: &mut Context<Self>) {
+        self.plan_state.opened = opened;
+        self.moved_in_plan(cx);
+    }
+
+    // The page over the open one.
+    fn over_plan(&self, plan: &BuildPlan, c: &Colors, cx: &Context<Self>) -> Option<Div> {
+        let mut way = rules::way_to(plan, &self.plan_state.opened);
+        way.pop();
+        let (name, opened) = way.pop()?;
+        let name = if way.is_empty() { "All of the plan" } else { name };
+        Some(Self::back_line(name.to_owned(), c, cx, move |p, cx| {
+            p.go_in_plan(opened.clone(), cx)
+        }))
+    }
+
+    // What you have to know before you press Build all.
+    fn above_build(&self, plan: &BuildPlan, c: &Colors, cx: &Context<Self>) -> Option<Div> {
+        if plan.started || plan.approved || self.evening_on(plan) {
             return None;
         }
-        let strip = div()
+        let check = plan.check.clone().filter(|_| plan.new_check).map(|command| {
+            let change = Self::plain_button("build-check-change", "Change", cx, |p, window, cx| {
+                p.talk_about("Change the check command: ".into(), window, cx)
+            });
+            div()
+                .flex()
+                .items_center()
+                .gap(tokens::SPACE_8)
+                .child(kit::icon("check", tokens::ICON, c.fg_muted).flex_none())
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .flex_wrap()
+                        .min_w_0()
+                        .items_center()
+                        .gap_x(tokens::SPACE_4)
+                        .child(small("New check after each task:", c.fg_muted))
+                        .child(small(command, c.fg_strong).font_family(tokens::FONT_CODE)),
+                )
+                .child(change)
+        });
+        let account = plan.account.as_ref().map(|name| format!("Runs on {name}"));
+        let lines = [account, plan.waits.clone()].into_iter().flatten();
+        let lines: Vec<Div> = lines.map(|line| small(line, c.fg_muted)).collect();
+        if check.is_none() && lines.is_empty() {
+            return None;
+        }
+        let strip = boxed(c)
             .debug_selector(|| "build-page-above".into())
-            .flex()
-            .flex_col()
-            .flex_none()
-            .gap(tokens::SPACE_8)
-            .px(tokens::SPACE_24)
-            .py(tokens::SPACE_12)
-            .border_b_1()
-            .border_color(c.border)
+            .bg(c.surf_bg)
+            .py(tokens::SPACE_8)
+            .mb(tokens::SPACE_24)
             .children(check)
-            .children(account)
-            .children(why);
+            .children(lines);
         Some(strip)
     }
 
@@ -271,9 +241,15 @@ impl BuildPage {
             At::Features => self.features(plan, c, cx),
             At::Feature(part) => self.feature(plan, part, c, cx),
             At::Task(_, task) => self.plan_task(plan, task, c, cx),
-            At::Picture(_, screen) => self.plan_picture(plan, screen, c, cx),
+            At::Picture(_, screen) => return self.plan_picture(plan, screen, c, cx).into_any_element(),
         };
-        body.into_any_element()
+        div()
+            .flex()
+            .flex_col()
+            .children(self.above_build(plan, c, cx))
+            .children(self.over_plan(plan, c, cx))
+            .child(body)
+            .into_any_element()
     }
 
     // The width the parts have.
@@ -281,45 +257,27 @@ impl BuildPage {
         let room = f32::from(self.room);
         let beside = match self.layout() {
             super::Layout::Beside(w) => w,
-            _ if self.side.is_some() && !self.enlarged() => super::rules::talk_width(room).unwrap_or_default(),
+            _ if self.side_on().is_some() && !self.enlarged() => super::rules::talk_width(room).unwrap_or_default(),
             _ => 0.,
         };
         let page = (room - beside).min(f32::from(self.column()));
-        (page - 2. * f32::from(tokens::SPACE_24)).max(200.)
-    }
-
-    pub(super) fn page_top(name: &str, text: String, c: &Colors) -> Div {
-        div()
-            .flex()
-            .flex_col()
-            .gap(tokens::SPACE_12)
-            .child(kit::item_title(name, c))
-            .children((!text.is_empty()).then(|| div().text_color(c.fg).child(text)))
+        (page - 2. * f32::from(tokens::SPACE_40)).max(200.)
     }
 
     // Several features, each with its own page. What was decided stands under them.
     fn features(&self, plan: &BuildPlan, c: &Colors, cx: &Context<Self>) -> Div {
-        let rows = plan.parts.iter().map(|part| {
+        let features = plan.parts.iter().map(|part| {
             let id = part.id.clone();
-            open_row(format!("build-part-{id}"), c)
-                .debug_selector(|| format!("build-part-{id}"))
-                .child(
-                    kit::cut(part.name.clone())
-                        .flex_1()
-                        .min_w_0()
-                        .font_weight(FontWeight::MEDIUM),
-                )
-                .child(kit::icon("chevron-right", tokens::ICON_SMALL, c.fg_muted).flex_none())
+            let el = open_row(format!("build-part-{id}"), c).debug_selector(|| format!("build-part-{id}"));
+            state_row(el, Mark::Waiting, &part.name, rules::sentence(&part.notice), None, c)
                 .on_click(cx.listener(move |p, _, _, cx| p.open_in_plan(Opened::Feature(id.clone()), cx)))
         });
-        let list = div().flex().flex_col().children(rows);
         div()
             .flex()
             .flex_col()
-            .gap(tokens::SPACE_24)
-            .child(Self::page_top(&plan.title, plan.goal.clone(), c))
             .children(self.evening_panel(plan, c, cx))
-            .child(list)
+            .child(page_top(&plan.title, plan.goal.clone(), c))
+            .child(counted("Features", plan.parts.len().to_string(), c).child(rows(features)))
             .children(self.behaviour(plan, c, cx))
     }
 
@@ -349,13 +307,12 @@ impl BuildPage {
         });
         // Those of a feature that one agent builds are written when it starts.
         let own = part.spec.is_none();
-        let own = own.then(|| section("Tasks", None, c).child(self.task_rows(&tasks, &all, app, c, cx)));
+        let own = own.then(|| counted("Tasks", tasks.len().to_string(), c).child(Self::task_rows(&tasks, c, cx)));
         div()
             .flex()
             .flex_col()
-            .gap(tokens::SPACE_24)
-            .child(Self::page_top(rules::feature_name(plan, part), text, c).children(agreed))
             .children(if alone { self.evening_panel(plan, c, cx) } else { None })
+            .child(page_top(rules::feature_name(plan, part), text, c).children(agreed))
             .children(looks)
             .children(if alone { self.behaviour(plan, c, cx) } else { None })
             .children(own)
@@ -389,12 +346,17 @@ impl BuildPage {
         looks(pictures)
     }
 
-    // As many in a line as fit, up to four.
+    // Three in a line where they fit.
     pub(super) fn look_fit(&self, shot: &Shot) -> Fit {
         let width = self.body_width();
-        let fits = ((width + LOOK_GAP) / (LOOK_MIN + LOOK_GAP)).floor().clamp(1., 4.);
+        let fits = ((width + LOOK_GAP) / (LOOK_MIN + LOOK_GAP)).floor().clamp(1., 3.);
         let wide = ((width - LOOK_GAP * (fits - 1.)) / fits).floor();
-        Fit::tall(shot, wide, LOOK_TALL)
+        let tall = if shot.phone {
+            wide * PHONE_TALL
+        } else {
+            wide / DESKTOP_SHAPE
+        };
+        Fit::tall(shot, wide, tall.floor())
     }
 
     // Whose screens show where there are some of both apps, None where all are of one.
@@ -405,33 +367,37 @@ impl BuildPage {
     pub(super) fn behaviour(&self, plan: &BuildPlan, c: &Colors, cx: &Context<Self>) -> Option<Div> {
         let lines = rules::behaviours(plan);
         let open = !plan.started;
-        let rows = lines
+        let lines = lines
             .iter()
             .enumerate()
             .map(|(i, line)| Self::behaves(i, line, open, c, cx));
-        let rows = div().flex().flex_col().gap(tokens::SPACE_4).children(rows);
-        (!lines.is_empty()).then(|| section("How it behaves", None, c).child(rows))
+        let lines: Vec<AnyElement> = lines.collect();
+        (!lines.is_empty()).then(|| section("How it behaves", None, c).child(rows(lines)))
     }
 
     // A decision can be changed in the chat until the build starts.
     fn behaves(i: usize, line: &Behaviour, open: bool, c: &Colors, cx: &Context<Self>) -> AnyElement {
-        let label = line
-            .label
-            .map(|l| div().flex_none().w(LABEL_W).text_color(c.fg_muted).child(l));
-        let words = div().flex_1().min_w_0().child(line.text.clone());
+        let said = words(line.text.clone(), line.why.clone(), c);
         let Some(what) = line.decision.clone().filter(|_| open) else {
-            let row = div().flex().py(tokens::SPACE_4).children(label).child(words);
-            return row.into_any_element();
+            return still_row(("build-behaves", i)).child(said).into_any_element();
         };
-        open_row(("build-decision", i), c)
+        let me = cx.weak_entity();
+        let change = Entry::new("Change this", "edit", {
+            let what = what.clone();
+            move |window, cx| {
+                let _ = me.update(cx, |p, cx| {
+                    p.talk_about(format!("Change \u{201c}{what}\u{201d}: "), window, cx);
+                });
+            }
+        });
+        let copy = Entry::new("Copy", "copy", move |_, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(what.clone()));
+        });
+        let row = open_row(("build-decision", i), c).child(said);
+        let row = opens(("build-decision-menu", i), row, Anchor::TopLeft, vec![change, copy]);
+        div()
             .debug_selector(move || format!("build-decision-{i}"))
-            .min_h(tokens::H_CONTROL)
-            .py(tokens::SPACE_4)
-            .child(words)
-            .tip("Change it in the chat")
-            .on_click(cx.listener(move |p, _, window, cx| {
-                p.talk_about(format!("Change \u{201c}{what}\u{201d}: "), window, cx);
-            }))
+            .child(row)
             .into_any_element()
     }
 
@@ -443,42 +409,14 @@ impl BuildPage {
         });
     }
 
-    // Each opens its own page. app: whose picture stands at the end where a task has both, as `phone` says.
-    fn task_rows(
-        &self,
-        tasks: &[&PlanTask],
-        all: &[Drawn<'_>],
-        app: Option<bool>,
-        c: &Colors,
-        cx: &Context<Self>,
-    ) -> Div {
-        let rows = tasks.iter().map(|t| {
+    // Each opens its own page.
+    fn task_rows(tasks: &[&PlanTask], c: &Colors, cx: &Context<Self>) -> Div {
+        rows(tasks.iter().map(|t| {
             let n = t.n;
-            let own: Vec<_> = all.iter().filter(|d| t.screens.contains(&d.screen.id)).collect();
-            let chosen = own.iter().find(|d| app.is_none_or(|phone| d.shot.phone == phone));
-            let picture = chosen.or(own.first()).map(|d| self.mini(d, c, cx));
-            let ring = div()
-                .flex_none()
-                .size(tokens::ICON)
-                .rounded_full()
-                .border(px(1.5))
-                .border_color(c.fg_muted);
-            let row = open_row(("build-plan-task", n as usize), c)
-                .debug_selector(move || format!("build-plan-task-{n}"))
-                .mx_0()
-                .px(tokens::SPACE_8)
-                .h(ROW)
-                .child(ring)
-                .child(kit::cut(t.name.clone()).flex_1().min_w_0().text_color(c.fg_strong))
-                .children(picture)
-                .on_click(cx.listener(move |p, _, _, cx| p.open_in_plan(Opened::Task(n), cx)));
-            div().border_b_1().border_color(c.border).child(row)
-        });
-        div()
-            .flex()
-            .flex_col()
-            .border_t_1()
-            .border_color(c.border)
-            .children(rows)
+            let el =
+                open_row(("build-plan-task", n as usize), c).debug_selector(move || format!("build-plan-task-{n}"));
+            state_row(el, Mark::Waiting, &t.name, String::new(), None, c)
+                .on_click(cx.listener(move |p, _, _, cx| p.open_in_plan(Opened::Task(n), cx)))
+        }))
     }
 }

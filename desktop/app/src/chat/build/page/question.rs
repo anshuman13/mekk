@@ -7,59 +7,51 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::feature::{card_ids, feature_of, feature_steps, home_of, is_night, reviewed_at, whole_at};
-use super::plan::{settle, small};
+use super::parts::{box_foot, box_title, boxed, command, small};
+use super::plan::settle;
 use super::rules::{self, Layout};
 use super::{BuildPage, Shown};
 use crate::chat::build::plain_name;
 use crate::chat::composer::held::held_line;
 use crate::chat::composer::pending::{answered_line, decided_line, more_after, paged, read_first};
+use crate::hub::look;
 use crate::protocol::{
-    BuildAct, BuildAnswer, BuildAsk, BuildNeeds, BuildPart, BuildPlan, BuildView, ClientMessage, NightQuestion,
-    PendingRequest, PlanAct,
+    BuildAct, BuildAsk, BuildNeeds, BuildPart, BuildPlan, BuildView, ClientMessage, NightQuestion, PendingRequest,
+    PlanAct,
 };
 use crate::shell::away;
 use crate::store::{Go, Stage};
-use crate::theme::press::{Look, edged, press};
+use crate::theme::press::{Look, filled, pill, press};
 use crate::theme::{Colors, keys, kit, tokens};
 use crate::time::now_ms;
-use tilework_gpui::Button;
 
+// The height of a row to pick.
+const CHOICE: Pixels = px(36.);
 const AGAIN: &str = "Run it again";
 
-// What you picked or typed. One takes the place of the other.
-#[derive(Default)]
-struct Reply {
-    picked: Option<String>,
-    typed: String,
-}
-
-// What this body keeps for itself: its fields and folds.
+// What this body keeps for itself: its field.
 pub(super) struct State {
     // The question it is written for.
     on: Option<String>,
-    picked: Option<String>,
+    // Something else was pressed.
+    own: bool,
     field: Entity<TextareaState>,
-    // For the questions that are not on show now.
-    kept: HashMap<String, Reply>,
+    // What you typed for the questions that are not on show now.
+    kept: HashMap<String, String>,
     _sub: Subscription,
 }
 
 impl State {
     pub fn new(window: &mut Window, cx: &mut Context<BuildPage>) -> Self {
         let field = cx.new(|cx| TextareaState::new(window, cx).submit_on_enter(true).auto_grow(1, 6));
-        let sub = cx.subscribe(&field, |p: &mut BuildPage, field, ev: &InputEvent, cx| match ev {
+        let sub = cx.subscribe(&field, |p: &mut BuildPage, _, ev: &InputEvent, cx| match ev {
             InputEvent::PressEnter { shift: false, .. } => p.send_answer(cx),
-            InputEvent::Change => {
-                if !field.read(cx).value().trim().is_empty() {
-                    p.question_state.picked = None;
-                }
-                cx.notify();
-            }
+            InputEvent::Change => cx.notify(),
             _ => {}
         });
         Self {
             on: None,
-            picked: None,
+            own: false,
             field,
             kept: HashMap::new(),
             _sub: sub,
@@ -68,14 +60,12 @@ impl State {
 
     // For another chat.
     pub fn clear(&mut self) {
-        self.on = None;
-        self.picked = None;
+        (self.on, self.own) = (None, false);
         self.kept.clear();
     }
 
     fn text(&self, cx: &App) -> String {
-        let typed = || self.field.read(cx).value().trim().to_owned();
-        self.picked.clone().unwrap_or_else(typed)
+        self.field.read(cx).value().trim().to_owned()
     }
 }
 
@@ -123,7 +113,7 @@ impl Question<'_> {
         })
     }
 
-    // The two buttons of a permission and of a failed check, which take no words. The last one is filled.
+    // The two buttons of a permission and of a failed check, which take no words. The first one is filled.
     fn two(&self, pending: &[PendingRequest]) -> Option<[(SharedString, Reach); 2]> {
         if let Some(id) = &self.ask.request {
             let permission = |p: &PendingRequest| matches!(p, PendingRequest::Permission { id: own, .. } if own == id);
@@ -138,7 +128,7 @@ impl Question<'_> {
                 })
             };
             let asked = pending.iter().any(permission);
-            return asked.then(|| [("Deny".into(), decide(false)), ("Allow".into(), decide(true))]);
+            return asked.then(|| [("Allow".into(), decide(true)), ("Deny".into(), decide(false))]);
         }
         let task = self.ask.task.filter(|_| self.ask.kind == "step")?;
         let skip = BuildAct::SetAside {
@@ -149,7 +139,7 @@ impl Question<'_> {
             task,
             text: AGAIN.into(),
         };
-        Some([("Skip".into(), Reach::Build(skip)), (AGAIN.into(), Reach::Build(again))])
+        Some([(AGAIN.into(), Reach::Build(again)), ("Skip".into(), Reach::Build(skip))])
     }
 }
 
@@ -277,23 +267,20 @@ impl BuildPage {
             return;
         }
         let hint = if picks {
-            "Or write your own answer"
+            "Write your own answer"
         } else {
             "Write your answer"
         };
         let state = &mut self.question_state;
-        let was = Reply {
-            picked: state.picked.take(),
-            typed: state.field.read(cx).value().to_string(),
-        };
-        let reply = state.kept.remove(&key).unwrap_or_default();
+        let was = state.field.read(cx).value().to_string();
+        let typed = state.kept.remove(&key).unwrap_or_default();
         if let Some(old) = state.on.replace(key) {
             state.kept.insert(old, was);
         }
-        state.picked = reply.picked;
+        state.own = !typed.trim().is_empty();
         state.field.update(cx, |f, cx| {
             f.set_placeholder(hint, window, cx);
-            f.set_value(reply.typed, window, cx);
+            f.set_value(typed, window, cx);
         });
         cx.notify();
     }
@@ -358,13 +345,14 @@ impl BuildPage {
         let answers = two.is_none().then(|| self.answers(needs, q.ask.task.is_some(), c, cx));
         let buttons = match two {
             Some(two) => self.two_buttons(two, cx),
-            None => vec![self.answer_button(c, cx).into_any_element()],
+            None => self.answer_button(needs, cx).into_iter().collect(),
         };
         let card = AskCard {
             from,
             after: more_after(asks.len() - 1 + problems),
             answers,
             buttons,
+            end: None,
             wait: away::answer_wait(cx),
         };
         Some(ask_card(needs, card, c).children(self.not_sent(&q.held_as(view), c, cx)))
@@ -388,21 +376,38 @@ impl BuildPage {
         div().flex().child(link).into_any_element()
     }
 
-    // Nothing is picked in advance. own: it takes words of your own, which the check command does not, as one of two.
+    // A press on one answers with it. own: it takes words of your own, which the check command does not, as one of two.
     pub(super) fn answers(&self, needs: &BuildNeeds, own: bool, c: &Colors, cx: &Context<Self>) -> Div {
-        let rests = self.rest.now(cx);
-        let answers = &needs.answers;
-        let picked = self.question_state.picked.as_ref();
-        let rows = answers.iter().enumerate().map(|(i, a)| {
+        let off = self.rest.now(cx) || away::is(cx);
+        let at = |i: usize| ("build-question-pick", i);
+        let rows = needs.answers.iter().enumerate().map(|(i, a)| {
             let text = a.text.clone();
-            let row = answer_row(i, a, picked == Some(&a.text), c);
-            if rests {
+            let row = choice_row(at(i), &a.text, &a.result, false, c)
+                .debug_selector(move || format!("build-question-pick-{i}"));
+            if off {
                 return row.opacity(tokens::OFF).cursor_default();
             }
-            row.on_click(cx.listener(move |p, _, window, cx| p.pick_answer(text.clone(), window, cx)))
+            row.on_click(cx.listener(move |p, _, _, cx| p.answer_with(&text, cx)))
         });
-        let rows = (!answers.is_empty()).then(|| div().flex().flex_col().mx(-tokens::SPACE_4).children(rows));
-        let own = own.then(|| {
+        let writes = self.writes_own(needs);
+        let other = (own && !needs.answers.is_empty()).then(|| {
+            choice_row(at(needs.answers.len()), "Something else", "", writes, c)
+                .debug_selector(|| "build-question-else".into())
+                .on_click(cx.listener(|p, _, window, cx| {
+                    p.question_state.own = !p.question_state.own;
+                    if p.question_state.own {
+                        p.question_state.field.update(cx, |f, cx| f.focus(window, cx));
+                    }
+                    cx.notify();
+                }))
+        });
+        let rows = div()
+            .flex()
+            .flex_col()
+            .mx(-tokens::SPACE_8)
+            .children(rows)
+            .children(other);
+        let field = (own && writes).then(|| {
             div()
                 .debug_selector(|| "build-question-field".into())
                 .child(Textarea::new(&self.question_state.field))
@@ -411,26 +416,31 @@ impl BuildPage {
             .flex()
             .flex_col()
             .gap(tokens::SPACE_8)
-            .children(rows)
-            .children(own)
+            .children((!needs.answers.is_empty()).then_some(rows))
+            .children(field)
     }
 
-    pub(super) fn answer_button(&self, c: &Colors, cx: &Context<Self>) -> Stateful<Div> {
-        let id = "build-question-answer";
-        let button = if self.busy || self.rest.now(cx) || self.question_state.text(cx).is_empty() {
-            kit::primary_off(id, "Answer", "", c)
-        } else {
-            kit::primary(id, "Answer", "", c).on_click(cx.listener(|p, _, _, cx| p.send_answer(cx)))
-        };
-        button.debug_selector(move || id.into())
+    // Its answer is typed: it has none to pick from, or you want another.
+    fn writes_own(&self, needs: &BuildNeeds) -> bool {
+        needs.answers.is_empty() || self.question_state.own
+    }
+
+    // Sends what you typed.
+    pub(super) fn answer_button(&self, needs: &BuildNeeds, cx: &Context<Self>) -> Option<AnyElement> {
+        let off = self.busy || self.rest.now(cx) || self.question_state.text(cx).is_empty();
+        self.writes_own(needs).then(|| {
+            Self::main_button("build-question-answer", "Answer", off, cx, |p, _, cx| {
+                p.send_answer(cx);
+            })
+        })
     }
 
     pub(super) fn two_buttons(&self, two: [(SharedString, Reach); 2], cx: &Context<Self>) -> Vec<AnyElement> {
         let rests = self.rest.now(cx) || away::is(cx);
         let buttons = two.into_iter().enumerate().map(|(i, (label, reach))| {
             let (id, look, off): (_, Look, _) = match i {
-                0 => ("build-question-no", edged, rests),
-                _ => ("build-question-yes", Button::primary, rests || self.busy),
+                0 => ("build-question-yes", filled, rests || self.busy),
+                _ => ("build-question-no", pill, rests),
             };
             let said = label.clone();
             press(id, label, look, off, cx, move |p: &mut Self, _, cx| {
@@ -440,38 +450,33 @@ impl BuildPage {
         buttons.collect()
     }
 
-    fn pick_answer(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.question_state
-            .field
-            .update(cx, |f, cx| f.set_value("", window, cx));
-        self.question_state.picked = Some(text);
-        cx.notify();
-    }
-
-    // What you wrote goes only to the question it was written for.
-    fn written(&self, cx: &App) -> Option<Reach> {
-        let text = self.question_state.text(cx);
+    // An answer goes only to the question it was given for.
+    fn answer_to(&self, text: &str, cx: &App) -> Option<Reach> {
         let own = |key: &String| !text.is_empty() && self.question_state.on.as_ref() == Some(key);
         match self.shown()? {
             Shown::Build(view) => {
                 let q = *self.asks_on(view, cx).first()?;
-                own(&q.key(view)).then(|| q.answer(text.clone()))
+                own(&q.key(view)).then(|| q.answer(text.to_owned()))
             }
             Shown::Plan(plan) => {
                 let q = self.evening_question(plan, cx)?;
-                own(&night_key(plan, q)).then(|| settle(q, text.clone()))
+                own(&night_key(plan, q)).then(|| settle(q, text.to_owned()))
             }
         }
     }
 
-    fn send_answer(&mut self, cx: &mut Context<Self>) {
+    fn answer_with(&mut self, text: &str, cx: &mut Context<Self>) {
         if self.rest.now(cx) {
             return;
         }
-        if let Some(reach) = self.written(cx) {
-            let said = self.question_state.text(cx);
-            self.reply(reach, &said, cx);
+        if let Some(reach) = self.answer_to(text, cx) {
+            self.reply(reach, text, cx);
         }
+    }
+
+    fn send_answer(&mut self, cx: &mut Context<Self>) {
+        let text = self.question_state.text(cx);
+        self.answer_with(&text, cx);
     }
 
     // What you wrote stays until it has arrived. said: the answer, or the label of its button.
@@ -562,7 +567,7 @@ impl BuildPage {
         state.kept.retain(|key, _| !gone.contains(key));
         if state.on.as_ref().is_some_and(|on| gone.contains(on)) {
             // The next draw empties the field.
-            (state.on, state.picked) = (None, None);
+            (state.on, state.own) = (None, false);
         }
         self.read_again(cx);
     }
@@ -574,84 +579,38 @@ pub(super) struct AskCard {
     pub after: String,
     pub answers: Option<Div>,
     pub buttons: Vec<AnyElement>,
+    pub end: Option<AnyElement>,
     // Why they are off.
     pub wait: Option<String>,
 }
 
 pub(super) fn ask_card(needs: &BuildNeeds, card: AskCard, c: &Colors) -> Div {
     let example = needs.example.clone().filter(|e| !e.is_empty());
-    // Whole, however long it is.
-    let command = needs.command.clone().filter(|x| !x.is_empty()).map(|command| {
-        div()
-            .debug_selector(|| "build-question-command".into())
-            .w_full()
-            .px(tokens::SPACE_12)
-            .py(tokens::SPACE_8)
-            .rounded(tokens::R_CONTROL)
-            .bg(c.card_hover)
-            .font_family(tokens::FONT_CODE)
-            .text_size(tokens::TEXT_SMALL)
-            .text_color(c.fg_strong)
-            .child(command)
-    });
-    let head = div()
-        .flex()
-        .flex_col()
-        .gap(tokens::SPACE_4)
-        .children(card.from)
-        .child(card_title(needs.text.clone(), c))
-        .children(example.map(|e| div().child(e)));
-    let foot = div()
-        .flex()
-        .items_center()
-        .gap(tokens::SPACE_8)
-        .pt(tokens::SPACE_4)
-        .child(small(card.after, c.fg_muted).flex_1())
-        .children(card.buttons);
-    kit::card(c)
+    let run = needs.command.clone().filter(|x| !x.is_empty());
+    let run = run.map(|text| command(text, c).debug_selector(|| "build-question-command".into()));
+    let foot = !card.buttons.is_empty() || card.end.is_some();
+    boxed(c)
         .debug_selector(|| "build-question".into())
-        .flex_none()
-        .p(tokens::SPACE_16)
-        .gap(tokens::SPACE_12)
-        .child(head)
-        .children(command)
+        .children(card.from)
+        .child(box_title(needs.text.clone(), card.after, c))
+        .children(example.map(|e| small(e, c.fg_muted)))
+        .children(run)
         .children(card.answers)
-        .child(foot)
+        .children(foot.then(|| box_foot(card.buttons, card.end)))
         .children(card.wait.map(|why| small(why, c.fg_muted)))
 }
 
-// The title of a card that waits for you.
-pub(super) fn card_title(text: impl Into<SharedString>, c: &Colors) -> Div {
+// An answer or a value to pick, with what it leads to.
+pub(super) fn choice_row(id: impl Into<ElementId>, name: &str, result: &str, on: bool, c: &Colors) -> Stateful<Div> {
+    let (focus, over) = (c.focus, c.card_hover);
     div()
-        .text_size(tokens::TEXT_TITLE)
-        .line_height(tokens::LINE_READING)
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(c.fg_strong)
-        .child(text.into())
-}
-
-fn answer_row(i: usize, answer: &BuildAnswer, on: bool, c: &Colors) -> Stateful<Div> {
-    let (focus, hover) = (c.focus, c.card_hover);
-    let said = div()
+        .id(id)
         .flex()
-        .flex_col()
-        .flex_1()
-        .min_w_0()
-        .child(
-            div()
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(c.fg_strong)
-                .child(answer.text.clone()),
-        )
-        .children((!answer.result.is_empty()).then(|| small(answer.result.clone(), c.fg_muted)));
-    div()
-        .id(("build-question-pick", i))
-        .debug_selector(move || format!("build-question-pick-{i}"))
-        .flex()
-        .items_start()
+        .items_center()
         .gap(tokens::SPACE_12)
-        .px(tokens::SPACE_12)
-        .py(tokens::SPACE_8)
+        .min_h(CHOICE)
+        .px(tokens::SPACE_8)
+        .py(tokens::SPACE_4)
         .rounded(tokens::R_CONTROL)
         .tab_index(0)
         .key_context(keys::CONTROL)
@@ -659,9 +618,9 @@ fn answer_row(i: usize, answer: &BuildAnswer, on: bool, c: &Colors) -> Stateful<
         .border_color(transparent_black())
         .focus_visible(move |d| d.border_color(focus))
         .cursor_pointer()
-        .hover(move |d| d.bg(hover))
+        .hover(move |d| d.bg(over))
         .child(kit::pick_mark(on, false, c))
-        .child(said)
+        .child(look::two(name.to_owned(), result.to_owned(), c))
 }
 
 #[cfg(test)]
@@ -673,7 +632,7 @@ mod tests {
     use super::super::rules::Pick;
     use super::*;
     use crate::net::{Api, StreamEvent};
-    use crate::protocol::{BuildProblem, BuildStep, BuildTask, NotBuilt, PendingQuestion, parse_message};
+    use crate::protocol::{BuildAnswer, BuildProblem, BuildStep, BuildTask, NotBuilt, PendingQuestion, parse_message};
     use crate::shell::wake;
     use crate::store::Store;
     use crate::theme::Theme;
@@ -927,6 +886,34 @@ mod tests {
         click("answer-undo", cx);
         assert_eq!(held(cx), 2);
         assert!(cx.debug_bounds("build-problem").is_some());
+    }
+
+    #[gpui_kit::test]
+    fn undo_brings_back_what_you_typed_beside_the_answer(cx: &mut TestAppContext) {
+        let (store, page, cx) = page_in(cx);
+        let mut one = ask("task", Some(2), None);
+        one.needs.answers = vec![BuildAnswer {
+            text: "This".into(),
+            ..Default::default()
+        }];
+        let view = BuildView {
+            questions: vec![one],
+            ..asking()
+        };
+        show(&page, view, cx);
+        rested(cx);
+        page.update_in(cx, |p, window, cx| {
+            p.question_state
+                .field
+                .update(cx, |f, cx| f.set_value("Mine", window, cx));
+        });
+        click("build-question-pick-0", cx);
+        assert!(cx.debug_bounds("build-question").is_none());
+        rested(cx);
+        click("answer-undo", cx);
+        assert!(cx.debug_bounds("build-question").is_some());
+        assert_eq!(page.read_with(cx, |p, cx| p.question_state.text(cx)), "Mine");
+        assert!(store.read_with(cx, |s, _| s.chats.pending.is_empty()));
     }
 
     #[gpui_kit::test]

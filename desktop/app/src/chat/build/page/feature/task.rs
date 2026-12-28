@@ -4,13 +4,14 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::super::BuildPage;
+use super::super::parts::{page_top, reading, rows, section, small};
 use super::super::pictures;
-use super::super::plan::{TASK_GAP, section, task_fit};
+use super::super::plan::looks;
 use super::night::{Waiting, missing_task};
 use super::rules::{self, Mark};
-use super::{MARK, mark, or_today, steps};
+use super::{MARK, mark, named, steps};
 use crate::chat::markdown;
-use crate::protocol::{BuildScreen, BuildTask, BuildView, TaskState};
+use crate::protocol::{BuildScreen, BuildView, TaskState};
 use crate::theme::{Colors, Theme, tokens};
 use crate::time::now_ms;
 
@@ -58,15 +59,15 @@ impl BuildPage {
             let own = view.tasks.iter().filter(|t| part.tasks.contains(&t.n));
             steps::worked(own.flat_map(|t| &t.tries))
         });
-        let top = Self::page_top(&row.name, took.unwrap_or_default(), c)
-            .children(what.or_else(problem).map(|t| text("what", t)))
-            .children(needs.map(|needs| div().child(needs.text.clone())));
+        let top = page_top(&row.name, took.unwrap_or_default(), c)
+            .children(what.or_else(problem).map(|t| reading(c).child(text("what", t))))
+            .children(needs.map(|needs| reading(c).child(needs.text.clone())));
         let before = rules::rows_before(view, n, &asks);
         let before = (!before.is_empty()).then(|| {
             let rows = before.iter().map(|row| self.work_row(view, row, c, cx));
-            section("Starts after", None, c).child(div().flex().flex_col().children(rows))
+            section("Starts after", None, c).child(super::rows(rows))
         });
-        let checks = task.and_then(|t| Self::checks(t, row.mark == Mark::Done, c));
+        let checks = task.and_then(|t| Self::done_when(n, &t.done, row.mark == Mark::Done, c));
         let groups = whole
             .map(|part| rules::group_rows(view, part, &asks))
             .unwrap_or_default();
@@ -87,10 +88,8 @@ impl BuildPage {
         let page = div()
             .flex()
             .flex_col()
-            .gap(tokens::SPACE_24)
-            .child(top)
             .children(waits)
-            .children(self.back_panel(view, n, c, cx))
+            .child(top)
             .children(back.iter().filter_map(|s| self.sent_back(view, s, c, cx)))
             .children(pictures)
             .children(parts)
@@ -127,16 +126,15 @@ impl BuildPage {
             (meant, pictures::meant(view, s, state, dark)),
             ("Built", pictures::real(view, s, state, dark)),
         ];
-        let half = (self.body_width() - TASK_GAP) / 2.;
         let figures = pair.into_iter().filter_map(|(side, shot)| {
             let shot = shot?;
             let id = format!("{}-{side}", s.id);
-            let figure = self.framed(&id, &shot, side.to_owned(), task_fit(&shot, half, false), c, cx);
-            Some(figure.cursor_default().text_color(c.fg_muted))
+            let figure = self.framed(&id, &shot, (side.to_owned(), ""), self.look_fit(&shot), c, cx);
+            Some(figure.cursor_default())
         });
         let yours = (!back.text.is_empty())
-            .then(|| section("What you sent back", None, c).child(div().child(back.text.clone())));
-        let found = back.differences.iter().map(|d| div().child(d.text.clone()));
+            .then(|| section("What you sent back", None, c).child(small(back.text.clone(), c.fg)));
+        let found = back.differences.iter().map(|d| small(d.text.clone(), c.fg));
         let found = (!back.differences.is_empty()).then(|| section("What the review found", None, c).children(found));
         let body = div()
             .flex()
@@ -144,47 +142,39 @@ impl BuildPage {
             .gap(tokens::SPACE_16)
             .children(yours)
             .children(found)
-            .child(div().flex().flex_wrap().gap(px(TASK_GAP)).children(figures));
+            .child(looks(figures));
         Some(body)
     }
 
     // Each is ticked once the task is done.
-    fn checks(t: &BuildTask, done: bool, c: &Colors) -> Option<Div> {
-        let checks = checks_of(&t.done);
+    pub(in super::super) fn done_when(n: u32, text: &str, done: bool, c: &Colors) -> Option<Div> {
+        let checks = checks_of(text);
         if checks.is_empty() {
             return None;
         }
         let lines = checks.iter().enumerate().map(|(i, line)| {
-            let sign = if done {
-                mark(Mark::Done, c).into_any_element()
-            } else {
-                div()
-                    .size(tokens::SPACE_4)
-                    .rounded_full()
-                    .bg(c.fg_muted)
-                    .into_any_element()
-            };
+            let sign = mark(if done { Mark::Done } else { Mark::Waiting }, c);
             let sign = div()
                 .flex()
                 .flex_none()
                 .items_center()
-                .justify_center()
                 .w(MARK)
                 .h(tokens::H_PILL)
                 .child(sign);
-            let said = markdown(&format!("build-task-{}-done-{i}", t.n), line);
+            let said = markdown(&format!("build-task-{n}-done-{i}"), line);
             div()
                 .flex()
                 .items_start()
-                .gap(tokens::SPACE_12)
+                .gap(tokens::SPACE_8)
+                .py(tokens::SPACE_4)
+                .text_color(c.fg_muted)
                 .child(sign)
                 .child(div().flex_1().min_w_0().child(said))
         });
-        Some(section("Done when", None, c).children(lines))
+        Some(section("Done when", None, c).child(rows(lines)))
     }
 
-    // Named by the app they are of, or by the screen when an app has several. The real screens take the place of the
-    // drawings as they come.
+    // The real screens take the place of the drawings as they come.
     fn built_pictures(&self, view: &BuildView, n: u32, c: &Colors, cx: &Context<Self>) -> Option<Div> {
         let dark = Theme::of(cx).dark;
         let own = view.screens.iter().filter(|s| s.tasks.contains(&n));
@@ -195,17 +185,11 @@ impl BuildPage {
         if all.is_empty() {
             return None;
         }
-        let phones = all.iter().filter(|(_, p)| p.phone).count();
-        let named = phones > 1 || all.len() - phones > 1;
         let figures = all.iter().map(|(s, p)| {
             let id = s.id.clone();
-            let app = if p.phone { "Phone" } else { "Mac" };
-            let name = or_today(s, if named { s.name.as_str() } else { app });
-            let fit = task_fit(p, self.body_width(), phones > 0);
-            self.framed(&s.id, p, name, fit, c, cx)
-                .text_color(c.fg_muted)
+            self.framed(&s.id, p, named(s), self.look_fit(p), c, cx)
                 .on_click(cx.listener(move |p, _, _, cx| p.open_large(id.clone(), cx)))
         });
-        Some(div().flex().flex_wrap().gap(px(TASK_GAP)).children(figures))
+        Some(section("How it looks", None, c).child(looks(figures)))
     }
 }

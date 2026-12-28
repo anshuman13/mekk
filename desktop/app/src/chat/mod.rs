@@ -39,7 +39,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use archived::Bringing;
-use build::{BuildLine, BuildPage, Layout, Room, lines};
+use build::{BuildHead, BuildLine, BuildPage, Layout, Room, lines};
 use changes::Changes;
 use composer::ask::{AskCard, Asks};
 use find::{Find, FindPage};
@@ -102,6 +102,8 @@ pub struct Transcript {
     build_line: Fitted<BuildLine>,
     // Its build on the engine, or a plan: a page that has the chat beside it.
     page: Entity<BuildPage>,
+    // Its head, over the page and the chat.
+    page_head: Entity<BuildHead>,
     // The design of its build, beside the chat, and the card of each version under the row it came after.
     pub design: Entity<DesignStep>,
     cards: HashMap<String, Vec<Card>>,
@@ -202,6 +204,7 @@ impl Transcript {
         let build = cx.new(|cx| Build::new(store.clone(), host, cx));
         let host = cx.weak_entity();
         let page = cx.new(|cx| BuildPage::new(store.clone(), host, window, cx));
+        let page_head = cx.new(|cx| BuildHead::new(page.clone(), cx));
         let build_line = cx.new(|cx| BuildLine::new(build.clone(), design.clone(), cx));
         let setup = cx.new(|cx| Setup::new(store.read(cx).api(), window, cx));
         let running = cx.new(|cx| Running::new(store.clone(), drafts.clone(), cx));
@@ -319,6 +322,7 @@ impl Transcript {
             build,
             build_line: Fitted::new(build_line, cx),
             page,
+            page_head,
             design,
             cards: HashMap::new(),
             designs: false,
@@ -974,6 +978,7 @@ impl Render for Transcript {
         let finds = reads.is_none() && !waits && !works && !looks && !found && self.find.read(cx).is_open();
         let covers = waits || works || looks || found || finds || reads.is_some();
         let paged = match covers {
+            true if found => Some(Layout::Alone),
             true => Some(build::talk_width(f32::from(room)).map_or(Layout::Alone, Layout::Beside)),
             false => paged,
         };
@@ -1027,8 +1032,20 @@ impl Render for Transcript {
                 .cached(StyleRefinement::default().w(w).h_full().flex_none())
                 .into_any_element(),
         };
+        let head = (!covers && paged.is_some_and(|l| l != Layout::Talk)).then(|| self.page_head.clone());
+        let headed = move |body: Div| match head {
+            None => body,
+            Some(head) => div()
+                .flex()
+                .flex_col()
+                .size_full()
+                .rounded(tokens::R_CARD)
+                .bg(c.surf_bg)
+                .child(head)
+                .child(div().flex_1().min_h_0().child(body)),
+        };
         if paged == Some(Layout::Alone) {
-            return div().flex().size_full().child(page(relative(1.)));
+            return headed(div().flex().size_full().child(page(relative(1.))));
         }
         // The page's own room follows from the conversation's.
         let talk = match paged {
@@ -1218,8 +1235,7 @@ impl Render for Transcript {
             chat.justify_center().child(foot)
         } else {
             let head = match paged && !covers {
-                // The page's header stands beside it.
-                true if page.is_some() => None,
+                true if page.is_some() => Some(build::talk_head(self.page.clone(), &c).into_any_element()),
                 true => Some(self.back_to_page(&c, cx).into_any_element()),
                 false => {
                     let mut tools = head::tools(&self.work, &c, cx, self.store.read(cx));
@@ -1292,7 +1308,7 @@ impl Render for Transcript {
                 .child(chat),
             None => chat,
         };
-        div()
+        let body = div()
             // What is typed on a request goes to the box.
             .on_key_down(cx.listener(|t, e: &KeyDownEvent, window, cx| {
                 if t.asks.cards().any(|card| card.read(cx).reads(window)) {
@@ -1311,7 +1327,8 @@ impl Render for Transcript {
             .children(self.back_question(cx))
             .children(self.account_question(cx))
             .children(self.bring_question(cx))
-            .children(self.used.as_ref().map(|(used, _)| used.clone()))
+            .children(self.used.as_ref().map(|(used, _)| used.clone()));
+        headed(body)
     }
 }
 

@@ -4,7 +4,8 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tilework_gpui::{Avatar, IconButton};
 
-pub(super) use super::board::{bar_row, page, page_head};
+pub(super) use super::board::page;
+pub use super::board::{bar_row, page_head};
 use crate::theme::press::on;
 use crate::theme::{Colors, kit, tokens};
 

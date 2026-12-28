@@ -1,23 +1,23 @@
 // Build overnight: what could stop the night, one question at a time, then when it stops and what happens once all is
 // built. The answers go through question.rs, as those of a running build do.
-use gpui_kit::component::Sizable;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::super::BuildPage;
-use super::super::question::{AskCard, Reach, ask_card, card_title, night_key};
+use super::super::parts::{box_foot, box_title, boxed, small};
+use super::super::question::{AskCard, Reach, ask_card, choice_row, night_key};
 use super::rules::{Opened, asked_by};
-use super::small;
 use crate::chat::markdown;
 use crate::protocol::{BuildPlan, NightQuestion, PlanAct, PlanNight};
 use crate::shell::away;
 use crate::theme::kit::Tip;
-use crate::theme::press::{edged, press};
+use crate::theme::menu::{self, Entry};
 use crate::theme::{Colors, keys, kit, tokens};
 use crate::time::clock_text;
 
-const MORNING: &str = "07:00";
+// The stop times to pick from, the first one chosen. Any other is typed.
+const MORNINGS: [&str; 2] = ["07:00", "08:00"];
 const TIME_W: Pixels = px(72.);
 const ALWAYS: &str = "\
 - It starts looking when your own features are built or wait for you.
@@ -32,7 +32,11 @@ pub(super) struct State {
     on: bool,
     // The slug of the plan it is set for.
     plan: String,
+    // The place of the stop time in `MORNINGS`, or after them for the one you type.
+    at: usize,
     time: Entity<InputState>,
+    // How many questions there were when it was pressed.
+    asked: usize,
     // Finds more work once all is built.
     looks: bool,
     // What to look for.
@@ -44,7 +48,7 @@ pub(super) struct State {
 
 impl State {
     pub fn new(window: &mut Window, cx: &mut Context<BuildPage>) -> Self {
-        let time = cx.new(|cx| InputState::new(window, cx).placeholder(MORNING));
+        let time = cx.new(|cx| InputState::new(window, cx).placeholder("HH:MM"));
         let words = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(3, 10)
@@ -63,7 +67,9 @@ impl State {
         Self {
             on: false,
             plan: String::new(),
+            at: 0,
             time,
+            asked: 0,
             looks: false,
             words,
             always: false,
@@ -75,6 +81,14 @@ impl State {
     pub fn clear(&mut self) {
         (self.on, self.looks, self.always) = (false, false, false);
         self.plan.clear();
+    }
+
+    // None while the typed time is none.
+    fn until(&self, cx: &App) -> Option<String> {
+        match MORNINGS.get(self.at) {
+            Some(at) => Some((*at).to_owned()),
+            None => clock_text(&self.time.read(cx).value()),
+        }
     }
 }
 
@@ -88,20 +102,9 @@ pub(in super::super) fn settle(q: &NightQuestion, answer: String) -> Reach {
 // A command says itself what Allow does, so it has two buttons.
 fn two(q: &NightQuestion) -> Option<[(SharedString, Reach); 2]> {
     match q.needs.answers.as_slice() {
-        [yes, no] if q.kind == "command" => Some([no, yes].map(|a| (a.text.clone().into(), settle(q, a.text.clone())))),
+        [yes, no] if q.kind == "command" => Some([yes, no].map(|a| (a.text.clone().into(), settle(q, a.text.clone())))),
         _ => None,
     }
-}
-
-fn setting(label: &'static str, control: impl IntoElement) -> Div {
-    div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap(tokens::SPACE_8)
-        .child(label)
-        .child(control)
 }
 
 impl BuildPage {
@@ -123,27 +126,37 @@ impl BuildPage {
             .filter(move |q| store.held(&night_key(plan, q)).is_none())
     }
 
-    // The quiet button beside Build all.
-    pub(in super::super) fn overnight_button(&self, plan: &BuildPlan, c: &Colors, cx: &Context<Self>) -> Stateful<Div> {
-        let id = "build-page-overnight";
-        let button = kit::button(id, "Build overnight", c).debug_selector(move || id.into());
-        if let Some(why) = &plan.waits {
-            return button.opacity(tokens::OFF).cursor_default().tip(why.clone());
+    // Beside Build all.
+    pub(in super::super) fn overnight_button(plan: &BuildPlan, cx: &Context<Self>) -> AnyElement {
+        let button = Self::button(
+            "build-page-overnight",
+            "Build overnight",
+            plan.waits.is_some(),
+            cx,
+            |p, window, cx| p.open_evening(window, cx),
+        );
+        match &plan.waits {
+            Some(why) => div()
+                .id("build-overnight-waits")
+                .child(button)
+                .tip(why.clone())
+                .into_any_element(),
+            None => button,
         }
-        button.on_click(cx.listener(|p, _, window, cx| p.open_evening(window, cx)))
     }
 
     fn open_evening(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((slug, more)) = self.plan_on().map(|p| (p.slug.clone(), p.more.clone())) else {
-            return;
-        };
+        let Some(plan) = self.plan_on() else { return };
+        let (slug, more) = (plan.slug.clone(), plan.more.clone());
+        let asked = self.evening_open(plan, cx).count();
         // The card stands on the first page.
         self.plan_state.leave();
         let state = &mut self.plan_state.evening;
-        state.on = true;
+        (state.on, state.asked) = (true, asked);
         if state.plan != slug {
             state.plan = slug;
-            state.time.update(cx, |f, cx| f.set_value(MORNING, window, cx));
+            state.at = 0;
+            state.time.update(cx, |f, cx| f.set_value("", window, cx));
             state.words.update(cx, |f, cx| f.set_value(more, window, cx));
         }
         self.scroll = ScrollHandle::new();
@@ -159,7 +172,25 @@ impl BuildPage {
             None => self.evening_set(plan, c, cx),
         };
         let ids = plan.before.iter().map(|q| night_key(plan, q)).collect();
-        self.under_given(ids, Some(next), c, cx)
+        let panel = self.under_given(ids, Some(next), c, cx)?;
+        Some(panel.mb(tokens::SPACE_24))
+    }
+
+    // "1 of 2": its questions, and the stop time after them.
+    fn evening_step(&self, left: usize) -> String {
+        let all = self.plan_state.evening.asked.max(left);
+        if all == 0 {
+            String::new()
+        } else {
+            format!("{} of {}", all - left + 1, all + 1)
+        }
+    }
+
+    fn evening_cancel(&self, cx: &Context<Self>) -> AnyElement {
+        Self::plain_button("build-evening-cancel", "Cancel", cx, |p, _, cx| {
+            p.plan_state.evening.on = false;
+            cx.notify();
+        })
     }
 
     fn evening_asks(&self, plan: &BuildPlan, q: &NightQuestion, c: &Colors, cx: &Context<Self>) -> Div {
@@ -182,19 +213,15 @@ impl BuildPage {
             .then(|| self.answers(&q.needs, q.kind == "question", c, cx));
         let buttons = match two {
             Some(two) => self.two_buttons(two, cx),
-            None => vec![self.answer_button(c, cx).into_any_element()],
+            None => self.answer_button(&q.needs, cx).into_iter().collect(),
         };
-        let more = self.evening_open(plan, cx).count() - 1;
-        let after = if more > 0 {
-            format!("{more} more before the night")
-        } else {
-            String::new()
-        };
+        let left = self.evening_open(plan, cx).count();
         let card = AskCard {
             from,
-            after,
+            after: self.evening_step(left),
             answers,
             buttons,
+            end: Some(self.evening_cancel(cx)),
             wait: away::answer_wait(cx),
         };
         ask_card(&q.needs, card, c).children(self.not_sent(&key, c, cx))
@@ -203,48 +230,60 @@ impl BuildPage {
     // When the night ends, and what happens once all is built.
     fn evening_set(&self, plan: &BuildPlan, c: &Colors, cx: &Context<Self>) -> Div {
         let state = &self.plan_state.evening;
-        let time = div()
-            .debug_selector(|| "build-evening-time".into())
-            .w(TIME_W)
-            .child(Input::new(&state.time).small());
-        let quiet = |text: &'static str| small(text, c.fg_muted);
-        let stop = div()
-            .flex()
-            .flex_col()
-            .gap(tokens::SPACE_4)
-            .child(setting("Stop at", time))
-            .child(quiet(
-                "Nothing new starts after this. What it is building then is finished first.",
-            ))
-            .children(
-                plan.battery
-                    .then(|| quiet("Your Mac runs on its battery now. If that runs out, the build stops.")),
-            );
-        let tab = |id: &'static str, label: &'static str, to: bool| {
-            kit::seg_item(id, label, state.looks == to, c)
-                .debug_selector(move || id.into())
-                .on_click(cx.listener(move |p, _, _, cx| {
-                    p.plan_state.evening.looks = to;
+        let names = MORNINGS.into_iter().chain(["Another time"]);
+        let times = names.enumerate().map(|(i, name)| {
+            choice_row(("build-evening-at", i), name, "", state.at == i, c)
+                .debug_selector(move || format!("build-evening-at-{i}"))
+                .on_click(cx.listener(move |p, _, window, cx| {
+                    let state = &mut p.plan_state.evening;
+                    state.at = i;
+                    if i == MORNINGS.len() {
+                        state.time.update(cx, |f, cx| f.focus(window, cx));
+                    }
                     cx.notify();
                 }))
+        });
+        let own = (state.at == MORNINGS.len()).then(|| {
+            div()
+                .debug_selector(|| "build-evening-time".into())
+                .w(TIME_W)
+                .child(Input::new(&state.time))
+        });
+        let me = cx.weak_entity();
+        let end = |label: &'static str, looks: bool| {
+            let me = me.clone();
+            Entry::toggle(label, state.looks == looks, move |_, cx| {
+                let _ = me.update(cx, |p, cx| {
+                    p.plan_state.evening.looks = looks;
+                    cx.notify();
+                });
+            })
         };
-        let tabs = kit::segmented(
-            [
-                tab("build-evening-stop", "Stop", false),
-                tab("build-evening-more", "Find more work", true),
-            ],
-            c,
-        );
-        kit::card(c)
+        let ends = menu::choose(
+            "build-evening-end",
+            vec![end("Stop", false), end("Find more work", true)],
+        )
+        .round();
+        let battery = plan
+            .battery
+            .then(|| small("This Mac runs on its battery. Plug it in for the night.", c.fg_muted));
+        boxed(c)
             .debug_selector(|| "build-evening".into())
-            .flex_none()
-            .p(tokens::SPACE_16)
-            .gap(tokens::SPACE_12)
-            .child(card_title("Build overnight", c))
-            .child(stop)
-            .child(setting("When all is built", tabs))
+            .child(box_title("Until when may it build?", self.evening_step(0), c))
+            .child(div().flex().flex_col().mx(-tokens::SPACE_8).children(times))
+            .children(own)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child("When all is built")
+                    .child(ends),
+            )
             .children(state.looks.then(|| self.evening_words(c, cx)))
-            .child(self.evening_foot(plan, c, cx))
+            .children(battery)
+            .child(self.evening_foot(plan, cx))
     }
 
     // What to look for, and what a search does besides.
@@ -286,51 +325,34 @@ impl BuildPage {
             .children(state.always.then(|| markdown("build-evening-does", ALWAYS)))
     }
 
-    fn evening_foot(&self, plan: &BuildPlan, c: &Colors, cx: &Context<Self>) -> Div {
+    fn evening_foot(&self, plan: &BuildPlan, cx: &Context<Self>) -> Div {
         let state = &self.plan_state.evening;
-        // It comes up where the last question was answered.
-        let rests = self.rest.now(cx);
-        let cancel = press(
-            "build-evening-cancel",
-            "Cancel",
-            edged,
-            rests,
-            cx,
-            |p: &mut Self, _, cx| {
-                p.plan_state.evening.on = false;
-                cx.notify();
-            },
-        );
         let id = "build-evening-start";
-        let until = clock_text(&state.time.read(cx).value());
+        let until = state.until(cx);
         let words = state.words.read(cx).value().trim().to_owned();
         let more = state.looks.then_some(words);
-        let start = if until.is_none() {
-            kit::primary_off(id, "Start", "", c).tip("Write the time as HH:MM")
-        } else if let Some(why) = &plan.waits {
-            kit::primary_off(id, "Start", "", c).tip(why.clone())
-        } else if rests || self.busy || more.as_ref().is_some_and(String::is_empty) {
-            kit::primary_off(id, "Start", "", c)
-        } else {
-            let night = until.map(|until| PlanNight { until, more });
-            let act = PlanAct::Approve {
-                rev: plan.rev.clone(),
-                night,
-            };
-            kit::primary(id, "Start", "", c).on_click(cx.listener(move |p, _, _, cx| {
-                p.plan_act(act.clone(), cx, |p, ok, _| {
-                    if ok {
-                        p.plan_state.evening.on = false;
-                    }
-                });
-            }))
+        let why = match &until {
+            None => Some("Write the time as HH:MM".to_owned()),
+            Some(_) => plan.waits.clone(),
         };
-        div()
-            .flex()
-            .justify_end()
-            .gap(tokens::SPACE_8)
-            .pt(tokens::SPACE_4)
-            .child(cancel)
-            .child(start.debug_selector(move || id.into()))
+        // It comes up where the last question was answered.
+        let rests = self.rest.now(cx) || self.busy || more.as_ref().is_some_and(String::is_empty);
+        let act = PlanAct::Approve {
+            rev: plan.rev.clone(),
+            night: until.map(|until| PlanNight { until, more }),
+        };
+        let off = rests || why.is_some();
+        let start = Self::main_button(id, "Build overnight", off, cx, move |p, _, cx| {
+            p.plan_act(act.clone(), cx, |p, ok, _| {
+                if ok {
+                    p.plan_state.evening.on = false;
+                }
+            });
+        });
+        let start = match why {
+            Some(why) => div().id("build-evening-why").child(start).tip(why).into_any_element(),
+            None => start,
+        };
+        box_foot(vec![self.evening_cancel(cx)], Some(start))
     }
 }

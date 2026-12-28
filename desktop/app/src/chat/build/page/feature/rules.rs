@@ -15,7 +15,7 @@ pub const LOOKING: &str = "Looking for more work";
 // The kind of the plan of a feature.
 const PLAN: &str = "plan";
 // The checks and reviews have the places over it.
-const STEP_FROM: u32 = 1000;
+pub const STEP_FROM: u32 = 1000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mark {

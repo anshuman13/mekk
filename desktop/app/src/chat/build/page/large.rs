@@ -155,7 +155,7 @@ impl BuildPage {
     }
 
     // To the picture after the open one or before it, none past the ends.
-    fn turn_large(&mut self, to: Turned, cx: &mut Context<Self>) {
+    pub(super) fn turn_large(&mut self, to: Turned, cx: &mut Context<Self>) {
         let (all, open) = match self.shown() {
             Some(Shown::Plan(plan)) => self.plan_choices(plan),
             Some(Shown::Build(view)) => match self.large_in(view) {
@@ -235,7 +235,7 @@ impl BuildPage {
     pub(super) fn follow_live(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // A menu takes the keys while it is open.
         let menu = window.context_stack().iter().any(|k| k.contains("PopupMenu"));
-        self.large.covered = menu || self.stops || self.agent_state.over.is_some();
+        self.large.covered = menu || self.stops || self.agent_state.over.is_some() || self.agent_state.aside.is_some();
         let now = self.live_now(cx);
         let stale = match &now {
             Some(_) => !self.large.shows || now != self.large.held,

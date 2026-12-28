@@ -1,54 +1,37 @@
-// What is still wrong with a feature once the build is over, in one line until you open it: it stays as it is, or the
+// What is still wrong with a feature once the build is over, one card at a time: it stays as it is, or the
 // build fixes it.
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::super::BuildPage;
-use super::super::plan::small;
-use super::super::question::card_title;
+use super::super::parts::{box_foot, box_title, boxed, small};
+use super::At;
 use super::night::{Waiting, problem_id};
 use super::review_rules::{problem_title, takes_work};
 use crate::chat::build::plain_name;
 use crate::chat::composer::pending::more_after;
 use crate::protocol::{BuildAct, BuildProblem, BuildView};
-use crate::theme::press::{edged, press};
-use crate::theme::{Colors, kit, tokens};
+use crate::theme::press::{Look, filled, pill, press};
+use crate::theme::{Colors, tokens};
 
-// from: what it is about, which opens. more: how many cards come after it.
+// more: how many cards come after it. end: the button at the other side.
 pub(super) struct Card<'a> {
-    pub from: Option<Div>,
     pub title: SharedString,
     pub texts: &'a [String],
     pub more: usize,
     pub buttons: Vec<AnyElement>,
+    pub end: Option<AnyElement>,
 }
 
 // A card that says what is wrong. Without a button it has no foot.
 pub(super) fn card(name: &'static str, it: Card<'_>, c: &Colors) -> Div {
-    let texts = it.texts.iter().map(|t| div().child(t.clone()));
-    let head = div()
-        .flex()
-        .flex_col()
-        .gap(tokens::SPACE_4)
-        .children(it.from)
-        .child(card_title(it.title, c))
-        .children(texts);
-    let foot = (!it.buttons.is_empty()).then(|| {
-        div()
-            .flex()
-            .items_center()
-            .gap(tokens::SPACE_8)
-            .pt(tokens::SPACE_4)
-            .child(small(more_after(it.more), c.fg_muted).flex_1())
-            .children(it.buttons)
-    });
-    kit::card(c)
+    let texts = it.texts.iter().map(|t| small(t.clone(), c.fg_muted));
+    let foot = !it.buttons.is_empty() || it.end.is_some();
+    boxed(c)
         .debug_selector(move || name.into())
-        .flex_none()
-        .p(tokens::SPACE_16)
-        .gap(tokens::SPACE_12)
-        .child(head)
-        .children(foot)
+        .child(box_title(it.title, more_after(it.more), c))
+        .children(texts)
+        .children(foot.then(|| box_foot(it.buttons, it.end)))
 }
 
 impl BuildPage {
@@ -84,7 +67,7 @@ impl BuildPage {
             }
         }
         ids.extend(waits.problems.iter().map(|p| problem_id(run, &p.id)));
-        self.under_given(ids, next, c, cx)
+        Some(self.under_given(ids, next, c, cx)?.mb(tokens::SPACE_24))
     }
 
     fn problem_panel(
@@ -96,38 +79,33 @@ impl BuildPage {
         c: &Colors,
         cx: &Context<Self>,
     ) -> Div {
-        let from = if from {
-            Self::problem_of(view, problem, c, cx)
-        } else {
-            None
-        };
         let held = problem_id(&view.sum.id, &problem.id);
         let rests = self.rest.of(&held, cx) || crate::shell::away::is(cx);
-        let button = |id: &'static str, label: &'static str, again: bool| {
+        let button = |id: &'static str, label: &'static str, look: Look, again: bool| {
             let (held, id_of) = (held.clone(), problem.id.clone());
-            press(id, label, edged, rests, cx, move |p: &mut BuildPage, _, cx| {
+            press(id, label, look, rests, cx, move |p: &mut BuildPage, _, cx| {
                 let id = id_of.clone();
                 p.hold_card(&held, label, BuildAct::Problem { id, again }, cx);
             })
         };
-        let shown = self.shown_problem.as_ref() == Some(&problem.id);
-        let id = problem.id.clone();
-        let show = kit::button("build-problem-show", if shown { "Hide" } else { "Show" }, c)
-            .debug_selector(|| "build-problem-show".into())
-            .on_click(cx.listener(move |p, _, _, cx| {
-                p.shown_problem = (!shown).then(|| id.clone());
-                cx.notify();
-            }));
-        let again = takes_work(view).then(|| button("build-problem-again", "Fix it", true));
-        let leave = button("build-problem-leave", "Leave it", false);
+        let again = takes_work(view).then(|| button("build-problem-again", "Fix it", filled, true));
+        let leave = button("build-problem-leave", "Leave it", pill, false);
+        let to = Self::problem_at(view, problem).filter(|_| from);
+        // On the page it is about the title of that page says where.
+        let title = match &to {
+            Some((name, _)) => format!("{} in {name}", problem_title(problem)),
+            None => problem_title(problem),
+        };
+        let show =
+            to.map(|(_, at)| Self::plain_button("build-problem-show", "Show", cx, move |p, _, cx| p.go(&at, cx)));
         card(
             "build-problem",
             Card {
-                from,
-                title: problem_title(problem).into(),
-                texts: if shown { &problem.texts } else { &[] },
+                title: title.into(),
+                texts: &problem.texts,
                 more,
-                buttons: [show.into_any_element(), leave].into_iter().chain(again).collect(),
+                buttons: again.into_iter().chain([leave]).collect(),
+                end: show,
             },
             c,
         )
@@ -135,20 +113,11 @@ impl BuildPage {
     }
 
     // The task whose screen it is, else its feature.
-    fn problem_of(view: &BuildView, problem: &BuildProblem, c: &Colors, cx: &Context<Self>) -> Option<Div> {
-        let link = |name: String| {
-            kit::more_link("build-problem-of", name, c)
-                .debug_selector(|| "build-problem-of".into())
-                .px_0()
-        };
-        let link = if let Some(t) = view.tasks.iter().find(|t| Some(t.n) == problem.task) {
-            let n = t.n;
-            link(plain_name(&t.text).to_owned()).on_click(cx.listener(move |p, _, _, cx| p.open_task(n, cx)))
-        } else {
-            let part = view.parts.iter().find(|p| Some(&p.id) == problem.feature.as_ref())?;
-            let id = part.id.clone();
-            link(part.name.clone()).on_click(cx.listener(move |p, _, _, cx| p.open_part(Some(id.clone()), cx)))
-        };
-        Some(div().flex().child(link))
+    fn problem_at(view: &BuildView, problem: &BuildProblem) -> Option<(String, At)> {
+        if let Some(t) = view.tasks.iter().find(|t| Some(t.n) == problem.task) {
+            return Some((plain_name(&t.text).to_owned(), At::Task(t.n)));
+        }
+        let part = view.parts.iter().find(|p| Some(&p.id) == problem.feature.as_ref())?;
+        Some((part.name.clone(), At::Feature(part.id.clone())))
     }
 }

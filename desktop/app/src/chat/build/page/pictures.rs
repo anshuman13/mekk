@@ -210,9 +210,6 @@ impl BuildPage {
             .w(frame.0)
             .h(frame.1)
             .overflow_hidden()
-            .rounded(tokens::R_ROW)
-            .border_1()
-            .border_color(c.border_card)
             .bg(c.card)
             .children(image)
     }

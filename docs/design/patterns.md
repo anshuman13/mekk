@@ -128,23 +128,25 @@ or a pulsing dot.
 ## Build page
 A chat with a plan or a build on the engine shows one page from the plan to the result, with the conversation at the
 right (`chat/build/page/` on the desktop). It has no tabs: a drawing gives its place to the real screen once that works.
-- A plan is one reading column: a large title, how it looks, how it behaves and its tasks. The header has only the way
-  back and Build all. A feature, a task and a large picture open in the same place.
-- A build with one feature opens on it: the page of its plan, with the real screens as they come and a table of its tasks.
-  A row has the mark and the word of its state. While it runs, the header has only Pause or Resume and the menu.
-- A build with several features opens on a table of them, with the hexagon of a project as their mark. A feature and a
-  task open in the same place, and the header names the page they came from.
-- The conversation becomes the chat of the open task's agent, with Main chat as the way back. The history takes its place
-  too. In a narrow window the page and a chat take turns, each with a way back.
-- What needs you stands in one card over the work, which goes on below it.
-- Under each picture stands the name of the screen or its app. A screen that is built again shows as Drawing and Built.
-- What the review could not get fixed has the same card after the questions, with Leave it and Try again. Neither is
-  filled.
+- A plan is one reading column: a large title, how it looks, how it behaves and its tasks. The head over the page and the
+  conversation has the way back, the menu and Build all. A feature, a task and a large picture open in the same place.
+- A build with one feature opens on it: the page of its plan, with the real screens as they come and its tasks as rows. A row
+  has a mark, and a word only when it works, waits, is paused or was not built. While it runs, the head has only Pause or
+  Resume.
+- A build with several features opens on their list. A feature and a task open in the same place, and a line over the title
+  leads back.
+- The conversation becomes the session of the open task's agent, with Main session as the way back. The history takes its
+  place too. In a narrow window the page and a session take turns, each with a way back.
+- What needs you stands in one box over the title, and the work goes on below it. Its main button comes first.
+- Each picture has the name of its screen under it, and Built once that is the real one. A screen that is built again shows
+  as Drawing and Built.
+- What was not built and what the review could not get fixed have the same box after the questions, with a main button, a
+  second one and Show.
 - A question shows alone, with how many come after it. Its answers stand under each other with a ring, each with what it
-  leads to, and none is picked in advance. Answer is the only filled button. A permission has its whole command with Deny
-  and Allow.
-- What the build says in the conversation is a small card that opens what it is about.
-- What is finished keeps its page, with Open it as the only filled button. A finished task has Send back in its place.
-  The full spec, the history, Review changes, tasks at once, Pause after this task, Resume and Stop are in the `···`
+  leads to, and none is picked in advance. A click answers, with Undo. A permission has its whole command with Allow and
+  Deny.
+- What the build says in the conversation is a line with a mark that opens what it is about.
+- What is finished keeps its page, with Open it as the only filled button. Finished work has Send back beside it.
+  The text of the plan, the history, Review changes, tasks at once, Pause after this task, Resume and Stop are in the `···`
   menu, and Stop asks first.
 - What the server refuses shows over the foot in its own words.
