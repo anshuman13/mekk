@@ -46,7 +46,6 @@ class MemoryPageTest {
 
     @Test fun eachActionWritesItsStateAndUndoPutsItBack() {
         val undos = ArrayList<() -> Unit>()
-        val back = ArrayList<String>()
         val store = CodexStore(
             CoroutineScope(Dispatchers.Unconfined),
             { _, _ -> error("offline") },
@@ -54,7 +53,7 @@ class MemoryPageTest {
             { true },
             {}
         )
-        val ops = MemoryOps(store, { _, undo -> undos += undo!! }, { NOW }) { back += it }
+        val ops = MemoryOps(store, { _, undo -> undos += undo!! }, { NOW })
         fun check(start: Row, act: (Row) -> Unit, vararg want: Pair<String, Any?>) {
             store.add(start)
             act(start)
@@ -69,16 +68,15 @@ class MemoryPageTest {
         check(said, ops::retire, "state" to "retired", "doubt" to """{"settled":$NOW}""")
         check(
             said,
-            { ops.run(listOf(corrected(it, "b", NOW)), SAVED_NEW) },
+            { ops.run(listOf(corrected(it, "b", NOW)), TOLD_ALL) },
             "text" to "b",
             "doubt" to """{"settled":$NOW,"before":{"at":$NOW,"text":"a"}}"""
         )
         val contested = fact("c", "text" to "a", "at" to 5, "contested" to """{"by":"you","at":1,"note":""}""")
-        check(contested, { ops.run(listOf(corrected(it, "b", NOW)), SAVED_NEW) }, "contested" to null)
+        check(contested, { ops.run(listOf(corrected(it, "b", NOW)), TOLD_ALL) }, "contested" to null)
         check(fact("r", "state" to "retired", "at" to 5), ops::restore, "state" to null, "at" to "$NOW")
         check(fact("p", "state" to "proposed"), ops::approve, "state" to "live")
         check(fact("q", "state" to "proposed"), ops::reject, "state" to "rejected", "reject_reason" to null)
-        assertEquals(listOf("work:p", "work:q"), back)
     }
 
     @Test fun aChangeOfAPinnedMemoryStaysPinned() {
@@ -117,34 +115,22 @@ class MemoryPageTest {
         assertEquals(3L, turnStartAt(listOf(e("tool_use", 3), e("assistant", 4))))
     }
 
-    @Test fun theListStaysAsItWasUnderAMemory() {
+    @Test fun typedWordsStayUntilTheyAreGivenUp() {
         val kv = Kept()
         val page = MemoryPageState(Drafts(kv))
-        page.list(MemoryShow.Personal)
-        page.search("short")
+        page.query = "short"
         page.visit("personal:a")
         page.edit("personal:a")
         page.type("Shorter")
         // The app was ended, and only what is on the phone is left.
-        val later = MemoryPageState(Drafts(kv)).apply { edit("personal:a") }
-        assertEquals("Shorter", later.words)
+        assertEquals("Shorter", MemoryPageState(Drafts(kv)).apply { edit("personal:a") }.words)
         val back = MemoryPageState(Drafts(kv)).restored(page.saved())
         assertEquals("Shorter", back.words)
         back.leave()
         assertNull(MemoryPageState(Drafts(kv)).apply { edit("personal:a") }.words)
         assertEquals(MemoryPlace.One to listOf("personal:a"), back.place to back.about)
         back.leave()
-        assertEquals(listOf(MemoryPlace.All, MemoryShow.Personal, "short"), listOf(back.place, back.show, back.query))
-        back.open(MemoryPlace.New)
-        back.leave()
-        assertEquals(MemoryPlace.All, back.place)
-        back.leave()
-        assertEquals(MemoryPlace.Ask, back.place)
-        // After Restore the list shows what chats are told.
-        back.list(MemoryShow.Retired)
-        back.visit("work:b")
-        back.done()
-        assertEquals(MemoryPlace.All to MemoryShow.All, back.place to back.show)
+        assertEquals(MemoryPlace.All to "short", back.place to back.query)
     }
 
     @Test fun aRuleNeedsAFileItCanGoIn() {

@@ -32,9 +32,9 @@ import no.pradhan.agentview.nativeapp.codex.wiki.replacedClaim
 import no.pradhan.agentview.nativeapp.codex.wiki.sourcesOf
 import no.pradhan.agentview.nativeapp.net.protocolJson
 
-// The one question the Memory page has: a suggestion, two memories that disagree, or one that may be out of date with
-// the reason to ask. The desktop has the same rules in ask.rs, and both are checked by
-// shared/fixtures/memory-ask.json and memory-from.json.
+// What the Memory page asks: the suggestions, two memories that disagree, and one that may be out of date with the
+// reason to ask. The desktop has the same rules in ask.rs, which
+// shared/fixtures/memory-ask.json and memory-from.json check.
 
 // How much of the longer one's words two memories share before they can disagree.
 private const val ALIKE = 0.75
@@ -89,17 +89,8 @@ internal fun doubtOf(f: Row): Doubt = runCatching {
 }.getOrDefault(Doubt())
 
 internal sealed interface MemoryAsk {
-    // Which question it is, for what follows another one on the page.
+    // Which question it is, for its row in the list.
     val id: String
-
-    // Nothing was ever remembered.
-    data object First : MemoryAsk {
-        override val id = "first"
-    }
-
-    data object Nothing : MemoryAsk {
-        override val id = "nothing"
-    }
 
     data class Suggested(val fact: Row, val old: Row?) : MemoryAsk {
         override val id get() = "suggested:${fact.key}"
@@ -117,18 +108,17 @@ internal sealed interface MemoryAsk {
 
 private fun at(f: Row) = f.long("at") ?: 0L
 
-// The memory with first as its key is asked about before the other suggestions.
-internal fun memoryAsk(facts: List<Row>, first: String?, now: Long): MemoryAsk {
-    val waiting = pageProposals(facts, null)
+// Whether anything was ever remembered.
+internal fun everRemembered(facts: List<Row>) =
+    facts.any { it.str("page_id").isNullOrEmpty() && !it.deleted && it.str("state") != "rejected" }
+
+// What waits for you: the suggestions, two that disagree, and one that may be out of date.
+internal fun memoryAsks(facts: List<Row>, now: Long): List<MemoryAsk> {
     val ours = facts.filter { it.str("page_id").isNullOrEmpty() }
     val current = currentClaims(facts)
     val told = liveRows(ours).filter { current(it) && it.str("contested").isNullOrEmpty() }
-    val any = ours.any { !it.deleted && it.str("state") != "rejected" }
-    return (waiting.firstOrNull { it.key == first } ?: waiting.firstOrNull())
-        ?.let { MemoryAsk.Suggested(it, replacedClaim(it, facts)) }
-        ?: clash(told)
-        ?: outOfDate(ours, told, now)
-        ?: if (any) MemoryAsk.Nothing else MemoryAsk.First
+    return pageProposals(facts, null).map { MemoryAsk.Suggested(it, replacedClaim(it, facts)) } +
+        listOfNotNull(clash(told), outOfDate(ours, told, now))
 }
 
 private class Said(text: String) {

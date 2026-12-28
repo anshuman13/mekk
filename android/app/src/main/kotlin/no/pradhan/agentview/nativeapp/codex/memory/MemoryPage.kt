@@ -18,74 +18,48 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.anshuman13.tilework.MenuEntries
-import io.github.anshuman13.tilework.MoreButton
-import io.github.anshuman13.tilework.PageHeader
-import io.github.anshuman13.tilework.PageTitle
 import io.github.anshuman13.tilework.Tokens
 import no.pradhan.agentview.nativeapp.app.TellPage
 import no.pradhan.agentview.nativeapp.app.away.rememberMacAway
 import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.pageText
 import no.pradhan.agentview.nativeapp.codex.CodexState
-import no.pradhan.agentview.nativeapp.codex.PERSONAL
 import no.pradhan.agentview.nativeapp.codex.Row
-import no.pradhan.agentview.nativeapp.codex.WORK
 import no.pradhan.agentview.nativeapp.codex.tasks.matchesProfile
 import no.pradhan.agentview.nativeapp.codex.wiki.proposalProfile
 import no.pradhan.agentview.nativeapp.net.Drafts
 import no.pradhan.agentview.nativeapp.sessions.folderName
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
+import no.pradhan.agentview.nativeapp.ui.RoundMore
+import no.pradhan.agentview.nativeapp.ui.WhereHeader
 import no.pradhan.agentview.nativeapp.ui.WhileStarted
 import no.pradhan.agentview.nativeapp.ui.rememberLoad
 
-// Ask is the question. The others lie over it: other words for it, one in place of two, a new one and the list. One is
-// a memory of the list on its own page, and Edit other words for that.
-internal enum class MemoryPlace { Ask, Words, Again, New, All, One, Edit }
+// All is the list. Ask is one of the questions that wait in it, and One a memory of it on its own page. Words, Edit,
+// Again and New are the field: other words for a suggestion or a memory, one in place of two, and a new one.
+internal enum class MemoryPlace { All, Ask, One, Words, Edit, Again, New }
 
-// What All memories lists. All is what chats are told; a search under it looks through everything. `profile` narrows it
-// to one side.
-internal enum class MemoryShow(val label: String, val none: String, val profile: String? = null) {
-    All("All", NOTHING),
-    Work("Work", NOTHING, WORK),
-    Personal("Personal", NOTHING, PERSONAL),
-    Waiting("Waiting for you", "No memory waits for you"),
-    Folders("Folders", "No folders"),
-    Retired("Retired", "Nothing retired");
+// What was answered just now, which stands in the place of the question.
+internal class MemorySaid(val title: String, val text: String, val undo: () -> Unit)
 
-    // What chats are told, which a new memory joins.
-    val told get() = this == All || profile != null
-}
-
-private const val NOTHING = "Nothing is remembered yet"
-
-// How many rows the list starts with, and gets more of at once.
-internal const val LIST_ROWS = 20
-
-// What the page shows and what is typed on it.
-// `drafts` keeps the words when the app is ended.
+// What the page shows and what is typed on it. `drafts` keeps the words when the app is ended.
 internal class MemoryPageState(private val drafts: Drafts) {
-    var place by mutableStateOf(MemoryPlace.Ask)
+    var place by mutableStateOf(MemoryPlace.All)
         private set
 
-    // The memories the page or its field is about, by their keys.
+    // The question, or the memories the page or its field is about, by their keys.
     var about by mutableStateOf(emptyList<String>())
         private set
-
-    // The suggestion that shows before the others: a link asked for it, or Undo brought it back.
-    var first by mutableStateOf<String?>(null)
-
     var folder by mutableStateOf<String?>(null)
 
-    var query by mutableStateOf("")
-        private set
-    var show by mutableStateOf(MemoryShow.All)
-        private set
+    // What the search looks for, null while it is shut.
+    var query by mutableStateOf<String?>(null)
 
-    // How many rows the list shows.
-    var rows by mutableStateOf(LIST_ROWS)
+    var said by mutableStateOf<MemorySaid?>(null)
 
-    // The search has the keyboard as the list opens.
-    var searches by mutableStateOf(false)
-        private set
+    // Where a new memory goes: a folder, and else the sessions of one side.
+    var into by mutableStateOf<String?>(null)
+    var side by mutableStateOf<String?>(null)
 
     // What is typed for each field, until it is saved.
     private var typed by mutableStateOf(emptyMap<String, String>())
@@ -97,54 +71,23 @@ internal class MemoryPageState(private val drafts: Drafts) {
     var linked by mutableStateOf(false)
         private set
 
-    // New was pressed on the list, which Back returns to.
-    var fromList by mutableStateOf(false)
-        private set
-
-    // The new memory has one field, also where it is the first one.
     val field get() = if (about.isEmpty()) NEW_FIELD else (listOf(place.name) + about).joinToString(" ")
 
     private val draft get() = "memory:$field"
 
-    fun open(to: MemoryPlace, about: List<String> = emptyList(), search: Boolean = false) {
-        fromList = to == MemoryPlace.New && place == MemoryPlace.All
+    fun open(to: MemoryPlace, about: List<String> = emptyList(), link: Boolean = false) {
         this.about = about
         place = to
-        searches = search
-        linked = false
+        linked = link
+        said = null
     }
 
-    // The list from its top, narrowed to `show`.
-    fun list(show: MemoryShow, search: Boolean = false) {
-        open(MemoryPlace.All, search = search)
-        filter(show)
-        query = ""
-    }
-
-    fun filter(to: MemoryShow) {
-        show = to
-        rows = LIST_ROWS
-    }
-
-    fun search(words: String) {
-        query = words
-        rows = LIST_ROWS
-    }
+    fun list() = open(MemoryPlace.All)
 
     // The page of one memory, over the list as it is.
-    fun visit(key: String, link: Boolean = false) {
-        open(MemoryPlace.One, listOf(key))
-        linked = link
-    }
+    fun visit(key: String, link: Boolean = false) = open(MemoryPlace.One, listOf(key), link)
 
-    fun edit(key: String) {
-        val link = linked
-        open(MemoryPlace.Edit, listOf(key))
-        linked = link
-    }
-
-    // After an answer on a memory's own page, to the rows that chats are told now.
-    fun done() = list(if (show.profile != null) show else MemoryShow.All)
+    fun edit(key: String) = open(MemoryPlace.Edit, listOf(key), linked)
 
     fun type(text: String) {
         typed = typed + (field to text)
@@ -159,60 +102,50 @@ internal class MemoryPageState(private val drafts: Drafts) {
     // One page back; what was typed is given up.
     fun leave() {
         val key = about.firstOrNull()
-        val link = linked
-        if (place != MemoryPlace.All && place != MemoryPlace.One) drop()
-        when {
-            place == MemoryPlace.Edit && key != null -> visit(key, link)
-            place == MemoryPlace.One || fromList -> open(MemoryPlace.All)
-            else -> open(MemoryPlace.Ask)
-        }
+        if (place !in setOf(MemoryPlace.All, MemoryPlace.Ask, MemoryPlace.One)) drop()
+        if (place == MemoryPlace.Edit && key != null) visit(key, linked) else list()
     }
 
     fun saved(): List<String> = listOf(
-        place.name, about.joinToString(" "), first.orEmpty(), folder.orEmpty(), query, show.name, "$rows", "$linked",
-        "$fromList"
+        place.name, about.joinToString(" "), folder.orEmpty(), query ?: SHUT, into.orEmpty(), side.orEmpty(), "$linked"
     ) + typed.flatMap { (k, v) -> listOf(k, v) }
 
     fun restored(s: List<String>) = apply {
         val next = s.iterator()::next
         place = MemoryPlace.valueOf(next())
         about = next().split(' ').filter { it.isNotEmpty() }
-        first = next().ifEmpty { null }
         folder = next().ifEmpty { null }
-        query = next()
-        show = MemoryShow.valueOf(next())
-        rows = next().toInt()
+        query = next().takeIf { it != SHUT }
+        into = next().ifEmpty { null }
+        side = next().ifEmpty { null }
         linked = next().toBoolean()
-        fromList = next().toBoolean()
         typed = s.drop(SAVED).chunked(2).associate { (k, v) -> k to v }
     }
 
     private companion object {
         const val NEW_FIELD = "new"
-        const val SAVED = 9
+        const val SHUT = "\u0000"
+        const val SAVED = 7
     }
 }
 
-// What the question is about, and what the buttons do.
+// What the pages are about, and what the buttons do.
 internal class MemoryView(
     val hub: Hub,
     val st: CodexState,
     val facts: List<Row>,
-    val ask: MemoryAsk,
+    val asks: List<MemoryAsk>,
     val now: Long,
     val page: MemoryPageState,
     val ops: MemoryOps
 ) {
     val answers get() = st.reached && !hub.readOnly
 
-    // Where a new memory goes: to the side the list showed, else to the one the app shows.
-    val profile = page.show.profile?.takeIf { page.fromList } ?: proposalProfile(null, hub.codexFilter.value)
+    // The question on the page.
+    val ask = asks.firstOrNull { it.id == page.about.firstOrNull() }
 
-    // The list, which starts with the side the app shows.
-    fun list(search: Boolean = false) {
-        val side = MemoryShow.entries.firstOrNull { it.profile != null && it.profile == hub.codexFilter.value }
-        page.list(side ?: MemoryShow.All, search)
-    }
+    // Where a new memory goes: to the side that was picked, else to the one the app shows.
+    val profile = page.side ?: proposalProfile(null, hub.codexFilter.value)
 
     fun find(key: String) = st.facts.firstOrNull { it.key == key && !it.deleted }
 }
@@ -221,22 +154,19 @@ internal class MemoryView(
 private fun rememberView(hub: Hub, page: MemoryPageState): MemoryView {
     val filter by hub.codexFilter.collectAsStateWithLifecycle()
     val st by hub.codex.state.collectAsStateWithLifecycle()
-    val first = page.first
-    val facts = remember(st.facts, filter, first) {
-        // A link opens its memory also when the filter hides it.
-        val asked = first != null && st.facts.any { it.key == first && it.str("state") == "proposed" && !it.deleted }
-        if (asked) st.facts else st.facts.filter { matchesProfile(filter.takeIf { it != "all" }, it) }
+    val facts = remember(st.facts, filter) {
+        st.facts.filter { matchesProfile(filter.takeIf { it != "all" }, it) }
     }
     // The page has no clock: times are those of the last change.
     val now = remember(facts) { System.currentTimeMillis() }
-    val ask = remember(facts, first, now) { memoryAsk(facts, first, now) }
-    val ops = remember(hub, page) {
-        MemoryOps(hub.codex, { text, undo -> hub.notify(text, undo) }, onBack = { page.first = it })
-    }
-    return MemoryView(hub, st, facts, ask, now, page, ops)
+    // A link opens its question also when the filter hides it.
+    val linked = page.place == MemoryPlace.Ask && page.linked
+    val asks = remember(st.facts, facts, linked, now) { memoryAsks(if (linked) st.facts else facts, now) }
+    val ops = remember(hub) { MemoryOps(hub.codex, { text, undo -> hub.notify(text, undo) }) }
+    return MemoryView(hub, st, facts, asks, now, page, ops)
 }
 
-// What every chat is told, one question at a time, and behind it all of it with the files on the Mac by folder.
+// What waits for you, what every session is told and the folders with their own rules, as one list. A row opens a page.
 @Composable
 fun MemoryScreen(hub: Hub, asked: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val (folders, load) = rememberLoad { hub.memoryFolders() }
@@ -249,7 +179,7 @@ fun MemoryScreen(hub: Hub, asked: String, onBack: () -> Unit, modifier: Modifier
         pageText("Memory", if (open != null) "a memory" else page.folder?.substringAfterLast('/')) {
             fact("Open folder", page.folder)
             fact("Open memory", open?.let { "${it.text} (id ${it.id}, ${it.profile})" })
-            fact("Search", page.query)
+            fact("Search", page.query.orEmpty())
         }
     }
     // Read again once the Mac is out of reach, as the page then says itself how old it is.
@@ -259,20 +189,20 @@ fun MemoryScreen(hub: Hub, asked: String, onBack: () -> Unit, modifier: Modifier
     if (folder != null) return FolderPage(hub, folder, load) { page.folder = null }
     val view = rememberView(hub, page)
     val listed = rememberLazyListState()
-    val back = { if (page.linked && page.place == MemoryPlace.One) onBack() else page.leave() }
-    BackHandler(page.place != MemoryPlace.Ask, back)
+    val back = { if (page.linked && page.place != MemoryPlace.Edit) onBack() else page.leave() }
+    BackHandler(page.place != MemoryPlace.All, back)
     Column(modifier.fillMaxSize()) {
         when (page.place) {
-            MemoryPlace.Ask -> AskPage(view, folders, onBack)
-            MemoryPlace.All -> AllMemories(view, folders, load, listed)
+            MemoryPlace.All -> AllMemories(view, folders, load, listed, onBack)
+            MemoryPlace.Ask -> AskPage(view, back)
             MemoryPlace.One -> OnePage(view, back)
-            else -> WordsPage(view)
+            else -> WordsPage(view, folders.data.orEmpty(), load)
         }
     }
 }
 
 // Opens the memory a link asked for: the question about it while it waits for your OK, else its own page. One that is
-// not here leaves the question that waits.
+// not here leaves the list.
 @Composable
 private fun AskedMemory(hub: Hub, asked: String, page: MemoryPageState) {
     var taken by rememberSaveable { mutableStateOf(asked.isEmpty()) }
@@ -280,7 +210,9 @@ private fun AskedMemory(hub: Hub, asked: String, page: MemoryPageState) {
     LaunchedEffect(asked, st.loaded) {
         if (taken || !st.loaded) return@LaunchedEffect
         val groups = memoryGroups(st.facts, emptyList(), "")
-        page.first = groups.waiting.firstOrNull { it.id == asked }?.key
+        groups.waiting.firstOrNull { it.id == asked }?.let {
+            page.open(MemoryPlace.Ask, listOf(MemoryAsk.Suggested(it, null).id), link = true)
+        }
         (groups.yours + groups.retired).firstOrNull { it.id == asked }?.let {
             page.visit(it.key, link = true)
         }
@@ -294,11 +226,11 @@ private fun FolderPage(hub: Hub, folder: String, onChange: () -> Unit, onClose: 
         val back = shown.onBack ?: onClose
         BackHandler(onBack = back)
         Column(Modifier.fillMaxSize()) {
-            PageHeader("", onBack = back) {
-                if (shown.menu.isNotEmpty()) MoreButton { MenuEntries(shown.menu, it) }
+            WhereHeader("lightbulb", "Memory", back) {
+                if (shown.menu.isNotEmpty()) RoundMore { MenuEntries(shown.menu, it) }
             }
             Column(Modifier.weight(1f).verticalScroll(shown.scroll)) {
-                PageTitle(shown.title ?: folderName(folder))
+                LargeTitle(shown.title ?: folderName(folder))
                 shown.body(this)
                 Spacer(Modifier.padding(bottom = Tokens.sp16))
             }

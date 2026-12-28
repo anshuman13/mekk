@@ -1,9 +1,8 @@
 package no.pradhan.agentview.nativeapp.codex.memory
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,204 +10,148 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.ButtonSize
 import io.github.anshuman13.tilework.ButtonVariant
-import io.github.anshuman13.tilework.ChoiceRow
 import io.github.anshuman13.tilework.EmptyState
-import io.github.anshuman13.tilework.IconBtn
-import io.github.anshuman13.tilework.PageHeader
-import io.github.anshuman13.tilework.PageTitle
+import io.github.anshuman13.tilework.Loading
+import io.github.anshuman13.tilework.RoundAction
 import io.github.anshuman13.tilework.SearchField
-import io.github.anshuman13.tilework.SectionHeader
-import io.github.anshuman13.tilework.Sheet
-import io.github.anshuman13.tilework.Text
+import io.github.anshuman13.tilework.TileworkIcon
 import io.github.anshuman13.tilework.Tokens
-import io.github.anshuman13.tilework.Type
 import io.github.anshuman13.tilework.palette
+import io.github.anshuman13.tilework.plural
 import no.pradhan.agentview.nativeapp.codex.profileLabel
 import no.pradhan.agentview.nativeapp.sessions.folderName
+import no.pradhan.agentview.nativeapp.sessions.matchesWords
+import no.pradhan.agentview.nativeapp.sessions.queryWords
+import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.ItemRow
+import no.pradhan.agentview.nativeapp.ui.LargeTitle
 import no.pradhan.agentview.nativeapp.ui.Loaded
 import no.pradhan.agentview.nativeapp.ui.NotLoaded
 import no.pradhan.agentview.nativeapp.ui.RowLead
+import no.pradhan.agentview.nativeapp.ui.WhereHeader
 import no.pradhan.agentview.nativeapp.codex.Row as Fact
 
-// What the filter leaves of the groups, cut at `rows`. A search under All looks through everything, and then names what
-// is no memory that chats are told.
-private class Found(groups: MemoryGroups, private val show: MemoryShow, private val everything: Boolean, rows: Int) {
-    class Part(val heading: String?, val memories: List<Fact>, val folders: List<MemoryFolder>)
+private const val EXAMPLE = "Tell every new session something once, such as: the shop is closed on Sundays."
 
-    val parts: List<Part>
-    val more: Boolean
-    val none get() = parts.isEmpty()
-
-    init {
-        var room = rows
-        var cut = false
-        fun <T> fits(all: List<T>): List<T> = all.take(room).also {
-            room -= it.size
-            cut = cut || it.size < all.size
-        }
-        fun heading(s: MemoryShow) = s.label.takeIf { everything && s != MemoryShow.All }
-        parts = listOf(
-            MemoryShow.All to groups.yours,
-            MemoryShow.Waiting to groups.waiting,
-            MemoryShow.Folders to emptyList(),
-            MemoryShow.Retired to groups.retired
-        ).filter { shows(it.first) }.map { (s, memories) ->
-            val folders = if (s == MemoryShow.Folders) groups.projects else emptyList()
-            Part(heading(s), fits(memories), fits(folders))
-        }.filter { it.memories.isNotEmpty() || it.folders.isNotEmpty() }
-        more = cut
-    }
-
-    fun shows(s: MemoryShow) = everything || show == s || (s == MemoryShow.All && show.told)
-}
-
-// One search with one filter over the memories and the folders with files on the Mac. A row is the memory alone, on one
-// line, and opens its page.
+// The list: what waits for you, what every session is told and the folders. A search looks through these and through
+// what was forgotten.
 @Composable
 internal fun ColumnScope.AllMemories(
     v: MemoryView,
     folders: Loaded<List<MemoryFolder>>,
     load: () -> Unit,
-    listed: LazyListState
+    listed: LazyListState,
+    onBack: () -> Unit
 ) {
-    ListHead(v)
-    val side = v.page.show.profile
-    val groups = remember(v.st.facts, folders.data, v.page.query, side) {
-        val facts = if (side == null) v.st.facts else v.st.facts.filter { it.profile == side }
-        memoryGroups(facts, folders.data.orEmpty(), v.page.query)
-    }
-    FoundList(v, groups, standsIn(folders, load), listed, Modifier.weight(1f))
-}
-
-@Composable
-private fun ListHead(v: MemoryView) = Column {
     val page = v.page
-    PageHeader("", onBack = page::leave) {
-        if (v.answers && page.show.told) IconBtn("add", "New memory", { page.open(MemoryPlace.New) })
-    }
-    PageTitle("All memories")
-    NotSynced(v, Modifier.padding(horizontal = Tokens.listPad))
-    MemorySearch(page)
+    val finding = page.query != null
+    BackHandler(finding) { page.query = null }
+    ListHead(v, onBack)
+    if (!v.st.loaded) return Loading("Loading memories…")
+    val first = v.st.reached && !everRemembered(v.st.facts) && folders.data.orEmpty().isEmpty()
+    if (first && !finding) FirstMemory(v) else MemoryRows(v, folders, load, listed, Modifier.weight(1f))
 }
 
-// What stands in place of the folders while there are none to show.
-@Composable
-private fun standsIn(folders: Loaded<List<MemoryFolder>>, load: () -> Unit): (@Composable () -> Unit)? {
-    return if (folders.data == null) ({ NoFolders(folders, load) }) else null
+private class Found(v: MemoryView, folders: List<MemoryFolder>, query: String) {
+    val groups = memoryGroups(v.facts, folders, query)
+    private val words = queryWords(query)
+    val asks = v.asks.filter { words.isEmpty() || matchesWords(words, askTitle(it), null) }
+    val twins = twins(groups.yours)
+    val none = asks.isEmpty() && listOf(groups.yours, groups.projects, groups.retired).all { it.isEmpty() }
 }
 
 @Composable
-private fun FoundList(
+private fun MemoryRows(
     v: MemoryView,
-    groups: MemoryGroups,
-    noFolders: (@Composable () -> Unit)?,
+    folders: Loaded<List<MemoryFolder>>,
+    load: () -> Unit,
     listed: LazyListState,
     modifier: Modifier = Modifier
 ) {
     val page = v.page
-    val everything = page.show == MemoryShow.All && page.query.isNotBlank()
-    val found = Found(groups, page.show, everything, page.rows)
-    val standsIn = noFolders?.takeIf { found.shows(MemoryShow.Folders) }
-    val twins = remember(groups) { twins(groups.yours) }
+    val finding = page.query != null
+    val found = remember(v.asks, v.facts, folders.data, page.query) {
+        Found(v, folders.data.orEmpty(), page.query.orEmpty())
+    }
     LazyColumn(modifier, listed) {
-        found.parts.forEach { part(it, twins, page) }
-        when {
-            found.more -> item(key = "more") { ShowMore(page) }
-            standsIn != null -> item(key = "folders") { standsIn() }
-            found.none -> item(key = "empty") { NoRows(page) }
+        if (!finding) item(key = "title") { LargeTitle("Memory") }
+        item(key = "stale") { NotSynced(v, Modifier.padding(horizontal = Tokens.listPad)) }
+        if (found.asks.isNotEmpty()) item(key = "waits") { GroupName("Waits for you", first = true) }
+        items(found.asks, key = { it.id }) { a ->
+            ItemRow(askTitle(a), { page.open(MemoryPlace.Ask, listOf(a.id)) }, RowLead.None)
         }
+        memories("Every session is told", found.groups.yours, found.twins, page)
+        folderRows(found.groups.projects, page)
+        if (folders.data == null) item(key = "folders") { NoFolders(folders, load) }
+        if (finding) memories("Forgotten", found.groups.retired, emptySet(), page)
+        if (finding && found.none) item(key = "none") { EmptyState("No memories with those words") }
         item(key = "end") { Spacer(Modifier.padding(bottom = Tokens.sp16)) }
     }
 }
 
-private fun LazyListScope.part(p: Found.Part, twins: Set<String>, page: MemoryPageState) {
-    if (p.heading != null) item(key = "group-${p.heading}") { SectionHeader(p.heading) }
-    items(p.memories, key = { it.key }) { f ->
-        // Work and personal ones with the same words look alike without it.
-        val side = profileLabel(f.profile).takeIf { f.key in twins }
-        ItemRow(f.str("text").orEmpty(), { page.visit(f.key) }, RowLead.None, time = side, lined = true)
+@Composable
+private fun ListHead(v: MemoryView, onBack: () -> Unit) = Column {
+    val page = v.page
+    val query = page.query
+    WhereHeader(null, if (query == null) "" else "Memory", if (query == null) onBack else ({ page.query = null })) {
+        if (query == null) RoundAction("search", "Search", { page.query = "" })
+        if (!v.hub.readOnly) RoundAction("plus", "Remember something", { page.open(MemoryPlace.New) })
     }
-    val twice = p.folders.groupingBy { folderName(it.path) }.eachCount()
-    items(p.folders, key = { it.path }) {
-        val name = folderName(it.path)
-        val parent = folderName(it.path.substringBeforeLast('/')).takeIf { twice.getValue(name) > 1 }
-        ItemRow(name, { page.folder = it.path }, RowLead.None, time = parent, lined = true)
-    }
+    if (query != null) SearchField(query, { page.query = it }, "Search in all memories", focus = true)
+}
+
+internal fun askTitle(a: MemoryAsk): String = when (a) {
+    is MemoryAsk.Suggested -> a.fact.str("text").orEmpty()
+    is MemoryAsk.Old -> a.fact.str("text").orEmpty()
+    is MemoryAsk.Disagree -> "${a.new.str("text").orEmpty()} / ${a.old.str("text").orEmpty()}"
 }
 
 @Composable
-private fun ShowMore(page: MemoryPageState) = Button(
-    "Show more",
-    { page.rows += LIST_ROWS },
-    Modifier.padding(vertical = Tokens.sp4),
-    variant = ButtonVariant.Plain
+private fun FirstMemory(v: MemoryView) = EmptyState(
+    "Nothing to remember yet",
+    hint = EXAMPLE,
+    small = false,
+    action = if (v.hub.readOnly) {
+        null
+    } else {
+        { Button("Remember something", { v.page.open(MemoryPlace.New) }, variant = ButtonVariant.Filled) }
+    }
 )
 
-@Composable
-private fun NoRows(page: MemoryPageState) {
-    if (page.query.isBlank()) return EmptyState(page.show.none)
-    Column(Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp6)) {
-        Muted("No memories with those words.")
-        Button("Clear search", { page.search("") }, variant = ButtonVariant.Raised)
+private fun LazyListScope.memories(name: String, rows: List<Fact>, twins: Set<String>, page: MemoryPageState) {
+    if (rows.isEmpty()) return
+    item(key = "group-$name") { GroupName(name, first = false) }
+    items(rows, key = { it.key }) { f ->
+        // Work and personal ones with the same words look alike without it.
+        val side = profileLabel(f.profile).takeIf { f.key in twins }
+        val pin: @Composable () -> Unit = { TileworkIcon("pinned", "On top", Tokens.iconMd, tint = palette.fgMuted) }
+        ItemRow(
+            f.str("text").orEmpty(),
+            { page.visit(f.key) },
+            RowLead.None,
+            time = side,
+            trailing = pin.takeIf { isPinned(f) }
+        )
+    }
+}
+
+private fun LazyListScope.folderRows(all: List<MemoryFolder>, page: MemoryPageState) {
+    if (all.isEmpty()) return
+    val twice = all.groupingBy { folderName(it.path) }.eachCount()
+    item(key = "group-folders") { GroupName("Folders", first = false) }
+    items(all, key = { it.path }) {
+        val name = folderName(it.path)
+        val parent = folderName(it.path.substringBeforeLast('/')).takeIf { twice.getValue(name) > 1 }
+        ItemRow(name, { page.folder = it.path }, RowLead.None, time = parent ?: plural(it.files.size, "file"))
     }
 }
 
 @Composable
-private fun MemorySearch(page: MemoryPageState) {
-    var filtering by rememberSaveable { mutableStateOf(false) }
-    Row(
-        Modifier.padding(end = Tokens.listPad),
-        Arrangement.spacedBy(Tokens.gapXs),
-        Alignment.CenterVertically
-    ) {
-        SearchField(
-            page.query,
-            page::search,
-            "Search",
-            Modifier.weight(1f),
-            focus = page.searches,
-            raised = true
-        )
-        Button(
-            page.show.label,
-            { filtering = true },
-            variant = ButtonVariant.Raised,
-            size = ButtonSize.Sm,
-            opens = true
-        )
-    }
-    if (!filtering) return
-    Sheet({ filtering = false }, "Show", padded = false, full = false) {
-        MemoryShow.entries.forEach { s ->
-            ChoiceRow(s.label, checked = s == page.show, onClick = {
-                filtering = false
-                page.filter(s)
-            })
-        }
-    }
-}
-
-@Composable
-private fun NoFolders(folders: Loaded<List<MemoryFolder>>, load: () -> Unit) = Column {
-    if (folders.error.isNotEmpty()) {
-        NotLoaded("Could not load the folders", small = true, raw = folders.error, onRetry = load)
-    } else {
-        Text(
-            "Loading the folders…",
-            Modifier.padding(horizontal = Tokens.listPad, vertical = Tokens.sp6),
-            style = Type.subheadline,
-            color = palette.fgMuted
-        )
-    }
+private fun NoFolders(folders: Loaded<List<MemoryFolder>>, load: () -> Unit) {
+    if (folders.error.isEmpty()) return EmptyState("Loading the folders…")
+    NotLoaded("Could not load the folders", small = true, raw = folders.error, onRetry = load)
 }

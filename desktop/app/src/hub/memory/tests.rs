@@ -151,10 +151,6 @@ fn what_waits_for_an_answer() {
     let id = |f: &Row| text(f, "id").to_owned();
     for c in list(&f["cases"]) {
         let facts: Vec<Row> = list(&c["facts"]).iter().map(timed).collect();
-        // The list has all of them, so none is asked for by name.
-        if !c["first"].is_null() {
-            continue;
-        }
         let got = match asks(&facts, now).into_iter().next() {
             None if ever(&facts) => json!({ "kind": "nothing" }),
             None => json!({ "kind": "first" }),

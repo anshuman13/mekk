@@ -6,19 +6,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import io.github.anshuman13.tilework.Button
-import io.github.anshuman13.tilework.ButtonVariant
+import io.github.anshuman13.tilework.ConfirmDialog
 import io.github.anshuman13.tilework.Loading
 import io.github.anshuman13.tilework.MenuEntries
 import io.github.anshuman13.tilework.MenuEntry
-import io.github.anshuman13.tilework.MoreButton
-import io.github.anshuman13.tilework.PageHeader
 import io.github.anshuman13.tilework.Tokens
 import io.github.anshuman13.tilework.rememberCopyText
 import no.pradhan.agentview.nativeapp.codex.wiki.chatOf
 import no.pradhan.agentview.nativeapp.codex.wiki.contestOf
-import no.pradhan.agentview.nativeapp.codex.wiki.replacedClaim
+import no.pradhan.agentview.nativeapp.ui.FootButton
+import no.pradhan.agentview.nativeapp.ui.FootButtons
+import no.pradhan.agentview.nativeapp.ui.PageLine
+import no.pradhan.agentview.nativeapp.ui.RoundMore
+import no.pradhan.agentview.nativeapp.ui.SaidText
+import no.pradhan.agentview.nativeapp.ui.WhereHeader
 import no.pradhan.agentview.nativeapp.codex.Row as Fact
 
 private enum class Stands { Waits, Retired, Told }
@@ -29,69 +35,64 @@ private fun standsOf(f: Fact) = when (f.str("state")) {
     else -> Stands.Told
 }
 
-// One memory: its words, where it came from and which chats are told it, with Edit and Retire. A suggestion has Approve
-// and Reject there, and a retired one Restore.
+// One memory: its words, where it came from and which sessions are told it, with Edit and Forget. A forgotten one can
+// come back.
 @Composable
 internal fun ColumnScope.OnePage(v: MemoryView, onBack: () -> Unit) {
     val f = v.page.about.firstOrNull()?.let(v::find)?.takeIf { it.str("state") != "rejected" }
-    PageHeader("", onBack = onBack) {
-        if (f != null && standsOf(f) == Stands.Told) OneMenu(v, f)
+    val stands = f?.let(::standsOf)
+    WhereHeader("lightbulb", "Memory", onBack) { if (f != null && stands == Stands.Told) OneMenu(v, f) }
+    if (!v.st.loaded) return Loading("Loading memories…")
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        NotSynced(v, Modifier.padding(horizontal = Tokens.headPad))
+        if (f == null) {
+            PageLine("This memory is gone.")
+        } else {
+            MemoryText(v, f)
+            SaidText(if (stands == Stands.Retired) forgottenLine(f, v.now) else toldLine(f, v.st.facts))
+        }
     }
-    if (f == null) return if (v.st.loaded) GoneLine() else Loading("Loading memories…")
-    Column(
-        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Tokens.listPad)
-            .padding(top = Tokens.sp4, bottom = Tokens.sp16)
-    ) {
-        NotSynced(v)
-        OneMemory(v, f, standsOf(f))
-    }
-    if (!v.hub.readOnly) OneButtons(v, f)
+    if (f != null && !v.hub.readOnly) OneButtons(v, f)
 }
 
-@Composable
-private fun OneMemory(v: MemoryView, f: Fact, stands: Stands) {
-    if (stands == Stands.Waits) Muted(ASKS)
-    if (stands == Stands.Retired) Muted(retiredLine(f, v.now))
-    MemoryText(f)
-    FromBlock(v, f)
-    if (stands == Stands.Waits) replacedClaim(f, v.st.facts)?.let { About("In place of", it.str("text")) }
-    if (stands == Stands.Told) About("Told to", toldTo(f, v.st.facts))
-}
+private fun forgottenLine(f: Fact, now: Long) = retiredLine(f, now).replaceFirst("Retired", "Forgotten")
 
-@Composable
-private fun GoneLine() = Column(Modifier.padding(horizontal = Tokens.listPad)) { Muted("This memory is gone.") }
+// "Every new work session is told this, in all folders.", or why none is.
+private fun toldLine(f: Fact, facts: List<Fact>): String {
+    val told = toldTo(f, facts)
+    if (!told.startsWith("Every")) return told.replaceFirst("No new chat", "No new session")
+    return "Every new ${f.profile} session is told this, in all folders."
+}
 
 // What is typed waits for the Mac, so Edit works without it.
 @Composable
 private fun OneButtons(v: MemoryView, f: Fact) {
-    fun then(run: () -> Unit): () -> Unit = {
-        v.page.done()
+    var asks by remember(f.key) { mutableStateOf(false) }
+    val then = { run: () -> Unit ->
+        v.page.list()
         run()
     }
-    val stands = standsOf(f)
-    if (!v.answers && stands != Stands.Told) return
-    BottomButtons(v.hub) {
-        when (stands) {
-            Stands.Waits -> {
-                Button("Approve", then { v.ops.approve(f) }, variant = ButtonVariant.Filled, fill = true)
-                Button("Reject", then { v.ops.reject(f) }, variant = ButtonVariant.Raised, fill = true)
-            }
-
-            Stands.Retired -> Button("Restore", then { v.ops.restore(f) }, variant = ButtonVariant.Raised, fill = true)
-
-            Stands.Told -> {
-                Button("Edit", { v.page.edit(f.key) }, variant = ButtonVariant.Raised, fill = true)
-                if (v.answers) Button("Retire", then { v.ops.retire(f) }, variant = ButtonVariant.Raised, fill = true)
-                if (v.answers && contestOf(f) != null) {
-                    Button(
-                        "It is right",
-                        { v.ops.resolve(f) },
-                        variant = ButtonVariant.Raised,
-                        fill = true
-                    )
-                }
+    when (standsOf(f)) {
+        Stands.Waits -> if (v.answers) {
+            FootButtons(v.hub.shell.snackFloor) {
+                FootButton("No", { then { v.ops.reject(f) } })
+                FootButton("Yes", { then { v.ops.approve(f) } }, filled = true)
             }
         }
+
+        Stands.Retired -> if (v.answers) {
+            FootButtons(v.hub.shell.snackFloor) { FootButton("Bring it back", { then { v.ops.restore(f) } }) }
+        }
+
+        Stands.Told -> FootButtons(v.hub.shell.snackFloor) {
+            if (v.answers) FootButton("Forget", { asks = true })
+            FootButton("Edit", { v.page.edit(f.key) })
+        }
+    }
+    if (asks) {
+        ConfirmDialog("Forget this?", "You can bring it back from the search.", "Forget", {
+            then { v.ops.retire(f) }
+        }) { asks = false }
     }
 }
 
@@ -101,10 +102,12 @@ private fun OneMenu(v: MemoryView, f: Fact) {
     val openChat = rememberOpenChat(v.hub)
     val pin = when {
         !v.answers -> null
-        isPinned(f) -> MenuEntry("Unpin", "pinned") { v.ops.unpin(f) }
-        else -> MenuEntry("Pin", "pin") { v.ops.pin(f) }
+        isPinned(f) -> MenuEntry("Take it from the top", "pinned") { v.ops.unpin(f) }
+        else -> MenuEntry("Keep it on top", "pin") { v.ops.pin(f) }
     }
-    val chat = chatOf(f)?.let { id -> MenuEntry("Open the chat it came from", "comment") { openChat(id) } }
+    val chat = chatOf(f)?.let { id -> MenuEntry("Open its session", "comment") { openChat(id) } }
     val copy = MenuEntry("Copy", "copy") { copyText(f.str("text").orEmpty(), "Memory") }
-    MoreButton { MenuEntries(listOfNotNull(pin, chat, copy), it) }
+    val right = MenuEntry("It is right", "check") { v.ops.resolve(f) }
+        .takeIf { v.answers && contestOf(f) != null }
+    RoundMore { MenuEntries(listOfNotNull(right, pin, chat, copy), it) }
 }

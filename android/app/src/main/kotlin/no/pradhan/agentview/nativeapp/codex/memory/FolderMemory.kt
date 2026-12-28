@@ -36,6 +36,7 @@ import no.pradhan.agentview.nativeapp.app.hub.Hub
 import no.pradhan.agentview.nativeapp.app.hub.Undoable
 import no.pradhan.agentview.nativeapp.chat.transcript.isMemoryIndex
 import no.pradhan.agentview.nativeapp.sessions.segmentOf
+import no.pradhan.agentview.nativeapp.ui.GroupName
 import no.pradhan.agentview.nativeapp.ui.ItemRow
 import no.pradhan.agentview.nativeapp.ui.Loaded
 import no.pradhan.agentview.nativeapp.ui.Markdown
@@ -171,14 +172,21 @@ private fun FileList(
 
 @Composable
 private fun FileRows(list: List<MemoryFile>, folder: String, onOpen: (MemoryFile) -> Unit) {
-    Column(Modifier.padding(horizontal = Tokens.listPad)) { Muted("Told to every chat in this folder.") }
+    Column(Modifier.padding(horizontal = Tokens.listPad)) { Muted("Only sessions in this folder are told this") }
     val (memory, rules) = list.partition { "/memory/" in it.path && !it.rules }
-    (rules + memory).forEach { f ->
-        ItemRow(memoryTitle(f, folder, list), { onOpen(f) }, RowLead.None, lined = true, trailing = {
-            TileworkIcon("chevron-right", null, Tokens.iconMd, tint = palette.fgMuted)
-        })
+    listOf("Rules" to rules, "Memory files" to memory).filter { it.second.isNotEmpty() }.forEach { (name, files) ->
+        GroupName(name, first = false)
+        files.forEach { f -> FileRow(f, folder, list, onOpen) }
     }
 }
+
+@Composable
+private fun FileRow(f: MemoryFile, folder: String, list: List<MemoryFile>, onOpen: (MemoryFile) -> Unit) = ItemRow(
+    memoryTitle(f, folder, list),
+    { onOpen(f) },
+    RowLead.None,
+    trailing = { TileworkIcon("chevron-right", null, Tokens.iconMd, tint = palette.fgMuted) }
+)
 
 @Composable
 private fun rememberMark(hub: Hub, f: MemoryFile, folder: String, now: Long): MemoryMark? {

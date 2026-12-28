@@ -68,25 +68,6 @@
       "want": { "kind": "suggested", "of": ["a"], "old": "old" }
     },
     {
-      "name": "the one that was asked for or came back stands first",
-      "first": "b",
-      "facts": [
-        {
-          "id": "a",
-          "text": "Show prices with tax",
-          "state": "proposed",
-          "at": "2027-01-12T12:00:00"
-        },
-        {
-          "id": "b",
-          "text": "Write short sentences",
-          "state": "proposed",
-          "at": "2027-01-11T12:00:00"
-        }
-      ],
-      "want": { "kind": "suggested", "of": ["b"], "old": null }
-    },
-    {
       "name": "a suggestion goes before two that disagree",
       "facts": [
         {
