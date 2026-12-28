@@ -43,6 +43,7 @@ pub struct Worktree {
 pub struct Binned {
     pub session_id: String,
     pub title: String,
+    pub cwd: String,
     pub last_modified: f64,
 }
 

@@ -92,7 +92,6 @@ impl Shell {
                 icon: page_icon(place.page),
                 state: None,
                 name: match place.page {
-                    Page::Project => "Sessions".into(),
                     Page::Away => "No answer".into(),
                     page => title(page).into(),
                 },

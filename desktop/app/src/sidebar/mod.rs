@@ -1,7 +1,6 @@
 // The sidebar: the pages, the Mordin section and the sessions by project folder.
 mod all;
 mod folders;
-mod list_page;
 mod nav;
 pub mod parts;
 pub mod projects;
@@ -20,7 +19,6 @@ pub use rules::{ChatAct, NeedsRow, RowState, next_waiting, row_state, step};
 pub use folders::{is_ask, is_personal};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-pub use list_page::ListPage;
 pub use nav::page_icon;
 
 use std::cell::Cell;
@@ -111,7 +109,6 @@ pub enum Page {
     // Any chat, also an archived one.
     AllChats,
     // Every chat of one project, `Sidebar::project`. Not a page to go to by name.
-    Project,
     // What is wrong with the Mac that does not answer. Not a page to go to by name.
     Away,
 }
@@ -145,7 +142,6 @@ impl Page {
             Page::Needs => "needs",
             Page::Mordin => "mordin",
             Page::AllChats => "all-chats",
-            Page::Project => "project",
             Page::Away => "away",
         }
     }
@@ -161,7 +157,7 @@ impl Page {
 
     // A list of chats, with the Sessions list beside it.
     pub fn lists_chats(self) -> bool {
-        matches!(self, Page::Needs | Page::AllChats | Page::Project)
+        matches!(self, Page::Needs | Page::AllChats)
     }
 
     // Settings and the pages its list has beside its own groups.
@@ -233,7 +229,7 @@ pub struct Sidebar {
     failed: bool,
     // The projects you folded (true) or opened yourself, by folder.
     pub folds: BTreeMap<String, bool>,
-    // The folder of the project whose page shows.
+    // The project All sessions shows alone, empty for all of them.
     pub project: String,
     // The listed sessions of the pinned chats, and of the muted ones.
     pins: Vec<String>,

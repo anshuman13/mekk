@@ -1,5 +1,5 @@
-// All chats: one page that finds any chat by its name or by what was said in it, also an archived one. It deletes those at
-// rest and restores archived ones, one or several at once.
+// All sessions: one page that finds any session by its name or by what was said in it, also an archived one. It archives and
+// deletes those at rest and restores archived ones, one or several at once.
 pub mod rules;
 mod view;
 
@@ -39,6 +39,7 @@ enum Said {
 #[derive(Debug, Clone)]
 enum Deed {
     Restore(Vec<String>),
+    Archive(Vec<String>),
     // Without `ids` every archived chat. `agreed` are the chats with unmerged work you said may go too.
     Delete {
         ids: Option<Vec<String>>,
@@ -64,7 +65,12 @@ pub struct AllChats {
     pub focus: FocusHandle,
     scroll: ScrollHandle,
     pub search: Entity<InputState>,
+    // The search has the place of the header.
+    seeking: bool,
     filter: Filter,
+    by_day: bool,
+    // Projects with a long list that you opened to its end.
+    whole: Vec<String>,
     // The groups you opened (true) or closed yourself.
     folds: BTreeMap<String, bool>,
     picked: Vec<String>,
@@ -80,7 +86,7 @@ pub struct AllChats {
 
 impl AllChats {
     pub fn new(sidebar: Entity<Sidebar>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search chats"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search names and what was said"));
         Self {
             _subs: [
                 cx.observe(&sidebar, |_, sidebar, cx| {
@@ -98,7 +104,10 @@ impl AllChats {
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             search,
+            seeking: false,
             filter: Filter::All,
+            by_day: false,
+            whole: Vec::new(),
             folds: BTreeMap::new(),
             picked: Vec::new(),
             hits: Vec::new(),
@@ -151,6 +160,44 @@ impl AllChats {
         }));
     }
 
+    // ⌘F, and the button in the header.
+    pub fn seek(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.seeking = true;
+        self.search.update(cx, |f, cx| {
+            f.focus(window, cx);
+            f.select_all(window, cx);
+        });
+        cx.notify();
+    }
+
+    fn end_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.seeking = false;
+        self.search.update(cx, |f, cx| f.set_value("", window, cx));
+        self.look(cx);
+        self.focus.focus(window, cx);
+    }
+
+    // A second press shows every project again.
+    fn choose_project(&mut self, home: &str, cx: &mut Context<Self>) {
+        self.picked.clear();
+        Top::default().put(&self.scroll);
+        self.sidebar.update(cx, |s, cx| {
+            s.project = if s.project == home {
+                String::new()
+            } else {
+                home.to_owned()
+            };
+            cx.notify();
+        });
+        cx.notify();
+    }
+
+    fn group_by(&mut self, day: bool, cx: &mut Context<Self>) {
+        self.by_day = day;
+        self.folds.clear();
+        cx.notify();
+    }
+
     fn narrow(&mut self, filter: Filter, cx: &mut Context<Self>) {
         self.filter = filter;
         self.picked.clear();
@@ -182,8 +229,17 @@ impl AllChats {
         });
     }
 
-    // The chats that show, by the filter and the search.
+    // The sessions that show, by the project, the filter and the search.
     fn shown<'a>(&'a self, sidebar: &'a Sidebar, cx: &'a App) -> Vec<Chat<'a>> {
+        let mut all = self.every(sidebar, cx);
+        if !sidebar.project.is_empty() {
+            let name = rules::project_name(&sidebar.project);
+            all.retain(|c| rules::project_name(c.project) == name);
+        }
+        rules::found(all, &self.hits, &self.query(cx), self.filter)
+    }
+
+    fn every<'a>(&'a self, sidebar: &'a Sidebar, cx: &'a App) -> Vec<Chat<'a>> {
         let live = sidebar.live_rows(cx);
         let listed = |id: &str| sidebar.saved.iter().any(|s| s.session_id == id);
         // The later sessions of a chat are part of its first one.
@@ -195,6 +251,7 @@ impl AllChats {
             Chat {
                 id: &s.session_id,
                 title: &s.title,
+                project: sidebar.places.home(&s.cwd),
                 at: last_used(s, of),
                 state: Mark::of(Some(s), of).state,
                 archived: false,
@@ -205,29 +262,45 @@ impl AllChats {
         let archived = sidebar.bin.iter().flatten().map(|b| Chat {
             id: &b.session_id,
             title: &b.title,
+            project: sidebar.places.home(&b.cwd),
             at: b.last_modified,
             state: None,
             archived: true,
             rests: true,
             line: None,
         });
-        rules::found(open.chain(archived).collect(), &self.hits, &self.query(cx), self.filter)
+        open.chain(archived).collect()
     }
 
     fn run(&mut self, deed: Deed, cx: &mut Context<Self>) {
         self.note = None;
         match deed {
             Deed::Restore(ids) => self.restore(ids, cx),
+            Deed::Archive(ids) => self.archive(ids, cx),
             Deed::Delete { ids, agreed } => self.check(ids, agreed, cx),
         }
     }
 
+    fn archive(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
+        let done = match ids.len() {
+            1 => "The session is archived".to_owned(),
+            n => format!("{} are archived", plural(n, "session")),
+        };
+        self.busy = Some(format!("Archiving {}", plural(ids.len(), "session")));
+        let deed = Deed::Archive(ids.clone());
+        self.ask(
+            cx,
+            move |api| ids.iter().try_for_each(|id| api.archive(id, false)),
+            move |p, answer, cx| p.ended(answer, None, Some(done), deed, cx),
+        );
+    }
+
     fn restore(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
         let done = match ids.len() {
-            1 => "The chat is back in its project".to_owned(),
-            n => format!("{} are back in their projects", plural(n, "chat")),
+            1 => "The session is back in its project".to_owned(),
+            n => format!("{} are back in their projects", plural(n, "session")),
         };
-        self.busy = Some(format!("Restoring {}", plural(ids.len(), "chat")));
+        self.busy = Some(format!("Restoring {}", plural(ids.len(), "session")));
         let (deed, gone) = (Deed::Restore(ids.clone()), Some(ids.clone()));
         self.ask(
             cx,
@@ -261,12 +334,12 @@ impl AllChats {
         let count = ids.as_ref().map(Vec::len);
         // Without any left the page itself says so.
         let done = count.map(|n| match n {
-            1 => "The chat is deleted".to_owned(),
-            n => format!("{} are deleted", plural(n, "chat")),
+            1 => "The session is deleted".to_owned(),
+            n => format!("{} are deleted", plural(n, "session")),
         });
         self.busy = Some(count.map_or_else(
-            || "Deleting all archived chats".to_owned(),
-            |n| format!("Deleting {}", plural(n, "chat")),
+            || "Deleting all archived sessions".to_owned(),
+            |n| format!("Deleting {}", plural(n, "session")),
         ));
         let (asked, too) = (ids.clone(), !unmerged.is_empty());
         self.ask(
@@ -292,7 +365,7 @@ impl AllChats {
     ) {
         let ok = answer.is_ok();
         self.sidebar.update(cx, |s, cx| {
-            if ok {
+            if ok && !matches!(deed, Deed::Archive(_)) {
                 s.gone(ids, matches!(deed, Deed::Delete { .. }));
             }
             s.edited(cx);
@@ -357,11 +430,12 @@ impl AllChats {
             };
             [c.title, c.id, state, c.line.unwrap_or_default()].join(" | ")
         };
-        PageText::new("All chats")
+        PageText::new("All sessions")
             .on(self.filter.label())
+            .fact("Project", rules::project_name(&self.sidebar.read(cx).project))
             .fact("Search", self.query(cx))
             .fact("Picked", self.picked.join(", "))
-            .list("Chats", self.shown(self.sidebar.read(cx), cx).iter().map(line))
+            .list("Sessions", self.shown(self.sidebar.read(cx), cx).iter().map(line))
     }
 
     pub fn bridge_state(&self, cx: &App) -> Value {
@@ -372,6 +446,8 @@ impl AllChats {
         json!({
             "filter": self.filter.label(),
             "query": self.query(cx),
+            "project": sidebar.project,
+            "byDay": self.by_day,
             "rows": self.shown(sidebar, cx).iter().map(|c| c.id).collect::<Vec<_>>(),
             "picked": self.picked,
             "question": self.question.as_ref().map(|q| rules::question(q.ids.as_ref().map(Vec::len), &q.unmerged)),

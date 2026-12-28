@@ -45,7 +45,7 @@ impl Shell {
 
     // The first page on the Mac now used: an open chat, file or project is on the one before it.
     pub(in crate::shell) fn arrive(&mut self, from: NowOn, window: &mut Window, cx: &mut Context<Self>) {
-        let theirs = matches!(from.page, Page::Chat | Page::Project | Page::Away) || from.page.is_workspace();
+        let theirs = matches!(from.page, Page::Chat | Page::Away) || from.page.is_workspace();
         let to = if theirs { Page::AllChats } else { from.page };
         if to == Page::Settings {
             self.show_settings("Macs", window, cx);
@@ -61,11 +61,8 @@ impl Shell {
         self.store.update(cx, |s, cx| s.bring_back(to.left, cx));
         self.sidebar.update(cx, |b, cx| {
             b.bring_back(to.listed, cx);
-            if to.page == Page::Project {
-                b.open_project(&to.project, cx);
-            } else {
-                b.open_page(to.page, cx);
-            }
+            b.project = to.project;
+            b.open_page(to.page, cx);
         });
         if to.page == Page::Settings {
             self.show_settings("Macs", window, cx);

@@ -24,11 +24,11 @@ import java.util.Locale
 
 // Its label, and what stands there without a chat.
 enum class Filter(val label: String, val nothing: String) {
-    All("All", "No chats yet"),
+    All("All", "No sessions yet"),
     Needs("Needs you", "Nothing needs you"),
-    Working("Working", "No chat is working"),
-    Failed("Failed", "No chat failed"),
-    Archived("Archived", "No archived chats");
+    Working("Working", "No session is working"),
+    Failed("Failed", "No session failed"),
+    Archived("Archived", "No archived sessions");
 
     // Archived chats show in Archived, and in what a search in All finds.
     fun takes(chat: AnyChat, searching: Boolean) = when (this) {
@@ -139,9 +139,9 @@ data class DeleteQuestion(val title: String, val text: String)
 // work that is not merged.
 fun deleteQuestion(count: Int?, unmerged: List<String>): DeleteQuestion {
     val title = when (count) {
-        null -> "Delete all archived chats for good?"
-        1 -> "Delete this chat for good?"
-        else -> "Delete ${plural(count, "chat")} for good?"
+        null -> "Delete all archived sessions for good?"
+        1 -> "Delete this session for good?"
+        else -> "Delete ${plural(count, "session")} for good?"
     }
     val rest = if (count == 1) {
         "It can’t be restored after this. The files it changed in your project stay."

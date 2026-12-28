@@ -1,11 +1,11 @@
-// What the All chats page lists and asks. The same as `sessions/all/AllChatsLogic.kt` on the phone, with the cases in
+// What All sessions lists and asks. The same as `sessions/all/AllChatsLogic.kt` on the phone, with the cases in
 // `shared/fixtures/all-chats.json`.
 use std::ops::Range;
 
 use crate::format::plural;
 use crate::net::MessageHit;
-use crate::sidebar::RowState;
-use crate::sidebar::projects::ago;
+use crate::sidebar::projects::{self, ago};
+use crate::sidebar::{RowState, is_ask};
 use crate::time::{day, day_start, local};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,11 +39,11 @@ impl Filter {
     // What stands there without a chat.
     pub fn nothing(self) -> &'static str {
         match self {
-            Filter::All => "No chats yet",
+            Filter::All => "No sessions yet",
             Filter::Needs => "Nothing needs you",
-            Filter::Working => "No chat is working",
-            Filter::Failed => "No chat failed",
-            Filter::Archived => "No archived chats",
+            Filter::Working => "No session is working",
+            Filter::Failed => "No session failed",
+            Filter::Archived => "No archived sessions",
         }
     }
 
@@ -63,6 +63,8 @@ impl Filter {
 pub struct Chat<'a> {
     pub id: &'a str,
     pub title: &'a str,
+    // The folder of its project.
+    pub project: &'a str,
     // When it was last used.
     pub at: f64,
     pub state: Option<RowState>,
@@ -150,6 +152,44 @@ pub fn groups<T>(rows: Vec<T>, at: impl Fn(&T) -> f64, now: i64) -> Vec<Group<T>
     out
 }
 
+// By project, the one used last first. All are open.
+pub fn by_project<'a>(rows: Vec<Chat<'a>>) -> Vec<Group<Chat<'a>>> {
+    let mut out: Vec<Group<Chat>> = Vec::new();
+    for row in rows {
+        let label = project_name(row.project);
+        match out.iter_mut().find(|g| g.label == label) {
+            Some(g) => g.rows.push(row),
+            None => out.push(Group {
+                open: true,
+                label: label.to_owned(),
+                rows: vec![row],
+            }),
+        }
+    }
+    out
+}
+
+// The questions to Mordin have folders of their own.
+pub fn project_name(home: &str) -> &str {
+    if is_ask(home) { "Mordin" } else { projects::name(home) }
+}
+
+// The projects of these sessions, the one used last first: the folder and the name.
+pub fn projects_of<'a>(chats: &[Chat<'a>]) -> Vec<(&'a str, &'a str)> {
+    let mut last: Vec<(&str, f64)> = Vec::new();
+    for c in chats {
+        match last
+            .iter_mut()
+            .find(|(home, _)| project_name(home) == project_name(c.project))
+        {
+            Some((_, at)) => *at = at.max(c.at),
+            None => last.push((c.project, c.at)),
+        }
+    }
+    last.sort_by(|a, b| b.1.total_cmp(&a.1));
+    last.into_iter().map(|(home, _)| (home, project_name(home))).collect()
+}
+
 // "5m" today, else "14 Dec", with the year when it is not this one.
 pub fn used(at: i64, now: i64) -> String {
     if day_start(at) == day_start(now) {
@@ -166,9 +206,9 @@ const NAMED: usize = 3;
 pub fn question(count: Option<usize>, unmerged: &[String]) -> (String, String) {
     let one = count == Some(1);
     let title = match count {
-        None => "Delete all archived chats for good?".to_owned(),
-        Some(1) => "Delete this chat for good?".to_owned(),
-        Some(n) => format!("Delete {} for good?", plural(n, "chat")),
+        None => "Delete all archived sessions for good?".to_owned(),
+        Some(1) => "Delete this session for good?".to_owned(),
+        Some(n) => format!("Delete {} for good?", plural(n, "session")),
     };
     let rest = if one {
         "It can’t be restored after this. The files it changed in your project stay."

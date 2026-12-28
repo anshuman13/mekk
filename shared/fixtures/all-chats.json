@@ -104,42 +104,42 @@
       "name": "one chat",
       "count": 1,
       "unmerged": [],
-      "title": "Delete this chat for good?",
+      "title": "Delete this session for good?",
       "text": "It can’t be restored after this. The files it changed in your project stay."
     },
     {
       "name": "several",
       "count": 2,
       "unmerged": [],
-      "title": "Delete 2 chats for good?",
+      "title": "Delete 2 sessions for good?",
       "text": "They can’t be restored after this. The files they changed in your project stay."
     },
     {
       "name": "all of them",
       "count": null,
       "unmerged": [],
-      "title": "Delete all archived chats for good?",
+      "title": "Delete all archived sessions for good?",
       "text": "They can’t be restored after this. The files they changed in your project stay."
     },
     {
       "name": "one with unmerged work",
       "count": 1,
       "unmerged": ["Shop"],
-      "title": "Delete this chat for good?",
+      "title": "Delete this session for good?",
       "text": "“Shop” has changes that are not merged, and they are deleted too. It can’t be restored after this. The files it changed in your project stay."
     },
     {
       "name": "two with unmerged work",
       "count": 3,
       "unmerged": ["Shop", "Prices"],
-      "title": "Delete 3 chats for good?",
+      "title": "Delete 3 sessions for good?",
       "text": "“Shop” and “Prices” have changes that are not merged, and they are deleted too. They can’t be restored after this. The files they changed in your project stay."
     },
     {
       "name": "many with unmerged work",
       "count": null,
       "unmerged": ["A", "B", "C", "D", "E"],
-      "title": "Delete all archived chats for good?",
+      "title": "Delete all archived sessions for good?",
       "text": "“A”, “B”, “C” and 2 more have changes that are not merged, and they are deleted too. They can’t be restored after this. The files they changed in your project stay."
     }
   ]

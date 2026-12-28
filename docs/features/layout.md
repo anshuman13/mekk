@@ -200,7 +200,7 @@ On the phone:
   with more the link All that need you, which opens a page with all of them. Then Pinned, Working and Earlier, the newest
   first, with up to five chats of a project: pinned ones first, then stopped ones, then the newest. All in <project> opens its
   folder. Projects without an open chat for two days only show pinned and stopped chats, except the two used last.
-  All chats opens [All chats](#all-chats) (`chatList` in `ChatList.kt`, cases in `shared/fixtures/chat-list.json`). A chat is
+  All sessions opens [All sessions](#all-sessions) (`chatList` in `ChatList.kt`, cases in `shared/fixtures/chat-list.json`). A chat is
   in one group only. A tap opens it, one that needs you at its question
 - A row is its sign, its title, and its project and age at the end. The sign is the chat's own or that of a build it started, whichever
   asks most of you, and a speech bubble when it is quiet. One you put off has "Later, 14:00" under it and Answer now
@@ -211,25 +211,28 @@ On the phone:
 - An open chat that failed ends with "<Provider> stopped: <the error's first line>" and Retry; a stalled one has Resume above
   the composer, which stops the hung turn and sends "continue" once
 
-### All chats
+### All sessions
 
 One page in both apps with every open, closed and archived chat (`desktop/app/src/sidebar/all/`, phone `sessions/all/`; rules and
 texts in `shared/fixtures/all-chats.json`).
 
-- **Filter**: All, Needs you, Working, Failed or Archived. All leaves the archived chats out until you search
+- **Projects**: a button for each, the last used first. A press shows only its sessions, a second press all of them again. On the
+  Mac the folder in a session's header and All sessions in a project's menu open the page with that project
+- **Filter**: one button with the status and the grouping, by project (from the start) or by day. A chosen status shows as a
+  button with a cross. The status is All, Needs you, Working, Failed or Archived. All leaves the archived chats out until you search
 - On the phone the search field and the filter are away while the page loads, could not load or has no chats, unless you
   typed or picked a filter
-- **Groups**: Today, Last 7 days, this month, the earlier months of this year, then each year. Today, the last 7 days and the
+- **Groups**: by project, the last used first; one with more than 20 shows those first and Show N more. By day: Today, Last 7 days, this month, the earlier months of this year, then each year. Today, the last 7 days and the
   newest group are open, and the older ones are closed
-- **Search** finds chats with every word in their name, and from 3 letters also those where it was said, archived ones too
+- **Search** takes the place of the header and finds sessions with every word in their name, and from 3 letters also those where it was said, archived ones too
   (`GET /api/sessions/search`). The chats found stand in one list, the last used first, with the line that was found.
   On the phone that line starts just before the words.
   A click opens the chat at that line, which stands out for 3 seconds (`transcript/found.rs`, phone `chat/old/`). Older messages load until it is there. On the Mac a line from before a `/clear` can't be shown,
   and it says to open the chat on the phone
   It stays inside the filter
 - **Square ticks** pick one or several chats: on the Mac when you point at a row, on the phone with the icon in the header or
-  a long press. A chat that works or waits for you has none. Delete for good works on what you picked, and Restore when all of
-  it is archived. Under Archived, Delete all is there while any chat is archived and you neither search nor pick
+  a long press. A chat that works or waits for you has none. Archive and Delete for good work on what you picked, and Restore when all of
+  it is archived. Under Archived the filter's menu has Delete all archived
 - **Both deletes ask once** and name the chats with work that is not merged. One that fails says why at the foot, with Retry
 
 ## Chat transcript

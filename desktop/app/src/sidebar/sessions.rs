@@ -66,23 +66,6 @@ impl Sidebar {
         }
     }
 
-    // Every chat of a project, the last used first.
-    pub(super) fn in_project<'a>(&'a self, cwd: &str, cx: &'a App) -> Vec<(&'a SavedSession, Option<RowState>, f64)> {
-        let live = self.live_rows(cx);
-        let saved: Vec<&SavedSession> = self.saved.iter().collect();
-        let groups = projects::groups(&saved, |cwd| self.places.home(cwd), |s| self.stand(s, &live));
-        let rows = groups.into_iter().filter(|g| g.cwd == cwd).flat_map(|g| g.rows);
-        let mut rows: Vec<_> = rows
-            .map(|r| {
-                let open = live_of(&live, &r.chat.session_id);
-                let state = Mark::of(Some(r.chat), open).state;
-                (r.chat, state, last_used(r.chat, open))
-            })
-            .collect();
-        rows.sort_by(|a, b| b.2.total_cmp(&a.2));
-        rows
-    }
-
     // The last sessions, or questions to Mordin, with the day each was used: its id, name and day.
     pub fn past(&self, asked: bool, most: usize) -> Vec<(String, String, String)> {
         let mut rows: Vec<&SavedSession> = self.saved.iter().collect();
@@ -101,10 +84,10 @@ impl Sidebar {
             .collect()
     }
 
-    // The page with every chat of a project.
+    // Every session of the project a folder belongs to.
     pub fn open_project(&mut self, cwd: &str, cx: &mut Context<Self>) {
-        cwd.clone_into(&mut self.project);
-        self.open_page(Page::Project, cx);
+        self.project = self.places.home(cwd).to_owned();
+        self.open_page(Page::AllChats, cx);
     }
 
     pub(super) fn group_open(&self, g: &Group, now: f64, cx: &App) -> bool {

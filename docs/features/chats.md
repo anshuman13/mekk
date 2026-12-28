@@ -103,7 +103,7 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
 - **Empty chat**: the box in the middle of the page with the project's name over it
 - **Header**: the project, which leads to its sessions, the title, a star that pins the session and its menu: New session, Find,
   Float (the session over Files), Rename, Pin, Mute, Work of this session, Review changes and Archive. The title on one line, in full in its tooltip, the [branch](#a-worktree-per-chat) at its right, and for a chat started from another one a back arrow with
-  "Started from <title>" under it. Opened from All chats, the arrow goes back there and a click on that line opens the other chat
+  "Started from <title>" under it. Opened from All sessions, the arrow goes back there and a click on that line opens the other chat
 - **Permission card** (`composer/ask.rs`): the command, an edit's path with its removed and added lines, a new file's path and text
   (`changes` in `composer/pending.rs`, `Snippet` in `diff/`) while that is 8 lines or less, or each input of any other tool, up to 8 lines and then Show all, which Show less folds again. Allow works at once. A
   request for several files, as Codex makes, shows each under its own path. A path says "New",
@@ -500,7 +500,7 @@ On the phone, unless a line says otherwise. All of it needs a provider that supp
   copies the `claude --resume` line; stop the chat first so two processes do not write to it
 - **Notifications**: one switch per kind in Settings, and quiet nights ([workspace.md](workspace.md))
 - A prompt starting with ! runs as a shell command in the chat's terminal, on both clients
-- [All chats](layout.md#all-chats) also searches every chat's prompts and replies from 3 characters (`/api/sessions/search`: the
+- [All sessions](layout.md#all-sessions) also searches every chat's prompts and replies from 3 characters (`/api/sessions/search`: the
   newest line of each chat, without its Markdown marks)
 
 ## Memory

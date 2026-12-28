@@ -63,7 +63,7 @@ use crate::protocol::ClientMessage;
 use crate::settings::prefs::{self, Prefs};
 use crate::settings::{Leave, LookAgain, Settings, ShowUsage};
 use crate::sidebar::{
-    self, AllChats, ClickedAgain, ListClicked, ListPage, OpenSelected, PAGES, Page, RowState, Sidebar, Started,
+    self, AllChats, ClickedAgain, ListClicked, OpenSelected, PAGES, Page, RowState, Sidebar, Started,
 };
 use crate::sketches::{self, Sketches, rules::is_sketch_path};
 use crate::store::{Changed, Drafts, LookAtPage, ShowFile, ShowRange, Stale, Store, UNDO};
@@ -167,7 +167,6 @@ pub struct Shell {
     design: Entity<Design>,
     talk: Entity<Talk>,
     sketches: Entity<Sketches>,
-    chat_list: Entity<ListPage>,
     all_chats: Entity<AllChats>,
     palette: Entity<Palette>,
     // What the palette added, until another page shows.
@@ -497,7 +496,6 @@ impl Shell {
         let titlebar = cx.new(|_| TitleBar::new());
         let design = cx.new(|cx| Design::new(window, cx));
         let sketches = cx.new(|cx| Sketches::new(store.read(cx).api(), store.clone(), window, cx));
-        let chat_list = cx.new(|cx| ListPage::new(sidebar.clone(), window, cx));
         let all_chats = cx.new(|cx| AllChats::new(sidebar.clone(), window, cx));
         let talk = cx.new(|cx| Talk::new(hub.clone(), drafts.clone(), window, cx));
         let palette = cx.new(|cx| Palette::new(&dir, window, cx));
@@ -890,7 +888,7 @@ impl Shell {
         }
         pages!(
             transcript, workspace, home, talk, tasks, meetings, wiki, memory, board, jobs, hub_search, summary,
-            finance, travel, deploy, pulls, mcp, usage, settings, design, sketches, chat_list, all_chats
+            finance, travel, deploy, pulls, mcp, usage, settings, design, sketches, all_chats
         );
         subs.push(cx.observe_in(&hub, window, |s, hub, window, cx| {
             let now = &hub.read(cx).unsynced;
@@ -938,7 +936,6 @@ impl Shell {
             design,
             talk,
             sketches,
-            chat_list,
             all_chats,
             palette,
             note: Note::default(),
@@ -1118,9 +1115,6 @@ impl Shell {
         }
         if page == Page::Mcp {
             self.mcp.read(cx).focus.clone().focus(window, cx);
-        }
-        if page == Page::Project {
-            self.chat_list.read(cx).focus.clone().focus(window, cx);
         }
         if page == Page::AllChats {
             self.all_chats.read(cx).focus.clone().focus(window, cx);
@@ -1609,13 +1603,15 @@ impl Shell {
             self.wiki.update(cx, |w, cx| w.find(window, cx));
             return true;
         }
+        if self.page == Page::AllChats {
+            self.all_chats.update(cx, |p, cx| p.seek(window, cx));
+            return true;
+        }
         let field = match self.page {
             Page::HubSearch => self.hub_search.read(cx).field.clone(),
             Page::Finance => self.finance.read(cx).search_field(),
             Page::Mcp => self.mcp.read(cx).query.clone(),
             Page::Sketches => self.sketches.read(cx).query.clone(),
-            Page::Project => self.chat_list.read(cx).search.clone(),
-            Page::AllChats => self.all_chats.read(cx).search.clone(),
             Page::Settings | Page::Usage => self.settings.read(cx).find.clone(),
             _ => return false,
         };
@@ -1645,7 +1641,6 @@ impl Shell {
             Page::Away => &self.away_focus,
             Page::Design => &self.design.read(cx).focus,
             Page::Sketches => &self.sketches.read(cx).focus,
-            Page::Project => &self.chat_list.read(cx).focus,
             Page::AllChats => &self.all_chats.read(cx).focus,
             Page::Changes => &self.workspace.read(cx).changes.read(cx).focus,
             Page::Files => &self.workspace.read(cx).explorer.read(cx).focus,
@@ -1678,7 +1673,6 @@ impl Shell {
             Page::Away => self.away_text(cx),
             Page::Design => self.design.read(cx).page_text(),
             Page::Sketches => self.sketches.read(cx).page_text(cx),
-            Page::Project => self.chat_list.read(cx).page_text(cx),
             Page::AllChats => self.all_chats.read(cx).page_text(cx),
             Page::Files | Page::Search | Page::Changes => self.workspace.read(cx).page_text(cx),
             Page::Chat => {
@@ -2380,7 +2374,6 @@ impl Render for Shell {
         let main = match self.page {
             _ if alone => self.transcript.clone().into_any_element(),
             Page::Sketches => self.sketches.clone().into_any_element(),
-            Page::Project => self.chat_list.clone().into_any_element(),
             Page::AllChats => self.all_chats.clone().into_any_element(),
             Page::Chat => self.transcript.clone().into_any_element(),
             Page::Home | Page::Needs => {
