@@ -4,6 +4,7 @@ import type {
   Account,
   Provider,
   ChatEvent,
+  ExplainedPlace,
   RunOp,
   ServerMessage,
   ServerState,
@@ -275,6 +276,9 @@ export class AgentSession implements AgentHost {
 
   openFile(file: string, line?: number) {
     this.emit({ type: 'open_file', path: file, ...(line && { line }) });
+  }
+  explainCode(places: ExplainedPlace[]) {
+    this.emit({ type: 'explain', places });
   }
   startBuild?: (cwd: string, line: string, from?: string | null) => Promise<string>;
   newChat?: AgentHost['newChat'];

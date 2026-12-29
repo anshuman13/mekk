@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { approveBuildTool, buildTool, engineBuildTool } from './build.js';
 import { chatSearchTool, newChatTool } from './chats.js';
 import { boardTool, jobsTool, meetingsTool, tasksTool } from './data.js';
+import { explainCodeTool } from './explainCode.js';
 import { financeTool } from './finance.js';
 import { findingsTool } from './findings.js';
 import { lookAtPageTool } from './lookAtPage.js';
@@ -19,6 +20,7 @@ import { wikiPageTool, wikiProposeTool, wikiRetireTool, wikiSearchTool } from '.
 export const TOOLS: Tool[] = [
   statusTool,
   openFileTool,
+  explainCodeTool,
   lookAtPageTool,
   wikiSearchTool,
   wikiPageTool,
@@ -53,7 +55,7 @@ export const ASK_TOOLS = ['run_code', 'new_chat'];
 
 // Sent with every chat, so only what no tool can say for itself: the rules of a tool stand in its description.
 const MEKK_RULES =
-  "You run inside Mekk, the user's own app, and they cannot see this Mac's screen: show a file with mcp__mekk__open_file. For the user's tasks, Board, meetings, jobs, wiki, trips, finances and phone alarms, and to build something or work out an idea, use the mekk tools.";
+  "You run inside Mekk, the user's own app, and they cannot see this Mac's screen: show a file with mcp__mekk__open_file, and explain code in the file itself with mcp__mekk__explain_code. For the user's tasks, Board, meetings, jobs, wiki, trips, finances and phone alarms, and to build something or work out an idea, use the mekk tools.";
 
 export const TOOL_INSTRUCTIONS = [MEKK_RULES, REPLY_RULES, WRITING_RULES].join(' ');
 

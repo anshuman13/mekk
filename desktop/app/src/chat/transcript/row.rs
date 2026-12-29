@@ -7,6 +7,7 @@ use tilework_gpui::Button;
 use super::edits::Edits;
 use super::found::{Mark, Reveal};
 use super::output::Whole;
+use super::places;
 use super::rows::{Kind, LOOK_TOOL, Row, looked_at, plan_step, said, step_label};
 use super::sketch::Sketch;
 use super::{answered, timeline, undone};
@@ -222,6 +223,10 @@ impl Render for RowView {
                 let file = timeline::file_of(event).unwrap_or_default();
                 let cwd = session.cwd.as_deref().unwrap_or_default();
                 timeline::file(&t.store, &row.key, file, cwd, mark, &c)
+            }
+            _ if row.kind == Kind::Places => {
+                let told = t.told.as_ref();
+                places::places(&t.store, &row.key, places::places_of(event), told, mark, &c)
             }
             ChatEvent::ToolUse { input, .. } if row.kind == Kind::Plan => {
                 let plan = input.get("plan").and_then(|p| p.as_str()).unwrap_or_default();

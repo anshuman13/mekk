@@ -1,5 +1,7 @@
 // ⌥↑ and ⌥↓ mark a line of the transcript that opens: a fold, a step, a plan or a file. Enter and Space open and close it,
 // Escape gives the keys back to the box and so does a typed letter, which lands there.
+use std::rc::Rc;
+
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Div, FocusHandle, KeyBinding, KeyDownEvent, Keystroke, Pixels, Window, actions, div, px};
 use serde_json::{Value, json};
@@ -7,10 +9,12 @@ use serde_json::{Value, json};
 use super::fold;
 use super::paging::{FRAMES, KEPT, end_of, moved};
 use super::place::row_of;
+use super::places::places_of;
 use super::rows::{Kind, Row};
 use super::timeline::{LINE_H, file_of};
 use crate::chat::Transcript;
-use crate::store::ShowFile;
+use crate::protocol::Place;
+use crate::store::{Explain, ShowFile};
 use crate::theme::{Colors, keys, tokens};
 
 actions!(marked_line, [LineUp, LineDown, OpenLine, LeaveLine]);
@@ -72,7 +76,7 @@ pub fn behind(mark: Option<&FocusHandle>, c: &Colors) -> Option<Div> {
 fn opens(row: &Row) -> bool {
     matches!(
         row.kind,
-        Kind::Fold | Kind::Step | Kind::Plan | Kind::File | Kind::Denied
+        Kind::Fold | Kind::Step | Kind::Plan | Kind::File | Kind::Places | Kind::Denied
     )
 }
 
@@ -167,6 +171,13 @@ impl Transcript {
                     });
                 }
             }),
+            Kind::Places => self.store.update(cx, |s, cx| {
+                let places = s.chats.shown().get(event).map(places_of);
+                if let Some(places) = places.filter(|p| !p.is_empty()) {
+                    let (at, asked) = (0, true);
+                    cx.emit(Explain { places, at, asked });
+                }
+            }),
             _ => self.toggle(&key, cx),
         }
     }
@@ -201,6 +212,15 @@ impl Transcript {
             self.to_latest(cx);
         }
         cx.notify();
+    }
+
+    // The place that shows in the review, which the list it is in marks.
+    pub fn set_told(&mut self, told: Option<(Rc<[Place]>, usize)>, cx: &mut Context<Self>) {
+        if self.told != told {
+            self.told = told;
+            let lists = self.rows.iter().filter(|r| r.kind == Kind::Places);
+            self.redraw(lists.map(|r| &r.key), cx);
+        }
     }
 
     fn redraw<'a>(&self, keys: impl Iterator<Item = &'a String>, cx: &mut Context<Self>) {
@@ -257,7 +277,7 @@ impl Transcript {
             return self.move_by(-KEPT, FRAMES, window, cx);
         };
         let line = match self.rows[ix].kind {
-            Kind::File => self.height(ix).unwrap_or(LINE_H),
+            Kind::File | Kind::Places => self.height(ix).unwrap_or(LINE_H),
             _ => LINE_H,
         };
         let over = begins + line - self.tall.get() + if up { KEPT } else { px(0.) };

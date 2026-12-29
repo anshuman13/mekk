@@ -1,6 +1,6 @@
 // The inline and split diff views: one row per line in a virtual list, coloured as code and wrapped when Settings says so,
 // removed lines tinted red and added ones green. Unchanged lines away from a change fold behind one line, which opens them.
-use std::cell::RefCell;
+use std::cell::{Cell as Held, RefCell};
 use std::collections::HashSet;
 use std::ops::Range;
 use std::rc::Rc;
@@ -37,6 +37,10 @@ impl DiffMode {
 
 const ROW_H: Pixels = tokens::LINE_BODY;
 const NUM_W: Pixels = px(44.);
+// Of the lines a session explains: how much the others show, the rows above them, and how many still have the note under them.
+const DIMMED: f32 = 0.5;
+const ABOVE: usize = 3;
+const NOTE_UNDER: usize = 20;
 // A file that takes longer to read as code shows without colours.
 const PARSE_MAX: Duration = Duration::from_millis(150);
 
@@ -247,9 +251,14 @@ enum Rows {
 }
 
 impl Rows {
-    fn lines(&self, open: &Open) -> Vec<Line> {
+    fn lines(&self, open: &Open, told: Option<&Range<usize>>) -> Vec<Line> {
         let open = open.borrow();
         match self {
+            // A file without changes has nothing folded, and what is told about never is.
+            Self::Inline(rows) if let Some(told) = told.filter(|_| rows.iter().any(inline_changed)) => {
+                let kept = |r: &InlineRow| inline_changed(r) || r.new.is_some_and(|n| told.contains(&n));
+                folded(rows, kept, |at| open.contains(&at))
+            }
             Self::Inline(rows) => folded(rows, inline_changed, |at| open.contains(&at)),
             Self::Split(rows) => folded(rows, split_changed, |at| open.contains(&at)),
         }
@@ -274,6 +283,9 @@ const KEPT: Pixels = px(48.);
 
 pub struct DiffPane {
     shown: RefCell<Option<Shown>>,
+    // The lines of the new side that are told about, and whether the view stood at them.
+    told: Option<Range<usize>>,
+    begun: Held<bool>,
     open: Open,
     list: ListState,
 }
@@ -282,6 +294,8 @@ impl Default for DiffPane {
     fn default() -> Self {
         Self {
             shown: RefCell::default(),
+            told: None,
+            begun: Held::default(),
             open: Open::default(),
             list: ListState::new(0, ListAlignment::Top, px(400.)),
         }
@@ -289,6 +303,14 @@ impl Default for DiffPane {
 }
 
 impl DiffPane {
+    // Begins at the lines `from` to `to` of the new side, which stand out from the rest.
+    pub fn told(from: usize, to: usize) -> Self {
+        Self {
+            told: Some(from..to + 1),
+            ..Self::default()
+        }
+    }
+
     // Reads the two sides again when they changed. Another file starts at its first change with its folds closed.
     fn read(&self, original: &str, content: &str, grammar: &str, mode: DiffMode, look: (bool, Pixels)) {
         let mut shown = self.shown.borrow_mut();
@@ -350,7 +372,7 @@ impl DiffPane {
     pub fn show(&self, row: usize) {
         let shown = self.shown.borrow();
         let Some(s) = &*shown else { return };
-        let at = s.rows.lines(&self.open).iter().position(|l| *l == Line::Row(row));
+        let at = s.rows.lines(&self.open, None).iter().position(|l| *l == Line::Row(row));
         self.list.scroll_to(ListOffset {
             item_ix: at.unwrap_or(row).saturating_sub(3),
             offset_in_item: px(0.),
@@ -453,6 +475,51 @@ pub fn diff_view(
     acting: Option<Option<usize>>,
     cx: &App,
 ) -> AnyElement {
+    draw(id, (original, content), grammar, mode, pane, acting, None, cx)
+}
+
+// Draws the note under the lines that are told about.
+pub type Note = Rc<dyn Fn(&mut App) -> AnyElement>;
+
+// The rows of the lines `told`, with what was removed right before the first when that is a change too.
+fn told_rows(rows: &[InlineRow], told: &Range<usize>) -> Range<usize> {
+    let is = |r: &InlineRow| r.new.is_some_and(|n| told.contains(&n));
+    let (Some(first), Some(last)) = (rows.iter().position(is), rows.iter().rposition(is)) else {
+        return 0..0;
+    };
+    let removed = rows[..first].iter().rev().take_while(|r| r.mark == Mark::Del).count();
+    let from = if rows[first].mark == Mark::Add {
+        first - removed
+    } else {
+        first
+    };
+    from..last + 1
+}
+
+// The diff in one column with the lines of `DiffPane::told` marked, the rest dimmed and `note` under them.
+pub fn told_view(
+    id: impl Into<ElementId>,
+    (original, content): (&str, &str),
+    grammar: &str,
+    pane: &DiffPane,
+    note: Note,
+    cx: &App,
+) -> AnyElement {
+    let sides = (original, content);
+    draw(id, sides, grammar, DiffMode::Inline, pane, None, Some(note), cx)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw(
+    id: impl Into<ElementId>,
+    (original, content): (&str, &str),
+    grammar: &str,
+    mode: DiffMode,
+    pane: &DiffPane,
+    acting: Option<Option<usize>>,
+    note: Option<Note>,
+    cx: &App,
+) -> AnyElement {
     let c = Theme::of(cx).c;
     let wrap = Prefs::of(cx).word_wrap;
     pane.read(original, content, grammar, mode, (wrap, code_size()));
@@ -465,7 +532,15 @@ pub fn diff_view(
         new: s.new.clone(),
         wrap,
     };
-    let (rows, lines, open) = (s.rows.clone(), s.rows.lines(&pane.open), pane.open.clone());
+    let (rows, lines, open) = (
+        s.rows.clone(),
+        s.rows.lines(&pane.open, pane.told.as_ref()),
+        pane.open.clone(),
+    );
+    let told = match (&rows, &pane.told) {
+        (Rows::Inline(rows), Some(told)) => told_rows(rows, told),
+        _ => 0..0,
+    };
     let block = acting.map_or(0..0, |at| match &rows {
         Rows::Inline(rows) => acting_rows(rows, inline_changed, at),
         Rows::Split(rows) => acting_rows(rows, split_changed, at),
@@ -473,14 +548,34 @@ pub fn diff_view(
     if pane.list.item_count() != lines.len() {
         pane.lay_out(lines.len());
     }
-    let rows = list(pane.list.clone(), move |i, _, _| match &lines[i] {
+    if !told.is_empty() && !pane.begun.replace(true) {
+        let at = lines.iter().position(|l| *l == Line::Row(told.start)).unwrap_or(0);
+        pane.list.scroll_to(ListOffset {
+            item_ix: at.saturating_sub(ABOVE),
+            offset_in_item: px(0.),
+        });
+    }
+    // Under many lines the note would be out of sight.
+    let over = told.len() > NOTE_UNDER;
+    let noted = if over { told.start } else { told.end.saturating_sub(1) };
+    let rows = list(pane.list.clone(), move |i, _, cx| match &lines[i] {
         Line::Fold(hidden) => fold_row(hidden, &open, &c),
         Line::Row(i) => {
             let row = match &rows {
                 Rows::Inline(rows) => inline_row(&rows[*i], true, &ink),
                 Rows::Split(rows) => split_row(&rows[*i], &ink),
             };
-            marked(row, block.contains(i), &c)
+            let Some(note) = note.as_ref().filter(|_| !told.is_empty()) else {
+                return marked(row, block.contains(i), &c);
+            };
+            let on = told.contains(i);
+            let row = marked(row.when(!on, |d| d.opacity(DIMMED)), on, &c);
+            if *i != noted {
+                return row;
+            }
+            let note = note(cx);
+            let (first, then) = if over { (note, row) } else { (row, note) };
+            div().w_full().child(first).child(then).into_any_element()
         }
     })
     .size_full();

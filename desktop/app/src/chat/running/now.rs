@@ -6,7 +6,9 @@ use serde_json::Value;
 
 use super::rules::{command, time};
 use crate::chat::head;
-use crate::chat::transcript::rows::{LOOK_TOOL, OPEN_TOOL, PLAN_TOOL, hidden_tool, plain_tool, step_label};
+use crate::chat::transcript::rows::{
+    EXPLAIN_TOOL, LOOK_TOOL, OPEN_TOOL, PLAN_TOOL, hidden_tool, plain_tool, step_label,
+};
 use crate::protocol::{ChatEvent, SessionInfo};
 
 const STATUS: &str = "__set_status";
@@ -95,6 +97,7 @@ pub fn step_now(name: &str, input: &Value, doing: Option<&str>, cwd: &str) -> St
         "AskUserQuestion" => "Asking you a question".into(),
         PLAN_TOOL => "Proposing a plan".into(),
         OPEN_TOOL => format!("Opening {}", s("path")),
+        EXPLAIN_TOOL => "Explaining the code".into(),
         LOOK_TOOL => "Looking at the open page".into(),
         _ => doing.map_or_else(
             || format!("Using {}", plain_tool(name.strip_prefix("mcp__").unwrap_or(name))),

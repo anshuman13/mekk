@@ -24,6 +24,8 @@ pub enum Kind {
     Reply,
     // A file the chat opened, which stays as a card to open it again.
     File,
+    // Places in the code it explained, which stay as a list to go to.
+    Places,
     // A proposed plan, which stays as a line to open it again.
     Plan,
     // A step you denied.
@@ -34,6 +36,7 @@ pub enum Kind {
 
 pub const PLAN_TOOL: &str = "ExitPlanMode";
 pub const OPEN_TOOL: &str = "mcp__mekk__open_file";
+pub const EXPLAIN_TOOL: &str = "mcp__mekk__explain_code";
 pub const LOOK_TOOL: &str = "mcp__mekk__look_at_page";
 
 // The line of a look at the open page, by what came back: "Looked at" and the page's name.
@@ -139,6 +142,8 @@ pub fn every(events: &[ChatEvent]) -> Vec<Row> {
                     result,
                     if name == OPEN_TOOL && !error {
                         Kind::File
+                    } else if name == EXPLAIN_TOOL && !error {
+                        Kind::Places
                     } else if name == PLAN_TOOL {
                         Kind::Plan
                     } else if denied_words(e, result.map(|r| &events[r]), "").is_some() {

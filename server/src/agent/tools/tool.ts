@@ -11,6 +11,7 @@ export type ToolCtx = {
     AgentHost,
     | 'setStatus'
     | 'openFile'
+    | 'explainCode'
     | 'phoneAlarm'
     | 'lookAtPage'
     | 'startBuild'

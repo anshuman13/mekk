@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use super::rows::{Kind, LOOK_TOOL, OPEN_TOOL, Row};
+use super::rows::{EXPLAIN_TOOL, Kind, LOOK_TOOL, OPEN_TOOL, Row};
 use crate::chat::running::rules::time;
 use crate::protocol::{ChatEvent, Sending};
 
@@ -23,7 +23,13 @@ pub struct Fold {
 }
 
 // Tools whose steps have a card on the phone: one after the reply does not make it a note.
-const CARD_TOOLS: [&str; 4] = [LOOK_TOOL, "mcp__mekk__phone_alarm", "mcp__mekk__start_build", OPEN_TOOL];
+const CARD_TOOLS: [&str; 5] = [
+    EXPLAIN_TOOL,
+    LOOK_TOOL,
+    "mcp__mekk__phone_alarm",
+    "mcp__mekk__start_build",
+    OPEN_TOOL,
+];
 
 const FINISHED: usize = 4;
 
@@ -187,7 +193,7 @@ fn is_card(row: &Row, events: &[ChatEvent]) -> bool {
             | ChatEvent::System { error: true, .. }
             | ChatEvent::System { starts: true, .. }
             | ChatEvent::Result { .. }
-    ) || matches!(row.kind, Kind::File | Kind::Plan | Kind::Denied | Kind::Answers)
+    ) || matches!(row.kind, Kind::File | Kind::Places | Kind::Plan | Kind::Denied | Kind::Answers)
         // "From here on Personal", "Went on at 12:10" and which account answered Mordin's question.
         || matches!(&events[row.event], ChatEvent::System { id, .. } if id.starts_with("account:"))
         // What a chat saw of your page stays in sight.

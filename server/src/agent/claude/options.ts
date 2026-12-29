@@ -68,7 +68,7 @@ const plans = (o: ChatKind) => !o.task && !o.openrouter && !o.unattended;
 const chatTools = (o: ChatKind) => toolsFor(o.task ?? false, plans(o));
 
 // The tools a chat starts with. The others show it only their names, and it loads one when it needs it.
-const AT_START = ['set_status', 'open_file'];
+const AT_START = ['set_status', 'open_file', 'explain_code'];
 
 function mekkServer(o: {
   cwd: string;

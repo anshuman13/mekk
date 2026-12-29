@@ -35,6 +35,12 @@ pub struct PastFile {
     wide: ScrollHandle,
 }
 
+impl PastFile {
+    pub(super) fn hash(&self) -> &str {
+        &self.hash
+    }
+}
+
 impl Workspace {
     // Shows a file in the review, at a line when one is given. Without a file it goes on with the one that shows, or
     // begins with the first that changed, else with the newest commit.
@@ -44,7 +50,7 @@ impl Workspace {
         self.main = Main::Editor;
         if path.is_some() {
             self.leave_past(cx);
-        } else if self.past.is_some() || self.explorer.read(cx).opens_commit() {
+        } else if self.told.is_some() || self.past.is_some() || self.explorer.read(cx).opens_commit() {
             self.begins = false;
             return cx.notify();
         }
@@ -79,6 +85,7 @@ impl Workspace {
         self.show_pane(crate::workspace::Pane::Review, cx);
         self.main = Main::Editor;
         self.begins = false;
+        self.told = None;
         self.explorer.update(cx, |e, cx| {
             e.review_all(false, cx);
             e.open_commit(hash, cx);
@@ -97,10 +104,12 @@ impl Workspace {
 
     pub(in crate::workspace) fn leave_past(&mut self, cx: &mut Context<Self>) {
         self.past = None;
+        self.told = None;
         self.explorer.update(cx, |e, cx| e.leave_commit(cx));
     }
 
     pub(in crate::workspace) fn show_past(&mut self, hash: &str, file: &CommitFile, cx: &mut Context<Self>) {
+        self.told = None;
         self.past = Some(PastFile {
             hash: hash.to_owned(),
             file: file.clone(),
@@ -164,23 +173,28 @@ impl Workspace {
     }
 
     fn past_menu(&self, past: &PastFile, cx: &mut Context<Self>) -> Vec<Entry> {
-        let me = cx.weak_entity();
-        let (turned, asks) = (me.clone(), me);
+        let turned = cx.weak_entity();
         let (label, icon) = match past.split {
             true => ("In one column", "diff"),
             false => ("Side by side", "split-horizontal"),
         };
-        let (path, explorer) = (past.file.path.clone(), self.explorer.clone());
+        let mut entries = vec![Entry::new(label, icon, move |_, cx| {
+            let _ = turned.update(cx, |w, cx| {
+                if let Some(p) = &mut w.past {
+                    p.split = !p.split;
+                }
+                cx.notify();
+            });
+        })];
+        entries.extend(self.path_entries(&past.file.path, cx));
+        entries
+    }
+
+    pub(super) fn path_entries(&self, path: &str, cx: &mut Context<Self>) -> Vec<Entry> {
+        let asks = cx.weak_entity();
+        let (path, explorer) = (path.to_owned(), self.explorer.clone());
         let ask = path.clone();
         vec![
-            Entry::new(label, icon, move |_, cx| {
-                let _ = turned.update(cx, |w, cx| {
-                    if let Some(p) = &mut w.past {
-                        p.split = !p.split;
-                    }
-                    cx.notify();
-                });
-            }),
             Entry::new("Ask the session about this", "comment", move |_, cx| {
                 let _ = asks.update(cx, |w, cx| w.lead(Leads::Ask(ask.clone()), cx));
             })
@@ -208,7 +222,7 @@ impl Workspace {
         }
     }
 
-    fn has_changed(&self, path: &str, cx: &App) -> bool {
+    pub(super) fn has_changed(&self, path: &str, cx: &App) -> bool {
         let changes = self.changes.read(cx);
         changes
             .status
@@ -250,7 +264,6 @@ impl Workspace {
     }
 
     fn review_head(&self, path: &str, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
         let past = self.past.as_ref();
         let (add, del) = past.map_or_else(|| self.changes.read(cx).lines_of(path), |p| (p.file.add, p.file.del));
         // What a commit changed shows, and none of the editor.
@@ -263,8 +276,6 @@ impl Workspace {
             },
             then.is_none() && editor.is_unsaved(path),
         );
-        let folder = parent_of(path);
-        let name = path.rsplit('/').next().unwrap_or(path).to_owned();
         let at = usize::from(past.map_or_else(|| !editor.compares(), |p| p.whole));
         let me = cx.weak_entity();
         let ways = changed.then(|| {
@@ -291,6 +302,24 @@ impl Workspace {
                 (tools, entries)
             }
         };
+        self.file_bar(path, (add, del), unsaved, cx)
+            .children(ways.map(|w| div().flex_none().child(w)))
+            .children(tools)
+            .child(menu::more("file-more", entries))
+            .child(self.review_close(cx))
+    }
+
+    // The left of the head: the file's name and its changed lines.
+    pub(super) fn file_bar(
+        &self,
+        path: &str,
+        (add, del): (usize, usize),
+        unsaved: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let c = Theme::of(cx).c;
+        let folder = parent_of(path);
+        let name = path.rsplit('/').next().unwrap_or(path).to_owned();
         bar_row()
             .child(self.list_toggle(cx))
             .child(
@@ -315,13 +344,9 @@ impl Workspace {
             // In a narrow window the name needs the room.
             .children((self.room >= NARROW).then(|| counts(add, del, &c)))
             .child(div().flex_1())
-            .children(ways.map(|w| div().flex_none().child(w)))
-            .children(tools)
-            .child(menu::more("file-more", entries))
-            .child(self.review_close(cx))
     }
 
-    fn review_close(&self, cx: &mut Context<Self>) -> IconButton {
+    pub(super) fn review_close(&self, cx: &mut Context<Self>) -> IconButton {
         IconButton::new("review-close", "Back to the session", "close")
             .on_click(cx.listener(|w, _, _, cx| w.lead(Leads::Chat, cx)))
     }
@@ -335,7 +360,12 @@ impl Workspace {
         };
         let then = past.filter(|p| !p.whole).map(|p| self.past_el(p, &c, cx));
         let main = div().flex().flex_col().size_full();
+        let told = self
+            .told
+            .as_ref()
+            .map(|t| (self.told_head(t, cx), self.told_el(t, &c, cx)));
         let main = match &shown {
+            _ if let Some((head, told)) = told => main.child(head).child(div().flex_1().min_h_0().child(told)),
             Some(path) => main
                 .child(self.review_head(path, cx))
                 .child(div().flex_1().min_h_0().map(|d| match then {

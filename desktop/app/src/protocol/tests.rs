@@ -175,6 +175,7 @@ fn every_server_type_parses() {
         r#"{"type":"resolved","id":"p"}"#,
         r#"{"type":"file_changed","path":"a.ts","source":"tool"}"#,
         r#"{"type":"open_file","path":"a.ts","line":4}"#,
+        r#"{"type":"explain","places":[{"path":"a.ts","from":1,"to":2,"title":"t","note":"n"}]}"#,
         r#"{"type":"runs","runs":[{"id":"r"}]}"#,
         r#"{"type":"attention","items":[]}"#,
         r#"{"type":"restarting","waitingOn":[{"id":"c","title":"T","why":"turn running"}]}"#,

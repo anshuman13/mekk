@@ -75,6 +75,7 @@ const OWN: Record<string, [did: string, doing: string, object: string]> = {
   // Older chats have these two.
   data_find: ['Searched', 'Searching', 'your data'],
   data_write: ['Changed', 'Changing', 'your data'],
+  explain_code: ['Explained', 'Explaining', 'the code'],
   finance: ['Worked', 'Working', 'on your finances'],
   jobs: ['Worked', 'Working', 'on your routines'],
   look_at_page: ['Looked', 'Looking', 'at the open page'],

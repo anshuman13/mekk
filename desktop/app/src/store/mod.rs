@@ -20,9 +20,10 @@ pub use rules::{append_to, held_order, merge_tail, own_page, trim_held, with_new
 pub use seen::{Kept, Marked};
 
 use crate::net::{Api, EventStream, NOT_CONNECTED, Part, StreamEvent, unreached};
-use crate::protocol::{ClientMessage, ReviewFindings, ServerMessage};
+use crate::protocol::{ClientMessage, Place, ReviewFindings, ServerMessage};
 use crate::shell::wake::{self, Hold};
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::{App, AppContext, Context, Entity, EventEmitter, Subscription, Task};
@@ -104,6 +105,16 @@ pub struct ShowFile {
 }
 
 impl EventEmitter<ShowFile> for Store {}
+
+// Places in the code that the open chat explains, and the one to show. `asked` when you pressed it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Explain {
+    pub places: Rc<[Place]>,
+    pub at: usize,
+    pub asked: bool,
+}
+
+impl EventEmitter<Explain> for Store {}
 
 // The agent of a chat asks which page is open beside it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -233,6 +244,13 @@ impl Store {
                         let line = line.filter(|l| *l > 0).map(|l| l as usize);
                         let asked = false;
                         cx.emit(ShowFile { path, line, asked });
+                    }
+                    return;
+                }
+                ServerMessage::Explain { places } => {
+                    if self.chats.settled {
+                        let (places, asked) = (places.into(), false);
+                        cx.emit(Explain { places, at: 0, asked });
                     }
                     return;
                 }

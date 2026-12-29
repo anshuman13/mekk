@@ -13,6 +13,7 @@ import type {
   ChatEvent,
   ConnectorGroup,
   Effort,
+  ExplainedPlace,
   McpConfigEntry,
   McpServer,
   MemoryFile,
@@ -247,6 +248,7 @@ export interface AgentHost {
   system(text: string, error?: boolean): void;
   setStatus(text: string, detail?: { done?: string; next?: string[] }): void;
   openFile(path: string, line?: number): void;
+  explainCode?: (places: ExplainedPlace[]) => void;
   // Opens a new chat in cwd and starts a /build line there, linked under the calling chat's session from; returns the chat id.
   startBuild?: (cwd: string, line: string, from?: string | null) => Promise<string>;
   // Opens a new chat in cwd and sends it text; returns the chat id.

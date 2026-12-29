@@ -24,6 +24,7 @@ use changes::history::{CloseHistory, History};
 use changes::{Changes, Leads, OpenDiff, ShowCopies, ShowHistory, Wrote};
 use editor::{Editor, GitChanged, Shut};
 use files::review::PastFile;
+use files::told::Told;
 use files::{
     Explorer, Moved, OpenFile, OpenPast, PreviewFile, Search, ShowCommit, Side, Switcher, search::FilesChanged,
 };
@@ -72,6 +73,8 @@ pub struct Workspace {
     begins: bool,
     // What a commit changed in a file, in place of a file as it is now.
     past: Option<PastFile>,
+    // Places the session explains, over both.
+    told: Option<Told>,
     pub room: Pixels,
     // No file is open.
     empty: bool,
@@ -296,6 +299,7 @@ impl Workspace {
             whole: false,
             begins: false,
             past: None,
+            told: None,
             room: px(0.),
             empty: true,
             focus: cx.focus_handle(),
@@ -309,6 +313,9 @@ impl Workspace {
     // What a chat reads of it: what the main area shows, then the list beside it.
     pub fn page_text(&self, cx: &App) -> PageText {
         let page = match self.main {
+            Main::Editor if let Some(told) = self.told.as_ref().filter(|_| self.pane == Pane::Review) => {
+                told.page_text()
+            }
             Main::Editor if self.pane == Pane::Review && self.past.is_some() => self.past_text(),
             Main::Editor => self.editor.read(cx).page_text(cx),
             Main::History => self.history.read(cx).page_text(),
@@ -427,6 +434,7 @@ impl Workspace {
         }
         self.chat = id.clone();
         self.past = None;
+        self.told = None;
         let name = cwd.rsplit('/').next().unwrap_or_default().to_owned();
         self.changes.update(cx, |c, _| c.folder.clone_from(&name));
         self.history.update(cx, |h, _| h.folder.clone_from(&name));
@@ -645,7 +653,9 @@ impl Render for Workspace {
                 d.on_key_down(cx.listener(|w, e: &KeyDownEvent, _, cx| {
                     if e.keystroke.key == "escape" && !e.keystroke.modifiers.modified() {
                         cx.stop_propagation();
-                        w.lead(Leads::Chat, cx);
+                        if !w.leave_told(cx) {
+                            w.lead(Leads::Chat, cx);
+                        }
                     }
                 }))
             })

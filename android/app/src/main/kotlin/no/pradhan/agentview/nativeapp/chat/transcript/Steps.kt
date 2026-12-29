@@ -143,6 +143,7 @@ fun duration(ms: Long): String = if (ms < SECOND_MS) "" else workTime(ms)
 
 const val ALARM_TOOL = "mcp__mekk__phone_alarm"
 const val OPEN_TOOL = "mcp__mekk__open_file"
+const val EXPLAIN_TOOL = "mcp__mekk__explain_code"
 const val LOOK_TOOL = "mcp__mekk__look_at_page"
 
 // The line of a look at the open page, by what came back: "Looked at" and the page's name.
@@ -305,6 +306,7 @@ private fun ownLabel(name: String, input: JsonObject, result: ChatEvent?): Label
     ALARM_TOOL -> Label("Set", "an alarm")
     BUILD_TOOL -> Label("Started", "a build")
     OPEN_TOOL -> Label("Opened", input.s("path"))
+    EXPLAIN_TOOL -> Label("Explained", "the code")
     LOOK_TOOL -> lookedAt(result?.text)
     "ExitPlanMode" -> planStep(input.s("plan"), result)
     "EnterPlanMode" -> Label("Entered", "plan mode")

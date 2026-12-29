@@ -66,7 +66,7 @@ use crate::sidebar::{
     self, AllChats, ClickedAgain, ListClicked, OpenSelected, PAGES, Page, RowState, Sidebar, Started,
 };
 use crate::sketches::{self, Sketches, rules::is_sketch_path};
-use crate::store::{Changed, Drafts, LookAtPage, ShowFile, ShowRange, Stale, Store, UNDO};
+use crate::store::{Changed, Drafts, Explain, LookAtPage, ShowFile, ShowRange, Stale, Store, UNDO};
 use crate::theme::{Colors, Theme, keys, kit, tokens};
 use crate::time::now_ms;
 use crate::travel::{self, Travel};
@@ -531,6 +531,9 @@ impl Shell {
             cx.subscribe_in(&store, window, |s, _, file: &ShowFile, window, cx| {
                 s.show_file(file, window, cx)
             }),
+            cx.subscribe_in(&store, window, |s, _, told: &Explain, window, cx| {
+                s.explain(told, window, cx)
+            }),
             cx.subscribe_in(&store, window, |_, _, ask: &LookAtPage, window, cx| {
                 let (shell, ask) = (cx.entity(), ask.clone());
                 // A picture draws the window, which can't be done while the shell is updated.
@@ -587,6 +590,11 @@ impl Shell {
             cx.subscribe(&explorer, |s, _, ev: &Moved, cx| {
                 let chat = s.workspace.read(cx).chat().to_owned();
                 s.file_moved(&chat, &ev.from, ev.to.as_deref());
+            }),
+            // The answer marks the place that shows.
+            cx.observe(&workspace, |s, workspace, cx| {
+                let told = workspace.read(cx).tells();
+                s.transcript.update(cx, |t, cx| t.set_told(told, cx));
             }),
             cx.subscribe_in(&workspace, window, |s, _, ev: &Opening, window, cx| {
                 // The review shows its files in the tab of the session.
@@ -1090,6 +1098,9 @@ impl Shell {
         if let Some(pane) = pane {
             self.workspace.update(cx, |w, cx| w.show_pane(pane, cx));
         }
+        if left == Page::Review && page != Page::Review {
+            self.workspace.update(cx, |w, cx| w.leave_told(cx));
+        }
         if left == Page::Terminal || page == Page::Terminal {
             let terminal = self.workspace.read(cx).terminal.clone();
             terminal.update(cx, |t, cx| t.set_open(page == Page::Terminal, window, cx));
@@ -1408,6 +1419,19 @@ impl Shell {
         self.close_overlay(window, cx);
         self.sidebar.update(cx, |b, cx| b.open_page(Page::Sketches, cx));
         self.sketches.update(cx, |k, cx| k.open_path(&file.path, window, cx));
+    }
+
+    // The session's places in the code. What it explains by itself shows only when you are in the review.
+    fn explain(&mut self, told: &Explain, window: &mut Window, cx: &mut Context<Self>) {
+        if told.asked {
+            self.close_overlay(window, cx);
+            self.sidebar.update(cx, |b, cx| b.open_page(Page::Review, cx));
+        } else if self.page != Page::Review {
+            return;
+        }
+        let places = told.places.clone();
+        self.workspace
+            .update(cx, |w, cx| w.explain(places, told.at, window, cx));
     }
 
     // The sketch preview covers anything drawn over it, so it hides while the palette shows.

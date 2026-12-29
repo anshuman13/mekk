@@ -1,6 +1,7 @@
 package no.pradhan.agentview.nativeapp.chat.running
 
 import kotlinx.serialization.json.JsonObject
+import no.pradhan.agentview.nativeapp.chat.transcript.EXPLAIN_TOOL
 import no.pradhan.agentview.nativeapp.chat.transcript.LOOK_TOOL
 import no.pradhan.agentview.nativeapp.chat.transcript.OPEN_TOOL
 import no.pradhan.agentview.nativeapp.chat.transcript.commandLabel
@@ -81,6 +82,7 @@ private fun otherNow(name: String, input: JsonObject, doing: String?): String = 
     "AskUserQuestion" -> "Asking you a question"
     "ExitPlanMode" -> "Proposing a plan"
     OPEN_TOOL -> "Opening ${input.s("path")}"
+    EXPLAIN_TOOL -> "Explaining the code"
     LOOK_TOOL -> "Looking at the open page"
     else -> doing ?: "Using ${plainTool(name)}"
 }

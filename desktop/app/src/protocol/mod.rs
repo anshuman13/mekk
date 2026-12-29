@@ -34,6 +34,16 @@ use serde_json::Value;
 use std::collections::HashSet;
 use std::sync::Mutex;
 
+// Lines of a file that a session explains, `from` and `to` included.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Place {
+    pub path: String,
+    pub from: usize,
+    pub to: usize,
+    pub title: String,
+    pub note: String,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum ServerMessage {
@@ -70,6 +80,9 @@ pub enum ServerMessage {
     OpenFile {
         path: String,
         line: Option<u32>,
+    },
+    Explain {
+        places: Vec<Place>,
     },
     // A merge into the held SessionInfo: fields left out are unchanged.
     Session {

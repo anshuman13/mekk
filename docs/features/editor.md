@@ -50,7 +50,12 @@ The files of a session with the session at the right (`files/review.rs`), to rea
 - Changes shows what changed in the file, and File the whole file with its change bars. The next file opens the same way until you
   pick the other. A file without changes, and one opened at a line, shows whole
 - The button before the path hides the list, which is also away when the file would get under 360px. Both edges can be dragged and are kept
-- The cross goes back to the session, and so does Escape while the keys are in the files
+- The session explains code here with its `explain_code` tool (`files/told.rs`, `server/src/agent/tools/explainCode.ts`), up to 8
+  places at a time. The lines of a place are marked and the rest is dimmed, with a note under them. Its arrows go to the next
+  place, also in another file. The file cannot be edited meanwhile. An open commit keeps showing what it changed, as long as the
+  file is still as it left it. Escape, Hide the explanation in the menu or another file takes it away
+- The first place shows by itself only while the review is open. Elsewhere the answer has the [list](chats.md) and a click opens it
+- The cross goes back to the session, and so does Escape while the keys are in the files and nothing is explained
 
 ## Go Back and Go Forward
 

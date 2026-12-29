@@ -10,6 +10,7 @@ mod side;
 mod switcher;
 #[cfg(test)]
 mod tests;
+pub mod told;
 
 pub use explorer::{Act, Explorer, Moved, ShowCommit, ShowFiles};
 pub use past::OpenPast;

@@ -71,7 +71,7 @@ use crate::hub::wiki::OpenMemory;
 use crate::net::SavedSession;
 use crate::page_picture;
 use crate::page_text::PageText;
-use crate::protocol::{ClientMessage, PendingRequest};
+use crate::protocol::{ClientMessage, PendingRequest, Place};
 use crate::settings::prefs::Prefs;
 use crate::shell::frames;
 use crate::shell::rail;
@@ -149,6 +149,8 @@ pub struct Transcript {
     // When the event of each row was, and the day that begins there.
     ats: Vec<i64>,
     days: HashMap<String, String>,
+    // The places of the code the review explains, and the one that shows.
+    told: Option<(Rc<[Place]>, usize)>,
     // The rows drawn so far, by key.
     views: HashMap<String, Fitted<RowView>>,
     // Of the sketches the chats opened.
@@ -360,6 +362,7 @@ impl Transcript {
             room: px(0.),
             floats: false,
             beside: false,
+            told: None,
             rail: None,
             wide: px(0.),
             tall: Rc::default(),

@@ -540,6 +540,11 @@ private fun StepItem(hub: Hub, it: Item.Step, cwd: String, settled: Boolean, ses
         ALARM_TOOL -> AlarmCard(it, !settled)
         BUILD_TOOL -> BuildCard(hub, it)
         OPEN_TOOL -> OpenFileCard(hub, it, cwd)
+        EXPLAIN_TOOL -> if (it.result?.isError == true) {
+            StepRow(it, cwd, settled, outputs, startOpen)
+        } else {
+            ExplainedPlaces(it)
+        }
         else -> StepRow(it, cwd, settled, outputs, startOpen)
     }
 }

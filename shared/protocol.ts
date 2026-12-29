@@ -1057,6 +1057,9 @@ export type ReviewFindings = {
   chat?: string;
 };
 
+// Lines of a file that a chat explains, `from` and `to` included. The path is relative to the chat's folder, or absolute.
+export type ExplainedPlace = { path: string; from: number; to: number; title: string; note: string };
+
 export type ServerMessage =
   | { type: 'init'; state: ServerState; boot?: number; protocol?: string }
   | { type: 'findings'; review: ReviewFindings }
@@ -1071,6 +1074,8 @@ export type ServerMessage =
   | { type: 'command_ended' }
   // The chat's open_file tool: show this file (relative to the chat's folder, or absolute) in the editor.
   | { type: 'open_file'; path: string; line?: number }
+  // The chat's explain_code tool: mark these places in their files, each with its note.
+  | { type: 'explain'; places: ExplainedPlace[] }
   // A merge into the SessionInfo the client holds: `commands` and `mcp` are left out while unchanged since the last update. `init` carries them whole.
   | { type: 'session'; session: SessionUpdate }
   | { type: 'live'; chats: LiveChat[] }
