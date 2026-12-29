@@ -182,7 +182,7 @@ impl Shell {
                 unsaved: false,
             });
         }
-        if place.page != Page::Chat {
+        if !matches!(place.page, Page::Chat | Page::Review) {
             return Some(Look {
                 icon: page_icon(place.page),
                 state: None,

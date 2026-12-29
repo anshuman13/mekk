@@ -276,3 +276,5 @@ build, so Screen Recording and Accessibility were lost. It stays a process of it
 **The Mac has the one conversation with Mordin, as the phone does.** It is a page of its own, and what needs you is a list beside it instead of a card in it (27 Dec 2026).
 
 **On Home Mordin talks first.** A list of today repeated what the sidebar, Tasks and Meetings show. Now he says what matters, puts what belongs together on one card with the button that helps, and folds the rest into a line. Meetings show only around their start (28 Dec 2026).
+
+**A session is reviewed beside itself.** A file used to open on a page without the session, so you went back and forth to answer. The files the agent opens stay cards until you press one, so the session is never taken away while you read it (29 Dec 2026).

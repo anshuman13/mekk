@@ -26,7 +26,7 @@ typed text up to its ending first ("store" finds `store.ts` before `stores.csv`)
 - ⌘P says when the files are still loading, and why they could not be listed, with Retry; Enter tries again too. The list
   from before stays while it is read again
 - A single click leaves the keys in the list, so F2 and Delete act on the row
-- The chat's agent opens a file with its `open_file` tool: it shows here at its line, or on the Sketches page for a sketch,
+- The chat's agent opens a file with its `open_file` tool: on the session's page and in the review it stays a card there until you press it. On the other pages it shows here at its line, or on the Sketches page for a sketch,
   and the keys stay in the composer. Only the open chat's files do, and only while the window is on the chat, its files or
   Sketches
 - With no file open the page says how many files the folder has
@@ -37,6 +37,17 @@ typed text up to its ending first ("store" finds `store.ts` before `stores.csv`)
   stay at their text
 - A failed save keeps the text and the unsaved mark and shows one line with Retry; a file that could not be read keeps its
   unsaved text for the next good read
+
+## Review
+
+The files of a session with the session at the right (`files/review.rs`), to read a change and answer it on one page.
+
+- The list has Changed, each file once with its lines gained and lost, and All files, the tree. A file card that did not change
+  opens with All files. The choice does not change what the page Files shows
+- Changes shows what changed in the file, and File the whole file with its change bars. The next file opens the same way until you
+  pick the other. A file without changes, and one opened at a line, shows whole
+- The button before the path hides the list, which is also away when the file would get under 360px. Both edges can be dragged and are kept
+- The cross goes back to the session, and so does Escape while the keys are in the files
 
 ## Go Back and Go Forward
 

@@ -34,7 +34,7 @@ pub(super) fn pane_bar(at: usize) -> Div {
 }
 
 impl Workspace {
-    fn keep(&self, change: impl FnOnce(&mut Prefs), cx: &mut Context<Self>) {
+    pub(super) fn keep(&self, change: impl FnOnce(&mut Prefs), cx: &mut Context<Self>) {
         let mut prefs = Prefs::of(cx).clone();
         change(&mut prefs);
         prefs.save(&self.data);
@@ -49,7 +49,7 @@ impl Workspace {
     }
 
     // Everything that can be done with the open file, and in the list with the same words.
-    fn file_menu(&self, path: &str, cx: &mut Context<Self>) -> Vec<Entry> {
+    pub(super) fn file_menu(&self, path: &str, cx: &mut Context<Self>) -> Vec<Entry> {
         let me = cx.entity();
         let ask = path.to_owned();
         let mut out = vec![Entry::new("Ask the session about this", "comment", move |_, cx| {
@@ -80,16 +80,19 @@ impl Workspace {
         out
     }
 
-    fn files_head(&self, shown: Option<&str>, cx: &mut Context<Self>) -> Div {
-        let c = Theme::of(cx).c;
-        let hidden = Prefs::of(cx).files_hidden;
-        let tip = if hidden {
+    pub(super) fn list_toggle(&self, cx: &mut Context<Self>) -> IconButton {
+        let tip = if Prefs::of(cx).files_hidden {
             "Show the file list"
         } else {
             "Hide the file list"
         };
-        let toggle = IconButton::new("files-list", tip, "list-tree")
-            .on_click(cx.listener(|w, _, _, cx| w.keep(|p| p.files_hidden = !p.files_hidden, cx)));
+        IconButton::new("files-list", tip, "list-tree")
+            .on_click(cx.listener(|w, _, _, cx| w.keep(|p| p.files_hidden = !p.files_hidden, cx)))
+    }
+
+    fn files_head(&self, shown: Option<&str>, cx: &mut Context<Self>) -> Div {
+        let c = Theme::of(cx).c;
+        let toggle = self.list_toggle(cx);
         let list = || {
             on(cx, |w: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
                 w.show_list(cx);
@@ -125,7 +128,7 @@ impl Workspace {
                 .child(kit::icon("circle-filled", tokens::ICON_SMALL, c.fg_muted))
         });
         let menu = shown.map(|f| menu::more("file-more", self.file_menu(f, cx)));
-        let tools = self.editor.update(cx, |e, cx| e.tools(cx));
+        let tools = self.editor.update(cx, |e, cx| e.tools(false, cx));
         let side = shown.map(|_| {
             let open = self.side.read(cx).open;
             let tip = if open {

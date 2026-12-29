@@ -6,6 +6,7 @@ pub mod files;
 pub mod terminal;
 mod wide;
 
+use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tilework_gpui::Breadcrumbs;
 
@@ -29,6 +30,7 @@ use terminal::Terminal;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pane {
     Explorer,
+    Review,
     Search,
     Changes,
     Terminal,
@@ -61,6 +63,11 @@ pub struct Workspace {
     pub copies: Entity<Copies>,
     pub terminal: Entity<Terminal>,
     pub main: Main,
+    // The review shows whole files, and the room it has.
+    whole: bool,
+    // It opens the first changed file once they are read.
+    begins: bool,
+    pub room: Pixels,
     // No file is open.
     empty: bool,
     pub focus: FocusHandle,
@@ -233,7 +240,15 @@ impl Workspace {
                     w.read_changes(true, cx);
                 }
             }),
-            cx.observe(&changes, |w, changes, cx| {
+            cx.observe_in(&changes, window, |w, changes, window, cx| {
+                if w.pane == Pane::Review {
+                    if w.begins && changes.read(cx).status.is_some() {
+                        w.review(None, None, window, cx);
+                    }
+                    let files = w.changed_files(cx);
+                    w.explorer.update(cx, |e, cx| e.set_reviewed(files, cx));
+                    cx.notify();
+                }
                 if w.peek_waits && changes.read(cx).status.is_some() {
                     w.peek_waits = false;
                     w.editor.update(cx, |e, cx| e.read_goes(cx));
@@ -273,6 +288,9 @@ impl Workspace {
             copies,
             terminal,
             main: Main::Editor,
+            whole: false,
+            begins: false,
+            room: px(0.),
             empty: true,
             focus: cx.focus_handle(),
             late: true,
@@ -290,7 +308,7 @@ impl Workspace {
             Main::Copies => self.copies.read(cx).page_text(),
         };
         page.also(&match self.pane {
-            Pane::Explorer => self.explorer.read(cx).page_text(),
+            Pane::Explorer | Pane::Review => self.explorer.read(cx).page_text(),
             Pane::Search => self.search.read(cx).page_text(cx),
             Pane::Changes => self.changes.read(cx).page_text(cx),
             Pane::Terminal => String::new(),
@@ -300,7 +318,7 @@ impl Workspace {
     // What hears the keys of the list in the sidebar.
     fn list_focus(&self, cx: &App) -> FocusHandle {
         match self.pane {
-            Pane::Explorer => self.explorer.read(cx).focus.clone(),
+            Pane::Explorer | Pane::Review => self.explorer.read(cx).focus.clone(),
             Pane::Search => self.search.read(cx).field(cx),
             Pane::Changes => self.changes.read(cx).focus.clone(),
             Pane::Terminal => self.terminal.read(cx).body.clone(),
@@ -357,7 +375,8 @@ impl Workspace {
 
     // The page without a file says how many there are.
     fn count_files(&mut self, cx: &mut Context<Self>) {
-        let shows = wake::on_page(Page::Files, cx) || wake::on_page(Page::Search, cx);
+        let shows =
+            wake::on_page(Page::Files, cx) || wake::on_page(Page::Review, cx) || wake::on_page(Page::Search, cx);
         if self.empty && shows && self.explorer.read(cx).count().is_none() {
             self.explorer.update(cx, |e, cx| e.read_files(cx));
         }
@@ -423,7 +442,8 @@ impl Workspace {
 
     // Reads Source control while it shows, else when it does. `now` reads it anyway.
     fn read_changes(&mut self, now: bool, cx: &mut Context<Self>) {
-        self.late = !now && !wake::on_page(Page::Changes, cx) && !wake::on_page(Page::Chat, cx);
+        let pages = [Page::Changes, Page::Chat, Page::Review];
+        self.late = !now && !pages.into_iter().any(|page| wake::on_page(page, cx));
         if !self.late {
             self.changes.update(cx, |c, cx| c.refresh(cx));
         }
@@ -442,7 +462,7 @@ impl Workspace {
     // Git status and the open files again, after edits made outside the editor.
     fn read_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.read_changes(false, cx);
-        if wake::on_page(Page::Files, cx) {
+        if wake::on_page(Page::Files, cx) || wake::on_page(Page::Review, cx) {
             self.explorer.update(cx, |e, cx| e.refresh(cx));
             self.side.update(cx, |s, cx| s.refresh(cx));
         }
@@ -464,6 +484,7 @@ impl Workspace {
         self.main = Main::Editor;
         self.opening(&ev.path, cx);
         self.editor.update(cx, |e, cx| e.preview(&ev.path, ev.line, window, cx));
+        self.review_way(ev.line, window, cx);
         cx.emit(Opened);
     }
 
@@ -471,7 +492,14 @@ impl Workspace {
         self.main = Main::Editor;
         self.opening(&ev.path, cx);
         self.editor.update(cx, |e, cx| e.open(&ev.path, ev.line, window, cx));
+        self.review_way(ev.line, window, cx);
         cx.emit(Opened);
+    }
+
+    fn review_way(&mut self, line: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pane == Pane::Review && line.is_none() {
+            self.show_way(window, cx);
+        }
     }
 
     // A file the open chat's agent shows.
@@ -541,8 +569,19 @@ impl Workspace {
             self.main = Main::Editor;
         }
         self.pane = pane;
+        if pane == Pane::Review {
+            let files = self.changed_files(cx);
+            self.explorer.update(cx, |e, cx| {
+                e.set_reviewed(files, cx);
+                if !e.reviews() {
+                    e.review_all(false, cx);
+                }
+            });
+        } else {
+            self.explorer.update(cx, |e, cx| e.leave_review(cx));
+        }
         match pane {
-            Pane::Explorer => self.explorer.update(cx, |e, cx| e.refresh(cx)),
+            Pane::Explorer | Pane::Review => self.explorer.update(cx, |e, cx| e.refresh(cx)),
             Pane::Search | Pane::Terminal => {}
             Pane::Changes => self.read_changes(true, cx),
         }
@@ -586,10 +625,22 @@ impl Render for Workspace {
             // The page Changes, which has its list and the change beside it.
             (Pane::Changes, Main::Editor) => self.changes.clone().into_any_element(),
             (Pane::Terminal, _) => self.terminal_page(cx),
+            (Pane::Review, Main::Editor) => self.review_page(cx),
             (_, Main::Editor) => self.files_page(cx),
             (_, Main::History) => self.history.clone().into_any_element(),
             (_, Main::Copies) => self.copies.clone().into_any_element(),
         };
-        div().track_focus(&self.focus).size_full().child(main)
+        div()
+            .track_focus(&self.focus)
+            .size_full()
+            .when(self.pane == Pane::Review, |d| {
+                d.on_key_down(cx.listener(|w, e: &KeyDownEvent, _, cx| {
+                    if e.keystroke.key == "escape" && !e.keystroke.modifiers.modified() {
+                        cx.stop_propagation();
+                        w.lead(Leads::Chat, cx);
+                    }
+                }))
+            })
+            .child(main)
     }
 }

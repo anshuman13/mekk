@@ -589,13 +589,16 @@ impl Shell {
                 s.file_moved(&chat, &ev.from, ev.to.as_deref());
             }),
             cx.subscribe_in(&workspace, window, |s, _, ev: &Opening, window, cx| {
-                s.file_opens(&ev.path, ev.apart, window, cx);
+                // The review shows its files in the tab of the session.
+                if s.sidebar.read(cx).page != Page::Review {
+                    s.file_opens(&ev.path, ev.apart, window, cx);
+                }
             }),
             cx.subscribe_in(&workspace, window, |s, _, shut: &Shut, window, cx| {
                 s.file_shut(&shut.0, window, cx);
             }),
             cx.subscribe(&workspace, |s, _, _: &Opened, cx| {
-                if !matches!(s.page, Page::Files | Page::Search) {
+                if !matches!(s.sidebar.read(cx).page, Page::Review | Page::Files | Page::Search) {
                     s.sidebar.update(cx, |b, cx| b.open_page(Page::Files, cx));
                 }
             }),
@@ -1077,6 +1080,7 @@ impl Shell {
             composer.update(cx, |c, cx| c.stop_voice(cx));
         }
         let pane = match page {
+            Page::Review => Some(Pane::Review),
             Page::Files => Some(Pane::Explorer),
             Page::Search => Some(Pane::Search),
             Page::Changes => Some(Pane::Changes),
@@ -1102,6 +1106,12 @@ impl Shell {
         }
         if matches!(page, Page::Home | Page::Needs) {
             self.home.read(cx).focus.clone().focus(window, cx);
+        }
+        if page == Page::Review {
+            if self.workspace.read(cx).editor.read(cx).shown().is_none() {
+                self.workspace.update(cx, |w, cx| w.review(None, None, window, cx));
+            }
+            self.workspace.read(cx).review_focus(cx).focus(window, cx);
         }
         if page == Page::Search {
             let search = self.workspace.read(cx).search.clone();
@@ -1292,7 +1302,9 @@ impl Shell {
 
     // The box of the session with the file in it, as the @ menu puts it there.
     fn ask_about(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.sidebar.update(cx, |b, cx| b.open_page(Page::Chat, cx));
+        if self.page != Page::Review {
+            self.sidebar.update(cx, |b, cx| b.open_page(Page::Chat, cx));
+        }
         let composer = self.transcript.read(cx).composer.clone();
         composer.update(cx, |c, cx| c.add(&format!("@{path} "), window, cx));
         self.focus_composer(&FocusComposer, window, cx);
@@ -1380,6 +1392,17 @@ impl Shell {
             return;
         }
         if !is_sketch_path(&file.path) {
+            let session = matches!(self.page, Page::Chat | Page::Review);
+            // What the agent opens stays a card in the session until you press it.
+            if session && !file.asked {
+                return;
+            }
+            if session {
+                self.close_overlay(window, cx);
+                self.sidebar.update(cx, |b, cx| b.open_page(Page::Review, cx));
+                let (path, line) = (Some(file.path.as_str()), file.line);
+                return self.workspace.update(cx, |w, cx| w.review(path, line, window, cx));
+            }
             return self.workspace.update(cx, |w, cx| w.show_file(file, window, cx));
         }
         self.close_overlay(window, cx);
@@ -1561,7 +1584,8 @@ impl Shell {
     fn focus_composer(&mut self, _: &FocusComposer, window: &mut Window, cx: &mut Context<Self>) {
         self.close_overlay(window, cx);
         // The sidebar may have gone to the chat's page before the window has.
-        if !self.chat_alone() && self.sidebar.read(cx).page != Page::Chat {
+        let page = self.sidebar.read(cx).page;
+        if !self.chat_alone() && !matches!(page, Page::Chat | Page::Review) {
             return self.open_chat(window, cx);
         }
         self.transcript.update(cx, |t, cx| t.uncover(cx));
@@ -1685,7 +1709,7 @@ impl Shell {
             Page::AllChats => &self.all_chats.read(cx).focus,
             Page::Changes => &self.workspace.read(cx).changes.read(cx).focus,
             Page::Terminal => &self.workspace.read(cx).terminal.read(cx).body,
-            Page::Files => &self.workspace.read(cx).explorer.read(cx).focus,
+            Page::Review | Page::Files => &self.workspace.read(cx).explorer.read(cx).focus,
             Page::Search => return Some(self.workspace.read(cx).search.read(cx).field(cx)),
             Page::Chat => return None,
         };
@@ -1716,7 +1740,9 @@ impl Shell {
             Page::Design => self.design.read(cx).page_text(),
             Page::Sketches => self.sketches.read(cx).page_text(cx),
             Page::AllChats => self.all_chats.read(cx).page_text(cx),
-            Page::Files | Page::Search | Page::Changes | Page::Terminal => self.workspace.read(cx).page_text(cx),
+            Page::Review | Page::Files | Page::Search | Page::Changes | Page::Terminal => {
+                self.workspace.read(cx).page_text(cx)
+            }
             Page::Chat => {
                 let build = self.transcript.read(cx).page_text(cx);
                 build.unwrap_or_else(|| PageText::new("the chat alone").line("No other page is open beside the chat."))
@@ -1783,7 +1809,7 @@ impl Shell {
     }
 
     fn chat_in_view(&self) -> bool {
-        self.chat_alone() || self.docked()
+        self.chat_alone() || self.page == Page::Review || self.docked()
     }
 
     // New sketch: the chat's composer starts the command.
@@ -2477,6 +2503,7 @@ impl Render for Shell {
                 self.design.update(cx, |p, _| p.room = left);
                 self.design.clone().into_any_element()
             }
+            Page::Review => self.review_el(room, cx),
             Page::Files | Page::Search | Page::Changes | Page::Terminal => self.workspace.clone().into_any_element(),
             Page::Away => self.away_page(cx),
         };
@@ -2508,7 +2535,8 @@ impl Render for Shell {
         }
         // Only where it shows: a view touched here redraws the window whenever it changes.
         if alone {
-            self.transcript.update(cx, |t, _| (t.room, t.floats) = (room, false));
+            self.transcript
+                .update(cx, |t, _| (t.room, t.floats, t.beside) = (room, false, false));
         }
         let new_task = self.tasks.update(cx, |t, cx| t.add_window(cx));
         let over_page = self.dock_el(window, &c, cx);

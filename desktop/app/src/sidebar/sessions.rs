@@ -167,7 +167,7 @@ impl Sidebar {
         let c = Theme::of(cx).c;
         let mark = Mark::of(Some(chat), live);
         let id = chat.session_id.clone();
-        let on = viewing == Some(id.as_str()) && self.page == Page::Chat;
+        let on = viewing == Some(id.as_str()) && matches!(self.page, Page::Chat | Page::Review);
         let cursor = focused && self.cursor.as_deref() == Some(id.as_str());
         let name = if chat.title.is_empty() {
             "New session"

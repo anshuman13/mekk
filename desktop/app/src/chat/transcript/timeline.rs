@@ -344,7 +344,13 @@ pub fn file(
         .child(kit::meta("Open", c.accent))
         .on_click(move |_, _, cx| {
             let path = path.clone();
-            store.update(cx, |_, cx| cx.emit(ShowFile { path, line }));
+            store.update(cx, |_, cx| {
+                cx.emit(ShowFile {
+                    path,
+                    line,
+                    asked: true,
+                })
+            });
         });
     let row = match mark {
         Some(keys) => keys::at(row, Some(keys), c),

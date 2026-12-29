@@ -136,6 +136,8 @@ pub struct Transcript {
     pub room: Pixels,
     // It lies over a page, and has the buttons for that in its header.
     pub floats: bool,
+    // It stands beside the files of its review, whose page has its header.
+    pub beside: bool,
     // The session's cards, at the right under the header.
     pub rail: Option<AnyView>,
     // Knows the pin, the mute and the name of the open session, for its header.
@@ -357,6 +359,7 @@ impl Transcript {
             setup,
             room: px(0.),
             floats: false,
+            beside: false,
             rail: None,
             wide: px(0.),
             tall: Rc::default(),
@@ -947,6 +950,19 @@ fn still_open(chats: &Chats, chat: &str, request: &PendingRequest) -> bool {
     !chats.settled || chats.session.id != chat || chats.asks.iter().any(|(r, _)| r == request)
 }
 
+impl Transcript {
+    // The session's name with its star and menu.
+    pub fn header(&self, railed: bool, cx: &mut Context<Self>) -> AnyElement {
+        let c = Theme::of(cx).c;
+        let mut tools = head::tools(self, &c, cx);
+        if self.floats {
+            tools.extend(crate::shell::dock::buttons(&c));
+        }
+        let floats = (self.floats, railed);
+        head::header(&self.store, &self.saved, tools, self.side.as_ref(), floats, &c, cx)
+    }
+}
+
 impl Render for Transcript {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if std::mem::take(&mut self.resized) {
@@ -1094,7 +1110,8 @@ impl Render for Transcript {
         }
         let beside = (fit == Room::Beside).then(|| list(px(build::PANEL_W).into()));
         let room = total - beside.as_ref().map_or(px(0.), |_| px(build::PANEL_W));
-        let wants_rail = !paged && area.is_none() && beside.is_none() && !self.floats && room >= rail::LEAST;
+        let wants_rail =
+            !paged && area.is_none() && beside.is_none() && !self.floats && !self.beside && room >= rail::LEAST;
         let rail = self.rail.clone().filter(|_| wants_rail && !self.empty(cx));
         let railed = rail.is_some() && !Prefs::of(cx).rail_hidden;
         let room = if railed { room - rail::W } else { room };
@@ -1255,21 +1272,8 @@ impl Render for Transcript {
             let head = match paged && !covers {
                 true if page.is_some() => Some(build::talk_head(self.page.clone(), &c).into_any_element()),
                 true => Some(self.back_to_page(&c, cx).into_any_element()),
-                false => {
-                    let mut tools = head::tools(self, &c, cx);
-                    if self.floats {
-                        tools.extend(crate::shell::dock::buttons(&c));
-                    }
-                    Some(head::header(
-                        &self.store,
-                        &self.saved,
-                        tools,
-                        self.side.as_ref(),
-                        (self.floats, railed),
-                        &c,
-                        cx,
-                    ))
-                }
+                false if self.beside => None,
+                false => Some(self.header(railed, cx)),
             };
             let bar = self.find_bar(cx);
             let under = div()

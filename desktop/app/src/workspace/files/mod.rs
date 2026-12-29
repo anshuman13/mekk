@@ -2,6 +2,7 @@
 mod explorer;
 pub mod outline;
 mod page;
+mod review;
 mod rules;
 pub mod search;
 mod side;

@@ -52,7 +52,7 @@ pub fn list_w(wide: Pixels, window: Pixels) -> Pixels {
 }
 
 // The page rows in sidebar order with their titles.
-pub const PAGES: [(Page, &str); 26] = [
+pub const PAGES: [(Page, &str); 27] = [
     (Page::Home, "Home"),
     (Page::Tasks, "Tasks"),
     (Page::Meetings, "Meetings"),
@@ -65,6 +65,7 @@ pub const PAGES: [(Page, &str); 26] = [
     (Page::Summary, "Slack"),
     (Page::Finance, "Finance"),
     (Page::Travel, "Travel"),
+    (Page::Review, "Review"),
     (Page::Files, "Files"),
     (Page::Search, "Find in files"),
     (Page::Changes, "Changes"),
@@ -102,6 +103,8 @@ pub enum Page {
     Usage,
     Settings,
     Design,
+    // The files of the open session with the session beside them.
+    Review,
     Files,
     Search,
     Changes,
@@ -141,6 +144,7 @@ impl Page {
             Page::Usage => "usage",
             Page::Settings => "settings",
             Page::Design => "design",
+            Page::Review => "review",
             Page::Files => "files",
             Page::Search => "search",
             Page::Changes => "changes",
@@ -159,7 +163,10 @@ impl Page {
 
     // Hub pages show the Ask bar under them.
     pub fn is_workspace(self) -> bool {
-        matches!(self, Page::Files | Page::Search | Page::Changes | Page::Terminal)
+        matches!(
+            self,
+            Page::Review | Page::Files | Page::Search | Page::Changes | Page::Terminal
+        )
     }
 
     // A list of chats, with the Sessions list beside it.

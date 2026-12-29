@@ -87,6 +87,7 @@ An opened chat takes the keys: type to answer. An open request takes them first,
 | Enter | Open the file, fold or unfold the folder |
 | n | New file in the picked folder |
 | F2, ⌘⌫ | Rename or move, delete |
+| Escape | In the review, back to the session |
 
 ## Terminal
 

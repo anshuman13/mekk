@@ -160,7 +160,11 @@ impl Transcript {
             Kind::File => self.store.update(cx, |s, cx| {
                 if let Some((path, line)) = s.chats.shown().get(event).and_then(file_of) {
                     let path = path.to_owned();
-                    cx.emit(ShowFile { path, line });
+                    cx.emit(ShowFile {
+                        path,
+                        line,
+                        asked: true,
+                    });
                 }
             }),
             _ => self.toggle(&key, cx),

@@ -112,7 +112,13 @@ impl Sketch {
             .cursor_pointer()
             .on_click(move |_, _, cx| {
                 let path = path.clone();
-                store.update(cx, |_, cx| cx.emit(ShowFile { path, line: None }));
+                store.update(cx, |_, cx| {
+                    cx.emit(ShowFile {
+                        path,
+                        line: None,
+                        asked: true,
+                    })
+                });
             })
             .child(top)
             .child(below)

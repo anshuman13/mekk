@@ -3,11 +3,13 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use hubstore::sync::text;
+use tilework_gpui::split;
 
 use super::{FloatChat, HideChat, Shell, ShowFullChat};
 use crate::chat;
 use crate::hub::ask::About;
 use crate::hub::rows::key;
+use crate::settings::prefs::{self, Prefs};
 use crate::shell::FindInChat;
 use crate::sidebar::{Page, parts};
 use crate::theme::kit::Tip as _;
@@ -17,13 +19,16 @@ use crate::theme::{Colors, kit, tokens};
 pub const FOOT_H: Pixels = px(36.);
 const W: Pixels = px(457.);
 const MOST_H: Pixels = px(686.);
+// The least the session and the files get in the review.
+const CHAT_LEAST: Pixels = px(320.);
+const REVIEW_LEAST: Pixels = px(360.);
 // How many of the last sessions the history has.
 const HISTORY: usize = 10;
 
 impl Shell {
     // The chat floats over the page, unless it has the page itself.
     pub(super) fn docked(&self) -> bool {
-        self.dock && self.page != Page::Chat && self.page != Page::Away
+        self.dock && !matches!(self.page, Page::Chat | Page::Review) && self.page != Page::Away
     }
 
     // On a page of Mordin his box takes the keys, else the session opens over the page.
@@ -93,28 +98,9 @@ impl Shell {
         }
         let view = window.viewport_size();
         let width = W.min(view.width - tokens::SPACE_24);
-        self.transcript.update(cx, |t, _| (t.room, t.floats) = (width, true));
-        let body =
-            // With the keys in the chat, its shortcuts come before those of the page.
-            div()
-                .size_full()
-                .on_action(cx.listener(|s, _: &FindInChat, window, cx| {
-                    s.close_overlay(window, cx);
-                    s.open_chat_find(window, cx);
-                }))
-                .on_action(cx.listener(|s, _: &chat::PageUp, window, cx| {
-                    s.transcript.update(cx, |t, cx| t.page(true, window, cx))
-                }))
-                .on_action(cx.listener(|s, _: &chat::PageDown, window, cx| {
-                    s.transcript.update(cx, |t, cx| t.page(false, window, cx))
-                }))
-                .on_action(cx.listener(|s, _: &chat::ToLatest, _, cx| s.transcript.update(cx, |t, cx| t.to_latest(cx))))
-                .on_action(cx.listener(|s, _: &chat::Allow, _, cx| s.transcript.update(cx, |t, cx| t.allow(false, cx))))
-                .on_action(
-                    cx.listener(|s, _: &chat::AlwaysAllow, _, cx| s.transcript.update(cx, |t, cx| t.allow(true, cx))),
-                )
-                .on_action(cx.listener(|s, _: &chat::Deny, _, cx| s.transcript.update(cx, |t, cx| t.refuse(cx))))
-                .child(self.transcript.clone());
+        self.transcript
+            .update(cx, |t, _| (t.room, t.floats, t.beside) = (width, true, false));
+        let body = Self::chat_keys(cx).child(self.transcript.clone());
         Some(
             div()
                 .id("dock")
@@ -134,6 +120,63 @@ impl Shell {
                 .occlude()
                 .child(body),
         )
+    }
+
+    // With the keys in the chat, its shortcuts come before those of the page.
+    fn chat_keys(cx: &mut Context<Self>) -> Div {
+        div()
+            .size_full()
+            .on_action(cx.listener(|s, _: &FindInChat, window, cx| {
+                s.close_overlay(window, cx);
+                s.open_chat_find(window, cx);
+            }))
+            .on_action(
+                cx.listener(|s, _: &chat::PageUp, window, cx| {
+                    s.transcript.update(cx, |t, cx| t.page(true, window, cx))
+                }),
+            )
+            .on_action(cx.listener(|s, _: &chat::PageDown, window, cx| {
+                s.transcript.update(cx, |t, cx| t.page(false, window, cx))
+            }))
+            .on_action(cx.listener(|s, _: &chat::ToLatest, _, cx| s.transcript.update(cx, |t, cx| t.to_latest(cx))))
+            .on_action(cx.listener(|s, _: &chat::Allow, _, cx| s.transcript.update(cx, |t, cx| t.allow(false, cx))))
+            .on_action(
+                cx.listener(|s, _: &chat::AlwaysAllow, _, cx| s.transcript.update(cx, |t, cx| t.allow(true, cx))),
+            )
+            .on_action(cx.listener(|s, _: &chat::Deny, _, cx| s.transcript.update(cx, |t, cx| t.refuse(cx))))
+    }
+
+    // The review: the files of the session, and the session at the right.
+    pub(super) fn review_el(&mut self, room: Pixels, cx: &mut Context<Self>) -> AnyElement {
+        let most = (room - REVIEW_LEAST).max(CHAT_LEAST);
+        let width = px(Prefs::of(cx).review_chat).clamp(CHAT_LEAST, most);
+        self.workspace.update(cx, |w, _| w.room = room - width);
+        let head = self.transcript.update(cx, |t, cx| {
+            (t.room, t.floats, t.beside) = (width, false, true);
+            t.header(true, cx)
+        });
+        let me = cx.weak_entity();
+        let chat = Self::chat_keys(cx).child(self.transcript.clone());
+        let body = split("review-chat", chat, self.workspace.clone())
+            .at_end()
+            .size(width)
+            .within(CHAT_LEAST, most)
+            .on_resize(move |w, _, cx| {
+                let width = f32::from(*w);
+                let _ = me.update(cx, |s, cx| {
+                    let mut prefs = Prefs::of(cx).clone();
+                    prefs.review_chat = width;
+                    prefs.save(&s.dir);
+                    prefs::apply(prefs, cx);
+                });
+            });
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(head)
+            .child(div().flex_1().min_h_0().child(body))
+            .into_any_element()
     }
 
     // The sessions asked or worked on last, the newest first, by day.
@@ -170,7 +213,7 @@ impl Shell {
         }
         let on = self.docked();
         let hover = c.list_hover;
-        let chat = (self.page != Page::Chat).then(|| {
+        let chat = (!matches!(self.page, Page::Chat | Page::Review)).then(|| {
             div()
                 .id("foot-chat")
                 .debug_selector(|| "foot-chat".into())

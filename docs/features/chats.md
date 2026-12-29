@@ -64,7 +64,7 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
   line is what it did, on what, and the number of output lines, or of an edit the lines added and removed; an edit opens to its lines. The tool of a connector says what it did in plain words, such as
   "Read your calendar": the server makes them (`shared/chat/toolWords.ts`), and `doing` has the ones for the last line; a click opens its input and output. A long
   output shows its first part and Show all of it, which loads the rest or says that it is gone. Find opens the
-  line its match is in. A file Claude opened with `open_file` stays as a card in every turn; a click opens it. A sketch shows there as itself: the title of its page over a picture of it in the app's theme (`transcript/sketch.rs`), and a click opens it large. `set_status`, `ToolSearch` and `TodoWrite` calls, thinking, and subagents' own steps are left out.
+  line its match is in. A file Claude opened with `open_file` stays as a card in every turn; a click opens it in the [review](editor.md#review). A sketch shows there as itself: the title of its page over a picture of it in the app's theme (`transcript/sketch.rs`), and a click opens it large. `set_status`, `ToolSearch` and `TodoWrite` calls, thinking, and subagents' own steps are left out.
   The rules are in `transcript/fold.rs` and `transcript/rows.rs`
 - The last line of a running turn stands right under the last row and scrolls with it. It says what it does now and for how long, and "Stopping" from Stop until it has ended. The last reply
   shows Copy, a menu (Copy, Go on in a new chat, Go back to before this) and its time under it; an older one shows them on hover and while Copy has the keyboard focus, with the date when it is not from today. A shell block
@@ -99,7 +99,7 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
 - **The box** has the model, the permission, a plus (Files…, a file of the project, another session, a command), the
   microphone and Send, which is Stop while it works and nothing is written
 - **The cards at the right** (`shell/rail.rs`): Properties with what the session is doing (Finished or Stopped at rest), its
-  folder and branch, then Changes, Files and Terminal. One button hides them
+  folder and branch, then Changes and Terminal. A file under Changes opens the [review](editor.md#review). One button hides them
 - **Empty chat**: the box in the middle of the page with the project's name over it
 - **Header**: the project, which leads to its sessions, the title, a star that pins the session and its menu: New session, Find,
   Float (the session over Files), Rename, Pin, Mute, Work of this session, Review changes and Archive. The title on one line, in full in its tooltip, the [branch](#a-worktree-per-chat) at its right, and for a chat started from another one a back arrow with

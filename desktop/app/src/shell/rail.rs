@@ -1,4 +1,4 @@
-// The cards at the right of a session: what it is doing and where, its changes, its files and its terminal.
+// The cards at the right of a session: what it is doing and where, its changes and its terminal.
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use serde_json::Value;
@@ -99,7 +99,6 @@ fn short_branch(name: &str) -> &str {
 enum Card {
     Properties,
     Changes,
-    Files,
     Terminal,
 }
 
@@ -120,9 +119,9 @@ impl Rail {
         workspace: Entity<Workspace>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (changes, files, terminal) = {
+        let (changes, terminal) = {
             let w = workspace.read(cx);
-            (w.changes.clone(), w.explorer.clone(), w.terminal.clone())
+            (w.changes.clone(), w.terminal.clone())
         };
         Self {
             _subs: vec![
@@ -133,19 +132,20 @@ impl Rail {
                 }),
                 cx.observe(&build, |_, _, cx| cx.notify()),
                 cx.observe(&changes, |_, _, cx| cx.notify()),
-                cx.observe(&files, |_, _, cx| cx.notify()),
                 cx.observe(&terminal, |_, _, cx| cx.notify()),
             ],
             store,
             sidebar,
             build,
             workspace,
-            folded: vec![Card::Files],
+            folded: vec![],
         }
     }
 
-    fn open(&self, page: Page, cx: &mut App) {
-        self.sidebar.update(cx, |s, cx| s.open_page(page, cx));
+    // Shows the changed files beside the session, at `path` or where the review was.
+    fn review(&self, path: Option<&str>, window: &mut Window, cx: &mut App) {
+        self.sidebar.update(cx, |s, cx| s.open_page(Page::Review, cx));
+        self.workspace.update(cx, |w, cx| w.review(path, None, window, cx));
     }
 
     fn card(
@@ -317,45 +317,15 @@ impl Rail {
                 .children(count(add, "+", c.ok))
                 .children(count(del, "-", c.err))
                 .tip(path.clone())
-                .on_click(cx.listener(move |r, _, _, cx| {
-                    r.open(Page::Changes, cx);
-                    let changes = r.workspace.read(cx).changes.clone();
-                    changes.update(cx, |ch, cx| ch.open_file(path.clone(), cx));
-                }))
+                .on_click(cx.listener(move |r, _, window, cx| r.review(Some(&path), window, cx)))
                 .into_any_element()
         });
         let rows = rows.collect();
-        let sidebar = self.sidebar.clone();
-        let more = Self::see("rail-changes", "See all", c, move |_, cx| {
-            sidebar.update(cx, |s, cx| s.open_page(Page::Changes, cx))
+        let me = cx.entity();
+        let more = Self::see("rail-changes", "See all", c, move |window, cx| {
+            me.update(cx, |r, cx| r.review(None, window, cx))
         });
         Some(self.card(Card::Changes, "Changes", Some(more), rows, c, cx))
-    }
-
-    fn files(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
-        let explorer = self.workspace.read(cx).explorer.clone();
-        let rows = explorer
-            .read(cx)
-            .rows
-            .iter()
-            .filter(|r| r.depth == 0)
-            .take(MOST)
-            .cloned();
-        let rows = rows.collect::<Vec<_>>().into_iter().map(|row| {
-            let explorer = explorer.clone();
-            Self::file_row(format!("rail-file-{}", row.path), &row.name, row.dir, c)
-                .on_click(cx.listener(move |r, _, _, cx| {
-                    r.open(Page::Files, cx);
-                    explorer.update(cx, |e, cx| e.show_row(&row, cx));
-                }))
-                .into_any_element()
-        });
-        let rows = rows.collect();
-        let sidebar = self.sidebar.clone();
-        let more = Self::see("rail-files", "See all", c, move |_, cx| {
-            sidebar.update(cx, |s, cx| s.open_page(Page::Files, cx))
-        });
-        self.card(Card::Files, "Files", Some(more), rows, c, cx)
     }
 
     fn terminal(&self, c: &Colors, cx: &mut Context<Self>) -> Div {
@@ -397,7 +367,6 @@ impl Render for Rail {
         let cards = [
             Some(self.card(Card::Properties, "Properties", None, properties, &c, cx)),
             self.changes(&c, cx),
-            Some(self.files(&c, cx)),
             Some(self.terminal(&c, cx)),
         ];
         div()

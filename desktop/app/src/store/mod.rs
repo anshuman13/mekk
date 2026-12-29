@@ -95,11 +95,12 @@ pub struct Store {
 
 impl EventEmitter<Changed> for Store {}
 
-// The open chat's agent shows the user a file, at a line when it named one.
+// A file of the open chat to show, at a line when one is named. `asked` when you pressed it, else the agent opened it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShowFile {
     pub path: String,
     pub line: Option<usize>,
+    pub asked: bool,
 }
 
 impl EventEmitter<ShowFile> for Store {}
@@ -230,7 +231,8 @@ impl Store {
                 ServerMessage::OpenFile { path, line } => {
                     if self.chats.settled {
                         let line = line.filter(|l| *l > 0).map(|l| l as usize);
-                        cx.emit(ShowFile { path, line });
+                        let asked = false;
+                        cx.emit(ShowFile { path, line, asked });
                     }
                     return;
                 }
@@ -441,9 +443,13 @@ impl Store {
         }
     }
 
-    // Shows a file as when the chat's agent opens it.
+    // Shows a file you pressed.
     pub fn show_file(&self, path: String, cx: &mut Context<Self>) {
-        cx.emit(ShowFile { path, line: None });
+        cx.emit(ShowFile {
+            path,
+            line: None,
+            asked: true,
+        });
     }
 
     pub fn show_range(&self, from: String, to: String, cx: &mut Context<Self>) {

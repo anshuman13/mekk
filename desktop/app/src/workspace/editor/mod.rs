@@ -1191,6 +1191,28 @@ impl Editor {
         cx.notify();
     }
 
+    // Shows what changed in the open file, or the file, and leaves the keys where they are.
+    pub fn show_changes(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let g = self.focused;
+        if self.groups[g].diff.is_some() == on {
+            return;
+        }
+        self.groups[g].diff = on.then_some(DiffMode::Inline);
+        self.diff_at[g] = None;
+        self.show_views(window, cx);
+        cx.notify();
+    }
+
+    pub fn compares(&self) -> bool {
+        self.groups[self.focused].diff.is_some()
+    }
+
+    // A picture and what is no text have no lines to compare.
+    pub fn can_compare(&self, path: &str) -> bool {
+        let plain = |d: &Doc| d.binary || d.picture || d.error.is_some();
+        self.docs.get(path).is_some_and(|d| !plain(d))
+    }
+
     // The rows of the focused group's diff that start a change block.
     fn diff_blocks(&self, cx: &App) -> Vec<usize> {
         let tabs = &self.groups[self.focused];

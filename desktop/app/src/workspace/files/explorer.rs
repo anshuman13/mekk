@@ -11,12 +11,14 @@ use gpui_kit::component::Sizable;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use tilework_gpui::{Button, Modal};
+use tilework_gpui::{Button, Choices, Modal};
 
 use super::{
     FilesShown, OpenFile, PreviewFile, TREE, TreeRow, best_matches, changed_rows, fetch, join, moved_path, page,
     parent_of, tree_rows,
 };
+use crate::diff::counts;
+use crate::hub::board::bar::bar_row;
 use crate::net::{Api, GraphCommit, NO_ANSWER, NO_SERVER, TreeEntry};
 use crate::settings::prefs::Prefs;
 use crate::theme::press::on;
@@ -58,6 +60,9 @@ pub struct Explorer {
     // The project's folder, by which the choice of files is kept.
     project: String,
     files_shown: FilesShown,
+    // The review shows the changed files in one list, or all, whatever the page Files shows.
+    review: Option<FilesShown>,
+    reviewed: Vec<Reviewed>,
     pub focus: FocusHandle,
     changed: HashMap<String, String>,
     // The open files with text that is not saved.
@@ -117,6 +122,23 @@ pub struct ShowCommit {
 
 impl EventEmitter<ShowCommit> for Explorer {}
 
+// A changed file as the review lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reviewed {
+    pub path: String,
+    pub lines: (usize, usize),
+}
+
+fn review_rows(files: &[Reviewed]) -> Vec<TreeRow> {
+    let row = |f: &Reviewed| TreeRow {
+        path: f.path.clone(),
+        name: f.path.rsplit('/').next().unwrap_or(&f.path).to_owned(),
+        dir: false,
+        depth: 0,
+    };
+    files.iter().map(row).collect()
+}
+
 impl Explorer {
     pub fn new(api: Api, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| InputState::new(window, cx));
@@ -150,6 +172,8 @@ impl Explorer {
             cwd: String::new(),
             project: String::new(),
             files_shown: FilesShown::default(),
+            review: None,
+            reviewed: vec![],
             focus: cx.focus_handle(),
             changed: HashMap::new(),
             unsaved: HashSet::new(),
@@ -369,6 +393,32 @@ impl Explorer {
         self.relist(cx);
     }
 
+    pub fn reviews(&self) -> bool {
+        self.review.is_some()
+    }
+
+    fn showing(&self) -> FilesShown {
+        self.review.unwrap_or(self.files_shown)
+    }
+
+    pub fn review_all(&mut self, all: bool, cx: &mut Context<Self>) {
+        self.review = Some(if all { FilesShown::Every } else { FilesShown::Changed });
+        self.relist(cx);
+    }
+
+    pub fn leave_review(&mut self, cx: &mut Context<Self>) {
+        if self.review.take().is_some() {
+            self.relist(cx);
+        }
+    }
+
+    pub fn set_reviewed(&mut self, files: Vec<Reviewed>, cx: &mut Context<Self>) {
+        if self.reviewed != files {
+            self.reviewed = files;
+            self.relist(cx);
+        }
+    }
+
     fn collapse_all(&mut self, cx: &mut Context<Self>) {
         self.expanded.clear();
         self.relist(cx);
@@ -462,7 +512,8 @@ impl Explorer {
     }
 
     fn relist(&mut self, cx: &mut Context<Self>) {
-        let (rows, missing) = match self.files_shown {
+        let (rows, missing) = match self.showing() {
+            FilesShown::Changed if self.review.is_some() => (review_rows(&self.reviewed), vec![]),
             FilesShown::Changed => (changed_rows(&self.changed), vec![]),
             shown => tree_rows(&self.dirs, &self.expanded, shown == FilesShown::Ignored),
         };
@@ -493,7 +544,7 @@ impl Explorer {
     fn click(&mut self, row: &TreeRow, preview: bool, cx: &mut Context<Self>) {
         self.selected = Some(row.path.clone());
         self.confirm_delete = false;
-        if row.dir && self.files_shown == FilesShown::Changed {
+        if row.dir && self.showing() == FilesShown::Changed {
             // Its folders are always open.
             cx.notify();
         } else if row.dir {
@@ -681,6 +732,14 @@ impl Explorer {
     // Files or Search, and at their end which files show and what can be made.
     fn bar(&self, cx: &Context<Self>) -> Div {
         let me = cx.entity();
+        if self.review.is_some() {
+            let at = usize::from(self.showing() != FilesShown::Changed);
+            let pick = Choices::pills("review-files", "Which files", ["Changed", "All files"], at);
+            return bar_row().child(pick.on_pick(move |i, _, cx| {
+                let all = *i == 1;
+                me.update(cx, |e, cx| e.review_all(all, cx));
+            }));
+        }
         let shown = FilesShown::ALL.map(|shown| {
             let me = me.clone();
             Entry::new(shown.label(), "", move |_, cx| {
@@ -737,7 +796,7 @@ impl Explorer {
             return div().into_any_element();
         };
         let picked = self.selected.as_deref() == Some(row.path.as_str());
-        let open = self.files_shown == FilesShown::Changed || self.expanded.contains(&row.path);
+        let open = self.showing() == FilesShown::Changed || self.expanded.contains(&row.path);
         let color = match self.changed.get(&row.path).map(String::as_str) {
             Some("?" | "A" | "U") => c.ok,
             Some("D") => c.err,
@@ -745,7 +804,11 @@ impl Explorer {
             None => c.fg,
         };
         // Where a file that was found is.
-        let folder = self.found.is_some().then(|| parent_of(&row.path).to_owned());
+        let listed = self.review.is_some() && self.showing() == FilesShown::Changed && self.found.is_none();
+        let twice = listed && self.rows.iter().filter(|r| r.name == row.name).count() > 1;
+        let folder = (self.found.is_some() || twice).then(|| parent_of(&row.path).to_owned());
+        let lines = self.reviewed.iter().find(|f| listed && f.path == row.path);
+        let lines = lines.map(|f| f.lines);
         let (hover, clicked) = (c.list_hover, row.clone());
         let line = tree_line(ElementId::Name(row.path.clone().into()), row.depth)
             .cursor_pointer()
@@ -766,6 +829,7 @@ impl Explorer {
                     .text_color(c.fg_muted)
                     .child(f)
             }))
+            .when(lines.is_some() && !twice, |d| d.child(div().flex_1()))
             .children(self.unsaved.contains(&row.path).then(|| {
                 div()
                     .id("not-saved")
@@ -773,6 +837,7 @@ impl Explorer {
                     .aria_label("Not saved")
                     .child(kit::icon("circle-filled", tokens::ICON_SMALL, c.fg_muted))
             }))
+            .children(lines.map(|(add, del)| counts(add, del, c)))
             .on_click(cx.listener(move |e, ev: &ClickEvent, window, cx| {
                 e.focus.focus(window, cx);
                 e.click(&clicked, ev.click_count() < 2, cx);
@@ -915,7 +980,7 @@ impl Render for Explorer {
         };
         let nothing = if self.found.as_ref().is_some_and(Vec::is_empty) {
             Some(line("No files match"))
-        } else if self.found.is_none() && self.files_shown == FilesShown::Changed && self.rows.is_empty() {
+        } else if self.found.is_none() && self.showing() == FilesShown::Changed && self.rows.is_empty() {
             Some(line("Nothing has changed"))
         } else {
             None

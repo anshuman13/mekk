@@ -58,6 +58,9 @@ pub struct Prefs {
     pub files_width: f32,
     // The Outline and the commits show beside an open file.
     pub files_side: bool,
+    // How wide the files and the session are in the review.
+    pub review_list: f32,
+    pub review_chat: f32,
 }
 
 impl Default for Prefs {
@@ -80,6 +83,8 @@ impl Default for Prefs {
             files_hidden: false,
             files_width: 300.,
             files_side: false,
+            review_list: 236.,
+            review_chat: 410.,
         }
     }
 }

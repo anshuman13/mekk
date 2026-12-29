@@ -107,8 +107,15 @@ impl Editor {
         ]
     }
 
+    // The same for the one menu the review has; none while the file itself shows.
+    pub fn change_entries(&self, cx: &Context<Self>) -> Vec<Entry> {
+        let mode = self.groups[self.focused].diff;
+        mode.map_or_else(Vec::new, |m| self.change_menu(m == DiffMode::Split, cx))
+    }
+
     // At the right of the head, for the file of the group with the keys.
-    pub fn tools(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    // The review has its own way between the changes and the file.
+    pub fn tools(&self, review: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let c = Theme::of(cx).c;
         let g = self.focused;
         let Some(path) = self.groups[g].shown().map(str::to_owned) else {
@@ -144,11 +151,14 @@ impl Editor {
         }
         let (add, del) = doc.counts;
         if let Some(mode) = diff {
-            out.push(menu::more("change-more", self.change_menu(mode == DiffMode::Split, cx)).into_any_element());
-            let back = Button::new("file-back", "Back to the file").round();
-            let back = back.on_click(cx.listener(|e, _, window, cx| e.set_diff(None, window, cx)));
-            out.push(back.into_any_element());
-        } else if !plain && add + del > 0 {
+            if !review {
+                let entries = self.change_menu(mode == DiffMode::Split, cx);
+                out.push(menu::more("change-more", entries).into_any_element());
+                let back = Button::new("file-back", "Back to the file").round();
+                let back = back.on_click(cx.listener(|e, _, window, cx| e.set_diff(None, window, cx)));
+                out.push(back.into_any_element());
+            }
+        } else if !review && !plain && add + del > 0 {
             let hover = c.list_hover;
             let show = div()
                 .id("file-diff")

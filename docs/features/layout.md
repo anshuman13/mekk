@@ -29,8 +29,10 @@ footer has the way to the chat, and Mordin's pages have his box in the page inst
   page or closes it. On Mordin's pages stands [his box](hub.md#mordins-conversation-on-the-desktop). ⌘F, Page Up, Page Down, End and the answer keys go to the
   chat while it has the keys, else to the page
 - **Session page** (`shell/rail.rs`): the header has the project and the session's name. At the right, with 900px or more, stand cards for its
-  properties (what it does, its folder and its branch, named without a leading `chat/` and the number at its end), its changes, its files and its
+  properties (what it does, its folder and its branch, named without a leading `chat/` and the number at its end), its changes and its
   terminal. Each folds, and the button over them hides them all
+- **Review** (`shell/dock.rs`, `workspace/files/review.rs`): the session at the right of its files, under the session's header. A file under Changes, See all there
+  and a file card in the session open it ([editor.md](editor.md#review)). It stays in the tab of the session
 - **A page's own list** (Files, Changes, Pull requests) stands at its left. That of Files can be hidden and made wider ([editor.md](editor.md))
 - **Row menu** (the ··· button that takes the sign's place while you point at a chat in Sessions, or a right-click,
   `sidebar/row_menu.rs`): Rename, Pin, Mute and Archive, the same words in the same order as on the phone
