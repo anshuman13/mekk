@@ -10,7 +10,7 @@
 // After a push the form of a new pull request can take the place of all this: ⌘Enter opens it and Escape cancels.
 mod amend;
 mod beside;
-mod changed;
+pub(super) mod changed;
 mod clash;
 mod commit;
 pub mod copies;
@@ -43,7 +43,7 @@ use serde_json::json;
 use super::editor::{NextChange, PreviousChange};
 use super::files::{OpenFile, fetch};
 use crate::hub::setup::Setup;
-use crate::net::{Api, Clash, ConflictSide, GitNext, GitStatus, NetResult, Picked, Undone};
+use crate::net::{Api, Clash, ConflictSide, GitNext, GitStatus, NetResult, Picked, RecentCommit, Undone};
 use crate::page_text::PageText;
 use crate::shell::wake::Every;
 use crate::theme::in_view::Reveal;
@@ -1025,6 +1025,11 @@ impl Changes {
     // The lines a file gained and lost.
     pub fn lines_of(&self, path: &str) -> (usize, usize) {
         self.lines.get(path).copied().unwrap_or_default()
+    }
+
+    // The commits of the branch, else its latest.
+    pub fn recent(&self) -> &[RecentCommit] {
+        self.next.as_ref().map_or(&[], |n| &n.recent)
     }
 
     // As a click on its row.

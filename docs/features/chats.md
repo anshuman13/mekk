@@ -99,7 +99,8 @@ In both apps the call shows in the transcript as "Looked at" and the page's name
 - **The box** has the model, the permission, a plus (Files…, a file of the project, another session, a command), the
   microphone and Send, which is Stop while it works and nothing is written
 - **The cards at the right** (`shell/rail.rs`): Properties with what the session is doing (Finished or Stopped at rest), its
-  folder and branch, then Changes and Terminal. A file under Changes opens the [review](editor.md#review). One button hides them
+  folder and branch, then Changes and Terminal. Changes lists the files that are not committed,
+  or the latest 3 commits when there are none. A file or commit there opens the [review](editor.md#review). One button hides them
 - **Empty chat**: the box in the middle of the page with the project's name over it
 - **Header**: the project, which leads to its sessions, the title, a star that pins the session and its menu: New session, Find,
   Float (the session over Files), Rename, Pin, Mute, Work of this session, Review changes and Archive. The title on one line, in full in its tooltip, the [branch](#a-worktree-per-chat) at its right, and for a chat started from another one a back arrow with

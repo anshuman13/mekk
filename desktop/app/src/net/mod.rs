@@ -22,9 +22,10 @@ pub use api::{
 };
 pub use files::{FileText, Places, Saved, SearchHit, SearchQuery, SearchReply, SketchFile, TreeEntry};
 pub use git::{
-    BlameCommit, BlameHunk, Clash, Compared, ConflictFile, ConflictKind, ConflictPart, ConflictSide, ConflictState,
-    CopyFile, CopyKind, CopyPage, CopyState, CopyText, DiffFile, GitBlame, GitFile, GitNext, GitPush, GitRevFile,
-    GitStatus, GraphCommit, GraphPage, KeptCopy, OpenedPull, Picked, PullText, UndoReply, Undone, UnpushedCommit,
+    BlameCommit, BlameHunk, Clash, CommitFile, Compared, ConflictFile, ConflictKind, ConflictPart, ConflictSide,
+    ConflictState, CopyFile, CopyKind, CopyPage, CopyState, CopyText, DiffFile, GitBlame, GitFile, GitNext, GitPush,
+    GitRevFile, GitStatus, GraphCommit, GraphPage, KeptCopy, OpenedPull, Picked, PullText, RecentCommit, UndoReply,
+    Undone, UnpushedCommit,
 };
 pub use language::{
     TsCompletion, TsDetails, TsDiagnostic, TsEdit, TsInfo, TsReply, TsSignature, TsSpan, TsSymbol, has_language,

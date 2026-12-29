@@ -123,6 +123,13 @@ pub struct UnpushedCommit {
     pub files: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct RecentCommit {
+    pub hash: String,
+    pub subject: String,
+    pub at: f64,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct GitNext {
@@ -133,6 +140,8 @@ pub struct GitNext {
     pub unpushed: usize,
     // The newest of them.
     pub commits: Vec<UnpushedCommit>,
+    // What the branch has over the default one, else its latest commits.
+    pub recent: Vec<RecentCommit>,
     pub push: Option<GitPush>,
 }
 

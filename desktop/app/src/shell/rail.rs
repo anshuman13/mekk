@@ -14,6 +14,7 @@ use crate::theme::kit::Tip as _;
 use crate::theme::{Colors, Theme, file_icon, kit, tokens};
 use crate::time::now_ms;
 use crate::workspace::Workspace;
+use crate::workspace::changes::history::made;
 
 pub const W: Pixels = px(396.);
 // With less than this the chat keeps the whole page.
@@ -22,6 +23,7 @@ const PROPERTY_H: Pixels = px(36.);
 const LABEL_W: Pixels = px(95.);
 // How many files a card lists, and lines of the terminal.
 const MOST: usize = 8;
+const COMMITS: usize = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
@@ -148,6 +150,11 @@ impl Rail {
         self.workspace.update(cx, |w, cx| w.review(path, None, window, cx));
     }
 
+    fn review_commit(&self, hash: &str, cx: &mut App) {
+        self.sidebar.update(cx, |s, cx| s.open_page(Page::Review, cx));
+        self.workspace.update(cx, |w, cx| w.review_commit(hash, cx));
+    }
+
     fn card(
         &self,
         card: Card,
@@ -206,7 +213,7 @@ impl Rail {
             .into_any_element()
     }
 
-    fn file_row(id: String, name: &str, dir: bool, c: &Colors) -> Stateful<Div> {
+    fn row(id: String, icon: impl IntoElement, name: &str, c: &Colors) -> Stateful<Div> {
         let hover = c.list_hover;
         div()
             .id(SharedString::from(id))
@@ -219,7 +226,7 @@ impl Rail {
             .rounded(tokens::R_CONTROL)
             .cursor_pointer()
             .hover(move |d| d.bg(hover))
-            .child(file_icon::icon(name, dir, false))
+            .child(icon)
             .child(div().flex_1().min_w_0().truncate().child(name.to_owned()))
     }
 
@@ -299,13 +306,28 @@ impl Rail {
         rows
     }
 
+    // The files that are not committed, else the latest commits.
     fn changes(&self, c: &Colors, cx: &mut Context<Self>) -> Option<Div> {
         let changes = self.workspace.read(cx).changes.clone();
         let read = changes.read(cx);
         let files = read.status.as_ref().map(|s| s.files.clone()).unwrap_or_default();
-        if files.is_empty() {
+        let commits = match files.is_empty() {
+            true => read.recent().iter().take(COMMITS).cloned().collect(),
+            false => vec![],
+        };
+        if files.is_empty() && commits.is_empty() {
             return None;
         }
+        let commits = commits.into_iter().map(|commit| {
+            let at = made(commit.at as i64, now_ms());
+            let icon = kit::icon("git-commit", tokens::ICON, c.fg_muted).flex_none();
+            Self::row(format!("rail-commit-{}", commit.hash), icon, &commit.subject, c)
+                .child(div().flex_none().text_color(c.fg_muted).child(at))
+                .tip(commit.subject)
+                .on_click(cx.listener(move |r, _, _, cx| r.review_commit(&commit.hash, cx)))
+                .into_any_element()
+        });
+        let commits: Vec<_> = commits.collect();
         let rows = files.iter().take(MOST).map(|f| {
             let (add, del) = read.lines_of(&f.path);
             let name = f.path.rsplit('/').next().unwrap_or(&f.path);
@@ -313,14 +335,19 @@ impl Rail {
                 (n > 0).then(|| div().text_color(color).child(format!("{sign}{n}")))
             };
             let path = f.path.clone();
-            Self::file_row(format!("rail-change-{path}"), name, false, c)
-                .children(count(add, "+", c.ok))
-                .children(count(del, "-", c.err))
-                .tip(path.clone())
-                .on_click(cx.listener(move |r, _, window, cx| r.review(Some(&path), window, cx)))
-                .into_any_element()
+            Self::row(
+                format!("rail-change-{path}"),
+                file_icon::icon(name, false, false),
+                name,
+                c,
+            )
+            .children(count(add, "+", c.ok))
+            .children(count(del, "-", c.err))
+            .tip(path.clone())
+            .on_click(cx.listener(move |r, _, window, cx| r.review(Some(&path), window, cx)))
+            .into_any_element()
         });
-        let rows = rows.collect();
+        let rows = rows.chain(commits).collect();
         let me = cx.entity();
         let more = Self::see("rail-changes", "See all", c, move |window, cx| {
             me.update(cx, |r, cx| r.review(None, window, cx))

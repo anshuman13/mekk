@@ -44,6 +44,9 @@ The files of a session with the session at the right (`files/review.rs`), to rea
 
 - The list has Changed, each file once with its lines gained and lost, and All files, the tree. A file card that did not change
   opens with All files. The choice does not change what the page Files shows
+- Under the files that are not committed come the commits of the branch that the default branch does not have, or its latest 10 when
+  there are none (`files/past.rs`; the server sends them as `recent` of `/api/git/next`). A commit unfolds to its files, and
+  a file shows what that commit changed; File shows it as it is now. With everything committed the review opens on the newest commit
 - Changes shows what changed in the file, and File the whole file with its change bars. The next file opens the same way until you
   pick the other. A file without changes, and one opened at a line, shows whole
 - The button before the path hides the list, which is also away when the file would get under 360px. Both edges can be dragged and are kept

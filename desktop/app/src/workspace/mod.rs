@@ -23,7 +23,10 @@ use changes::copies::{CloseCopies, Copies, CopyGone};
 use changes::history::{CloseHistory, History};
 use changes::{Changes, Leads, OpenDiff, ShowCopies, ShowHistory, Wrote};
 use editor::{Editor, GitChanged, Shut};
-use files::{Explorer, Moved, OpenFile, PreviewFile, Search, ShowCommit, Side, Switcher, search::FilesChanged};
+use files::review::PastFile;
+use files::{
+    Explorer, Moved, OpenFile, OpenPast, PreviewFile, Search, ShowCommit, Side, Switcher, search::FilesChanged,
+};
 use std::path::PathBuf;
 use terminal::Terminal;
 
@@ -67,6 +70,8 @@ pub struct Workspace {
     whole: bool,
     // It opens the first changed file once they are read.
     begins: bool,
+    // What a commit changed in a file, in place of a file as it is now.
+    past: Option<PastFile>,
     pub room: Pixels,
     // No file is open.
     empty: bool,
@@ -128,6 +133,7 @@ impl Workspace {
             cx.subscribe_in(&explorer, window, |w, _, ev: &PreviewFile, window, cx| {
                 w.preview(ev, window, cx)
             }),
+            cx.subscribe(&explorer, |w, _, ev: &OpenPast, cx| w.show_past(&ev.hash, &ev.file, cx)),
             cx.subscribe_in(&search, window, |w, _, ev: &PreviewFile, window, cx| {
                 w.preview(ev, window, cx)
             }),
@@ -245,8 +251,7 @@ impl Workspace {
                     if w.begins && changes.read(cx).status.is_some() {
                         w.review(None, None, window, cx);
                     }
-                    let files = w.changed_files(cx);
-                    w.explorer.update(cx, |e, cx| e.set_reviewed(files, cx));
+                    w.list_review(cx);
                     cx.notify();
                 }
                 if w.peek_waits && changes.read(cx).status.is_some() {
@@ -290,6 +295,7 @@ impl Workspace {
             main: Main::Editor,
             whole: false,
             begins: false,
+            past: None,
             room: px(0.),
             empty: true,
             focus: cx.focus_handle(),
@@ -303,6 +309,7 @@ impl Workspace {
     // What a chat reads of it: what the main area shows, then the list beside it.
     pub fn page_text(&self, cx: &App) -> PageText {
         let page = match self.main {
+            Main::Editor if self.pane == Pane::Review && self.past.is_some() => self.past_text(),
             Main::Editor => self.editor.read(cx).page_text(cx),
             Main::History => self.history.read(cx).page_text(),
             Main::Copies => self.copies.read(cx).page_text(),
@@ -419,6 +426,7 @@ impl Workspace {
             return;
         }
         self.chat = id.clone();
+        self.past = None;
         let name = cwd.rsplit('/').next().unwrap_or_default().to_owned();
         self.changes.update(cx, |c, _| c.folder.clone_from(&name));
         self.history.update(cx, |h, _| h.folder.clone_from(&name));
@@ -471,7 +479,8 @@ impl Workspace {
     }
 
     // Said before the editor shows the file, so the window can give it a tab of its own first.
-    fn opening(&self, path: &str, cx: &mut Context<Self>) {
+    fn opening(&mut self, path: &str, cx: &mut Context<Self>) {
+        self.leave_past(cx);
         let editor = self.editor.read(cx);
         let apart = editor.shown() != Some(path) && editor.keeps_shown();
         cx.emit(Opening {
@@ -570,9 +579,8 @@ impl Workspace {
         }
         self.pane = pane;
         if pane == Pane::Review {
-            let files = self.changed_files(cx);
+            self.list_review(cx);
             self.explorer.update(cx, |e, cx| {
-                e.set_reviewed(files, cx);
                 if !e.reviews() {
                     e.review_all(false, cx);
                 }

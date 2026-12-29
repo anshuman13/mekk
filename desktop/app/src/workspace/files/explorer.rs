@@ -13,6 +13,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tilework_gpui::{Button, Choices, Modal};
 
+use super::past::Past;
 use super::{
     FilesShown, OpenFile, PreviewFile, TREE, TreeRow, best_matches, changed_rows, fetch, join, moved_path, page,
     parent_of, tree_rows,
@@ -38,8 +39,8 @@ enum Edit {
 }
 
 pub struct Explorer {
-    api: Api,
-    chat: String,
+    pub(super) api: Api,
+    pub(super) chat: String,
     dirs: HashMap<String, Vec<TreeEntry>>,
     expanded: HashSet<String>,
     loading: HashSet<String>,
@@ -61,7 +62,8 @@ pub struct Explorer {
     project: String,
     files_shown: FilesShown,
     // The review shows the changed files in one list, or all, whatever the page Files shows.
-    review: Option<FilesShown>,
+    pub(super) review: Option<FilesShown>,
+    pub(super) past: Past,
     reviewed: Vec<Reviewed>,
     pub focus: FocusHandle,
     changed: HashMap<String, String>,
@@ -69,12 +71,12 @@ pub struct Explorer {
     pub unsaved: HashSet<String>,
     // The words of the field over the tree, and the files that have them once they are found.
     find: Entity<InputState>,
-    found: Option<Vec<TreeRow>>,
+    pub(super) found: Option<Vec<TreeRow>>,
     // Every file of the folder, read when the field is used or no file is open.
     files: Option<Arc<Vec<String>>>,
     finding: Option<Task<()>>,
     // The shown file's row is scrolled to once its folders are listed.
-    reveal: bool,
+    pub(super) reveal: bool,
     scroll: UniformListScrollHandle,
     _subs: [Subscription; 2],
 }
@@ -173,6 +175,7 @@ impl Explorer {
             project: String::new(),
             files_shown: FilesShown::default(),
             review: None,
+            past: Past::default(),
             reviewed: vec![],
             focus: cx.focus_handle(),
             changed: HashMap::new(),
@@ -321,6 +324,13 @@ impl Explorer {
         }
         let k = &ev.keystroke;
         let plain = !k.modifiers.modified();
+        if plain && self.lists_past() && self.past_key(&k.key, cx) {
+            return cx.stop_propagation();
+        }
+        // The other keys act on a file of the folder, which a row of a commit is not.
+        if self.picks_past() {
+            return;
+        }
         match k.key.as_str() {
             "up" if plain => self.step(false, cx),
             "down" if plain => self.step(true, cx),
@@ -438,6 +448,7 @@ impl Explorer {
         self.found = None;
         self.finding = None;
         self.changed.clear();
+        self.past = Past::default();
         self.relist(cx);
         self.load_git(cx);
     }
@@ -511,18 +522,17 @@ impl Explorer {
         }
     }
 
-    fn relist(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn relist(&mut self, cx: &mut Context<Self>) {
         let (rows, missing) = match self.showing() {
             FilesShown::Changed if self.review.is_some() => (review_rows(&self.reviewed), vec![]),
             FilesShown::Changed => (changed_rows(&self.changed), vec![]),
             shown => tree_rows(&self.dirs, &self.expanded, shown == FilesShown::Ignored),
         };
         self.rows = rows;
+        let past = self.lists_past().then(|| self.list_past());
+        let of_path = |s: &String| self.listed().iter().position(|r| &r.path == s);
         if self.reveal
-            && let Some(i) = self
-                .selected
-                .as_ref()
-                .and_then(|s| self.listed().iter().position(|r| &r.path == s))
+            && let Some(i) = past.unwrap_or_else(|| self.selected.as_ref().and_then(of_path))
         {
             self.reveal = false;
             self.scroll.scroll_to_item(i, ScrollStrategy::Nearest);
@@ -544,6 +554,7 @@ impl Explorer {
     fn click(&mut self, row: &TreeRow, preview: bool, cx: &mut Context<Self>) {
         self.selected = Some(row.path.clone());
         self.confirm_delete = false;
+        self.leave_commit(cx);
         if row.dir && self.showing() == FilesShown::Changed {
             // Its folders are always open.
             cx.notify();
@@ -596,6 +607,9 @@ impl Explorer {
         // The new row stands in the tree.
         self.find.update(cx, |f, cx| f.set_value("", window, cx));
         self.found = None;
+        if self.lists_past() {
+            self.review_all(true, cx);
+        }
         if !parent.is_empty() {
             self.expanded.insert(parent.clone());
             self.relist(cx);
@@ -791,11 +805,11 @@ impl Explorer {
             .into_any_element()
     }
 
-    fn row(&self, i: usize, keys: bool, c: &Colors, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn row(&self, i: usize, keys: bool, c: &Colors, cx: &Context<Self>) -> AnyElement {
         let Some(row) = self.listed().get(i) else {
             return div().into_any_element();
         };
-        let picked = self.selected.as_deref() == Some(row.path.as_str());
+        let picked = self.selected.as_deref() == Some(row.path.as_str()) && !self.picks_past();
         let open = self.showing() == FilesShown::Changed || self.expanded.contains(&row.path);
         let color = match self.changed.get(&row.path).map(String::as_str) {
             Some("?" | "A" | "U") => c.ok,
@@ -884,11 +898,16 @@ impl Explorer {
             }
             _ => None,
         };
-        let count = self.listed().len() + usize::from(new.is_some());
+        let past = self.lists_past();
+        let count = match past {
+            true => self.past_count(),
+            false => self.listed().len() + usize::from(new.is_some()),
+        };
         let rows = cx.processor(move |e, range: std::ops::Range<usize>, _, cx| {
             let c = Theme::of(cx).c;
             range
                 .map(|i| match new {
+                    _ if past => e.past_row(i, keys, &c, cx),
                     Some((at, depth, dir)) if i == at => {
                         let row = e.new_row(depth, dir, &c, cx);
                         div().px(tokens::SPACE_8).child(row).into_any_element()
@@ -941,7 +960,7 @@ impl Explorer {
 }
 
 // A row of the tree, `depth` folders deep.
-fn tree_line(id: impl Into<ElementId>, depth: usize) -> Stateful<Div> {
+pub(super) fn tree_line(id: impl Into<ElementId>, depth: usize) -> Stateful<Div> {
     div()
         .id(id)
         .flex()
@@ -958,7 +977,7 @@ fn tree_line(id: impl Into<ElementId>, depth: usize) -> Stateful<Div> {
 }
 
 // The arrow of a folder. A file keeps its room.
-fn arrow(open: Option<bool>, c: &Colors) -> Div {
+pub(super) fn arrow(open: Option<bool>, c: &Colors) -> Div {
     let icon = open.map(|open| if open { "fold-open" } else { "fold-shut" });
     div()
         .flex()
@@ -980,7 +999,11 @@ impl Render for Explorer {
         };
         let nothing = if self.found.as_ref().is_some_and(Vec::is_empty) {
             Some(line("No files match"))
-        } else if self.found.is_none() && self.showing() == FilesShown::Changed && self.rows.is_empty() {
+        } else if self.found.is_none()
+            && self.showing() == FilesShown::Changed
+            && self.rows.is_empty()
+            && !(self.lists_past() && self.past_count() > 0)
+        {
             Some(line("Nothing has changed"))
         } else {
             None

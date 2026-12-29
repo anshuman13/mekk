@@ -66,7 +66,7 @@ pub(super) fn list(scroll: &ScrollHandle, c: &Colors) -> Stateful<Div> {
         .border_color(c.border)
 }
 
-pub(super) fn no_diff(
+pub(in crate::workspace) fn no_diff(
     path: &str,
     why: &str,
     retry: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -80,14 +80,14 @@ pub(super) fn no_diff(
         .into_any_element()
 }
 
-pub(super) fn loading(reads: u64) -> AnyElement {
+pub(in crate::workspace) fn loading(reads: u64) -> AnyElement {
     div()
         .p(tokens::SPACE_8)
         .child(kit::loading(("diff-loading", reads as usize), 3))
         .into_any_element()
 }
 
-pub(super) fn says(text: &'static str, c: &Colors) -> AnyElement {
+pub(in crate::workspace) fn says(text: &'static str, c: &Colors) -> AnyElement {
     div()
         .px(tokens::SPACE_16)
         .py(tokens::SPACE_12)
@@ -96,7 +96,7 @@ pub(super) fn says(text: &'static str, c: &Colors) -> AnyElement {
         .into_any_element()
 }
 
-pub(super) struct Texts<'a> {
+pub(in crate::workspace) struct Texts<'a> {
     pub id: &'static str,
     pub path: &'a str,
     pub old: &'a str,
@@ -105,7 +105,7 @@ pub(super) struct Texts<'a> {
 }
 
 impl Texts<'_> {
-    pub(super) fn diff(self, pane: &DiffPane, wide: &ScrollHandle, c: &Colors, cx: &App) -> AnyElement {
+    pub(in crate::workspace) fn diff(self, pane: &DiffPane, wide: &ScrollHandle, c: &Colors, cx: &App) -> AnyElement {
         let Self {
             id,
             path,

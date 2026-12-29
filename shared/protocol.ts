@@ -1669,6 +1669,8 @@ export type GitNext = {
   unpushed: number;
   // The newest 20 of them.
   commits: UnpushedCommit[];
+  // What the branch has over the default one, newest first, else its latest commits.
+  recent?: Pick<UnpushedCommit, 'hash' | 'subject' | 'at'>[];
   push?: GitPush;
 };
 

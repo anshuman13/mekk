@@ -141,6 +141,15 @@ fn day_name(at: i64, now: i64) -> String {
     }
 }
 
+// The clock today, else the day.
+pub fn made(at: i64, now: i64) -> String {
+    if day_start(at) == day_start(now) {
+        clock(at)
+    } else {
+        day_name(at, now)
+    }
+}
+
 impl History {
     pub fn new(api: Api, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut input = |hint: &'static str| cx.new(|cx| InputState::new(window, cx).placeholder(hint));

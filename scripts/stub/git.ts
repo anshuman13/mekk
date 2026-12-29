@@ -527,6 +527,9 @@ function gitNext(): GitNext {
     const { hash, subject, at, author } = c;
     return [{ hash, subject, at, author, mine: author === people[0][0], files: c.files?.length ?? 3 }];
   });
+  const recent = (
+    repo.head === MAIN || !local.length ? log().slice(0, 10) : only(repo.head, MAIN).flatMap((h) => all.get(h) ?? [])
+  ).map(({ hash, subject, at }) => ({ hash, subject, at }));
   const old = job && job.state !== 'running' && (job.state === 'conflict' ? !repo.stopped : job.head !== repo.head);
   const { halt, ...push } = job ?? {};
   return {
@@ -535,6 +538,7 @@ function gitNext(): GitNext {
     ...(repo.stopped && { operation: 'merge' }),
     unpushed: local.length,
     commits,
+    recent,
     ...(job && !old && { push: { ...push, ...(job.state === 'done' && leads()) } as GitPush }),
   };
 }

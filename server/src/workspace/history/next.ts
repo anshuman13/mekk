@@ -3,13 +3,16 @@ import os from 'node:os';
 import path from 'node:path';
 import type { GitNext, UnpushedCommit } from '../../../../shared/protocol.js';
 import { inside } from '../../../../shared/util.js';
-import { noGit } from '../git.js';
+import { defaultBase, noGit } from '../git.js';
 import { git, writeGit } from './gitExec.js';
 import { operation } from './graph.js';
 import { denied } from './guard.js';
 import { lastPush, unpushedCount } from './push.js';
 
 const SHOWN = 20;
+// Of the branch's own commits, and of the latest when it has none.
+const OWN = 50;
+const LATEST = 10;
 
 async function unpushedCommits(cwd: string): Promise<UnpushedCommit[]> {
   const [out, email] = await Promise.all([
@@ -39,6 +42,19 @@ async function unpushedCommits(cwd: string): Promise<UnpushedCommit[]> {
     });
 }
 
+async function recentCommits(cwd: string): Promise<GitNext['recent']> {
+  const log = (max: number, range: string) =>
+    git(cwd, ['log', `--max-count=${max}`, '--format=%x1e%H%x1f%s%x1f%ct', range], [0, 128]);
+  const own = await log(OWN, `${await defaultBase(cwd)}..HEAD`);
+  return (own || (await log(LATEST, 'HEAD')))
+    .split('\x1e')
+    .slice(1)
+    .map((row) => {
+      const [hash, subject, at] = row.trim().split('\x1f');
+      return { hash, subject, at: Number(at) * 1000 };
+    });
+}
+
 export async function gitNext(cwd: string): Promise<GitNext> {
   let remotes: string;
   try {
@@ -48,8 +64,9 @@ export async function gitNext(cwd: string): Promise<GitNext> {
     throw err;
   }
   const [op, unpushed] = await Promise.all([operation(cwd), unpushedCount(cwd)]);
-  const [commits, push] = await Promise.all([
+  const [commits, recent, push] = await Promise.all([
     unpushed ? unpushedCommits(cwd) : [],
+    recentCommits(cwd),
     lastPush(cwd, unpushed, op !== undefined),
   ]);
   return {
@@ -58,6 +75,7 @@ export async function gitNext(cwd: string): Promise<GitNext> {
     ...(op && { operation: op }),
     unpushed,
     commits,
+    recent,
     ...(push && { push }),
   };
 }

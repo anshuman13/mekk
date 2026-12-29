@@ -2,7 +2,8 @@
 mod explorer;
 pub mod outline;
 mod page;
-mod review;
+mod past;
+pub mod review;
 mod rules;
 pub mod search;
 mod side;
@@ -11,6 +12,7 @@ mod switcher;
 mod tests;
 
 pub use explorer::{Act, Explorer, Moved, ShowCommit, ShowFiles};
+pub use past::OpenPast;
 pub use rules::*;
 pub use search::Search;
 pub use side::Side;
