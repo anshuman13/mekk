@@ -234,7 +234,7 @@ impl Sidebar {
     pub(super) fn note_el(&self, c: &Colors, cx: &Context<Self>) -> Option<AnyElement> {
         let note = self.note.as_ref()?;
         if let Some(id) = note.archived.clone() {
-            let undo = kit::button("chat-undo", "Undo", c).on_click(cx.listener(move |s, _, _, cx| {
+            let undo = kit::icon_button("chat-undo", "Undo", "discard", c).on_click(cx.listener(move |s, _, _, cx| {
                 s.note = None;
                 s.undo_archive(id.clone(), cx);
                 cx.notify();
