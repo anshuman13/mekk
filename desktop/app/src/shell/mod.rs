@@ -25,6 +25,7 @@ pub mod words;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use gpui_kit::component::input::Copy;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use serde_json::json;
@@ -32,6 +33,7 @@ use serde_json::json;
 use crate::chat::{self, Transcript};
 use crate::design::Design;
 use crate::design::step::ShowChat;
+use crate::diff::copy_selected;
 use crate::finance::{self, Finance};
 use crate::held::Unsaved;
 use crate::hub::Hub;
@@ -2598,6 +2600,11 @@ impl Render for Shell {
             .text_color(c.fg)
             .text_size(tokens::TEXT_BODY)
             .relative()
+            .on_action(|_: &Copy, window, cx| {
+                if !copy_selected(window, cx) {
+                    cx.propagate();
+                }
+            })
             .on_action(cx.listener(Self::focus_composer))
             .on_action(cx.listener(Self::new_sketch))
             .on_action(cx.listener(Self::go_to_file))

@@ -7,6 +7,7 @@ use std::rc::Rc;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use super::pick::{Picks, Said, Spot};
 use super::rules::{Cell, InlineRow, Line, Mark, folded, inline_changed, inline_rows, patch_rows};
 use super::view::{Code, DiffMode, Ink, line, row, tint};
 use crate::settings::prefs::Prefs;
@@ -298,6 +299,8 @@ pub struct Cards<X> {
     topped: bool,
     // By file, the lines that count as unchanged, as only their spaces are other ones.
     quiet: Vec<HashSet<usize>>,
+    // Where its lines can be selected.
+    picks: Option<Picks>,
 }
 
 impl<X> Default for Cards<X> {
@@ -309,6 +312,7 @@ impl<X> Default for Cards<X> {
             shape: Shape::default(),
             topped: false,
             quiet: vec![],
+            picks: None,
         }
     }
 }
@@ -338,6 +342,33 @@ impl<X: Clone + PartialEq> Cards<X> {
             topped: true,
             ..Self::default()
         }
+    }
+
+    // With lines that can be selected and copied, once the list is drawn through `over`.
+    pub fn picked(mut self) -> Self {
+        self.picks = Some(Picks::default());
+        self
+    }
+
+    pub fn over(&self, rows: impl IntoElement) -> AnyElement {
+        match &self.picks {
+            Some(picks) => picks.over(rows, &self.list),
+            None => rows.into_any_element(),
+        }
+    }
+
+    fn said(&self, item: &CardItem<X>) -> Said {
+        let text = |f: usize, i: usize| Some(self.files[f].rows[i].text.clone().into());
+        match item {
+            CardItem::Line(f, i) => [text(*f, *i), None],
+            CardItem::Pair(f, l, r) => [l.and_then(|i| text(*f, i)), r.and_then(|i| text(*f, i))],
+            _ => [None, None],
+        }
+    }
+
+    fn spot(&self, row: usize, side: usize) -> Option<Spot> {
+        let picks = self.picks.clone()?;
+        Some(Spot { picks, row, side })
     }
 
     pub fn set(&mut self, files: Vec<FileDiff>) {
@@ -421,6 +452,9 @@ impl<X: Clone + PartialEq> Cards<X> {
             self.list.reset(out.len());
             self.list.scroll_to(top);
             self.items = out;
+        }
+        if let Some(picks) = &self.picks {
+            picks.say(self.items.iter().map(|i| self.said(i)).collect());
         }
     }
 
@@ -557,17 +591,24 @@ impl<X: Clone + PartialEq> Cards<X> {
         self.quiet.get(f).is_some_and(|q| q.contains(&i))
     }
 
-    // One line of code with its number.
-    pub fn line(&self, f: usize, i: usize, cx: &App) -> Div {
+    // One line of code with its number, as the item `at` of the list.
+    pub fn line(&self, at: usize, f: usize, i: usize, cx: &App) -> Div {
         let ink = self.ink(f, cx);
         let r = &self.files[f].rows[i];
+        let spot = self.spot(at, 0);
         if self.is_quiet(f, i) {
-            return code_line(Mark::Same, r.new, &r.text, &ink);
+            return code_line(Mark::Same, r.new, &r.text, &ink, spot);
         }
-        code_line(r.mark, if r.mark == Mark::Del { r.old } else { r.new }, &r.text, &ink)
+        code_line(
+            r.mark,
+            if r.mark == Mark::Del { r.old } else { r.new },
+            &r.text,
+            &ink,
+            spot,
+        )
     }
 
-    fn half(&self, f: usize, i: Option<usize>, side: Mark, ink: &Ink) -> Div {
+    fn half(&self, at: usize, f: usize, i: Option<usize>, side: Mark, ink: &Ink) -> Div {
         let cell: Cell = i.map(|i| {
             let r = &self.files[f].rows[i];
             let n = if side == Mark::Del { r.old } else { r.new };
@@ -578,27 +619,38 @@ impl<X: Clone + PartialEq> Cards<X> {
         match cell {
             Some((n, text, changed)) => {
                 let mark = if changed { side } else { Mark::Same };
-                half.child(code_line_on(side, mark, Some(n), &text, ink))
+                half.child(code_line_on(
+                    side,
+                    mark,
+                    Some(n),
+                    &text,
+                    ink,
+                    self.spot(at, usize::from(side == Mark::Add)),
+                ))
             }
             None => half.bg(ink.c.background_hover),
         }
     }
 
-    pub fn pair(&self, f: usize, l: Option<usize>, r: Option<usize>, cx: &App) -> Div {
+    pub fn pair(&self, at: usize, f: usize, l: Option<usize>, r: Option<usize>, cx: &App) -> Div {
         let ink = self.ink(f, cx);
         row(&ink.c)
             .items_stretch()
-            .child(self.half(f, l, Mark::Del, &ink))
-            .child(self.half(f, r, Mark::Add, &ink).border_l_1().border_color(ink.c.border))
+            .child(self.half(at, f, l, Mark::Del, &ink))
+            .child(
+                self.half(at, f, r, Mark::Add, &ink)
+                    .border_l_1()
+                    .border_color(ink.c.border),
+            )
     }
 }
 
-fn code_line(mark: Mark, n: Option<usize>, text: &str, ink: &Ink) -> Div {
+fn code_line(mark: Mark, n: Option<usize>, text: &str, ink: &Ink, spot: Option<Spot>) -> Div {
     let side = if mark == Mark::Del { Mark::Del } else { Mark::Add };
-    code_line_on(side, mark, n, text, ink)
+    code_line_on(side, mark, n, text, ink, spot)
 }
 
-fn code_line_on(side: Mark, mark: Mark, n: Option<usize>, text: &str, ink: &Ink) -> Div {
+fn code_line_on(side: Mark, mark: Mark, n: Option<usize>, text: &str, ink: &Ink, spot: Option<Spot>) -> Div {
     let code = if side == Mark::Del { &ink.old } else { &ink.new };
     let air = CODE_AT - NUMBER_W;
     row(&ink.c)
@@ -606,7 +658,7 @@ fn code_line_on(side: Mark, mark: Mark, n: Option<usize>, text: &str, ink: &Ink)
         .when_some(tint(mark, &ink.c), |d, bg| d.bg(bg))
         .child(num(n, mark, &ink.c))
         .child(div().flex_none().w(air))
-        .child(line(text, n.unwrap_or_default(), code, ink))
+        .child(line(text, n.unwrap_or_default(), code, ink, spot))
         .pr(tokens::SPACE_12)
         .children(edge(mark, &ink.c))
 }
@@ -749,7 +801,7 @@ pub fn code_text(path: &str, text: &str, n: usize, mark: Option<Mark>, cx: &App)
                 .child(n.to_string()),
         )
         .child(div().flex_none().w(CODE_AT - NUMBER_W))
-        .child(line(text, 1, &ink.new, &ink))
+        .child(line(text, 1, &ink.new, &ink, None))
         .pr(tokens::SPACE_12)
         .children(mark.filter(|m| *m == Mark::Add).and_then(|m| edge(m, &c)))
 }

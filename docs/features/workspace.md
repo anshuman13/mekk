@@ -29,6 +29,9 @@ The phone's page is in [layout.md](layout.md#changes-on-the-phone).
   change beside the list. Its menu has Undo the changes, Show to the session, Open the file, Copy path and Leave one change out, which opens the
   editor's diff where each change is left out or put in ([editor.md](editor.md)); that is git's staging of the file, its
   tick is then half and the row says "1 of 2 changes goes in" in the place of its lines. The keys are in [keyboard.md](keyboard.md)
+- **Copy**: drag over the lines of a change and press ⌘C (`desktop/app/src/diff/pick.rs`). The copy has the code without line numbers and
+  signs, also from lines scrolled away. Side by side, it stays on the side where the drag began. A pull request has no selection, a press
+  there opens a comment
 - **Undo** puts files back to what is staged or committed and removes new ones. The server keeps a copy first
   (`server/src/workspace/undone.ts`), and without one nothing is undone and the page says why, with Retry. A line under the files then
   offers to bring them back until the next write, and that can be undone too. Undo All asks first, one file does not. A file that

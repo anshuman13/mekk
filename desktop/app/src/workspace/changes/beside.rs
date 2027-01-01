@@ -11,13 +11,23 @@ use crate::theme::{Colors, Theme, kit, nothing, tokens};
 use crate::workspace::files::{OpenFile, fetch};
 
 // What stands beside the list. The one before stays until the new one is here.
-#[derive(Default)]
 pub(super) struct Beside {
     cards: Cards<()>,
     // What it was read for, so the same is not laid out again.
     texts: Option<(String, String, String)>,
     failed: Option<(String, String)>,
     asked: u64,
+}
+
+impl Default for Beside {
+    fn default() -> Self {
+        Self {
+            cards: Cards::default().picked(),
+            texts: None,
+            failed: None,
+            asked: 0,
+        }
+    }
 }
 
 // The two texts of a file: at the last commit and on disk. Empty where it does not exist.
@@ -150,8 +160,8 @@ impl Changes {
                     .child(menu::more_small("beside-more", self.file_menu(&file.path, cx)))
                     .into_any_element()
             }
-            CardItem::Line(f, i) => cards.line(*f, *i, cx).into_any_element(),
-            CardItem::Pair(f, l, r) => cards.pair(*f, *l, *r, cx).into_any_element(),
+            CardItem::Line(f, i) => cards.line(at, *f, *i, cx).into_any_element(),
+            CardItem::Pair(f, l, r) => cards.pair(at, *f, *l, *r, cx).into_any_element(),
             CardItem::Gap(f, gap) => {
                 let (f, shown) = (*f, gap.clone());
                 gap_el(("beside-gap", at), gap, &c)
@@ -192,6 +202,6 @@ impl Changes {
             self.beside.cards.list.clone(),
             cx.processor(|ch: &mut Self, at: usize, _, cx| ch.beside_item(at, cx)),
         );
-        rows.size_full().into_any_element()
+        self.beside.cards.over(rows.size_full())
     }
 }

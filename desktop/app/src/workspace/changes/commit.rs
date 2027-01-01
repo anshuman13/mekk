@@ -199,7 +199,7 @@ impl History {
             what,
             to: None,
             message: String::new(),
-            cards: Cards::topped(),
+            cards: Cards::topped().picked(),
             loaded: false,
             first,
             unread: None,
@@ -403,8 +403,8 @@ impl History {
                     .child(menu::more_small(("commit-file", *f), self.file_menu(&file.path, cx)))
                     .into_any_element()
             }
-            CardItem::Line(f, i) => s.cards.line(*f, *i, cx).into_any_element(),
-            CardItem::Pair(f, l, r) => s.cards.pair(*f, *l, *r, cx).into_any_element(),
+            CardItem::Line(f, i) => s.cards.line(at, *f, *i, cx).into_any_element(),
+            CardItem::Pair(f, l, r) => s.cards.pair(at, *f, *l, *r, cx).into_any_element(),
             CardItem::Gap(f, gap) => {
                 let (f, shown) = (*f, gap.clone());
                 gap_el(("commit-gap", at), gap, &c)
@@ -450,6 +450,6 @@ impl History {
             s.cards.list.clone(),
             cx.processor(|h: &mut Self, at: usize, _, cx| h.card_item(at, cx)),
         );
-        div().size_full().child(rows.size_full())
+        div().size_full().child(s.cards.over(rows.size_full()))
     }
 }

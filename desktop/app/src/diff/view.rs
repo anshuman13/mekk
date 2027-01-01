@@ -13,6 +13,7 @@ use gpui_kit::component::highlighter::{HighlightTheme, SyntaxHighlighter};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use super::pick::{Picks, Said, Spot, TAB, spaced};
 use super::rules::{
     Cell, InlineRow, Line, Mark, acting_rows, folded, inline_changed, inline_rows, patch_rows, split_changed,
     split_rows,
@@ -92,13 +93,6 @@ impl Code {
     }
 }
 
-const TAB: &str = "    ";
-
-// Where a place in `text` is once its tabs are spaces.
-fn spaced(text: &str, at: usize) -> usize {
-    at + text.as_bytes()[..at].iter().filter(|b| **b == b'\t').count() * (TAB.len() - 1)
-}
-
 // What a row needs to draw itself.
 pub(super) struct Ink {
     pub c: Colors,
@@ -127,19 +121,23 @@ fn num(n: Option<usize>, c: &Colors) -> Div {
         .child(n.map(|n| n.to_string()).unwrap_or_default())
 }
 
-pub(super) fn line(text: &str, n: usize, code: &Code, ink: &Ink) -> Div {
+// With a `spot` the text can be selected.
+pub(super) fn line(text: &str, n: usize, code: &Code, ink: &Ink, spot: Option<Spot>) -> Div {
     let (theme, wrap) = (&ink.theme, ink.wrap);
     let colours = code
         .colours(n, text, theme)
         .into_iter()
         .map(|(r, style)| (spaced(text, r.start)..spaced(text, r.end), style));
     let shown = StyledText::new(text.replace('\t', TAB)).with_highlights(colours);
-    div()
+    let line = div()
         .flex_1()
         .min_w_0()
         .overflow_hidden()
-        .when(!wrap, |d| d.whitespace_nowrap())
-        .child(shown)
+        .when(!wrap, |d| d.whitespace_nowrap());
+    match spot {
+        Some(spot) => spot.hold(line, shown, text, &ink.c),
+        None => line.child(shown),
+    }
 }
 
 pub(super) fn row(c: &Colors) -> Div {
@@ -154,7 +152,7 @@ pub(super) fn row(c: &Colors) -> Div {
         .text_color(c.fg)
 }
 
-fn inline_row(r: &InlineRow, numbered: bool, ink: &Ink) -> Div {
+fn inline_row(r: &InlineRow, numbered: bool, ink: &Ink, spot: Option<Spot>) -> Div {
     let c = &ink.c;
     let (n, code) = match r.mark {
         Mark::Del => (r.old, &ink.old),
@@ -169,10 +167,10 @@ fn inline_row(r: &InlineRow, numbered: bool, ink: &Ink) -> Div {
         .when_some(tint(r.mark, c), |d, bg| d.bg(bg))
         .when(numbered, |d| d.child(num(n, c)))
         .child(div().flex_none().w(tokens::ICON_ROW).text_color(c.fg_muted).child(sign))
-        .child(line(&r.text, n.unwrap_or(0), code, ink))
+        .child(line(&r.text, n.unwrap_or(0), code, ink, spot))
 }
 
-fn half(cell: &Cell, mark: Mark, ink: &Ink) -> Div {
+fn half(cell: &Cell, mark: Mark, ink: &Ink, spot: Spot) -> Div {
     let c = &ink.c;
     let code = if mark == Mark::Del { &ink.old } else { &ink.new };
     let changed = cell.as_ref().is_some_and(|(_, _, ch)| *ch);
@@ -185,14 +183,18 @@ fn half(cell: &Cell, mark: Mark, ink: &Ink) -> Div {
         .when(changed, |d| d.when_some(tint(mark, c), |d, bg| d.bg(bg)))
         .when(cell.is_none(), |d| d.bg(c.surf_panel))
         .child(num(cell.as_ref().map(|(n, _, _)| *n), c))
-        .children(cell.as_ref().map(|(n, t, _)| line(t, *n, code, ink)))
+        .children(cell.as_ref().map(|(n, t, _)| line(t, *n, code, ink, Some(spot))))
 }
 
-fn split_row((l, r): &(Cell, Cell), ink: &Ink) -> Div {
+fn split_row((l, r): &(Cell, Cell), ink: &Ink, spot: Spot) -> Div {
+    let right = Spot {
+        side: 1,
+        ..spot.clone()
+    };
     row(&ink.c)
         .items_stretch()
-        .child(half(l, Mark::Del, ink))
-        .child(half(r, Mark::Add, ink).border_l_1().border_color(ink.c.border))
+        .child(half(l, Mark::Del, ink, spot))
+        .child(half(r, Mark::Add, ink, right).border_l_1().border_color(ink.c.border))
 }
 
 type Open = Rc<RefCell<HashSet<usize>>>;
@@ -251,6 +253,16 @@ enum Rows {
 }
 
 impl Rows {
+    // The text of a line, for a copy.
+    fn said(&self, line: &Line) -> Said {
+        let Line::Row(i) = line else { return [None, None] };
+        let text = |cell: &Cell| cell.as_ref().map(|(_, t, _)| t.clone().into());
+        match self {
+            Self::Inline(rows) => [Some(rows[*i].text.clone().into()), None],
+            Self::Split(rows) => [text(&rows[*i].0), text(&rows[*i].1)],
+        }
+    }
+
     fn lines(&self, open: &Open, told: Option<&Range<usize>>) -> Vec<Line> {
         let open = open.borrow();
         match self {
@@ -288,6 +300,7 @@ pub struct DiffPane {
     begun: Held<bool>,
     open: Open,
     list: ListState,
+    picks: Picks,
 }
 
 impl Default for DiffPane {
@@ -298,6 +311,7 @@ impl Default for DiffPane {
             begun: Held::default(),
             open: Open::default(),
             list: ListState::new(0, ListAlignment::Top, px(400.)),
+            picks: Picks::default(),
         }
     }
 }
@@ -415,7 +429,7 @@ impl Snippet {
             new: self.new.clone(),
             wrap: true,
         };
-        inline_row(&self.rows[ix], false, &ink)
+        inline_row(&self.rows[ix], false, &ink, None)
     }
 
     pub fn draw(&self, cx: &App) -> Div {
@@ -456,7 +470,7 @@ impl Patch {
             wrap: true,
         };
         match &self.rows[ix] {
-            Some(r) => inline_row(r, true, &ink),
+            Some(r) => inline_row(r, true, &ink, None),
             None => div().my(tokens::SPACE_4).h(tokens::LINE).w_full().bg(c.border),
         }
     }
@@ -547,6 +561,7 @@ fn draw(
     });
     if pane.list.item_count() != lines.len() {
         pane.lay_out(lines.len());
+        pane.picks.say(lines.iter().map(|l| rows.said(l)).collect());
     }
     if !told.is_empty() && !pane.begun.replace(true) {
         let at = lines.iter().position(|l| *l == Line::Row(told.start)).unwrap_or(0);
@@ -558,12 +573,18 @@ fn draw(
     // Under many lines the note would be out of sight.
     let over = told.len() > NOTE_UNDER;
     let noted = if over { told.start } else { told.end.saturating_sub(1) };
-    let rows = list(pane.list.clone(), move |i, _, cx| match &lines[i] {
+    let picks = pane.picks.clone();
+    let rows = list(pane.list.clone(), move |at, _, cx| match &lines[at] {
         Line::Fold(hidden) => fold_row(hidden, &open, &c),
         Line::Row(i) => {
+            let spot = Spot {
+                picks: picks.clone(),
+                row: at,
+                side: 0,
+            };
             let row = match &rows {
-                Rows::Inline(rows) => inline_row(&rows[*i], true, &ink),
-                Rows::Split(rows) => split_row(&rows[*i], &ink),
+                Rows::Inline(rows) => inline_row(&rows[*i], true, &ink, Some(spot)),
+                Rows::Split(rows) => split_row(&rows[*i], &ink, spot),
             };
             let Some(note) = note.as_ref().filter(|_| !told.is_empty()) else {
                 return marked(row, block.contains(i), &c);
@@ -579,5 +600,6 @@ fn draw(
         }
     })
     .size_full();
+    let rows = pane.picks.over(rows, &pane.list);
     div().id(id).size_full().bg(c.surf_bg).child(rows).into_any_element()
 }
