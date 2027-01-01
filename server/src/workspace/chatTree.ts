@@ -42,16 +42,13 @@ export const saveTree = (sessionId: string, tree: SavedTree) =>
 export const savedTrees = () => store.read();
 export const forgetTrees = (ids: string[]) => store.update((all) => withoutKeys(all, ids));
 
-// Mekk's own repo is left out for now: only its main checkout may compile Rust (a card on the board has the review).
-const MEKK = path.resolve(import.meta.dir, '../../..');
-
 // The main checkout cwd is in, when chats there get a worktree: not for a linked worktree or a repo without a commit.
-export async function treeRepo(cwd: string, mekk = MEKK) {
+export async function treeRepo(cwd: string) {
   try {
     const real = realpathSync(cwd);
     const repo = await mainCheckout(real);
     const top = (await git(real, ['rev-parse', '--show-toplevel'])).trim();
-    if (top !== repo || repo === mekk || !statSync(path.join(repo, '.git')).isDirectory()) return null;
+    if (top !== repo || !statSync(path.join(repo, '.git')).isDirectory()) return null;
     await git(repo, ['rev-parse', '--verify', '-q', 'HEAD']);
     return repo;
   } catch {

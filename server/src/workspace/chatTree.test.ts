@@ -47,10 +47,9 @@ const pre = (cwd: string, tool_name: string, tool_input: unknown) =>
 const out = (r: unknown) => (r as any)?.hookSpecificOutput;
 
 describe('treeRepo', () => {
-  it('gives the main checkout, and nothing for a worktree, an empty repo, a plain folder or the skipped repo', async () => {
+  it('gives the main checkout, and nothing for a worktree, an empty repo or a plain folder', async () => {
     const { root, repo } = setup();
     expect(await treeRepo(path.join(repo, 'src'))).toBe(repo);
-    expect(await treeRepo(repo, repo)).toBeNull();
     sh(repo, 'worktree', 'add', '-q', path.join(root, 'wt'));
     expect(await treeRepo(path.join(root, 'wt'))).toBeNull();
     expect(await treeRepo(root)).toBeNull();

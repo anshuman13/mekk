@@ -438,8 +438,7 @@ the agents and memory lists, a running subagent's progress and the context panel
 ## A worktree per chat
 
 A new chat in a git project works in a git worktree and branch of its own (`server/src/workspace/chatTree.ts`), so chats do
-not change each other's files. It holds for every git project except Mekk's own repo, where only the main checkout
-compiles Rust, and for chats started with In the project. Chats from before this, folders outside git and chats started in a worktree stay where they are.
+not change each other's files. It holds for every git project, except for chats started with In the project. Chats from before this, folders outside git and chats started in a worktree stay where they are.
 
 - **When it is made**: Claude and OpenRouter chats get it at the first edit, so a chat that only asks makes none. Claude's
   edit hook refuses a write to the shared checkout and names the worktree's path. A shell command runs in the worktree unless
