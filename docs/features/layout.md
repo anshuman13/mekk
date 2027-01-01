@@ -322,7 +322,8 @@ the button for the next step and the session that made it:
   the plus at a line opens a comment there, which waits under it for your review; Ask the agent puts the line in the box of the
   open session, not sent
 - **Reviewed** is set once the end of a file was on screen, or by its tick. A file too long to show says at its end how many lines you
-  see, and never counts
+  see, and never counts. Files can be folded, hidden and filtered by language ([workspace.md](workspace.md)). One that is folded or hidden is not
+  read by that, so Approve still asks. A comment or the list of files opens it again
 - **Review** opens your review with a text and Approve, Ask for changes or Only comment, on my own only the last. Approve asks first
   when a file is not read. What does not get through stays with Retry
 - **New commits** are looked for every 30 seconds. The page stays as it is until you press Read the new changes, and nothing goes out

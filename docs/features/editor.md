@@ -47,6 +47,8 @@ The files of a session with the session at the right (`files/review.rs`), to rea
 - Under the files that are not committed come the commits of the branch that the default branch does not have, or its latest 10 when
   there are none (`files/past.rs`; the server sends them as `recent` of `/api/git/next`). A commit unfolds to its files, and
   a file shows what that commit changed; File shows it as it is now. With everything committed the review opens on the newest commit
+- The button after All files lists the files of one language, and a file's right-click menu hides it, also in the commits
+  ([Fold, hide and filter](workspace.md))
 - Changes shows what changed in the file, and File the whole file with its change bars. The next file opens the same way until you
   pick the other. A file without changes, and one opened at a line, shows whole
 - The button before the path hides the list, which is also away when the file would get under 360px. Both edges can be dragged and are kept

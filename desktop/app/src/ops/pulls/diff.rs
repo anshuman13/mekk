@@ -14,7 +14,9 @@ use tilework_gpui::{Avatar, Banner, Button, Checkbox, IconButton, Tone};
 use super::one::{Loaded, Of, View};
 use super::page::raised;
 use super::{AddToChat, Pulls};
-use crate::diff::{CardItem, FileDiff, InlineRow, Mark, Patch, Shape, card_head, framed, gap_el, split_diff};
+use crate::diff::{
+    CardItem, FileDiff, InlineRow, Mark, Patch, Shape, Sifting, Sifts, card_head, framed, gap_el, split_diff,
+};
 use crate::format::grouped;
 use crate::ops::data::{PrFile, PullComment, PullSide, PullThread};
 use crate::theme::menu::{self, Entry};
@@ -224,6 +226,9 @@ impl Pulls {
             }
             out
         };
+        if let Some((path, _)) = &one.shows {
+            one.cards.sift.reveal(path);
+        }
         one.cards.lay_out(under, |_| vec![]);
         if let Some((path, line)) = one.shows.take()
             && let Some(f) = one.cards.files.iter().position(|f| f.path == path)
@@ -274,11 +279,34 @@ impl Pulls {
         }
     }
 
+    // Shows other files, or folds some. One that does not show its lines is not read by that.
+    pub(super) fn sift(&mut self, sifts: Sifts, cx: &mut Context<Self>) {
+        self.one.cards.sift(sifts);
+        // What you typed there waits until the line is pressed again.
+        let sift = &self.one.cards.sift;
+        let gone = self.one.field.as_ref().is_some_and(|w| match &w.on {
+            On::Line(p) => !sift.shows(&p.path) || sift.folds(&p.path),
+            _ => false,
+        });
+        if gone {
+            self.keep_field(cx);
+        }
+        self.lay_out(cx);
+        cx.notify();
+    }
+
+    fn sifting(&self, cx: &Context<Self>) -> Sifting {
+        let me = cx.weak_entity();
+        Rc::new(move |sifts, cx| {
+            let _ = me.update(cx, |p, cx| p.sift(sifts, cx));
+        })
+    }
+
     // The file after or before the one at the top.
     pub(super) fn step_file(&mut self, by: isize, cx: &mut Context<Self>) {
         let cards = &self.one.cards;
         if self.one.view == View::Diff
-            && let Some(to) = cards.at().checked_add_signed(by).filter(|i| *i < cards.files.len())
+            && let Some(to) = cards.beside(cards.at(), by)
         {
             cards.show_file(to);
             cx.notify();
@@ -572,12 +600,16 @@ impl Pulls {
                 let _ = me.update(cx, |p, cx| p.mark(&file, mark, cx));
             }));
         }
+        out.extend(
+            self.one
+                .cards
+                .sift
+                .entries(&f.path, &self.one.cards.paths(), &self.sifting(cx)),
+        );
         let repo = d.detail.url.split("/pull/").next().unwrap_or_default();
         let url = format!("{repo}/blob/{}/{}", d.detail.sha, f.path);
         let path = f.path.clone();
-        out.push(Entry::new("Open on GitHub", "link-external", move |_, cx| {
-            cx.open_url(&url)
-        }));
+        out.push(Entry::new("Open on GitHub", "link-external", move |_, cx| cx.open_url(&url)).apart());
         out.push(Entry::new("Copy path", "copy", move |_, cx| {
             cx.write_to_clipboard(ClipboardItem::new_string(path.clone()));
         }));
@@ -600,6 +632,12 @@ impl Pulls {
                 })
         });
         head.children(tick.map(|t| div().flex_none().pl(tokens::SPACE_8).child(t)))
+            .child(
+                self.one
+                    .cards
+                    .sift
+                    .arrow(("pull-fold", f), &file.path, &self.sifting(cx)),
+            )
             .child(menu::more_small(("pull-file-more", f), self.file_menu(file, d, cx)))
     }
 
@@ -655,7 +693,7 @@ impl Pulls {
                 .into_any_element()
         };
         let inside = match item {
-            CardItem::Head(f) => self.card_head_el(*f, d, &c, cx).into_any_element(),
+            CardItem::Head(f) | CardItem::Folded(f) => self.card_head_el(*f, d, &c, cx).into_any_element(),
             CardItem::Top | CardItem::End(_) => gone(),
             CardItem::Line(f, i) => self.line_el(cards.line(at, *f, *i, cx), *f, *i, &c, cx),
             CardItem::Pair(f, l, r) => {
@@ -693,12 +731,12 @@ impl Pulls {
     // The bar over the files: a way to each of them, whose changes show, and how.
     fn diff_bar(&self, d: &Loaded, c: &Colors, cx: &Context<Self>) -> Div {
         let me = cx.weak_entity();
-        let files = self.one.cards.files.iter().enumerate().map(|(i, f)| {
-            let me = me.clone();
+        let files = self.one.cards.files.iter().map(|f| {
+            let (me, path) = (me.clone(), f.path.clone());
             Entry::new(name(&f.path).to_owned(), "file", move |_, cx| {
                 let _ = me.update(cx, |p, cx| {
-                    p.one.cards.show_file(i);
-                    cx.notify();
+                    p.one.shows = Some((path.clone(), None));
+                    p.lay_out(cx);
                 });
             })
             .note(super::page::count_text(f.add as u64, f.del as u64))
@@ -749,6 +787,7 @@ impl Pulls {
             )
             .apart(),
         ];
+        let (sift, paths, act) = (&self.one.cards.sift, self.one.cards.paths(), self.sifting(cx));
         let part = |id: &'static str, label: &'static str, icon: &'static str, n: usize, entries: Vec<Entry>| {
             Button::new(id, label)
                 .icon(icon)
@@ -778,6 +817,7 @@ impl Pulls {
             ))
             .child(part("pull-commits", "Commits", "git-commit", commits.len(), of))
             .child(div().flex_1())
+            .children(sift.button("pull-langs", &paths, &act))
             .child(menu::icon("pull-look", "sliders", "Display options", look))
     }
 
@@ -821,6 +861,9 @@ impl Pulls {
     pub(super) fn diff_el(&self, d: &Rc<Loaded>, c: &Colors, cx: &mut Context<Self>) -> Div {
         let waits = matches!(self.one.of, Of::Commit(_, None));
         let bar = self.diff_bar(d, c, cx);
+        let (sift, paths) = (&self.one.cards.sift, self.one.cards.paths());
+        let line = sift.line_counted("pull-sift", &paths, &self.sifting(cx), c);
+        let line = line.map(|l| l.px(tokens::SPACE_16).pb(tokens::SPACE_12));
         let rows = list(
             self.one.cards.list.clone(),
             cx.processor(|p: &mut Self, at: usize, _, cx| p.item_el(at, cx)),
@@ -844,6 +887,7 @@ impl Pulls {
             .flex_col()
             .size_full()
             .child(bar)
+            .children(line)
             .child(div().flex_1().min_h_0().child(body))
     }
 }

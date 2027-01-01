@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use super::Pulls;
 use super::diff::Under;
 use super::one::View;
-use crate::diff::CardItem;
+use crate::diff::{CardItem, Sifts};
 use crate::net::Api;
 use crate::protocol::parse_message;
 use crate::shell::wake;
@@ -289,6 +289,20 @@ fn a_file_is_read_only_at_its_end(cx: &mut TestAppContext) {
     assert_eq!(desk.state("read"), json!(["src/pay.ts", "src/long.ts"]));
     let marks = desk.sent("mark");
     assert_eq!(marks.iter().filter(|m| m["as"] == "read").count(), 2);
+}
+
+#[gpui_kit::test]
+fn a_file_without_its_lines_on_screen_is_not_read(cx: &mut TestAppContext) {
+    let mut desk = Desk::new(cx);
+    desk.page.update(desk.cx, |p, _| {
+        p.one.cards.sift.take(Sifts::Fold("src/pay.ts".into()));
+        p.one.cards.sift.take(Sifts::Hide("src/long.ts".into()));
+    });
+    desk.go(View::Diff);
+    assert_eq!(desk.state("read"), json!([]));
+    desk.page.update(desk.cx, |p, cx| p.sift(Sifts::UnfoldAll, cx));
+    desk.cx.run_until_parked();
+    assert_eq!(desk.state("read"), json!(["src/pay.ts"]));
 }
 
 #[gpui_kit::test]

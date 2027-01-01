@@ -1,13 +1,14 @@
 // What Commits opens: a commit with its title, who made it and its message, or what changed between two versions. All its
 // files stand under each other with their changes.
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tilework_gpui::Avatar;
 
 use super::history::History;
-use crate::diff::{CardItem, Cards, FileDiff, Gap, card_head, framed, gap_el, split_diff};
+use crate::diff::{CardItem, Cards, FileDiff, Gap, Sifting, card_head, framed, gap_el, split_diff};
 use crate::net::{Api, GraphCommit, NetResult};
 use crate::page_text::PageText;
 use crate::theme::menu::{self, Entry};
@@ -256,11 +257,11 @@ impl History {
         let at = s.cards.list.logical_scroll_top().item_ix;
         // From what stands over the files down is the first one.
         let to = if at == 0 && by > 0 {
-            Some(0)
+            s.cards.first()
         } else {
-            s.cards.at().checked_add_signed(by)
+            s.cards.beside(s.cards.at(), by)
         };
-        match to.filter(|to| *to < s.cards.files.len()) {
+        match to {
             Some(to) => s.cards.show_file(to),
             None if by < 0 => s.cards.list.scroll_to(ListOffset::default()),
             None => {}
@@ -273,6 +274,46 @@ impl History {
             s.cards.page(down);
         }
         cx.notify();
+    }
+
+    // Shows other files of it, or folds some.
+    fn sifting(&self, cx: &Context<Self>) -> Sifting {
+        let me = cx.weak_entity();
+        Rc::new(move |sifts, cx| {
+            let _ = me.update(cx, |h, cx| {
+                if let Some(s) = &mut h.shown {
+                    s.cards.sift(sifts);
+                    s.cards.lay_out(|_, _| vec![], |_| vec![]);
+                }
+                cx.notify();
+            });
+        })
+    }
+
+    // How many files there are, with what picks some of them. One file needs none of it.
+    fn files_el(&self, s: &Shown, c: &Colors, cx: &Context<Self>) -> Div {
+        let (paths, act) = (s.cards.paths(), self.sifting(cx));
+        let sift = &s.cards.sift;
+        let line = sift.line("commit-sift", &paths, &act);
+        if paths.len() < 2 && line.is_none() {
+            return div();
+        }
+        div()
+            .px(tokens::SPACE_16)
+            .pb(tokens::SPACE_8)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .h(tokens::H_CONTROL)
+                    .gap(tokens::SPACE_4)
+                    .text_size(tokens::TEXT_SMALL)
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(c.fg_muted)
+                    .child(sift.count_text(&paths))
+                    .children(sift.button("commit-langs", &paths, &act)),
+            )
+            .children(line)
     }
 
     fn open_gap(&mut self, f: usize, gap: &Gap, cx: &mut Context<Self>) {
@@ -368,15 +409,21 @@ impl History {
 
     fn file_menu(&self, path: &str, cx: &Context<Self>) -> Vec<Entry> {
         let (me, open, copied) = (cx.weak_entity(), path.to_owned(), path.to_owned());
-        vec![
+        let shown = self.shown.as_ref();
+        let mut out = shown.map_or(vec![], |s| {
+            s.cards.sift.entries(path, &s.cards.paths(), &self.sifting(cx))
+        });
+        out.extend([
             Entry::new("Open the file", "file", move |_, cx| {
                 let path = open.clone();
                 let _ = me.update(cx, |_, cx| cx.emit(OpenFile { path, line: None }));
-            }),
+            })
+            .apart(),
             Entry::new("Copy path", "copy", move |_, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
             }),
-        ]
+        ]);
+        out
     }
 
     fn card_item(&self, at: usize, cx: &Context<Self>) -> AnyElement {
@@ -396,10 +443,14 @@ impl History {
                 .into_any_element()
         };
         let inside = match item {
-            CardItem::Top => return self.top_el(s, &c).into_any_element(),
-            CardItem::Head(f) => {
+            CardItem::Top => {
+                let top = div().child(self.top_el(s, &c)).child(self.files_el(s, &c, cx));
+                return top.into_any_element();
+            }
+            CardItem::Head(f) | CardItem::Folded(f) => {
                 let file = &s.cards.files[*f];
                 card_head(&file.path, file.add, file.del, &c)
+                    .child(s.cards.sift.arrow(("commit-fold", *f), &file.path, &self.sifting(cx)))
                     .child(menu::more_small(("commit-file", *f), self.file_menu(&file.path, cx)))
                     .into_any_element()
             }

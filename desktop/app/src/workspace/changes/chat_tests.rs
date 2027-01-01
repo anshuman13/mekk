@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex};
 use gpui_kit::{Entity, TestAppContext, VisualTestContext, WindowAppearance};
 use serde_json::{Value, json};
 
-use super::Changes;
+use super::{Changes, Tick};
+use crate::diff::Sifts;
 use crate::net::Api;
 use crate::theme::Theme;
 
@@ -412,4 +413,20 @@ fn each_chat_has_its_own_form(cx: &mut TestAppContext) {
     assert_eq!(pane.form().0, "Written");
     pane.go("p1");
     assert_eq!(pane.form().0, "First");
+}
+
+#[gpui_kit::test]
+fn a_file_that_does_not_show_keeps_its_tick(cx: &mut TestAppContext) {
+    let pane = Pane::new(cx);
+    pane.changes.update(pane.cx, |c, cx| {
+        assert_eq!((c.ticked(), c.listed().len()), (vec!["a.ts".to_owned()], 2));
+        c.sift(Sifts::Hide("a.ts".into()), cx);
+        assert_eq!((c.ticked(), c.listed().len()), (vec!["a.ts".to_owned()], 1));
+        // The tick over the list is for the files that show.
+        assert_eq!(c.ticks_of(&c.listed()), [Tick::Off]);
+        c.tick_all(cx);
+        assert_eq!(c.ticked(), ["a.ts", "b.ts"]);
+        c.tick_all(cx);
+        assert_eq!(c.ticked(), ["a.ts"]);
+    });
 }

@@ -32,6 +32,11 @@ The phone's page is in [layout.md](layout.md#changes-on-the-phone).
 - **Copy**: drag over the lines of a change and press ⌘C (`desktop/app/src/diff/pick.rs`). The copy has the code without line numbers and
   signs, also from lines scrolled away. Side by side, it stays on the side where the drag began. A pull request has no selection, a press
   there opens a comment
+- **Fold, hide and filter** (`desktop/app/src/diff/sift.rs`): the filter button shows the files of one language, where there are more than
+  one. A file's menu has Hide this file and Fold all files, and the arrow in its head folds it to its name. A hidden or filtered file keeps its
+  tick and is still committed, and the tick over the list is for the files that show. A file in conflict always shows. A line says what
+  is filtered and hidden, and brings it back. Another session starts with all files. A commit, a comparison and a
+  build's changes, the [review](editor.md) and a [pull request](layout.md) have the same. The phone has none of it
 - **Undo** puts files back to what is staged or committed and removes new ones. The server keeps a copy first
   (`server/src/workspace/undone.ts`), and without one nothing is undone and the page says why, with Retry. A line under the files then
   offers to bring them back until the next write, and that can be undone too. Undo All asks first, one file does not. A file that

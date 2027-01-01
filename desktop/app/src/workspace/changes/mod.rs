@@ -1005,9 +1005,18 @@ impl Changes {
         rows
     }
 
+    // Those of them that show. A file in conflict always does.
+    fn listed(&self) -> Vec<Row> {
+        let sift = &self.beside.cards.sift;
+        let mut rows = self.list();
+        rows.retain(|r| r.file.conflict || sift.shows(&r.file.path));
+        rows
+    }
+
     fn ticks_of(&self, rows: &[Row]) -> Vec<Tick> {
         let untouched = Ticks::default();
-        self.ticks.get(&self.chat).unwrap_or(&untouched).all(rows, self.halts())
+        let ticks = self.ticks.get(&self.chat).unwrap_or(&untouched);
+        ticks.some(rows, &self.list(), self.halts())
     }
 
     fn sends(&self) -> Picked {
@@ -1034,6 +1043,7 @@ impl Changes {
 
     // As a click on its row.
     pub fn open_file(&mut self, path: String, cx: &mut Context<Self>) {
+        self.beside.cards.sift.reveal(&path);
         self.choose(path.clone(), cx);
         if self.is_torn(&path) && !self.by_places() {
             self.open_torn(path, cx);
@@ -1068,19 +1078,25 @@ impl Changes {
         cx.notify();
     }
 
+    // The files that show. The others keep their ticks.
     fn tick_all(&mut self, cx: &mut Context<Self>) {
-        let rows = self.list();
+        let (rows, shown) = (self.list(), self.listed());
         if self.halts() {
-            let on = ticks::heading(&self.ticks_of(&rows)) == Tick::On;
-            return self.stage(rows.into_iter().map(|r| r.file.path).collect(), !on, cx);
+            let on = ticks::heading(&self.ticks_of(&shown)) == Tick::On;
+            return self.stage(shown.into_iter().map(|r| r.file.path).collect(), !on, cx);
         }
-        self.ticks.entry(self.chat.clone()).or_default().flip_all(&rows);
+        let ticks = self.ticks.entry(self.chat.clone()).or_default();
+        if shown.len() == rows.len() {
+            ticks.flip_all(&rows);
+        } else {
+            ticks.flip_some(&shown, &rows);
+        }
         cx.notify();
     }
 
     // The rows in screen order. A folded list is one row, its heading, which has no path.
     fn rows(&self) -> Vec<String> {
-        let paths: Vec<String> = self.list().into_iter().map(|r| r.file.path).collect();
+        let paths: Vec<String> = self.listed().into_iter().map(|r| r.file.path).collect();
         if self.open || paths.is_empty() {
             paths
         } else {

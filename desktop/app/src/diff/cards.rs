@@ -9,6 +9,7 @@ use gpui_kit::*;
 
 use super::pick::{Picks, Said, Spot};
 use super::rules::{Cell, InlineRow, Line, Mark, folded, inline_changed, inline_rows, patch_rows};
+use super::sift::{Sift, Sifts};
 use super::view::{Code, DiffMode, Ink, line, row, tint};
 use crate::settings::prefs::Prefs;
 use crate::theme::{Colors, Theme, file_icon, kit, tokens};
@@ -263,6 +264,8 @@ pub enum CardItem<X> {
     // What the page has over the files.
     Top,
     Head(usize),
+    // The head of a file that is folded, which is all there is of it.
+    Folded(usize),
     Line(usize, usize),
     // The rows of a removed and an added line beside each other.
     Pair(usize, Option<usize>, Option<usize>),
@@ -279,6 +282,7 @@ impl<X> CardItem<X> {
         match self {
             Self::Top => 0,
             Self::Head(f)
+            | Self::Folded(f)
             | Self::Line(f, _)
             | Self::Pair(f, ..)
             | Self::Gap(f, _)
@@ -295,6 +299,9 @@ pub struct Cards<X> {
     pub items: Vec<CardItem<X>>,
     pub list: ListState,
     pub shape: Shape,
+    pub sift: Sift,
+    // The file to show once the rows are laid out again.
+    goes: Option<usize>,
     // The page has something of its own over the files.
     topped: bool,
     // By file, the lines that count as unchanged, as only their spaces are other ones.
@@ -310,6 +317,8 @@ impl<X> Default for Cards<X> {
             items: vec![],
             list: ListState::new(0, ListAlignment::Top, px(400.)),
             shape: Shape::default(),
+            sift: Sift::default(),
+            goes: None,
             topped: false,
             quiet: vec![],
             picks: None,
@@ -393,6 +402,13 @@ impl<X: Clone + PartialEq> Cards<X> {
             out.push(CardItem::Top);
         }
         for (f, file) in self.files.iter().enumerate() {
+            if !self.sift.shows(&file.path) {
+                continue;
+            }
+            if self.sift.folds(&file.path) {
+                out.push(CardItem::Folded(f));
+                continue;
+            }
             out.push(CardItem::Head(f));
             let quiet = &self.quiet[f];
             let own = |rows: &[Option<usize>], out: &mut Vec<CardItem<X>>| {
@@ -453,8 +469,40 @@ impl<X: Clone + PartialEq> Cards<X> {
             self.list.scroll_to(top);
             self.items = out;
         }
+        if let Some(f) = self.goes.take() {
+            self.show_file(f);
+        }
         if let Some(picks) = &self.picks {
             picks.say(self.items.iter().map(|i| self.said(i)).collect());
+        }
+    }
+
+    // Shows other files, or others folded, once it is laid out. What many files change for leaves the one at the top there.
+    pub fn sift(&mut self, sifts: Sifts) {
+        let one = matches!(sifts, Sifts::Hide(_) | Sifts::Fold(_));
+        let top = matches!(
+            self.items.get(self.list.logical_scroll_top().item_ix),
+            None | Some(CardItem::Top)
+        );
+        self.goes = (!one && !top).then(|| self.at());
+        self.sift.take(sifts);
+    }
+
+    pub fn paths(&self) -> Vec<String> {
+        self.files.iter().map(|f| f.path.clone()).collect()
+    }
+
+    pub fn first(&self) -> Option<usize> {
+        self.files.iter().position(|f| self.sift.shows(&f.path))
+    }
+
+    // The next file that shows after `f`, or the one before.
+    pub fn beside(&self, f: usize, by: isize) -> Option<usize> {
+        let shows = |f: &usize| self.sift.shows(&self.files[*f].path);
+        if by > 0 {
+            (f + 1..self.files.len()).find(shows)
+        } else {
+            (0..f.min(self.files.len())).rev().find(shows)
         }
     }
 
@@ -468,7 +516,8 @@ impl<X: Clone + PartialEq> Cards<X> {
     }
 
     pub fn show_file(&self, f: usize) {
-        let at = self.items.iter().position(|i| *i == CardItem::Head(f));
+        let is = |i: &CardItem<X>| *i == CardItem::Head(f) || *i == CardItem::Folded(f);
+        let at = self.items.iter().position(is);
         self.list.scroll_to(ListOffset {
             item_ix: at.unwrap_or_default(),
             offset_in_item: px(0.),
@@ -762,6 +811,16 @@ pub fn framed<X>(item: &CardItem<X>, inside: impl IntoElement, c: &Colors) -> An
             .rounded_t(tokens::R_CONTROL)
             .overflow_hidden()
             .child(inside)
+            .into_any_element(),
+        CardItem::Folded(_) => div()
+            .pb(BETWEEN)
+            .child(
+                card(div())
+                    .border_y_1()
+                    .rounded(tokens::R_CONTROL)
+                    .overflow_hidden()
+                    .child(inside),
+            )
             .into_any_element(),
         CardItem::End(_) => div()
             .pb(BETWEEN)

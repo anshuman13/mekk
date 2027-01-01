@@ -65,6 +65,38 @@ pub fn code_lang(tag_or_path: &str) -> Option<&'static str> {
     by_alias(ext)
 }
 
+// What a person calls the language of a file.
+pub fn lang_name(path: &str) -> &'static str {
+    match code_lang(path) {
+        Some("ts" | "tsx") => "TypeScript",
+        Some("js" | "jsx") => "JavaScript",
+        Some("py") => "Python",
+        Some("json") => "JSON",
+        Some("yaml") => "YAML",
+        Some("toml") => "TOML",
+        Some("sh") => "Shell",
+        Some("sql") => "SQL",
+        Some("go") => "Go",
+        Some("rs") => "Rust",
+        Some("kt") => "Kotlin",
+        Some("java") => "Java",
+        Some("swift") => "Swift",
+        Some("c") => "C",
+        Some("cpp") => "C++",
+        Some("cs") => "C#",
+        Some("rb") => "Ruby",
+        Some("php") => "PHP",
+        Some("html") => "HTML",
+        Some("xml") => "XML",
+        Some("css" | "scss") => "CSS",
+        Some("md") => "Markdown",
+        Some("dockerfile") => "Dockerfile",
+        Some("makefile") => "Makefile",
+        Some("ini" | "env") => "Settings",
+        _ => "Other",
+    }
+}
+
 // The tree-sitter grammar gpui-component highlights a language id with; "text" where it has none.
 pub fn grammar(id: Option<&str>) -> &'static str {
     match id {

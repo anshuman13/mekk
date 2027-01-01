@@ -1,10 +1,12 @@
 // The change of the chosen file, beside the list: its lines against the last commit.
+use std::rc::Rc;
+
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::rules::letter;
 use super::{Changes, Leads, OpenDiff};
-use crate::diff::{CardItem, Cards, FileDiff, card_head, framed, gap_el};
+use crate::diff::{CardItem, Cards, FileDiff, Sifting, Sifts, card_head, framed, gap_el};
 use crate::net::Api;
 use crate::theme::menu::{self, Entry};
 use crate::theme::{Colors, Theme, kit, nothing, tokens};
@@ -12,7 +14,8 @@ use crate::workspace::files::{OpenFile, fetch};
 
 // What stands beside the list. The one before stays until the new one is here.
 pub(super) struct Beside {
-    cards: Cards<()>,
+    // Its sift holds for the list too.
+    pub(super) cards: Cards<()>,
     // What it was read for, so the same is not laid out again.
     texts: Option<(String, String, String)>,
     failed: Option<(String, String)>,
@@ -52,12 +55,34 @@ fn texts(api: &Api, chat: &str, path: &str, new: bool, gone: bool) -> Result<(St
 impl Changes {
     // The file whose change shows: the one the keys are on, else the first.
     pub(super) fn chosen(&self) -> Option<String> {
-        let rows = self.list();
+        let rows = self.listed();
         let at = |p: &String| rows.iter().any(|r| r.file.path == *p);
         self.selected
             .clone()
             .filter(at)
             .or_else(|| rows.first().map(|r| r.file.path.clone()))
+    }
+
+    // Shows other files in the list, or folds the chosen one. What goes into the commit stays as it is.
+    pub(super) fn sift(&mut self, sifts: Sifts, cx: &mut Context<Self>) {
+        let before = self.chosen();
+        self.beside.cards.sift(sifts);
+        self.beside.cards.lay_out(|_, _| vec![], |_| vec![]);
+        if self.selected.is_some() && self.picked().is_none() {
+            self.selected = self.rows().into_iter().next();
+        }
+        if self.chosen() != before {
+            self.read_places(cx);
+            self.read_beside(cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn sifting(&self, cx: &Context<Self>) -> Sifting {
+        let me = cx.weak_entity();
+        Rc::new(move |sifts, cx| {
+            let _ = me.update(cx, |ch, cx| ch.sift(sifts, cx));
+        })
     }
 
     // Reads the change of the chosen file, after another one was chosen or the files changed.
@@ -128,8 +153,12 @@ impl Changes {
         let idle = self.busy.is_none();
         let undoes = idle && self.can_undo().0.iter().any(|r| r.file.path == path);
         let gone = self.list().iter().any(|r| r.file.path == path && r.file.status == "D");
-        vec![
-            entry("Undo the changes", "discard", |ch, p, cx| ch.undo(vec![p], false, cx)).disabled(!undoes),
+        let sift = &self.beside.cards.sift;
+        let mut out = sift.entries(path, &self.rows_paths(), &self.sifting(cx));
+        out.extend([
+            entry("Undo the changes", "discard", |ch, p, cx| ch.undo(vec![p], false, cx))
+                .disabled(!undoes)
+                .apart(),
             // The editor has each change with its own button.
             entry("Leave one change out", "check", |_, p, cx| {
                 cx.emit(OpenDiff { path: p, stay: false })
@@ -144,7 +173,8 @@ impl Changes {
             entry("Copy path", "copy", |_, p, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(p));
             }),
-        ]
+        ]);
+        out
     }
 
     fn beside_item(&self, at: usize, cx: &Context<Self>) -> AnyElement {
@@ -154,9 +184,10 @@ impl Changes {
             return div().into_any_element();
         };
         let inside = match item {
-            CardItem::Head(f) => {
+            CardItem::Head(f) | CardItem::Folded(f) => {
                 let file = &cards.files[*f];
                 card_head(&file.path, file.add, file.del, &c)
+                    .child(cards.sift.arrow("beside-fold", &file.path, &self.sifting(cx)))
                     .child(menu::more_small("beside-more", self.file_menu(&file.path, cx)))
                     .into_any_element()
             }
@@ -185,6 +216,9 @@ impl Changes {
 
     pub(super) fn beside_el(&self, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
         if self.chosen().is_none() {
+            if !self.list().is_empty() {
+                return nothing("No files to show", "", None, c).into_any_element();
+            }
             // What the box says tells more while there is one.
             let clean = self.next.is_some() && self.unread.is_none();
             return if clean {

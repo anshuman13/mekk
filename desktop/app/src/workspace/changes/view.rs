@@ -12,7 +12,7 @@ use super::rules::{self, Next, SUBJECT_MAX};
 use super::step::{self, CommitBox, Shows};
 use super::ticks::{self, Row, Tick};
 use super::{AskRun, CONTEXT, Changes, Draft, Keys, Leads, NextChange, PreviousChange, ShowCopies, ShowHistory, frame};
-use crate::diff::counts;
+use crate::diff::{counts, hide_entry};
 use crate::net::ConflictSide;
 use crate::theme::dialog::Dialog;
 use crate::theme::in_view::rows_in_view;
@@ -419,7 +419,7 @@ impl Changes {
         Some(if discards { dialog.deletes() } else { dialog })
     }
 
-    // How many files, with a tick for all and the lines they gained and lost.
+    // How many files, with a tick for all that show, what picks some of them and the lines they gained and lost.
     fn files_head(&self, rows: &[Row], ticks: &[Tick], keys: bool, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
         let idle = self.busy.is_none();
         let me = cx.entity().downgrade();
@@ -432,17 +432,25 @@ impl Changes {
                     ch.tick_all(cx);
                 });
             });
-        let (n, goes) = (rows.len(), ticks.iter().filter(|t| **t != Tick::Off).count());
-        let files = if n == 1 {
-            "1 file".to_owned()
+        let (sift, paths) = (&self.beside.cards.sift, self.rows_paths());
+        let text = sift.count_text(&paths);
+        let every = self.ticks_of(&self.list());
+        let goes = ticks::count(&every);
+        let text = if goes == every.len() || self.halts() {
+            text
+        } else if sift.picks() {
+            format!("{text}, {goes} ticked")
         } else {
-            format!("{n} files")
+            format!("{goes} of {text}")
         };
-        let text = if goes == n || self.halts() {
-            files
-        } else {
-            format!("{goes} of {files}")
-        };
+        // A press on it does not fold the list.
+        let langs = sift.button("scm-langs", &paths, &self.sifting(cx)).map(|b| {
+            div()
+                .id("scm-langs-box")
+                .flex_none()
+                .child(b)
+                .on_click(|_, _, cx| cx.stop_propagation())
+        });
         let sum =
             |of: fn(&(usize, usize)) -> usize| rows.iter().filter_map(|r| self.lines.get(&r.file.path)).map(of).sum();
         let open = self.open;
@@ -465,6 +473,7 @@ impl Changes {
                     .text_color(c.fg_muted)
                     .child(text),
             )
+            .children(langs)
             .child(counts(sum(|l| l.0), sum(|l| l.1), c))
             .on_click(cx.listener(move |ch, _, _, cx| ch.fold(!open, cx)));
         // Folded, it is the row the keys stop at.
@@ -475,16 +484,22 @@ impl Changes {
     }
 
     fn section(&self, keys: bool, c: &Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let rows = self.list();
-        if rows.is_empty() {
+        if self.list().is_empty() {
             return vec![];
         }
+        let rows = self.listed();
         let idle = self.busy.is_none();
         let ticks = self.ticks_of(&rows);
         let mut out = vec![self.files_head(&rows, &ticks, keys, c, cx)];
         if !self.open {
             return out;
         }
+        let line = self
+            .beside
+            .cards
+            .sift
+            .line("scm-sift", &self.rows_paths(), &self.sifting(cx));
+        out.extend(line.map(|l| l.px(tokens::SPACE_8).pb(tokens::SPACE_4).into_any_element()));
         let files: Vec<_> = rows.iter().map(|r| &r.file).collect();
         if let Some(folder) = rules::crowded_folder(&files) {
             let ignore = folder.clone();
@@ -667,6 +682,9 @@ impl Changes {
         entries.push(entry("Copy path", true, |_, p, cx| {
             cx.write_to_clipboard(ClipboardItem::new_string(p));
         }));
+        if !torn {
+            entries.push(hide_entry(&f.path, &self.sifting(cx)).apart());
+        }
         if undoes {
             entries.push(entry("Undo the changes", idle, |ch, p, cx| ch.undo(vec![p], false, cx)).apart());
         }

@@ -18,7 +18,7 @@ use super::{
     FilesShown, OpenFile, PreviewFile, TREE, TreeRow, best_matches, changed_rows, fetch, join, moved_path, page,
     parent_of, tree_rows,
 };
-use crate::diff::counts;
+use crate::diff::{Sift, Sifting, counts, hide_entry};
 use crate::hub::board::bar::bar_row;
 use crate::net::{Api, GraphCommit, NO_ANSWER, NO_SERVER, TreeEntry};
 use crate::settings::prefs::Prefs;
@@ -64,7 +64,9 @@ pub struct Explorer {
     // The review shows the changed files in one list, or all, whatever the page Files shows.
     pub(super) review: Option<FilesShown>,
     pub(super) past: Past,
-    reviewed: Vec<Reviewed>,
+    // Which changed files the review lists.
+    pub(super) sift: Sift,
+    pub(super) reviewed: Vec<Reviewed>,
     pub focus: FocusHandle,
     changed: HashMap<String, String>,
     // The open files with text that is not saved.
@@ -131,14 +133,14 @@ pub struct Reviewed {
     pub lines: (usize, usize),
 }
 
-fn review_rows(files: &[Reviewed]) -> Vec<TreeRow> {
+fn review_rows(files: &[Reviewed], sift: &Sift) -> Vec<TreeRow> {
     let row = |f: &Reviewed| TreeRow {
         path: f.path.clone(),
         name: f.path.rsplit('/').next().unwrap_or(&f.path).to_owned(),
         dir: false,
         depth: 0,
     };
-    files.iter().map(row).collect()
+    files.iter().filter(|f| sift.shows(&f.path)).map(row).collect()
 }
 
 impl Explorer {
@@ -176,6 +178,7 @@ impl Explorer {
             files_shown: FilesShown::default(),
             review: None,
             past: Past::default(),
+            sift: Sift::default(),
             reviewed: vec![],
             focus: cx.focus_handle(),
             changed: HashMap::new(),
@@ -449,6 +452,7 @@ impl Explorer {
         self.finding = None;
         self.changed.clear();
         self.past = Past::default();
+        self.sift = Sift::default();
         self.relist(cx);
         self.load_git(cx);
     }
@@ -524,7 +528,7 @@ impl Explorer {
 
     pub(super) fn relist(&mut self, cx: &mut Context<Self>) {
         let (rows, missing) = match self.showing() {
-            FilesShown::Changed if self.review.is_some() => (review_rows(&self.reviewed), vec![]),
+            FilesShown::Changed if self.review.is_some() => (review_rows(&self.reviewed, &self.sift), vec![]),
             FilesShown::Changed => (changed_rows(&self.changed), vec![]),
             shown => tree_rows(&self.dirs, &self.expanded, shown == FilesShown::Ignored),
         };
@@ -749,10 +753,15 @@ impl Explorer {
         if self.review.is_some() {
             let at = usize::from(self.showing() != FilesShown::Changed);
             let pick = Choices::pills("review-files", "Which files", ["Changed", "All files"], at);
-            return bar_row().child(pick.on_pick(move |i, _, cx| {
+            let pick = pick.on_pick(move |i, _, cx| {
                 let all = *i == 1;
                 me.update(cx, |e, cx| e.review_all(all, cx));
-            }));
+            });
+            let langs = self.lists_past().then(|| {
+                let langs = self.sift.button("review-langs", &self.past_paths(), &self.sifting(cx));
+                div().flex().flex_1().justify_end().children(langs)
+            });
+            return bar_row().child(pick).children(langs);
         }
         let shown = FilesShown::ALL.map(|shown| {
             let me = me.clone();
@@ -779,6 +788,23 @@ impl Explorer {
                 which,
             ))
             .child(menu::icon("ex-new", "add", "New", new))
+    }
+
+    pub(super) fn sifting(&self, cx: &Context<Self>) -> Sifting {
+        let me = cx.weak_entity();
+        Rc::new(move |sifts, cx| {
+            let _ = me.update(cx, |e, cx| {
+                e.sift.take(sifts);
+                e.relist(cx);
+            });
+        })
+    }
+
+    // How many of the changed files the review lists, while it is not all.
+    fn sift_line(&self, c: &Colors, cx: &Context<Self>) -> Option<Div> {
+        let paths = self.lists_past().then(|| self.past_paths())?;
+        let line = self.sift.line_counted("review-sift", &paths, &self.sifting(cx), c)?;
+        Some(line.px(tokens::SPACE_16).pb(tokens::SPACE_8))
     }
 
     // The field a new file or folder gets its name in, as a row of the tree.
@@ -870,7 +896,11 @@ impl Explorer {
                 |e, _, cx| e.copy_path(&e.selected.clone().unwrap_or_default(), false, cx)
             }
         };
-        let entries = vec![
+        let mut entries = vec![];
+        if listed {
+            entries.push(hide_entry(&row.path, &self.sifting(cx)));
+        }
+        entries.extend([
             entry("New file", "new-file", |e, w, cx| e.create(false, w, cx)),
             entry("New folder", "new-folder", |e, w, cx| e.create(true, w, cx)),
             entry("Copy path", "copy", copy(true)).apart(),
@@ -881,7 +911,7 @@ impl Explorer {
             entry("Delete", "trash", |e, _, cx| e.delete(cx))
                 .keys("secondary-backspace")
                 .danger(),
-        ];
+        ]);
         menu::on_right_click(&row.path, div().px(tokens::SPACE_8).child(line), Rc::new(entries))
     }
 
@@ -1004,7 +1034,12 @@ impl Render for Explorer {
             && self.rows.is_empty()
             && !(self.lists_past() && self.past_count() > 0)
         {
-            Some(line("Nothing has changed"))
+            let hides = self.lists_past() && !self.reviewed.is_empty();
+            Some(line(if hides {
+                "No files to show"
+            } else {
+                "Nothing has changed"
+            }))
         } else {
             None
         };
@@ -1024,6 +1059,7 @@ impl Render for Explorer {
                     .pb(tokens::SPACE_8)
                     .child(kit::search_small(&self.find, &c)),
             )
+            .children(self.sift_line(&c, cx))
             .children(error.map(|e| {
                 div()
                     .px(tokens::SPACE_16)

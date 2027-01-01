@@ -81,8 +81,13 @@ impl Ticks {
     }
 
     pub fn all(&self, rows: &[Row], halted: bool) -> Vec<Tick> {
+        self.some(rows, rows, halted)
+    }
+
+    // The ticks of `some` of the rows. What is staged among the others counts too.
+    pub fn some(&self, some: &[Row], rows: &[Row], halted: bool) -> Vec<Tick> {
         let chosen = self.chosen(rows, halted);
-        rows.iter().map(|r| chosen.of(r)).collect()
+        some.iter().map(|r| chosen.of(r)).collect()
     }
 
     pub fn flip(&mut self, path: &str, rows: &[Row]) {
@@ -105,6 +110,17 @@ impl Ticks {
             rest: heading(&self.all(rows, false)) != Tick::On,
             ..Chosen::default()
         });
+    }
+
+    // As `flip_all` for `some` of the rows.
+    pub fn flip_some(&mut self, some: &[Row], rows: &[Row]) {
+        let ticks = self.some(some, rows, false);
+        let off = heading(&ticks) == Tick::On;
+        for (row, tick) in some.iter().zip(ticks) {
+            if off || tick != Tick::On {
+                self.flip(&row.file.path, rows);
+            }
+        }
     }
 
     // A part of the file was left out or put in, which git's staging then says.

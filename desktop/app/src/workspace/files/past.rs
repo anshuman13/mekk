@@ -1,15 +1,16 @@
 // The commits in the list of the review, under the files that are not committed. A commit unfolds to its files, and a file
 // opens as what that commit changed in it (review.rs shows it).
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::explorer::{arrow, tree_line};
 use super::{Explorer, FilesShown, fetch, parent_of};
-use crate::diff::counts;
+use crate::diff::{counts, hide_entry};
 use crate::net::{CommitFile, RecentCommit};
-use crate::theme::{Colors, file_icon, kit, tokens};
+use crate::theme::{Colors, file_icon, kit, menu, tokens};
 use crate::time::now_ms;
 use crate::workspace::changes::history::made;
 
@@ -84,7 +85,8 @@ impl Explorer {
     fn open_first(&mut self, cx: &mut Context<Self>) {
         let Some(hash) = self.past.opens.take() else { return };
         let files = self.past.files.get(&hash).and_then(|f| f.as_ref().ok());
-        if let Some(file) = files.and_then(|f| f.first()).cloned() {
+        let shown = |f: &&CommitFile| self.sift.shows(&f.path);
+        if let Some(file) = files.and_then(|f| f.iter().find(shown)).cloned() {
             self.open_past(hash, file, cx);
         }
     }
@@ -142,13 +144,27 @@ impl Explorer {
             lines.push(Line::Commit(i));
             if past.open.contains(&commit.hash) {
                 match past.files.get(&commit.hash) {
-                    Some(Ok(files)) if !files.is_empty() => lines.extend((0..files.len()).map(|f| Line::In(i, f))),
+                    Some(Ok(files)) if files.iter().any(|f| self.sift.shows(&f.path)) => {
+                        let shown = files.iter().enumerate().filter(|(_, f)| self.sift.shows(&f.path));
+                        lines.extend(shown.map(|(f, _)| Line::In(i, f)));
+                    }
                     _ => lines.push(Line::Says(i)),
                 }
             }
         }
         self.past.lines = lines;
         self.past.lines.iter().position(|l| self.is_at(*l))
+    }
+
+    // The changed files and those of the commits that are unfolded, each once.
+    pub(super) fn past_paths(&self) -> Vec<String> {
+        let open = self.past.commits.iter().filter(|c| self.past.open.contains(&c.hash));
+        let files = open.filter_map(|c| self.past.files.get(&c.hash)?.as_ref().ok());
+        let mut out: Vec<String> = self.reviewed.iter().map(|f| f.path.clone()).collect();
+        out.extend(files.flatten().map(|f| f.path.clone()));
+        let mut seen = HashSet::new();
+        out.retain(|p| seen.insert(p.clone()));
+        out
     }
 
     pub(super) fn past_count(&self) -> usize {
@@ -266,7 +282,9 @@ impl Explorer {
                 };
                 let name = file.path.rsplit('/').next().unwrap_or(&file.path);
                 let (hash, clicked) = (commit.hash.clone(), file.clone());
-                pressed(tree_line(ElementId::Name(format!("{hash}:{}", file.path).into()), 1))
+                let hide = hide_entry(&file.path, &self.sifting(cx));
+                let key = format!("past-{hash}-{}", file.path);
+                let row = pressed(tree_line(ElementId::Name(format!("{hash}:{}", file.path).into()), 1))
                     .child(arrow(None, c))
                     .child(file_icon::icon(name, false, false))
                     .child(kit::cut(name.to_owned()).min_w_0())
@@ -285,11 +303,14 @@ impl Explorer {
                         e.focus.focus(window, cx);
                         e.past.opens = None;
                         e.open_past(hash.clone(), clicked.clone(), cx);
-                    }))
+                    }));
+                let row = div().px(tokens::SPACE_8).child(row);
+                return menu::on_right_click(&key, row, Rc::new(vec![hide]));
             }
             Line::Says(at) => {
                 let text = match self.past.files.get(&self.past.commits[at].hash) {
                     None => "Loading…".to_owned(),
+                    Some(Ok(files)) if !files.is_empty() => "No files to show".into(),
                     Some(Ok(_)) => "No files changed in this folder".into(),
                     Some(Err(why)) => format!("Could not load the commit: {why}"),
                 };
