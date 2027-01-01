@@ -90,8 +90,6 @@ Time matters as much as quality.
   data in code, fixtures, docs or commits. The pre-commit hook checks added lines against a private list of names.
 
 ## Restarts
-- The server, the hub and the apps run from the main checkout. After a push from a worktree, and before a restart, run
-  `git -C <main checkout> pull --ff-only`. When git refuses, say so and do not restart.
 - Server: `curl -XPOST http://127.0.0.1:7777/api/restart` as the last step; it waits until no chat is busy. Never
   pass `?force`.
 - Other Macs update only on a signal: `curl -XPOST 'http://127.0.0.1:7777/api/update?all=1'`, sent when the user asks.
