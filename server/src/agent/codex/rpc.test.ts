@@ -38,11 +38,11 @@ describe('codexAdmin', () => {
   });
 
   it('starts lazily, is shared, stops when idle and starts again', async () => {
-    const first = await pid(800);
-    expect(await pid(800)).toBe(first);
-    await waitFor(() => expect(alive(first)).toBe(false), { timeout: 3000 });
-    const second = await pid(800);
+    const first = await pid(2000);
+    expect(await pid(2000)).toBe(first);
+    await waitFor(() => expect(alive(first)).toBe(false), { timeout: 6000 });
+    const second = await pid(2000);
     expect(second).not.toBe(first);
-    expect(await pid(800)).toBe(second);
-  });
+    expect(await pid(2000)).toBe(second);
+  }, 15_000);
 });

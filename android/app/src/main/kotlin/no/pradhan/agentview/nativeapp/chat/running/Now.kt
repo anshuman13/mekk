@@ -23,6 +23,7 @@ fun nowLine(session: SessionInfo?, events: List<ChatEvent>, cwd: String): Now? {
     return when {
         session.stopping -> Now("Stopping", turn)
         session.compacting -> Now("Compacting the conversation", turn)
+        session.retry != null -> Now(session.retry.text, session.retry.at)
         else -> turn?.let { doingNow(events, it, cwd) } ?: Now("Working", turn)
     }
 }

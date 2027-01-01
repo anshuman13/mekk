@@ -8,10 +8,10 @@ import { waitFor } from '../../../../testing.js';
 import { Runs } from '../../session/build/runs.js';
 import { AgentSession } from '../../session/session.js';
 import type { AgentHost, TaskLink } from '../types.js';
+import { limits } from '../loop/limits.js';
 import { nativeDriver } from './driver.js';
 import { nativeSettings } from './settings.js';
 import { routerTools } from './tools.js';
-import type { Message } from './turn.js';
 
 const key = 'fake-openrouter-sentinel';
 const spec = '.mekk/specs/demo.md';
@@ -21,6 +21,9 @@ const data = [
   { id: 'sample/plain:free', pricing: { prompt: '0', completion: '0' }, supported_parameters: [] },
 ];
 const replies: Response[] = [];
+// As sent to OpenRouter.
+type Message = { role: string; content?: string };
+const quick = { ...limits, firstWait: 1, longestWait: 1 };
 const requests: { messages: Message[]; tools?: unknown }[] = [];
 let root: string;
 let api: ReturnType<typeof spyOn>;
@@ -86,7 +89,7 @@ const task = (from: string, to: string, box: string, message: string) =>
   );
 
 function chat(runs: Runs, resume?: string) {
-  const s = new AgentSession(root, (host) => nativeDriver(host, routerTools(host), undefined, resume), resume ?? null);
+  const s = new AgentSession(root, (host) => nativeDriver(host, routerTools(host), quick, resume), resume ?? null);
   s.runs = runs;
   s.state.session.permissionMode = 'default';
   s.ask = async (_name, input) => ({ behavior: 'allow', updatedInput: input });
@@ -139,7 +142,7 @@ test('a task cut off in its first tool goes on in the same session, with its bri
     turnEnded: () => undefined,
   } as unknown as TaskLink;
   const open = (ask: AgentHost['ask'], resume?: string) => {
-    const driver = (host: AgentHost) => nativeDriver(host, routerTools(host), undefined, resume);
+    const driver = (host: AgentHost) => nativeDriver(host, routerTools(host), quick, resume);
     const s = new AgentSession(root, driver, resume ?? null, link);
     s.state.session.permissionMode = 'default';
     s.ask = ask;
@@ -169,11 +172,12 @@ test('a busy provider makes the build wait to retry, a refused key does not', as
     [503, /^Retrying at .*, the provider is overloaded$/],
     [401, /^The last turn failed$/],
   ] as const) {
-    replies.push(new Response(null, { status }));
+    for (let i = 0; i <= limits.tries; i++) replies.push(new Response(null, { status }));
     const s = chat(new Runs());
     s.build.start(`/build ${spec}`, { spec, request: '', until: null, auto: false });
     await waitFor(() => expect(s.runs.buildFor(s.id)?.why).toMatch(why));
     s.close();
+    replies.length = 0;
   }
 });
 
@@ -204,7 +208,7 @@ test('the commit tool refuses option-like or multi-line messages and denied comm
   const tools = routerTools(host);
   const call = (input: unknown) =>
     tools.run(
-      { id: crypto.randomUUID(), type: 'function', function: { name: 'Commit', arguments: JSON.stringify(input) } },
+      { id: crypto.randomUUID(), name: 'Commit', arguments: JSON.stringify(input) },
       new AbortController().signal,
     );
   expect((await call({ message: '--amend' })).isError).toBe(true);
@@ -215,8 +219,8 @@ test('the commit tool refuses option-like or multi-line messages and denied comm
     tools.run(
       {
         id: crypto.randomUUID(),
-        type: 'function',
-        function: { name: 'Read', arguments: JSON.stringify({ file_path }) },
+        name: 'Read',
+        arguments: JSON.stringify({ file_path }),
       },
       new AbortController().signal,
     );

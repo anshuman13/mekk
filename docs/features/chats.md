@@ -1,6 +1,6 @@
 # Chats
 
-Codex threads stay in Codex's own store and OpenRouter chats in Mekk's journal ([models.md](models.md)). Claude
+Codex threads stay in Codex's own store and OpenRouter chats in Mekk's own files ([models.md](models.md)). Claude
 chats are kept until they are [deleted](delete.md), by the user or a week after they were archived: every SDK query Mekk starts passes `cleanupPeriodDays: 36500`
 (`shared/node/transcripts.ts`) as flag settings, so Claude Code's own 30-day cleanup does not delete old, pinned or
 binned transcripts.

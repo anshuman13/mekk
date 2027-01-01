@@ -3,7 +3,7 @@ import { RUN_ID } from '../../transcriptText.js';
 import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { WorkflowRun } from './history.js';
 import { shownResult } from './output.js';
-import { clipInput, toolUseEvent, type AgentIds } from '../../steps.js';
+import { clipInput, thinkingEvent, toolUseEvent, type AgentIds } from '../../steps.js';
 
 export type { AgentIds };
 import type { AgentEvent, AgentUsage, CacheInfo, ChatEvent } from '../../../../../shared/protocol.js';
@@ -472,12 +472,6 @@ export function liveReport(text: string, output: any) {
 
 export function advisorEvent(id: string, at: number): ChatEvent {
   return { id, kind: 'tool_use', name: 'Advisor', input: {}, summary: 'Consulted the advisor', at };
-}
-
-export function thinkingEvent(id: string, block: { thinking?: unknown }, at: number): ChatEvent | null {
-  const line =
-    typeof block.thinking === 'string' ? block.thinking.trim().split('\n')[0].replace(/\*\*/g, '').trim() : '';
-  return line ? { id, kind: 'thinking', text: line.slice(0, 200), at } : null;
 }
 
 export function contextFrom(usage: any): number | null {

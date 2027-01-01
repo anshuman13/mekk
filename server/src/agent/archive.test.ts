@@ -41,7 +41,7 @@ beforeAll(async () => {
     timestamp: new Date(old).toISOString(),
   });
   file('.mekk/codex-chats.json', { [CODEX]: { cwd, summary: 'A Codex chat', lastModified: old } });
-  file(`.mekk/openrouter-private/chats/${ROUTER}.json`, {
+  file(`.mekk/openrouter-private/chats/${ROUTER}.jsonl`, {
     info: {
       sessionId: ROUTER,
       cwd,
@@ -50,8 +50,6 @@ beforeAll(async () => {
       gitBranch: null,
       lastModified: old,
     },
-    events: [],
-    messages: [],
   });
   file('.mekk/chat-providers.json', {
     [CODEX]: { provider: 'codex', runtime: 'codex-app-server' },

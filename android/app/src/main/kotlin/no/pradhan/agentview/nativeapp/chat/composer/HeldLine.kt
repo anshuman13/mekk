@@ -29,15 +29,16 @@ internal fun LineOverBox(
     modifier: Modifier = Modifier,
     icon: String? = null,
     tint: Color = palette.fgMuted,
+    lines: Int = 2,
     action: @Composable RowScope.() -> Unit
 ) = Row(
     modifier.fillMaxWidth().heightIn(min = Tokens.touch).clip(RoundedCornerShape(Tokens.radiusSheet))
-        .background(palette.groupCard).padding(start = Tokens.sp7, end = Tokens.sp4),
+        .background(palette.groupCard).padding(start = Tokens.sp7, end = Tokens.sp4).padding(vertical = Tokens.sp2),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(Tokens.sp4)
 ) {
     icon?.let { TileworkIcon(it, null, Tokens.icon, tint = tint) }
-    OneLine(text, Modifier.weight(1f), style = Type.subheadline, color = palette.fg, inRow = true, lines = 2)
+    OneLine(text, Modifier.weight(1f), style = Type.subheadline, color = palette.fg, inRow = true, lines = lines)
     action()
 }
 

@@ -39,10 +39,8 @@ function claude(chat: string, text = 'Hello', cwd = shop) {
 }
 
 const router = (chat: string) =>
-  file(`.mekk/openrouter-private/chats/${chat}.json`, {
+  file(`.mekk/openrouter-private/chats/${chat}.jsonl`, {
     info: { sessionId: chat, cwd: shop, title: 'Router', provider: 'openrouter', gitBranch: null, lastModified: 1 },
-    events: [],
-    messages: [],
   });
 
 // Every file under home that has one of these in its name or its text.

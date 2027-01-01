@@ -304,7 +304,9 @@ private fun ColumnScope.RunSettings(hub: Hub, session: SessionInfo?, onSheet: (P
     val account = session?.account ?: "main"
     val caps = session?.capabilities ?: Capabilities()
     val models = session?.models.orEmpty()
-    val effort = session?.effort?.takeIf { caps.effort }
+    // OpenRouter does not tell the default of every model.
+    val unset = "Default".takeIf { session?.runtime == ROUTER_RUNTIME }
+    val effort = (session?.effort ?: unset)?.takeIf { caps.effort }
     SectionHeader("Run")
     Group {
         ListRow(
@@ -314,7 +316,8 @@ private fun ColumnScope.RunSettings(hub: Hub, session: SessionInfo?, onSheet: (P
             trailing = { Chevron() }
         )
     }
-    if (models.isNotEmpty()) {
+    // A chat of OpenRouter has its own Model row.
+    if (models.isNotEmpty() && session?.runtime != ROUTER_RUNTIME) {
         val current = modelRow(models, session?.model)
         var all by remember { mutableStateOf(false) }
         val newest = newestModels(models, current)

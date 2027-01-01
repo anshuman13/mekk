@@ -27,7 +27,7 @@ A new store that is keyed by a chat goes in this list and in `removeChat`.
 | Worktrees and branches | Those Mekk made for the chat, its helpers, its builds' tasks and its job. Mekk marks its branches with `branch.<name>.mekk` in the repo's git config, so a renamed one is known. Your own branches stay, and so does a worktree another chat works in, which is then that chat's |
 | `~/.claude`, `~/.claude-alt`, `~/.claude-alt2` | `projects/*/<id>.jsonl` and `<id>/`, its entry in `sessions-index.json`, `file-history`, `session-env`, `tasks`, `todos`, `debug` |
 | `~/.codex` | The thread's files, through Codex's own `thread/delete`. Without Codex on this Mac Mekk deletes the files |
-| `~/.mekk/openrouter-private/chats/` | The journal of an OpenRouter chat |
+| `~/.mekk/openrouter-private/chats/` | A saved OpenRouter chat |
 | `~/.mekk/transcripts/` | A packed chat |
 | `~/.mekk/pastes/` | The files you attached and the pictures of the page you had open, unless another chat names them |
 | `~/.mekk/builds/`, `runs.json`, `task-sessions.json`, `held-notifications.json` | Its builds with the sessions of their tasks, and its runs |

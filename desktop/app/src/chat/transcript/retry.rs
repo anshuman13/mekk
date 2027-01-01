@@ -7,11 +7,12 @@ use crate::protocol::{ChatEvent, ClientMessage};
 use crate::store::Changed;
 use crate::theme::{Colors, kit, tokens};
 
-// "Claude stopped: Request failed" and the lines after the first. A text that names the agent itself stands alone.
+// "Claude stopped: Request failed" and the lines after the first. A text that names the agent itself, or says that it
+// stopped, stands alone.
 pub fn stopped(text: &str, label: &str) -> (String, String) {
     let text = text.trim();
     let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
-    let line = match first.starts_with(label) {
+    let line = match first.starts_with(label) || first.starts_with("Stopped ") {
         true => first.trim_end().to_owned(),
         false => format!("{label} stopped: {first}").trim_end().to_owned(),
     };

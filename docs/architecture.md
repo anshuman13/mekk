@@ -87,7 +87,7 @@ SIGTERM (the host saves `restore.json`), waits up to 5 s, then stops the rest of
   gets a worktree while that one waits for you. A worktree goes once its commits are on the branch and it has no uncommitted files or changed `.env` (`tidy.ts`).
 - A task's session is resumed by its id, with one line on what cut it off. A session that cannot be resumed gives a new try with the brief:
   Claude ends with `startup_failure_reason: resume_target_not_found`, Codex answers `no rollout found for thread id`, and OpenRouter has no
-  journal. An OpenRouter task goes on after a tool that was cut off, where a chat asks for a review first.
+  saved chat. An OpenRouter task goes on after a tool that was cut off, where a chat asks for a review first.
 - Claude usage lives in `~/.mekk/usage.db` (SQLite, WAL): limit samples every 5 minutes per logged-in account and the
   tokens of every model call, read by the Usage page through `GET /api/usage` (see [features/models.md](features/models.md#usage)).
 - With no API server for five minutes and nothing running, the host saves and exits.
@@ -96,7 +96,7 @@ SIGTERM (the host saves `restore.json`), waits up to 5 s, then stops the rest of
 
 | Folder | Contents |
 | --- | --- |
-| `agent/` | `AgentDriver` interface (`types.ts`), the provider registry (`registry.ts`: the `ProviderStrategy` per provider, see Providers, and the saved provider and runtime of each chat), the Claude driver (`claude/`, also legacy OpenRouter through the SDK's base URL): SDK query, message handling, history, MCP, and the Codex driver (`codex/`): JSON-RPC to `codex app-server`, event mapping, approvals, plan usage, and the native OpenRouter driver (`openrouter/`, see Native OpenRouter). The `agentview` tools (status, wiki, data, chat search, report findings, run code) are one registry in `tools/`, served in process to Claude and over stdio to Codex. Run code (`runCode.ts`, through the permission mode like Bash on Claude, asked before each run on Codex) runs a Bun script whose `callMCPTool`, `listMCPTools` and `listMCPServers` reach the folder's MCP servers (`codeRunner.ts`), so large results are filtered before the model sees them; servers that need an OAuth login are not reachable |
+| `agent/` | `AgentDriver` interface (`types.ts`), the provider registry (`registry.ts`: the `ProviderStrategy` per provider, see Providers, and the saved provider and runtime of each chat), the Claude driver (`claude/`, also legacy OpenRouter through the SDK's base URL): SDK query, message handling, history, MCP, and the Codex driver (`codex/`): JSON-RPC to `codex app-server`, event mapping, approvals, plan usage, and the native OpenRouter driver (`openrouter/`) on our own agent loop (`loop/`), see Native OpenRouter. The `agentview` tools (status, wiki, data, chat search, report findings, run code) are one registry in `tools/`, served in process to Claude and over stdio to Codex. Run code (`runCode.ts`, through the permission mode like Bash on Claude, asked before each run on Codex) runs a Bun script whose `callMCPTool`, `listMCPTools` and `listMCPServers` reach the folder's MCP servers (`codeRunner.ts`), so large results are filtered before the model sees them; servers that need an OAuth login are not reachable |
 | `session/` | Provider-neutral chat session: send queue, turns, runs (`runs.ts`, builds and jobs), approvals (`cantUndo.ts` marks a command that can't be undone, read by `shellSteps.ts`), findings, pull request parsing |
 | `host/` | Agent host process, socket protocol and the API server's client for it |
 | `http/` | Access control, request bodies, SSE ring buffer, the phone's diagram page (`diagram/`), Mac discovery |
@@ -393,7 +393,7 @@ anything else.
 4. Driver methods (`AgentDriver` in `agent/types.ts`) are what the session asks of the agent: `compact`, `clear`,
    `command`, `review`, `roleModel`, `inject`. The session never writes a provider's slash command as text: `/clear`
    calls `clear()` when the driver has it (Codex starts a new thread and ends with a turn result, so /build advances).
-   A driver with `joinsTurn` (Codex) takes a message sent mid-turn into the running turn: the steer goes to `queueNext`
+   A driver with `joinsTurn` (Codex, native OpenRouter) takes a message sent mid-turn into the running turn: the steer goes to `queueNext`
    and the driver calls `host.taken(id)` once `turn/steer` succeeds, releasing the held user event.
    Start modes map through `startModeFor`: Plan first starts in `readOnly` on a provider without `plan`.
 5. `SessionInfo` fields hold what differs by chat or model: `contextWindow`, `models[].efforts`, `resumeCommand`,
@@ -408,7 +408,7 @@ anything else.
 9. New chats use the explicit provider or `defaultProvider`. An unavailable route stops startup.
    `chat-providers.json` stores provider and runtime by session ID. Old strings select the SDK for Claude and
    legacy OpenRouter, or app-server for Codex. Unmarked Claude transcripts still open. Conflicting transcript
-   stores and missing native journals stop recovery. Forks, builds and restore records carry the runtime.
+   stores and missing native chats stop recovery. Forks, builds and restore records carry the runtime.
    `strategyOf(sessionId)` resolves saved history.
 10. Strategy: `agent/registry.ts` holds `PROVIDERS`, typed `Record<Provider, ProviderStrategy>` (`agent/types.ts`), with
    the objects beside each driver (`agent/claude/strategy.ts` for Claude and legacy OpenRouter, `agent/openrouter/strategy.ts` for native, and `agent/codex/strategy.ts`).
@@ -436,22 +436,43 @@ Added on 21 Dec 2026 so chats can run on any OpenRouter model without a vendor C
 | --- | --- |
 | `settings.ts` | Key, favorites and default choice in `~/.mekk/openrouter-private/settings.json` (0600), served at `/api/openrouter/native` |
 | `catalog.ts` | Model catalog: context, tool support and prices; a free choice needs a free route and zero prices |
-| `stream.ts` | Parses the streamed chat completion chunks, text and tool calls |
-| `turn.ts` | One turn: the request loop, tool calls, limits, retries |
+| `request.ts`, `answer.ts`, `failure.ts` | One request: the body, the streamed answer as a `Reply`, and every error as a `SendError` |
 | `tools.ts` | The tools a model may call and their argument schemas |
 | `workspace.ts` | File reads, edits and commits through an isolated Python helper |
-| `journal.ts` | Saves each chat atomically under `openrouter-private/chats` |
+| `saved.ts` | The saved chats, `<id>.jsonl` under `openrouter-private/chats` |
 | `driver.ts`, `strategy.ts` | The `AgentDriver` and `ProviderStrategy` the registry uses |
 
-- Turns: the driver streams chat completions directly, pins billing for the turn and refreshes the catalog before
-  each request. It retries only HTTP 429, twice per turn. A turn stops at 5 minutes, 12 steps, 2 identical calls,
-  128,000 text bytes or 64,000 tokens, and each request reserves up to 4,096 output tokens. An active spend cap admits
-  only verified free routes. A message sent mid-turn waits in the session queue.
-- Instructions: each request starts with a system message, the reply rule all providers share plus the status rules when
-  the model has tools (`agent/tools/status.ts`). It counts toward the limits and is not saved in the journal.
-- Journal: keeps the searchable events apart from the model context. Compaction keeps the user's instructions, the
-  end of the last finished reply and the current tool batch. An interrupted turn reopens with a recovery message; an
-  unresolved tool call blocks further requests and forks until the user checks the workspace and runs `/clear`.
+The loop is in `server/src/agent/loop/` and knows nothing of OpenRouter or the network:
+
+| File | Role |
+| --- | --- |
+| `loop.ts` | `runLoop`: the steps of a turn, cut-off and empty replies, messages that join, and how it ended |
+| `send.ts` | One request with its tries, waits and silence. The only place that asks again |
+| `calls.ts` | The calls of one reply: reads together, the rest one by one, wrong and equal calls, and a result for every open call |
+| `limits.ts` | Every limit, and its text for the user |
+| `replyText.ts`, `thinking.ts` | What the chat shows of a reply as it streams in |
+| `size.ts`, `spent.ts` | The tokens the next request sends, and what the turn used |
+| `tests/` | One test file per topic; `play.ts` runs a turn on scripted replies |
+
+- Another provider: write a `Send` (`loop/types.ts`) that makes one request, calls `onPart` for each real part of the answer
+  and throws a `SendError` that says whether it may be tried again. Give it to `runLoop` with the tools, the limits, the
+  messages and the callbacks that save and show. What only that provider needs goes back and forth in `reasoning`.
+- A turn runs until the model answers without a call and no message waits. It stops at 200 steps, at $1, or at 2 million
+  tokens in replies whose cost is not told. The cost is counted after each reply, so the last one can pass $1. At the step
+  limit the model gets one more request without tools, to say what is left.
+- It also stops after 4 cut-off replies, 3 empty ones or 5 wrong calls in a row, and when the same call gave the same result
+  5 times with no edit between. A limit ends the turn as failed, so waiting messages wait and a build pauses.
+- Tries: 429, 408, 5xx, a lost connection, and a 402 with Retry-After go again up to 5 times, after 2 to 32 seconds or what Retry-After
+  asks. Over 10 minutes asked, or 10 minutes without a part of an answer, ends the turn. An answer that was lost leaves nothing,
+  and its tokens are estimated. While it waits, `session.retry` says why and for how long, and both apps show it in the line of the running turn.
+- Money: billing is pinned for the turn. The model list is read fresh before the first request of a turn and is then at most 5 minutes
+  old. A free model has a price cap of 0 in every request, and a reply that reports a cost ends the turn.
+- Instructions: each request starts with a system message, the reply and writing rules all providers share
+  (`agent/tools/status.ts`). It is not saved.
+- Saved chat: one line for the info, the model, the effort, each event, each message and the start and end of a turn. Lines are only
+  added. A half last line is dropped. The key is taken out of every line. A call is saved before it runs, so after a crash a
+  finished call never runs again. One with an unknown result blocks the chat until `/clear`. Chats from before 1 Jan 2027 (`.json`) do not open.
+- Shortening: not there yet. A chat that is too long ends the turn with a message, and `/compact` names `/clear`.
 - Tools: only tool-capable models get them; manual model IDs stay chat-only. Read and Grep take one relative text
   file at a time, Edit replaces one unique string after a one-time approval and a fresh file identity check, and
   Bash accepts only `pwd` and `wc -l <relative path>`. Paths that look like secrets are refused. Shell, Edit and MCP
@@ -459,14 +480,14 @@ Added on 21 Dec 2026 so chats can run on any OpenRouter model without a vendor C
   `.mcp.json` is `{"mcpServers":{"workspace":{"command":"agentview-workspace"}}}`, which selects an in-process read
   tool; no external server or model-written script runs.
 - Workspace: file access goes through `/usr/bin/python3 -I -S` with directory-relative, no-follow operations. Files are
-  at most 256 KiB, tool output 32,000 bytes, a helper run 5 seconds, approval plus run 1 minute.
+  at most 256 KiB, tool output 32,000 bytes, a helper run 5 seconds, a tool 1 minute without the time you take to answer.
 - Builds: run on a tool-capable model; `buildBlocked` refuses others before the first step. Read and Edit also reach
   `.mekk/specs/*.md`. Commit runs `git commit -a` after approval with hooks, signing and fsmonitor off, so the
   agent cannot create files or run checks.
 - Not available: attachments, rewind, MCP management, unattended jobs.
-- Backups: Mordin's Mac's daily backup includes the journals, private settings, routes, queued prompts and run
+- Backups: Mordin's Mac's daily backup includes the saved chats, private settings, routes, queued prompts and run
   checkpoints. Restore into an empty state folder with the host stopped. Treat the backup as credentials.
-- Tests: `bun test server/src/agent/openrouter/`, plus the provider baseline (see Clients), which runs a native chat with no
+- Tests: `bun test server/src/agent/loop server/src/agent/openrouter`, plus the provider baseline (see Clients), which runs a native chat with no
   vendor CLI on `PATH`.
 
 ## Access

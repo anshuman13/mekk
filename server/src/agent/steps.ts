@@ -99,6 +99,13 @@ export function toolUseEvent(
   };
 }
 
+// The first line of a thinking block, null when there is none.
+export function thinkingEvent(id: string, block: { thinking?: unknown }, at: number): ChatEvent | null {
+  const line =
+    typeof block.thinking === 'string' ? block.thinking.trim().split('\n')[0].replace(/\*\*/g, '').trim() : '';
+  return line ? { id, kind: 'thinking', text: line.slice(0, 200), at } : null;
+}
+
 function summarizeTool(name: string, input: Record<string, unknown>): string {
   const s = (v: unknown) => (typeof v === 'string' ? v : '');
   switch (name) {

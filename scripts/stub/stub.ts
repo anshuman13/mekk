@@ -57,7 +57,7 @@
 import chat from './fixtures/chat.json';
 import diagram from './fixtures/diagram.json';
 import earlier from './fixtures/earlier.json';
-import { hasRouterKey, patchRouter, router, setRouter } from './router';
+import { hasRouterKey, isBusy, patchRouter, router, setRouter } from './router';
 import { HOSTILE_DIAGRAMS } from './fixtures/hostileDiagrams';
 import { TS_PROJECT } from './fixtures/tsProject';
 import { PY_PROJECT } from './fixtures/pyProject';
@@ -1830,7 +1830,15 @@ const SCRIPTS: Record<string, (body: string, u: URL) => Response | Promise<Respo
   deploy: (body) =>
     setDeploy(body.trim()) ? json({ ok: true }) : json({ error: `body: ${DEPLOY_STATES.join(', ')} or start` }, 400),
   router: (body) => {
-    setRouter(body.trim());
+    const was = setRouter(body.trim());
+    if (isBusy() || was === 'busy') {
+      const at = Date.now();
+      const text = 'Trying again in 32 seconds. OpenRouter: the provider is overloaded';
+      const now = isBusy()
+        ? { running: true, turn: { startedAt: at, tokens: 0 }, retry: { text, at } }
+        : { running: false, turn: null, retry: null };
+      send({ type: 'session', session: { ...chat.session, ...now } });
+    }
     return json({ ok: true });
   },
   pulls: (body) => {

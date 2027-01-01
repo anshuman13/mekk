@@ -64,8 +64,9 @@ export function turnChoice(explicit?: RouterChoice) {
   return choice.parse(explicit ?? saved.selection);
 }
 
-export async function requestModel(selected: RouterChoice, signal: AbortSignal) {
-  const snapshot = await catalog(true, signal);
+// fresh: reads the model list again, where one of at most 5 minutes old is enough otherwise.
+export async function requestModel(selected: RouterChoice, signal: AbortSignal, fresh = true) {
+  const snapshot = await catalog(fresh, signal);
   signal.throwIfAborted();
   if (!read().key) throw new Error('OpenRouter key required');
   return resolveModel(selected, snapshot);
@@ -78,7 +79,15 @@ export function completion(body: string, signal: AbortSignal) {
     method: 'POST',
     redirect: 'error',
     signal,
+    // Bun ends a fetch that is quiet for 5 minutes. The loop has its own limit.
+    timeout: false,
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body,
   });
+}
+
+// The text with the key taken out, for everything that is saved, shown or sent.
+export function withoutKey(text: string) {
+  const { key } = read();
+  return key ? text.replaceAll(key, '[key]') : text;
 }

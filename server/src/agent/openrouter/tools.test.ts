@@ -23,10 +23,7 @@ const mcp = 'mcp__workspace__read';
 const path = (name = 'sample.txt') => join(root, name);
 const controller = () => new AbortController();
 const call = (name: string, input: unknown, signal = controller().signal) =>
-  tools.run(
-    { id: crypto.randomUUID(), type: 'function', function: { name, arguments: JSON.stringify(input) } },
-    signal,
-  );
+  tools.run({ id: crypto.randomUUID(), name, arguments: JSON.stringify(input) }, signal);
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'native-tools-'));
   writeFileSync(path(), 'one\n');
@@ -113,11 +110,12 @@ test('parent swapped to a symlink during approval', async () => {
   expect((await call('Edit', { ...change, file_path: 'dir/sample.txt' })).isError).toBeTrue();
   expect(readFileSync(path(), 'utf8')).toBe('one\n');
 });
-test('abort and timeout cancel approval and active children', async () => {
-  host.ask = (_, updatedInput, { signal }) =>
-    new Promise((resolve) => signal.addEventListener('abort', () => resolve({ behavior: 'allow', updatedInput })));
-  tools = routerTools(host, 20);
-  expect((await call('Bash', { command: 'pwd' })).text).toContain('timed out');
+test('a question waits as long as the user needs, and the work itself times out', async () => {
+  host.ask = (_, updatedInput) => Bun.sleep(1500).then(() => ({ behavior: 'allow', updatedInput }));
+  tools = routerTools(host, 1000);
+  expect(await call('Edit', change)).toMatchObject({ isError: false });
+  tools = routerTools(host, 1);
+  expect((await call('Read', file)).text).toContain('timed out');
   const abort = controller();
   const pending = call('Read', file, abort.signal);
   abort.abort();

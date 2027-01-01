@@ -42,7 +42,9 @@ export const keepHow = (cwd: string, how: StartHow) => store.update((all) => ({ 
 export async function newChatInfo(cwd: string): Promise<NewChatInfo> {
   const { provider, runtime } = resolveRoute(undefined, loadSettings().defaultProvider);
   const chats = [...live.values()].map((l) => l.chat.state.session);
-  const like = chats.find((s) => s.provider === provider && s.runtime === runtime && s.models.length);
+  // A native OpenRouter chat lists only its own model, which is no choice for a new one.
+  const listsAll = runtime !== 'openrouter-native';
+  const like = chats.find((s) => listsAll && s.provider === provider && s.runtime === runtime && s.models.length);
   const { model, ...how } = await lastHow(cwd);
   // One the provider no longer lists is not offered again.
   const listed = model && (!like || like.models.some((m) => m.value === model));

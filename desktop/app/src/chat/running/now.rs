@@ -32,6 +32,8 @@ pub fn now_line(session: &SessionInfo, events: &[ChatEvent], now: i64) -> Option
         ("Stopping".to_owned(), turn)
     } else if session.compacting == Some(true) {
         ("Compacting the conversation".to_owned(), turn)
+    } else if let Some((text, at)) = retry(session) {
+        (text, Some(at))
     } else {
         turn.and_then(|from| doing(events, from, session.cwd.as_deref().unwrap_or_default()))
             .map_or(("Working".to_owned(), turn), |(text, at)| (text, Some(at)))
@@ -40,6 +42,12 @@ pub fn now_line(session: &SessionInfo, events: &[ChatEvent], now: i64) -> Option
         text,
         time: since.map(|at| time(now - at)).unwrap_or_default(),
     })
+}
+
+// Why it waits before it asks the provider again. The server takes it away when the wait is over.
+fn retry(session: &SessionInfo) -> Option<(String, i64)> {
+    let retry = session.rest.get("retry")?;
+    Some((retry.get("text")?.as_str()?.to_owned(), retry.get("at")?.as_i64()?))
 }
 
 // The agent's own status in this turn, else its newest step without a result.

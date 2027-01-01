@@ -1,6 +1,6 @@
 // The stub's OpenRouter: a few models with a price, without one and free, a key that is only remembered as there or not,
 // and the stars and the model that are picked. POST /stub/router with "away" makes OpenRouter stop answering, "no-key"
-// takes the key away and "" puts both right.
+// takes the key away and "" puts both right. "busy" has the open chat wait to ask it again, until "".
 import type { RouterModel, RouterSettings } from '../../shared/workspace/openrouter';
 
 const model = (id: string, input: number, output: number, context = 128_000): RouterModel => ({
@@ -27,12 +27,12 @@ let settings: RouterSettings = {
   favorites: ['millstone/rye-large', 'fieldhouse/oat-coder'],
   selection: { id: 'millstone/rye-large', billing: 'paid' },
 };
-let away = false;
+let state = '';
 
 export const router = () => ({
   ...settings,
   chats: 1,
-  catalog: { fetchedAt: Date.now() - 3_600_000, stale: away, models },
+  catalog: { fetchedAt: Date.now() - 3_600_000, stale: state === 'away', models },
 });
 export const hasRouterKey = () => settings.hasKey;
 
@@ -42,7 +42,11 @@ export function patchRouter({ key, ...rest }: Patch): RouterSettings {
   return settings;
 }
 
-export function setRouter(state: string): void {
-  away = state === 'away';
+export const isBusy = () => state === 'busy';
+// Returns the state before.
+export function setRouter(next: string): string {
+  const was = state;
+  state = next;
   settings.hasKey = state !== 'no-key';
+  return was;
 }

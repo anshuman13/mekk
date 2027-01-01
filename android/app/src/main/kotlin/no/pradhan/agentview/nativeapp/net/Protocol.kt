@@ -468,6 +468,7 @@ data class SessionInfo(
     val instructionFiles: List<String> = emptyList(),
     val resumeCommand: String? = null,
     val turn: TurnMeter? = null,
+    val retry: RetryWait? = null,
     val contextUsage: ContextUsage? = null,
     val dirs: List<String> = emptyList(),
     val readOnly: Boolean = false,
@@ -545,6 +546,10 @@ data class ContextUsageRow(val id: String = "", val name: String = "", val token
 // shared/protocol.ts TurnMeter: when the running turn began and the output tokens streamed in it so far.
 @Serializable
 data class TurnMeter(val startedAt: Long = 0, val tokens: Long = 0)
+
+// Why the running turn waits before it asks the provider again, and since when.
+@Serializable
+data class RetryWait(val text: String = "", val at: Long = 0)
 
 @Serializable
 data class UsageWindow(val pct: Double = 0.0)

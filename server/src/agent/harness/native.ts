@@ -63,7 +63,7 @@ const sdk = await import('@anthropic-ai/claude-agent-sdk');
 mock.module('@anthropic-ai/claude-agent-sdk', () => ({ ...sdk, query: () => deny('SDK query') }));
 const { createChat, closeChat } = await import('../../host/chats.js');
 const { nativeSettings } = await import('../openrouter/settings.js');
-const { transcripts } = await import('../openrouter/journal.js');
+const { transcripts } = await import('../openrouter/saved.js');
 const idFile = path.join(home, 'native-id');
 
 async function idle(chat: Awaited<ReturnType<typeof createChat>>, results: number) {

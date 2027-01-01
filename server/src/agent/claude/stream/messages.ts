@@ -16,11 +16,10 @@ import {
   contextFrom,
   noteLaunch,
   notificationResults,
-  thinkingEvent,
   toolResultText,
 } from '../sessions/transcript.js';
 import { shownResult } from '../sessions/output.js';
-import { toolUseEvent, EDIT_TOOLS, editedPath } from '../../steps.js';
+import { thinkingEvent, toolUseEvent, EDIT_TOOLS, editedPath } from '../../steps.js';
 
 // Turns the CLI's assistant and user messages into chat events.
 export class Messages {

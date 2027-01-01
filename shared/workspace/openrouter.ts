@@ -1,3 +1,5 @@
+import type { Effort } from '../protocol.js';
+
 // OpenRouter models stand in for Claude's model names: a slot is the Claude alias the CLI asks for, the id is the OpenRouter model behind it.
 export const MODEL_SLOTS = ['opus', 'sonnet', 'haiku', 'fable'] as const;
 export type ModelSlot = (typeof MODEL_SLOTS)[number];
@@ -17,6 +19,11 @@ export type RouterModel = {
   billing: 'free' | 'paid' | 'unknown';
   context: number | null;
   tools: boolean;
+  // The longest reply it gives, in tokens.
+  maxReply?: number;
+  // The levels to choose from, when there are two or more.
+  efforts?: Effort[];
+  defaultEffort?: Effort;
   pricing: Record<string, unknown>;
 };
 export type RouterCatalog = { fetchedAt: number | null; stale: boolean; models: RouterModel[] };

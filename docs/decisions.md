@@ -278,3 +278,7 @@ build, so Screen Recording and Accessibility were lost. It stays a process of it
 **On Home Mordin talks first.** A list of today repeated what the sidebar, Tasks and Meetings show. Now he says what matters, puts what belongs together on one card with the button that helps, and folds the rest into a line. Meetings show only around their start (28 Dec 2026).
 
 **A session is reviewed beside itself.** A file used to open on a page without the session, so you went back and forth to answer. The files the agent opens stay cards until you press one, so the session is never taken away while you read it (29 Dec 2026).
+
+**We write our own agent loop, with no agent library and no vendor CLI.** It is small, it must follow Mekk's approvals, saved chats and spending limits, and it has to work for any provider. So `agent/loop/` knows nothing of OpenRouter, and a second provider writes only its own request (1 January 2027).
+
+**A limit ends a turn as failed.** OpenRouter is paid per token, so a turn stops at $1. Ended as done, each waiting message would start a new $1 by itself and a build would go on. Now they wait until you write Continue (1 January 2027).

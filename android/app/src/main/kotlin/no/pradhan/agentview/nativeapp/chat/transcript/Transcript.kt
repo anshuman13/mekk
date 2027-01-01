@@ -231,7 +231,14 @@ fun Transcript(
             if (failed != null) {
                 item(key = "failed") {
                     var retried by remember(chatId, failed) { mutableStateOf(false) }
-                    LineOverBox(failed, Modifier.padding(top = Tokens.sp4), icon = "mark-failed", tint = palette.err) {
+                    // Its end can say what to do next.
+                    LineOverBox(
+                        failed,
+                        Modifier.padding(top = Tokens.sp4),
+                        icon = "mark-failed",
+                        tint = palette.err,
+                        lines = 4
+                    ) {
                         if (!retried) {
                             Button("Retry", {
                                 retried = true

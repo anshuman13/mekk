@@ -75,9 +75,11 @@ fun turnEnd(events: List<ChatEvent>, label: String): String {
     return "Finished"
 }
 
-// A text that names the agent itself stands alone.
-private fun stopped(text: String, label: String) =
-    if (text.trimStart().startsWith(label)) text else "$label stopped: $text"
+// A text that names the agent itself, or says that it stopped, stands alone.
+private fun stopped(text: String, label: String): String {
+    val start = text.trimStart()
+    return if (start.startsWith(label) || start.startsWith("Stopped ")) text else "$label stopped: $text"
+}
 
 // The line under a failed chat's transcript: the turnEnd text cut to its first line, null when the turn did not end in
 // an error.

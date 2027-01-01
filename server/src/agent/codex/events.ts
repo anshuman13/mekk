@@ -1,6 +1,5 @@
 import type { AgentEvent, ChatEvent } from '../../../../shared/protocol.js';
-import { clipResult, toolUseEvent } from '../steps.js';
-import { thinkingEvent } from '../claude/sessions/transcript.js';
+import { clipResult, thinkingEvent, toolUseEvent } from '../steps.js';
 import { CodexCollab, collabText } from './collab.js';
 import type {
   FileUpdateChange,

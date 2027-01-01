@@ -74,6 +74,7 @@ import no.pradhan.agentview.nativeapp.chat.find.GoTo
 import no.pradhan.agentview.nativeapp.chat.modelGroup
 import no.pradhan.agentview.nativeapp.chat.modelsKey
 import no.pradhan.agentview.nativeapp.chat.start.NewChatDraft
+import no.pradhan.agentview.nativeapp.chat.start.ROUTER_GROUP
 import no.pradhan.agentview.nativeapp.chat.transcript.ChatPlaces
 import no.pradhan.agentview.nativeapp.chat.transcript.Shown
 import no.pradhan.agentview.nativeapp.chat.transcript.TranscriptFeed
@@ -667,7 +668,8 @@ class Hub(internal val app: Application, private val saved: SavedStateHandle) : 
         store.state.value.session?.let { s ->
             val group = modelGroup(s.provider, providers.value)
             val list = modelsOf(group)
-            s.models.takeIf { it.isNotEmpty() && it != list.value }?.let {
+            // A chat of OpenRouter lists only its own model.
+            s.models.takeIf { group != ROUTER_GROUP && it.isNotEmpty() && it != list.value }?.let {
                 list.value = it
                 prefs.edit().putString(
                     modelsKey(group),

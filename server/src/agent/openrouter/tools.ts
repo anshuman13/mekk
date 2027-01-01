@@ -3,7 +3,8 @@ import type { AgentHost } from '../types.js';
 import { statusTool } from '../tools/status.js';
 import { TASK_TOOLS } from '../tools/task.js';
 import { mcpReply } from '../tools/mcp.js';
-import type { RouterTools } from './turn.js';
+import type { Call, LoopTools } from '../loop/types.js';
+import type { RouterRequest, ToolSchema } from './request.js';
 import { gitCommit, workspace } from './workspace.js';
 
 const file_path = z
@@ -12,7 +13,10 @@ const file_path = z
   .regex(
     /^(\.(?:mekk|agentview)\/specs\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.md|[a-zA-Z0-9_-][a-zA-Z0-9_.-]*(\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)*)$/,
   )
-  .refine((p) => !/(secret|credential|password|token|^env$|id_rsa|id_ed25519|\.(env|pem|key|p12|pfx)$)/i.test(p));
+  .refine(
+    (p) => !/(secret|credential|password|token|^env$|id_rsa|id_ed25519|\.(env|pem|key|p12|pfx)$)/i.test(p),
+    'This file may hold secrets',
+  );
 const read = z.strictObject({ file_path });
 const edit = read.extend({ old_string: z.string().min(1).max(16000), new_string: z.string().max(16000) });
 const grep = read.extend({ pattern: z.string().min(1).max(256) });
@@ -27,6 +31,7 @@ const status = z.strictObject(statusTool.schema).omit({ agent: true });
 const mcpName = 'mcp__workspace__read';
 const OWN = 'mcp__mekk__';
 const WRITES = new Set(['Edit', 'Commit']);
+export type RouterTools = LoopTools & NonNullable<RouterRequest['tools']>;
 const SPEC_EDIT = /"file_path"\s*:\s*"\.(?:mekk|agentview)\//;
 const failed = (text: string) => ({ text, isError: true });
 const success = (text: string) => ({ text, isError: false });
@@ -51,6 +56,15 @@ export function routerTools(host: AgentHost, deadline = 60000): RouterTools {
     }
     return runAt(op, path, ...rest);
   };
+  // The time a tool may work. A question to the user does not count.
+  async function timed<T>(parent: AbortSignal, work: (signal: AbortSignal) => Promise<T>) {
+    const limit = AbortSignal.timeout(deadline);
+    try {
+      return await work(AbortSignal.any([parent, limit]));
+    } catch (error) {
+      throw limit.aborted && !parent.aborted ? new Error(`The tool timed out after ${deadline / 1000} seconds`) : error;
+    }
+  }
   async function configured(signal: AbortSignal) {
     try {
       const config = JSON.parse(await run('read', '.mcp.json', signal));
@@ -69,7 +83,7 @@ export function routerTools(host: AgentHost, deadline = 60000): RouterTools {
     ['mcp__mekk__set_status', status],
     ...(host.task ? TASK_TOOLS : []).map((t): [string, z.ZodType] => [`${OWN}${t.name}`, z.strictObject(t.schema)]),
   ]);
-  const schemas: RouterTools['schemas'] = [];
+  const schemas: ToolSchema[] = [];
   function expose(name: string, schema: z.ZodType) {
     schemas.push({ type: 'function', function: { name, parameters: z.toJSONSchema(schema, { io: 'input' }) } });
   }
@@ -81,8 +95,7 @@ export function routerTools(host: AgentHost, deadline = 60000): RouterTools {
       [],
       async (_, args) => run('read', read.parse(args).file_path, signal),
     )) as { result: { content: { text: string }[]; isError?: boolean } };
-    if (response.result.isError) return failed('MCP read failed');
-    return success(response.result.content[0].text);
+    return { text: response.result.content[0].text, isError: Boolean(response.result.isError) };
   }
   async function approved(
     name: string,
@@ -96,7 +109,7 @@ export function routerTools(host: AgentHost, deadline = 60000): RouterTools {
     const path = toolPath(name, input);
 
     if (!mode || !['auto', 'default', 'acceptEdits'].includes(mode)) return failed('Permission denied');
-    const stamp = writing ? JSON.parse(await run('snapshot', path, signal)) : null;
+    const stamp = writing ? JSON.parse(await timed(signal, (limit) => run('snapshot', path, limit))) : null;
     signal.throwIfAborted();
     const decision = await host.ask(name, structuredClone(input), {
       signal,
@@ -113,7 +126,7 @@ export function routerTools(host: AgentHost, deadline = 60000): RouterTools {
       host.state.session.permissionMode !== mode
     )
       return failed('Permission denied');
-    return perform(name, input, signal, id, path, stamp);
+    return timed(signal, (limit) => perform(name, input, limit, id, path, stamp));
   }
   async function perform(
     name: string,
@@ -140,9 +153,23 @@ export function routerTools(host: AgentHost, deadline = 60000): RouterTools {
     if (task) return success(await task.handler(input, { host, cwd, chatId, provider: 'openrouter' }));
     if (name === 'Read' || name === 'Grep')
       return success(
-        await run(name === 'Grep' ? 'search' : 'read', input.file_path, signal, { pattern: input.pattern }),
+        await timed(signal, (limit) =>
+          run(name === 'Grep' ? 'search' : 'read', input.file_path, limit, { pattern: input.pattern }),
+        ),
       );
     return await approved(name, input, signal, chatId, id);
+  }
+  function problem({ name, arguments: text }: Call) {
+    const schema = definitions.get(name);
+    if (!schema) return `There is no tool ${name}. The tools are ${[...definitions.keys()].join(', ')}.`;
+    let input: unknown;
+    try {
+      input = JSON.parse(text);
+    } catch (error) {
+      return `The arguments are not valid JSON: ${error instanceof Error ? error.message : error}`;
+    }
+    const parsed = schema.safeParse(input);
+    return parsed.success ? null : `Wrong arguments for ${name}:\n${z.prettifyError(parsed.error)}`;
   }
   return {
     schemas,
@@ -154,19 +181,19 @@ export function routerTools(host: AgentHost, deadline = 60000): RouterTools {
         }
       } else if (definitions.delete(mcpName)) schemas.pop();
     },
-    async run(call, parent) {
-      // Before the deadline starts, since a big repo's worktree can take longer.
-      if (WRITES.has(call.function.name) && !SPEC_EDIT.test(call.function.arguments)) await host.tree?.ensure();
-      const signal = AbortSignal.any([parent, AbortSignal.timeout(deadline)]);
+    problem,
+    reads: (name) => name === 'Read' || name === 'Grep',
+    edits: (name) => name === 'Edit',
+    async run(call, signal) {
+      const wrong = problem(call);
+      if (wrong) return failed(wrong);
       try {
+        // Without a time limit, since a big repo's worktree can take longer.
+        if (WRITES.has(call.name) && !SPEC_EDIT.test(call.arguments)) await host.tree?.ensure();
         signal.throwIfAborted();
-        const name = call.function.name;
-        const parsed = definitions.get(name)?.safeParse(JSON.parse(call.function.arguments));
-        if (!parsed?.success) return failed('Invalid tool or arguments');
-        const input = parsed.data as Record<string, string>;
-        return await dispatch(name, input, signal, call.id);
-      } catch {
-        return failed(signal.aborted ? 'Tool stopped or timed out' : 'Tool failed or path denied');
+        return await dispatch(call.name, JSON.parse(call.arguments), signal, call.id);
+      } catch (error) {
+        return failed(signal.aborted ? 'Stopped' : error instanceof Error ? error.message : String(error));
       }
     },
   };

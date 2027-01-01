@@ -335,6 +335,8 @@ export type SessionInfo = {
   shells?: BackgroundShell[];
   // The running turn: when it began and the output tokens the model has streamed in it so far.
   turn?: TurnMeter | null;
+  // Why the running turn waits before it asks the provider again, and since when. null once the wait is over.
+  retry?: { text: string; at: number } | null;
   // What fills the context window, read when a client opens the context panel.
   contextUsage?: ContextUsage | null;
   // Folders the agent may use besides the chat folder.

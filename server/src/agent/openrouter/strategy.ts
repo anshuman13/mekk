@@ -1,5 +1,5 @@
 import { routerTools } from './tools.js';
-import { transcripts } from './journal.js';
+import { transcripts } from './saved.js';
 import { nativeDriver } from './driver.js';
 import { configured, nativeSettings } from './settings.js';
 import type { ProviderStrategy } from '../types.js';

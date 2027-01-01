@@ -26,10 +26,17 @@ says what it costs; pointing at a row shows its ID, longest session and tools. O
 Models for delayed jobs (`:batch`) show only when the search text has "batch". When OpenRouter does not answer the page says so and no model
 can be picked. Replace key and Remove key are beside the key on the desktop and in the page's menu on the phone. The Chat settings of an
 OpenRouter session have the same list for that session only.
-Messages during a turn queue. Attachments, rewind, MCP management and unattended jobs are unavailable.
+A turn goes on until the work is done, and a message you send meanwhile joins it at the next step. The first line of what the model
+thinks shows as a thinking row. Effort is in the same place as in other chats once the chat is open, with the levels of its model. It starts at the
+model's own default and is kept with the chat. A model with fewer than two levels shows none.
+A turn stops at 200 steps, at $1, or at 2 million tokens when the cost is not told, and when the model is stuck. It says which limit it was,
+messages that wait stay waiting, and "Continue" goes on from there. When OpenRouter is busy or the connection is lost it tries again up to 5 times and
+the line of the running chat says why it waits and for how long. Without credit it says so at once.
+Not there yet: shortening a long chat (it says so, and `/clear` starts fresh), creating files and running commands. Attachments, rewind, MCP
+management and unattended jobs are unavailable.
 Builds run on tool-capable models: each task edits files, ticks its box and commits tracked changes after your
 approval. The agent cannot run checks or create files. A model without tools is refused before the build starts.
-Approvals apply once. Successful turns report tokens and dollar cost when available.
+Approvals apply once. Turns report tokens and dollar cost when available, also when they fail.
 
 Legacy OpenRouter aliases and the SDK key remain separate in `~/.mekk/openrouter.json`. Existing SDK chats
 keep their original route on resume and fork. The SDK cost is unavailable. Codex continues to show Plan.
@@ -38,8 +45,8 @@ The native settings endpoint `/api/openrouter/native` keeps a separate key, favo
 `~/.mekk/openrouter-private/settings.json` (0600). POST accepts partial updates. A null key removes it.
 GET returns configured status and public model metadata cached for five minutes. Use `?refresh=1` to refresh.
 A selection pairs an exact ID with explicit billing (`free`, `paid`, or `manual` to acknowledge possible charges
-for an unverified chat-only ID). A removed catalog choice needs a new selection. Each request requires fresh
-metadata. Free choices require a free route and zero prices for every listed charge. Offline results are display-only.
+for an unverified chat-only ID). A removed catalog choice needs a new selection. A turn reads
+the model list fresh at its start, and then one of at most 5 minutes old. Free choices require a free route and zero prices for every listed charge. Offline results are display-only.
 
 **Codex**: chats can run on the Codex CLI with a ChatGPT plan (`codex app-server`, one process per chat). Sign in once from
 Settings > Accounts, which opens the ChatGPT page and shows the code to type there. When Codex is not
